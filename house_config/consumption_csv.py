@@ -645,7 +645,12 @@ def _looks_like_loxone_meter(path: Path) -> bool:
         text = path.read_text(encoding="utf-8-sig", errors="replace")
     except OSError:
         return False
-    first = text.splitlines()[0] if text else ""
+    lines = text.splitlines()
+    first = lines[0] if lines else ""
+    if len(lines) > 1 and _cell_is_iso_timestamp(lines[1].split(";")[0]):
+        # ISO data (``2024-01-02 00:00``) is canonical, whatever the header says: the
+        # Loxone path reads day first and swapped day and month (review 2026-11-28 C1).
+        return False
     lower = first.lower()
     if "datum" in lower and ("zeit" in lower or "uhrzeit" in lower):
         return True
@@ -662,6 +667,17 @@ def _looks_like_loxone_meter(path: Path) -> bool:
         return True
     first_cell = sample.iloc[0, 0] if len(sample) else ""
     return _row_looks_like_loxone_date(first_cell)
+
+
+def _cell_is_iso_timestamp(value: object) -> bool:
+    text = str(value).strip().strip('"')
+    if len(text) < 10 or text[4] != "-" or text[7] != "-":
+        return False
+    try:
+        datetime.fromisoformat(text.replace(" ", "T", 1))
+    except ValueError:
+        return False
+    return True
 
 
 def _row_looks_like_loxone_date(value: object) -> bool:

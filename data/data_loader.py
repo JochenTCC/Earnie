@@ -20,7 +20,9 @@ def last_complete_month_end(data_max: pd.Timestamp) -> pd.Timestamp:
     month_end = data_max + pd.offsets.MonthEnd(0)
     if data_max == month_end.normalize():
         return data_max
-    return (data_max - pd.offsets.MonthBegin(1) - pd.Timedelta(days=1)).normalize()
+    # replace(day=1), not ``- MonthBegin(1)``: on the 1st that offset rolls back a
+    # whole month (2026-03-01 -> 2026-01-31).
+    return (data_max.replace(day=1) - pd.Timedelta(days=1)).normalize()
 
 
 def resolve_simulation_window(

@@ -53,6 +53,8 @@ def _approx_floats(value):
 
 @pytest.mark.parametrize("name", sorted(golden.cases()))
 def test_output_matches_pre_p6(name, expected, replayed):
+    # eu_power 2025-10-26T00:00Z was edited after recording: a null quarter hour no longer
+    # counts as 0 MW (review 2026-11-28 data 3, see tests/fixtures/opendata/README.md).
     outputs, _calls = replayed
     assert outputs[name] == _approx_floats(expected["outputs"][name])
 

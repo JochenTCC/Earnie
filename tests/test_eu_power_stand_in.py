@@ -206,3 +206,56 @@ def test_shipped_country_shares_stand_in_denmark():
         for month in range(1, 13):
             for hour in range(24):
                 assert abs(shares.share("dk", base, month, hour)) <= MAX_STAND_IN_SHARE
+
+
+def _payload(day: date, *, null_from_hour: int | None = None, short_type: str | None = None) -> dict:
+    """Energy-Charts ``public_power`` answer for one Vienna day in quarter hours."""
+    stamps = [
+        datetime(day.year, day.month, day.day, h, m, tzinfo=VIENNA)
+        for h in range(24)
+        for m in (0, 15, 30, 45)
+    ]
+    values = [
+        None if null_from_hour is not None and ts.hour >= null_from_hour else 100.0
+        for ts in stamps
+    ]
+    types = []
+    for name in ("Wind onshore", "Solar", "Load", "Residual load"):
+        data = values[:-1] if name == short_type else values
+        types.append({"name": name, "data": data})
+    return {"unix_seconds": [int(ts.timestamp()) for ts in stamps], "production_types": types}
+
+
+def _patch_public_power(payload_by_country: dict[str, dict]):
+    def _public_power(_session, *, country, start, end):
+        del end
+        return payload_by_country.get(country) or _payload(start)
+
+    return patch.object(emf.energy_charts, "public_power", side_effect=_public_power)
+
+
+def test_null_values_from_energy_charts_are_a_gap_not_zero_mw():
+    """Regression (review 2026-11-28 data 3): nulls became 0 MW (``add(fill_value=0)``),
+    so a country whose values turn null mid-day was neither reported nor stood in."""
+    with patch.object(emf.opendata_session, "session", return_value=None), _patch_public_power(
+        {"dk": _payload(DAY, null_from_hour=9)}
+    ):
+        with pytest.raises(
+            EuPowerIncompleteError, match=r"Land dk ohne Werte für 15 Stunde\(n\) ab 2026-11-26 09:00"
+        ):
+            fetch_eu_power_hourly(DAY, DAY + timedelta(days=1))
+        frame, stand_in = fetch_eu_power_hourly_with_stand_in(
+            DAY, DAY + timedelta(days=1), _uniform_shares({"dk": 0.10})
+        )
+    assert stand_in == ("dk",)
+    assert frame["eu_wind_mw"].iloc[8] == pytest.approx(1200.0)
+    assert frame["eu_wind_mw"].iloc[9] == pytest.approx(1100.0 / 0.9)
+
+
+def test_production_type_of_wrong_length_fails_loud():
+    """Regression (review 2026-11-28 data 3): a series of wrong length was skipped silently."""
+    with patch.object(emf.opendata_session, "session", return_value=None), _patch_public_power(
+        {"dk": _payload(DAY, short_type="Load")}
+    ):
+        with pytest.raises(EuPowerIncompleteError, match=r"Land dk fehlt \(ValueError: .*'Load' hat 95 Werte"):
+            fetch_eu_power_hourly_with_stand_in(DAY, DAY + timedelta(days=1), _uniform_shares({}))

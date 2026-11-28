@@ -195,10 +195,13 @@ class OpenMeteoClimateBundle:
         return pd.Timestamp(slot.replace(minute=0, second=0, microsecond=0))
 
     def _irradiance_wm2_at(self, surface: TiltedSurface, slot: datetime) -> float | None:
+        """GTI of slot hour ``h``: Open-Meteo stamps the mean of the preceding hour, so the
+        value stamped ``h + 1`` (as the forecast path, ``pv_forecast._open_meteo_pv_vector``).
+        Temperature is instantaneous and stays at ``h``."""
         series = self.tilted_wm2.get(surface)
         if series is None or series.empty:
             return None
-        key = self._slot_key(slot)
+        key = self._slot_key(slot) + pd.Timedelta(hours=1)
         if key not in series.index:
             return None
         value = series.loc[key]

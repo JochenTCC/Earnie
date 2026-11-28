@@ -76,3 +76,32 @@ def test_to_numeric_power_recovers_german_decimal_strings() -> None:
     assert parsed.iloc[2] == pytest.approx(1.5)
     assert parsed.iloc[3] == pytest.approx(2.25)
     assert parsed.isna().iloc[4]
+
+
+
+def test_combined_iso_timestamps_are_not_read_day_first(tmp_path: Path) -> None:
+    """Regression (review 2026-11-28 house_config C1): the ``dayfirst`` fallback read
+    2024-01-02 as 1 Feb and dropped every day > 12."""
+    import pandas as pd
+
+    from data.loxone_csv_timeseries import load_loxone_raw_value_series
+
+    path = tmp_path / "iso.csv"
+    path.write_text(
+        "timestamp;leistung\n2024-01-02 00:00:00;2\n2024-01-13 05:00:00;3\n", encoding="latin-1"
+    )
+
+    series = load_loxone_raw_value_series(str(path))
+
+    assert list(series.index) == [pd.Timestamp("2024-01-02 00:00"), pd.Timestamp("2024-01-13 05:00")]
+
+
+def test_mixed_iso_and_day_first_timestamps_fail_loud(tmp_path: Path) -> None:
+    from data.loxone_csv_timeseries import load_loxone_raw_value_series
+
+    path = tmp_path / "mixed.csv"
+    path.write_text(
+        "timestamp;leistung\n2024-01-02 00:00:00;2\n13.01.2024 05:00;3\n", encoding="latin-1"
+    )
+    with pytest.raises(ValueError, match="mischen ISO-Format"):
+        load_loxone_raw_value_series(str(path))

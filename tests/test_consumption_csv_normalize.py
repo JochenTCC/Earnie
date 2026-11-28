@@ -394,3 +394,24 @@ def test_normalize_profile_csv_file_rewrites_scaled(tmp_path: Path) -> None:
     loaded = load_hourly_profile_csv(str(path))
     assert loaded[0][1] == pytest.approx(2.0)
     assert not profile_csv_looks_digital(str(path))
+
+@pytest.mark.parametrize("power_header", ["leistung_kw", "leistung"])
+def test_canonical_iso_csv_with_leistung_header_keeps_day_and_month(tmp_path: Path, power_header: str) -> None:
+    """Regression (review 2026-11-28 house_config C1): ``timestamp;leistung[_kw]`` with ISO
+    stamps went the Loxone path (dayfirst): 2024-01-02 became 1 Feb, days > 12 were dropped."""
+    from house_config.consumption_csv import detect_and_load_raw_series
+
+    start = datetime(2024, 1, 1)
+    lines = [f"timestamp;{power_header}"] + [
+        f"{(start + timedelta(hours=i)).strftime('%Y-%m-%d %H:%M:%S')};{1.0 + (i % 24) / 10:.1f}"
+        for i in range(20 * 24)
+    ]
+    path = tmp_path / "profile.csv"
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    series = detect_and_load_raw_series(str(path))
+
+    assert series.index.min() == pd.Timestamp("2024-01-01 00:00")
+    assert series.index.max() == pd.Timestamp("2024-01-20 23:00")
+    assert len(series) == 20 * 24
+    assert series.loc[pd.Timestamp("2024-01-15 05:00")] == pytest.approx(1.5)

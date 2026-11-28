@@ -21,6 +21,7 @@ timestamp;power_kw
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Trennzeichen | Semikolon (`;`)                                                                                                                                                    |
 | Zeitstempel  | ISO-ähnlich `YYYY-MM-DD HH:MM:SS`, in Ortszeit. Zeitstempel mit Zeitzonen-Angabe (`+00:00`, `Z`, z. B. aus einem Home-Assistant-Export) lehnt der Import mit einer Fehlermeldung ab. |
+| Spaltenkopf  | `timestamp`, danach `power_kw`, `kw`, `leistung_kw` oder `leistung`. Mit ISO-Zeitstempeln liest Earnie die Datei immer im kanonischen Format, auch bei Spaltenkopf `leistung`; Tag und Monat werden nie vertauscht. Eine Datei, die ISO-Zeitstempel und `TT.MM.JJJJ` mischt, lehnt der Import mit einer Fehlermeldung ab. |
 | Leistung     | Last bzw. PV-Erzeugung als **Leistungsprofil in kW**, positiv                                                                                                      |
 | Einheit      | Earnie erkennt Watt am 99-%-Wert der Beträge: über 100 gilt die Datei als Watt und wird durch 1000 geteilt, bis 50 als kW. Liegt der Wert dazwischen, ist die Einheit unklar und der Import bricht mit einer Fehlermeldung ab. |
 | Länge        | Kurze Serien sind zur visuellen Kontrolle erlaubt. Für den **Szenario-Explorer** mit importiertem PV bzw. Meter-Bezug sind **≥8760 Stunden** (ca. 12 Monate) nötig, sonst rechnet er mit synthetischen Werten. |

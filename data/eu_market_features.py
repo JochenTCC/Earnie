@@ -137,28 +137,41 @@ def _public_power_hourly(payload: dict[str, Any]) -> pd.DataFrame:
         [datetime.fromtimestamp(int(ts), tz=tz) for ts in seconds],
         name="slot_datetime",
     )
-    series = {
-        "wind_mw": pd.Series(0.0, index=index),
-        "solar_mw": pd.Series(0.0, index=index),
-        "load_mw": pd.Series(0.0, index=index),
-        "residual_load_mw": pd.Series(0.0, index=index),
+    # A missing value stays NaN (no 0 MW), so ``_missing_country_hours`` sees the gap;
+    # several types of one column (wind onshore + offshore) sum with ``min_count=1``.
+    columns: dict[str, list[pd.Series]] = {
+        "wind_mw": [],
+        "solar_mw": [],
+        "load_mw": [],
+        "residual_load_mw": [],
     }
     for entry in payload.get("production_types") or []:
         name = entry.get("name")
+        if name in WIND_PRODUCTION_NAMES:
+            column = "wind_mw"
+        elif name == SOLAR_PRODUCTION_NAME:
+            column = "solar_mw"
+        elif name == LOAD_PRODUCTION_NAME:
+            column = "load_mw"
+        elif name == RESIDUAL_LOAD_PRODUCTION_NAME:
+            column = "residual_load_mw"
+        else:
+            continue
         values = entry.get("data") or []
         if len(values) != len(index):
-            continue
-        value_series = pd.Series(values, index=index)
-        if name in WIND_PRODUCTION_NAMES:
-            series["wind_mw"] = series["wind_mw"].add(value_series, fill_value=0.0)
-        elif name == SOLAR_PRODUCTION_NAME:
-            series["solar_mw"] = series["solar_mw"].add(value_series, fill_value=0.0)
-        elif name == LOAD_PRODUCTION_NAME:
-            series["load_mw"] = series["load_mw"].add(value_series, fill_value=0.0)
-        elif name == RESIDUAL_LOAD_PRODUCTION_NAME:
-            series["residual_load_mw"] = series["residual_load_mw"].add(
-                value_series, fill_value=0.0
+            raise ValueError(
+                f"Energy-Charts public_power: {name!r} hat {len(values)} Werte, "
+                f"unix_seconds {len(index)}."
             )
+        columns[column].append(pd.Series(values, index=index, dtype="float64"))
+    series = {
+        column: (
+            pd.concat(parts, axis=1).sum(axis=1, min_count=1)
+            if parts
+            else pd.Series(float("nan"), index=index)
+        )
+        for column, parts in columns.items()
+    }
     return pd.DataFrame(series).resample("h").mean()
 
 

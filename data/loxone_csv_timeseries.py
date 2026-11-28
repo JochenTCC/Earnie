@@ -196,12 +196,25 @@ def _parse_split_timestamps(df: pd.DataFrame) -> pd.DatetimeIndex:
 
 def _parse_combined_timestamps(df: pd.DataFrame) -> pd.DatetimeIndex:
     raw = df.iloc[:, 0].astype(str)
+    iso = raw.str.strip().str.match(_ISO_DATE_PREFIX) & df.iloc[:, 0].notna()
+    other = ~iso & df.iloc[:, 0].notna()
+    if iso.any() and not other.any():
+        # Never ``dayfirst`` on ISO strings: 2024-01-02 became 1 Feb (review 2026-11-28 C1).
+        return pd.to_datetime(raw.str.strip(), format="ISO8601", errors="coerce")
+    if iso.any():
+        raise ValueError(
+            "Loxone-CSV: Zeitstempel mischen ISO-Format (JJJJ-MM-TT) und andere Formate "
+            f"(z. B. {raw[iso].iloc[0]!r} und {raw[other].iloc[0]!r})."
+        )
     timestamps = pd.to_datetime(raw, format="%d.%m.%Y %H:%M:%S", errors="coerce")
     if timestamps.isna().all():
         timestamps = pd.to_datetime(raw, format="%d.%m.%Y %H:%M", errors="coerce")
     if timestamps.isna().all():
         timestamps = pd.to_datetime(raw, dayfirst=True, errors="coerce")
     return timestamps
+
+
+_ISO_DATE_PREFIX = re.compile(r"^\d{4}-\d{2}-\d{2}")
 
 
 def resample_to_hourly_zoh(series: pd.Series) -> pd.Series:
