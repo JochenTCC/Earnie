@@ -514,3 +514,30 @@ class TestPredicateErrors:
         facts = build_slot_deviation_facts(entry)
         with pytest.raises(ValueError, match="Unbekanntes Prädikat"):
             evaluate_slot_deviations(facts, rules_doc)
+
+
+class TestDisabledRule:
+    def test_disabled_rule_does_not_fire(self, rules_doc):
+        rules_doc = dict(rules_doc)
+        rule = {
+            "id": "eauto_custom_tol",
+            "enabled": True,
+            "category": "error",
+            "priority": 50,
+            "scope": "eauto",
+            "when": ["power_mismatch_positive", "plugged_in"],
+            "params": {"power_kw": 0.1},
+            "message": "E-Auto: Soll {soll_kw:.2f} kW, Ist {ist_kw:.2f} kW",
+        }
+        rules_doc["rules"] = [rule]
+        entry = _entry(
+            consumer_powers_kw={"eauto": 2.5},
+            consumption_snapshot={"flex_kw": {"eauto": 2.0}, "battery_kw": 0.0},
+            charging_contexts={"eauto": {"plugged_in": True}},
+        )
+        facts = build_slot_deviation_facts(entry)
+        assert [event.rule_id for event in evaluate_slot_deviations(facts, rules_doc)] == [
+            "eauto_custom_tol"
+        ]
+        rules_doc["rules"] = [dict(rule, enabled=False)]
+        assert evaluate_slot_deviations(facts, rules_doc) == []

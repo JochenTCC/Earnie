@@ -42,13 +42,14 @@ def push_signal_status(*, now: datetime | None = None) -> list[dict[str, Any]]:
     ref = now if now is not None else datetime.now(timezone.utc)
     signals = inbox.memory_snapshot()
     link = inbox.link_alive(signals, now=ref)
+    silent_zero = inbox.silent_power_is_zero()
     ids = _bound_power_flow_ids() | {
         eid for eid in signals if field_kind(eid) in POWER_FLOW_KINDS
     }
     rows: list[dict[str, Any]] = []
     for eid in sorted(ids):
         row = signals.get(eid)
-        state, value = inbox.derive_state(eid, row, link=link, now=ref)
+        state, value = inbox.derive_state(eid, row, link=link, now=ref, silent_zero=silent_zero)
         rows.append(
             {
                 "ehal_id": eid,

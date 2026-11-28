@@ -144,7 +144,7 @@ Die Seite hat **keine Cockpit-Parameter**. In der Hauptansicht werden nur Szenar
 
 - **Kostenvergleich:** Gesamt- und Monatskosten der optimierten Szenarien, verglichen mit Live und den gewählten Referenzen.
 - **Plausibilisierung:** Plausibilitätsprüfung und Stundenverläufe pro Monat.
-- **Season-Mirror (optional):** Mit `scenario_explorer_conf.season_mirror_to_last_month` werden Verbrauch und PV nach Kalendermonat auf die letzten 12 vollständigen Wanduhr-Monate gespiegelt. Die CSV bleibt unverändert; so gelten die aktuellen Tarife.
+- **Season-Mirror (optional):** Mit `scenario_explorer_conf.season_mirror_to_last_month` werden Verbrauch und PV nach Kalendermonat auf die letzten 12 vollständigen Wanduhr-Monate gespiegelt. Die CSV bleibt unverändert; so gelten die aktuellen Tarife. Je Monat nimmt Earnie das jüngste Jahr, das alle Stunden des Monats enthält. Die Stunde, die am Tag der Sommerzeit-Umstellung fehlt (02:00 in der Planungszeitzone), zählt dabei nicht als Lücke; eine Zielstunde, die auf sie fällt, erhält den Wert von 01:00. Fehlt eine andere Stunde, nimmt Earnie ein älteres Jahr oder bricht mit einer Meldung ab.
 - **Szenarioauswahl:** Nur Szenarien mit `enabled` (Standard true) aus dem Szenarienkonfigurator erscheinen. Das Live-Szenario läuft immer; in der Übersicht des Szenarienkonfigurators ist „Aktiv im Explorer“ bei ihm gesperrt. Der Start der Verbrauchsdaten wird nur bei passendem Synthese-Fingerprint übernommen.
 
 Der Szenario-Explorer hat keine Sonnenaufgang-Navigation wie der Monitor und führt das Produktiv-Log nicht mit ein. Für den täglichen Produktivbetrieb ist er nicht gedacht.

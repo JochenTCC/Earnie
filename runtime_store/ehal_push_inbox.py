@@ -471,6 +471,19 @@ def link_alive(
     return False
 
 
+def silent_power_is_zero() -> bool:
+    """Whether a silent power signal is taken as 0 W for the configured backend.
+
+    Loxone needs the rule: an analog output without the Off command sends nothing at 0.
+    The HA carrier pushes an explicit 0 and skips the push only for ``unavailable`` /
+    ``unknown``, so on HA a silent power is a missing value (last-known hold, then a
+    read error), never 0 W.
+    """
+    import config
+
+    return str(config.get("EHAL_BACKEND") or "").strip().lower() != "ha"
+
+
 def _is_energy_kind(kind: str) -> bool:
     """Cumulative kWh counters — never invent 0 when silent (Q6)."""
     return "energy" in str(kind or "")
@@ -483,17 +496,19 @@ def derive_state(
     link: bool,
     repeat_s: float | None = None,
     now: datetime | None = None,
+    silent_zero: bool = True,
 ) -> tuple[str, float | None]:
     """(state label, derived value) for one expected signal; ``row`` is ``None`` if never received.
 
     Display counterpart of ``resolve_push_read`` with the same zero rule: only a power (and a
     never-received digital signal) is taken as 0 when silent. Every other kind (SoC, limit,
     temperature, energy) has no value then, as the optimizer read path sees it once its
-    last-known hold has run out.
+    last-known hold has run out. ``silent_zero=False`` (HA, see ``silent_power_is_zero``)
+    drops the rule for a power too.
     """
     kind = field_kind(ehal_id)
     digital = is_digital_id(ehal_id)
-    power = _is_power_kind(kind) and not _is_energy_kind(kind)
+    power = _is_power_kind(kind) and not _is_energy_kind(kind) and silent_zero
     if row is None:
         if not (power or digital):
             return (STATE_UNKNOWN, None)
@@ -541,15 +556,18 @@ def resolve_push_read(
     now: datetime | None = None,
     last_known: tuple[float, datetime] | None = None,
     last_known_max_s: float = LAST_KNOWN_MAX_S,
+    silent_zero: bool = True,
 ) -> tuple[str, float | None]:
     """Resolve a push signal for the optimizer read path (zero rule + 5 min last-known).
 
     Returns ``(state, value)``. ``value is None`` means a read error for the caller.
+    ``silent_zero=False`` (HA, see ``silent_power_is_zero``): a silent power is held and
+    then a read error, never 0 W.
     """
     ref = now if now is not None else datetime.now(timezone.utc)
     kind = field_kind(ehal_id)
     digital = kind in DIGITAL_KINDS
-    power = _is_power_kind(kind)
+    power = _is_power_kind(kind) and silent_zero
     energy = _is_energy_kind(kind)
     held = last_known
 
@@ -644,6 +662,7 @@ def read_push_value(
             repeat_s=repeat_s,
             now=ref,
             last_known=_last_known.get(eid),
+            silent_zero=silent_power_is_zero(),
         )
         if value is not None and state in (
             STATE_ZERO_ASSUMED_SILENT,

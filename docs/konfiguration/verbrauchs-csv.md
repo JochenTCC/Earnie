@@ -60,7 +60,7 @@ Gespeicherte Pfade im Hausprofil:
 - `total_profile_csv`: Lastprofil
 - `pv_profile_csv`: optionales PV-Erzeugungsprofil
 - `battery_profile_csv` / `grid_profile_csv`: Serien für den Modus Bilanz
-- `historical_csv_source`: gewählter Modus (`separate` / `energiemonitor` / `balance`)
+- `historical_csv_source`: gewählter Modus (`separate` / `energiemonitor` / `balance`). Fehlt das Feld, gilt `separate`. Ein anderer Wert ist ein Ladefehler des Hausprofils mit Hinweis auf die erlaubten Werte.
 - `balance_sign_inverts`: nur im Modus Bilanz, Vorzeichen-Umkehr je Serie (`pv`, `battery`, `grid`)
 
 ### Historische Messdaten (CSV)

@@ -143,10 +143,10 @@ def test_rename_of_the_parent_rewrites_the_rod_kennung():
 
 
 def test_push_sources_list_the_rod_signals():
-    from ehal.push_signals import _binding_entries
+    from ehal.push_signals import binding_entries
 
     house = {"profiles": {"home": _profile(_consumer(_GAS, rod_bindings=_BOUND))}}
-    entries = _binding_entries(house, {})
+    entries = binding_entries(house, {})
     assert ("consumer", _ROD_ID, "heating_rod", _POWER, "Rod_P") in entries
     assert all(entry[1] != _CID or "_heating_rod." not in entry[3] for entry in entries)
 

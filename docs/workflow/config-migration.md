@@ -61,6 +61,7 @@ Questions that depend on the docs (one per house profile or tariff) come from `M
 - `plan_migration(config_dir)` — read-only plan: from/to model, pending step ids, questions, blockers, manual to-dos, per-file diffs.
 - `run_migration(config_dir, answers)` — apply chain in memory → validate with real loaders → backup under `config/backups/pre-migration-dm<from>-dm<to>-<UTC>/` (`manifest.json`) → atomic replace → `report.json` in the backup folder. Failure before replace leaves the live pack untouched.
 - Config-pack import uses the same chain.
+- **File locations:** for the active config directory, planner and runner read and write each pack file at the path its loader uses (`pack_file_paths` in `runtime_store/migration/io_util.py`, resolvers of `PACK_JSON_FILES`). A file moved elsewhere by an `EARNIE_*_PATH` variable (e.g. `EARNIE_CONFIG_PATH`) is therefore migrated, backed up and replaced in place. Any other directory (`--config-dir` of the CLI, pack import, recorder replay) holds its files itself; the variables do not apply there.
 
 ### 3.3 Startup gate
 

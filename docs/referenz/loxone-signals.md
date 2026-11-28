@@ -145,18 +145,19 @@ The telemetry VOs (`VO_Earnie_*`) also target the daemon port **8541**. The tele
 
 ### Push cadence (Loxone and Home Assistant)
 
-The same inbox rule applies to **Loxone** (VO repetition) and **Home Assistant** (YAML `time_pattern`):
+The same inbox rule applies to **Loxone** (VO repetition) and **Home Assistant** (YAML `time_pattern`), except the zero assumption for power, which applies to Loxone only:
 
 | Rule | Behaviour |
 | --- | --- |
 | Minimum cadence | Push every read signal at least every `EARNIE_PUSH_REPEAT_S` seconds (alias `EARNIE_PILOT_PUSH_REPEAT_S`) (default **10**). Freshness limit in the inbox: typically 3 × the repeat interval. |
 | Link / heartbeat | While the link is fresh (heartbeat or another non-zero analog value arrived recently), the zero assumption below applies. |
-| Silent (power only) | If a **power signal** stays away longer than the freshness limit and the link is fresh, Earnie assumes **0**. Status in Live Read: `0 angenommen (verstummt)`. Never sent while the link is fresh: `0 angenommen (nie gesendet)`. |
+| Silent (power only, Loxone) | If a **power signal** stays away longer than the freshness limit and the link is fresh, Earnie assumes **0**. Status in Live Read: `0 angenommen (verstummt)`. Never sent while the link is fresh: `0 angenommen (nie gesendet)`. |
+| Silent power (Home Assistant) | The carrier pushes an explicit `0` and skips the push only while the entity is `unavailable` / `unknown`. A silent power is therefore a **missing** value, as in the next row: last value for 5 minutes, then `Lesefehler`; never sent: `Unbekannt (keine Verbindung)`. |
 | Silent (everything else) | Charge level, limits (`get_*`) and temperatures are **never** assumed to be 0. Earnie holds the last value for 5 minutes (`Zuletzt bekannt (gehalten)`), after that `Lesefehler` applies. Live Read and the Signalliste show the same as the optimizer's read path. |
 | Energy meters | Cumulative kWh fields (`*energy*`) are **never** assumed to be 0. Stale or never received → no value (no slot actual from an invented zero). |
 | Explicit 0 | A pushed value `0` counts as a held off (`0 (gehalten)`), not as "silent". For this, the Loxone templates send a **command off** with the value `0` for analog outputs (`/ehal/telemetry/<EHAL-ID>/0`). Without it, nothing arrives at value 0: an export limit of 0 kW, a maximum charge power of 0 or an outside temperature of 0.0 °C would then be unreadable. |
 
-> **Note:** A HA automation that pushes only on state change reports a constant non-zero value as 0 after the cadence. Therefore push periodically – not only with a `state` trigger.
+> **Note:** A HA automation that pushes only on state change lets a constant value go stale after the cadence (held for 5 minutes, then `Lesefehler`). Therefore push periodically – not only with a `state` trigger.
 
 Adapt the polling or the Cmd check pattern to the JSON keys (plant: `set_ess_*` / `heartbeat_earnie`; flexible consumers: `consumer.{hk_id}.…` (heat pump `heatpump.…`, pool `pool.…`); EV: `evcs.{ev_id}.…`). Stable **names** remain the contract for Earnie and the Default import.
 

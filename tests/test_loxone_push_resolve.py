@@ -105,3 +105,60 @@ def test_read_push_value_uses_memory(tmp_path, monkeypatch: pytest.MonkeyPatch) 
         "sens_grid_power_active", now=t0 + timedelta(seconds=40)
     )
     assert (value, state) == (0.0, inbox.STATE_ZERO_ASSUMED_SILENT)
+
+
+def _backend(monkeypatch: pytest.MonkeyPatch, name: str) -> None:
+    import config
+
+    real_get = config.get
+    monkeypatch.setattr(
+        config,
+        "get",
+        lambda key, default=None, cast=None: name
+        if key == "EHAL_BACKEND"
+        else real_get(key, default=default, cast=cast),
+    )
+
+
+def test_power_silence_without_zero_rule_holds_then_errors() -> None:
+    """HA: a silent power is a missing value (last-known, then read error), never 0 W."""
+    held = (1.2, _now() - timedelta(seconds=60))
+    state, value = inbox.resolve_push_read(
+        "sens_grid_power_active", _row(1.2, 40), link=True, now=_now(),
+        last_known=held, repeat_s=10.0, silent_zero=False,
+    )
+    assert (state, value) == (inbox.STATE_LAST_KNOWN, 1.2)
+    state, value = inbox.resolve_push_read(
+        "sens_grid_power_active", None, link=True, now=_now(), repeat_s=10.0, silent_zero=False,
+    )
+    assert (state, value) == (inbox.STATE_READ_ERROR, None)
+    state, value = inbox.derive_state(
+        "sens_grid_power_active", _row(1.2, 40), link=True, now=_now(), repeat_s=10.0,
+        silent_zero=False,
+    )
+    assert (state, value) == (inbox.STATE_READ_ERROR, None)
+    assert inbox.derive_state(
+        "sens_grid_power_active", None, link=True, now=_now(), silent_zero=False
+    ) == (inbox.STATE_UNKNOWN, None)
+
+
+@pytest.mark.parametrize(("backend", "zero"), [("ha", False), ("loxone", True), ("openems", True)])
+def test_silent_power_is_zero_follows_backend(monkeypatch: pytest.MonkeyPatch, backend, zero) -> None:
+    _backend(monkeypatch, backend)
+    assert inbox.silent_power_is_zero() is zero
+
+
+def test_read_push_value_on_ha_does_not_assume_zero(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("EARNIE_RUNTIME_PATH", str(tmp_path))
+    _backend(monkeypatch, "ha")
+    inbox.reset_memory_for_tests()
+    t0 = _now()
+    inbox.record_push("heartbeat_smarthome", "1", now=t0)
+    inbox.record_push("sens_grid_power_active", "0.8", now=t0)
+    assert inbox.read_push_value("sens_grid_power_active", now=t0 + timedelta(seconds=5)) == (
+        0.8,
+        inbox.STATE_OK,
+    )
+    inbox.record_push("heartbeat_smarthome", "1", now=t0 + timedelta(seconds=40))
+    value, state = inbox.read_push_value("sens_grid_power_active", now=t0 + timedelta(seconds=40))
+    assert (value, state) == (0.8, inbox.STATE_LAST_KNOWN)
