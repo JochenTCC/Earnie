@@ -156,3 +156,23 @@ def test_temp_worktree_refuses_existing_path(repo: Path, tmp_path: Path):
     with pytest.raises(CompareAtError, match="already exists"):
         with temp_worktree(repo, sha, tmp_path / "wt", keep=False):
             pass
+
+
+def test_trace_capture_passes_metric_keywords_on():
+    """Regression (2026-11-28): the trace wrapper took ``(df, plausibility)`` only, so
+    ``run_l2`` calling it with ``scenario=`` / ``consumers=`` made --compare-at fail on L2 cases."""
+    from tests.regression.trace import capturing_metrics
+
+    calls = []
+
+    def original(df, plausibility, *, scenario=None, consumers=(), priced_consumers=()):
+        calls.append((df, plausibility, scenario, consumers, priced_consumers))
+        return {"ok": 1}
+
+    captured: dict = {}
+    wrapped = capturing_metrics(original, captured)
+    result = wrapped("frame", "plaus", scenario={"a": 1}, consumers=("x",), priced_consumers=("y",))
+
+    assert result == {"ok": 1}
+    assert captured["df"] == "frame"
+    assert calls == [("frame", "plaus", {"a": 1}, ("x",), ("y",))]

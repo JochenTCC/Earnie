@@ -73,18 +73,26 @@ def _patch_pv_column() -> None:
     engine._finalize_simulation_result = wrapped
 
 
+def capturing_metrics(original: Any, captured: dict[str, Any]) -> Any:
+    """Wrap ``l2_runner.metrics_from_l2_frame``: keep the result frame, pass every argument on.
+
+    The keywords (``scenario``, ``consumers``, ``priced_consumers``) came later; a wrapper
+    with a fixed signature made ``--compare-at`` fail on every L2 case.
+    """
+
+    def capture(df, *args, **kwargs):
+        captured["df"] = df
+        return original(df, *args, **kwargs)
+
+    return capture
+
+
 def _trace_l2(case: Any, tree: Path, out_dir: Path, fp: Any) -> dict[str, Any]:
     import tests.regression.l2_runner as l2
 
     _patch_pv_column()
     captured: dict[str, Any] = {}
-    original_metrics = l2.metrics_from_l2_frame
-
-    def capture(df, plausibility):
-        captured["df"] = df
-        return original_metrics(df, plausibility)
-
-    l2.metrics_from_l2_frame = capture
+    l2.metrics_from_l2_frame = capturing_metrics(l2.metrics_from_l2_frame, captured)
     if hasattr(l2, "assert_pv_day_shape"):
         # Record the PV-shape guard instead of aborting: the trace is wanted most then.
         guard = l2.assert_pv_day_shape
