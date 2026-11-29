@@ -14,14 +14,16 @@ import os
 import threading
 import time
 import uuid
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
-from typing import Any, Callable, Literal
+from typing import Any, Callable, Iterator, Literal
 
 from runtime_store.cloud_demo import is_cloud_demo
 from runtime_store.env_vars import is_explicit_offline, read_env
 from runtime_store.install_context import detect_install_context
 from runtime_store.persist_paths import usage_ping_state_file
 from runtime_store.server_endpoints import PATH_PING, post_json, resolve_endpoint
+from runtime_store.single_instance import acquire_file_lock, release_file_lock
 
 logger = logging.getLogger(__name__)
 
@@ -37,6 +39,9 @@ TIMEOUT_SEC = 5.0
 RETRY_AFTER = timedelta(hours=1)
 _STATE_REPLACE_ATTEMPTS = 5
 _STATE_REPLACE_SLEEP_SEC = 0.02
+# Cross-process lock around read-modify-write of the state (daemon thread vs. UI process).
+_STATE_LOCK_TIMEOUT_SEC = 10.0
+_STATE_LOCK_POLL_SEC = 0.02
 
 Transport = Callable[[str, bytes, float], int]
 
@@ -147,6 +152,35 @@ def save_state(state: dict[str, Any]) -> None:
                     pass
 
 
+@contextmanager
+def state_update_lock() -> Iterator[None]:
+    """Hold the cross-process lock for one read-modify-write of the usage-ping state.
+
+    Every writer loads and saves inside this block, so a writer in another process (UI
+    opt-out vs. daemon ping) never restores fields from a stale copy. Not reentrant: do
+    not nest. Raises ``TimeoutError`` when the lock is not free within the timeout.
+    """
+    path = f"{usage_ping_state_file()}.lock"
+    _ensure_parent(path)
+    deadline = time.monotonic() + _STATE_LOCK_TIMEOUT_SEC
+    with open(path, "a+", encoding="utf-8") as handle:
+        while True:
+            try:
+                acquire_file_lock(handle)
+                break
+            except OSError:
+                if time.monotonic() >= deadline:
+                    raise TimeoutError(
+                        f"usage_ping: Sperre {path} nicht innerhalb von "
+                        f"{_STATE_LOCK_TIMEOUT_SEC} s erhalten"
+                    ) from None
+                time.sleep(_STATE_LOCK_POLL_SEC)
+        try:
+            yield
+        finally:
+            release_file_lock(handle)
+
+
 def is_kill_switch_off() -> bool:
     return read_env("USAGE_PING").lower() == "off"
 
@@ -157,19 +191,20 @@ def set_consent(value: Literal["on", "off"], *, now: datetime | None = None) -> 
     On opt-in, recomputes live-plant Earnie-Points immediately (config-based; no
     optimisation cycle required). Wire schema stays v1 until ``stage`` is ``live``.
     """
-    state = load_state()
     stamp = _utc_now(now)
-    if value == "on":
-        state["consent"] = "on"
-        state["consent_at"] = _utc_date_str(stamp)
-        if not str(state.get("install_id") or "").strip():
-            state["install_id"] = str(uuid.uuid4())
-        if state.get("stage") not in VALID_STAGES:
-            state["stage"] = "explorer"
-    else:
-        state["consent"] = "off"
-        state.pop("install_id", None)
-    save_state(state)
+    with state_update_lock():
+        state = load_state()
+        if value == "on":
+            state["consent"] = "on"
+            state["consent_at"] = _utc_date_str(stamp)
+            if not str(state.get("install_id") or "").strip():
+                state["install_id"] = str(uuid.uuid4())
+            if state.get("stage") not in VALID_STAGES:
+                state["stage"] = "explorer"
+        else:
+            state["consent"] = "off"
+            state.pop("install_id", None)
+        save_state(state)
     if value == "on":
         try:
             from runtime_store.usage_points import refresh_points
@@ -185,15 +220,16 @@ def set_highest_stage(stage: Stage) -> dict[str, Any]:
     """Raise stored stage monotonically (explorer → live). For UsagePing P2."""
     if stage not in VALID_STAGES:
         raise ValueError(f"invalid stage: {stage!r}")
-    state = load_state()
-    current = str(state.get("stage") or "explorer")
-    if current not in VALID_STAGES:
-        current = "explorer"
-    if _STAGE_RANK[stage] >= _STAGE_RANK[current]:
-        state["stage"] = stage
-    else:
-        state["stage"] = current
-    save_state(state)
+    with state_update_lock():
+        state = load_state()
+        current = str(state.get("stage") or "explorer")
+        if current not in VALID_STAGES:
+            current = "explorer"
+        if _STAGE_RANK[stage] >= _STAGE_RANK[current]:
+            state["stage"] = stage
+        else:
+            state["stage"] = current
+        save_state(state)
     return state
 
 
@@ -283,6 +319,30 @@ def _should_attempt(state: dict[str, Any], now: datetime) -> bool:
     return True
 
 
+def _record_send_result(install_id: str, stamp: datetime, *, sent: bool) -> None:
+    """Merge the send markers into the *current* state after the POST.
+
+    The POST can take seconds; another process may have opted out (or out and in again,
+    minting a new ``install_id``) meanwhile. The markers belong to the id that was sent, so
+    they are written only while consent is still ``on`` with that id; every other field is
+    kept as currently stored.
+    """
+    with state_update_lock():
+        current = load_state()
+        if str(current.get("consent") or "unset") != "on" or (
+            str(current.get("install_id") or "") != install_id
+        ):
+            logger.info(
+                "usage_ping: Zustimmung oder Install-ID während des Sendens geändert, "
+                "Sendestatus wird nicht gespeichert"
+            )
+            return
+        current["last_attempt_at"] = stamp.isoformat()
+        if sent:
+            current["last_sent_date"] = _utc_date_str(stamp)
+        save_state(current)
+
+
 def maybe_send_ping(
     now: datetime | None = None,
     *,
@@ -316,12 +376,10 @@ def maybe_send_ping(
 
     body = json.dumps(payload, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
     status = send(url, body, TIMEOUT_SEC)
-    state["last_attempt_at"] = stamp.isoformat()
-    if 200 <= int(status) < 300:
-        state["last_sent_date"] = _utc_date_str(stamp)
-        save_state(state)
+    ok = 200 <= int(status) < 300
+    _record_send_result(str(state.get("install_id") or ""), stamp, sent=ok)
+    if ok:
         return True
-    save_state(state)
     logger.warning(
         "usage_ping: send failed with status %s (payload v=%s stage=%s keys=%s) — "
         "receiver may reject this schema (redeploy earnie-server if v2)",
@@ -357,13 +415,14 @@ def note_scenarios_calculated(n: int) -> None:
     if int(n) <= 0:
         raise ValueError(f"usage_ping: scenarios calculated count must be > 0, got {n!r}")
     try:
-        state = load_state()
-        current = int(state.get("scenarios_calc_count") or 0)
-        state["scenarios_calc_count"] = current + int(n)
-        if str(state.get("consent") or "unset") == "on":
-            state.pop("last_sent_date", None)
-            state.pop("last_attempt_at", None)
-        save_state(state)
+        with state_update_lock():
+            state = load_state()
+            current = int(state.get("scenarios_calc_count") or 0)
+            state["scenarios_calc_count"] = current + int(n)
+            if str(state.get("consent") or "unset") == "on":
+                state.pop("last_sent_date", None)
+                state.pop("last_attempt_at", None)
+            save_state(state)
         if (
             str(state.get("consent") or "unset") == "on"
             and not is_kill_switch_off()
