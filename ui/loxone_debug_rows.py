@@ -38,6 +38,7 @@ from ui.loxone_debug_write_rows import (  # noqa: F401  (re-exported)
     build_ehal_write_rows,
     build_intended_write_rows,
     build_write_rows_from_trace,
+    not_in_last_run_message,
     write_summary_from_rows,
 )
 

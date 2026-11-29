@@ -839,3 +839,92 @@ def test_mapping_on_a_secondary_battery_warns(monkeypatch, caplog) -> None:
         mod.channel_binding()
     hits = [r for r in caplog.records if "garage" in r.getMessage()]
     assert len(hits) == 1
+
+
+# --- live page 2026-11-29: written value vs. device value ---------------------------------------
+
+
+def _written_then_read_back(read_back: float):
+    from integrations import ehal_live_ess_min_soc as mod
+
+    big = [_res("A", "standby", 4.5)]
+    first = _cycle(big)
+    later = _START + timedelta(minutes=15)
+    tel = {"ess.house.get_ess_soc_min": read_back}
+    cycle = mod.plan_cycle(dict(_BAT), big, 60.0, telemetry=tel, now=later)
+    mod.finish_cycle(cycle, success=None, now=later)
+    return mod, first.write_pct
+
+
+def test_status_names_a_device_value_that_differs_from_the_written_one(channel) -> None:
+    mod, written = _written_then_read_back(20.0)
+    text = mod.status_text("house")
+    assert f"Sollwert {written:.1f} %" in text
+    assert "Gerät meldet 20.0 %" in text
+    assert "nicht übernommen" in text
+    assert "Schreibvorgänge heute 1 / 6" in text
+
+
+def test_status_with_a_matching_device_value(channel) -> None:
+    from integrations import ehal_live_ess_min_soc as mod
+
+    big = [_res("A", "standby", 4.5)]
+    written = _cycle(big).write_pct
+    later = _START + timedelta(minutes=15)
+    tel = {"ess.house.get_ess_soc_min": written}
+    cycle = mod.plan_cycle(dict(_BAT), big, 60.0, telemetry=tel, now=later)
+    mod.finish_cycle(cycle, success=None, now=later)
+    text = mod.status_text("house")
+    assert f"Gerät meldet {written:.1f} %" in text
+    assert "nicht übernommen" not in text
+
+
+def test_hold_note_for_the_write_table_when_nothing_was_written(channel) -> None:
+    mod, written = _written_then_read_back(20.0)
+    note = mod.min_soc_hold_note("house")
+    assert note.startswith("Kein Schreiben nötig")
+    assert f"Sollwert {written:.1f} %" in note
+    assert "zuletzt geschrieben 01:00" in note  # 00:00 UTC = 01:00 Vienna
+    assert "Gerät meldet 20.0 %" in note
+
+
+def test_write_table_uses_the_hold_note_for_set_ess_min_soc(monkeypatch) -> None:
+    from integrations import ehal_live_ess_min_soc as mod
+    import ui.loxone_debug  # noqa: F401 — loads loxone_debug_rows in the app's import order
+    from ui import loxone_debug_rows as rows
+
+    monkeypatch.setattr(mod, "min_soc_hold_note", lambda battery_id=None: "Kein Schreiben nötig — X")
+    assert rows.not_in_last_run_message("set_ess_min_soc", "Merker") == "Kein Schreiben nötig — X"
+    assert rows.not_in_last_run_message("set_ess_mode", "Merker") == "Nicht im letzten Lauf"
+    assert rows.not_in_last_run_message("set_ess_min_soc", "") == ""
+
+
+def test_status_right_after_a_new_write_waits_for_the_device(channel) -> None:
+    """A read-back from before this cycle's write is no answer to the new value."""
+    from integrations import ehal_live_ess_min_soc as mod
+
+    old = _cycle([_res("A", "standby", 4.5)]).write_pct
+    tel = {"ess.house.get_ess_soc_min": old}
+    later = _START + timedelta(minutes=15)
+    first = mod.plan_cycle(dict(_BAT), [_res("A", "standby", 4.5)], 60.0, telemetry=tel, now=later)
+    mod.finish_cycle(first, success=None, now=later)
+    again = _START + timedelta(minutes=30)
+    cycle = mod.plan_cycle(dict(_BAT), [_res("A", "standby", 2.0)], 60.0, telemetry=tel, now=again)
+    assert cycle.write_pct is not None and abs(cycle.write_pct - old) > 1.0
+    mod.finish_cycle(cycle, success=True, now=again)
+    text = mod.status_text("house")
+    assert f"Sollwert {cycle.write_pct:.1f} %" in text
+    assert "nicht übernommen" not in text
+    assert "noch keine Rückmeldung" in text
+
+
+def test_status_drops_a_device_value_that_is_no_longer_reported(channel) -> None:
+    from integrations import ehal_live_ess_min_soc as mod
+
+    _written_then_read_back(20.0)
+    later = _START + timedelta(minutes=30)
+    cycle = mod.plan_cycle(dict(_BAT), [_res("A", "standby", 4.5)], 60.0, telemetry={}, now=later)
+    mod.finish_cycle(cycle, success=None, now=later)
+    text = mod.status_text("house")
+    assert "Gerät meldet 20.0 %" not in text
+    assert "Gerät meldet keinen Wert" in text

@@ -202,7 +202,13 @@ def _device_pct(
         return float(last)
     read_back = _telemetry_soc_percent(telemetry_for_ess(telemetry, battery_id), "get_ess_soc_min")
     if read_back is None:
+        # No stale device value on the Live page once the device stops reporting.
+        entry.pop("device_read_pct", None)
+        entry.pop("device_read_at", None)
         return float(last)
+    # For the Live page: what the device reports, next to what Earnie wrote.
+    entry["device_read_pct"] = float(read_back)
+    entry["device_read_at"] = now.isoformat(timespec="seconds")
     age_s = (now - datetime.fromisoformat(str(written_at))).total_seconds()
     if age_s < READ_BACK_DELAY_S:
         return float(last)
@@ -448,11 +454,67 @@ def status_text(battery_id: str | None = None) -> str | None:
     entry = load_min_soc_entry(bid)
     today = local_today()
     writes = (entry.get("writes") or []) if entry.get("day") == today else []
-    last = entry.get("last_written_pct")
-    held = "noch nicht geschrieben" if last is None else f"{float(last):.1f} %"
     return (
-        f"Geräte-Min-SoC (set_ess_min_soc) ess.{bid}: {held}; "
+        f"Geräte-Min-SoC (set_ess_min_soc) ess.{bid}: {_written_and_device(entry)}; "
         f"Schreibvorgänge heute {len(writes)} / {max_writes_per_day()}"
+    )
+
+
+def _local_hhmm(iso: str) -> str:
+    from zoneinfo import ZoneInfo
+
+    moment = datetime.fromisoformat(str(iso))
+    return moment.astimezone(ZoneInfo(live.config.get_planning_timezone())).strftime("%H:%M")
+
+
+def _written_and_device(entry: dict[str, Any]) -> str:
+    """Written value (with time) and the device's read-back, marking a refused value."""
+    last = entry.get("last_written_pct")
+    if last is None:
+        return "noch nicht geschrieben"
+    text = f"Sollwert {float(last):.1f} %"
+    if entry.get("last_written_at"):
+        text += f", zuletzt geschrieben {_local_hhmm(entry['last_written_at'])}"
+    device = entry.get("device_read_pct")
+    if device is None:
+        return text + " · Gerät meldet keinen Wert (get_ess_soc_min)"
+    read_at, written_at = entry.get("device_read_at"), entry.get("last_written_at")
+    if written_at and (
+        not read_at
+        or (datetime.fromisoformat(str(read_at)) - datetime.fromisoformat(str(written_at))).total_seconds()
+        < READ_BACK_DELAY_S
+    ):
+        # Read before (or right after) the last write: no answer to the new value yet.
+        return text + " · Gerät: noch keine Rückmeldung zum neuen Wert"
+    text += f" · Gerät meldet {float(device):.1f} %"
+    if abs(float(device) - float(last)) > READ_BACK_TOLERANCE_PCT + 1e-9:
+        text += (
+            " — nicht übernommen; Earnie hält die Reserve per Entladesperre / Entladegrenze"
+        )
+    return text
+
+
+def min_soc_hold_note(battery_id: str | None = None) -> str | None:
+    """Write-table text for ``set_ess_min_soc`` in a run without a write; ``None`` if inactive.
+
+    The field is written only on a change (flash limit), so most runs have no write row.
+    """
+    from house_config.ess_bindings import primary_battery
+    from runtime_store.ess_min_soc_state import load_min_soc_entry
+
+    if not channel_binding():
+        return None
+    bid = battery_id
+    if bid is None:
+        bid = str((primary_battery() or {}).get("id") or "").strip()
+    if not bid:
+        return None
+    entry = load_min_soc_entry(bid)
+    if entry.get("last_written_pct") is None:
+        return None
+    return (
+        "Kein Schreiben nötig (nur bei Änderung, Flash-Schutz) — "
+        + _written_and_device(entry)
     )
 
 
