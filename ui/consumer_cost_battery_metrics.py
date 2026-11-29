@@ -111,7 +111,8 @@ class BatteryPeriodMetrics:
 
     ``charge_kwh`` / ``discharge_kwh`` are the measured battery energies (before the flow
     allocation of the chart); η and B use them minus ``stored_delta_kwh`` (None: no SoC
-    at both window edges, so no SoC correction). ``clipped_discharge_kwh`` is measured
+    at both window edges or no battery capacity, so no SoC correction; the SoC fields
+    tell which). ``clipped_discharge_kwh`` is measured
     discharge the chart flows leave out because PV and grid already cover the load.
     """
 
@@ -163,8 +164,8 @@ def build_battery_period_metrics(
         charge_kwh=round(charge, 4),
         discharge_kwh=round(discharge, 4),
         stored_delta_kwh=stored,
-        soc_start_percent=totals.soc_start_percent if stored is not None else None,
-        soc_end_percent=totals.soc_end_percent if stored is not None else None,
+        soc_start_percent=totals.soc_start_percent,
+        soc_end_percent=totals.soc_end_percent,
         clipped_discharge_kwh=round(
             max(0.0, discharge - float(totals.battery_discharge_kwh)), 4
         ),

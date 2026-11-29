@@ -608,6 +608,38 @@ def test_battery_caption_says_when_no_soc_correction_was_possible() -> None:
     assert "PV-Messung prüfen" in caption
 
 
+def test_battery_soc_correction_needs_the_soc_at_the_window_start() -> None:
+    """A SoC logged only later in the window must not be taken as the start SoC."""
+    from ui.consumer_cost_battery_metrics import build_battery_period_metrics
+
+    early = _grid_charge_slot(datetime(2026, 11, 24, 2, 0))
+    late = _grid_charge_slot(datetime(2026, 11, 26, 2, 0), soc_start=20.0, soc_end=30.0)
+    totals = aggregate_slots((early, late))
+    assert totals.soc_start_percent is None
+    assert totals.soc_end_percent == pytest.approx(30.0)
+
+    metrics = build_battery_period_metrics(
+        totals, eta_nominal=0.9, standby_power_kw=0.0, capacity_kwh=10.0
+    )
+    assert metrics.stored_delta_kwh is None
+
+
+def test_battery_caption_names_a_missing_capacity() -> None:
+    from ui.consumer_cost_analysis_charts import battery_flow_balance_caption
+    from ui.consumer_cost_battery_metrics import build_battery_period_metrics
+
+    totals = aggregate_slots(
+        (_grid_charge_slot(datetime(2026, 11, 24, 2, 0), soc_start=20.0, soc_end=30.0),)
+    )
+    metrics = build_battery_period_metrics(
+        totals, eta_nominal=0.9, standby_power_kw=0.0, capacity_kwh=None
+    )
+    assert metrics.stored_delta_kwh is None
+    caption = battery_flow_balance_caption(metrics)
+    assert "Batteriekapazität fehlt im Hauskonfigurator" in caption
+    assert "kein SoC an beiden Fenstergrenzen" not in caption
+
+
 def test_slot_from_replay_entry_takes_the_soc_of_the_closed_interval() -> None:
     from ui.consumer_cost_analysis_data import slot_from_replay_entry
 

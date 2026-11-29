@@ -574,15 +574,13 @@ def aggregate_slots(slots: Sequence[CostAnalysisSlot]) -> PeriodTotals:
     charge = discharge = charge_pv = charge_grid = 0.0
     discharge_load = export_batt = 0.0
     power_charge = power_discharge = 0.0
-    soc_start: float | None = None
-    soc_end: float | None = None
+    # SoC only at the window edges: a later first SoC would cover a shorter span
+    # than the summed energies.
+    soc_start = slots[0].soc_start_percent if slots else None
+    soc_end = slots[-1].soc_end_percent if slots else None
     for slot in slots:
         power_charge += slot.battery_power_charge_kwh
         power_discharge += slot.battery_power_discharge_kwh
-        if soc_start is None and slot.soc_start_percent is not None:
-            soc_start = slot.soc_start_percent
-        if slot.soc_end_percent is not None:
-            soc_end = slot.soc_end_percent
         charge += slot.battery_charge_kwh
         discharge += slot.battery_discharge_kwh
         charge_pv += slot.charge_from_pv_kwh

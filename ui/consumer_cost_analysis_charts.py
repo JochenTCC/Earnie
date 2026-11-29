@@ -311,6 +311,11 @@ def battery_flow_balance_caption(metrics: BatteryPeriodMetrics) -> str:
             f"(Speicherinhalt {format_decimal(metrics.stored_delta_kwh, signed=True)} kWh, "
             "für Wirkungsgrad und Standby herausgerechnet)."
         )
+    elif metrics.soc_start_percent is not None and metrics.soc_end_percent is not None:
+        parts.append(
+            "Wirkungsgrad und Standby ohne SoC-Korrektur "
+            "(Batteriekapazität fehlt im Hauskonfigurator)."
+        )
     else:
         parts.append(
             "Wirkungsgrad und Standby ohne SoC-Korrektur "
