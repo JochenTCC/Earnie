@@ -224,14 +224,14 @@ def with_modeled_pv_from_all_scenarios(
             prefer_scenario_id=live_scenario_id,
         )
         if settings is None:
-            continue
+            raise ValueError(f"PV-Feld '{pv_id}': in keinem Szenario aufgelöst.")
         single = dict(settings)
         single["_planning_pv_systems"] = [pv]
         climate = ModeledClimateContext.from_scenario(single)
         series_map = climate.pv_kw_by_system_for_slots(slots)
         values = series_map.get(pv_id)
         if values is None:
-            continue
+            raise ValueError(f"PV-Feld '{pv_id}': keine modellierte PV-Leistung berechnet.")
         by_system[pv_id] = values
         labels[pv_id] = str(pv.get("label") or pv_id)
 
@@ -295,7 +295,7 @@ def with_imported_pv_overlay(
     from data.consumption_profiles import csv_kw_at_datetime
 
     if not Path(path).is_file():
-        return bundle
+        raise FileNotFoundError(f"PV-Import-CSV (pv_profile_csv) nicht gefunden: {path}")
     values = [
         float(csv_kw_at_datetime(path, datetime.strptime(ts, "%Y-%m-%d %H:%M:%S")))
         for ts in bundle.timestamps

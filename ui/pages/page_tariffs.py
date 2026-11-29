@@ -78,8 +78,8 @@ def _select_profile(profiles: dict[str, dict], request: dict | None) -> str:
     live_id = resolve_live_profile_id({"profiles": profiles})
     if not live_id:
         st.warning(
-            "Das Live-Szenario verweist auf ein Hausprofil, das es nicht gibt — "
-            "bitte im Szenarienkonfigurator korrigieren. Bis dahin zeigt die "
+            "Das Live-Szenario fehlt oder verweist auf ein Hausprofil, das es nicht "
+            "gibt — bitte im Szenarienkonfigurator korrigieren. Bis dahin zeigt die "
             "Auswahl das erste Hausprofil."
         )
     wanted = (request or {}).get("profile_id")

@@ -74,12 +74,23 @@ def _pv_bindings_src(
 
 
 def _replace_entity_in_list(items: list, save_spec: dict, ids: set[str]) -> list:
-    """``items`` without the entries matching ``ids``, plus ``save_spec``."""
-    kept = [
-        item for item in items if str(item.get("id", "")).strip() not in ids
-    ]
-    kept.append(save_spec)
-    return kept
+    """``items`` with ``save_spec`` in place of the first entry matching ``ids``.
+
+    The saved entity keeps its position (PV / inverter order must not jump on every
+    save); further matches are dropped; a new entity is appended.
+    """
+    out: list = []
+    placed = False
+    for item in items:
+        if str(item.get("id", "")).strip() in ids:
+            if not placed:
+                out.append(save_spec)
+                placed = True
+            continue
+        out.append(item)
+    if not placed:
+        out.append(save_spec)
+    return out
 
 
 def upsert_pv_system(
@@ -285,11 +296,13 @@ def upsert_inverter(
     normalize_inverter(save_spec, 0)
     from house_config.required_signal_activation import activate_inverter_required
 
+    # Rewrite the PV / battery refs first: on an id change the PV systems still point at
+    # ``old_id`` and the attached-PV key of the new id would not be activated.
+    if old_id and old_id != entity_id:
+        _rewrite_inverter_refs_in_doc(data, old_id, entity_id)
     save_spec = activate_inverter_required(
         save_spec, pv_systems=data.get("pv_systems") or []
     )
-    if old_id and old_id != entity_id:
-        _rewrite_inverter_refs_in_doc(data, old_id, entity_id)
     data["inverters"] = _replace_entity_in_list(
         inverters, save_spec, {entity_id, old_id}
     )
@@ -422,7 +435,13 @@ def _rewrite_id_list_in_scenarios(key: str, old_id: str, new_id: str) -> bool:
     return changed
 
 
-def _live_scenario_settings() -> dict:
+def _live_scenario_settings_or_none() -> dict | None:
+    """Settings of the Live-Szenario; ``None`` when it does not exist (yet).
+
+    A missing live scenario is a real state (onboarding: no scenario file or no
+    ``live`` entry yet; the setup checklist names it). Callers that need a scenario
+    reference must treat ``None`` as "missing", not as an empty scenario.
+    """
     from house_config.scenario_resolution import (
         find_scenario_settings,
         get_live_scenario_id,
@@ -434,7 +453,13 @@ def _live_scenario_settings() -> dict:
     try:
         return find_scenario_settings(scenarios_path, live_id)
     except ValueError:
-        return {}
+        return None
+
+
+def _live_scenario_settings() -> dict:
+    """Settings of the Live-Szenario; ``{}`` (no references) when it does not exist."""
+    settings = _live_scenario_settings_or_none()
+    return {} if settings is None else settings
 
 def get_planning_tariff_selection() -> tuple[str, str]:
     settings = _live_scenario_settings()
@@ -458,7 +483,8 @@ def get_live_scenario_refs() -> dict:
         normalize_pv_system_ids,
     )
 
-    settings = dict(_live_scenario_settings())
+    found = _live_scenario_settings_or_none()
+    settings = dict(found or {})
     if "battery_id" in settings and "battery_ids" not in settings:
         bid = str(settings.pop("battery_id") or "").strip()
         settings["battery_ids"] = [bid] if bid else []
@@ -473,6 +499,8 @@ def get_live_scenario_refs() -> dict:
         "import_tariff_id": str(settings.get("import_tariff_id", "") or "").strip(),
         "export_tariff_id": str(settings.get("export_tariff_id", "") or "").strip(),
         "house_profile_id": str(settings.get("house_profile_id", "") or "").strip(),
+        # True: there is no Live-Szenario; the empty references above mean "missing".
+        "live_scenario_missing": found is None,
     }
 
 
@@ -483,9 +511,13 @@ def resolve_live_profile_id(house_doc: dict) -> str:
     daemon uses (``house_config.scenario_resolution._prepare_live_scenario_settings``).
     A ``house_profile_id`` that names no profile in ``house_doc`` returns ``""``:
     the optimizer rejects such a scenario, so callers must report it instead of
-    working on another profile.
+    working on another profile. A missing Live-Szenario returns ``""`` as well
+    (there is no reference to default from).
     """
-    profile_id = str(get_live_scenario_refs().get("house_profile_id") or "").strip()
+    refs = get_live_scenario_refs()
+    if refs.get("live_scenario_missing"):
+        return ""
+    profile_id = str(refs.get("house_profile_id") or "").strip()
     profiles = house_doc.get("profiles") or {}
     if isinstance(profiles, dict):
         ids = [str(key) for key in profiles if str(key or "").strip()]

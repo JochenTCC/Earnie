@@ -190,7 +190,7 @@ def _load_grid_fee_catalog_for_ui() -> dict:
 
 def _render_nne_area_fields(
     catalog: dict, *, session_scope: str, land: str, region: str
-) -> tuple[str | None, float]:
+) -> tuple[str | None, float | None]:
     """Netzbereich select plus own Arbeitspreis (user grid area) when chosen."""
     from house_config.edibert_tariffs import region_grid_area, region_label
     from house_config.own_grid_fee import OWN_AREA
@@ -219,22 +219,28 @@ def _render_nne_area_fields(
             f"Einziger Netzbereich in Region {region_label(land, region)} — "
             "wird beim Wählen der Region gesetzt."
         )
-    base_manual = 0.0
+    base_manual: float | None = 0.0
     if area_choice == OWN_AREA:
-        base_manual = float(
-            labeled_number_input(
-                "Netznutzung Arbeitspreis (Cent/kWh)",
-                min_value=0.0,
-                step=0.001,
-                help=(
-                    "Netznutzungs-Arbeitspreis netto (ohne USt). "
-                    "0 = bewusst kein Netzentgelt."
-                ),
-                ratios=WIDE_LABEL_RATIOS,
-                key=_scoped_key(session_scope, "house_profile_nne_ap"),
-            )
-            or 0.0
+        raw_base = labeled_number_input(
+            "Netznutzung Arbeitspreis (Cent/kWh)",
+            min_value=0.0,
+            step=0.001,
+            help=(
+                "Netznutzungs-Arbeitspreis netto (ohne USt). "
+                "0 = bewusst kein Netzentgelt."
+            ),
+            ratios=WIDE_LABEL_RATIOS,
+            key=_scoped_key(session_scope, "house_profile_nne_ap"),
         )
+        if raw_base is None:
+            st.error(
+                "Eigener Netznutzungs-Arbeitspreis fehlt (kein eigener Netzbereich für "
+                "dieses Hausprofil im Netzentgelt-Katalog). Arbeitspreis eingeben — bis "
+                "dahin wird das Hausprofil nicht gespeichert."
+            )
+            base_manual = None
+        else:
+            base_manual = float(raw_base)
     return area_choice, base_manual
 
 

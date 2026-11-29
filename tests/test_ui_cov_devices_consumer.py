@@ -349,11 +349,13 @@ def test_list_rolling_windows_for_kind_steps_back_from_latest():
         list_rolling_windows_for_kind(stamps, PeriodKind.ISO_WEEK)
 
 
-def test_window_containing_date_first_match_or_none():
+def test_window_containing_date_most_of_the_day_or_none():
     w1 = TimeWindow(datetime(2026, 9, 1), datetime(2026, 9, 8), PeriodKind.ROLLING_7)
     w2 = TimeWindow(datetime(2026, 9, 8), datetime(2026, 9, 15), PeriodKind.ROLLING_7)
     assert window_containing_date([w1, w2], date(2026, 9, 3)) is w1
-    assert window_containing_date([w1, w2], date(2026, 9, 8)) is w1  # shared boundary day
+    # Shared boundary day: w1 ends at its first instant, w2 holds the whole day
+    # (review 2026-11-28 #25: the first match was the window with almost none of it).
+    assert window_containing_date([w1, w2], date(2026, 9, 8)) is w2
     assert window_containing_date([w1, w2], date(2026, 9, 15)) is w2
     assert window_containing_date([w1, w2], date(2026, 9, 16)) is None
     assert window_containing_date([], date(2026, 9, 3)) is None

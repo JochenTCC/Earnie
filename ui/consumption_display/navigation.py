@@ -120,6 +120,14 @@ def _apply_iso_week_jump(
     if iso_week < 1 or iso_week > 53:
         st.session_state[error_key] = f"Ungültige Kalenderwoche: {iso_week}."
         return
+    weeks_in_year = date(iso_year, 12, 28).isocalendar().week
+    if iso_week > weeks_in_year:
+        # KW 53 exists only in some years; the label helper would raise for it.
+        st.session_state[error_key] = (
+            f"KW {iso_week}/{iso_year} gibt es nicht ({iso_year} hat {weeks_in_year} "
+            "Kalenderwochen)."
+        )
+        return
     target_idx = week_index_for_iso(weeks, iso_year, iso_week)
     if target_idx is None:
         st.session_state[error_key] = (
@@ -218,9 +226,16 @@ def _sync_period_index(
     token: str,
     default_to_latest: bool,
 ) -> int:
-    """Reset on token change, mirror the legacy week_idx keys, clamp to range."""
+    """Reset on token change, mirror the legacy week_idx keys, clamp to range.
+
+    Rolling windows are anchored at the newest data point: a window that appears as data
+    grows is added at the newest end, so the stored index moves along by the added count
+    (the user keeps looking at the newest window, or the same number of pages back).
+    ISO weeks are fixed in time; their index stays.
+    """
     period_idx_key = f"{key_prefix}_period_idx"
     period_reset_key = f"{key_prefix}_period_reset"
+    period_count_key = f"{key_prefix}_period_count"
     jump_error_key = f"{key_prefix}_period_jump_error"
     # Legacy ISO keys — keep reset in sync when SE/HK still use week_idx.
     legacy_week_idx_key = f"{key_prefix}_week_idx"
@@ -234,8 +249,15 @@ def _sync_period_index(
         st.session_state[legacy_week_idx_key] = initial
         st.session_state.pop(jump_error_key, None)
         st.session_state.pop(f"{key_prefix}_week_jump_error", None)
+        # The count belongs to the old token's windows (e.g. 7 instead of 28 days).
+        st.session_state.pop(period_count_key, None)
 
     period_idx = int(st.session_state.get(period_idx_key, 0))
+    previous_count = st.session_state.get(period_count_key)
+    anchored_at_newest = bool(windows) and windows[0].kind != PeriodKind.ISO_WEEK
+    if anchored_at_newest and previous_count is not None:
+        period_idx += len(windows) - int(previous_count)
+    st.session_state[period_count_key] = len(windows)
     period_idx = max(0, min(period_idx, len(windows) - 1))
     st.session_state[period_idx_key] = period_idx
     st.session_state[legacy_week_idx_key] = period_idx

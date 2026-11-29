@@ -112,6 +112,9 @@ class CostAnalysisSeries:
     consumer_labels: Mapping[str, str]
     data_start: datetime | None
     data_end: datetime | None
+    # Logged slots without any Ist measurement (no usable closed interval, no decision
+    # snapshot): left out of ``slots`` — their forecast / plan powers are no actual use.
+    slots_without_ist: tuple[datetime, ...] = ()
 
 
 def attribute_load_shares(
@@ -466,7 +469,11 @@ def build_cost_analysis_series(
     """Load all present history slots and attribute costs (live log only)."""
     from datetime import timedelta
 
-    from runtime_store.slot_ist_powers import index_closed_intervals_by_start
+    from runtime_store.slot_ist_powers import (
+        IST_SOURCE_EMPTY,
+        index_closed_intervals_by_start,
+        resolve_ist_snapshot,
+    )
 
     earliest = optimization_history.earliest_replay_completed_at()
     if earliest is None:
@@ -489,6 +496,13 @@ def build_cost_analysis_series(
     plan_slots = sorted(s for s in by_slot if s < end)
     if not plan_slots:
         return None
+    without_ist = tuple(
+        slot_start
+        for slot_start in plan_slots
+        if resolve_ist_snapshot(slot_start, by_slot[slot_start], closed_by)[1]
+        == IST_SOURCE_EMPTY
+    )
+    skipped = set(without_ist)
     slots = tuple(
         slot_from_replay_entry(
             by_slot[slot_start],
@@ -498,12 +512,14 @@ def build_cost_analysis_series(
             closed_by_interval=closed_by,
         )
         for slot_start in plan_slots
+        if slot_start not in skipped
     )
     return CostAnalysisSeries(
         slots=slots,
         consumer_labels=_consumer_labels(flex),
-        data_start=slots[0].slot_start,
-        data_end=slots[-1].slot_start,
+        data_start=slots[0].slot_start if slots else None,
+        data_end=slots[-1].slot_start if slots else None,
+        slots_without_ist=without_ist,
     )
 
 

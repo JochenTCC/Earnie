@@ -76,12 +76,14 @@ def test_house_battery_becomes_a_physical_powerstation():
     from house_config.inverter import DEFAULT_INVERTER_EFFICIENCY
 
     at = _session("Batterien")
+    # Opening the tab writes nothing (review 2026-11-28 #7): compare with the file as is.
+    stored = _battery()
     at.selectbox(key=_key("planning_battery_type")).set_value("Powerstation")
     # Backing starts at Virtuell, which needs a second house battery: refused, no write.
     at.run(timeout=_TIMEOUT_S)
     assert not at.exception
     assert not any("regulates_on" in e.value for e in at.error)
-    assert _battery()["type"] == "house"
+    assert _battery() == stored
     at.selectbox(key=_key("planning_battery_backing")).set_value("Physisch")
     _ok(at.run(timeout=_TIMEOUT_S))
     _ok(at.run(timeout=_TIMEOUT_S))

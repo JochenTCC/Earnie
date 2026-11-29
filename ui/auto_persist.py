@@ -58,6 +58,22 @@ def seed_persisted(state_key: str, payload: Any) -> None:
     st.session_state[f"_auto_persist_fp::{state_key}"] = payload_fingerprint(payload)
 
 
+def new_draft_unchanged(state_key: str, payload: Any) -> bool:
+    """True while a "— neu —" draft still equals its first render: nothing to create yet.
+
+    The first call records ``payload`` as the draft baseline. Editors call
+    ``forget_new_draft_baseline`` whenever they reseed the draft widgets, so the next
+    draft (other default label, other template) gets its own baseline.
+    """
+    fingerprint = payload_fingerprint(payload)
+    baseline = st.session_state.setdefault(f"_draft_baseline::{state_key}", fingerprint)
+    return baseline == fingerprint
+
+
+def forget_new_draft_baseline(state_key: str) -> None:
+    st.session_state.pop(f"_draft_baseline::{state_key}", None)
+
+
 def forget_persisted(state_key: str) -> None:
     """Drop the saved fingerprint of ``state_key`` (its entry was deleted from the file)."""
     st.session_state.pop(f"_auto_persist_fp::{state_key}", None)

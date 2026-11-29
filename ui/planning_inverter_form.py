@@ -27,11 +27,17 @@ from house_config.inverter import (
 )
 from house_config.label_uniqueness import allocate_unique_label
 from runtime_store.persist_paths import resolve_components_json_path
+from runtime_store.shadow.errors import ConfigReadOnlyError
 from ui.flash import flash
 from ui.auto_persist import (
+    SHADOW_READONLY_CAPTION,
     auto_persist,
+    forget_new_draft_baseline,
+    new_draft_unchanged,
     payload_fingerprint,
+    persisted_state_known,
     require_saved,
+    seed_persisted,
     warn_not_saved,
 )
 from ui.form_layout import labeled_number_input, labeled_selectbox, labeled_text_input
@@ -50,6 +56,7 @@ _SESSION_SELECTED_ID_KEY = "planning_inv_selected_id"
 _SESSION_SUPPRESS_AUTOPERSIST_KEY = "planning_inv_suppress_autopersist"
 _SESSION_TEMPLATE_SOURCE_KEY = "planning_inv_template_source"
 _SESSION_PROVISIONAL_LABEL_KEY = "planning_inv_provisional_label"
+_NEW_DRAFT_KEY = "planning_inv::__new__"
 
 _TYPE_LABELS_DE = {
     INVERTER_TYPE_HYBRID: "Hybrid (PV + Batterie)",
@@ -196,14 +203,18 @@ def _inv_widget_state_missing(session_scope: str) -> bool:
     return _scoped_key(session_scope, "planning_inv_label") not in st.session_state
 
 
-def _sync_inv_session(session_scope: str, existing: dict, *, file_stamp: str) -> None:
+def _sync_inv_session(session_scope: str, existing: dict, *, file_stamp: str) -> bool:
+    """Reseed the widgets from ``existing`` when needed; True when this run reseeded."""
     scope_changed = st.session_state.get(_SESSION_SYNC_KEY) != session_scope
     file_changed = st.session_state.get(_SESSION_FILE_STAMP_KEY) != file_stamp
     if scope_changed or file_changed or _inv_widget_state_missing(session_scope):
         _clear_scoped_widget_keys(session_scope)
         _seed_inv_widget_state(session_scope, existing)
+        forget_new_draft_baseline(_NEW_DRAFT_KEY)
         st.session_state[_SESSION_SYNC_KEY] = session_scope
         st.session_state[_SESSION_FILE_STAMP_KEY] = file_stamp
+        return True
+    return False
 
 
 def _apply_pending_inv_select() -> None:
@@ -266,12 +277,13 @@ def _render_inv_select() -> dict:
             st.session_state[_SESSION_SELECTED_ID_KEY] = sid
         existing = inv_map.get(selected, {})
     session_scope = _inv_session_scope(selected, is_new=is_new)
-    _sync_inv_session(session_scope, existing, file_stamp=_config_file_stamp())
+    reseeded = _sync_inv_session(session_scope, existing, file_stamp=_config_file_stamp())
     return {
         "inv_ids": inv_ids,
         "is_new": is_new,
         "existing": existing,
         "session_scope": session_scope,
+        "reseeded": reseeded,
     }
 
 
@@ -321,7 +333,8 @@ def _render_inv_limit_fields(session_scope: str) -> tuple[float, float, float, f
     """η_inv and the three power-cap widgets (efficiency, max AC, max PV, max charge)."""
     efficiency = labeled_number_input(
         "Wirkungsgrad DC↔AC (η_inv)",
-        min_value=0.5,
+        # Same range as the validation (0, 1]: a narrower bound clamps a stored value.
+        min_value=0.0,
         max_value=1.0,
         step=0.01,
         key=_scoped_key(session_scope, "planning_inv_efficiency"),
@@ -428,10 +441,18 @@ def _persist_inv_form(
     entity_id: str,
     is_new: bool,
     ready: bool,
+    reseeded: bool = False,
 ) -> None:
     payload = {"id": entity_id, **_inv_save_payload(fields)}
     persist_key = f"planning_inv::{stable_id or entity_id}"
     suppress = bool(st.session_state.pop(_SESSION_SUPPRESS_AUTOPERSIST_KEY, False))
+    if is_new and new_draft_unchanged(_NEW_DRAFT_KEY, payload):
+        # "— neu —" shows editable defaults: create an inverter only after a real edit.
+        return
+    if not is_new and reseeded and not persisted_state_known(persist_key):
+        # Widgets were seeded from the file in this run: nothing to write until an edit.
+        seed_persisted(persist_key, payload)
+        return
     if suppress and ready:
         st.session_state[f"_auto_persist_fp::{persist_key}"] = payload_fingerprint(
             payload
@@ -462,12 +483,16 @@ def _render_inv_id_from_label(stable_id: str, fields: dict) -> None:
         key="planning_inv_id_from_label",
         help=f"Aktuelle ID `{stable_id}` → aus Bezeichnung `{desired}` (danach fest).",
     ):
-        persisted = _save_inv(
-            fields,
-            stable_id=stable_id,
-            is_new=False,
-            force_id_from_label=True,
-        )
+        try:
+            persisted = _save_inv(
+                fields,
+                stable_id=stable_id,
+                is_new=False,
+                force_id_from_label=True,
+            )
+        except ConfigReadOnlyError:
+            st.caption(SHADOW_READONLY_CAPTION)
+            return
         if persisted:
             flash("success", f"ID gesetzt: `{persisted}`")
             st.rerun()
@@ -478,6 +503,9 @@ def _render_inv_delete(stable_id: str) -> None:
         return
     try:
         delete_inverter(stable_id)
+    except ConfigReadOnlyError:
+        st.caption(SHADOW_READONLY_CAPTION)
+        return
     except ValueError as exc:
         st.error(str(exc))
         return
@@ -507,9 +535,14 @@ def render_inverter_planning_tab() -> None:
     fields = _render_inv_fields(ctx["session_scope"], existing=ctx["existing"])
     stable_id = "" if is_new else str(ctx["existing"].get("id", ""))
     label = fields["label"]
-    ready = bool(str(label or "").strip())
+    blockers: list[str] = []
+    if not str(label or "").strip():
+        blockers.append("Bezeichnung")
+    if float(fields["efficiency"] or 0.0) <= 0.0:
+        blockers.append("Wirkungsgrad > 0")
+    ready = not blockers
     if not ready:
-        warn_not_saved("Wechselrichter", ["Bezeichnung"])
+        warn_not_saved("Wechselrichter", blockers)
     taken = {iid for iid in ctx["inv_ids"] if iid != stable_id}
     entity_id = stable_id.strip() or slug_id(label or "wechselrichter", existing=taken)
     _persist_inv_form(
@@ -518,6 +551,7 @@ def render_inverter_planning_tab() -> None:
         entity_id=entity_id,
         is_new=is_new,
         ready=ready,
+        reseeded=ctx["reseeded"],
     )
     if not is_new and stable_id:
         _render_inv_id_from_label(stable_id, fields)

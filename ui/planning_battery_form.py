@@ -27,8 +27,11 @@ from ui.planning_battery_inverter import (
 )
 from ui.auto_persist import (
     auto_persist,
+    new_draft_unchanged,
     payload_fingerprint,
+    persisted_state_known,
     require_saved,
+    seed_persisted,
     warn_not_saved,
 )
 from ui.form_layout import labeled_selectbox
@@ -40,6 +43,7 @@ from ui.label_select import (
 )
 from ui.planning_battery_fields import _render_battery_fields
 from ui.planning_battery_state import (  # noqa: F401 — re-exports used by tests
+    NEW_BATTERY_DRAFT_KEY,
     _SESSION_FILE_STAMP_KEY,
     _SESSION_PROVISIONAL_LABEL_KEY,
     _SESSION_SELECT_PENDING_KEY,
@@ -128,12 +132,13 @@ def _render_battery_select() -> dict:
     existing = _resolve_battery_existing(selected, battery_map, is_new=is_new)
     session_scope = _battery_session_scope(selected, is_new=is_new)
     file_stamp = _config_file_stamp()
-    _sync_battery_session(session_scope, existing, file_stamp=file_stamp)
+    reseeded = _sync_battery_session(session_scope, existing, file_stamp=file_stamp)
     return {
         "battery_ids": battery_ids,
         "is_new": is_new,
         "existing": existing,
         "session_scope": session_scope,
+        "reseeded": reseeded,
     }
 
 
@@ -247,12 +252,20 @@ def _persist_battery_form(
     entity_id: str,
     is_new: bool,
     ready: bool,
+    reseeded: bool = False,
 ) -> None:
     payload = {"id": entity_id, **_battery_save_payload(fields)}
     if fields.get("builtin_inverter"):
         payload["builtin_inverter"] = dict(fields["builtin_inverter"])
     persist_key = f"planning_battery::{stable_id or entity_id}"
     suppress = bool(st.session_state.pop(_SESSION_SUPPRESS_AUTOPERSIST_KEY, False))
+    if is_new and new_draft_unchanged(NEW_BATTERY_DRAFT_KEY, payload):
+        # "— neu —" shows editable defaults: create a battery only after a real edit.
+        return
+    if not is_new and reseeded and not persisted_state_known(persist_key):
+        # Widgets were seeded from the file in this run: nothing to write until an edit.
+        seed_persisted(persist_key, payload)
+        return
     if suppress and ready:
         # Mark draft as clean without writing so delete-of-last is not undone.
         st.session_state[f"_auto_persist_fp::{persist_key}"] = payload_fingerprint(
@@ -289,12 +302,16 @@ def _render_battery_id_from_label(stable_id: str, fields: dict) -> None:
         key="planning_battery_id_from_label",
         help=help_txt,
     ):
-        persisted = _save_battery(
-            fields,
-            stable_id=stable_id,
-            is_new=False,
-            force_id_from_label=True,
-        )
+        try:
+            persisted = _save_battery(
+                fields,
+                stable_id=stable_id,
+                is_new=False,
+                force_id_from_label=True,
+            )
+        except ConfigReadOnlyError:
+            st.caption(SHADOW_READONLY_CAPTION)
+            return
         if persisted:
             flash("success", f"ID gesetzt: `{persisted}`")
             st.rerun()
@@ -347,19 +364,20 @@ def render_battery_planning_tab() -> None:
     inv_ok = (not needs_inv) or bool(str(fields.get("inverter_id") or "").strip()) or (
         bat_type == "powerstation" and backing != BACKING_VIRTUAL
     )
-    ready = (
-        bool(str(label or "").strip())
-        and float(fields["capacity"] or 0) > 0
-        and inv_ok
-    )
+    blockers: list[str] = []
+    if not str(label or "").strip():
+        blockers.append("Bezeichnung")
+    if float(fields["capacity"] or 0) <= 0:
+        blockers.append("Kapazität > 0")
+    if needs_inv and not inv_ok:
+        blockers.append("Wechselrichter wählen (Tab Wechselrichter zuerst anlegen)")
+    # The widgets allow 0 (same range as the validation (0, 1]); 0 itself is invalid.
+    if float(fields["efficiency"] or 0) <= 0:
+        blockers.append("Wirkungsgrad > 0")
+    if float(fields["threshold_percent"] or 0) <= 0:
+        blockers.append("Leistungs-Schwelle > 0")
+    ready = not blockers
     if not ready:
-        blockers: list[str] = []
-        if not str(label or "").strip():
-            blockers.append("Bezeichnung")
-        if float(fields["capacity"] or 0) <= 0:
-            blockers.append("Kapazität > 0")
-        if needs_inv and not inv_ok:
-            blockers.append("Wechselrichter wählen (Tab Wechselrichter zuerst anlegen)")
         warn_not_saved("Batterie", blockers)
     taken = {bid for bid in ctx["battery_ids"] if bid != stable_id}
     entity_id = stable_id.strip() or slug_id(label or "batterie", existing=taken)
@@ -369,6 +387,7 @@ def render_battery_planning_tab() -> None:
         entity_id=entity_id,
         is_new=is_new,
         ready=ready,
+        reseeded=ctx["reseeded"],
     )
     if not is_new and stable_id:
         _render_battery_id_from_label(stable_id, fields)

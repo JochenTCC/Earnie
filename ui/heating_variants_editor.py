@@ -17,7 +17,13 @@ from house_config.heating_systems import (
     reference_ids_by_profile,
     variant_system_id,
 )
-from ui.auto_persist import auto_persist, persisted_state_known, seed_persisted
+from runtime_store.shadow.errors import ConfigReadOnlyError
+from ui.auto_persist import (
+    SHADOW_READONLY_CAPTION,
+    auto_persist,
+    persisted_state_known,
+    seed_persisted,
+)
 from ui.number_format import format_decimal, format_general
 from ui.label_select import label_select_choices, resolve_label_select
 
@@ -135,10 +141,27 @@ def _persist_key(system_id: str) -> str:
     return f"hsv_variant::{system_id}"
 
 
-def _render_copy_button(entry: dict, components: dict, catalog: list[dict]) -> None:
+def _reload_catalog() -> tuple[dict, list[dict]]:
+    """Components and catalog as on disk now (the auto-save may have written this run)."""
+    components, catalog, _house_raw, _scenarios_raw = _load()
+    return components, catalog
+
+
+def _render_copy_button(entry: dict) -> None:
     if st.button("Als neue Variante kopieren", key="hsv_copy"):
-        new = _copy_of(entry, catalog)
-        _save_catalog(components, [*catalog, new])
+        # Copy from the file, not from the run-start catalog: an edit made in the same
+        # run was saved above and must be neither lost nor left out of the copy.
+        components, catalog = _reload_catalog()
+        source = next((e for e in catalog if e["id"] == entry["id"]), None)
+        if source is None:
+            st.error(f"Heizsystem '{entry['id']}' fehlt in components.json.")
+            return
+        new = _copy_of(source, catalog)
+        try:
+            _save_catalog(components, [*catalog, new])
+        except ConfigReadOnlyError:
+            st.caption(SHADOW_READONLY_CAPTION)
+            return
         _select(new["id"])
 
 
@@ -224,7 +247,7 @@ def render_heating_variants_editor() -> None:
             + ": nur lesbar, Änderungen im Bereich „Hausprofil“ (sie verschieben die Grundlast)."
         )
         st.markdown("\n".join(f"- {line}" for line in _summary_lines(entry)))
-        _render_copy_button(entry, components, catalog)
+        _render_copy_button(entry)
         return
 
     scope = f"hsv_g{int(st.session_state.get(_EDIT_GEN_KEY, 0))}_{selected_id}"
@@ -232,7 +255,7 @@ def render_heating_variants_editor() -> None:
     _autosave_variant(raw, entry, components, catalog)
     copy_col, delete_col = st.columns(2)
     with copy_col:
-        _render_copy_button(entry, components, catalog)
+        _render_copy_button(entry)
     if delete_col.button("Variante entfernen", key=f"{scope}__delete"):
         try:
             assert_heating_system_deletable(
@@ -242,6 +265,10 @@ def render_heating_variants_editor() -> None:
             st.error(str(exc))
             return
         remaining = [e for e in catalog if e["id"] != selected_id]
-        _save_catalog(components, remaining)
+        try:
+            _save_catalog(components, remaining)
+        except ConfigReadOnlyError:
+            st.caption(SHADOW_READONLY_CAPTION)
+            return
         st.session_state.pop(f"_auto_persist_fp::{_persist_key(selected_id)}", None)
         _select(remaining[0]["id"] if remaining else "")

@@ -5,7 +5,7 @@ from datetime import date, datetime, time
 
 import pandas as pd
 
-import config
+import config  # noqa: F401 — tests patch config.* through this module
 from scripts.run_backtesting import BACKTESTING_YEAR
 from simulation.engine import (
     CONSUMPTION_TOLERANCE_REL,
@@ -290,13 +290,13 @@ def build_scenario_consumption_rows(
 
 
 def _resolve_live_scenario_id(meta: dict) -> str | None:
+    """Live scenario id the SE run recorded; ``None`` for a log without one.
+
+    The current config's live id is not taken for an old log: it may name another
+    scenario than the one that was live when the run was made.
+    """
     live_id = meta.get("live_scenario_id")
-    if live_id:
-        return str(live_id)
-    try:
-        return str(config.get_live_scenario_id())
-    except Exception:
-        return None
+    return str(live_id) if live_id else None
 
 
 def _annual_cost_row_order(meta: dict, totals: dict[str, float]) -> list[str]:

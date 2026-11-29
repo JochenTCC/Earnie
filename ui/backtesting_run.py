@@ -56,6 +56,7 @@ from ui.backtesting_results_helpers import (
 )
 from ui.backtesting_runner import (
     BacktestingRun,
+    BacktestingRunBusyError,
     auto_backtesting_workers,
     cancel_backtesting_run,
     count_backtesting_parallel_tasks,
@@ -260,7 +261,7 @@ def _execute_backtesting_run(
             workers=ctx["workers"],
             references=ctx["references"],
         )
-    except FileNotFoundError as exc:
+    except (FileNotFoundError, BacktestingRunBusyError) as exc:
         st.error(str(exc))
         return
     st.session_state[_ACTIVE_RUN_KEY] = {

@@ -361,8 +361,14 @@ def _render_house_profile_save(
         )
         if baseline == payload_fingerprint(payload):
             return
-    if not (location.get("netznutzung") or {}).get("area_id"):
+    netznutzung = location.get("netznutzung") or {}
+    if not netznutzung.get("area_id"):
         # Data model 5: no implicit "no grid fee" — the form shows a warning until chosen.
+        return
+    from house_config.own_grid_fee import OWN_AREA, OWN_BASE_KEY
+
+    if netznutzung.get("area_id") == OWN_AREA and netznutzung.get(OWN_BASE_KEY) is None:
+        # Own work price missing: the form shows an error until the user enters one.
         return
 
     def _save() -> None:

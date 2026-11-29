@@ -442,7 +442,8 @@ def _live_optimization_prepare_fragment(current_soc: float) -> None:
 
     if reason == "main_synced":
         if snapshot is None:
-            st.session_state.pop(SESSION_LIVE_DISPLAY_BUNDLE, None)
+            # Drops the bundle and a stale "kein Plan" of an earlier snapshot.
+            _refresh_snapshot_bundle(None, cache_key)
             st.caption("Warte auf ersten main.py-Durchlauf für diesen Slot …")
             return
         _refresh_snapshot_bundle(snapshot, cache_key)
@@ -471,7 +472,8 @@ def _live_optimization_prepare_fragment(current_soc: float) -> None:
     if snapshot:
         _refresh_snapshot_bundle(snapshot, cache_key)
     else:
-        st.session_state.pop(SESSION_LIVE_DISPLAY_BUNDLE, None)
+        # Drops the bundle and a stale "kein Plan" of an earlier snapshot.
+        _refresh_snapshot_bundle(None, cache_key)
         st.warning("Warte auf ersten main.py-Durchlauf.")
     _render_opt_in_simulation_prompt()
 

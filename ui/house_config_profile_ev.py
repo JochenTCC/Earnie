@@ -313,18 +313,26 @@ def _render_wallbox_choice(consumer: dict, car: dict, index: int, *, session_sco
     wallbox_id = ""
     if wallboxes:
         ids = list(wallboxes)
-        if key not in st.session_state:
-            current = assigned_wallbox_id(consumer)
-            st.session_state[key] = current if current in ids else ids[0]
-        wallbox_id = str(
-            labeled_selectbox(
-                "Wallbox",
-                options=ids,
-                format_func=lambda wid: str(wallboxes[wid]["label"]),
-                key=key,
-                help="Feste Zuordnung: an dieser Wallbox lädt das Auto (Tab „Wallboxen“).",
+        current = assigned_wallbox_id(consumer)
+        if key not in st.session_state and current in ids:
+            st.session_state[key] = current
+        if st.session_state.get(key) is None:
+            # No valid stored wallbox (unknown id, new EV, switch from dynamic): the user
+            # picks one; no silent first wallbox.
+            gone = f"Die gespeicherte Wallbox `{current}` gibt es nicht mehr. " if current else ""
+            st.warning(
+                f"{gone}Wallbox wählen — bis dahin wird das Hausprofil nicht gespeichert."
             )
+        picked = labeled_selectbox(
+            "Wallbox",
+            options=ids,
+            index=None,
+            placeholder="Wallbox wählen …",
+            format_func=lambda wid: str(wallboxes[wid]["label"]),
+            key=key,
+            help="Feste Zuordnung: an dieser Wallbox lädt das Auto (Tab „Wallboxen“).",
         )
+        wallbox_id = "" if picked is None else str(picked)
     else:
         st.warning(
             "Noch keine Wallbox angelegt — das E-Auto wird erst mit einer Wallbox gespeichert."

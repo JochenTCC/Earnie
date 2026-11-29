@@ -280,13 +280,15 @@ def _seed_nne_session(session_scope: str, netznutzung: dict, profile_id: str) ->
     )
 
     area_value = form_area_value(netznutzung, profile_id)
-    own_base = 0.0
+    own_base: float | None = 0.0
     if area_value == OWN_AREA:
         from house_config.edibert_tariffs import grid_area_view
         from runtime_store.persist_paths import resolve_grid_fees_json_path
 
         catalog = grid_area_view(resolve_grid_fees_json_path())
-        own_base = own_base_cent_kwh(catalog, profile_id) or 0.0
+        # ``None`` (own area missing in the catalog) stays empty: the form shows an
+        # error and blocks the save instead of showing and saving 0 ct.
+        own_base = own_base_cent_kwh(catalog, profile_id)
     st.session_state[_scoped_key(session_scope, "house_profile_nne_own_id")] = (
         own_area_id(profile_id) if profile_id else ""
     )

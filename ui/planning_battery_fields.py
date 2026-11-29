@@ -48,7 +48,8 @@ def _manual_consumer_options() -> tuple[list[str], dict[str, str]]:
     labels: dict[str, str] = {"": "— Verbraucher wählen —"}
     try:
         doc = load_house_profiles()
-    except Exception:
+    except (OSError, ValueError) as exc:
+        st.error(f"Hausprofile nicht lesbar — Verbraucher-Auswahl leer: {exc}")
         return options, labels
     # load_house_profiles_document normalizes profiles to dict[id → profile].
     raw_profiles = doc.get("profiles") or {}
@@ -212,7 +213,8 @@ def _render_battery_power_efficiency(
     )
     efficiency = labeled_number_input(
         "Wirkungsgrad Chemie (η_batt)",
-        min_value=0.5,
+        # Same range as the validation (0, 1]: a narrower bound clamps a stored value.
+        min_value=0.0,
         max_value=1.0,
         step=0.01,
         key=_scoped_key(session_scope, "planning_battery_efficiency"),
@@ -360,7 +362,8 @@ def _render_battery_limit_fields(
     )
     threshold_percent = labeled_number_input(
         "Leistungs-Schwelle (%)",
-        min_value=1.0,
+        # Same range as the validation (0, 100] %: a narrower bound clamps a stored value.
+        min_value=0.0,
         max_value=100.0,
         help="Anteil der größeren von Max. Lade-/Entladeleistung.",
         key=_scoped_key(session_scope, "planning_battery_threshold"),

@@ -64,11 +64,7 @@ def render_consumption_display(
             scenarios_for_pv,
             live_scenario_id=live_scenario_id,
         )
-    bundle = with_imported_pv_overlay(
-        bundle,
-        profile=profile,
-        scenarios=scenarios_for_pv,
-    )
+    bundle = _with_imported_pv(bundle, profile=profile, scenarios=scenarios_for_pv)
     token = reset_token if reset_token is not None else str(bundle.hour_count())
     _render_metrics(mode, bundle, annual_kwh=annual_kwh, actual_total_label=actual_total_label)
     _render_monthly_chart(mode, bundle, csv_series=csv_series)
@@ -96,6 +92,20 @@ def render_consumption_display(
                 localized_figure(week_timeseries_chart(bundle, iso_year=iso_year, iso_week=iso_week)),
                 width="stretch",
             )
+
+
+def _with_imported_pv(
+    bundle: ConsumptionSeriesBundle,
+    *,
+    profile: dict | None,
+    scenarios: dict[str, dict] | None,
+) -> ConsumptionSeriesBundle:
+    """Imported PV overlay; a configured but missing CSV is named, the charts still show."""
+    try:
+        return with_imported_pv_overlay(bundle, profile=profile, scenarios=scenarios)
+    except FileNotFoundError as exc:
+        st.warning(f"{exc} — die importierte PV-Linie fehlt im Diagramm.")
+        return bundle
 
 
 def _build_bundle(

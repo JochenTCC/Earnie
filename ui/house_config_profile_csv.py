@@ -311,10 +311,13 @@ def _render_consumer_csv_use_flag(consumer: dict, *, active: str, use_key: str) 
     if not active:
         st.session_state[use_key] = False
         return False
+    if use_key not in st.session_state:
+        # Seeded via session state (no ``value=``): callbacks set this key, e.g. the
+        # heating-change gate unticks it when the measured data is removed.
+        st.session_state[use_key] = bool(consumer.get("use_profile_csv", False))
     return bool(
         labeled_checkbox(
             "Von Basis-Last abziehen",
-            value=bool(consumer.get("use_profile_csv", False)),
             key=use_key,
             help=(
                 "Aktiv: CSV-Last nutzen und von der Basislast abziehen. "
