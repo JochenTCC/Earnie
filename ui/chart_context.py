@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 import config
@@ -204,6 +204,18 @@ def _row_slot(row: dict) -> datetime | None:
     return parse_chart_row_slot_datetime(row) or parse_row_slot_datetime(row)
 
 
+def _instant(slot: datetime) -> datetime:
+    """Lookup key of a slot: the UTC instant.
+
+    Chart slots carry fixed offsets, plan rows the planning ``ZoneInfo``. A ``ZoneInfo``
+    time in the autumn fold ignores ``fold`` when hashed and never equals a time of
+    another zone, so a lookup by the raw value misses or merges the repeated hour.
+    """
+    if slot.tzinfo is None:
+        raise ValueError(f"chart slot without timezone: {slot!r}")
+    return slot.astimezone(timezone.utc)
+
+
 def _first_chart_slot(chart: UiChartWindow) -> datetime:
     """Start of the first chart slot.
 
@@ -256,14 +268,14 @@ def align_rows_to_chart_slots(
         slot = _row_slot(row)
         if slot is None:
             continue
-        by_slot[slot] = row
-        by_hour[normalize_hour_slot(slot)] = row
+        by_slot[_instant(slot)] = row
+        by_hour[_instant(normalize_hour_slot(slot))] = row
     aligned: list[dict] = []
     for slot in chart.slot_datetimes:
-        if slot in by_slot:
-            aligned.append(_quarter_row_from_milp(by_slot[slot], slot))
+        if _instant(slot) in by_slot:
+            aligned.append(_quarter_row_from_milp(by_slot[_instant(slot)], slot))
             continue
-        hour = normalize_hour_slot(slot)
+        hour = _instant(normalize_hour_slot(slot))
         if hour in by_hour:
             # Stamp chart slot (ZoneInfo); never keep matrix ISO strings.
             aligned.append(_quarter_row_from_milp(by_hour[hour], slot))
@@ -290,7 +302,7 @@ def _hourly_tail_rows(
 def _milp_row_for_hour(sim_rows: list[dict], hour_start: datetime) -> dict:
     for row in sim_rows:
         slot = _row_slot(row)
-        if slot == hour_start:
+        if slot is not None and _instant(slot) == _instant(hour_start):
             return row
     return _empty_chart_row(hour_start)
 
@@ -303,7 +315,7 @@ def _milp_row_for_quarter_slot(
     """Prefer exact QH MILP row; fall back to hour-start for legacy hourly matrices."""
     for row in sim_rows:
         row_slot = _row_slot(row)
-        if row_slot == slot:
+        if row_slot is not None and _instant(row_slot) == _instant(slot):
             return row
     return _milp_row_for_hour(sim_rows, hour_start)
 
@@ -496,12 +508,12 @@ def align_rows_to_display_slots(
     for row in sim_rows:
         slot = _row_slot(row)
         if slot is not None:
-            by_slot[slot] = row
+            by_slot[_instant(slot)] = row
     aligned: list[dict] = []
     for slot in slot_datetimes:
-        row = by_slot.get(slot)
+        row = by_slot.get(_instant(slot))
         if row is None:
-            row = by_slot.get(normalize_hour_slot(slot))
+            row = by_slot.get(_instant(normalize_hour_slot(slot)))
         if row is not None:
             aligned.append(_quarter_row_from_milp(row, slot))
         else:
@@ -675,8 +687,8 @@ def align_hourly_values_to_chart_slots(
         if slot is None or not (first_slot <= slot <= chart.end):
             continue
         if index < len(values):
-            by_slot[slot] = values[index]
-    return [by_slot.get(slot, fill) for slot in chart.slot_datetimes]
+            by_slot[_instant(slot)] = values[index]
+    return [by_slot.get(_instant(slot), fill) for slot in chart.slot_datetimes]
 
 
 def savings_view_for_chart(
