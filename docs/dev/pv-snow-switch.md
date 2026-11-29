@@ -17,7 +17,7 @@ and PV-follow consumers moved into hours without PV.
 |---|---|
 | Forecast per plane | `data/pv_forecast.get_hourly_pv_forecast_by_system_for_hours` → `{pv_system_id: [kW per slot]}`; summed by `sum_pv_forecast_by_system`. Only live caller: `data/live_planning_matrix.assemble_live_planning_rows` (writes `expected_p_pv` and `expected_p_pv_by_system`), plus the legacy `profile_manager.get_forecast_vectors` (24 h, sum only). |
 | `forecast_scale` | Not implemented yet (only planned, **PV forecast calibration factor**, Adaptation P3). |
-| Slot length | Planning slots are hourly (`PlanningWindow.slot_datetimes`), the daemon re-plans every 15 min. |
+| Slot length | Planning slots are quarter-hours (`PlanningWindow.slot_datetimes`), the daemon re-plans every 15 min. |
 | Measured PV per plane | Optional: `pv.{id}.sens_pv_production_active` (DC W, role `pv.json`). |
 | Measured PV per inverter | Mandatory when PV is attached: `inv.{id}.sens_inv_power_pv` (DC W). Read via `ehal_live.collect_scoped_pv_live_w()`. |
 | Typical site | E.g. two planes on one inverter with only the inverter-level PV mapped — **no per-plane measurement** in Earnie (see § 9 for one cause). |
@@ -186,3 +186,61 @@ Comparison basis: forecast is DC-side (before η_inv), the measurement is DC too
   or `label (id)` when two planes share a label.
 - A state file of the first build lacks `last_counted_slot`; it loads as `None` (only this key;
   any other missing field stays a load error), so an active switch survives the update.
+
+## 11. Longer switch: frost-free day, planned end, checkboxes (2026-11-29, round 3)
+
+Maintainer request: the switch stays on "until PV delivers enough again or there has been a day
+without frost"; checkboxes instead of buttons. Rules approved as proposed.
+
+- **Safety limit:** `until = since + 14 days`; no user-chosen end any more. Measured-share rule
+  (≥ 50 % in 3 quarter-hours) and manual end stay.
+- **Frost-free day (release):** `data/pv_snow.sample_frost`, one outdoor sample per quarter-hour
+  per plane (`last_temp_slot`, same idea as `last_counted_slot`), bucket
+  `frost_day = {date, frost, samples}`. Source: measured `sens_temperature_outside` when mapped
+  and readable (`read_optional_temp_c`), else the Open-Meteo value of the current hour; no
+  source → no sample (WARNING). On the first sample of a new day the finished day D is judged:
+  it counts only when D > activation day (planning timezone) and it has samples for ≥ 80 % of
+  its quarter-hours (`quarter_hours_in_day`, 92/96/100 on DST days); a day with fewer samples
+  does not count (WARNING, no silent pass). No sample below 0 °C → release, reason
+  `frost_free_day`. Why 80 %: a restart or a short outage must not void the day, but a day
+  with hours of missing data cannot prove "never below 0 °C".
+- **Planned end (planning):** `pv_snow.planned_end` / `planned_ends`: end of the first day D
+  after the activation day that is frost-free — today = samples seen so far plus the forecast
+  from the current hour on, later days = the whole-day Open-Meteo forecast (up to 15 days,
+  `fetch_day_forecasts`, one fetch for all planes, the module's 30-min cache). None found →
+  `until` (`no_frost_free_day_in_forecast`); forecast unavailable → `until` (`no_forecast`,
+  WARNING). Planning without PV up to the safety limit is the conservative side (grid charging
+  that may turn out unnecessary), and the measured-share rule still ends it as soon as PV is
+  back. `live_planning_matrix` passes `(factor, planned_end)` per plane to
+  `apply_snow_factors`, which scales only slots starting before the planned end. The daemon
+  stores `planned_end` / `planned_end_reason` per plane for the panel and the run log
+  (`pv_snow.planned_end`).
+- **Older files:** dev.45 entries (no `frost_day`) load with the frost fields empty and
+  `until = since + 14 days` (`pv_snow_state._upgrade_legacy_entry`); every other missing field
+  stays a load error.
+- **Panel:** one checkbox "❄️ <Label> verschneit" per markable plane; tick = activate,
+  untick = end (`on_change`). The value is set from the state file before each widget renders,
+  so an automatic release shows unticked on the next rerun. Active planes show since and
+  "Planung ohne PV bis …" with the end reason. A caption names marked planes without their own
+  `pv.{id}.sens_pv_production_active` activation (release checked on the inverter sum) and
+  points to the signal list. Removed: "Schnee auf den Modulen" button, multiselect, end
+  date/time, end buttons.
+- Correction to § 2: planning slots are quarter-hours (`hourly_slots_inclusive` steps 15 min);
+  the reduced energy in the log uses 0.25 h per slot.
+
+### 11.1 Review fixes (2026-11-29, round 4)
+
+- Measured outdoor temperature: `pv_snow._read_measured_outdoor_c` resolves the plant binding
+  with the loaded house profile (`load_default_house_profiles_doc`); with `house_doc=None` it
+  always resolved to "" and every sample came from Open-Meteo. "Measured" = the EHAL push inbox
+  (`read_optional_temp_c` → `fetch_loxone_generic_value`), i.e. Loxone push and the HA push
+  carrier; HA without push and OpenEMS have no read path for this field, so they use
+  Open-Meteo. Unmapped → Open-Meteo silently by design (documented); mapped without value,
+  read error or house profile not loadable → WARNING, Open-Meteo for that quarter-hour. The read
+  never raises into the daemon check.
+- `frost_day.date` is parsed in `_validate`: a broken date is a load error (panel reset path)
+  instead of an exception in every daemon cycle.
+- `fmt_moment(..., is_end=True)`: only end times show midnight as "<day before> 24:00".
+- The panel hint about planes without their own PV signal reads components.json itself and
+  shows nothing when the file cannot be read.
+

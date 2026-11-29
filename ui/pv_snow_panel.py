@@ -1,30 +1,37 @@
 """Monitor panel of the PV snow switch (``docs/dev/pv-snow-switch.md``).
 
-All writes run in button callbacks (``on_click``): the state file is the truth, widgets
-never get written after they rendered (rule ``streamlit-ui-state.mdc``).
+One checkbox per markable plane: tick = mark as snow-covered, untick = end. The state
+file is the truth: each run sets the checkbox values from it before the widgets render,
+so an automatic release shows up unticked on the next rerun; writes run only in the
+``on_change`` callback (rule ``streamlit-ui-state.mdc``).
 """
 from __future__ import annotations
 
-from datetime import datetime, time
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import streamlit as st
 
 import config
-from data.pv_snow import RELEASE_SHARE, markable_planes
+from data import pv_snow
 from runtime_store import pv_snow_state
 
 _ERROR_KEY = "pv_snow_panel_error"
-_PLANES_KEY = "pv_snow_planes"
-_END_DATE_KEY = "pv_snow_end_date"
-_END_TIME_KEY = "pv_snow_end_time"
+_CHECKBOX_PREFIX = "pv_snow_cb::"
 
 _REASON_DE = {
     pv_snow_state.REASON_MEASURED_SHARE: "PV liefert wieder",
-    pv_snow_state.REASON_TIME_LIMIT: "Ende erreicht",
+    pv_snow_state.REASON_FROST_FREE_DAY: "frostfreier Tag",
+    pv_snow_state.REASON_TIME_LIMIT: "Sicherheitsgrenze 14 Tage erreicht",
     pv_snow_state.REASON_MANUAL: "von Hand beendet",
     pv_snow_state.REASON_PLANE_REMOVED: "PV-Feld entfernt",
 }
+_END_REASON_DE = {
+    pv_snow.END_FORECAST_FROST_FREE: "erster frostfreier Tag laut Prognose",
+    pv_snow.END_NO_FROST_FREE_DAY: "kein frostfreier Tag in der Prognose, Sicherheitsgrenze",
+    pv_snow.END_NO_FORECAST: "Temperaturprognose nicht verfügbar, Sicherheitsgrenze",
+}
+_WEEKDAYS = ("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")
 
 
 def _now() -> datetime:
@@ -32,12 +39,8 @@ def _now() -> datetime:
 
 
 def plane_options(pv_systems: list[dict]) -> dict[str, str]:
-    """Plane id → unique option text of the markable planes.
-
-    The label alone when it is unique, otherwise ``label (id)``, so two planes with the
-    same label never collapse into one option.
-    """
-    planes = markable_planes(pv_systems)
+    """Plane id → unique label of the markable planes (``label (id)`` on equal labels)."""
+    planes = pv_snow.markable_planes(pv_systems)
     labels = [str(p.get("label") or p["id"]) for p in planes]
     out: dict[str, str] = {}
     for plane, label in zip(planes, labels):
@@ -46,48 +49,43 @@ def plane_options(pv_systems: list[dict]) -> dict[str, str]:
     return out
 
 
-def _fmt(ts: str, now: datetime) -> str:
-    when = datetime.fromisoformat(ts).astimezone(now.tzinfo)
-    delta = (when.date() - now.date()).days
-    day = {0: "heute", 1: "morgen", -1: "gestern"}.get(delta, when.strftime("%d.%m."))
-    return f"{day} {when.strftime('%H:%M')}"
+def _day_word(day, now: datetime) -> str:
+    delta = (day - now.date()).days
+    if delta == 0:
+        return "heute"
+    if delta == 1:
+        return "morgen"
+    if delta == -1:
+        return "gestern"
+    return f"{_WEEKDAYS[day.weekday()]} {day.strftime('%d.%m.')}"
 
 
-def _store(update) -> None:
+def fmt_moment(when: datetime, now: datetime, *, is_end: bool = False) -> str:
+    """``heute 08:10``; an end at midnight (``is_end``) shows as ``Mi 24:00`` of the day before."""
+    when = when.astimezone(now.tzinfo)
+    if is_end and when.hour == 0 and when.minute == 0:
+        return f"{_day_word((when - timedelta(days=1)).date(), now)} 24:00"
+    return f"{_day_word(when.date(), now)} {when.strftime('%H:%M')}"
+
+
+def _checkbox_key(plane: str) -> str:
+    return f"{_CHECKBOX_PREFIX}{plane}"
+
+
+def _on_toggle(plane: str) -> None:
+    ticked = bool(st.session_state.get(_checkbox_key(plane)))
     try:
-        state = update(pv_snow_state.load_state(), _now())
+        state = pv_snow_state.load_state()
+        now = _now()
+        if ticked:
+            state = pv_snow_state.activate(state, [plane], now=now, set_by="ui")
+        else:
+            state = pv_snow_state.release(
+                state, [plane], now=now, reason=pv_snow_state.REASON_MANUAL
+            )
         pv_snow_state.save_state(state)
     except (ValueError, OSError) as exc:
         st.session_state[_ERROR_KEY] = str(exc)
-
-
-def _on_activate(planes: list[str]) -> None:
-    _store(
-        lambda s, now: pv_snow_state.activate(
-            s, planes, now=now, until=pv_snow_state.default_until(now), set_by="ui"
-        )
-    )
-
-
-def _on_activate_selected(options: dict[str, str]) -> None:
-    by_option = {text: pid for pid, text in options.items()}
-    chosen = [by_option[t] for t in st.session_state.get(_PLANES_KEY) or [] if t in by_option]
-    end_date = st.session_state.get(_END_DATE_KEY)
-    end_time = st.session_state.get(_END_TIME_KEY)
-
-    def _update(state, now):
-        until = datetime.combine(end_date, end_time, tzinfo=now.tzinfo)
-        return pv_snow_state.activate(state, chosen, now=now, until=until, set_by="ui")
-
-    _store(_update)
-
-
-def _on_release(planes: list[str]) -> None:
-    _store(
-        lambda s, now: pv_snow_state.release(
-            s, planes, now=now, reason=pv_snow_state.REASON_MANUAL
-        )
-    )
 
 
 def _on_reset_broken_file() -> None:
@@ -97,51 +95,48 @@ def _on_reset_broken_file() -> None:
         st.session_state[_ERROR_KEY] = str(exc)
 
 
-def _render_active(state: dict, active: list[str], names: dict[str, str], now) -> None:
-    listed = ", ".join(names.get(p, p) for p in active)
-    since = min(state["planes"][p]["since"] for p in active)
-    until = max(state["planes"][p]["until"] for p in active)
-    st.info(
-        f"❄️ **Schnee-Schalter aktiv:** {listed} — seit {_fmt(since, now)}, "
-        f"endet spätestens {_fmt(until, now)} oder sobald die PV wieder mindestens "
-        f"{int(RELEASE_SHARE * 100)} % der Prognose liefert."
-    )
-    st.button(
-        "Schnee-Schalter beenden",
-        key="pv_snow_release_all",
-        on_click=_on_release,
-        args=(active,),
-    )
-    if len(active) > 1:
-        cols = st.columns(len(active))
-        for col, plane in zip(cols, active):
-            col.button(
-                f"{names.get(plane, plane)} beenden",
-                key=f"pv_snow_release::{plane}",
-                on_click=_on_release,
-                args=([plane],),
-            )
+def _planned_ends(state: dict, now: datetime) -> dict[str, tuple[datetime, str]]:
+    """Ends stored by the daemon; computed here only for planes it has not seen yet."""
+    active = pv_snow_state.active_factors(state, now=now)
+    stored = {
+        p: (datetime.fromisoformat(state["planes"][p]["planned_end"]),
+            state["planes"][p]["planned_end_reason"])
+        for p in active
+        if state["planes"][p]["planned_end"] and state["planes"][p]["planned_end_reason"]
+    }
+    if len(stored) == len(active):
+        return stored
+    return pv_snow.planned_ends(state, now=now)
 
 
-def _render_choose(options: dict[str, str], now: datetime, *, title: str) -> None:
-    with st.expander(title, expanded=False):
-        default_end = pv_snow_state.default_until(now)
-        st.multiselect("Verschneite PV-Felder", options=list(options.values()), key=_PLANES_KEY)
-        c1, c2 = st.columns(2)
-        c1.date_input(
-            "Ende (Datum)",
-            value=default_end.date(),
-            min_value=now.date(),
-            max_value=(now + pv_snow_state.MAX_DURATION).date(),
-            key=_END_DATE_KEY,
+def _planes_without_own_measurement(planes: list[str]) -> list[str] | None:
+    """Marked planes without an activated ``pv.{id}.sens_pv_production_active``.
+
+    None when components.json cannot be read: then no hint at all (it would name every
+    plane). The daemon decides by the live value; this hint only reflects the activation.
+    """
+    from ehal.pv_fields import pv_field
+    from house_config.components_store import load_components_document
+    from integrations.pv_attribution import binding_mapped
+    from runtime_store.persist_paths import resolve_components_json_path
+
+    try:
+        doc = load_components_document(resolve_components_json_path())
+    except Exception:  # noqa: BLE001 — hint only; no misleading text on a load error
+        return None
+    by_id = {
+        str(p.get("id")): p
+        for p in (doc or {}).get("pv_systems") or []
+        if isinstance(p, dict)
+    }
+    return [
+        p
+        for p in planes
+        if not binding_mapped(
+            (by_id.get(p) or {}).get("ehal_bindings"),
+            pv_field(p, "sens_pv_production_active"),
         )
-        c2.time_input("Ende (Uhrzeit)", value=time(default_end.hour, 0), key=_END_TIME_KEY)
-        st.button(
-            "Schnee-Schalter setzen",
-            key="pv_snow_activate_selected",
-            on_click=_on_activate_selected,
-            args=(options,),
-        )
+    ]
 
 
 def _render_recent(state: dict, names: dict[str, str], now: datetime) -> None:
@@ -183,22 +178,37 @@ def render_pv_snow_panel() -> None:
             on_click=_on_reset_broken_file,
         )
         return
-    active = sorted(pv_snow_state.active_factors(state, now=now))
-    free = {pid: text for pid, text in options.items() if pid not in active}
-    if active:
-        _render_active(state, active, names, now)
-        if free:
-            _render_choose(free, now, title="Weitere PV-Felder als verschneit markieren")
-        return
-    st.button(
-        "❄️ Schnee auf den Modulen",
-        key="pv_snow_activate_all",
-        help=(
-            "Alle PV-Felder als verschneit markieren: Earnie plant ohne ihren PV-Ertrag bis "
-            f"{_fmt(pv_snow_state.default_until(now).isoformat(), now)}."
-        ),
-        on_click=_on_activate,
-        args=(sorted(free),),
-    )
-    _render_choose(free, now, title="Einzelne PV-Felder / Ende wählen")
+    active = set(pv_snow_state.active_factors(state, now=now))
+    ends = _planned_ends(state, now) if active else {}
+    for plane, label in options.items():
+        key = _checkbox_key(plane)
+        # The file is the truth (automatic release, other browser tab, daemon).
+        st.session_state[key] = plane in active
+        st.checkbox(
+            f"❄️ {label} verschneit",
+            key=key,
+            on_change=_on_toggle,
+            args=(plane,),
+            help=(
+                "Earnie plant dieses PV-Feld ohne Ertrag, bis die PV wieder liefert, ein "
+                "Tag ohne Frost war oder spätestens 14 Tage."
+            ),
+        )
+        if plane in active:
+            entry = state["planes"][plane]
+            since = datetime.fromisoformat(entry["since"])
+            end, reason = ends[plane]
+            st.caption(
+                f"seit {fmt_moment(since, now)} · Planung ohne PV bis "
+                f"{fmt_moment(end, now, is_end=True)} – {_END_REASON_DE.get(reason, reason)}"
+            )
+    unmeasured = _planes_without_own_measurement(sorted(active))
+    if unmeasured:
+        st.caption(
+            "Ohne eigene Leistungsmessung ("
+            + ", ".join(names.get(p, p) for p in unmeasured)
+            + ") prüft Earnie die Freigabe über die Summe des Wechselrichters. Für eine "
+            "Freigabe je Feld in der Signalliste das Signal "
+            "`pv.<Kennung>.sens_pv_production_active` aktivieren."
+        )
     _render_recent(state, names, now)
