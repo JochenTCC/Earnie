@@ -87,16 +87,27 @@ def _soc_clamp_percent(
 ) -> tuple[float, float]:
     """SoC range of a plan: the limits, widened for a battery that starts outside them.
 
-    ``ess_id`` ``None`` is the primary battery.
+    ``ess_id`` ``None`` is the primary battery. Also widened down to the lowest energy bound of
+    the plan: a held reserve floor sinks with the idle drain (``sink_bounds_with_idle_drain``).
     """
+    ess_ids = model.ess_ids or []
+    key = (ess_ids[0] if ess_ids else None) if ess_id is None else ess_id
+    min_soc = min(min_soc, _lowest_bound_percent(model, key, min_soc))
     relaxed = model.relaxed_soc_bounds_percent
-    if not isinstance(relaxed, dict) or not relaxed:
-        return min_soc, max_soc
-    key = model.ess_ids[0] if ess_id is None else ess_id
-    if key not in relaxed:
+    if not isinstance(relaxed, dict) or not relaxed or key not in relaxed:
         return min_soc, max_soc
     low, high = relaxed[key]
     return min(min_soc, low), max(max_soc, high)
+
+
+def _lowest_bound_percent(model: MilpHorizonModel, key: str | None, default: float) -> float:
+    e_vars = (model.e_batt_by_ess or {}).get(key) if key is not None else None
+    params = (model.battery_params_by_id or {}).get(key) if key is not None else None
+    capacity = float((params or {}).get("battery_capacity_kwh") or 0.0)
+    lows = [v.lowBound for v in e_vars or [] if v.lowBound is not None]
+    if not lows or capacity <= 0.0:
+        return default
+    return min(lows) / capacity * 100.0
 
 
 def _plan_soc_range(model: MilpHorizonModel, battery_params: dict) -> tuple[float, float, float]:

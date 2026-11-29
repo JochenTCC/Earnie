@@ -265,14 +265,22 @@ def _reserve_build_before(model: MilpHorizonModel, sunrise_index: int) -> float:
     last = min(int(sunrise_index), len(floors) - 1)
     if last < 0:
         return 0.0
-    # The plan has no idle drain (Reserve P4): the start energy holds without charging.
-    params = model.battery_params_by_id[model.ess_ids[0]]
-    base_kwh = bat.idle_drain_floor_soc(params) / 100.0 * float(params["battery_capacity_kwh"])
-    start = float(model.reserve_start_kwh)
-    return max(
-        (floors[k] - start for k in range(last + 1) if floors[k] > base_kwh + 1e-9),
-        default=0.0,
-    )
+    from .ess_min_soc import base_min_soc
+
+    primary = model.ess_ids[0]
+    params = model.battery_params_by_id[primary]
+    base_kwh = base_min_soc(params) / 100.0 * float(params["battery_capacity_kwh"])
+    # Energy without charge or discharge: the start minus the idle drain the plan takes in the
+    # slots its bounds hold above the drain floor (as ``_add_slot_power_balance_and_soc``).
+    e_vars = model.e_batt_by_ess[primary]
+    energy = float(model.reserve_start_kwh)
+    need = 0.0
+    for k in range(last + 1):
+        start_low = float(model.reserve_start_kwh) if k == 0 else e_vars[k - 1].lowBound
+        energy -= bat.certain_idle_drain_kwh(params, start_low, e_vars[k].lowBound, dt_h=model.dt_h)
+        if floors[k] > base_kwh + 1e-9:
+            need = max(need, floors[k] - energy)
+    return need
 
 
 def _add_soc_anchor_constraints(

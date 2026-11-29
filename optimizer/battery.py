@@ -39,17 +39,59 @@ def idle_drain_kw(battery_params: dict) -> float:
 
 
 def idle_drain_floor_soc(battery_params: dict) -> float:
-    """SoC (%) down to which the idle drain applies: the configured ``min_soc``.
+    """SoC (%) down to which the idle drain applies: the minimum SoC the device holds.
 
-    A virtual reserve raises ``min_soc`` to its floor; the battery drains through that floor
-    down to the configured minimum (stored under the reserve's base key).
+    That is the configured ``min_soc`` (under the reserve's base key when one is set; the
+    battery drains through a virtual reserve floor), or the device's own minimum SoC (``set_ess_min_soc``) when it is higher: there the
+    inverter holds the charge and takes its standby power from outside, the battery does not
+    drain further.
     """
+    from .ess_min_soc import DEVICE_MIN_SOC_KEY
     from .powerstation_reserve import VIRTUAL_RESERVE_BASE_MIN_SOC_KEY
 
     base = battery_params.get(VIRTUAL_RESERVE_BASE_MIN_SOC_KEY)
-    if base is not None:
-        return float(base)
-    return float(battery_params["min_soc"])
+    floor = float(base) if base is not None else float(battery_params["min_soc"])
+    device = battery_params.get(DEVICE_MIN_SOC_KEY)
+    return max(floor, float(device)) if device is not None else floor
+
+
+def sink_bounds_with_idle_drain(
+    battery_params: dict, lower_kwh: list[float], *, start_kwh: float, dt_h: float
+) -> list[float]:
+    """Lower energy bounds (kWh, end of each slot) that follow the idle drain while held.
+
+    A held bound never lies above the energy the battery keeps with neither charge nor
+    discharge: from the start energy ``start_kwh`` (run from slot 0) or from a bound that rises
+    (a floor the plan builds) the drain takes one slot's drain per slot. While the battery has
+    free energy above the bound, the drain takes that and the bound stays; once the drain alone
+    would bring the battery to the bound, the bound sinks with it (never below the drain floor
+    ``idle_drain_floor_soc``). So holding without any action is always within the bounds: the
+    plan never tops up the drain (decision 2026-11-29) and a battery that may not charge from
+    the grid (``limits_only`` / ``read_only``) is not made infeasible. Bounds that already sink
+    by the drain (tolerance band, Reserve P3) stay as they are.
+    """
+    drain_kwh = idle_drain_kw(battery_params) * float(dt_h)
+    capacity = float(battery_params.get("battery_capacity_kwh") or 0.0)
+    lows = [float(v) for v in lower_kwh]
+    if drain_kwh <= 0.0 or capacity <= 0.0:
+        return lows
+    floor_kwh = idle_drain_floor_soc(battery_params) / 100.0 * capacity
+    out: list[float] = []
+    prev_bound = float(start_kwh)
+    path: float | None = float(start_kwh)  # energy with only the drain, from the run's start
+    for value in lows:
+        if value <= floor_kwh + 1e-9:
+            out.append(value)
+            path = None
+        elif path is None or value > prev_bound + 1e-9:
+            # a floor to build: the plan reaches it at the end of this slot, the drain follows
+            out.append(value)
+            path = value
+        else:
+            path -= drain_kwh
+            out.append(max(floor_kwh, min(value, path)))
+        prev_bound = value
+    return out
 
 
 def idle_drain_soc_pct(soc: float, battery_params: dict, *, dt_h: float) -> float:
@@ -62,6 +104,34 @@ def idle_drain_soc_pct(soc: float, battery_params: dict, *, dt_h: float) -> floa
     if room <= 0.0:
         return 0.0
     return min(drain_kw * dt_h / capacity * 100.0, room)
+
+
+def certain_idle_drain_kwh(
+    battery_params: dict,
+    start_low_kwh: float | None,
+    end_low_kwh: float | None,
+    *,
+    dt_h: float,
+) -> float:
+    """Idle drain (kWh) of a MILP slot whose bounds keep the battery above the drain floor.
+
+    ``start_low_kwh`` / ``end_low_kwh`` are the lowest energies the plan allows at the start
+    and end of the slot (start: the start energy in the first slot). Only when both lie above
+    the floor (``idle_drain_floor_soc``) is the drain certain; it is capped by the room at the
+    start and taken from there as in the simulation (``apply_soc_change``). ``0.0`` otherwise
+    (a bound at the floor leaves the energy above it free), also without a bound (``None``).
+    """
+    drain_kw = idle_drain_kw(battery_params)
+    capacity = float(battery_params.get("battery_capacity_kwh") or 0.0)
+    if drain_kw <= 0.0 or capacity <= 0.0 or start_low_kwh is None or end_low_kwh is None:
+        return 0.0
+    floor_kwh = idle_drain_floor_soc(battery_params) / 100.0 * capacity
+    if float(end_low_kwh) <= floor_kwh + 1e-9:
+        return 0.0
+    room = float(start_low_kwh) - floor_kwh
+    if room <= 1e-9:
+        return 0.0
+    return min(drain_kw * float(dt_h), room)
 
 
 def idle_drain_hold_kwh(battery_params: dict, hold_hours: float) -> float:
@@ -302,9 +372,10 @@ def _milp_full_control_setpoint(
     (``milp_soc_recovery``): the limits are widened to the current SoC, so the power is the
     plan's and not what would reach the limit within this slot.
 
-    ``drain_soc_pct``: SoC points the idle drain takes in this slot (Reserve P4). The plan has
-    no drain (the MILP leaves it out); the power is that of the plan's SoC plus the drain, so
-    the battery lands on the plan's SoC after the drain of the slot.
+    ``drain_soc_pct``: SoC points the idle drain takes in this slot (Reserve P4). The power is
+    that of the plan's SoC plus the drain, so the battery lands on the plan's SoC after the
+    drain of the slot. In a slot where the plan drains itself (bounds above the drain floor)
+    this is the plan's own power; where it leaves the drain out, the power covers it.
     """
     soc_floor = min(min_soc, current_soc)
     soc_ceiling = max(max_soc, current_soc) + drain_soc_pct

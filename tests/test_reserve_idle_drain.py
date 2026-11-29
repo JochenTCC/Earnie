@@ -202,7 +202,10 @@ def test_milp_holds_a_reserve_floor_without_charging_and_the_simulation_drains_t
     reserved = {**DRAINING, "min_soc": 12.4, VIRTUAL_RESERVE_BASE_MIN_SOC_KEY: 5.0}
     schedule = _schedule(_matrix([30.0] * 8), 12.4, reserved)
     assert all(slot["milp_plan"]["p_charge"] <= 1e-6 for slot in schedule)
-    assert all(slot["planned_soc_percent"] >= 12.4 - SOC_TOLERANCE for slot in schedule)
+    # The held floor sinks with the drain in the plan as in the simulation (no top-up).
+    assert schedule[-1]["planned_soc_percent"] == pytest.approx(
+        12.4 - 8 * DRAIN_PCT_PER_SLOT, abs=SOC_TOLERANCE
+    )
     simulated = _simulate_plan(schedule, 12.4, {**reserved, "min_soc": 5.0})
     assert simulated[-1] == pytest.approx(12.4 - 8 * DRAIN_PCT_PER_SLOT)
 
@@ -241,7 +244,7 @@ def test_setpoint_charge_power_includes_the_drain():
 T0 = datetime(2026, 11, 21, 18, 0)
 
 
-def _feed(path, readings, *, battery_kw=None, hold_power_kw=0.1, battery_id="haus"):
+def _feed(path, readings, *, battery_kw=None, hold_power_kw=0.1, battery_id="haus", floor=5.0):
     """Feed (minute, soc) readings every 30 s between the given points; returns episodes."""
     episodes = []
     for index, (minute, soc) in enumerate(readings):
@@ -256,6 +259,7 @@ def _feed(path, readings, *, battery_kw=None, hold_power_kw=0.1, battery_id="hau
             battery_id=battery_id,
             capacity_kwh=15.0,
             hold_power_kw=hold_power_kw,
+            floor_soc_pct=floor,
             state_path=str(path),
         )
         if episode is not None:
@@ -333,7 +337,7 @@ def test_learner_another_battery_starts_over(tmp_path):
 def test_live_hook_does_not_learn_with_several_house_batteries(tmp_path):
     path = tmp_path / "learner.json"
     batteries = [BATTERY, {**BATTERY, "id": "zwei"}]
-    assert learner.observe_latest_live_sample(batteries, state_path=str(path)) is None
+    assert learner.observe_latest_live_sample(batteries, device_min_soc_pct=None, state_path=str(path)) is None
     assert "2 house batteries" in learner.learned_idle_drain(str(path))["unsupported"]
 
 
@@ -343,7 +347,49 @@ def test_live_hook_feeds_the_newest_sampler_sample(tmp_path, monkeypatch):
 
     sample = {"ts": T0.isoformat(), "soc_percent": 12.0, "battery_kw": 0.0}
     monkeypatch.setattr(power_interval_sampler, "latest_sample", lambda **_: sample)
-    learner.observe_latest_live_sample([BATTERY], state_path=str(path))
+    learner.observe_latest_live_sample([BATTERY], device_min_soc_pct=None, state_path=str(path))
     state = learner.load_state(str(path))
     assert state["last"]["soc"] == 12.0
     assert state["battery_id"] == "haus"
+
+
+def test_learner_counts_only_drops_above_the_minimum_soc(tmp_path):
+    path = tmp_path / "learner.json"
+    # floor 11 %: the drop to 11 % ends at the floor (inverter holds there), 12 → 11 is no episode
+    readings = _steps([(0, 13.0), (10, 12.0), (82, 11.0), (154, 10.0)], 160)
+    assert _feed(path, readings, floor=11.0) == []
+    episodes = _feed(tmp_path / "other.json", readings, floor=10.0)
+    assert [e["soc_to"] for e in episodes] == [11.0]
+    assert episodes[0]["floor_pct"] == 10.0
+
+
+def test_learned_value_skips_episodes_from_before_the_floor_rule(tmp_path):
+    path = tmp_path / "learner.json"
+    readings = _steps([(0, 20.0), (10, 19.0), (82, 18.0), (154, 17.0), (226, 16.0)], 230)
+    _feed(path, readings)
+    state = json.loads(path.read_text(encoding="utf-8"))
+    state["episodes"].insert(0, {**state["episodes"][0], "drain_kw": 0.5})
+    del state["episodes"][0]["floor_pct"]
+    path.write_text(json.dumps(state), encoding="utf-8")
+    result = learner.learned_idle_drain(str(path))
+    assert result["episodes"] == 3
+    assert result["uncounted"] == 1
+    assert result["drain_kw"] == pytest.approx(0.125)
+    assert result["recent_kw"] == pytest.approx([0.125] * 3)
+    assert result["range_kw"] == pytest.approx((0.125, 0.125))
+
+
+def test_live_hook_uses_the_device_minimum_as_floor(tmp_path, monkeypatch):
+    seen = {}
+
+    def fake_observe(sample, **kwargs):
+        seen.update(kwargs)
+
+    from runtime_store import power_interval_sampler
+
+    monkeypatch.setattr(power_interval_sampler, "latest_sample", lambda state_path=None: {"ts": T0.isoformat()})
+    monkeypatch.setattr(learner, "observe_sample", fake_observe)
+    learner.observe_latest_live_sample([BATTERY], device_min_soc_pct=12.4, state_path=str(tmp_path / "l.json"))
+    assert seen["floor_soc_pct"] == pytest.approx(12.4)
+    learner.observe_latest_live_sample([BATTERY], device_min_soc_pct=None, state_path=str(tmp_path / "l.json"))
+    assert seen["floor_soc_pct"] == pytest.approx(float(BATTERY["min_soc"]))

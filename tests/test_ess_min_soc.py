@@ -928,3 +928,15 @@ def test_status_drops_a_device_value_that_is_no_longer_reported(channel) -> None
     text = mod.status_text("house")
     assert "Gerät meldet 20.0 %" not in text
     assert "Gerät meldet keinen Wert" in text
+
+
+def test_held_device_min_soc_is_the_read_back_after_the_write(channel) -> None:
+    mod, written = _written_then_read_back(20.0)
+    assert mod.held_device_min_soc_pct("house") == pytest.approx(20.0)
+
+
+def test_held_device_min_soc_right_after_a_write_is_the_written_value(channel) -> None:
+    from integrations import ehal_live_ess_min_soc as mod
+
+    written = _cycle([_res("A", "standby", 4.5)]).write_pct
+    assert mod.held_device_min_soc_pct("house") == pytest.approx(written)

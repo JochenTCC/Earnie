@@ -366,6 +366,37 @@ _CLIPPED_DISCHARGE_MIN_KWH = 0.1
 _CLIPPED_DISCHARGE_MIN_SHARE = 0.05
 
 
+def idle_drain_learner_caption(learned: Mapping[str, Any], configured_kw: float) -> str:
+    """German note: learned idle drain (above the minimum SoC) next to the configured value."""
+    from runtime_store.idle_drain_learner import MIN_EPISODES_FOR_VALUE
+
+    configured = (
+        f"Eingetragen: {format_decimal(configured_kw, 3)} kW (Hauskonfigurator → Selbstentladung)."
+    )
+    if learned.get("unsupported"):
+        return f"Selbstentladung: kein Lernwert ({learned['unsupported']}). {configured}"
+    count = int(learned.get("episodes") or 0)
+    uncounted = int(learned.get("uncounted") or 0)
+    older = (
+        f" {uncounted} ältere Messung(en) ohne Min-SoC-Prüfung nicht gezählt."
+        if uncounted
+        else ""
+    )
+    drain = learned.get("drain_kw")
+    if drain is None:
+        return (
+            f"Selbstentladung (gelernt oberhalb Min-SoC): noch zu wenige Messungen "
+            f"({count} von {MIN_EPISODES_FOR_VALUE}).{older} {configured}"
+        )
+    low, high = learned["range_kw"]
+    recent = " · ".join(format_decimal(v, 3) for v in learned.get("recent_kw") or [])
+    return (
+        f"Selbstentladung (gelernt oberhalb Min-SoC): {format_decimal(drain, 3)} kW — Median aus "
+        f"{count} Messungen ({format_decimal(low, 3)}–{format_decimal(high, 3)} kW), "
+        f"letzte: {recent} kW.{older} {configured}"
+    )
+
+
 def _clipped_discharge_significant(metrics: BatteryPeriodMetrics) -> bool:
     clipped = float(metrics.clipped_discharge_kwh)
     if clipped <= _CLIPPED_DISCHARGE_MIN_KWH:
@@ -491,3 +522,7 @@ def render_window_analysis(
         width="stretch",
     )
     st.caption(battery_flow_balance_caption(metrics))
+    from optimizer.battery import idle_drain_kw
+    from runtime_store.idle_drain_learner import learned_idle_drain
+
+    st.caption(idle_drain_learner_caption(learned_idle_drain(), idle_drain_kw(battery_params)))

@@ -9,7 +9,11 @@ row with no charge or discharge in between give the drain directly:
 The battery power sensor cannot measure this drain (it showed less than half of it), so only
 the battery power decides whether the battery was idle: every sample between the two drops
 must stay within ``hold_power_kw``. A rise of the reading, a gap in the samples or a change of
-the battery starts over.
+the battery starts over. Only drops that end above the minimum SoC count (``floor_soc_pct``: the
+configured ``min_soc`` or the device minimum SoC Earnie writes, whichever is higher): at the
+device minimum the inverter holds the charge and takes its standby power from outside, so a
+reading there says nothing about the drain. Episodes stored before that rule (without
+``floor_pct``) are kept on disk but not counted.
 
 The learned value is a suggestion only (maintainer, 2026-11-22): the plan and the simulation
 use the configured ``idle_drain_kw`` of the battery (``optimizer.battery.idle_drain_kw``). The
@@ -42,6 +46,7 @@ MAX_EPISODE_HOURS = 48.0
 MAX_STEP_PCT = 1.0
 MAX_EPISODES = 20
 MIN_EPISODES_FOR_VALUE = 3
+RECENT_EPISODES = 5
 _EPS = 1e-9
 
 
@@ -95,11 +100,13 @@ def observe_sample(
     battery_id: str,
     capacity_kwh: float,
     hold_power_kw: float,
+    floor_soc_pct: float,
     state_path: str | None = None,
 ) -> dict[str, Any] | None:
     """Feed one sampler sample (``ts``, ``soc_percent``, ``battery_kw``); returns a new episode.
 
     ``hold_power_kw``: largest battery power (either sign) that still counts as idle.
+    ``floor_soc_pct``: minimum SoC; a drop whose new reading is not above it is no episode.
     A sample without SoC is ignored.
     """
     if capacity_kwh <= 0.0:
@@ -141,8 +148,9 @@ def observe_sample(
             and anchor.get("idle")
             and abs(float(anchor["soc"]) - float(last["soc"])) <= _EPS
             and 0.0 < step <= MAX_STEP_PCT + _EPS
+            and soc > float(floor_soc_pct) + _EPS
         ):
-            episode = _episode(anchor, ts, soc, step, capacity_kwh)
+            episode = _episode(anchor, ts, soc, step, capacity_kwh, float(floor_soc_pct))
         anchor = {"ts": ts.isoformat(timespec="seconds"), "soc": soc, "down": step > 0.0, "idle": idle}
     state["anchor"] = anchor
     state["last"] = {"ts": ts.isoformat(timespec="seconds"), "soc": soc}
@@ -162,7 +170,12 @@ def observe_sample(
 
 
 def _episode(
-    anchor: dict[str, Any], ts: datetime, soc: float, step: float, capacity_kwh: float
+    anchor: dict[str, Any],
+    ts: datetime,
+    soc: float,
+    step: float,
+    capacity_kwh: float,
+    floor_pct: float,
 ) -> dict[str, Any] | None:
     start = _parse_ts(anchor["ts"])
     if start is None:
@@ -178,10 +191,17 @@ def _episode(
         "step_pct": round(step, 3),
         "hours": round(hours, 4),
         "drain_kw": round(capacity_kwh * step / 100.0 / hours, 4),
+        "floor_pct": round(floor_pct, 2),
     }
 
 
+def _counted(episodes: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Episodes measured above the minimum SoC (stored with ``floor_pct``)."""
+    return [e for e in episodes if e.get("floor_pct") is not None]
+
+
 def _median_text(episodes: list[dict[str, Any]]) -> str:
+    episodes = _counted(episodes)
     if len(episodes) < MIN_EPISODES_FOR_VALUE:
         return f"needs {MIN_EPISODES_FOR_VALUE}"
     return f"{statistics.median(float(e['drain_kw']) for e in episodes):.3f} kW"
@@ -204,10 +224,15 @@ def learned_idle_drain(state_path: str | None = None) -> dict[str, Any]:
     """Learned idle drain: median of the stored episodes.
 
     ``drain_kw`` is ``None`` until ``MIN_EPISODES_FOR_VALUE`` episodes exist; ``episodes`` is
-    their count, ``unsupported`` the reason when the learner does not run.
+    their count (only episodes above the minimum SoC), ``recent_kw`` the values of the last
+    ``RECENT_EPISODES`` (oldest first, to see whether the value settles), ``range_kw`` the lowest
+    and highest value, ``uncounted`` the stored episodes from before the minimum-SoC rule,
+    ``unsupported`` the reason when the learner does not run.
     """
     state = load_state(state_path)
-    episodes = list(state.get("episodes") or [])
+    stored = list(state.get("episodes") or [])
+    episodes = _counted(stored)
+    values = [float(e["drain_kw"]) for e in episodes]
     drain = (
         round(statistics.median(float(e["drain_kw"]) for e in episodes), 4)
         if len(episodes) >= MIN_EPISODES_FOR_VALUE
@@ -218,6 +243,9 @@ def learned_idle_drain(state_path: str | None = None) -> dict[str, Any]:
         "capacity_kwh": state.get("capacity_kwh"),
         "drain_kw": drain,
         "episodes": len(episodes),
+        "recent_kw": values[-RECENT_EPISODES:],
+        "range_kw": (min(values), max(values)) if values else None,
+        "uncounted": len(stored) - len(episodes),
         "last_episode_end": episodes[-1]["end"] if episodes else None,
         "unsupported": state.get("unsupported"),
     }
@@ -226,10 +254,15 @@ def learned_idle_drain(state_path: str | None = None) -> dict[str, Any]:
 def observe_latest_live_sample(
     battery_params_list: list[dict],
     *,
+    device_min_soc_pct: float | None,
     state_path: str | None = None,
     sampler_state_path: str | None = None,
 ) -> dict[str, Any] | None:
-    """Daemon hook: feed the sampler's newest sample for the single house battery."""
+    """Daemon hook: feed the sampler's newest sample for the single house battery.
+
+    ``device_min_soc_pct``: the minimum SoC Earnie holds on the device (``set_ess_min_soc``),
+    ``None`` without that channel; the floor is the higher of it and the configured ``min_soc``.
+    """
     from optimizer.sim_horizon_chart_soc import house_balance_batteries
     from runtime_store import power_interval_sampler
 
@@ -262,5 +295,9 @@ def observe_latest_live_sample(
         battery_id=str(battery.get("id") or "primary"),
         capacity_kwh=float(battery["battery_capacity_kwh"]),
         hold_power_kw=float(battery["threshold_power"]) * max_power,
+        floor_soc_pct=max(
+            float(battery["min_soc"]),
+            float(device_min_soc_pct) if device_min_soc_pct is not None else 0.0,
+        ),
         state_path=state_path,
     )

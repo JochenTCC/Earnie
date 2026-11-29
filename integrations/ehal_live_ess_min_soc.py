@@ -494,6 +494,37 @@ def _written_and_device(entry: dict[str, Any]) -> str:
     return text
 
 
+def held_device_min_soc_pct(battery_id: str | None = None) -> float | None:
+    """Minimum SoC the primary battery's device holds now; ``None`` without the channel.
+
+    The device's read-back when it was read after the last write, else the written value.
+    """
+    from house_config.ess_bindings import primary_battery
+    from runtime_store.ess_min_soc_state import load_min_soc_entry
+
+    if not channel_binding():
+        return None
+    bid = battery_id
+    if bid is None:
+        bid = str((primary_battery() or {}).get("id") or "").strip()
+    if not bid:
+        return None
+    entry = load_min_soc_entry(bid)
+    last = entry.get("last_written_pct")
+    if last is None:
+        return None
+    read, read_at, written_at = (
+        entry.get("device_read_pct"),
+        entry.get("device_read_at"),
+        entry.get("last_written_at"),
+    )
+    if read is not None and read_at and written_at and (
+        datetime.fromisoformat(str(read_at)) >= datetime.fromisoformat(str(written_at))
+    ):
+        return float(read)
+    return float(last)
+
+
 def min_soc_hold_note(battery_id: str | None = None) -> str | None:
     """Write-table text for ``set_ess_min_soc`` in a run without a write; ``None`` if inactive.
 
