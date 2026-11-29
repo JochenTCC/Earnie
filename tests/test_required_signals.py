@@ -90,13 +90,13 @@ def test_inverter_requires_pv_when_attached():
     assert inv_field("wr", "sens_inv_power_pv") not in without.get("ehal_bindings", {})
 
 
-def test_strip_empty_pv_production_on_activate():
+def test_empty_pv_production_kept_on_activate():
+    # Empty key = push-only activation (see test_pv_push_key_activation.py).
     key = pv_field("dach", "sens_pv_production_active")
     pv = activate_pv_system_required(
         {"id": "dach", "ehal_bindings": {key: "", "other": "x"}}
     )
-    assert key not in pv["ehal_bindings"]
-    assert pv["ehal_bindings"]["other"] == "x"
+    assert pv["ehal_bindings"] == {key: "", "other": "x"}
     kept = activate_pv_system_required(
         {"id": "dach", "ehal_bindings": {key: "Merker_PV"}}
     )

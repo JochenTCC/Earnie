@@ -2,6 +2,16 @@
 
 Archive of completed work. Open todos → [Backlog.md](Backlog.md) · Bugfixes → [Backlog-Bugfixes.md](Backlog-Bugfixes.md).
 
+### PV snow switch and per-plane PV push keys (2026-11-29)
+
+- [x] **PV snow switch** `[feat]` *(idea 2026-11-28, maintainer; design [`docs/dev/pv-snow-switch.md`](../docs/dev/pv-snow-switch.md), open questions Q1–Q6 approved as proposed 2026-11-29)*: the user marks PV planes as snow-covered on the Monitor page; the planner uses factor 0 for those planes in every slot, slot 0 keeps the measured PV.
+  - Factor: `data/pv_snow.apply_snow_factors` in `data/live_planning_matrix.assemble_live_planning_rows` on the raw per-plane series (separate from the future `forecast_scale`, multiplies with it); row 0 carries `expected_p_pv_by_system_raw` while active. `data/pv_forecast.py` stays raw.
+  - State: `runtime_store/pv_snow_state.py` → `runtime/pv_snow_state.json` (mandatory `until`, max 3 days, default next day 12:00, history of 50 ended entries with reason).
+  - Release (`data/pv_snow.evaluate_release`, called by `main.py` after `ehal_read`): measured ≥ 50 % of the raw forecast in 3 consecutive judged quarter-hours (judgeable: forecast ≥ 0.1 kW/kWp of the marked planes; review fixes 2026-11-29: never raises in the cycle, atomic write + merge, see design § 10); per plane with `pv.{id}.sens_pv_production_active`, else per inverter (inverter PV minus the other planes); time limit; manual; removed plane. History row field `pv_snow`.
+  - UI: `ui/pv_snow_panel.py` on the Monitor page. Docs: `docs/konfiguration/batterie-pv.md#schnee-schalter`, `docs/ui/betriebsmodi.md`, handbook Monitor section.
+  - Tests: `tests/test_pv_snow_switch.py`. Follow-up (automatic snow hint) stays in `Backlog.md`.
+- [x] **Bug: per-plane PV push key could not be activated** *(found 2026-11-29 while building the snow switch: a site pushed per-plane values that Earnie never read)*: the optional signal toggle writes `pv.{id}.sens_pv_production_active` with an empty value (push-only activation), but `activate_pv_system_required` (every PV save), `dm4.required_signal_activation` and `dm4.retire_plant_pv_binding` stripped empty `pv.*` keys as leftovers (since a567a5a8). Fix: the empty key stays; `strip_empty_pv_production_keys` and the leftover detection are gone. Test: `tests/test_pv_push_key_activation.py` (fails on the old code); `tests/test_required_signals.py` adjusted. User step after deploy: switch the PV-field signals on in the signal list.
+
 ### Code review follow-ups — the five high findings of the 2026-11-28 rest reviews (2026-11-28)
 
 - [x] **High findings of the rest reviews fixed** (`docs/dev/code-review-2026-11-28/`): each fix has a test that fails on the unfixed code.

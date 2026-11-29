@@ -9,7 +9,6 @@ from ehal.required_signals import (
     inverter_has_attached_pv,
     missing_required_keys,
     required_binding_keys,
-    strip_empty_pv_production_keys,
     strip_plant_pv_binding,
 )
 from house_config.battery_control import control_from_battery_params
@@ -68,14 +67,16 @@ def activate_inverter_required(
 
 
 def activate_pv_system_required(pv: dict[str, Any]) -> dict[str, Any]:
-    """PV systems have no required kinds; strip empty optional production keys."""
+    """PV systems have no required kinds; bindings stay as they are.
+
+    An empty ``pv.{id}.sens_pv_production_active`` is the push-only activation of the
+    optional per-plane power (signal list toggle) and must survive every save.
+    """
     out = dict(pv) if isinstance(pv, dict) else {}
-    pid = str(out.get("id") or "").strip()
-    if not pid:
+    if not str(out.get("id") or "").strip():
         return out
-    out["ehal_bindings"] = strip_empty_pv_production_keys(
-        out.get("ehal_bindings"), pv_system_id=pid
-    )
+    bindings = out.get("ehal_bindings")
+    out["ehal_bindings"] = dict(bindings) if isinstance(bindings, dict) else {}
     return out
 
 
@@ -275,7 +276,7 @@ def _components_missing_required(components: dict[str, Any]) -> bool:
     for inverter in components.get("inverters") or []:
         if isinstance(inverter, dict) and _inverter_missing_required(inverter, pv_systems):
             return True
-    return any(isinstance(pv, dict) and _pv_has_empty_production_key(pv) for pv in pv_systems)
+    return False
 
 
 def _battery_missing_required(battery: dict[str, Any], grid_tied: Any) -> bool:
@@ -307,17 +308,3 @@ def _inverter_missing_required(inverter: dict[str, Any], pv_systems: list[Any]) 
         has_attached_pv=has_pv,
     )
     return bool(missing_required_keys(inverter.get("ehal_bindings"), keys))
-
-
-def _pv_has_empty_production_key(pv: dict[str, Any]) -> bool:
-    """Empty optional per-PV production leftovers need stripping."""
-    pid = str(pv.get("id") or "").strip()
-    if not pid:
-        return False
-    bindings = pv.get("ehal_bindings")
-    if not isinstance(bindings, dict):
-        return False
-    from ehal.pv_fields import pv_field
-
-    key = pv_field(pid, "sens_pv_production_active")
-    return bool(key in bindings and not str(bindings.get(key) or "").strip())

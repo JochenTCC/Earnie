@@ -113,7 +113,7 @@ Diese Rolle ist für Dauerläufer ohne einzelnen Lauf-Auslöser gedacht (PC, Rou
 
 Die Live-PV-Leistung (AC-Summe der Anlage) leitet Earnie aus den netzgekoppelten Wechselrichtern ab: Σ(`inv.{id}.sens_inv_power_pv` · η_inv).
 
-- **Mapping je Wechselrichter:** Jeder Wechselrichter mit angeschlossenen PV-Feldern braucht dieses Mapping. Fehlt die PV-Leistung des Wechselrichters, können vollständige String-Mappings `pv.{id}.sens_pv_production_active` die Summe je Wechselrichter ersetzen.
+- **Mapping je Wechselrichter:** Jeder Wechselrichter mit angeschlossenen PV-Feldern braucht dieses Mapping. Fehlt die PV-Leistung des Wechselrichters, können vollständige String-Mappings `pv.{id}.sens_pv_production_active` die Summe je Wechselrichter ersetzen. Die Leistung je PV-Feld ist optional; eingeschaltet wird sie in der Signalliste unter „Optionale Signale aktivieren / deaktivieren“. Ein leerer Wert heißt dabei: der Wert kommt per Push (Loxone-Ausgang bzw. HA-Push mit der EHAL-ID als Namen).
 - **Nicht berücksichtigt:** Powerstation- und Insel-Wechselrichter (`ac_connection: island`) zählen nicht mit.
 - **Unvollständige Mappings** führen zu einem Fehler.
 - **Kein Anlagen-Feld für PV:** `plant.ehal_bindings.sens_pv_production_active` gibt es nicht; ein vorhandenes eindeutiges Mapping überträgt die Migration auf den einzigen Wechselrichter.
@@ -133,6 +133,21 @@ Welche Quelle zuerst gilt, legt die **Hauptquelle der PV-Prognose** fest: Hausko
 3. **Abbruch des Zyklus**, wenn auch die andere Quelle nicht antwortet. Earnie plant dann nicht mit erfundenen PV-Werten, sondern meldet einen Fehler und versucht es im nächsten Zyklus erneut, wie bei fehlenden Day-Ahead-Preisen.
 
 Die Quelle je PV-Feld steht im Laufzustand (`optimizer_run_state.json`, Feld `pv_forecast_sources`: `forecast_solar`, `open_meteo` oder `none` bei 0 kWp), die Hauptquelle im Feld `pv_forecast_primary`.
+
+<a id="schnee-schalter"></a>
+
+### Schnee auf den Modulen (Schnee-Schalter)
+
+Die PV-Prognose kennt das Wetter, aber keinen Schnee auf den Modulen. Liegt Schnee, schaltet man auf der Seite **Monitor** den Schnee-Schalter ein. Earnie plant dann für die markierten PV-Felder in allen kommenden Slots ohne PV-Ertrag. Es lädt also in günstigen Stunden aus dem Netz und schiebt Verbraucher nicht in Stunden, in denen keine PV kommt. Für den laufenden Slot gilt wie immer die gemessene PV-Leistung.
+
+- **Einschalten:** **❄️ Schnee auf den Modulen** markiert alle PV-Felder bis morgen 12:00. Unter **Einzelne PV-Felder / Ende wählen** lassen sich einzelne Felder (steile Flächen werden früher frei als flache) und ein anderes Ende wählen, höchstens 3 Tage im Voraus. Ist schon ein Feld markiert, lassen sich unter **Weitere PV-Felder als verschneit markieren** die übrigen dazunehmen. Angeboten werden nur PV-Felder mit Wechselrichter und mehr als 0 kWp.
+- **Ende:** Der Schalter endet immer von selbst, nie bleibt er unbemerkt an:
+  - **PV wieder da:** Liefert ein markiertes Feld in 3 aufeinanderfolgenden Viertelstunden (also etwa 45 min) mindestens 50 % seiner Prognose, gibt Earnie es frei. Je Viertelstunde zählt der erste bewertete Optimierungslauf; weitere Läufe in derselben Viertelstunde zählen nicht. Bewertet werden nur Viertelstunden, in denen die Prognose der markierten Felder mindestens 0,1 kW je kWp beträgt; dunkle Viertelstunden zählen weder mit noch setzen sie zurück, eine Viertelstunde unter 50 % setzt die Zählung zurück.
+  - **Zeit:** spätestens zum gewählten Ende.
+  - **Von Hand:** **Schnee-Schalter beenden** (alle) oder je Feld.
+- **Messwert je Feld:** Hat ein PV-Feld eine eigene Leistungsmessung (`pv.{id}.sens_pv_production_active`, siehe *Mapping je Wechselrichter* oben), prüft Earnie es einzeln. Sonst gilt die PV-Leistung des Wechselrichters (`inv.{id}.sens_inv_power_pv`) abzüglich der nicht markierten Felder daran; die markierten Felder an diesem Wechselrichter werden dann gemeinsam frei. Fehlt der Messwert, ist die Viertelstunde nicht bewertbar (WARNING im Log); das Zeitende gilt trotzdem.
+- **Nachvollziehen:** Der Zustand liegt in `runtime/pv_snow_state.json` (übersteht einen Neustart) mit den letzten beendeten Einträgen und dem Grund. Solange der Schalter aktiv ist, nennt das Log ihn in jedem Zyklus, und jede Zeile im Produktiv-Log (`optimization_history.jsonl`) trägt das Feld `pv_snow` mit den Faktoren und dem Ende je Feld.
+- **Fehler:** Ist `pv_snow_state.json` nicht lesbar oder schlägt die Prüfung fehl, plant und steuert Earnie weiter, aber ohne Schnee-Schalter (ungeschaltete PV-Prognose). Das Log meldet den Fehler als ERROR, die Zeile im Produktiv-Log trägt `pv_snow.error`, und der Monitor zeigt den Fehler mit **Schnee-Schalter-Zustand zurücksetzen**.
 
 <a id="horizont"></a>
 

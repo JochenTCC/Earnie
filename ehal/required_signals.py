@@ -253,19 +253,6 @@ def missing_required_keys(
     return tuple(k for k in keys if k not in present)
 
 
-def strip_empty_pv_production_keys(
-    bindings: dict[str, Any] | None,
-    *,
-    pv_system_id: str,
-) -> dict[str, Any]:
-    """Drop empty unmapped ``pv.{id}.sens_pv_production_active`` leftovers."""
-    out = dict(bindings) if isinstance(bindings, dict) else {}
-    key = pv_field(str(pv_system_id or "").strip(), PV_SYSTEM_PRODUCTION_KIND)
-    if key in out and not str(out.get(key) or "").strip():
-        out.pop(key, None)
-    return out
-
-
 def strip_plant_pv_binding(bindings: dict[str, Any] | None) -> dict[str, Any]:
     """Remove retired plant ``sens_pv_production_active`` binding key."""
     out = dict(bindings) if isinstance(bindings, dict) else {}

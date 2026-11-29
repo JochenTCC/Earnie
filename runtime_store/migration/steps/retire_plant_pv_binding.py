@@ -3,7 +3,8 @@
 Bare ``plant.ehal_bindings.sens_pv_production_active`` is retired. A non-empty
 plant address copies onto the sole grid-tied inverter-with-PV when that inv PV
 key is missing/empty; otherwise a German blocker (no silent multi-inv split).
-Also activates ``inv.*.sens_inv_power_pv`` and strips empty per-string PV keys.
+Also activates ``inv.*.sens_inv_power_pv``. An empty per-PV-system
+``pv.{id}.sens_pv_production_active`` is a push-only activation and stays.
 """
 from __future__ import annotations
 
@@ -11,7 +12,6 @@ import copy
 from typing import Any
 
 from ehal.inverter_fields import inv_field
-from ehal.pv_fields import pv_field
 from house_config.required_signal_activation import (
     activate_required_in_components,
     activate_required_in_house,
@@ -39,24 +39,6 @@ def _plant_pv_address(house: dict | None) -> str | None:
     if not isinstance(bindings, dict) or _PLANT_PV not in bindings:
         return None
     return str(bindings.get(_PLANT_PV) or "").strip() or ""
-
-
-def _empty_pv_production_leftovers(components: dict | None) -> bool:
-    if not isinstance(components, dict):
-        return False
-    for pv in components.get("pv_systems") or []:
-        if not isinstance(pv, dict):
-            continue
-        pid = str(pv.get("id") or "").strip()
-        if not pid:
-            continue
-        bindings = pv.get("ehal_bindings")
-        if not isinstance(bindings, dict):
-            continue
-        key = pv_field(pid, "sens_pv_production_active")
-        if key in bindings and not str(bindings.get(key) or "").strip():
-            return True
-    return False
 
 
 def _missing_inv_pv_for_attached(components: dict | None) -> bool:
@@ -93,9 +75,7 @@ def detect(docs: Docs) -> bool:
             bindings = plant.get("ehal_bindings")
             if isinstance(bindings, dict) and _PLANT_PV in bindings:
                 return True
-    return _empty_pv_production_leftovers(components) or _missing_inv_pv_for_attached(
-        components
-    )
+    return _missing_inv_pv_for_attached(components)
 
 
 def _copy_plant_to_sole_inv(

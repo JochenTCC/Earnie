@@ -544,6 +544,9 @@ def _main_cycle(
                     reject_reason,
                 )
 
+    from data import pv_snow
+
+    pv_snow_log = pv_snow.run_daemon_check(optimization_matrix)
 
     reported_soc = float(current_soc)
     prev_logged_soc = optimization_history.latest_logged_soc_percent()
@@ -1229,6 +1232,7 @@ def _main_cycle(
                 "forecast_pv_kw": round(pv_forecast_kw_for_log, 3),
                 "pv_forecast_sources": pv_forecast_sources,
                 "pv_forecast_primary": pv_forecast_primary,
+                **({"pv_snow": pv_snow_log} if pv_snow_log else {}),
                 "forecast_consumption_kw": round(
                     float(optimization_matrix[0]["expected_p_act"]), 3
                 ),
