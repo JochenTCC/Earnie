@@ -229,7 +229,7 @@ Tabelle je flexiblem Verbraucher über den Horizont SA₀→SA₂ mit den Spalte
 
 <a id="energiefluss-live-sankey"></a>
 
-Der Sankey aktualisiert sich etwa alle 10 Sekunden (`STATUS`-Fragment). Die Flex-Knoten nutzen dieselbe **`chart_color_index`**-Palette wie Chart 1 (`consumer_chart_color`). Liegt ein Optimierungslauf vor, kommt das Produktiv-Overlay (Soll vs. Ist an Batterie und Flex) aus `runtime/optimizer_run_state.json`.
+Der Sankey aktualisiert sich etwa alle 10 Sekunden (`STATUS`-Fragment). Die Flex-Knoten nutzen dieselbe **`chart_color_index`**-Palette wie Chart 1 (`consumer_chart_color`). Liegt ein Optimierungslauf vor, kommt das Produktiv-Overlay (Soll vs. Ist an Batterie und Flex) aus `runtime/optimizer_run_state.json`. Hat der Lauf Modus, Zielleistung oder Ziel-SoC der Batterie nicht gemeldet, steht an ihrer Stelle „—“, nicht 0 oder „Normal“.
 
 | Teil | Quelle im Code | Backends heute |
 |------|----------------|----------------|
@@ -257,7 +257,7 @@ Die übrige Auswertung nutzt dieselbe Slot-Zuordnung wie Chart 1 (`allocate_slot
 
 - **Verteilung:** Die Zuordnung wird anteilig (pro rata) auf Grundlast und gemessene Flex-Verbraucher verteilt.
 - **Kosten am Verbrauchsort:** Kosten entstehen nur für den **Netzanteil** (Netzanteil × Importpreis); PV und Batterie-Entladung zählen mit 0 €.
-- **Quelle und Zeitraum:** Grundlage ist das Produktiv-Log. Die Charts zeigen rollierende **7-** bzw. **28-Tage**-Fenster (mit Navigation), die Kennzahlen zusätzlich die letzten **365 Tage** vorhandener Log-Daten.
+- **Quelle und Zeitraum:** Grundlage ist das Produktiv-Log. Die Charts zeigen rollierende **7-** bzw. **28-Tage**-Fenster (mit Navigation: **←** / **→** blättern, **Gehe zu** springt zu einem Datum, und zwar in das Fenster, das den größten Teil dieses Tages enthält). Kommen neue Daten hinzu, bleibt die Ansicht beim neuesten Fenster bzw. gleich viele Fenster davor. Die Kennzahlen umfassen zusätzlich die letzten **365 Tage** vorhandener Log-Daten. Viertelstunden im Log ohne jeden Ist-Messwert lässt die Auswertung weg, denn ihre Prognose- und Planwerte sind kein Ist-Verbrauch; eine Warnung auf der Seite nennt ihre Anzahl.
 - **Verbrauch vs. Preis & PV:** Gestapelte Verbrauchsbalken je Verbraucher, darunter (negativ) die **Einspeisung** aus PV und Batterie. Dazu kommen PV (kW) als Fläche und der Importpreis als Stufenlinie. Die Farben entsprechen Chart 1 im Monitor.
 - **Batterie-Energieflüsse:** Gestapelte Lade- und Entladebalken, inklusive **Standby** aus dem Hauskonfigurator (`standby_power_kw` × Fensterstunden).
 - **Caption zur Batterie:** Grundlage sind die gemessenen Lade- und Entladeenergien der Batterie, nicht die Balken. Die Balken zeigen nur Entladung, die eine Last oder Einspeisung aufnimmt.
@@ -266,7 +266,7 @@ Die übrige Auswertung nutzt dieselbe Slot-Zuordnung wie Chart 1 (`allocate_slot
   - **Standby:** Die Caption vergleicht den Standby laut Hauskonfigurator (A) mit dem Rest nach Roundtrip mit nominalem η (B) und empfiehlt `Standby-Leistung ≈ B / Fensterstunden` in kW (Nominalwert genannt). Bei einer relativen Abweichung über 20 % erscheint ein Hinweis.
   - **Selbstentladung:** Eine zweite Caption zeigt den Lernwert der Selbstentladung (`idle_drain_kw`): Median, Anzahl und Spanne der Messungen sowie die letzten fünf Einzelwerte, daneben den eingetragenen Wert. Gezählt werden nur Messungen, bei denen die SoC-Anzeige über dem Min-SoC liegt (höherer Wert aus konfiguriertem Min-SoC und dem Geräte-Min-SoC, den Earnie schreibt). Ältere Messungen ohne diese Prüfung stehen als „nicht gezählt“ dabei. Ab drei Messungen gibt es einen Median.
   - **PV-Messung prüfen:** Fehlt in den Balken mehr als 0,1 kWh und mehr als 5 % der gemessenen Entladung, weil PV und Netz die Last laut Messung schon decken, erscheint ein Hinweis. Typische Ursache: Der PV-Wert ist die Eingangsleistung eines Hybrid-Wechselrichters und enthält die Batterieentladung. Abhilfe: die Summe der PV-String-Leistungen an `sens_inv_power_pv` senden.
-- **Wärmeinhalt:** Darunter folgt ein Chart mit Sim `Q_sim` und Ist `Q_meas` aus `thermal_observability`. Dazu kommt ein Fächer der letzten 12 stündlichen Q-Prognosen (`horizon_q_sim_kwh`, gemeinsamer Horizont ≤ 24 h) für Wärmespeicher und Pools.
+- **Wärmeinhalt:** Darunter folgt ein Chart mit Sim `Q_sim` und Ist `Q_meas` aus `thermal_observability`. Dazu kommt ein Fächer der letzten 12 stündlichen Q-Prognosen (`horizon_q_sim_kwh`, gemeinsamer Horizont ≤ 24 h) für Wärmespeicher und Pools. Lässt sich `optimization_history.jsonl` nicht lesen, zeigt die Seite an dieser Stelle einen Fehler mit der Ursache statt eines leeren Charts.
 
 ## Szenario-Explorer
 

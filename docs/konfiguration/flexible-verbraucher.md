@@ -87,7 +87,7 @@ Die wärmetechnischen Eigenschaften gehören zum Haus, nicht zur Heizung. Im Hau
  "consumers": [{"id": "wp", "type": "thermal_annual", "heating_system_id": "heating_haus"}]}
 ```
 
-Fehlende Felder bekommen die Standardwerte aus `house_profiles.schema.json`. Ein Haus hat höchstens eine Haus-Wärme. Gebäudefelder am Verbraucher lehnt Earnie beim Laden ab; ältere Konfigurationen stellt die [Migration](../einrichtung/betrieb.md) um (`dm5.house_thermal`).
+Fehlende Felder bekommen die Standardwerte aus `house_profiles.schema.json`. Eine negative Wohnfläche, ein eingetragener `hwb_kwh_m2` oder `house_heat_loss_kw_per_k` von 0 oder kleiner und ein `absent_mode_enabled`, das nicht `true` oder `false` ist, lehnt Earnie beim Laden mit einer Meldung ab, die Hausprofil und Feld nennt. Wer den Wert der Gebäudeklasse bzw. das kalibrierte H nutzen will, lässt `hwb_kwh_m2` bzw. `house_heat_loss_kw_per_k` leer. Ein Haus hat höchstens eine Haus-Wärme. Gebäudefelder am Verbraucher lehnt Earnie beim Laden ab; ältere Konfigurationen stellt die [Migration](../einrichtung/betrieb.md) um (`dm5.house_thermal`).
 
 <a id="heizwaerme-und-gewinne"></a>
 
@@ -131,6 +131,8 @@ Die Live-Planung rechnet mit denselben Gewinnen. Die Fenster-Einstrahlung kommt 
 
 Solare Gewinne brauchen stündliche Wetterdaten. Ohne Open-Meteo-Archiv, also nur mit dem Offline-Klima aus Tageswerten, bricht die Berechnung mit einer Meldung ab.
 
+**Stunden nach dem Archivende:** Das Open-Meteo-Archiv reicht nur bis wenige Tage vor heute. Für spätere Stunden nimmt das Klimamodell (modellierte PV, Heizung, Kühlung) denselben Tag und dieselbe Stunde des letzten vollständigen Archivjahres und schreibt das einmal ins Log. Ein Schaltjahr hat im Klimamodell 8784 Stunden; fällt der 29. Februar auf ein Referenzjahr ohne diesen Tag, gilt der 28. Februar.
+
 <a id="kuehlung"></a>
 
 ### Kühlung (Klimaanlage)
@@ -173,6 +175,8 @@ Ein Verbraucherfeld `appliance_kind: "air_conditioner"` entfernt die Migration `
 | `signal_type` | `power` (kW) oder `binary` (Ein/Aus × `nominal_power_kw`) |
 | `log_signal_type` | Optional: abweichendes Format nur für `path_historical_log` |
 
+**Live-Wert für heute fehlt:** Lässt sich bei `daily_target_source: loxone` der Live-Wert für heute nicht lesen (kein Binding, kein Wert oder ein negativer Wert), nimmt Earnie `daily_target_kwh` und schreibt eine Warnung ins Log, die Verbraucher und Merker nennt. Den bis jetzt geloggten Verbrauch von heute nimmt Earnie dafür nie, denn er deckt nur einen Teil des Tages ab.
+
 **Tage ohne Verbrauchsdaten:** Holt sich ein Ziel einen vergangenen Tag aus `cons_data.csv` (`historical`, oder `loxone` / `loxone_remaining_hours` für einen anderen Tag als heute) und hat dieser Tag dort keine Zeilen, nimmt Earnie im Live-Betrieb `daily_target_kwh` und schreibt eine Warnung ins Log. Fehlen an einem Tag nur einzelne Stunden, zählen sie mit 0 kW, ebenfalls mit Warnung. Szenario-Explorer und Backtesting rechnen geloggte Tage dagegen nur mit vollständigen Daten: Fehlt in `cons_data.csv` ein Tag oder eine Stunde, die ein Rechenfenster braucht, bricht die Rechnung mit Datum und fehlenden Stunden ab (siehe [Benutzerhandbuch](../user-manual/Benutzer-Handbuch-Earnie.md#verbrauchsdaten-erzeugen-und-prüfen)). Dasselbe gilt für den Kostenvergleich eines historischen Tages. Am Tag der Sommerzeit-Umstellung gelten 23 Stunden als vollständig.
 
 ## Smarthome-Anbindung pro Verbraucher (EHAL)
@@ -201,6 +205,8 @@ Bei `daily_target_source: thermal` leitet das RC-Modell das Tagesenergie-Ziel au
 | `consumers[].ehal_bindings` | EHAL-Felder am Pool-Verbraucher: `sens_temperature_water`, `get_temperature_water_setpoint`, `get_temperature_tolerance_c`, `sens_heating_active`. Die Außentemperatur liegt hausweit unter `plant.ehal_bindings.sens_temperature_outside`. |
 | `thermal_control.history_logs` | CSV-Pfade für die Kalibrierung; optional `heating_active_csv` / `filter_active_csv` statt einer reinen Leistungsschwelle |
 
+Fehlt `nominal_power_kw` am Pool (`thermal_rc`), plant Earnie mit 2,8 kW. Eine eingetragene Leistung von 0 kW lehnt die Planung mit einer Meldung ab, die den Verbraucher nennt.
+
 Details: [EHAL-Com](../ui/ehal-com.md), [Loxone-Signale](../referenz/loxone-signals.md) (auf Englisch) (Loxone-Defaults), [Pool-Filter](../dev/done/swimspa-filter.md) (Entwickler-Doku).
 
 ## Haus Wärme: Heizsystem (`heating_system_id`)
@@ -212,7 +218,7 @@ Der Verbraucher `type: thermal_annual` ist die Heizung des Hauses: Verweis auf d
 | `id`, `label` | Kennung und Bezeichnung des Heizsystems |
 | `heat_source` | Hauptwärmequelle, siehe [Wärmequelle](#haus-wärme-wärmequelle-heat_source) |
 | `heating_power_kw` | Pflicht, > 0. Heizleistung des Wärmeerzeugers in kW thermisch (Typenschild / Auslegung), für jede Wärmequelle |
-| `min_on_quarterhours` | Mindestlaufzeit in Viertelstunden, nur bei Wärmepumpe und Stromheizung |
+| `min_on_quarterhours` | Mindestlaufzeit in Viertelstunden, nur bei Wärmepumpe und Stromheizung. Ganze Zahl ab 1; einen kleineren Wert lehnt Earnie beim Laden ab |
 | `heat_storage` | Optionaler Wärmespeicher, siehe [Wärmespeicher](#haus-wärme-optionaler-wärmespeicher-heat_storage) |
 | `parts` | Optionaler Heizstab, siehe [Heizstab](#haus-wärme-heizstab-im-wärmespeicher-parts) |
 
@@ -503,6 +509,7 @@ Ein weiteres Szenario kann für die Haus-Wärme ein anderes Heizsystem aus dem K
 - **Referenzspalte:** Szenarien mit unterschiedlichem Heizsystem bekommen getrennte Referenzwerte, weil sich die Hauslast unterscheidet.
 - **Heizstab:** Der Szenario-Explorer plant mit dem Heizsystem des Szenarios. Eine Variante mit Heizstab setzt ihn auch dann ein, wenn das Referenzsystem keinen hat; eine Variante ohne Heizstab plant keinen, auch wenn das Referenzsystem einen hat.
 - **Verbrauchswarnung:** Die Warnung „Verbrauch weicht >5% von Live-Referenz ab“ entfällt für Szenarien mit einem anderen Heizsystem als die Live-Referenz, weil sich deren Stromverbrauch gewollt ändert. Den Strom des Heizstabs rechnet Earnie vor dem Vergleich heraus.
+- **Kühlung über die Wärmepumpe:** Kühlt das Haus mit der Wärmepumpe (`cooling.type: heat_pump`), braucht auch die Variante eine Wärmepumpe. Eine Variante mit anderer Wärmequelle lehnt Earnie für dieses Haus mit einer Meldung ab, die Heizsystem und Verbraucher nennt.
 - **Live-Szenario:** Das Live-Szenario rechnet immer mit dem Referenzsystem. Statt der Auswahl zeigt der Szenarienkonfigurator dort die Zeile „Heizsystem: … (Referenzsystem, Änderung im Hauskonfigurator)“. Eine Auswahl `heating_system_ids` im Live-Szenario lehnt Earnie ab.
 - **Andere Häuser:** Eine Wärmepumpen-Variante ist auf die Heizlast eines Hauses ausgelegt. Earnie erlaubt sie trotzdem für ein anderes Haus und prüft die Auslegung derzeit nicht.
 
@@ -515,7 +522,7 @@ E-Auto und Wallbox sind getrennt. Die Wallbox steht in `components.json` unter `
 | `voltage_v` | Wallbox | Spannung je Phase (meist 230 V) |
 | `phases` | Wallbox und E-Auto | Phasen, mit denen das Gerät lädt (1–3) |
 | `min_current_a` | Wallbox und E-Auto | Kleinster Ladestrom (A) |
-| `max_current_a` | Wallbox und E-Auto | Größter Ladestrom (A) |
+| `max_current_a` | Wallbox und E-Auto | Größter Ladestrom (A), größer als 0; einen Wert von 0 lehnt Earnie beim Laden ab |
 | `ehal_bindings` | Wallbox | Lade-Felder: `sens_evcs_active_power`, `sens_evcs_connected`, `get_evcs_nominal_current`, `set_evcs_max_current` (Pflicht), `set_evcs_mode` |
 | `wallbox_assignment` | E-Auto | `{"mode": "fixed", "wallbox_id": "<Kennung>"}`: feste Wallbox; `{"mode": "dynamic", "wallbox_ids": ["<Kennung>", …]}`: das Auto darf an diesen Wallboxen laden (siehe [Dynamische Zuordnung](#dynamische-zuordnung-mehrere-autos-mehrere-wallboxen)) |
 | `unknown_vehicle` | Wallbox | Nur bei dynamischer Zuordnung: wie die Wallbox ein noch nicht erkanntes Auto lädt (`off`, `pv_only`, `immediate`) |
@@ -524,8 +531,8 @@ Für ein Paar aus Auto und Wallbox gilt der **größere** Mindeststrom, der **kl
 
 Im Hauskonfigurator werden Auto und Wallbox getrennt gepflegt:
 
-- **Bereich Wallboxen:** Bezeichnung, **Spannung (V)**, **Phasen**, **Mindest-** und **Höchst-Ladestrom (A)** der Wallbox. Die Kennung entsteht beim Anlegen aus der Bezeichnung und bleibt danach fest, weil die E-Autos und die IDs `evcs.<Kennung>.*` auf sie verweisen. Unter den Feldern stehen die zugeordneten E-Autos mit dem Ladebereich des Paars. Eine Wallbox, der noch ein E-Auto zugeordnet ist, lässt sich nicht entfernen. Eine Änderung, nach der ein zugeordnetes E-Auto keinen gemeinsamen Ladestrom mehr hätte, speichert Earnie nicht und zeigt eine Meldung.
-- **E-Auto im Hausprofil:** **Phasen des Autos**, **Mindest-** und **Höchst-Ladestrom des Autos (A)** und die Auswahl **Wallbox**. Darunter zeigt Earnie die Daten der Wallbox und die Ladeleistung des Paars in kW. **Neue Wallbox für dieses E-Auto anlegen** erzeugt eine Wallbox mit den Grenzen des Autos und 230 V. Ohne Wallbox wird das E-Auto nicht gespeichert.
+- **Bereich Wallboxen:** Bezeichnung, **Spannung (V)**, **Phasen**, **Mindest-** und **Höchst-Ladestrom (A)** der Wallbox. Die Kennung entsteht beim Anlegen aus der Bezeichnung und bleibt danach fest, weil die E-Autos und die IDs `evcs.<Kennung>.*` auf sie verweisen. Unter den Feldern stehen die zugeordneten E-Autos mit dem Ladebereich des Paars. Eine Wallbox, der noch ein E-Auto zugeordnet ist, lässt sich nicht entfernen. Eine Änderung, nach der ein zugeordnetes E-Auto keinen gemeinsamen Ladestrom mehr hätte, speichert Earnie nicht und zeigt eine Meldung. Eine neue Wallbox („— neu —“) zeigt Vorschlagswerte und wird erst gespeichert, sobald einer der Werte geändert wird; das Öffnen des Bereichs legt keine Wallbox an.
+- **E-Auto im Hausprofil:** **Phasen des Autos**, **Mindest-** und **Höchst-Ladestrom des Autos (A)** und die Auswahl **Wallbox**. Darunter zeigt Earnie die Daten der Wallbox und die Ladeleistung des Paars in kW. **Neue Wallbox für dieses E-Auto anlegen** erzeugt eine Wallbox mit den Grenzen des Autos und 230 V. Ohne Wallbox wird das E-Auto nicht gespeichert: Hat das Auto noch keine gültige feste Wallbox (neues E-Auto, Wechsel von dynamischer Zuordnung oder eine gespeicherte Wallbox, die es nicht gibt), bleibt die Auswahl leer, und ein Hinweis bittet, eine Wallbox zu wählen. Bis dahin speichert Earnie das Hausprofil nicht.
 
 Bei fester Zuordnung lädt eine Wallbox innerhalb eines Hausprofils genau ein E-Auto; zwei fest zugeordnete E-Autos eines Profils an derselben Wallbox lehnt Earnie mit einer Meldung ab. Mehrere Autos an einer Wallbox gehen über die [dynamische Zuordnung](#dynamische-zuordnung-mehrere-autos-mehrere-wallboxen). Dasselbe E-Auto in mehreren Hausprofilen (kopierte Profile) nutzt dieselbe Wallbox. Die Lade-Bindings der Wallbox pflegt die Seite EHAL-Com.
 
@@ -587,7 +594,7 @@ Die folgenden Felder gelten, wenn der Block gesetzt ist und `enabled: true` enth
 
 | Feld | Bedeutung |
 | ---- | --------- |
-| `target_soc_percent` | Ziel-SOC beim Abfahren (meist 100) |
+| `target_soc_percent` | Ziel-SOC beim Abfahren in % (meist 100; fehlt das Feld, gilt 100). 0 ist ein gültiges Ziel; einen Wert außerhalb von 0 bis 100 lehnt Earnie beim Laden ab |
 | `charging_efficiency` | Lade-Wirkungsgrad (Netz → Akku) |
 | `forecast_when_absent` | Ladebedarf auch dann prognostizieren, wenn das Auto nicht angeschlossen ist (Live- und Config-Pfad) |
 | `weekday` / `weekend` | `car_available_from_hour`, `ready_by_hour`, `daily_rest_soc` |
@@ -637,6 +644,8 @@ Der Filter ist ein eigener Verbraucher `pool_filter`. Die Heizung bleibt ein sep
 | `filter_schedule.enabled` | `true` = das native Duty-Cycle-Fenster sperrt MILP-Slots |
 | `filter_schedule.config_fallback` | Festes Fenster für Backtesting/Offline (kein natives Live-Fenster) |
 
+Fehlt `nominal_power_kw` am Filter, plant Earnie mit 0,18 kW; eine eingetragene Leistung von 0 kW lehnt die Planung mit einer Meldung ab, die den Verbraucher nennt.
+
 Earnie schaltet nur **ergänzend** außerhalb des nativen Fensters ein (`flex.pool_filter.set_enable`). Entwickler-Spec: [Pool-Filter](../dev/done/swimspa-filter.md).
 
 Im **Szenario-Explorer** läuft der Filter im Fenster aus `filter_schedule.config_fallback` mit `nominal_power_kw` als feste Last. Diese Energie bucht Earnie auf `pool_filter` und rechnet sie gegen das Tagesziel. Earnie plant nur den Rest außerhalb des Fensters. Bei Sonnenaufgang-Fenstern zählt dabei nur der native Lauf im jeweiligen Buchungsfenster.
@@ -666,6 +675,8 @@ Waschmaschine, Trockner usw. sind **`generic`-Verbraucher** in `house_profiles.j
 | `schedule.duration_h` | Laufzeit pro Lauf (auch bei Advice/Reserve: Ziel-kWh ≈ P × t) |
 
 **Dauerlast:** `duration_h` ≥ 24 bei `runs_per_week` 7 (z. B. Server, Dev-PC) ist kein verschiebbarer Lauf. Der Szenario-Explorer bucht einen solchen Verbraucher in jedem Zeitslot mit `nominal_power_kw` als feste Last (Jahresverbrauch wie in der Referenz); im Live-Betrieb bleibt er ein manueller Verbraucher (Reserve/Powerstation wie konfiguriert).
+
+**Prüfung des Zeitplans:** Bei `runs_per_week` > 0 lehnt Earnie das Hausprofil beim Laden mit einer Meldung ab, die das Feld nennt, wenn `schedule.start_hour` fehlt oder keine ganze Stunde von 0 bis 23 ist, `schedule.start_shift_h` außerhalb von 0 bis 12 h liegt oder `schedule.duration_h` nicht größer als 0 ist. Ein Lauf muss außerdem am selben Tag enden (`start_hour` + `duration_h` ≤ 24), denn Tagesprofil, Tagesziel und erlaubte Stunden buchen einen Lauf in seinem Kalendertag; sonst die Startzeit vorverlegen oder die Dauer kürzen. Eine Dauerlast (`duration_h` ≥ 24) ist davon ausgenommen.
 
 **Reserve-Release:** Beim Start eines angeschlossenen Geräts gibt Earnie die virtuelle Energiereserve frei. Als Start gilt: digital aktiv **oder** Leistung ≥ Schwelle **oder** UI-Button. Im Nachlauf bucht Earnie den Restvorrat ab und lädt danach preisoptimal vor dem nächsten Zeitraum nach, in dem sich die Reserve lohnt ([Batterie & PV](batterie-pv.md)). Austausch-ID: `consumer.{hk_id}.sens_consumer_active`; Loxone-Default-VO/Merker `Earnie_Verbraucher_<Slug>_Aktiv` in `VO_Earnie_Consumer.xml`.
 

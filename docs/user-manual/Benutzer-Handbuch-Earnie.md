@@ -206,7 +206,7 @@ Waschmaschine, Trockner, Geschirrspüler und ähnliche Geräte sind **generische
 
 Anzugeben sind Leistung und typische Laufzeit. Optional lässt sich später in der **Signalliste** ein Leistungssignal des Verbrauchers aktivieren – für die Ist-Anzeige und zur Kontrolle.
 
-Wechselrichter werden im Tab **Wechselrichter** gepflegt (Typ, AC-Anschluss netzgekoppelt oder Insel, optionale Leistungsgrenzen). **Insel** bedeutet hier: Der Wechselrichter versorgt nur angeschlossene Verbraucher, nicht den AC-Bus des Hauses. Sein AC-Eingang kann trotzdem am Netz hängen – „Insel“ heißt also nicht „netzlos“. Technische Details: [PV & Batterie](../konfiguration/batterie-pv.md).
+Wechselrichter werden im Tab **Wechselrichter** gepflegt (Typ, AC-Anschluss netzgekoppelt oder Insel, optionale Leistungsgrenzen). **Insel** bedeutet hier: Der Wechselrichter versorgt nur angeschlossene Verbraucher, nicht den AC-Bus des Hauses. Sein AC-Eingang kann trotzdem am Netz hängen – „Insel“ heißt also nicht „netzlos“. Ein neuer Wechselrichter („— neu —“) zeigt Vorschlagswerte und wird erst gespeichert, sobald einer der Werte geändert wird; das Öffnen eines vorhandenen Wechselrichters speichert nichts. Der Wirkungsgrad muss größer als 0 sein, bei 0 speichert Earnie nicht und nennt das Feld. Technische Details: [PV & Batterie](../konfiguration/batterie-pv.md).
 
 
 
@@ -224,6 +224,8 @@ Es können mehrere PV-Felder angelegt werden. Szenarien können sie einzeln ausw
 
 PV ist optional: Das Öffnen des Tabs legt kein PV-Feld an. Ein neues Feld („— neu —“) zeigt Vorschlagswerte und wird erst gespeichert, sobald einer der Werte geändert wird.
 
+Steht der gespeicherte Wechselrichter eines PV-Felds nicht zur Auswahl (gelöscht oder nicht PV-fähig), bleibt die Auswahl **Wechselrichter** leer und Earnie zeigt einen Hinweis. Das PV-Feld wird erst gespeichert, wenn ein Wechselrichter gewählt ist.
+
 Den Standort übernimmt Earnie aus dem Hausprofil. Für die Ertragsprognose nutzt Earnie frei verfügbare, historische Wetterdaten.
 
 #### Batteriespeicher
@@ -235,6 +237,8 @@ Relevante Parameter:
 - **Wirkungsgrad und SoC-Grenzen:** Wirkungsgrad sowie minimaler und maximaler SoC.
 - **Wechselrichter:** der zugeordnete Wechselrichter (Hausbatterie) bzw. der integrierte Wechselrichter einer physischen Powerstation.
 - **Verschleißkosten (optional):** Damit bewertet Earnie viele Ladezyklen wirtschaftlich.
+
+Eine neue Batterie („— neu —“) zeigt Vorschlagswerte und wird erst gespeichert, sobald einer der Werte geändert wird; das Öffnen einer vorhandenen Batterie speichert nichts. Wirkungsgrad und Leistungs-Schwelle nehmen auch kleine Werte an, müssen aber größer als 0 sein; bei 0 speichert Earnie nicht und nennt das Feld. Steht der gespeicherte Wechselrichter einer Hausbatterie nicht zur Auswahl (gelöscht oder schon einer anderen Batterie zugeordnet), bleibt die Auswahl leer, ein Hinweis bittet um eine Wahl, und bis dahin speichert Earnie die Batterie nicht.
 
 Im Live-Betrieb gibt Earnie über das Smarthome-System die Sollleistung sowie die Lade- und Entladegrenze vor, bei Loxone und Home Assistant zusätzlich den ESS-Modus. Ist bei der Batterie das Signal „Ziel-SoC“ (`set_ess_target_soc`) zugeordnet, sendet Earnie auch den Ziel-SoC: Beim Halten (Entladesperre) ist das der aktuelle Ladestand, beim Zwangsladen oder -entladen der geplante Ladestand am Ende der Viertelstunde, um einen kleinen Puffer weiter in Lade- bzw. Entladerichtung. Der Puffer beträgt 1 % plus ein Viertel der in der Viertelstunde geplanten Ladestandsänderung, bei 5 kW an einem 15-kWh-Speicher also rund 3 %. Er gleicht aus, dass zum Beispiel ein Huawei den Ladestand nur in ganzen Prozent meldet und sonst zu früh aufhört. Die eigentliche Wechselrichter-Logik bleibt in der Hausautomation bzw. im Wechselrichter.
 
@@ -289,7 +293,7 @@ Nachrechnen: [Tarife und Preise nachrechnen](../referenz/tarife-quellen.md) (auf
 
 Unter **Konfiguration → Tarife** entstehen eigene Tarife, wenn der eigene Tarif nicht im Katalog steht: fester Preis, Spot-Tarif mit Aufschlag, Monatspreise oder Zeitfenster (zum Beispiel Nacht- oder Wochenendpreise). Die Seite erscheint zusammen mit dem Szenarienkonfigurator.
 
-- **Hausprofil:** Oben wird das Hausprofil gewählt. Land, Region, Zeitzone und Netzbereich kommen von dort und werden nur angezeigt; ändern lassen sie sich im Hauskonfigurator. Vorschau und Prüfungen rechnen mit diesen Werten.
+- **Hausprofil:** Oben wird das Hausprofil gewählt. Land, Region, Zeitzone und Netzbereich kommen von dort und werden nur angezeigt; ändern lassen sie sich im Hauskonfigurator. Vorschau und Prüfungen rechnen mit diesen Werten. Vorgewählt ist das Hausprofil des Live-Szenarios. Fehlt das Live-Szenario oder verweist es auf ein Hausprofil, das es nicht gibt, zeigt die Seite eine Warnung und wählt das erste Hausprofil.
 - **Übersicht und Bearbeiten:** Oben schaltet **Ansicht** zwischen **Übersicht** und **Bearbeiten** um; daneben stehen **Neuer Bezugstarif** und **Neuer Einspeisetarif**, die das Formular in der Ansicht Bearbeiten öffnen. Die Seite startet in der Übersicht. Der Knopf **Benutzertarif bearbeiten** im Szenarienkonfigurator öffnet den Tarif direkt in der Ansicht Bearbeiten.
 - **Tariftabellen:** Die Übersicht hat einen Reiter für Bezug und einen für Einspeisung. Jeder listet die eigenen Tarife (Herkunft **Eigener**), die Tarife des Katalogs `tariffs.json` (**Katalog**) und, sobald geladen, Vorlagen aus der Tarifdatenbank (**Vorlage**). Die Parameter stehen als Spalten (Anbieter, Preisart, Basispreis bzw. Vergütung, Auf- und Abschläge, Grundgebühr, Prüfstatus); **Alle Spalten zeigen** ergänzt weitere. **Preise** rechnet die Preisspalten auf brutto oder netto um. Filter je Reiter: Land (startet mit dem Land des Hausprofils), Preisart, Herkunft, Suche in Bezeichnung und Anbieter, **Nur meine Region**.
 - **Auswählen und handeln:** Zeilen in der Tabelle anhaken, dann eine Aktion wählen. **Öffnen** (genau ein eigener Tarif) öffnet ihn zum Ändern. **Als Vorlage kopieren** (Katalogtarife oder Vorlagen) legt eigene Tarife an: eine einzelne Kopie öffnet sich ungespeichert in der Ansicht Bearbeiten, mehrere Kopien werden sofort gespeichert. **Löschen** gilt nur für eigene Tarife. **Vergleichen** zeigt ein bis fünf Tarife nebeneinander, mit den Parametern als Zeilen (**Nur Unterschiede** blendet gleiche aus) und der Preiskurve eines Tages. Eine Aktion, die nicht zur Auswahl passt, ist ausgegraut; der Mauszeiger darüber nennt den Grund.
@@ -349,6 +353,8 @@ Die erzeugten Verbrauchsverläufe lassen sich im Explorer prüfen (Plausibilitä
 5. Warten, bis die Auswertung fertig ist. Die Ergebnisse legt Earnie in der Laufzeitablage des Explorers ab.
 
 **Lauf abbrechen:** Während der Rechnung steht im Fortschrittsblock die Schaltfläche **Abbrechen**. Earnie stoppt dann nach der gerade gerechneten Stunde und speichert nichts; die Ergebnisse des letzten vollständigen Laufs bleiben unverändert. Wer während der Rechnung eine andere Seite öffnet oder etwas anklickt, unterbricht nur die Anzeige: Die Rechnung läuft weiter, und beim nächsten Aufruf des Szenario-Explorers erscheinen Fortschritt und **Abbrechen** wieder. Nach einem Neuladen des Browser-Tabs ist der laufende Lauf nicht mehr sichtbar; er rechnet trotzdem zu Ende und speichert sein Ergebnis.
+
+**Ein Lauf zur Zeit:** Auf einem Rechner läuft immer nur ein Lauf des Szenario-Explorers, denn alle Läufe teilen Fortschritt, Abbruch und Ergebnisablage. Wer einen zweiten Lauf startet, etwa in einem anderen Browser-Tab, bekommt eine Meldung und startet ihn nach dem Ende des ersten neu. Ist der erste Lauf abgestürzt, gibt Earnie die Sperre beim nächsten Start selbst frei.
 
 > **Rechenzeit:** Earnie startet für jedes Szenario einen eigenen Prozess auf einem eigenen Prozessorkern. Auf Rechnern mit wenigen Kernen dauert die Rechnung entsprechend länger. Den Szenario-Explorer daher besser nicht auf der Hardware ausführen, die später den Live-Betrieb übernimmt.
 

@@ -21,9 +21,9 @@ timestamp;power_kw
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Trennzeichen | Semikolon (`;`)                                                                                                                                                    |
 | Zeitstempel  | ISO-ähnlich `YYYY-MM-DD HH:MM:SS`, in Ortszeit. Zeitstempel mit Zeitzonen-Angabe (`+00:00`, `Z`, z. B. aus einem Home-Assistant-Export) lehnt der Import mit einer Fehlermeldung ab. |
-| Spaltenkopf  | `timestamp`, danach `power_kw`, `kw`, `leistung_kw` oder `leistung`. Mit ISO-Zeitstempeln liest Earnie die Datei immer im kanonischen Format, auch bei Spaltenkopf `leistung`; Tag und Monat werden nie vertauscht. Eine Datei, die ISO-Zeitstempel und `TT.MM.JJJJ` mischt, lehnt der Import mit einer Fehlermeldung ab. |
+| Spaltenkopf  | `timestamp`, danach `power_kw`, `kw`, `leistung_kw` oder `leistung` (Leistung in kW) bzw. `power_w`, `w` oder `leistung_w` (Leistung in W). Eine Datei mit Kopfzeile `timestamp;…` ohne eine dieser Spalten lehnt der Import mit einer Fehlermeldung ab. Mit ISO-Zeitstempeln liest Earnie die Datei immer im kanonischen Format, auch bei Spaltenkopf `leistung`; Tag und Monat werden nie vertauscht. Eine Datei, die ISO-Zeitstempel und `TT.MM.JJJJ` mischt, lehnt der Import mit einer Fehlermeldung ab. |
 | Leistung     | Last bzw. PV-Erzeugung als **Leistungsprofil in kW**, positiv                                                                                                      |
-| Einheit      | Earnie erkennt Watt am 99-%-Wert der Beträge: über 100 gilt die Datei als Watt und wird durch 1000 geteilt, bis 50 als kW. Liegt der Wert dazwischen, ist die Einheit unklar und der Import bricht mit einer Fehlermeldung ab. |
+| Einheit      | Bei `power_w`, `w` und `leistung_w` legt die Kopfzeile die Einheit fest: Earnie teilt durch 1000 und rät nicht, auch ein kleines Gerät mit 40 W bleibt 0,04 kW. Bei den übrigen Spaltennamen erkennt Earnie Watt am 99-%-Wert der Beträge: über 100 gilt die Datei als Watt und wird durch 1000 geteilt, bis 50 als kW. Liegt der Wert dazwischen, ist die Einheit unklar und der Import bricht mit einer Fehlermeldung ab. |
 | Länge        | Kurze Serien sind zur visuellen Kontrolle erlaubt. Für den **Szenario-Explorer** mit importiertem PV bzw. Meter-Bezug sind **≥8760 Stunden** (ca. 12 Monate) nötig, sonst rechnet er mit synthetischen Werten. |
 | Abtastung    | Beliebig. Beim Import rechnet Earnie auf Stundenwerte um: zuerst Zero-Order-Hold auf ein 1‑Minuten-Raster, dann Stundenmittel = ∫P·dt / 1 h. Bei Lücken gilt der letzte Wert bis zum nächsten Sample. |
 
@@ -149,6 +149,8 @@ Im Abgleich **Ist vs. Modell** (Hauskonfigurator, Abschnitt **Gesamt-Lastverhalt
 | **Jahres-Rest gleichmäßig** (`equal`, Standard) | Eine konstante Grundlast aus dem Jahres-Rest Ist − Verbraucher (letzte 8760 h). Im Chart beträgt sie mindestens **1 %** des konfigurierten Jahresverbrauchs. Im Szenario-Explorer gleichmäßig über alle Stunden. |
 | **Monats-Rest je Monat** (`monthly`) | Pro Kalendermonat `max(0, Ist − Verbraucher)`, gleichmäßig auf die Stunden des Monats verteilt. Im Chart gibt es keine 1 %-Untergrenze. Monate, in denen die Verbraucher mehr als das Ist ergeben, bleiben ohne Basislast. **Gilt für die Charts und den Szenario-Explorer (außer beim stündlichen Rest)**, sofern eine Gesamt-CSV vorhanden ist. |
 
+Fehlt `baseload_distribution`, gilt `equal`. Einen anderen Wert als `equal` oder `monthly` lehnt Earnie beim Laden des Hausprofils mit einer Fehlermeldung ab.
+
 Die Modell-Basislast im Chart entspricht dem gewählten Jahres- oder Monats-Rest plus den gestapelten Verbrauchern. Der stündliche Rest des Szenario-Explorers (siehe [Verbraucher-CSV](#verbraucher-csv-profile_csv--use_profile_csv)) fließt nicht in den Chart ein.
 
 ## PV-Erzeugungsprofil (`pv_profile_csv`)
@@ -157,7 +159,7 @@ Optionaler Jahresverlauf der PV-Leistung als Summe über alle PV-Felder. Im Szen
 
 - **Mindestlänge:** Die PV-CSV muss dafür mindestens ca. **12 Monate** abdecken.
 - **Kürzere Importe** bleiben im Hauskonfigurator sichtbar, der Szenario-Explorer verwendet sie aber **nicht** und greift auf Open-Meteo zurück.
-- **Darstellung:** In den Lastverhaltens-Charts erscheint importiertes PV zusätzlich als **punktierte** Linie.
+- **Darstellung:** In den Lastverhaltens-Charts erscheint importiertes PV zusätzlich als **punktierte** Linie. Fehlt die eingetragene Datei, zeigt Earnie eine Warnung mit dem Pfad; die Charts erscheinen ohne die importierte PV-Linie.
 
 ## Verbraucher-CSV (`profile_csv` + `use_profile_csv`)
 
