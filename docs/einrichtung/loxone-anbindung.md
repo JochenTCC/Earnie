@@ -60,6 +60,7 @@ Earnie leitet die PV-Leistung der Anlage aus den netzgekoppelten Wechselrichtern
 | Entladegrenze                       | `batteries[].ehal_bindings.set_ess_discharge_power_limit`         | kW; echte max. Entladeleistung                                                                                                                      |
 | Steuerbefehl / ESS-Modus            | `batteries[].ehal_bindings.set_ess_mode`                          | **Pflicht bei jedem Zyklus:** `0` = Automatik (Sollleistung ignorieren), `1` = Zwangsladen/Entladesperre, `2` = Zwangs-Entladen (nur Batterie)      |
 | Ziel-SoC (optional)                 | `batteries[].ehal_bindings.set_ess_target_soc`                    | %; bei Entladesperre der Ist-SoC, bei Zwangsladen/-entladen der geplante SoC am Slot-Ende plus Puffer (1 % + ¼ der geplanten SoC-Änderung des Slots, Richtung Lade-/Entladeziel, begrenzt auf SoC-Min/-Max), in Automatik 99. Ein Huawei beendet den Zwangsbetrieb bei diesem SoC und meldet den SoC nur in ganzen Prozent; ohne Puffer endet der Slot zu früh |
+| Min-SoC (optional)                  | `batteries[].ehal_bindings.set_ess_min_soc`                       | %, eine Nachkommastelle; Mindest-SoC (Entladeschluss) des Geräts, z. B. Huawei-Register 47082. Hält die virtuelle Reserve (siehe [Min-SoC des Geräts](#min-soc-des-geräts-set_ess_min_soc)); ändert sich nur wenige Male am Tag |
 | Einspeisegrenze (outbound)          | `plant.ehal_bindings.set_grid_export_power_limit`                 | kW, Betrag ≥ 0; harte Obergrenze für die Netz-Einspeisung; `0` = keine Einspeisung; Wert ohne Begrenzung: siehe [Einspeisegrenze](../konfiguration/batterie-pv.md#einspeisegrenze) |
 | Einspeisegrenze (inbound, optional) | `plant.ehal_bindings.get_grid_export_power_limit`                 | kW; variable Grenze vom Netz/HEMS an Earnie                                                                                                         |
 | Verbraucher-Freigabe                | `consumers[].ehal_bindings` (Flex enable)                         | `0` = gesperrt, `1` = Freigabe (Pool, Wärmepumpe, Filter)                                                                                        |
@@ -71,6 +72,20 @@ Earnie leitet die PV-Leistung der Anlage aus den netzgekoppelten Wechselrichtern
 - **Zwangsladen und -entladen:** Beides läuft über `set_ess_active_power`. Lade- und Entladegrenze sind echte Obergrenzen.
 - **Automatik:** Virtual-In-Werte sind **sticky**, der letzte Wert bleibt am Miniserver stehen. Automatik bedeutet deshalb `set_ess_mode = 0`; eine weggelassene Sollleistung reicht dafür nicht. Loxone Config muss `Steuerbefehl = 0` als Freigabe bzw. Automatik behandeln, auch wenn der Virtual Input für `set_ess_active_power` (im optionalen Namenskatalog `Earnie_Batterie_Sollleistung`) noch einen alten Wert hält.
 - **Pro Speicher:** Die ESS-Bindings liegen je Speicher entity-scoped unter `ess.{slug}.*` in `batteries[].ehal_bindings`. Der Steuerbefehl (`set_ess_mode`) gilt pro Batterie und signalisiert keine Einspeisebegrenzung.
+
+### Min-SoC des Geräts (`set_ess_min_soc`)
+
+Mit diesem optionalen Signal hält der Wechselrichter die virtuelle Reserve selbst: Earnie schreibt den Floor der Reserve als Mindest-SoC (Entladeschluss) ins Gerät, statt die Reserve mit Entladesperre zu halten. Am eigenen Mindest-SoC geht ein Huawei in den Ruhezustand und braucht weniger Energie; in der Entladesperre bleibt er wach und nimmt laufend Energie aus der Batterie. Wie Earnie den Wert bildet, steht unter [Batterie & PV](../konfiguration/batterie-pv.md#reserve-über-den-min-soc-des-geräts).
+
+Einrichtung in Loxone Config (Huawei SUN2000 mit LUNA2000, Modbus):
+
+- Den Virtual Input `ess.<slug>.set_ess_min_soc` (Namensvorschlag `Earnie_Min_SOC`, Wert in %) auf einen Modbus-Aktor für das Register **47082** „Discharging cutoff SOC“ legen (U16, Faktor 10, also 12,4 % → 124).
+- Der Aktor darf **nur bei einer Änderung** schreiben, nie zyklisch. Das Gerät speichert den Wert dauerhaft (Flash). Earnie ändert ihn höchstens `plant.ess_min_soc_max_writes_per_day` Mal am Tag (Standard 6) und zählt dabei nur seine eigenen Änderungen, nicht die Schreibvorgänge des Miniservers.
+- Optional `get_ess_soc_min` auf dasselbe Register legen. Earnie nutzt den Wert dann nur zur Kontrolle: Weicht er mehr als 0,1 % vom geschriebenen Wert ab, steht eine Warnung im Log (z. B. wenn das Gerät den Wert nicht annimmt). Ohne dieses Signal prüft Earnie nicht, ob der Wert angekommen ist.
+- Den zulässigen Bereich des Geräts beachten: Einen Floor außerhalb des Bereichs, den der Wechselrichter für den Entladeschluss erlaubt, weist das Gerät ab; das zeigt nur die Kontrolle über `get_ess_soc_min`.
+- Wird das Signal entfernt, hält Earnie die Reserve ab dem nächsten Lauf mit Entladesperre. Der zuletzt geschriebene Wert bleibt im Gerät; ihn in der Hersteller-App auf den gewünschten Entladeschluss stellen.
+
+Unter Home Assistant gilt dasselbe für eine `number`-Entität auf dem Register (Modbus-Integration, Einheit `%`, Schrittweite 0,1). Das generierte HA-Paket schreibt den Wert nur, wenn Earnie einen neuen Wert veröffentlicht, und auch dann nur bei einer Abweichung von der Entität. Nach einem Neustart von Earnie oder Home Assistant oder einem Ausfall der Verbindung zu `status.json` kann der Status-Sensor den Wert neu melden; rundet die Entität den Wert oder nimmt sie ihn nicht an, schreibt das Paket deshalb höchstens einmal pro Neustart oder Ausfall erneut, ohne dass Earnie das zählt; als Fail-safe-Wert ist das Signal nicht wählbar, weil der letzte Wert im Gerät die Reserve weiter hält. OpenEMS hat für das Signal keinen Kanal.
 
 ### Einspeisegrenze in Loxone Config
 

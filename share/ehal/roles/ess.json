@@ -173,6 +173,20 @@
       }
     },
     {
+      "field": "set_ess_min_soc",
+      "required": false,
+      "kind": "setpoint",
+      "notes": "Optional device minimum SoC in % (0-100), e.g. Huawei discharge cutoff SOC 47082. Holds the virtual reserve floor instead of Entladesperre. Stored in device flash: written only on a change, with a daily cap (plant.ess_min_soc_max_writes_per_day, default 6); never by the fail-safe. OpenEMS ignores.",
+      "loxone": {
+        "unit": "%",
+        "ehal_unit": "%",
+        "factor": 1,
+        "sign": 1,
+        "clamp_min": 0,
+        "clamp_max": 100
+      }
+    },
+    {
       "field": "set_ess_source_select",
       "required": false,
       "kind": "setpoint",

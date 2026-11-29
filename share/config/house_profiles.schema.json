@@ -61,6 +61,12 @@
             }
           }
         },
+        "ess_min_soc_max_writes_per_day": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 6,
+          "description": "Daily cap of set_ess_min_soc writes (device minimum SoC, stored in the inverter's flash). Missing = default. Counted per local day; at the cap Earnie keeps the last value and warns."
+        },
         "ha_fail_safe_values": {
           "type": "object",
           "description": "Optional values the generated HA package writes while status.json is unreachable: qualified set_* ID with a unit → value in EHAL units (W, A). A signal without a value is left alone.",

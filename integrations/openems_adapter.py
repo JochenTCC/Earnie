@@ -133,7 +133,7 @@ def _openems_inv_limit_channels() -> dict[str, tuple[str, str]]:
 
 # ESS setpoint fields without an OpenEMS channel (see ``_report_unwired_ess_fields``).
 _OPENEMS_SKIPPED_ESS_FIELDS = ("set_grid_export_power_limit",)
-_OPENEMS_UNCONFIGURED_ESS_FIELDS = ("set_ess_target_soc",)
+_OPENEMS_UNCONFIGURED_ESS_FIELDS = ("set_ess_target_soc", "set_ess_min_soc")
 # Live-trace reason for skipped ESS fields (German: shown in the UI).
 _OPENEMS_SKIPPED_ESS_MESSAGES = {
     "set_grid_export_power_limit": (

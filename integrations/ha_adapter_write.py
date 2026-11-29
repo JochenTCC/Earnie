@@ -129,6 +129,14 @@ class HaWriteMixin:
         self._write_optional_setpoint(
             doc,
             outcome,
+            "set_ess_min_soc",
+            supported=any(
+                ess_field_kind(key) == "set_ess_min_soc" for key in self.cfg.entities
+            ),
+        )
+        self._write_optional_setpoint(
+            doc,
+            outcome,
             "set_grid_export_power_limit",
             supported="set_grid_export_power_limit" in self.cfg.entities,
         )

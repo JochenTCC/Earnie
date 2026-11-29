@@ -413,8 +413,22 @@ def _render_loxone_writes(
     _render_write_table(write_rows)
 
 
+def _render_device_min_soc_status() -> None:
+    """Held device minimum SoC and today's writes (``set_ess_min_soc``, flash-limited)."""
+    from integrations.ehal_live_ess_min_soc import status_text
+
+    try:
+        text = status_text()
+    except (OSError, ValueError) as exc:
+        st.warning(f"Geräte-Min-SoC: Status nicht lesbar ({exc})")
+        return
+    if text:
+        st.caption(text)
+
+
 def render_last_writes_section(main_state: dict | None) -> None:
     st.subheader("Live-Schreiben")
+    _render_device_min_soc_status()
 
     silent_now = config.is_silent_mode()
     silent_run = bool(

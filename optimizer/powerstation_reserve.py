@@ -318,6 +318,11 @@ def reserve_floor_discharge_cap_kw(
     effective = effective_floor_kwh(bat, matrix, horizon=len(matrix), e_init=e_init, dt_h=dt_h)
     if effective is None or not effective[0].held_now:
         return None
+    from .ess_min_soc import device_holds_floor
+
+    if device_holds_floor(bat, effective[0].floor_kwh[0]):
+        # The device's own minimum SoC (set_ess_min_soc) holds the floor: no cap needed.
+        return None
     drain_kwh = idle_drain_soc_pct(soc, bat, dt_h=dt_h) / 100.0 * capacity
     above_kwh = max(0.0, e_init - drain_kwh - effective[1][0])
     return above_kwh * float(bat["efficiency"]) / float(dt_h)

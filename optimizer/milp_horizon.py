@@ -541,19 +541,30 @@ def _apply_reserve_price_floor(
     (``reachable_floor_kwh``). A start below the base ``min_soc`` is led back by
     ``add_soc_recovery_constraints`` with these per-slot bounds.
     """
+    from .ess_min_soc import device_bound_kwh
     from .reserve_price_floor import effective_floor_kwh
 
     primary_id = grid_vars.ess_ids[0]
     bat = grid_vars.battery_params_by_id[primary_id]
     e_init = _initial_energy_by_ess(grid_vars, current_soc, current_soc_by_id)[primary_id]
     effective = effective_floor_kwh(bat, matrix, horizon=horizon, e_init=e_init, dt_h=dt_h)
-    if effective is None:
+    # The device's own minimum SoC (set_ess_min_soc): it does not discharge below it, so the
+    # plan must not either; ``min(…, e_init)`` never forces a charge (design ess-min-soc).
+    device_bound = device_bound_kwh(bat, e_init)
+    if effective is None and device_bound is None:
         return None
-    _plan, floors = effective
-    for e_var, floor in zip(grid_vars.e_batt_by_ess[primary_id], floors):
+    e_vars = grid_vars.e_batt_by_ess[primary_id]
+    floors = effective[1] if effective is not None else [float(v.lowBound) for v in e_vars]
+    for e_var, floor in zip(e_vars, floors):
+        if device_bound is not None:
+            floor = max(floor, device_bound)
         if floor > float(e_var.lowBound) + 1e-9:
             e_var.lowBound = min(floor, float(e_var.upBound))
-    return [float(v.lowBound) for v in grid_vars.e_batt_by_ess[primary_id]], e_init
+    if effective is None:
+        # No virtual reserve: the device bound never lies above the start energy, so nothing
+        # has to be built (``reserve_floor_kwh`` stays the reserve's own).
+        return None
+    return [float(v.lowBound) for v in e_vars], e_init
 
 
 def _build_milp_model(

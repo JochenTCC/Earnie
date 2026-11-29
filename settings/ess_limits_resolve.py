@@ -81,6 +81,19 @@ def hk_ess_limits_from_battery_params(battery_params: dict[str, Any]) -> dict[st
     }
 
 
+def _writes_device_min_soc(ess_id: str | None, battery_params: dict[str, Any]) -> bool:
+    """Earnie writes this battery's device minimum SoC itself (``set_ess_min_soc`` active).
+
+    Then ``get_ess_soc_min`` (often the same register) is only a read-back of Earnie's own
+    value. Taking it as a limit would raise ``min_soc`` to the reserve floor, and the floor
+    would be added on top again on every cycle. Where the channel is not active (silent,
+    shadow, ``read_only``, OpenEMS, not the primary battery) the live value stays a limit.
+    """
+    from integrations.ehal_live_ess_min_soc import writes_device_min_soc
+
+    return writes_device_min_soc(ess_id, battery_params)
+
+
 def resolve_effective_ess_limits(
     battery_params: dict[str, Any],
     *,
@@ -113,7 +126,7 @@ def resolve_effective_ess_limits(
     if live_discharge is not None:
         discharge = min(discharge, live_discharge)
     min_soc = hk["min_soc"]
-    if live_min is not None:
+    if live_min is not None and not _writes_device_min_soc(ess_id, battery_params):
         min_soc = max(min_soc, live_min)
     max_soc = hk["max_soc"]
     if live_max is not None:

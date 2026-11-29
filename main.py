@@ -386,6 +386,34 @@ def _save_import_cap_report(report: dict | None) -> None:
         )
 
 
+def _plan_device_min_soc(
+    battery_params: dict | list[dict],
+    active_reserves: list[dict],
+    current_soc: float,
+    telemetry: dict | None,
+):
+    """``set_ess_min_soc`` decision of this cycle and the battery params marked with it.
+
+    Not in silent / shadow mode (``plan_cycle`` returns ``None`` there: nothing is written,
+    the old reserve hold applies). A failure here is logged as an error and the cycle runs with
+    the old reserve hold (Entladesperre / discharge cap) — the device keeps its last value.
+    """
+    from integrations.ehal_live_ess_min_soc import plan_cycle
+    from optimizer.ess_min_soc import apply_device_min_soc
+
+    try:
+        cycle = plan_cycle(battery_params, active_reserves, current_soc, telemetry=telemetry)
+    except Exception:
+        logger.exception(
+            "set_ess_min_soc: Entscheidung fehlgeschlagen — dieser Zyklus hält die Reserve "
+            "per Entladesperre / Entladegrenze, das Gerät behält seinen letzten Wert."
+        )
+        return None, battery_params
+    if cycle is None:
+        return None, battery_params
+    return cycle, apply_device_min_soc(battery_params, cycle.held_pct)
+
+
 def _main_cycle(
     run_trigger: str, timing: CycleTimer, *, tick: datetime | None = None
 ) -> bool:
@@ -785,6 +813,11 @@ def _main_cycle(
         battery_params = ehal_live.filter_planning_batteries_with_soc(
             battery_params, current_soc_by_id
         )
+        # Device minimum SoC (set_ess_min_soc): decided before the solve, so the plan knows
+        # which floor the device holds (design ess-min-soc-reserve-hold).
+        min_soc_cycle, battery_params = _plan_device_min_soc(
+            battery_params, active_reserves, float(current_soc), telemetry_for_export
+        )
         standby_packs = load_standby_packs(telemetry=telemetry_for_export)
         standby_plans = plan_standby_horizon(
             optimization_matrix,
@@ -880,6 +913,20 @@ def _main_cycle(
             dt_h=DEFAULT_DT_H,
             reserves=active_reserves,
         )
+        from optimizer.ess_min_soc import hold_mode_with_device_floor
+
+        # A hold at the device's own minimum SoC goes out as Automatik: the inverter sleeps there.
+        (mode, target_power, target_soc), hold_converted = hold_mode_with_device_floor(
+            (mode, target_power, target_soc),
+            soc_reading=float(current_soc),
+            battery_params=battery_params,
+            matrix=optimization_matrix,
+            dt_h=DEFAULT_DT_H,
+        )
+        if hold_converted:
+            logger.info(
+                "Entladesperre am Geräte-Min-SoC → Automatik (set_ess_min_soc hält die Reserve)"
+            )
         from optimizer.powerstation_reserve import reserve_floor_discharge_cap_kw
 
         # Automatik must not drain the virtual reserve within the slot (refill ping-pong).
@@ -966,7 +1013,12 @@ def _main_cycle(
                 telemetry=telemetry_for_export,
                 automatik_discharge_cap_kw=automatik_discharge_cap,
                 target_soc=target_soc,
+                min_soc_pct=min_soc_cycle.write_pct if min_soc_cycle else None,
             )
+            if min_soc_cycle is not None:
+                from integrations.ehal_live_ess_min_soc import finish_from_ha_records
+
+                finish_from_ha_records(min_soc_cycle, ess_records)
             logger.info("Sende EHAL EVCS-Maxstrom an %s...", backend)
             err_evcs, evcs_records = ehal_live.write_evcs_max_current_from_consumers(
                 consumer_powers, charging_contexts, consumer_pv_follow
@@ -1013,6 +1065,12 @@ def _main_cycle(
                     config.get_battery_params(), telemetry=telemetry_for_export
                 ),
             )
+            if min_soc_cycle is not None:
+                from integrations.ehal_live_ess_min_soc import publish_loxone
+
+                min_soc_rows = publish_loxone(min_soc_cycle)
+            else:
+                min_soc_rows = []
             logger.info("📤 Sende flexible Verbraucher-Sollwerte an Loxone...")
             flex_writes = ehal_live.write_flexible_consumer_states(
                 consumer_powers,
@@ -1030,7 +1088,7 @@ def _main_cycle(
             _err_unassigned, unassigned_rows = ev_assignment_live.write_unassigned_wallboxes()
             loxone_writes = serialize_write_records(
                 list(huawei_writes) + list(flex_writes) + list(powerstation_writes)
-            ) + list(inv_rows) + list(unassigned_rows)
+            ) + list(inv_rows) + list(unassigned_rows) + list(min_soc_rows)
 
         # Reserve P2: keep the fill price of a held reserve for the next re-plan. After the
         # setpoint writes: a failure here must not leave the slot without control.

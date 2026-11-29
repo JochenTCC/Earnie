@@ -91,12 +91,15 @@ def fail_safe_signals(writes: list[Signal], force: dict[str, Any] | None) -> lis
     """Written signals that can take a fail-safe value: numbers with a physical unit.
 
     Modes and flags have no unit. With a vendor force the active power has no entity to
-    write to, the watchdog calls the vendor's stop service instead.
+    write to, the watchdog calls the vendor's stop service instead. ``set_ess_min_soc`` is
+    never a fail-safe signal: the device keeps the last value (the safe state, it holds the
+    reserve) and each write costs a flash cycle.
     """
     return [
         sig
         for sig in writes
         if ehal_base_unit(sig.ehal_id)
+        and field_kind(sig.ehal_id) != "set_ess_min_soc"
         and not (force and field_kind(sig.ehal_id) == "set_ess_active_power")
     ]
 

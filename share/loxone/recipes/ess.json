@@ -82,6 +82,12 @@
       "notes": "Optional target SoC (%) for the Huawei forced charge/discharge; hold = current SoC."
     },
     {
+      "ehal_field": "set_ess_min_soc",
+      "loxone_blocks_key": "plant.ehal_bindings.set_ess_min_soc",
+      "suggested_name": "Earnie_Min_SOC",
+      "notes": "Optional device minimum SoC (%) that holds the virtual reserve floor (Huawei 47082). Written only on a change, at most a few times per day; the Modbus actuator must write on change only."
+    },
+    {
       "ehal_field": "set_ess_source_select",
       "loxone_blocks_key": "plant.ehal_bindings.set_ess_source_select",
       "suggested_name": "Earnie_Speicher_Quellenwahl",
