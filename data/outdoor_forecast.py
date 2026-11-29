@@ -37,7 +37,26 @@ _capture: ContextVar[dict | None] = ContextVar("earnie_outdoor_forecast_capture"
 # Recorded series while replaying. ``_REPLAY_MISSING`` forbids a live fetch.
 _serve: ContextVar[dict | None] = ContextVar("earnie_outdoor_forecast_serve", default=None)
 _REPLAY_MISSING: dict = {"missing": True}
+# Recorded tilted irradiance while replaying: {surface key: {hour iso: W/m²}}, or
+# ``_IRRADIANCE_NOT_RECORDED`` for an entry recorded before the field existed.
+_irradiance_serve: ContextVar[dict | None] = ContextVar(
+    "earnie_tilted_irradiance_serve", default=None
+)
+_IRRADIANCE_NOT_RECORDED: dict = {"not_recorded": True}
+# Key of the capture bucket that holds the tilted irradiance read during a cycle.
+CAPTURE_TILTED_KEY = "tilted_irradiance"
 _capture_token = None
+
+
+class IrradianceNotRecorded(LookupError):
+    """Replay of an entry recorded before ``start_state.tilted_irradiance`` existed.
+
+    Callers take their archive path explicitly; no live fetch is made.
+    """
+
+
+class RecordedIrradianceMissing(ValueError):
+    """Replay of an entry that recorded irradiance, but not this surface / hour: fail loud."""
 _OPEN_METEO_MAX_FORECAST_DAYS = 16
 _OPEN_METEO_MIN_FORECAST_DAYS = 2
 
@@ -202,6 +221,8 @@ def _map_to_horizon(
     hourly: list[tuple[datetime, float]],
     start: datetime,
     horizon: int,
+    *,
+    series_label: str = "Temperatur",
 ) -> list[float]:
     by_hour = {dt.replace(minute=0, second=0, microsecond=0): temp for dt, temp in hourly}
     vector: list[float] = []
@@ -212,7 +233,7 @@ def _map_to_horizon(
             # so the position carries the value of the hour the clock lands on.
             key += timedelta(hours=1)
         if key not in by_hour:
-            raise ValueError(f"Open-Meteo: keine Temperatur für {key.isoformat()}")
+            raise ValueError(f"Open-Meteo: keine {series_label} für {key.isoformat()}")
         vector.append(round(by_hour[key], 3))
     return vector
 
@@ -316,6 +337,10 @@ def get_hourly_tilted_irradiance_forecast_wm2(
     start_dt = _planning_wall_clock(start or planning_now()).replace(
         minute=0, second=0, microsecond=0
     )
+    surface_key = tilted_surface_key(tilt, azimuth, shading)
+    served = _irradiance_serve.get()
+    if served is not None:
+        return _irradiance_from_recording(served, surface_key, start_dt, horizon)
     forecast_days = _required_forecast_days(start_dt, horizon)
 
     cache_key = (
@@ -364,7 +389,76 @@ def get_hourly_tilted_irradiance_forecast_wm2(
         hourly = series[HOURLY_TILTED_VAR]
         _TILTED_CACHE[cache_key] = (now, hourly)
         _CACHE[(round(lat, 4), round(lon, 4), forecast_days)] = (now, series[HOURLY_TEMP_VAR])
-    return _map_to_horizon(hourly, start_dt, horizon)
+    vector = _map_to_horizon(
+        hourly,
+        start_dt,
+        horizon,
+        series_label=f"Einstrahlung ({HOURLY_TILTED_VAR}, Fläche {surface_key})",
+    )
+    _note_captured_irradiance(surface_key, start_dt, vector)
+    return vector
+
+
+def tilted_surface_key(tilt: int, azimuth: int, shading=None) -> str:
+    """Recording key of one surface: whole-degree tilt / azimuth and the horizon token."""
+    token = shading.token() if shading is not None else ""
+    return f"{int(tilt)}|{int(azimuth)}|{token}"
+
+
+def _hour_key(start: datetime, offset: int) -> str:
+    return (start + timedelta(hours=offset)).isoformat(timespec="minutes")
+
+
+def _note_captured_irradiance(surface_key: str, start: datetime, vector: list[float]) -> None:
+    bucket = _capture.get()
+    if bucket is None:
+        return
+    by_hour = bucket.setdefault(CAPTURE_TILTED_KEY, {}).setdefault(surface_key, {})
+    for offset, value in enumerate(vector):
+        by_hour[_hour_key(start, offset)] = float(value)
+
+
+def _irradiance_from_recording(
+    served: dict, surface_key: str, start: datetime, horizon: int
+) -> list[float]:
+    if served is _IRRADIANCE_NOT_RECORDED:
+        raise IrradianceNotRecorded(
+            "Aufzeichnung ohne start_state.tilted_irradiance (vor diesem Feld aufgezeichnet); "
+            "der Replay ruft keine Einstrahlungsprognose live ab"
+        )
+    by_hour = served.get(surface_key)
+    if not isinstance(by_hour, dict):
+        raise RecordedIrradianceMissing(
+            f"start_state.tilted_irradiance hat keine Fläche {surface_key} "
+            f"(aufgezeichnet: {sorted(served) or 'keine'})"
+        )
+    vector: list[float] = []
+    for offset in range(horizon):
+        key = _hour_key(start, offset)
+        if key not in by_hour:
+            raise RecordedIrradianceMissing(
+                f"start_state.tilted_irradiance, Fläche {surface_key}: keine Einstrahlung "
+                f"für {key} (Replay fragt {horizon} h ab {_hour_key(start, 0)})"
+            )
+        vector.append(float(by_hour[key]))
+    return vector
+
+
+@contextmanager
+def replay_tilted_irradiance(recorded: dict | None) -> Iterator[None]:
+    """Serve recorded tilted irradiance during replay; never fetch it live.
+
+    ``recorded`` is ``start_state.tilted_irradiance`` (``{}`` when the cycle read none:
+    every read fails loud). ``None`` marks an entry recorded before the field existed:
+    every read raises :class:`IrradianceNotRecorded`, so callers take their archive path.
+    """
+    if recorded is not None and not isinstance(recorded, dict):
+        raise TypeError("start_state.tilted_irradiance must be a dict when present")
+    token = _irradiance_serve.set(recorded if recorded is not None else _IRRADIANCE_NOT_RECORDED)
+    try:
+        yield
+    finally:
+        _irradiance_serve.reset(token)
 
 
 def open_forecast_capture() -> dict:

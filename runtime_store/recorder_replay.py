@@ -168,7 +168,7 @@ def _solve_prepared_entry(
 
     from contextlib import ExitStack
 
-    from data.outdoor_forecast import replay_outdoor_forecast
+    from data.outdoor_forecast import replay_outdoor_forecast, replay_tilted_irradiance
     from optimizer.live_cycle_scope import live_cycle_scope
     from runtime_store.planning_clock import planning_freeze
     from runtime_store.push_read_replay import replay_push_reads
@@ -181,6 +181,8 @@ def _solve_prepared_entry(
     recorded_forecast = start_state.get("outdoor_forecast") if has_outdoor_forecast else None
     if recorded_forecast is not None and not isinstance(recorded_forecast, dict):
         raise TypeError("start_state.outdoor_forecast must be a dict when present")
+    if "tilted_irradiance" in start_state and start_state["tilted_irradiance"] is None:
+        raise TypeError("start_state.tilted_irradiance must be a dict when present")
     moment = _recorded_planning_moment(entry)
     _rebind_consumer_state_path()
     with ExitStack() as stack:
@@ -191,6 +193,9 @@ def _solve_prepared_entry(
         stack.enter_context(planning_freeze(moment))
         if has_outdoor_forecast:
             stack.enter_context(replay_outdoor_forecast(recorded_forecast))
+        # Tilted irradiance is never fetched live on replay: recorded series, or (older
+        # entries without the key) IrradianceNotRecorded, on which callers take the archive.
+        stack.enter_context(replay_tilted_irradiance(start_state.get("tilted_irradiance")))
         # Cycles recorded before push_reads existed read the local inbox as before.
         if "push_reads" in start_state:
             stack.enter_context(replay_push_reads(start_state["push_reads"]))

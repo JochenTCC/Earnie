@@ -462,8 +462,12 @@ def _forecast_solar_vector(
 
 
 def _open_meteo_attempt(**kwargs) -> list[float]:
+    from data.outdoor_forecast import RecordedIrradianceMissing
+
     try:
         return _open_meteo_pv_vector(**kwargs)
+    except RecordedIrradianceMissing:
+        raise  # replay of a recording that lacks this series: fail loud, no source switch
     except Exception as exc:  # any failure of the substitute is reported, never swallowed
         raise _SourceFailed(str(exc)) from exc
 
