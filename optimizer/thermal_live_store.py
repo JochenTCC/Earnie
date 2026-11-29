@@ -470,10 +470,18 @@ def live_store_plan_for_matrix(
 
 
 def _read_live_outdoor_temp_c(house_doc: dict | None) -> float | None:
-    """Live outdoor temperature (plant ``sens_temperature_outside``); None when unmapped/empty."""
+    """Live outdoor temperature (plant ``sens_temperature_outside``); None when unmapped/empty.
+
+    Without ``house_doc`` the configured house profile provides the binding: the plant
+    binding lives there, and an empty document would never resolve an address.
+    """
     from integrations.ehal_live import read_optional_temp_c
     from settings.ehal_marker_resolve import marker_sens_temperature_outside
 
+    if house_doc is None:
+        from house_config.profiles_store import load_default_house_profiles_doc
+
+        house_doc = load_default_house_profiles_doc()
     return read_optional_temp_c(marker_sens_temperature_outside(house_doc=house_doc))
 
 
