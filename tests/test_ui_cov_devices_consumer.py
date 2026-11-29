@@ -281,7 +281,7 @@ def test_render_window_analysis_draws_four_charts_and_battery_caption(monkeypatc
     monkeypatch.setattr(charts, "st", fake)
     monkeypatch.setattr(charts, "_consumers_by_id", lambda: {})
     monkeypatch.setattr(
-        charts.config, "get_battery_params", lambda: {"efficiency": 0.9, "standby_power_kw": 0.0}
+        charts.config, "get_battery_params", lambda: {"efficiency": 0.9, "standby_power_kw": 0.0, "battery_capacity_kwh": 10.0},
     )
     series = CostAnalysisSeries(
         slots=(_slot(10), _slot(11)),
@@ -301,7 +301,7 @@ def test_render_window_analysis_draws_four_charts_and_battery_caption(monkeypatc
     assert all(t.endswith(_WINDOW_LABEL) for t in titles[1:])
     captions = [c[1][0] for c in fake.calls if c[0] == "caption"]
     assert any(c.startswith("Datengrundlage") for c in captions)
-    assert captions[-1].startswith("Laden ")
+    assert captions[-1].startswith("Batterie gemessen: Laden ")
 
 
 # --- consumption_display.period --------------------------------------------------------

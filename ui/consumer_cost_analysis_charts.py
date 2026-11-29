@@ -295,17 +295,27 @@ def battery_flow_chart(
     return fig
 
 
-def battery_flow_balance_caption(
-    totals: PeriodTotals,
-    metrics: BatteryPeriodMetrics,
-) -> str:
-    """German note: balance, measured η vs nominal, standby A vs residual B."""
-    charge = float(totals.battery_charge_kwh)
-    discharge = float(totals.battery_discharge_kwh)
+def battery_flow_balance_caption(metrics: BatteryPeriodMetrics) -> str:
+    """German note: measured balance, SoC correction, η vs nominal, standby A vs B."""
+    charge = float(metrics.charge_kwh)
+    discharge = float(metrics.discharge_kwh)
     delta = charge - discharge
     parts = [
-        f"Laden {format_decimal(charge)} kWh · Entladen {format_decimal(discharge)} kWh · Δ {format_decimal(delta, signed=True)} kWh."
+        f"Batterie gemessen: Laden {format_decimal(charge)} kWh · "
+        f"Entladen {format_decimal(discharge)} kWh · Δ {format_decimal(delta, signed=True)} kWh."
     ]
+    if metrics.stored_delta_kwh is not None:
+        parts.append(
+            f"SoC {format_decimal(metrics.soc_start_percent, 0)} % → "
+            f"{format_decimal(metrics.soc_end_percent, 0)} % "
+            f"(Speicherinhalt {format_decimal(metrics.stored_delta_kwh, signed=True)} kWh, "
+            "für Wirkungsgrad und Standby herausgerechnet)."
+        )
+    else:
+        parts.append(
+            "Wirkungsgrad und Standby ohne SoC-Korrektur "
+            "(kein SoC an beiden Fenstergrenzen im Log)."
+        )
     if metrics.eta_measured is not None:
         parts.append(
             f"Gemessener Wirkungsgrad ≈ {format_decimal(metrics.eta_measured, 3)} "
@@ -338,7 +348,24 @@ def battery_flow_balance_caption(
                 "Standby-Leistung im Hauskonfigurator prüfen "
                 f"(nominal {format_decimal(metrics.standby_nominal_kw, 3)} kW)."
             )
+    if _clipped_discharge_significant(metrics):
+        parts.append(
+            f"Hinweis: {format_decimal(metrics.clipped_discharge_kwh)} kWh gemessene Entladung "
+            "fehlen in den Balken, weil PV und Netz die Last laut Messung schon decken — "
+            "PV-Messung prüfen (zählt sie die Batterieentladung mit?)."
+        )
     return " ".join(parts)
+
+
+_CLIPPED_DISCHARGE_MIN_KWH = 0.1
+_CLIPPED_DISCHARGE_MIN_SHARE = 0.05
+
+
+def _clipped_discharge_significant(metrics: BatteryPeriodMetrics) -> bool:
+    clipped = float(metrics.clipped_discharge_kwh)
+    if clipped <= _CLIPPED_DISCHARGE_MIN_KWH:
+        return False
+    return clipped > _CLIPPED_DISCHARGE_MIN_SHARE * float(metrics.discharge_kwh)
 
 
 def _format_coverage(series: CostAnalysisSeries) -> str:
@@ -448,6 +475,7 @@ def render_window_analysis(
         window_totals,
         eta_nominal=float(battery_params.get("efficiency") or 0.0),
         standby_power_kw=float(battery_params.get("standby_power_kw") or 0.0),
+        capacity_kwh=battery_params.get("battery_capacity_kwh"),
     )
     st.plotly_chart(
         localized_figure(battery_flow_chart(
@@ -457,4 +485,4 @@ def render_window_analysis(
         )),
         width="stretch",
     )
-    st.caption(battery_flow_balance_caption(window_totals, metrics))
+    st.caption(battery_flow_balance_caption(metrics))

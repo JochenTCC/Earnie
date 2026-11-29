@@ -72,6 +72,12 @@ class CostAnalysisSlot:
     export_from_battery_kwh: float
     export_from_pv_kwh: float
     house_grid_cost_euro: float
+    # Battery power of the slot before flow allocation: the allocation drops discharge
+    # the load does not need (e.g. PV metered at the inverter output), these keep it.
+    battery_power_charge_kwh: float
+    battery_power_discharge_kwh: float
+    soc_start_percent: float | None
+    soc_end_percent: float | None
 
 
 @dataclass(frozen=True)
@@ -91,6 +97,11 @@ class PeriodTotals:
     discharge_to_load_kwh: float
     export_from_battery_kwh: float
     slot_count: int
+    battery_power_charge_kwh: float
+    battery_power_discharge_kwh: float
+    # SoC at the start of the first and the end of the last slot that logged one.
+    soc_start_percent: float | None
+    soc_end_percent: float | None
 
 
 @dataclass(frozen=True)
@@ -157,6 +168,8 @@ def build_slot_from_powers(
     grid_import_kw: float,
     grid_export_kw: float,
     dt_hours: float = SLOT_DURATION_HOURS,
+    soc_start_percent: float | None = None,
+    soc_end_percent: float | None = None,
 ) -> CostAnalysisSlot:
     """Allocate house flows and attribute load shares for one slot."""
     load_kw = sum(max(float(v), 0.0) for v in load_by_id.values())
@@ -191,6 +204,12 @@ def build_slot_from_powers(
         export_from_battery_kwh=round(flows.export_from_battery * dt_hours, 6),
         export_from_pv_kwh=round(flows.export_from_pv * dt_hours, 6),
         house_grid_cost_euro=round(house_grid_cost, 6),
+        battery_power_charge_kwh=round(max(float(battery_charge_kw), 0.0) * dt_hours, 6),
+        battery_power_discharge_kwh=round(
+            max(float(battery_discharge_kw), 0.0) * dt_hours, 6
+        ),
+        soc_start_percent=soc_start_percent,
+        soc_end_percent=soc_end_percent,
     )
 
 
@@ -381,6 +400,7 @@ def slot_from_replay_entry(
     price = _import_price_cent_from_entry(
         entry, slot_start=slot_start
     )
+    soc_start, soc_end = _closed_interval_soc(slot_start, closed_by_interval)
     return build_slot_from_powers(
         slot_start=slot_start,
         price_cent=price,
@@ -390,7 +410,27 @@ def slot_from_replay_entry(
         battery_discharge_kw=discharge_kw,
         grid_import_kw=grid_import,
         grid_export_kw=grid_export,
+        soc_start_percent=soc_start,
+        soc_end_percent=soc_end,
     )
+
+
+def _closed_interval_soc(
+    slot_start: datetime,
+    closed_by_interval: dict | None,
+) -> tuple[float | None, float | None]:
+    """SoC at the slot's edges from its closed interval; None where it was not logged."""
+    from runtime_store.slot_ist_powers import closed_interval_usable, slot_key
+
+    closed = (closed_by_interval or {}).get(slot_key(slot_start))
+    if not closed_interval_usable(closed):
+        return None, None
+
+    def _soc(key: str) -> float | None:
+        raw = closed.get(key)
+        return None if raw is None else float(raw)
+
+    return _soc("soc_start_percent"), _soc("soc_end_percent")
 
 
 def _entries_by_slot(entries: Sequence[dict[str, Any]]) -> dict[datetime, dict[str, Any]]:
@@ -533,7 +573,16 @@ def aggregate_slots(slots: Sequence[CostAnalysisSlot]) -> PeriodTotals:
     energy = pv = batt = grid = cost = 0.0
     charge = discharge = charge_pv = charge_grid = 0.0
     discharge_load = export_batt = 0.0
+    power_charge = power_discharge = 0.0
+    soc_start: float | None = None
+    soc_end: float | None = None
     for slot in slots:
+        power_charge += slot.battery_power_charge_kwh
+        power_discharge += slot.battery_power_discharge_kwh
+        if soc_start is None and slot.soc_start_percent is not None:
+            soc_start = slot.soc_start_percent
+        if slot.soc_end_percent is not None:
+            soc_end = slot.soc_end_percent
         charge += slot.battery_charge_kwh
         discharge += slot.battery_discharge_kwh
         charge_pv += slot.charge_from_pv_kwh
@@ -577,4 +626,8 @@ def aggregate_slots(slots: Sequence[CostAnalysisSlot]) -> PeriodTotals:
         discharge_to_load_kwh=round(discharge_load, 4),
         export_from_battery_kwh=round(export_batt, 4),
         slot_count=len(slots),
+        battery_power_charge_kwh=round(power_charge, 4),
+        battery_power_discharge_kwh=round(power_discharge, 4),
+        soc_start_percent=soc_start,
+        soc_end_percent=soc_end,
     )
