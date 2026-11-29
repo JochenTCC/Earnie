@@ -154,13 +154,13 @@ def _climate_for_temperature_chart(
         timezone=timezone,
         surfaces=surfaces,
     )
-    ambient = _pad_or_trim(
-        [float(v) for v in bundle.temperature_c.tolist()], hours
-    )
+    # Gapless wall-clock year: the positions below are hours since 1 January.
+    wall_clock_temp = bundle.temperature_wall_clock()
+    ambient = _pad_or_trim([float(v) for v in wall_clock_temp.tolist()], hours)
     idx = pd.date_range(f"{year}-01-01", periods=len(ambient), freq="h")
-    if len(bundle.temperature_c) == hours:
+    if len(wall_clock_temp) == hours:
         # Same object the kWh/a derivation simulates with → one shared year-model cache entry.
-        hourly_temp = bundle.temperature_c
+        hourly_temp = wall_clock_temp
     else:
         hourly_temp = pd.Series(ambient, index=idx)
     hourly_wm2 = None

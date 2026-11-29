@@ -311,7 +311,7 @@ def _modeled_thermal_rc_hourly_kw(consumer: dict, *, hours: int) -> list[float]:
         timezone=str(rc.get("timezone_name") or _cfg.get_planning_timezone()),
         surfaces=[],
     )
-    profile = thermal_rc_hourly_kw_from_ambient(consumer, bundle.temperature_c)
+    profile = thermal_rc_hourly_kw_from_ambient(consumer, bundle.temperature_wall_clock())
     if len(profile) >= hours:
         return profile[:hours]
     pad = profile[-1] if profile else 0.0

@@ -464,7 +464,7 @@ class ModeledClimateContext:
 
         archive_year = self._thermal_rc_archive_year(year)
         bundle = self._bundle_for_calendar_year(archive_year)
-        profile = thermal_rc_hourly_kw_from_ambient(consumer, bundle.temperature_c)
+        profile = thermal_rc_hourly_kw_from_ambient(consumer, bundle.temperature_wall_clock())
         if len(profile) < 8760:
             pad = profile[-1] if profile else 0.0
             profile = profile + [pad] * (8760 - len(profile))

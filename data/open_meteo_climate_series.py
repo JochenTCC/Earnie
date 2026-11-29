@@ -6,7 +6,7 @@ tests patch stay in ``data.open_meteo_solar_archive``.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from typing import Any
 
@@ -184,12 +184,45 @@ def _tilted_request(
     return f"{tilted_var},{dni_var}", {"payload_transform": _shade}
 
 
+def gapless_wall_clock_hours(series: pd.Series) -> pd.Series:
+    """Hourly series on a gapless naive wall-clock index (one value per hour since its start).
+
+    Bundle series are local naive: the skipped spring hour has no stamp, the repeated autumn
+    hour is one averaged value. Models that index by position (hour since 1 January) or
+    compare with a gapless ``date_range`` need every wall-clock hour, so the skipped hour
+    takes the value of the hour the clock lands on (as the forecast mapping does). The
+    archive response has a gapless UTC time axis (a data gap is a null value, not a missing
+    stamp), so a missing local stamp comes only from the clock change: a hole longer than
+    one hour raises.
+    """
+    if series.empty:
+        return series
+    index = pd.DatetimeIndex(series.index)
+    full = pd.date_range(index.min(), index.max(), freq="h")
+    missing = full.difference(index)
+    if missing.empty:
+        return series
+    following = missing + pd.Timedelta(hours=1)
+    absent = following.difference(index)
+    if not absent.empty:
+        raise ValueError(
+            "Klimareihe: mehr als eine Stunde fehlt am Stück ab "
+            f"{(absent[0] - pd.Timedelta(hours=1)).isoformat()} (nur die übersprungene "
+            "Stunde der Zeitumstellung darf fehlen)."
+        )
+    out = series.reindex(full)
+    out.loc[missing] = series.reindex(following).to_numpy()
+    return out
+
+
 @dataclass
 class OpenMeteoClimateBundle:
     """Hourly Open-Meteo archive series for a contiguous date window."""
 
     temperature_c: pd.Series
     tilted_wm2: dict[TiltedSurface, pd.Series]
+    # Memo of the wall-clock views; the same object per bundle keeps the year-model cache hot.
+    _wall_clock: dict = field(default_factory=dict, init=False, repr=False, compare=False)
 
     def _slot_key(self, slot: datetime) -> pd.Timestamp:
         return pd.Timestamp(slot.replace(minute=0, second=0, microsecond=0))
@@ -233,11 +266,36 @@ class OpenMeteoClimateBundle:
         dates = sorted(grouped.index)
         return dates, [float(grouped[day]) for day in dates]
 
+    def temperature_wall_clock(self) -> pd.Series:
+        """Temperature on a gapless wall-clock index (:func:`gapless_wall_clock_hours`)."""
+        key = ("temperature",)
+        cached = self._wall_clock.get(key)
+        if cached is None:
+            cached = gapless_wall_clock_hours(self.temperature_c)
+            self._wall_clock[key] = cached
+        return cached
+
     def collector_surface_series(self, surface: TiltedSurface) -> pd.Series:
+        """GTI of one surface per slot hour on a gapless wall-clock index.
+
+        Slot hour ``h`` carries the value stamped ``h + 1`` (the mean of the preceding hour),
+        as :meth:`_irradiance_wm2_at` and the forecast path; the last hour of the window has
+        no next stamp and stays NaN (night at the end of a whole-day window).
+        """
         series = self.tilted_wm2.get(surface)
         if series is None:
             raise KeyError(f"Keine Irradianz-Serie für Oberfläche {surface!r}.")
-        return series
+        key = ("tilted", surface)
+        cached = self._wall_clock.get(key)
+        if cached is None:
+            gapless = gapless_wall_clock_hours(series)
+            cached = pd.Series(
+                series.reindex(gapless.index + pd.Timedelta(hours=1)).to_numpy(),
+                index=gapless.index,
+                dtype=float,
+            )
+            self._wall_clock[key] = cached
+        return cached
 
 
 def _unique_surfaces(surfaces: list[TiltedSurface]) -> list[TiltedSurface]:

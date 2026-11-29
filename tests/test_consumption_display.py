@@ -103,6 +103,9 @@ def test_modeled_thermal_annual_archive_requests_collector(monkeypatch):
     class _FakeBundle:
         temperature_c = "temps"
 
+        def temperature_wall_clock(self):
+            return self.temperature_c
+
         def collector_surface_series(self, surface):
             recorded["surface"] = surface
             return "wm2-series"
@@ -634,6 +637,9 @@ def test_modeled_temperature_series_passes_collector_irradiance(monkeypatch):
 
     class _FakeBundle:
         temperature_c = ambient
+
+        def temperature_wall_clock(self):
+            return self.temperature_c
 
         def collector_surface_series(self, surface):
             recorded["collector_surface"] = surface

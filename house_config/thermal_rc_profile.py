@@ -160,5 +160,5 @@ def estimate_thermal_rc_annual_kwh(
         timezone=_planning_timezone_for_rc(rc),
         surfaces=[],
     )
-    hourly = thermal_rc_hourly_kw_from_ambient(consumer, bundle.temperature_c)
+    hourly = thermal_rc_hourly_kw_from_ambient(consumer, bundle.temperature_wall_clock())
     return round(sum(hourly), 3), year

@@ -51,9 +51,8 @@ Open bugfixes → [Backlog-Bugfixes.md](Backlog-Bugfixes.md)
     - [x] `data` 2 (high): `data/data_loader.last_complete_month_end` on the 1st of a month goes one month too far back (2026-03-01 → 2026-01-31 instead of 2026-02-28); also drives `cons_data_season_mirror.wall_clock_simulation_window`.
     - [x] `data` 3 (high): `eu_market_features._public_power_hourly` turns missing values into 0 MW and skips a series of wrong length, so the missing-country stand-in never triggers.
     - [x] `house_config` C1 (high): a canonical CSV with ISO timestamps and header `timestamp;leistung` takes the Loxone path with `dayfirst=True` → days and months swapped, days > 12 dropped, gaps held.
-    - [ ] Archive GTI raw series still at stamp h (left from `data` 1): `OpenMeteoClimateBundle.collector_surface_series` feeds `optimizer/house_gains.solar_gain_kw_series` (window gains) and the collector series of the yearly RC model (`house_gains.thermal_climate_kwargs`, `data/modeled_temperatures`) with the stamps as they are, so these gains are 1 h late too. Fix together with `data` 4 (positional DST indexing of the same series).
     - [ ] DST fold of the autumn night (one pattern, three places): `runtime_store` 2 (`history_chart_rows._index_entries_by_slot`), `ui` 15 (`chart_context` lookups), `ui` 16 (`consumer_cost_analysis_data._entries_by_slot`): ZoneInfo keys vs fixed-offset chart slots → the repeated hour shows as missing. Key by UTC instant.
-    - [ ] The medium and low findings of the four docs (house_config 10 medium, data 10, ui 10, runtime_store 2); group them per package in one change each.
+    - [ ] The medium and low findings of the four docs (house_config 10 medium, data 10, ui 10, runtime_store 2); group them per package in one change each. `data` 4 is done (2026-11-29, [Erledigt](Backlog-Erledigt.md)).
   - [ ] **Open from the `house_config/` review:**
     - [ ] The sidecar paths in the migration are covered by tests only, not checked on an install that sets `EARNIE_*_PATH`.
   - [ ] **Open from the `ehal/` review:**

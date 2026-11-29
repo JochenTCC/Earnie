@@ -75,7 +75,7 @@ def thermal_climate_kwargs(
         else None
     )
     return {
-        "hourly_temperature_c": bundle.temperature_c,
+        "hourly_temperature_c": bundle.temperature_wall_clock(),
         "hourly_collector_wm2": hourly_wm2,
         "hourly_solar_gain_kw": solar_gain_kw_series(bundle, thermal),
     }
