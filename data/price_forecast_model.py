@@ -155,6 +155,12 @@ def load_training_dataset(
         frame.index = pd.to_datetime(frame.index, utc=True)
     elif frame.index.tz is None:
         frame.index = frame.index.tz_localize("UTC")
+    # Planning-local index: hour-of-day views (MAE per hour, mirror baseline) use the local
+    # clock like the live forecast; the stored offsets keep every instant unambiguous.
+    import config
+
+    frame.index = frame.index.tz_convert(config.get_planning_timezone())
+    frame = frame.sort_index()
     required = (*_required_raw_columns(feature_variant), TARGET_COLUMN)
     missing = [col for col in required if col not in frame.columns]
     if missing:

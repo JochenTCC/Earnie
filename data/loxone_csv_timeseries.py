@@ -218,13 +218,26 @@ _ISO_DATE_PREFIX = re.compile(r"^\d{4}-\d{2}-\d{2}")
 
 
 def resample_to_hourly_zoh(series: pd.Series) -> pd.Series:
-    """Zero-order hold to 1 min, then hourly mean (= ∫P dt / 1h)."""
+    """Zero-order hold to 1 min, then hourly mean (= ∫P dt / 1h).
+
+    Each sample holds until the next one; the last sample holds to the end of its hour (as
+    every other value holds until the next change). The hour of the first sample is dropped
+    unless the sample is on the full hour: the value before it is unknown, so its mean would
+    be no hourly value.
+    """
     cleaned = series.dropna().sort_index()
     cleaned = cleaned[~cleaned.index.duplicated(keep="last")]
     if cleaned.empty:
         return cleaned
-    minutely = cleaned.resample("1min").ffill()
-    return minutely.resample("1h").mean().dropna()
+    first, last = cleaned.index[0], cleaned.index[-1]
+    grid = pd.date_range(
+        first.floor("min"),
+        last.floor("h") + pd.Timedelta(minutes=59),
+        freq="1min",
+    )
+    minutely = cleaned.resample("1min").ffill().reindex(grid).ffill()
+    hourly = minutely.resample("1h").mean().dropna()
+    return hourly[hourly.index >= first.floor("min")]
 
 
 def _series_to_hourly(

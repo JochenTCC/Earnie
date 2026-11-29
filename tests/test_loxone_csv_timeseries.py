@@ -62,8 +62,9 @@ def test_load_quoted_german_decimal_hourly(tmp_path: Path) -> None:
     assert raw.loc["2024-07-01 08:10:00"] == pytest.approx(0.2)
     assert raw.loc["2024-07-01 08:50:00"] == pytest.approx(0.6)
     series = load_loxone_value_hourly(str(path))
-    # Must not collapse quoted decimals to NaN / stay at 0 via ZOH.
-    assert series.loc["2024-07-01 08:00:00"] == pytest.approx(0.305882, rel=1e-4)
+    # Must not collapse quoted decimals to NaN / stay at 0 via ZOH. The last sample (08:50)
+    # holds to the end of its hour (review 2026-11-28 data 17): (10 x 1.5 + 10 x 0.6) / 60.
+    assert series.loc["2024-07-01 08:00:00"] == pytest.approx(0.35, rel=1e-4)
 
 
 def test_to_numeric_power_recovers_german_decimal_strings() -> None:

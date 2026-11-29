@@ -146,6 +146,9 @@ def _climate_for_temperature_chart(
     surfaces, collector, area_m2 = _collector_surfaces_for_thermal(
         profile, thermal_annual
     )
+    from data.solar_horizon import horizon_from_profile
+
+    thermal = None if thermal_annual is None else (thermal_annual.get("thermal") or thermal_annual)
     year = last_full_archive_year()
     bundle = build_open_meteo_climate_bundle_for_year(
         year,
@@ -153,6 +156,8 @@ def _climate_for_temperature_chart(
         lon=lon,
         timezone=timezone,
         surfaces=surfaces,
+        # Same shading as the kWh/a derivation (``reference_climate_for_thermal``).
+        horizon=horizon_from_profile(thermal) or horizon_from_profile(profile),
     )
     # Gapless wall-clock year: the positions below are hours since 1 January.
     wall_clock_temp = bundle.temperature_wall_clock()

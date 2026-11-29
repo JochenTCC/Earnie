@@ -234,13 +234,23 @@ class OpenMeteoClimateBundle:
         series = self.tilted_wm2.get(surface)
         if series is None or series.empty:
             return None
-        key = self._slot_key(slot) + pd.Timedelta(hours=1)
-        if key not in series.index:
-            return None
-        value = series.loc[key]
-        if pd.isna(value):
-            return None
-        return float(value)
+        hour = self._slot_key(slot)
+        key = hour + pd.Timedelta(hours=1)
+        if key in series.index:
+            value = series.loc[key]
+            if pd.isna(value):
+                raise ValueError(
+                    f"Klimareihe: Einstrahlung für {hour} fehlt im Open-Meteo-Archiv (leerer "
+                    f"Wert bei {key}, Fläche {surface.tilt_deg:g}°/{surface.azimuth_deg:g}°)."
+                )
+            return float(value)
+        if hour < series.index.min() or hour > series.index.max():
+            raise ValueError(
+                f"Klimareihe: Slot {hour} liegt außerhalb des Klimafensters "
+                f"{series.index.min()} .. {series.index.max()}."
+            )
+        # No stamp h + 1 inside the window: its last hour or the skipped spring hour (night).
+        return None
 
     def pv_kw_at(self, surface: TiltedSurface, kwp: float, slot: datetime) -> float:
         if kwp <= 0.0:

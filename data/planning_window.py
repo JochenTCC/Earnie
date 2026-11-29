@@ -308,9 +308,16 @@ def _shift_sunrise_anchors_back(
     longitude: float,
     timezone_name: str,
 ) -> SunriseAnchors:
-    """Verschiebt SA₀/SA₁/SA₂ um einen Sonnenaufgang-Zyklus zurück."""
+    """Verschiebt SA₀/SA₁/SA₂ um einen Sonnenaufgang-Zyklus zurück.
+
+    In the sunrise hour SA₀ is *now*, just after today's sunrise: the cycle before starts at
+    the sunrise before today's (not today's, which would give a window of minutes).
+    """
+    todays_sunrise, _ = official_sun_times(
+        anchors.sa0.date(), latitude, longitude, timezone_name
+    )
     sa0_prev = previous_sunrise_before(
-        anchors.sa0 - timedelta(seconds=1),
+        min(anchors.sa0, todays_sunrise) - timedelta(seconds=1),
         latitude,
         longitude,
         timezone_name,

@@ -8,6 +8,7 @@ from datetime import datetime
 from typing import Optional
 
 from integrations import ehal_live
+from optimizer.schedule import optimization_interval_hours
 from runtime_store.file_metadata import (
     read_schema_version,
     stamp_payload,
@@ -20,6 +21,8 @@ logger = logging.getLogger(__name__)
 STATE_FILE = pv_counter_state_file()
 # Schema 2: last_ts + last_power_w (W). Schema 1 was cumulative last_total_pv (kWh).
 _PV_INTEGRAL_SCHEMA = 2
+# Longest sample gap (in daemon cycles) the trapezoid integral still bridges.
+_MAX_INTEGRAL_GAP_CYCLES = 2
 
 
 def _save_state_atomic(file_path: str, data: dict) -> None:
@@ -79,6 +82,17 @@ def _delta_kwh_from_state(
         return 0.0
     if dt_h == 0:
         return 0.0
+    max_gap_h = _MAX_INTEGRAL_GAP_CYCLES * optimization_interval_hours()
+    if dt_h > max_gap_h:
+        # The trapezoid of two samples cannot stand for hours without data (daemon down).
+        logger.warning(
+            "PV-Integral: Lücke von %.2f h seit dem letzten Sample (%s, > %.2f h) — kein "
+            "Delta für dieses Intervall, State wird neu aufgebaut.",
+            dt_h,
+            last_ts,
+            max_gap_h,
+        )
+        return None
     avg_w = (float(last_power) + float(power_w)) / 2.0
     return max(0.0, avg_w / 1000.0 * dt_h)
 
@@ -105,7 +119,7 @@ def get_pv_delta_peek() -> Optional[float]:
     pv_delta = _delta_kwh_from_state(power_w, now, state)
     if pv_delta is None:
         logger.warning(
-            "PV-Delta (peek): State ohne Integral-Felder (z. B. alter Zähler-State)."
+            "PV-Delta (peek): kein Delta aus dem State (fehlende Integral-Felder oder Lücke)."
         )
         return None
     logger.info("PV-Delta (peek, ohne State-Update): %.3f kWh", pv_delta)
@@ -139,7 +153,7 @@ def get_pv_delta_and_update() -> Optional[float]:
         try:
             _save_state_atomic(STATE_FILE, _new_integral_state(power_w, now))
             logger.info(
-                "PV-State migriert auf Integral (%.0f W) — kein Delta für dieses Intervall.",
+                "PV-State neu gesetzt (%.0f W) — kein Delta für dieses Intervall.",
                 power_w,
             )
         except Exception as e:

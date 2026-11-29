@@ -10,10 +10,9 @@ from typing import TYPE_CHECKING
 from data.heating_need import (
     daily_electric_kwh,
     heating_params_from_thermal,
-    hourly_profile_for_year,
     thermal_daily_pwm_hourly_profile,
-    weekly_electric_kwh,
 )
+from data.heating_need_pwm import weekly_flat_hourly_profile_from_daily
 from data.open_meteo_solar_archive import last_full_archive_year
 from house_config.baseload import consumer_annual_kwh, profile_baseload_kwh
 from house_config.consumption_csv import consumer_uses_profile_csv, load_hourly_profile_csv
@@ -212,11 +211,7 @@ def _pwm_or_weekly_thermal_profile(
             nominal_power_kw=nominal,
             hours_per_year=hours,
         )
-    weekly: list[float] = []
-    for week_idx in range(52):
-        start = week_idx * 7
-        weekly.append(round(sum(daily[start : start + 7]), 3))
-    return hourly_profile_for_year(weekly, hours_per_year=hours)
+    return weekly_flat_hourly_profile_from_daily(daily, hours_per_year=hours)
 
 
 def _thermal_annual_daily_from_archive(consumer: dict) -> list[float] | None:

@@ -3,7 +3,7 @@
 Split from ``data.pv_forecast`` (KPI refactor); that module re-exports these names. Pure helpers:
 no module state, no network calls (those stay in ``data.pv_forecast``, where tests patch them).
 """
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 import requests
@@ -76,6 +76,13 @@ def _curve_mean_kw(
     return area_wh / ((end - start).total_seconds() / 3600.0) / 1000.0
 
 
+def _real_time_span(start: datetime, end: datetime) -> timedelta:
+    """Elapsed time between two slot starts (aware: in UTC, so the repeated hour counts)."""
+    if start.tzinfo is None or end.tzinfo is None:
+        return end - start
+    return end.astimezone(timezone.utc) - start.astimezone(timezone.utc)
+
+
 def _map_hourly_data_to_vector(hourly_watts: dict, target_hours: list) -> tuple[list, bool]:
     """Mean kW per target slot from forecast.solar ``watts``.
 
@@ -88,17 +95,25 @@ def _map_hourly_data_to_vector(hourly_watts: dict, target_hours: list) -> tuple[
 
     curve = _forecast_solar_curve(hourly_watts)
     first, last = curve[0][0], curve[-1][0]
+    # The curve is local wall clock; the slot length comes from the (aware) instants, so the
+    # two passes of the repeated autumn hour are two full slots, not a zero-length one.
     starts = [dt.replace(tzinfo=None) for dt in target_hours]
     pv_vector = [0.0] * len(starts)
     success_count = 0
 
     for idx, start in enumerate(starts):
         if idx + 1 < len(starts):
-            end = starts[idx + 1]
+            span = _real_time_span(target_hours[idx], target_hours[idx + 1])
         elif idx > 0:
-            end = start + (start - starts[idx - 1])
+            span = _real_time_span(target_hours[idx - 1], target_hours[idx])
         else:
-            end = start + slot_step()
+            span = slot_step()
+        if span <= timedelta(0):
+            raise ValueError(
+                f"PV-Prognose: Ziel-Slots nicht aufsteigend ({target_hours[idx]} → "
+                f"{target_hours[idx + 1] if idx + 1 < len(target_hours) else '—'})."
+            )
+        end = start + span
         if end <= first or start >= last:
             continue
         pv_vector[idx] = round(_curve_mean_kw(curve, start, end), 3)

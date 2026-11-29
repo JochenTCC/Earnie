@@ -220,9 +220,16 @@ def _archive_latest_complete_day() -> date:
     Offline replay freezes the planning clock to the cycle timestamp; the archive
     cut-off is a property of available data at run time, not of that cycle.
     """
-    import sys
     from datetime import datetime
     from zoneinfo import ZoneInfo
+
+    tz = ZoneInfo(_archive_timezone_name())
+    return datetime.now(tz).date() - timedelta(days=1)
+
+
+def _archive_timezone_name() -> str:
+    """Planning timezone of the archive cut-off (UTC before the config is built)."""
+    import sys
 
     tz_name = "UTC"
     cfg = sys.modules.get("config")
@@ -235,8 +242,42 @@ def _archive_latest_complete_day() -> date:
             tz_name = str(cfg.get_planning_timezone())
         except Exception:
             tz_name = "UTC"
+    return tz_name
+
+
+def _day_length_hours(day: date, tz_name: str) -> float:
+    from datetime import timezone
+    from zoneinfo import ZoneInfo
+
     tz = ZoneInfo(tz_name)
-    return datetime.now(tz).date() - timedelta(days=1)
+    start = datetime.combine(day, datetime.min.time(), tz).astimezone(timezone.utc)
+    end = datetime.combine(day + timedelta(days=1), datetime.min.time(), tz).astimezone(
+        timezone.utc
+    )
+    return (end - start).total_seconds() / 3600.0
+
+
+def _power_reference_day() -> date:
+    """Archive day whose EU power stands in for the live hours (hour-of-day remap).
+
+    The most recent complete archive day that has all 24 clock hours: the day of the spring
+    clock change (23 h, no 02:00) is skipped for the day before (maintainer decision
+    2026-11-29); the 25 h autumn day has every clock hour.
+    """
+    tz_name = _archive_timezone_name()
+    latest = _archive_latest_complete_day()
+    day = latest
+    while _day_length_hours(day, tz_name) < 24.0:
+        day -= timedelta(days=1)
+    if day != latest:
+        logger.info(
+            "Preisprognose: EU-Leistungs-Referenztag %s statt %s (%s hat wegen der "
+            "Zeitumstellung keine 24 Stunden).",
+            day.isoformat(),
+            latest.isoformat(),
+            latest.isoformat(),
+        )
+    return day
 
 
 def _archive_covers_slot_range(slot_datetimes: list) -> bool:
@@ -344,7 +385,7 @@ def _build_forecast_feature_frame(slots: list[datetime]) -> pd.DataFrame | None:
         "forecast_weather", start, end, lambda: fetch_eu_weather_forecast_hourly(start, end)
     )
     t_weather = time.perf_counter() - t0
-    ref_day = _archive_latest_complete_day()
+    ref_day = _power_reference_day()
     power_ref, stand_in = _cached_eu_power_day(ref_day)
     power = remap_power_by_hour_of_day(power_ref, slots)
     merged = power.join(weather, how="inner")

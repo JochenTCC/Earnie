@@ -1,6 +1,7 @@
 """Vergleichsdaten für Preisprognose-Visualisierung (Phase 3)."""
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -18,6 +19,8 @@ from data.price_forecast_model import (
     regression_metrics,
     resolve_feature_variant,
 )
+
+logger = logging.getLogger(__name__)
 
 DEFAULT_CACHE_DIR = Path("data/cache")
 DEFAULT_MODEL_PATH = DEFAULT_CACHE_DIR / "price_model_coefficients.json"
@@ -123,9 +126,22 @@ def hourly_error_summary(test: pd.DataFrame) -> pd.DataFrame:
 
 
 def load_model_or_fit(train: pd.DataFrame, model_path: Path | None) -> PriceForecastModel:
+    """Cached model when it fits the train part, else a model fitted on ``train``.
+
+    A cached model trained past the end of ``train`` has seen the holdout: evaluating it there
+    would be in-sample, so it is refitted on ``train`` (logged).
+    """
     variant = feature_variant_for_frame(train)
     if model_path is not None and model_path.exists():
         loaded = load_price_model(model_path)
         if loaded.feature_variant == variant:
-            return loaded
+            if pd.Timestamp(loaded.trained_range_end) <= train.index[-1]:
+                return loaded
+            logger.info(
+                "Preisprognose (Dev): gespeichertes Modell %s ist bis %s trainiert und kennt "
+                "den Holdout nach %s — Modell wird auf dem Trainingsanteil neu gefittet.",
+                model_path,
+                loaded.trained_range_end,
+                train.index[-1],
+            )
     return fit_price_model(train, feature_variant=variant)

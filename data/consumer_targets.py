@@ -115,13 +115,16 @@ def _target_from_historical(
     cache: dict,
     fallback: float,
 ) -> float:
+    from optimizer.slot_duration import DEFAULT_DT_H, energy_kwh_from_kw
+
     cid = consumer["id"]
     if matrix:
         day_rows = [row for row in matrix if row.get("date") == target_date]
         if day_rows and any(row.get("expected_flex_kw") for row in day_rows):
-            return sum(
-                flex_kw_lookup(row.get("expected_flex_kw"), consumer)
-                for row in day_rows
+            # Matrix rows are QH slots of mean kW: energy = sum(kW) * slot length.
+            return energy_kwh_from_kw(
+                (flex_kw_lookup(row.get("expected_flex_kw"), consumer) for row in day_rows),
+                DEFAULT_DT_H,
             )
     totals = _historical_totals_for_date(target_date, cache)
     if cid in totals:
@@ -138,10 +141,20 @@ def _target_from_loxone(
     cid = consumer["id"]
     loxone_name = consumer.get("loxone_target_kwh_name", "")
     today = planning_now().date()
-    if loxone_name and target_date == today:
-        value = ehal_live.read_generic_value(loxone_name)
+    if target_date == today:
+        value = ehal_live.read_generic_value(loxone_name) if loxone_name else None
         if value is not None and value >= 0:
             return float(value)
+        # Today's logged total is a partial day (future hours 0 kW): never a daily target.
+        logger.warning(
+            "Verbraucher '%s': Tagesziel aus Loxone-Merker '%s' nicht lesbar (Wert %r) — "
+            "konfiguriertes Tagesziel %.3f kWh (daily_target_kwh).",
+            cid,
+            loxone_name or "loxone_target_kwh_name",
+            value,
+            fallback,
+        )
+        return fallback
     totals = _historical_totals_for_date(target_date, cache)
     if cid in totals:
         return float(totals[cid])
