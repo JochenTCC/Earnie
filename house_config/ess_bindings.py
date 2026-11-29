@@ -13,18 +13,16 @@ def mappable_batteries(
         return ehal_mappable_batteries(
             [b for b in batteries if isinstance(b, dict)]
         )
-    try:
-        from house_config.components_store import load_components_document
-        from runtime_store.persist_paths import resolve_components_json_path
+    # Load errors propagate: an empty list would skip the residual-ESS guard silently.
+    from house_config.components_store import load_components_document
+    from runtime_store.persist_paths import resolve_components_json_path
 
-        path = resolve_components_json_path()
-        if not path:
-            return []
-        doc = load_components_document(path)
-        raw = doc.get("batteries") if isinstance(doc, dict) else []
-        return ehal_mappable_batteries(raw if isinstance(raw, list) else [])
-    except Exception:  # noqa: BLE001 — resolve path must stay usable
+    path = resolve_components_json_path()
+    if not path:
         return []
+    doc = load_components_document(path)
+    raw = doc.get("batteries") if isinstance(doc, dict) else []
+    return ehal_mappable_batteries(raw if isinstance(raw, list) else [])
 
 
 def primary_battery(

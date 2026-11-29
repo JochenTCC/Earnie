@@ -16,6 +16,7 @@ so the calculation core reads the same fields as before.
 """
 from __future__ import annotations
 
+import math
 from typing import Any
 
 from house_config.profile_schema_defaults import house_thermal_default, profile_default
@@ -75,6 +76,15 @@ def normalize_persons(raw: Any, *, label: str) -> int:
     return persons
 
 
+def _bool_field(block: dict, key: str, *, label: str) -> bool:
+    value = block.get(key)
+    if value is None:
+        return bool(house_thermal_default(key))
+    if not isinstance(value, bool):
+        raise ValueError(f"{label}: thermal.{key} muss true oder false sein (ist {value!r}).")
+    return value
+
+
 def _number(block: dict, key: str) -> float:
     value = block.get(key)
     return float(house_thermal_default(key) if value in (None, "") else value)
@@ -115,8 +125,13 @@ def normalize_house_thermal(raw: Any, *, label: str) -> dict[str, Any]:
         raise ValueError(
             f"{label}: thermal.absent_temp_reduction_c muss >= 0 sein (ist {reduction})."
         )
+    living_area = _number(raw, "living_area_m2")
+    if not math.isfinite(living_area) or living_area < 0.0:
+        raise ValueError(
+            f"{label}: thermal.living_area_m2 muss >= 0 sein (ist {living_area})."
+        )
     out: dict[str, Any] = {
-        "living_area_m2": _number(raw, "living_area_m2"),
+        "living_area_m2": living_area,
         "building_class": building_class,
         "building_mass": normalize_building_mass(
             raw.get("building_mass") or house_thermal_default("building_mass")
@@ -124,17 +139,21 @@ def normalize_house_thermal(raw: Any, *, label: str) -> dict[str, Any]:
         "target_temp_c": _number(raw, "target_temp_c"),
         "heating_limit_c": _number(raw, "heating_limit_c"),
         "house_tolerance_c": tolerance,
-        "absent_mode_enabled": bool(
-            raw.get("absent_mode_enabled", house_thermal_default("absent_mode_enabled"))
-        ),
+        "absent_mode_enabled": _bool_field(raw, "absent_mode_enabled", label=label),
         "absent_temp_reduction_c": reduction,
     }
-    hwb = raw.get("hwb_kwh_m2")
-    if hwb not in (None, "") and float(hwb) > 0.0:
-        out["hwb_kwh_m2"] = float(hwb)
-    h_override = raw.get("house_heat_loss_kw_per_k")
-    if h_override not in (None, "") and float(h_override) > 0.0:
-        out["house_heat_loss_kw_per_k"] = float(h_override)
+    for key in ("hwb_kwh_m2", "house_heat_loss_kw_per_k"):
+        # Optional overrides of the building-class value: present means > 0.
+        value = raw.get(key)
+        if value in (None, ""):
+            continue
+        number = float(value)
+        if not math.isfinite(number) or number <= 0.0:
+            raise ValueError(
+                f"{label}: thermal.{key} muss > 0 sein (ist {value!r}); Feld leer lassen, "
+                "um den Wert der Gebäudeklasse zu verwenden."
+            )
+        out[key] = number
     gross = normalize_gross_floor_area(raw.get(GROSS_FLOOR_AREA_KEY), label=label)
     if gross is not None:
         out[GROSS_FLOOR_AREA_KEY] = gross

@@ -115,12 +115,41 @@ def hardware_reference_fingerprint(scenario_params: dict | None) -> tuple:
 
 
 def reference_fingerprint(scenario_params: dict | None) -> tuple:
-    """Tarif + PV für Zuordnung der Referenz-Spalte je Szenario."""
+    """Tarif + PV + Hausprofil für Zuordnung der Referenz-Spalte je Szenario."""
     return (
         tariff_reference_fingerprint(scenario_params),
         hardware_reference_fingerprint(scenario_params),
         heating_reference_fingerprint(scenario_params),
+        profile_reference_fingerprint(scenario_params),
     )
+
+
+def profile_reference_fingerprint(scenario_params: dict | None) -> tuple:
+    """House profile of the scenario: load profile, grid area, country / VAT.
+
+    Two scenarios on different house profiles (another load, grid fee or VAT) price a
+    different reference even with the same tariff and PV.
+    """
+    if not scenario_params:
+        return ()
+    from data.edibert_slot_prices import EDIBERT_PRICING_KEY
+
+    profile = scenario_params.get("_house_profile")
+    profile_id = str(profile.get("id") or "") if isinstance(profile, dict) else ""
+    ref = scenario_params.get(EDIBERT_PRICING_KEY) or {}
+    netznutzung = ref.get("netznutzung")
+    area = (
+        tuple(sorted((str(k), repr(v)) for k, v in netznutzung.items()))
+        if isinstance(netznutzung, dict)
+        else None
+    )
+    vat = tuple(
+        sorted(
+            (side, float(values["vat_percent"]))
+            for side, values in (ref.get("user_fixed") or {}).items()
+        )
+    )
+    return (profile_id, ref.get("land"), ref.get("region"), area, vat)
 
 
 def heating_reference_fingerprint(scenario_params: dict | None) -> tuple:
@@ -297,6 +326,7 @@ __all__ = [
     "planning_thermal_to_milp",
     "profile_flat_baseload_kw",
     "profile_reference_hourly_load",
+    "profile_reference_fingerprint",
     "reference_fingerprint",
     "resolve_consumption_source",
     "resolve_profile_spec_flex_targets",

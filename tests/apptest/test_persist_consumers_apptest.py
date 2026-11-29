@@ -131,6 +131,15 @@ def test_t2_boundary_values_roundtrip(spec: Field, value) -> None:
     assert _widget(_new_session(), spec).value == value
 
 
+def test_t2_run_past_midnight_is_refused() -> None:
+    """Start 23:00 with the pack's 2 h run would cross midnight: shown as an error, not saved."""
+    spec = next(s for s in CONSUMER_FIELDS if _ids(s) == "wasch-start_1")
+    at = _set(_new_session(), spec, 23)
+    assert not at.exception
+    assert any("Mitternacht" in str(e.value) for e in at.error), [e.value for e in at.error]
+    assert _stored(spec) == 10
+
+
 def test_t5_changes_across_consumer_types_are_all_persisted() -> None:
     by_id = {_ids(s): s for s in CONSUMER_FIELDS}
     picks = ["wp-solar_area_0", "wasch-runs_1", "ev1-ev_cap_2", "pool-rc_set_3"]

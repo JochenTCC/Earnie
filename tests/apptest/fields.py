@@ -164,7 +164,9 @@ CONSUMER_FIELDS = [
     _cons("wasch", "number_input", "nom_1", "nominal_power_kw", 3.0),
     _cons("wasch", "number_input", "runs_1", "schedule.runs_per_week", 4, boundaries=(1, 7)),
     _cons("wasch", "number_input", "duration_1", "schedule.duration_h", 3.0),
-    _cons("wasch", "number_input", "start_1", "schedule.start_hour", 11, boundaries=(0, 23)),
+    # Upper bound 22: the pack runs 2 h, a run must end by midnight (start 23 is refused,
+    # tests/apptest/test_persist_consumers_apptest.py::test_t2_run_past_midnight_is_refused).
+    _cons("wasch", "number_input", "start_1", "schedule.start_hour", 11, boundaries=(0, 22)),
     _cons("wasch", "number_input", "shift_1", "schedule.start_shift_h", 2.0),
     _cons("wasch", "checkbox", "absent_opt_in_1", "absent_mode_enabled", True),
     # E-Auto (ev)

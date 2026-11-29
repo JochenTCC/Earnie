@@ -22,7 +22,15 @@ _WATT_HIGH_THRESHOLD = 100.0
 _KW_HIGH_LIMIT = 50.0
 _DIGITAL_MATCH_FRACTION = 0.95
 _DIGITAL_TOLERANCE = 1e-6
-_POWER_HEADER_NAMES = frozenset({"power_kw", "kw", "leistung_kw", "leistung"})
+# Power column of a canonical CSV (header ``timestamp;<name>``). W names (``power_w``) declare
+# the unit: divided by 1000 on read, no W/kW guess on import. kW names and ``leistung`` keep
+# the import's W/kW heuristic (``_normalize_power_unit``): Earnie writes ``power_kw`` itself,
+# and uploads with that header but W values are corrected by it.
+_POWER_HEADER_NAMES_KW = frozenset({"power_kw", "kw", "leistung_kw"})
+_POWER_HEADER_NAMES_W = frozenset({"power_w", "w", "leistung_w"})
+_POWER_HEADER_NAMES = _POWER_HEADER_NAMES_KW | _POWER_HEADER_NAMES_W | frozenset({"leistung"})
+# ``pd.Series.attrs`` key: the canonical CSV declared W (values already converted to kW).
+_DECLARED_KW_ATTR = "earnie_declared_kw"
 
 
 def consumer_uses_profile_csv(consumer: dict) -> bool:
@@ -86,6 +94,12 @@ def estimate_annual_kwh_from_profile_csv(path: str) -> float:
 
 def load_hourly_profile_csv(path: str) -> list[tuple[str, float]]:
     """Liest bereits kanonisches stündliches Profil; liefert (ISO-timestamp, kW)-Paare."""
+    rows, _declared_kw = _read_canonical_csv(path)
+    return rows
+
+
+def _read_canonical_csv(path: str) -> tuple[list[tuple[str, float]], bool]:
+    """Rows in kW and whether the header declared the unit (W column name)."""
     from runtime_store.persist_paths import resolve_config_prefixed_path
 
     resolved = resolve_config_prefixed_path(path)
@@ -97,24 +111,43 @@ def load_hourly_profile_csv(path: str) -> list[tuple[str, float]]:
         reader = csv.reader(handle, delimiter=";")
         header = next(reader, None)
         if header is None:
-            return rows
+            return rows, False
         col_ts = 0
         col_kw = 1
+        factor = 1.0
+        declared_kw = False
+        first_line = 1
         if header and header[0].strip().lower() == "timestamp":
-            for index, name in enumerate(header):
-                if name.strip().lower() in _POWER_HEADER_NAMES:
-                    col_kw = index
-                    break
+            col_kw, factor, declared_kw = _canonical_power_column(header, path)
+            first_line = 2
         else:
             handle.seek(0)
             reader = csv.reader(handle, delimiter=";")
-        for line_no, row in enumerate(reader, start=2 if header else 1):
+        for line_no, row in enumerate(reader, start=first_line):
             parsed = _parse_canonical_row(row, col_ts, col_kw, path, line_no)
             if parsed is not None:
-                rows.append(parsed)
+                rows.append((parsed[0], parsed[1] * factor) if factor != 1.0 else parsed)
     if not rows:
         raise ValueError(f"Profil-CSV '{path}' enthält keine Datenzeilen.")
-    return rows
+    return rows, declared_kw
+
+
+def _canonical_power_column(header: list[str], path: str) -> tuple[int, float, bool]:
+    """(column, factor to kW, unit declared) of the power column; unknown header raises."""
+    for index, name in enumerate(header):
+        key = name.strip().lower()
+        if key in _POWER_HEADER_NAMES_KW:
+            return index, 1.0, False
+        if key in _POWER_HEADER_NAMES_W:
+            return index, 0.001, True
+        if key in _POWER_HEADER_NAMES:
+            return index, 1.0, False
+    names = ", ".join(sorted(_POWER_HEADER_NAMES))
+    shown = ";".join(header)
+    raise ValueError(
+        f"Profil-CSV '{path}': Kopfzeile {shown!r} nennt keine Leistungsspalte "
+        f"(erlaubt nach timestamp: {names})."
+    )
 
 
 def load_and_normalize_profile_csv(
@@ -234,11 +267,12 @@ def profile_csv_looks_digital(path: str) -> bool:
     series = detect_and_load_raw_series(path)
     if series.empty:
         return False
+    declared_kw = bool(series.attrs.get(_DECLARED_KW_ATTR, False))
     cleaned = series.dropna().sort_index()
     cleaned = cleaned[~cleaned.index.duplicated(keep="last")]
     if cleaned.empty:
         return False
-    scaled = _normalize_power_unit(cleaned, source=path)
+    scaled = _normalize_power_unit(cleaned, source=path, declared_kw=declared_kw)
     signed = _normalize_consumption_sign(scaled, source=path)
     return is_digital_on_off_series(signed)
 
@@ -501,11 +535,12 @@ def normalize_hourly_power_kw(
     """
     if series.empty:
         raise ValueError(f"Profil-CSV '{source}' enthält keine Datenzeilen.")
+    declared_kw = bool(series.attrs.get(_DECLARED_KW_ATTR, False))
     cleaned = series.dropna().sort_index()
     cleaned = cleaned[~cleaned.index.duplicated(keep="last")]
     if cleaned.empty:
         raise ValueError(f"Profil-CSV '{source}' enthält keine gültigen Werte.")
-    scaled = _normalize_power_unit(cleaned, source=source)
+    scaled = _normalize_power_unit(cleaned, source=source, declared_kw=declared_kw)
     if preserve_sign:
         signed = scaled
     else:
@@ -700,7 +735,7 @@ def _load_loxone_raw_or_hourly(path: str) -> pd.Series:
 
 
 def _load_canonical_raw_series(path: str) -> pd.Series:
-    rows = load_hourly_profile_csv(path)
+    rows, declared_kw = _read_canonical_csv(path)
     index = pd.to_datetime(
         [ts.replace(" ", "T", 1)[:19] for ts, _ in rows],
         errors="coerce",
@@ -708,17 +743,32 @@ def _load_canonical_raw_series(path: str) -> pd.Series:
     values = [kw for _, kw in rows]
     series = pd.Series(values, index=index, dtype=float)
     series = series[~series.index.isna()].sort_index()
-    return series[~series.index.duplicated(keep="last")]
+    series = series[~series.index.duplicated(keep="last")]
+    series.attrs[_DECLARED_KW_ATTR] = declared_kw
+    return series
 
 
-def _normalize_power_unit(series: pd.Series, *, source: str) -> pd.Series:
+def _normalize_power_unit(
+    series: pd.Series, *, source: str, declared_kw: bool = False
+) -> pd.Series:
     """W or kW from the high end of |P|, not the median.
 
     The median of a PV series (night), an idle battery or a heat pump with short runtime is
     near 0 even in W, so it read W as kW (factor 1000). The 99th percentile sees the load
     itself. Between the two bounds the unit is unclear and the import fails.
+
+    ``declared_kw``: the file named its unit (canonical header ``power_w``, already converted
+    to kW). No guessing then, so a small device in W (p99 40 W) is not read as 40 kW; values
+    still above the kW limit fail loud.
     """
     p99_abs = float(series.abs().quantile(_UNIT_QUANTILE))
+    if declared_kw:
+        if p99_abs > _KW_HIGH_LIMIT:
+            raise ValueError(
+                f"Profil-CSV '{source}': laut Kopfzeile Watt, umgerechnet ist der 99 %-Wert "
+                f"|P| = {p99_abs:.1f} kW unplausibel hoch. Einheit der Spalte prüfen."
+            )
+        return series
     if p99_abs > _WATT_HIGH_THRESHOLD:
         logger.info(
             "Profil-CSV '%s': 99%%-Wert |P|=%.1f wirkt wie Watt — Division durch 1000.",

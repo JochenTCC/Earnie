@@ -257,68 +257,51 @@ def _ev_charger_entities(house: dict, bind) -> dict[str, str]:
     return out
 
 
+def _components_doc_for_aggregate(components_doc: dict | None) -> dict | None:
+    """The given document, else components.json from disk; ``None`` only without a path.
+
+    Load errors (unreadable file, pending migration) propagate: an HA binding map without
+    the ESS / inverter / PV keys would silently switch those signals off.
+    """
+    if isinstance(components_doc, dict):
+        return components_doc
+    from house_config.components_store import load_components_document
+    from runtime_store.persist_paths import resolve_components_json_path
+
+    path = resolve_components_json_path()
+    if not path:
+        return None
+    return load_components_document(path)
+
+
+def _component_list(doc: dict | None, key: str) -> list:
+    raw = doc.get(key) if isinstance(doc, dict) else None
+    return raw if isinstance(raw, list) else []
+
+
 def _batteries_for_aggregate(components_doc: dict | None) -> list[dict]:
     from house_config.powerstation import ehal_mappable_batteries
 
-    if isinstance(components_doc, dict):
-        raw = components_doc.get("batteries")
-        return ehal_mappable_batteries(raw if isinstance(raw, list) else [])
-    try:
-        from house_config.components_store import load_components_document
-        from runtime_store.persist_paths import resolve_components_json_path
-
-        path = resolve_components_json_path()
-        if not path:
-            return []
-        doc = load_components_document(path)
-        raw = doc.get("batteries") if isinstance(doc, dict) else []
-        return ehal_mappable_batteries(raw if isinstance(raw, list) else [])
-    except Exception:
-        return []
+    doc = _components_doc_for_aggregate(components_doc)
+    return ehal_mappable_batteries(_component_list(doc, "batteries"))
 
 
 def _inverters_for_aggregate(components_doc: dict | None) -> list[dict]:
-    if isinstance(components_doc, dict):
-        raw = components_doc.get("inverters")
-        if not isinstance(raw, list):
-            return []
-        return [i for i in raw if isinstance(i, dict) and str(i.get("id") or "").strip()]
-    try:
-        from house_config.components_store import load_components_document
-        from runtime_store.persist_paths import resolve_components_json_path
-
-        path = resolve_components_json_path()
-        if not path:
-            return []
-        doc = load_components_document(path)
-        raw = doc.get("inverters") if isinstance(doc, dict) else []
-        if not isinstance(raw, list):
-            return []
-        return [i for i in raw if isinstance(i, dict) and str(i.get("id") or "").strip()]
-    except Exception:
-        return []
+    doc = _components_doc_for_aggregate(components_doc)
+    return [
+        i
+        for i in _component_list(doc, "inverters")
+        if isinstance(i, dict) and str(i.get("id") or "").strip()
+    ]
 
 
 def _pv_systems_for_aggregate(components_doc: dict | None) -> list[dict]:
-    if isinstance(components_doc, dict):
-        raw = components_doc.get("pv_systems")
-        if not isinstance(raw, list):
-            return []
-        return [p for p in raw if isinstance(p, dict) and str(p.get("id") or "").strip()]
-    try:
-        from house_config.components_store import load_components_document
-        from runtime_store.persist_paths import resolve_components_json_path
-
-        path = resolve_components_json_path()
-        if not path:
-            return []
-        doc = load_components_document(path)
-        raw = doc.get("pv_systems") if isinstance(doc, dict) else []
-        if not isinstance(raw, list):
-            return []
-        return [p for p in raw if isinstance(p, dict) and str(p.get("id") or "").strip()]
-    except Exception:
-        return []
+    doc = _components_doc_for_aggregate(components_doc)
+    return [
+        p
+        for p in _component_list(doc, "pv_systems")
+        if isinstance(p, dict) and str(p.get("id") or "").strip()
+    ]
 
 
 def apply_ha_entities_to_house(

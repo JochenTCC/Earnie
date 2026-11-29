@@ -19,6 +19,7 @@ together with ``heat_storage`` (data-model decision D1: a part, not a sibling co
 from __future__ import annotations
 
 import json
+import math
 import os
 from functools import lru_cache
 from typing import Any
@@ -68,8 +69,13 @@ def part_kennung(consumer_id: str, part_id: str) -> str:
 
 
 def _positive(value: Any, label: str) -> float:
-    number = float(value)
-    if number <= 0.0:
+    if value is None or value == "" or isinstance(value, bool):
+        raise ValueError(f"{label} fehlt.")
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        raise ValueError(f"{label} muss eine Zahl sein (ist {value!r}).") from None
+    if not math.isfinite(number) or number <= 0.0:
         raise ValueError(f"{label} muss > 0 sein (ist {number}).")
     return number
 

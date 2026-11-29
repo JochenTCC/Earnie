@@ -354,7 +354,7 @@ def _profile_spec(
         "grid_profile_csv": fields["grid_profile_csv"],
         "historical_csv_source": fields["historical_csv_source"],
         "baseload_distribution": normalize_baseload_distribution(
-            raw.get("baseload_distribution")
+            raw.get("baseload_distribution"), label=f"Hausprofil '{profile_id}'"
         ),
         "consumers": consumers,
         HEATING_ENABLED_KEY: house[HEATING_ENABLED_KEY],

@@ -1,6 +1,8 @@
 """Battery entity normalization (split from entity_resolution)."""
 from __future__ import annotations
 
+import math
+
 from house_config.battery_control import (
     normalize_battery_control,
 )
@@ -178,7 +180,7 @@ def normalize_battery(raw: dict, index: int) -> dict:
     battery_id = str(raw.get("id", "")).strip()
     if not battery_id:
         raise ValueError(f"batteries[{index}]: id fehlt.")
-    label = str(raw.get("label", battery_id)).strip() or battery_id
+    label = str(raw.get("label") or battery_id).strip() or battery_id
     threshold, standby = _validated_threshold_and_standby(
         raw, battery_id=battery_id, index=index
     )
@@ -194,7 +196,7 @@ def normalize_battery(raw: dict, index: int) -> dict:
     regulates_on = _resolve_battery_regulates_on(
         raw, bat_type, battery_id=battery_id, index=index
     )
-    capacity = float(raw["battery_capacity_kwh"])
+    capacity = _validated_capacity_kwh(raw, battery_id=battery_id, index=index)
     discharge_kw = _validated_battery_discharge_kw(
         bat_type, capacity, charge_kw, discharge_kw, battery_id=battery_id, index=index
     )
@@ -221,7 +223,7 @@ def normalize_battery(raw: dict, index: int) -> dict:
         # (same as components_store). Stripping empties breaks PS writes via
         # _planning_powerstations → _binding_for_ps.
         "ehal_bindings": {
-            str(k): str(v).strip()
+            str(k): "" if v is None else str(v).strip()
             for k, v in ehal_bindings.items()
             if str(k or "").strip()
         },
@@ -261,11 +263,27 @@ def _validated_idle_drain_kw(raw: dict, *, battery_id: str, index: int) -> float
     return drain
 
 
+def _validated_capacity_kwh(raw: dict, *, battery_id: str, index: int) -> float:
+    capacity = float(raw["battery_capacity_kwh"])
+    if not math.isfinite(capacity) or capacity < 0.0:
+        raise ValueError(
+            f"batteries[{index}] ('{battery_id}'): battery_capacity_kwh muss >= 0 sein "
+            f"(ist {raw['battery_capacity_kwh']!r})."
+        )
+    return capacity
+
+
 def _validated_soc_window(
     raw: dict, *, battery_id: str, index: int
 ) -> tuple[float, float]:
     min_soc = float(raw["battery_min_soc"])
     max_soc = float(raw["battery_max_soc"])
+    for key, value in (("battery_min_soc", min_soc), ("battery_max_soc", max_soc)):
+        if not math.isfinite(value) or value < 0.0 or value > 100.0:
+            raise ValueError(
+                f"batteries[{index}] ('{battery_id}'): {key} muss zwischen 0 und 100 % "
+                f"liegen (ist {raw[key]!r})."
+            )
     if min_soc >= max_soc:
         raise ValueError(
             f"batteries[{index}] ('{battery_id}'): battery_min_soc ({min_soc:g} %) "

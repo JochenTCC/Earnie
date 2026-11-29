@@ -17,6 +17,8 @@ from house_config.ehal_bindings_filter import (  # noqa: F401  (re-exported)
 from house_config.ehal_bindings_util import (  # noqa: F401  (re-exported)
     _nonempty,
     _put_binding,
+    _put_stored_binding,
+    _stored_binding_map,
 )
 
 # Inverse of plant EHAL_TO_BLOCKS for §C keys only (not legacy unprefixed aliases).
@@ -217,7 +219,7 @@ def migrate_consumer_legacy_to_ehal_bindings(consumer: dict) -> dict[str, str]:
                 field = "get_evcs_nominal_current"
             else:
                 field = key_s
-            _put_binding(bindings, field, value)
+            _put_stored_binding(bindings, field, value)
     sched = consumer.get("charging_schedule")
     if isinstance(sched, dict) and isinstance(sched.get("loxone"), dict):
         _migrate_charging_loxone(sched["loxone"], bindings)
@@ -492,11 +494,7 @@ def _migrate_house_bindings_in_memory(house: dict, *, strip_legacy: bool) -> boo
     """Migrate consumer nests / plant bindings in ``house`` in place; True if changed."""
     changed = False
     plant = dict(house.get("plant") or {}) if isinstance(house.get("plant"), dict) else {}
-    bindings = {
-        str(k): _nonempty(v)
-        for k, v in (plant.get("ehal_bindings") or {}).items()
-        if _nonempty(v)
-    }
+    bindings = _stored_binding_map(plant.get("ehal_bindings"))
     if _migrate_all_consumers(house):
         changed = True
     if _promote_ambient_to_plant(house, bindings):
@@ -630,11 +628,7 @@ def _migrate_all_consumers(house: dict) -> bool:
                 continue
             migrated = migrate_consumer_legacy_to_ehal_bindings(consumer)
             existing = consumer.get("ehal_bindings")
-            existing_map = (
-                {str(k): _nonempty(v) for k, v in existing.items() if _nonempty(v)}
-                if isinstance(existing, dict)
-                else {}
-            )
+            existing_map = _stored_binding_map(existing)
             if migrated != existing_map:
                 consumer["ehal_bindings"] = migrated
                 changed = True

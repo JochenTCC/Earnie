@@ -368,7 +368,8 @@ def _normalize_consumer(
         spec["id_provisional_label"] = provisional
     if consumer_type == "generic":
         spec["schedule"] = _normalize_schedule(raw.get("schedule"), consumer=raw)
-        spec["annual_kwh"] = generic_annual_kwh(spec)
+        # CSV-backed or schedule-less generics keep the configured annual_kwh.
+        spec["annual_kwh"] = generic_annual_kwh({**spec, "annual_kwh": raw.get("annual_kwh")})
         if _is_pool_filter_consumer(spec):
             # MILP Sollstunden path — no earnie_role overlay (dm4.pool_filter).
             _copy_pool_filter_milp_fields(raw, spec)

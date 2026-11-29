@@ -54,12 +54,12 @@ def needs_inverter_migration(doc: dict) -> bool:
     if "inverters" not in doc:
         return True
     # Assets present but still missing inverter_id (pre-migrate hand edits).
+    from house_config.powerstation import is_virtual_powerstation
+
     for bat in batteries or []:
         if not isinstance(bat, dict):
             continue
-        bat_type = str(bat.get("type") or "house").strip().lower()
-        backing = str(bat.get("backing") or "").strip().lower()
-        if bat_type == "powerstation" and backing == "virtual":
+        if is_virtual_powerstation(bat):
             continue
         if not str(bat.get("inverter_id") or "").strip():
             return True
@@ -333,10 +333,7 @@ def _validate_pv_inverters(
 def _validate_inverter_ownership(
     inverters: dict[str, dict], batteries: dict[str, dict]
 ) -> None:
-    from house_config.powerstation import (
-        BATTERY_TYPE_POWERSTATION,
-        BACKING_VIRTUAL,
-    )
+    from house_config.powerstation import is_virtual_powerstation
 
     for inv_id, inv in inverters.items():
         owned = str(inv.get("owned_by") or "").strip()
@@ -352,9 +349,7 @@ def _validate_inverter_ownership(
                 f"Inverter '{inv_id}': owned_by '{owned}' zeigt nicht zurück "
                 f"(battery.inverter_id={bat.get('inverter_id')!r})."
             )
-        bat_type = str(bat.get("type") or "house").strip().lower()
-        backing = str(bat.get("backing") or "").strip().lower()
-        if bat_type == BATTERY_TYPE_POWERSTATION and backing == BACKING_VIRTUAL:
+        if is_virtual_powerstation(bat):
             raise ValueError(
                 f"Inverter '{inv_id}': owned_by darf keine virtuelle Powerstation sein."
             )

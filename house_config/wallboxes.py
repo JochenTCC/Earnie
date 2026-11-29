@@ -18,6 +18,7 @@ not assigned (:func:`pool_dynamic_ev_view`, ``runtime_store.ev_assignments``, M4
 """
 from __future__ import annotations
 
+import math
 import os
 from typing import Any
 
@@ -82,8 +83,10 @@ def _positive_float(raw: Any, *, label: str, field: str, allow_zero: bool = Fals
         value = float(raw)
     except (TypeError, ValueError):
         raise ValueError(f"{label}: {field} muss eine Zahl sein (ist {raw!r}).") from None
-    if value < 0.0 or (not value and not allow_zero):
-        raise ValueError(f"{label}: {field} muss {'>= 0' if allow_zero else '> 0'} sein.")
+    if not math.isfinite(value) or value < 0.0 or (not value and not allow_zero):
+        raise ValueError(
+            f"{label}: {field} muss {'>= 0' if allow_zero else '> 0'} sein (ist {raw!r})."
+        )
     return value
 
 
@@ -96,8 +99,7 @@ def _phases(raw: Any, *, label: str) -> int:
 def _current_range(raw: dict, *, label: str) -> tuple[float, float]:
     low = _positive_float(raw.get(EV_MIN_CURRENT_KEY), label=label, field=EV_MIN_CURRENT_KEY,
                           allow_zero=True)
-    high = _positive_float(raw.get(EV_MAX_CURRENT_KEY), label=label, field=EV_MAX_CURRENT_KEY,
-                           allow_zero=True)
+    high = _positive_float(raw.get(EV_MAX_CURRENT_KEY), label=label, field=EV_MAX_CURRENT_KEY)
     if low > high:
         raise ValueError(
             f"{label}: {EV_MIN_CURRENT_KEY} ({low}) darf nicht größer als "
@@ -724,7 +726,10 @@ def _route_one_ev(
                 if key not in charger:
                     _drop_kind(stored, field_kind(key))
         else:
-            stored.update(charger)
+            # A bare stored key and the qualified incoming one are the same field.
+            for key, value in charger.items():
+                _drop_kind(stored, field_kind(key))
+                stored[key] = value
         entry["ehal_bindings"] = stored
         by_id[wallbox_id] = activate_wallbox_required(entry)
     kept = {k: v for k, v in bindings.items() if not is_charger_binding_key(k)}

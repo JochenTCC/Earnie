@@ -1,7 +1,9 @@
 """E-Auto-Planungsprofile für Backtesting (ohne Loxone)."""
 from __future__ import annotations
 
+import math
 from datetime import date, timedelta
+from typing import Any
 
 from settings.ev_power import merge_ev_power_conversion_fields
 from settings.flexible_consumers import normalize_day_schedule, target_kwh_from_rest_soc
@@ -26,6 +28,23 @@ def normalize_ev_milp_block(raw: dict | None) -> dict | None:
     return validate_eauto_milp_params(raw)
 
 
+def _target_soc_percent(raw: Any) -> float:
+    """Charge target in % (missing = 100); 0 is a valid target, outside 0..100 raises."""
+    if raw is None:
+        return 100.0
+    try:
+        value = float(raw)
+    except (TypeError, ValueError):
+        raise ValueError(
+            f"charging_schedule.target_soc_percent muss eine Zahl sein (ist {raw!r})."
+        ) from None
+    if isinstance(raw, bool) or not math.isfinite(value) or not 0.0 <= value <= 100.0:
+        raise ValueError(
+            f"charging_schedule.target_soc_percent muss zwischen 0 und 100 liegen (ist {raw!r})."
+        )
+    return value
+
+
 def normalize_ev_charging_schedule(raw: dict | None) -> dict:
     if not isinstance(raw, dict):
         raise ValueError("ev-Verbraucher erfordert charging_schedule.")
@@ -44,7 +63,7 @@ def normalize_ev_charging_schedule(raw: dict | None) -> dict:
         raise ValueError("charging_schedule erfordert weekday und/oder weekend.")
     result = merge_ev_power_conversion_fields(
         {
-            "target_soc_percent": float(raw.get("target_soc_percent", 100.0) or 100.0),
+            "target_soc_percent": _target_soc_percent(raw.get("target_soc_percent")),
             "charging_efficiency": efficiency,
             "forecast_when_absent": bool(raw.get("forecast_when_absent", True)),
             "weekday": weekday,

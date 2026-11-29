@@ -265,7 +265,7 @@ def _import_tariff_spec(raw: dict, index: int) -> dict:
     if tariff_type == "fixed_cent":
         if "fix_cent_kwh" not in raw:
             raise ValueError(
-                f"import_tariffs[{index}] ('{tariff_id}'): price_cent_kwh fehlt."
+                f"import_tariffs[{index}] ('{tariff_id}'): fix_cent_kwh fehlt."
             )
         spec["fix_cent_kwh"] = float(raw["fix_cent_kwh"])
     elif tariff_type == "monthly_table":

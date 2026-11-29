@@ -7,6 +7,7 @@ from house_config.entity_id_lock import (
     ID_LOCKED_KEY,
     ID_PROVISIONAL_LABEL_KEY,
     rewrite_ess_bindings_slug,
+    rewrite_pv_bindings_slug,
 )
 from house_config.id_slug import slug_id
 
@@ -102,7 +103,8 @@ def _rewrite_house_powerstation_refs(house: dict, mapping: dict[str, str]) -> bo
     for profile in house.get("profiles") or []:
         if not isinstance(profile, dict):
             continue
-        for consumer in profile.get("flexible_consumers") or []:
+        # Stored profiles keep their consumers under ``consumers``.
+        for consumer in profile.get("consumers") or []:
             if not isinstance(consumer, dict):
                 continue
             rec = consumer.get("appliance_recommendation")
@@ -146,6 +148,21 @@ def _apply_pv_renames(systems: list, renames: list[IdRename]) -> None:
         item["id"] = rename.new_id
         item[ID_LOCKED_KEY] = True
         item.pop(ID_PROVISIONAL_LABEL_KEY, None)
+        bindings = item.get("ehal_bindings")
+        if isinstance(bindings, dict) and bindings:
+            item["ehal_bindings"] = rewrite_pv_bindings_slug(
+                bindings, old_id=old_id, new_id=rename.new_id
+            )
+
+
+def _rewrite_inverter_owners(inverters: list, mapping: dict[str, str]) -> None:
+    """``inverters[].owned_by`` follows a renamed battery (else the topology check fails)."""
+    for item in inverters:
+        if not isinstance(item, dict):
+            continue
+        owner = str(item.get("owned_by") or "").strip()
+        if owner in mapping:
+            item["owned_by"] = mapping[owner]
 
 
 def plan_clean_entity_ids(
@@ -189,6 +206,8 @@ def apply_clean_entity_ids(
 
     bat_map = {r.old_id: r.new_id for r in renames if r.kind == "battery"}
     pv_map = {r.old_id: r.new_id for r in renames if r.kind == "pv"}
+    if bat_map and isinstance(comp_out.get("inverters"), list):
+        _rewrite_inverter_owners(comp_out["inverters"], bat_map)
     if scen_out is not None:
         if bat_map:
             _rewrite_scenarios(scen_out, bat_map, list_key="battery_ids")

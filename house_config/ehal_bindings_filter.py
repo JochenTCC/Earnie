@@ -1,7 +1,7 @@
 """Filter (pool pump) EHAL binding helpers (split from ehal_bindings)."""
 from __future__ import annotations
 
-from house_config.ehal_bindings_util import _nonempty, _put_binding
+from house_config.ehal_bindings_util import _nonempty, _put_binding, _put_stored_binding
 
 FILTER_ENTITY_ID = "pool_filter"
 FILTER_CONSUMER_TYPE = "thermal_rc"
@@ -44,7 +44,7 @@ def filter_bindings_to_ehal_map(stored: dict | None) -> dict[str, str]:
     existing = raw.get("ehal_bindings")
     if isinstance(existing, dict):
         for key, value in existing.items():
-            _put_binding(out, str(key), value)
+            _put_stored_binding(out, str(key), value)
     _put_binding(out, "get_filter_remaining_hours", raw.get("loxone_target_hours_name"))
     inputs = raw.get("loxone_inputs") if isinstance(raw.get("loxone_inputs"), dict) else {}
     outputs = raw.get("loxone_outputs") if isinstance(raw.get("loxone_outputs"), dict) else {}

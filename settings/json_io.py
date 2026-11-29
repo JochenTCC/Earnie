@@ -2,6 +2,9 @@
 from __future__ import annotations
 
 import json
+import os
+import stat
+import tempfile
 
 
 def read_json_dict(path: str) -> dict:
@@ -63,12 +66,48 @@ def refuse_shadow_config_write(path: str) -> None:
                 )
 
 
+def _read_umask() -> int:
+    # os.umask can only be read by setting it; done once at import (no thread race later).
+    umask = os.umask(0)
+    os.umask(umask)
+    return umask
+
+
+_NEW_FILE_MODE = 0o666 & ~_read_umask()
+
+
+def _target_mode(path: str) -> int:
+    """Mode of the existing file, else the default of a new file (0o666 minus umask)."""
+    try:
+        return stat.S_IMODE(os.stat(path).st_mode)
+    except FileNotFoundError:
+        return _NEW_FILE_MODE
+
+
 def write_json_dict(path: str, data: dict) -> None:
     from runtime_store.data_model import stamp_data_model
 
     refuse_shadow_config_write(path)
     if not _is_tariff_track_path(path):
         stamp_data_model(data)
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump(data, f, indent=4, ensure_ascii=False)
-        f.write("\n")
+    # Atomic: write a temp file next to the target and replace it, so a crash or a full
+    # disk never leaves a truncated config file behind.
+    directory = os.path.dirname(os.path.abspath(path))
+    fd, tmp_path = tempfile.mkstemp(
+        prefix=f".{os.path.basename(path)}.", suffix=".tmp", dir=directory
+    )
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=4, ensure_ascii=False)
+            f.write("\n")
+            f.flush()
+            os.fsync(f.fileno())
+        # mkstemp creates 0600; keep the mode an open(path, "w") would have given.
+        os.chmod(tmp_path, _target_mode(path))
+        os.replace(tmp_path, path)
+    except BaseException:
+        try:
+            os.unlink(tmp_path)
+        except FileNotFoundError:
+            pass
+        raise

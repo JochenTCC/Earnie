@@ -36,11 +36,20 @@ def normalize_battery_control(raw: object, *, battery_id: str, index: int) -> Ba
 
 
 def control_from_battery_params(battery_params: dict | None) -> BatteryControl:
-    """Read ``control`` from optimizer battery_params (default full)."""
+    """Read ``control`` from optimizer battery_params (default full when missing).
+
+    An unknown level raises: falling back to ``full`` would grant the most permissive control.
+    """
     if not battery_params:
         return DEFAULT_BATTERY_CONTROL
-    raw = battery_params.get("control", DEFAULT_BATTERY_CONTROL)
-    value = str(raw or DEFAULT_BATTERY_CONTROL).strip().lower()
-    if value not in BATTERY_CONTROL_VALUES:
+    raw = battery_params.get("control")
+    if raw is None or raw == "":
         return DEFAULT_BATTERY_CONTROL
+    value = str(raw).strip().lower()
+    if value not in BATTERY_CONTROL_VALUES:
+        battery_id = str(battery_params.get("id") or "?")
+        raise ValueError(
+            f"Batterie '{battery_id}': control muss "
+            f"{'|'.join(sorted(BATTERY_CONTROL_VALUES))} sein (got {raw!r})."
+        )
     return value  # type: ignore[return-value]

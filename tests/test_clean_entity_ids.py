@@ -70,7 +70,7 @@ def test_apply_renames_battery_bindings_scenarios_and_ps_refs():
         "profiles": [
             {
                 "id": "efh",
-                "flexible_consumers": [
+                "consumers": [
                     {
                         "id": "ps_load",
                         "appliance_recommendation": {
@@ -95,7 +95,7 @@ def test_apply_renames_battery_bindings_scenarios_and_ps_refs():
     assert bat["ehal_bindings"][ess_field("garage_west", "sens_ess_soc")] == "SoC"
     assert scen_out["scenarios"][0]["settings"]["battery_ids"] == ["garage_west"]
     assert scen_out["scenarios"][0]["settings"]["pv_system_ids"] == ["dach_sued"]
-    rec = house_out["profiles"][0]["flexible_consumers"][0]["appliance_recommendation"]
+    rec = house_out["profiles"][0]["consumers"][0]["appliance_recommendation"]
     assert rec["powerstation_id"] == "garage_west"
 
 
