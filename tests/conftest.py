@@ -90,6 +90,48 @@ DEFAULT_TEST_CONFIG_PATH = ROOT / "tests" / "fixtures" / "backtesting" / "config
 _USE_LIVE_CONFIG_ENV = "EARNIE_TEST_USE_LIVE_CONFIG"
 _IMPORT_RUNTIME_DIR = tempfile.mkdtemp(prefix="earnie-runtime-import-")
 atexit.register(shutil.rmtree, _IMPORT_RUNTIME_DIR, ignore_errors=True)
+# Default env root of the tests (empty): without it a test whose config dir lacks a pack file
+# fell back to the developer's ``earnie_env/config`` and wrote into it (a migration replace
+# rewrote ``tariffs.json`` / ``components.json`` of the real site, 2026-11-30). Also the legacy
+# ``config`` / ``runtime`` fallbacks point there instead of the repo.
+_TEST_ENV_ROOT = tempfile.mkdtemp(prefix="earnie-env-root-")
+atexit.register(shutil.rmtree, _TEST_ENV_ROOT, ignore_errors=True)
+
+
+def _isolate_default_env_root() -> None:
+    if os.getenv(_USE_LIVE_CONFIG_ENV) == "1":
+        return
+    import runtime_store.persist_paths as persist_paths
+    import runtime_store.persist_paths_base as persist_paths_base
+
+    for module in (persist_paths_base, persist_paths):
+        module._DEFAULT_ENV_ROOT = _TEST_ENV_ROOT
+        module._LEGACY_CONFIG_DIR = os.path.join(_TEST_ENV_ROOT, "legacy_config")
+        module._LEGACY_RUNTIME_DIR = os.path.join(_TEST_ENV_ROOT, "legacy_runtime")
+
+
+_isolate_default_env_root()
+
+_ORIGINAL_ENV_ROOT_CONSTANTS = {
+    "_DEFAULT_ENV_ROOT": "earnie_env",
+    "_LEGACY_CONFIG_DIR": "config",
+    "_LEGACY_RUNTIME_DIR": "runtime",
+}
+
+
+@pytest.fixture
+def relative_default_env_root(monkeypatch):
+    """The product's relative default env root (``earnie_env``, legacy ``config``/``runtime``),
+    for tests of that default. Use only with ``monkeypatch.chdir(tmp_path)``."""
+    import runtime_store.persist_paths as persist_paths
+    import runtime_store.persist_paths_base as persist_paths_base
+
+    for module in (persist_paths_base, persist_paths):
+        for name, value in _ORIGINAL_ENV_ROOT_CONSTANTS.items():
+            monkeypatch.setattr(module, name, value)
+    persist_paths.clear_sidecar_path_cache()
+    yield
+    persist_paths.clear_sidecar_path_cache()
 
 
 def _apply_default_test_config_env() -> None:

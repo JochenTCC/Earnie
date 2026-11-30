@@ -2,6 +2,10 @@
 
 Archive of completed work. Open todos → [Backlog.md](Backlog.md) · Bugfixes → [Backlog-Bugfixes.md](Backlog-Bugfixes.md).
 
+### Tests no longer write into the developer's earnie_env (2026-11-30)
+
+- [x] **Test isolation of the default env root** `[qual]` *(found 2026-11-30 during the C2 work)*: a test whose config dir lacked a pack file resolved it through the default env root (`earnie_env`, relative to the repo) to the developer's real `earnie_env/config` (junction to the private site repo); a migration test rewrote `tariffs.json` / `components.json` there and a heating system `heating_home` of another test landed in the site's `components.json` (reverted). `tests/conftest.py` points `_DEFAULT_ENV_ROOT` and the legacy `config` / `runtime` dirs to an empty temp dir; tests of the product default opt back in with the fixture `relative_default_env_root` (they `chdir` to `tmp_path`). Test `tests/test_env_root_isolation.py`.
+
 ### Bilanz import: PV always positive (2026-11-30)
 
 - [x] **`house_config` C2 of the 2026-11-28 review** `[qual]` *(decision 2026-11-30, maintainer)*: `invert_pv` flipped the already sign-normalized PV a second time, and the SE read the PV file raw. PV is now always positive: `invert_pv` is gone from `derive_total_from_balance`, the Bilanz import, the QC chart and the Hauskonfigurator (no PV checkbox); `balance_sign_inverts` holds `battery` and `grid`. A `pv` flag written by 2.8.0-beta.1 is read and dropped (`true` warns once: re-derive the load). User docs `docs/konfiguration/verbrauchs-csv.md`. Tests `tests/test_house_config_review_2c.py`.
