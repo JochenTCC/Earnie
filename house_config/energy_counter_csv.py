@@ -56,8 +56,20 @@ def counter_kwh_to_power_kw(
     wall-clock difference of two hours halved the power of that hour). In the repeated autumn
     hour the file order tells the passes apart (see :func:`_real_instants`); sorting by the
     naive clock interleaved them and the counter jumped back and forth. A sample at a
-    nonexistent time raises. The output index stays the naive left endpoint.
+    nonexistent time raises. The output index stays the naive left endpoint, so both passes
+    of the autumn hour carry the stamp 02:00 (the hourly resampler merges them).
     """
+    frame = _counter_power_frame(energy, source=source, timezone_name=timezone_name)
+    return pd.Series(
+        frame["power_kw"].values, index=pd.DatetimeIndex(frame["naive"]), dtype=float
+    )
+
+
+def _counter_power_frame(
+    energy: pd.Series, *, source: str, timezone_name: str
+) -> pd.DataFrame:
+    """Interval powers keyed by the real instant of the left endpoint (unique, sorted),
+    with the naive left endpoint in column ``naive``."""
     zone = require_timezone(timezone_name)
     raw = energy.dropna().astype(float)
     instants = _real_instants(raw.index, zone, source=source)
@@ -71,6 +83,7 @@ def counter_kwh_to_power_kw(
         )
     powers: list[float] = []
     indices: list[pd.Timestamp] = []
+    starts: list[pd.Timestamp] = []
     times = pd.DatetimeIndex(frame["naive"])
     instants = frame.index
     cleaned = frame["energy"]
@@ -103,11 +116,15 @@ def counter_kwh_to_power_kw(
             power_kw = delta_e / dt_h
         powers.append(power_kw)
         indices.append(t0)
+        starts.append(instants[i])
     if not powers:
         raise ValueError(
             f"Energiezähler-CSV '{source}': keine gültigen Intervalle nach ΔE/Δt."
         )
-    return pd.Series(powers, index=pd.DatetimeIndex(indices), dtype=float)
+    return pd.DataFrame(
+        {"naive": pd.DatetimeIndex(indices), "power_kw": powers},
+        index=pd.DatetimeIndex(starts),
+    )
 
 
 def _real_instants(times: pd.DatetimeIndex, zone, *, source: str) -> pd.DatetimeIndex:
@@ -138,11 +155,13 @@ def _real_instants(times: pd.DatetimeIndex, zone, *, source: str) -> pd.Datetime
     ambiguous = np.asarray(
         times.tz_localize(zone, ambiguous="NaT", nonexistent="NaT").isna()
     )
-    first_pass = _first_pass_flags(times, ambiguous)
+    first_pass = _first_pass_flags(times, ambiguous, source=source)
     return times.tz_localize(zone, ambiguous=first_pass, nonexistent="raise")
 
 
-def _first_pass_flags(times: pd.DatetimeIndex, ambiguous: np.ndarray) -> np.ndarray:
+def _first_pass_flags(
+    times: pd.DatetimeIndex, ambiguous: np.ndarray, *, source: str
+) -> np.ndarray:
     """True for ambiguous stamps of the first (summer-time) pass, per run in file order."""
     flags = np.zeros(len(times), dtype=bool)
     i = 0
@@ -158,6 +177,16 @@ def _first_pass_flags(times: pd.DatetimeIndex, ambiguous: np.ndarray) -> np.ndar
         )
         if step_back is not None:
             flags[i:step_back] = True
+        else:
+            logger.warning(
+                "Energiezähler-CSV '%s': in der doppelten Herbststunde %s–%s springt die "
+                "Uhrzeit nicht zurück; die Durchläufe sind nicht zu trennen, alle Werte "
+                "zählen als zweiter Durchlauf (Winterzeit). Die Leistung dieser Stunde "
+                "kann falsch sein.",
+                source,
+                times[i],
+                times[end],
+            )
         i = end + 1
     return flags
 
@@ -219,14 +248,20 @@ def load_grid_dual_energy_as_power_kw(
     )
     if e_import.empty or e_export.empty:
         raise ValueError(f"Netz-CSV '{path}' enthält keine Datenzeilen.")
-    p_import = counter_kwh_to_power_kw(
+    p_import = _counter_power_frame(
         e_import, source=f"{path}#bezug", timezone_name=timezone_name
     )
-    p_export = counter_kwh_to_power_kw(
+    p_export = _counter_power_frame(
         e_export, source=f"{path}#einspeisung", timezone_name=timezone_name
     )
+    # Join on the real instant: both passes of the autumn hour share the naive stamp, and a
+    # join on it failed with duplicate labels (review of 087c7add).
     aligned = pd.concat(
-        [p_import.rename("bezug"), p_export.rename("einspeisung")],
+        [
+            p_import["naive"],
+            p_import["power_kw"].rename("bezug"),
+            p_export["power_kw"].rename("einspeisung"),
+        ],
         axis=1,
         join="inner",
     )
@@ -234,7 +269,11 @@ def load_grid_dual_energy_as_power_kw(
         raise ValueError(
             f"Netz-CSV '{path}': keine überlappenden Intervalle nach ΔE/Δt."
         )
-    return aligned["bezug"] - aligned["einspeisung"]
+    return pd.Series(
+        (aligned["bezug"] - aligned["einspeisung"]).values,
+        index=pd.DatetimeIndex(aligned["naive"]),
+        dtype=float,
+    )
 
 
 def _header_series_kind(path: Path) -> str | None:

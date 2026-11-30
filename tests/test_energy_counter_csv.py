@@ -358,3 +358,30 @@ def test_counter_spring_gap_message_does_not_depend_on_the_exception_type() -> N
     energy = pd.Series([1.0, 2.0, 3.0], index=idx)
     with pytest.raises(ValueError, match="02:30:00 existiert in der Zeitzone"):
         counter_kwh_to_power_kw(energy, source="gap", timezone_name=TZ)
+
+
+def test_grid_dual_counter_over_the_autumn_night(tmp_path: Path) -> None:
+    """Review of 087c7add: both passes of the autumn hour gave the naive stamp 02:00 twice,
+    and the join of import and export on that index raised "duplicate labels"."""
+    real = pd.date_range("2026-10-24 22:00", "2026-10-25 04:00", freq="h", tz="UTC")
+    wall = real.tz_convert(TZ).tz_localize(None)
+    hours = [(t - real[0]).total_seconds() / 3600.0 for t in real]
+    path = tmp_path / "netz_dual_autumn.csv"
+    _write_loxone_dual(
+        path,
+        header="Datum;Zeit;Bezug [kWh];Einspeisung [kWh]",
+        times=list(wall),
+        col_a=[100.0 + 3.0 * h for h in hours],
+        col_b=[50.0 + 1.0 * h for h in hours],
+    )
+    series = detect_and_load_grid_raw_series(str(path), timezone_name=TZ)
+    assert list(series.values) == pytest.approx([2.0] * (len(real) - 1), abs=1e-9)
+    assert list(series.index).count(pd.Timestamp("2026-10-25 02:00")) == 2
+
+
+def test_autumn_run_without_a_step_back_warns(caplog: pytest.LogCaptureFixture) -> None:
+    idx = pd.to_datetime(["2026-10-25 01:00", "2026-10-25 02:00", "2026-10-25 03:00"])
+    energy = pd.Series([0.0, 2.0, 4.0], index=idx)
+    with caplog.at_level(logging.WARNING):
+        counter_kwh_to_power_kw(energy, source="one-pass", timezone_name=TZ)
+    assert "nicht zu trennen" in caplog.text
