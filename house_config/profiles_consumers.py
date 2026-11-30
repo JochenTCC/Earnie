@@ -328,9 +328,6 @@ POOL_FILTER_DEFAULT_POWER_KW = 0.18
 # Marks a ``nominal_power_kw`` that came from the documented default (the file had none): the
 # save leaves it out while unchanged, so a later default still applies (decision 2026-11-30).
 NOMINAL_POWER_DEFAULT_KEY = "_nominal_power_default_kw"
-# With a defaulted power: the ``annual_kwh`` the file had. Absent = the file had none, so the
-# annual energy follows default power x schedule and is not written either.
-ANNUAL_KWH_ENTERED_KEY = "_annual_kwh_entered"
 
 
 def _type_default_power_kw(consumer_type: str, consumer_id: str) -> float | None:
@@ -360,13 +357,6 @@ def _documented_default_power_kw(raw: dict, consumer_type: str, consumer_id: str
     ):
         return type_default
     return None
-
-
-def _entered_annual_kwh(raw: dict):
-    """``annual_kwh`` the file had, for a consumer with a defaulted power."""
-    if NOMINAL_POWER_DEFAULT_KEY in raw:
-        return raw.get(ANNUAL_KWH_ENTERED_KEY)
-    return raw.get("annual_kwh")
 
 
 def _normalized_nominal_power_kw(raw: dict, consumer_type: str, consumer_id: str) -> float:
@@ -430,9 +420,6 @@ def _normalize_consumer(
     default_power = _documented_default_power_kw(raw, consumer_type, consumer_id)
     if default_power is not None:
         spec[NOMINAL_POWER_DEFAULT_KEY] = default_power
-        entered_annual = _entered_annual_kwh(raw)
-        if consumer_type == "generic" and entered_annual is not None:
-            spec[ANNUAL_KWH_ENTERED_KEY] = float(entered_annual)
     if "id_locked" in raw:
         spec["id_locked"] = bool(raw.get("id_locked"))
     provisional = str(raw.get("id_provisional_label") or "").strip()
@@ -520,11 +507,7 @@ def _copy_loxone_io_fields(consumer: dict, out: dict, *, outputs: bool = True) -
 
 
 def _serialize_generic_fields(consumer: dict, out: dict) -> None:
-    if not nominal_power_is_default(consumer):
-        out["annual_kwh"] = consumer.get("annual_kwh", 0.0)
-    elif consumer.get(ANNUAL_KWH_ENTERED_KEY) is not None:
-        out["annual_kwh"] = consumer[ANNUAL_KWH_ENTERED_KEY]
-    # else: derived from the default power; the next load derives it again from the schedule.
+    out["annual_kwh"] = consumer.get("annual_kwh", 0.0)
     if consumer.get("schedule"):
         out["schedule"] = consumer["schedule"]
     if _is_pool_filter_consumer(consumer):

@@ -826,7 +826,8 @@ def test_c3_pool_filter_may_run_past_midnight():
 
 def test_d3_documented_default_power_is_not_written_into_the_file():
     """Maintainer decision 2026-11-30: a nominal_power_kw the file lacked stays out of the
-    saved file while unchanged, and the pool filter keeps its entered annual energy."""
+    saved file while unchanged. Its annual energy is default power x schedule, as planned
+    (revised 2026-11-30: an entered annual_kwh no longer wins over the planned runs)."""
     from house_config.generic_schedule import generic_annual_kwh
     from house_config.profiles_consumers import _normalize_consumer, _serialize_consumer
 
@@ -840,7 +841,7 @@ def test_d3_documented_default_power_is_not_written_into_the_file():
 
     assert consumer["nominal_power_kw"] == pytest.approx(0.18)
     assert "nominal_power_kw" not in _serialize_consumer(consumer)
-    assert generic_annual_kwh(consumer) == pytest.approx(300.0)
+    assert generic_annual_kwh(consumer) == pytest.approx(0.18 * 4 * 7 * 52)
     # A value the user sets is written.
     changed = {**consumer, "nominal_power_kw": 0.25}
     assert _serialize_consumer(changed)["nominal_power_kw"] == pytest.approx(0.25)
@@ -892,7 +893,7 @@ def test_d3_default_power_stays_out_of_the_file_after_load_and_save():
     saved = _serialize_consumer(_normalize_consumer(loaded, 0, "p"))
 
     assert "nominal_power_kw" not in saved
-    assert saved["annual_kwh"] == pytest.approx(300.0)
+    assert saved["annual_kwh"] == pytest.approx(0.18 * 6 * 7 * 52)
     # A value the user sets after loading is written and drives the annual energy.
     changed = _normalize_consumer({**loaded, "nominal_power_kw": 0.25}, 0, "p")
     assert _serialize_consumer(changed)["nominal_power_kw"] == pytest.approx(0.25)
@@ -953,7 +954,7 @@ def test_d3_consumer_form_keeps_the_default_power_out_of_the_file():
     saved = _serialize_consumer(_normalize_consumer(item, 0, "p"))
 
     assert "nominal_power_kw" not in saved
-    assert saved["annual_kwh"] == pytest.approx(300.0)
+    assert saved["annual_kwh"] == pytest.approx(0.18 * 6 * 7 * 52)
 
 
 def test_d3_default_marker_does_not_survive_a_type_switch():
@@ -1014,9 +1015,9 @@ def _saved_after_reload(item: dict) -> tuple[dict, dict]:
     return saved, _normalize_consumer(dict(saved), 0, "p")
 
 
-def test_d3_form_power_set_back_to_the_default_keeps_the_entered_annual_energy():
+def test_d3_form_power_set_back_to_the_default_follows_the_power():
     """Review of 964a23da: 0.18 -> 0.25 -> 0.18 kW in the form left the default out of the
-    file but kept the annual energy of 0.25 kW (546 instead of the entered 300 kWh)."""
+    file but kept the annual energy of 0.25 kW (546 kWh)."""
     from streamlit.testing.v1 import AppTest
 
     from house_config.profiles_consumers import _normalize_consumer
@@ -1032,13 +1033,13 @@ def test_d3_form_power_set_back_to_the_default_keeps_the_entered_annual_energy()
     saved, reloaded = _saved_after_reload(back)
 
     assert "nominal_power_kw" not in saved
-    assert saved["annual_kwh"] == pytest.approx(300.0)
-    assert reloaded["annual_kwh"] == pytest.approx(300.0)
+    assert saved["annual_kwh"] == pytest.approx(0.18 * 6 * 7 * 52)
+    assert reloaded["annual_kwh"] == pytest.approx(0.18 * 6 * 7 * 52)
 
 
 def test_d3_form_derived_annual_energy_follows_the_schedule():
-    """Review of 964a23da: a pool filter without annual_kwh froze the derived 393.12 kWh in
-    the file; a longer run (6 -> 12 h) kept it instead of 786.24 kWh."""
+    """Review of 964a23da: a pool filter with the default power froze 393.12 kWh; a longer
+    run (6 -> 12 h) kept it instead of 786.24 kWh."""
     from streamlit.testing.v1 import AppTest
 
     from house_config.profiles_consumers import _normalize_consumer
@@ -1053,5 +1054,25 @@ def test_d3_form_derived_annual_energy_follows_the_schedule():
     saved, reloaded = _saved_after_reload(item)
 
     assert "nominal_power_kw" not in saved
-    assert "annual_kwh" not in saved  # derived from the default power, derived again on load
+    assert saved["annual_kwh"] == pytest.approx(0.18 * 12 * 7 * 52)
     assert reloaded["annual_kwh"] == pytest.approx(0.18 * 12 * 7 * 52)
+
+
+def test_d3_form_zero_runs_save_zero_annual_energy():
+    """Review of 228443fe: runs per week 0 on a pool filter with the default power showed
+    0 kWh but saved the remembered 300 kWh, which the base load kept taking out."""
+    from streamlit.testing.v1 import AppTest
+
+    from house_config.profiles_consumers import _normalize_consumer
+
+    at = AppTest.from_function(_pool_filter_edit_app)
+    at.session_state["consumer_in"] = _normalize_consumer(dict(_POOL_FILTER_WITHOUT_POWER), 0, "p")
+    at.run(timeout=30)
+    assert not at.exception, at.exception
+
+    item = _form_round(at, "Läufe pro Woche", 0)
+    saved, reloaded = _saved_after_reload(item)
+
+    assert "nominal_power_kw" not in saved
+    assert saved["annual_kwh"] == pytest.approx(0.0)
+    assert reloaded["annual_kwh"] == pytest.approx(0.0)

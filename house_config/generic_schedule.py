@@ -165,12 +165,6 @@ def generic_annual_kwh(consumer: dict) -> float:
         return 0.0
     duration = float(schedule.get("duration_h", 0.0) or 0.0)
     nominal = float(consumer.get("nominal_power_kw", 0.0) or 0.0)
-    from house_config.profiles_consumers import ANNUAL_KWH_ENTERED_KEY, nominal_power_is_default
-
-    entered = consumer.get(ANNUAL_KWH_ENTERED_KEY)
-    if nominal_power_is_default(consumer) and entered is not None:
-        # The planning default is no measured power: keep the entered annual energy.
-        return float(entered)
     if duration <= 0 or nominal <= 0:
         return float(consumer.get("annual_kwh", 0.0) or 0.0)
     return nominal * duration * runs * WEEKS_PER_YEAR
