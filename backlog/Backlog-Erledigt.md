@@ -2,6 +2,10 @@
 
 Archive of completed work. Open todos → [Backlog.md](Backlog.md) · Bugfixes → [Backlog-Bugfixes.md](Backlog-Bugfixes.md).
 
+### Tests get their own runtime dir again (2026-11-30)
+
+- [x] **Flaky `test_the_inbox_tracks_when_a_repeated_value_changed_and_how_often`** `[qual]` *(found 2026-11-30 in the full suite: 119.99 instead of 120)*: the per-test runtime isolation in `tests/conftest.py` (`_isolated_runtime_dir`) never took effect, because `_restore_default_test_config_after_test` set up after it and put `EARNIE_RUNTIME_PATH` back to the process-wide import dir; all tests of a worker shared one runtime dir, and the push inbox flushed by an earlier test fed its change interval into the next one. `_isolated_runtime_dir` now requests that fixture so it sets up after it. Test: `tests/test_conftest_runtime_isolation.py` (runtime dir under the pytest basetemp, a flushed inbox does not reach the next test), red before the fix.
+
 ### Migration of sidecar pack files checked end to end (2026-11-30)
 
 - [x] **Sidecar paths in the migration, checked outside the tests** `[dev]` *(left from the `house_config/` review, 2026-11-21)*: no shipped install sets the sidecar variables (the compose files set only `EARNIE_CONFIG_PATH` / `EARNIE_ENV_PATH` / `EARNIE_RUNTIME_PATH`, the HA add-on keeps the files next to `config.json`, the user docs do not offer them), so the check ran on a throwaway install: fixture `v5_pre_heat_source` split into a config folder and a sidecar folder (`components.json`, `house_profiles.json`, `tariffs.json` behind `EARNIE_COMPONENTS_PATH` / `EARNIE_HOUSE_PROFILES_PATH` / `EARNIE_TARIFFS_PATH`), `python -m scripts.migrate_config --config-dir <config>` with `--dry-run`, then with answers. Result: the dry run diffs the sidecars, the run migrates them in place (dm5 → dm6, 15 steps), no copies land in the config folder, the backup in `<config>/backups/` holds the original sidecar bytes, afterwards nothing is pending, the loaders and `load_config_or_exit` pass and leave the files unchanged. No code change.

@@ -267,7 +267,7 @@ def _restore_default_test_config_after_test():
 
 
 @pytest.fixture(autouse=True)
-def _isolated_runtime_dir(tmp_path_factory):
+def _isolated_runtime_dir(tmp_path_factory, _restore_default_test_config_after_test):
     """Give every test its own runtime dir and drop process-wide runtime caches.
 
     Without it all tests of a worker (and all xdist workers) share the default runtime
@@ -275,6 +275,10 @@ def _isolated_runtime_dir(tmp_path_factory):
     tests (intermittent failures that depend on the order). Tests that need a specific
     runtime dir still set ``EARNIE_RUNTIME_PATH`` themselves — that overrides this.
     Plain ``os.environ`` (no ``monkeypatch``) for the same teardown-order reason as above.
+
+    Requests ``_restore_default_test_config_after_test`` so it sets up after it: that
+    fixture sets ``EARNIE_RUNTIME_PATH`` to the import-time dir and, running later, made
+    all tests of a worker share that dir again (tests/test_conftest_runtime_isolation.py).
     """
     if os.getenv(_USE_LIVE_CONFIG_ENV) == "1":
         yield
