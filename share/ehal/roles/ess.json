@@ -28,6 +28,12 @@
         "factor": 1000,
         "sign": 1,
         "read_required": true
+      },
+      "openems": {
+        "unit": "W",
+        "ehal_unit": "W",
+        "factor": 1,
+        "sign": 1
       }
     },
     {
