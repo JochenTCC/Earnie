@@ -4,6 +4,7 @@ from __future__ import annotations
 import csv
 import logging
 import os
+import shutil
 from datetime import datetime
 from pathlib import Path
 
@@ -302,11 +303,100 @@ def _write_canonical_rows(target: Path, rows: list[tuple[str, float]]) -> None:
             writer.writerow([ts_raw, f"{power_kw:.6f}".rstrip("0").rstrip(".")])
 
 
-def write_canonical_hourly_csv_set(writes: list[tuple[str, list[tuple[str, float]]]]) -> None:
+class PartialImportError(OSError):
+    """Replacing a set of files failed and the rollback failed too: mixed state on disk."""
+
+
+def _os_reason(exc: OSError) -> str:
+    """Reason of an OS error without the paths it names (staging paths are internal)."""
+    return str(exc.strerror or exc)
+
+
+def replace_files_together(pairs: list[tuple[Path, Path]]) -> None:
+    """Move each ``(staging, target)`` into place: all targets change, or none does.
+
+    The current targets are copied to ``*.upload-bak.csv`` first. If one replace fails
+    (e.g. the target is open in another program), the targets replaced so far are
+    restored and an ``OSError`` naming the target (not the staging copy) is raised. If
+    the restore fails too, ``PartialImportError`` names the files in a mixed state and
+    their backups are kept for a manual restore.
+    """
+    backups: dict[Path, Path | None] = {}
+    replaced: list[Path] = []
+    keep: set[Path] = set()  # targets left in the new state: their backups stay
+    try:
+        for _, target in pairs:
+            backup = target.with_name(f"{target.stem}.upload-bak.csv") if target.exists() else None
+            if backup is not None:
+                try:
+                    shutil.copy2(target, backup)
+                except OSError as exc:
+                    raise OSError(
+                        f"Sicherung von '{target.name}' fehlgeschlagen ({_os_reason(exc)})."
+                    ) from exc
+            backups[target] = backup
+        for staging, target in pairs:
+            try:
+                os.replace(staging, target)
+            except OSError as exc:
+                failed = _rollback_replaced(replaced, backups)
+                if failed:
+                    keep.update(failed)
+                    kept = [b.name for t, b in backups.items() if b is not None and t in keep]
+                    raise PartialImportError(
+                        f"'{target.name}' konnte nicht ersetzt werden ({_os_reason(exc)}), und "
+                        "das Zurücksetzen ist fehlgeschlagen. Neu (nicht zurückgesetzt): "
+                        + ", ".join(f"'{p.name}'" for p in failed)
+                        + "; unverändert: "
+                        + ", ".join(f"'{t.name}'" for _, t in pairs if t not in keep)
+                        + "."
+                        + (
+                            " Sicherungen der bisherigen Dateien: "
+                            + ", ".join(f"'{name}'" for name in kept)
+                            + "."
+                            if kept
+                            else ""
+                        )
+                        + " Die Dateien passen nicht zusammen; bitte den Import wiederholen."
+                    ) from exc
+                raise OSError(
+                    f"'{target.name}' konnte nicht ersetzt werden ({_os_reason(exc)}). "
+                    "Ist die Datei in einem anderen Programm geöffnet?"
+                ) from exc
+            replaced.append(target)
+    finally:
+        for target, backup in backups.items():
+            if backup is not None and target not in keep:
+                backup.unlink(missing_ok=True)
+
+
+def _rollback_replaced(replaced: list[Path], backups: dict[Path, Path | None]) -> list[Path]:
+    """Restore ``replaced`` targets from their backups; return the ones that failed."""
+    failed: list[Path] = []
+    for target in replaced:
+        backup = backups[target]
+        try:
+            if backup is None:
+                target.unlink()
+            else:
+                shutil.copy2(backup, target)
+        except OSError:
+            logger.exception("Zurücksetzen von '%s' fehlgeschlagen", target)
+            failed.append(target)
+    return failed
+
+
+def write_canonical_hourly_csv_set(
+    writes: list[tuple[str, list[tuple[str, float]]]],
+    *,
+    also_replace: list[tuple[Path, Path]] | None = None,
+) -> None:
     """Write several canonical CSVs together: all staged first, then moved into place.
 
+    ``also_replace``: further already-staged ``(staging, target)`` files that move into
+    place in the same step (e.g. the raw copy of an upload).
     A failure while staging (disk full, no permission) leaves every target as it was and
-    removes the staged copies. The targets are replaced only once all copies are written.
+    removes the staged copies; replacing is all or nothing (``replace_files_together``).
     """
     from runtime_store.persist_paths import resolve_config_prefixed_path
 
@@ -317,9 +407,14 @@ def write_canonical_hourly_csv_set(writes: list[tuple[str, list[tuple[str, float
             target.parent.mkdir(parents=True, exist_ok=True)
             staging = target.with_name(f"{target.stem}.upload-tmp.csv")
             staged.append((staging, target))
-            _write_canonical_rows(staging, rows)
-        for staging, target in staged:
-            os.replace(staging, target)
+            try:
+                _write_canonical_rows(staging, rows)
+            except OSError as exc:
+                raise OSError(
+                    f"Zwischenkopie für '{target.name}' konnte nicht geschrieben werden "
+                    f"({_os_reason(exc)})."
+                ) from exc
+        replace_files_together(staged + list(also_replace or []))
     finally:
         for staging, _ in staged:
             staging.unlink(missing_ok=True)
@@ -335,6 +430,7 @@ def import_energiemonitor_to_canonical(
     min_hours: int = MIN_HOURS_IMPORT,
     timezone_name: str,
     source_label: str | None = None,
+    keep_source_as: str | None = None,
 ) -> dict[str, str]:
     """Parse Energiemonitor CSV; write Verbrauch (+ optional PV/Batt/Netz).
 
@@ -342,11 +438,17 @@ def import_energiemonitor_to_canonical(
     All columns are normalized before any file is written: an invalid column raises
     ``ValueError`` and leaves every destination file unchanged.
     ``source_label`` names the file in error messages (default: ``source_path``).
+    ``keep_source_as``: move ``source_path`` (a staging copy) there in the same step as
+    the series files, so the raw copy changes only together with them.
     Returns paths: ``total_profile_csv``, optional ``pv_profile_csv`` /
     ``battery_profile_csv`` / ``grid_profile_csv``.
     """
     from data.energiemonitor_csv import load_energiemonitor_hourly
 
+    if not str(verbrauch_dest or "").strip():
+        raise ValueError(
+            "Energiemonitor-Import: kein Zielpfad für das Lastprofil (Verbrauch) angegeben."
+        )
     label = source_label or source_path
     series_map = load_energiemonitor_hourly(
         source_path, timezone_name=timezone_name, source_label=label
@@ -372,7 +474,8 @@ def import_energiemonitor_to_canonical(
         )
         writes.append((dest, rows))
         result[result_key] = dest
-    write_canonical_hourly_csv_set(writes)
+    also_replace = [(Path(source_path), Path(keep_source_as))] if keep_source_as else None
+    write_canonical_hourly_csv_set(writes, also_replace=also_replace)
     return result
 
 

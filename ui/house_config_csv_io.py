@@ -232,8 +232,8 @@ def save_energiemonitor_profile_csvs(
             min_hours=hours,
             timezone_name=config.get_planning_timezone(),
             source_label=safe_name,
+            keep_source_as=raw_path.as_posix(),
         )
-        os.replace(staging, raw_path)
     finally:
         staging.unlink(missing_ok=True)
     return result

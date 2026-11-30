@@ -167,6 +167,32 @@ def test_save_energiemonitor_profile_csvs_invalid_reupload_changes_no_file():
     assert {p.name: p.read_bytes() for p in uploads.iterdir()} == before
 
 
+def test_save_energiemonitor_profile_csvs_locked_raw_copy_changes_no_file(monkeypatch):
+    """Valid re-upload, but the raw copy cannot be replaced: the series stay as they were."""
+    import os
+
+    from ui.house_config_csv_io import save_energiemonitor_profile_csvs
+
+    good = _energiemonitor_bytes(hours=24)
+    result = save_energiemonitor_profile_csvs("p1", good, "em.csv")
+    uploads = Path(resolve_config_prefixed_path(result["total_profile_csv"])).parent
+    before = {p.name: p.read_bytes() for p in uploads.iterdir()}
+
+    real_replace = os.replace
+
+    def fake_replace(src, dst) -> None:
+        if Path(dst).name == "p1_energiemonitor_raw_em.csv":
+            raise PermissionError(13, "Zugriff verweigert", str(src), None, str(dst))
+        real_replace(src, dst)
+
+    monkeypatch.setattr(os, "replace", fake_replace)
+    newer = good.replace(b";1,200;0,500;", b";1,300;0,700;")
+    with pytest.raises(OSError, match=r"^'p1_energiemonitor_raw_em\.csv' konnte nicht ersetzt werden"):
+        save_energiemonitor_profile_csvs("p1", newer, "em.csv")
+
+    assert {p.name: p.read_bytes() for p in uploads.iterdir()} == before
+
+
 def test_save_balance_total_from_component_paths_derives_and_writes_total():
     from ui.house_config_csv_io import save_balance_total_from_component_paths
 
@@ -357,6 +383,44 @@ def test_energiemonitor_invalid_upload_shows_error_and_keeps_paths(monkeypatch):
     assert error.endswith("Es wurde nichts übernommen; die bisher importierten Dateien bleiben unverändert.")
     assert at.session_state["cov_em_paths"] == {"verbrauch": None, "pv": None, "battery": None, "grid": None}
     assert "house_profile_em_csv_upload_nonce_p1" not in at.session_state
+
+
+def _raising_save(exc: Exception):
+    def save(*_args, **_kwargs):
+        raise exc
+
+    return save
+
+
+def test_energiemonitor_os_error_reads_as_sentences(monkeypatch):
+    """A reason without final punctuation still ends its sentence before 'Es wurde …'."""
+    _one_shot_upload(monkeypatch, _EM_MODULE, _Upload("em.csv", _energiemonitor_bytes()))
+    monkeypatch.setattr(
+        f"{_EM_MODULE}.save_energiemonitor_profile_csvs",
+        _raising_save(OSError("'p1_energiemonitor_grid.csv' konnte nicht ersetzt werden (Zugriff verweigert)")),
+    )
+    at = AppTest.from_function(_em_app, default_timeout=_TIMEOUT_S).run()
+    assert not at.exception
+    assert [e.value for e in at.error] == [
+        "Energiemonitor-CSV ungültig: 'p1_energiemonitor_grid.csv' konnte nicht ersetzt werden "
+        "(Zugriff verweigert). Es wurde nichts übernommen; die bisher importierten Dateien "
+        "bleiben unverändert."
+    ]
+
+
+def test_energiemonitor_partial_import_does_not_claim_nothing_changed(monkeypatch):
+    from house_config.consumption_csv import PartialImportError
+
+    _one_shot_upload(monkeypatch, _EM_MODULE, _Upload("em.csv", _energiemonitor_bytes()))
+    monkeypatch.setattr(
+        f"{_EM_MODULE}.save_energiemonitor_profile_csvs",
+        _raising_save(PartialImportError("Neu (nicht zurückgesetzt): 'a.csv'; unverändert: 'b.csv'.")),
+    )
+    at = AppTest.from_function(_em_app, default_timeout=_TIMEOUT_S).run()
+    assert not at.exception
+    assert [e.value for e in at.error] == [
+        "Energiemonitor-Import unvollständig: Neu (nicht zurückgesetzt): 'a.csv'; unverändert: 'b.csv'."
+    ]
 
 
 # --- Import QC (AppTest) ----------------------------------------------------------------

@@ -8,6 +8,7 @@ from pathlib import Path
 
 import streamlit as st
 
+from house_config.consumption_csv import PartialImportError
 from ui.form_layout import labeled_text_input
 from ui.house_config_io import (
     apply_csv_path_pending,
@@ -517,11 +518,17 @@ def _store_energiemonitor_upload(
         st.session_state[flash_key] = _em_flash_message(values)
         _bump_nonce(nonce_key)
         st.rerun()
-    except (ValueError, OSError, FileNotFoundError) as exc:
+    except PartialImportError as exc:
+        st.error(f"Energiemonitor-Import unvollständig: {_as_sentence(exc)}")
+    except (ValueError, OSError) as exc:
         st.error(
-            f"Energiemonitor-CSV ungültig: {exc} Es wurde nichts übernommen; "
+            f"Energiemonitor-CSV ungültig: {_as_sentence(exc)} Es wurde nichts übernommen; "
             "die bisher importierten Dateien bleiben unverändert."
         )
+
+def _as_sentence(exc: Exception) -> str:
+    text = str(exc).strip()
+    return text if text.endswith((".", "!", "?")) else f"{text}."
 
 def _render_energiemonitor_captions(keys: dict[str, str]) -> None:
     for slot, label in _EM_CAPTION_LABELS:
