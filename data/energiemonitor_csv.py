@@ -76,10 +76,13 @@ def load_energiemonitor_hourly(
     encoding: str = "latin-1",
     require_verbrauch: bool = True,
     timezone_name: str,
+    source_label: str | None = None,
 ) -> dict[str, pd.Series]:
     """Load Energiemonitor CSV; return hourly series by role key.
 
     ``timezone_name``: zone of the export's wall clock (hourly ZOH drops the spring gap).
+    ``source_label``: name of the file in error messages (default: ``filepath``), e.g. the
+    upload's name when ``filepath`` is a staging copy.
 
     Keys: ``verbrauch`` (required unless ``require_verbrauch=False``),
     optional ``produktion``, ``batterie``, ``energieversorger``.
@@ -91,8 +94,9 @@ def load_energiemonitor_hourly(
     if not path.is_file():
         raise FileNotFoundError(f"Energiemonitor-CSV nicht gefunden: {filepath}")
 
+    label = source_label or filepath
     df = _read_loxone_frame(path, encoding=encoding)
-    ts_width = _resolve_timestamp_width(df, filepath)
+    ts_width = _resolve_timestamp_width(df, label)
     if ts_width == 2:
         timestamps = _parse_split_timestamps(df)
     else:
@@ -106,7 +110,7 @@ def load_energiemonitor_hourly(
         result["verbrauch"] = verbrauch
     elif require_verbrauch:
         raise ValueError(
-            f"Energiemonitor-CSV '{filepath}': Spalte "
+            f"Energiemonitor-CSV '{label}': Spalte "
             "'Leistung Verbrauch [kW]' fehlt."
         )
 
@@ -128,7 +132,7 @@ def load_energiemonitor_hourly(
 
     if not result:
         raise ValueError(
-            f"Energiemonitor-CSV '{filepath}': keine Leistungsspalten gefunden."
+            f"Energiemonitor-CSV '{label}': keine Leistungsspalten gefunden."
         )
     return result
 

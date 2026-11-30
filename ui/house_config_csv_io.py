@@ -198,7 +198,11 @@ def save_energiemonitor_profile_csvs(
     *,
     min_hours: int = 0,
 ) -> dict[str, str]:
-    """Import Energiemonitor → Verbrauch (+ optional PV/Batt/Netz) under uploads/."""
+    """Import Energiemonitor → Verbrauch (+ optional PV/Batt/Netz) under uploads/.
+
+    All or nothing: an invalid upload raises and leaves the raw copy and every series file
+    of the previous import unchanged.
+    """
     from house_config.consumption_csv import (
         MIN_HOURS_IMPORT,
         import_energiemonitor_to_canonical,
@@ -210,21 +214,29 @@ def save_energiemonitor_profile_csvs(
     if not safe_name.lower().endswith(".csv"):
         safe_name = f"{safe_name}.csv"
     raw_path = uploads_dir / f"{profile_id}_energiemonitor_raw_{safe_name}"
-    raw_path.write_bytes(content)
+    # Parse a temp copy; the raw copy is replaced only when the whole import succeeded.
+    staging = uploads_dir / f"{raw_path.stem}.upload-tmp.csv"
+    staging.write_bytes(content)
     hours = min_hours if min_hours > 0 else MIN_HOURS_IMPORT
     verbrauch_dest = f"config/uploads/{profile_id}_energiemonitor_verbrauch.csv"
     produktion_dest = f"config/uploads/{profile_id}_energiemonitor_produktion.csv"
     battery_dest = f"config/uploads/{profile_id}_energiemonitor_battery.csv"
     grid_dest = f"config/uploads/{profile_id}_energiemonitor_grid.csv"
-    return import_energiemonitor_to_canonical(
-        raw_path.as_posix(),
-        verbrauch_dest=verbrauch_dest,
-        produktion_dest=produktion_dest,
-        battery_dest=battery_dest,
-        grid_dest=grid_dest,
-        min_hours=hours,
-        timezone_name=config.get_planning_timezone(),
-    )
+    try:
+        result = import_energiemonitor_to_canonical(
+            staging.as_posix(),
+            verbrauch_dest=verbrauch_dest,
+            produktion_dest=produktion_dest,
+            battery_dest=battery_dest,
+            grid_dest=grid_dest,
+            min_hours=hours,
+            timezone_name=config.get_planning_timezone(),
+            source_label=safe_name,
+            keep_source_as=raw_path.as_posix(),
+        )
+    finally:
+        staging.unlink(missing_ok=True)
+    return result
 
 
 def save_balance_total_from_component_paths(

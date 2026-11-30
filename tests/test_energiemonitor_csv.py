@@ -151,3 +151,145 @@ def test_import_energiemonitor_short_allowed_by_default(tmp_path: Path) -> None:
     )
     rows_v = load_hourly_profile_csv(result["total_profile_csv"])
     assert len(rows_v) == 100
+
+
+def test_import_energiemonitor_invalid_later_column_changes_no_file(tmp_path: Path) -> None:
+    """Verbrauch passes, Produktion fails: no destination of the previous import changes."""
+    dests = {
+        "verbrauch_dest": tmp_path / "verbrauch.csv",
+        "produktion_dest": tmp_path / "pv.csv",
+        "battery_dest": tmp_path / "battery.csv",
+        "grid_dest": tmp_path / "grid.csv",
+    }
+    good = tmp_path / "em_good.csv"
+    _write_energiemonitor(good, hours=48)
+    import_energiemonitor_to_canonical(
+        str(good), **{k: str(v) for k, v in dests.items()}, timezone_name=TZ
+    )
+    before = {k: v.read_bytes() for k, v in dests.items()}
+
+    # New Verbrauch is valid (and differs); Produktion 75 has an unclear unit (W or kW).
+    bad = tmp_path / "em_bad.csv"
+    _write_energiemonitor(bad, hours=48, verbrauch=0.7, produktion=75.0)
+    with pytest.raises(ValueError, match="Einheit unklar"):
+        import_energiemonitor_to_canonical(
+            str(bad), **{k: str(v) for k, v in dests.items()}, timezone_name=TZ
+        )
+
+    assert {k: v.read_bytes() for k, v in dests.items()} == before
+    assert sorted(p.name for p in tmp_path.iterdir()) == sorted(
+        ["em_good.csv", "em_bad.csv", "verbrauch.csv", "pv.csv", "battery.csv", "grid.csv"]
+    )
+
+
+def test_write_canonical_set_failing_write_keeps_all_targets(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Disk error on the second staged file: no target replaced, no staged copy left."""
+    import house_config.consumption_csv as mod
+
+    first, second = tmp_path / "a.csv", tmp_path / "b.csv"
+    first.write_text("old a\n", encoding="utf-8")
+    second.write_text("old b\n", encoding="utf-8")
+    real_write = mod._write_canonical_rows
+    calls: list[Path] = []
+
+    def failing_write(target: Path, rows: list[tuple[str, float]]) -> None:
+        calls.append(target)
+        if len(calls) == 2:
+            raise OSError("disk full")
+        real_write(target, rows)
+
+    monkeypatch.setattr(mod, "_write_canonical_rows", failing_write)
+    rows = [("2024-01-01 00:00:00", 1.0)]
+    with pytest.raises(OSError, match="disk full"):
+        mod.write_canonical_hourly_csv_set([(str(first), rows), (str(second), rows)])
+
+    assert first.read_text(encoding="utf-8") == "old a\n"
+    assert second.read_text(encoding="utf-8") == "old b\n"
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["a.csv", "b.csv"]
+
+
+def _fail_replace_onto(monkeypatch: pytest.MonkeyPatch, name: str) -> None:
+    """``os.replace`` onto ``name`` fails like a file held open by Excel on Windows."""
+    import os
+
+    real_replace = os.replace
+
+    def fake_replace(src, dst) -> None:
+        if Path(dst).name == name:
+            raise PermissionError(13, "Zugriff verweigert", str(src), None, str(dst))
+        real_replace(src, dst)
+
+    monkeypatch.setattr(os, "replace", fake_replace)
+
+
+def test_write_canonical_set_failing_replace_rolls_back(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Replace of the third target fails: the two already replaced are rolled back."""
+    import house_config.consumption_csv as mod
+
+    new, first, locked = tmp_path / "new.csv", tmp_path / "a.csv", tmp_path / "b.csv"
+    first.write_text("old a\n", encoding="utf-8")
+    locked.write_text("old b\n", encoding="utf-8")
+    _fail_replace_onto(monkeypatch, "b.csv")
+    rows = [("2024-01-01 00:00:00", 1.0)]
+    with pytest.raises(OSError) as excinfo:
+        mod.write_canonical_hourly_csv_set(
+            [(str(new), rows), (str(first), rows), (str(locked), rows)]
+        )
+
+    assert not isinstance(excinfo.value, mod.PartialImportError)
+    message = str(excinfo.value)
+    assert message.startswith("'b.csv' konnte nicht ersetzt werden (Zugriff verweigert).")
+    assert "upload-tmp" not in message
+    assert first.read_text(encoding="utf-8") == "old a\n"
+    assert locked.read_text(encoding="utf-8") == "old b\n"
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["a.csv", "b.csv"]
+
+
+def test_write_canonical_set_failed_rollback_names_mixed_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Replace fails and restoring the first target fails too: loud error, backup kept."""
+    import shutil
+
+    import house_config.consumption_csv as mod
+
+    first, locked = tmp_path / "a.csv", tmp_path / "b.csv"
+    first.write_text("old a\n", encoding="utf-8")
+    locked.write_text("old b\n", encoding="utf-8")
+    _fail_replace_onto(monkeypatch, "b.csv")
+    real_copy = shutil.copy2
+
+    def fake_copy(src, dst):
+        if Path(dst) == first:  # the restore of a.csv from its backup
+            raise PermissionError(13, "Zugriff verweigert")
+        return real_copy(src, dst)
+
+    monkeypatch.setattr(shutil, "copy2", fake_copy)
+    rows = [("2024-01-01 00:00:00", 1.0)]
+    with pytest.raises(mod.PartialImportError) as excinfo:
+        mod.write_canonical_hourly_csv_set([(str(first), rows), (str(locked), rows)])
+
+    message = str(excinfo.value)
+    assert "Neu (nicht zurückgesetzt): 'a.csv'; unverändert: 'b.csv'." in message
+    assert "Sicherungen der bisherigen Dateien: 'a.upload-bak.csv'." in message
+    assert "upload-tmp" not in message
+    assert (tmp_path / "a.upload-bak.csv").read_text(encoding="utf-8") == "old a\n"
+    assert locked.read_text(encoding="utf-8") == "old b\n"
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["a.csv", "a.upload-bak.csv", "b.csv"]
+
+
+def test_import_energiemonitor_without_verbrauch_dest_raises(tmp_path: Path) -> None:
+    source = tmp_path / "em.csv"
+    _write_energiemonitor(source, hours=24)
+    with pytest.raises(ValueError, match="kein Zielpfad für das Lastprofil"):
+        import_energiemonitor_to_canonical(
+            str(source),
+            verbrauch_dest="",
+            produktion_dest=str(tmp_path / "p.csv"),
+            timezone_name=TZ,
+        )
+    assert [p.name for p in tmp_path.iterdir()] == ["em.csv"]
