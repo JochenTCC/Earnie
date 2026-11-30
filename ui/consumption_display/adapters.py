@@ -315,11 +315,18 @@ def _cons_data_consumer_ids(df: pd.DataFrame) -> list[str]:
         if col.endswith("_kw") and col[: -len("_kw")] not in skip
     ]
     configured = expected_cons_data_consumer_ids()
-    if configured:
-        matched = [cid for cid in configured if f"{cid}_kw" in df.columns]
-        if matched:
-            return matched
-    return present
+    matched = [cid for cid in configured if f"{cid}_kw" in df.columns]
+    if matched or not present:
+        return matched
+    # No consumer of the house profile in the file: taking every ``*_kw`` column would show
+    # consumers the profile does not know (review ui 27; decision 2026-11-30: fail loud).
+    raise ValueError(
+        "cons_data.csv passt nicht zum Hausprofil: Spalten "
+        + ", ".join(f"{cid}_kw" for cid in present)
+        + " gehören zu keinem Verbraucher des Hausprofils"
+        + (f" ({', '.join(configured)})" if configured else " (keine Verbraucher)")
+        + ". cons_data.csv im Hauskonfigurator neu erzeugen."
+    )
 
 
 def _consumer_labels_from_profile(profile: dict) -> dict[str, str]:

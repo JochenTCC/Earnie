@@ -35,7 +35,10 @@ def test_csv_validation_bundle_from_house_config_inputs():
     assert bundle.baseload[1] == pytest.approx(48.0 / 8760.0)
 
 
-def test_cons_data_bundle_for_backtesting_section():
+def test_cons_data_bundle_for_backtesting_section(monkeypatch):
+    monkeypatch.setattr(
+        "ui.consumption_display.adapters.expected_cons_data_consumer_ids", lambda: ["pool"]
+    )
     idx = pd.date_range("2024-01-01", periods=3, freq="h", name="timestamp")
     df = pd.DataFrame(
         {

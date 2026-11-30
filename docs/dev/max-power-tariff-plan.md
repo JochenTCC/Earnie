@@ -42,7 +42,7 @@ All accepted by the maintainer on 2026-11-07, as recommended. D4 and D6 go beyon
 | D4 | How is overshoot penalized? | Per-slot slack **plus** one overshoot variable per month, `S_m >= s[t]`. | This goes beyond the backlog text. Linear slack alone treats one slot at +4 kW like four slots at +1 kW, but the bill counts only the height. |
 | D5 | Cap below the minimum billing power? | The form refuses to save it. At runtime, if the grid area changed later: visible warning, cap used as entered. | Follows the backlog: tell the user, never raise it silently. |
 | D6 | L4 check before or after the solve? | After the solve: `s[t] > 0` names the slots exactly, then a simple power and energy check names the cause. | This differs from the backlog's "before the solve". A check before the solve would duplicate the flex and inverter rules and could disagree with the plan. |
-| D7 | Margin value? | Required once a cap is set, form proposes 0.7 kW (since 2026-11-23, from the field test; 0.3 kW placeholder before). | No hidden default (`no-implicit-fallbacks.mdc`). |
+| D7 | Margin value? | Required once a cap is set, form proposes 0.5 kW (since 2026-11-30, from the field test with the boundary interpolation; 0.7 kW from 2026-11-23, 0.3 kW placeholder before). | No hidden default (`no-implicit-fallbacks.mdc`). |
 | D8 | Peak source in Live? | Earnie's own 15-minute import log only. A meter sensor as source comes later. | It works on every backend with `grid_kw`; a new EHAL field adds binding work and is not needed for the first version. |
 | D9 | Hourly profiles? | Do not pull the 15-minute import into 2.8. Measure the effect in P1 and label the SE peak with its resolution. | That item touches many consumers and pack files. |
 

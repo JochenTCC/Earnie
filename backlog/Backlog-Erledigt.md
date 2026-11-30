@@ -2,6 +2,10 @@
 
 Archive of completed work. Open todos → [Backlog.md](Backlog.md) · Bugfixes → [Backlog-Bugfixes.md](Backlog-Bugfixes.md).
 
+### cons_data display fails loud on unknown columns (2026-11-30)
+
+- [x] **`ui` 27 of the 2026-11-28 review** `[qual]` *(decision 2026-11-30, maintainer)*: `ui/consumption_display/adapters._cons_data_consumer_ids` took every `*_kw` column when no house-profile consumer matched; it now raises with the unknown columns and the profile's consumers (re-create cons_data.csv). The two display tests set the profile consumers themselves instead of reading the machine's live house profile. Tests `tests/test_consumption_display.py`.
+
 ### Tests no longer write into the developer's earnie_env (2026-11-30)
 
 - [x] **Test isolation of the default env root** `[qual]` *(found 2026-11-30 during the C2 work)*: a test whose config dir lacked a pack file resolved it through the default env root (`earnie_env`, relative to the repo) to the developer's real `earnie_env/config` (junction to the private site repo); a migration test rewrote `tariffs.json` / `components.json` there and a heating system `heating_home` of another test landed in the site's `components.json` (reverted). `tests/conftest.py` points `_DEFAULT_ENV_ROOT` and the legacy `config` / `runtime` dirs to an empty temp dir; tests of the product default opt back in with the fixture `relative_default_env_root` (they `chdir` to `tmp_path`). Test `tests/test_env_root_isolation.py`.
@@ -66,6 +70,10 @@ Archive of completed work. Open todos → [Backlog.md](Backlog.md) · Bugfixes �
 ### Reserve P4 / P5 — device floor in hold cost and discharge target (2026-11-30)
 
 - [x] **Hold cost and band without drain where the device holds the reserve** `[qual]` *(the discharge-target clamp of this entry was taken out again the same day, see the review entry above)* *(P4 review nit and P5 "not done" of Epic Reserve)*: `optimizer/battery.idle_drain_hold_kwh` takes the held SoC and returns 0 at or below the drain floor (device minimum SoC Earnie writes), so the P2 pays decision and the P3 band no longer charge a drain the inverter does not have. The forced-discharge target SoC buffer stops at the device minimum SoC held after the cycle (`integrations/loxone_ess_setpoints._discharge_floor_soc`; Loxone via `main._with_device_min_soc`, HA via `write_ess_setpoints_from_control(device_min_soc_pct=)`). Tests: `tests/test_reserve_hold_drain_device_floor.py`, two in `tests/test_ess_target_soc.py` (fail on the old code). Docs: `docs/konfiguration/batterie-pv.md`, `docs/dev/ess-min-soc-reserve-hold.md`.
+
+### Grid import measurement: margin proposal 0.5 kW (2026-11-30)
+
+- [x] **Margin proposal lowered after the boundary interpolation** `[qual]` *(decision 2026-11-30, maintainer: no wait for a field check of the interpolation)*: `house_config/import_cap.MARGIN_PROPOSAL_KW` 0.7 → 0.5 kW (forecast part ~0.4 kW and measurement part ~0.2 kW at P95, independent ~0.45 kW). A margin already saved stays as it is. Docs: `docs/konfiguration/preise.md`, `overview.md`, user manual, release note fragment, plan D7. Test `tests/apptest/test_scenario_import_cap_apptest.py`.
 
 ### Grid import measurement: boundary interpolation (2026-11-30)
 
