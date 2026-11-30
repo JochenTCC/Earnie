@@ -129,7 +129,7 @@ def upsert_pv_system(
         provisional_from_ui=str(raw_spec.get(ID_PROVISIONAL_LABEL_KEY) or "").strip(),
         force_from_label=force_id_from_label,
     )
-    assert_unique_label(label or entity_id, systems, exclude_id=entity_id)
+    assert_unique_label(label or entity_id, systems, exclude_id=old_id or entity_id)
     inverter_id = str(raw_spec.get("inverter_id") or "").strip()
     if not inverter_id and isinstance(existing, dict):
         inverter_id = str(existing.get("inverter_id") or "").strip()
@@ -282,7 +282,7 @@ def upsert_inverter(
         provisional_from_ui=str(raw_spec.get(ID_PROVISIONAL_LABEL_KEY) or "").strip(),
         force_from_label=force_id_from_label,
     )
-    assert_unique_label(label or entity_id, inverters, exclude_id=entity_id)
+    assert_unique_label(label or entity_id, inverters, exclude_id=old_id or entity_id)
     bindings_src = _inverter_bindings_src(
         raw_spec, existing, old_id=old_id, entity_id=entity_id
     )

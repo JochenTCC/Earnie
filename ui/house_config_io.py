@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -23,6 +24,8 @@ from runtime_store.persist_paths import (
     resolve_uploads_dir,
 )
 from settings.json_io import read_json_dict, write_json_dict
+
+_LOG = logging.getLogger(__name__)
 
 # Writers that touch components.json and backtesting_scenarios.json in one action
 # (rename / delete of a battery or PV system) must reinit once, after both files are
@@ -358,9 +361,41 @@ def upsert_house_profile(profile: dict) -> None:
             }
         )
     save_house_profiles_document(built["path"], built["payload"])
-    from ui.house_config_entities_io import sync_powerstation_attached_from_consumers
+    _sync_powerstations_from_live_profile(
+        str(profile.get("id") or "").strip(),
+        built["payload"],
+        built["consumers"],
+        batteries=list(built["components"].get("batteries") or []),
+    )
 
-    sync_powerstation_attached_from_consumers(built["consumers"])
+
+def _sync_powerstations_from_live_profile(
+    profile_id: str, house_doc: dict, consumers: list[dict], *, batteries: list
+) -> None:
+    """Rebuild the Powerstation links when ``profile_id`` is the live house profile.
+
+    The runtime reads ``attached_consumer_ids`` against the live profile's consumers
+    (``optimizer.powerstation_live.load_standby_packs``), so only a save of that
+    profile rebuilds them; saving another profile leaves them alone.
+    """
+    from house_config.powerstation import is_powerstation, reserve_links_from_consumers
+    from ui.house_config_entities_io import (
+        resolve_live_profile_id,
+        sync_powerstation_attached_from_consumers,
+    )
+
+    if not any(isinstance(b, dict) and is_powerstation(b) for b in batteries):
+        return
+    live_id = resolve_live_profile_id(house_doc)
+    if live_id and live_id == profile_id:
+        sync_powerstation_attached_from_consumers(consumers)
+        return
+    if not live_id and reserve_links_from_consumers(consumers):
+        _LOG.warning(
+            "Hausprofil '%s': Energiereserve-Verknüpfungen nicht an die Powerstation "
+            "übertragen — kein Live-Szenario mit gültigem Hausprofil.",
+            profile_id,
+        )
 
 
 def _scenario_ids_using_house_profile(profile_id: str) -> tuple[list[str], bool]:

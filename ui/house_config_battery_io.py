@@ -525,7 +525,7 @@ def upsert_battery(
         provisional_from_ui=str(raw_spec.get(ID_PROVISIONAL_LABEL_KEY) or "").strip(),
         force_from_label=force_id_from_label,
     )
-    assert_unique_label(label or entity_id, batteries, exclude_id=entity_id)
+    assert_unique_label(label or entity_id, batteries, exclude_id=old_id or entity_id)
     bindings_src = _resolve_battery_bindings_src(
         raw_spec, existing, old_id=old_id, entity_id=entity_id
     )

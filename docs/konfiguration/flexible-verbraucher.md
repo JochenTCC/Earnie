@@ -667,7 +667,7 @@ Waschmaschine, Trockner usw. sind **`generic`-Verbraucher** in `house_profiles.j
 | ---- | --------- |
 | `id`, `label` | Kennung und Anzeigename |
 | `appliance_recommendation.mode` | `advice` (Default) oder `reserve` |
-| `appliance_recommendation.powerstation_id` | Bei `reserve`: ID der Powerstation in `components.json` |
+| `appliance_recommendation.powerstation_id` | Bei `reserve`: ID der Powerstation in `components.json`. Die Verknüpfung wirkt aus dem Hausprofil des Live-Szenarios; in einem anderen Hausprofil bleibt sie gespeichert, ändert die Powerstation aber nicht ([Batterie & PV](batterie-pv.md)). |
 | `appliance_recommendation.power_source` | `loxone` oder `manual` (Config-Enum; `loxone` = Live-Binding) |
 | `loxone_inputs.power_name` | Bei `power_source: loxone`: Legacy-Adresse für die Ist-Leistung (`known` und `manual`); Mapping bevorzugt über `ehal_bindings` |
 | `ehal_bindings.flex.{id}.sens_consumer_active` | Speicher-Schlüssel im Profil; im Live-/VO-Austausch: `consumer.{id}.sens_consumer_active` |
