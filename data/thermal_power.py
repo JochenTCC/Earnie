@@ -10,8 +10,9 @@ from data.loxone_csv_timeseries import load_hourly_series, load_power_hourly
 AttributionMethod = Literal["indicator", "threshold"]
 
 
-def _is_active(series: pd.Series) -> pd.Series:
-    return series.fillna(0.0) >= 0.5
+def _on_fraction(series: pd.Series, index: pd.Index) -> pd.Series:
+    """Hourly mean of a 0/1 indicator = share of the hour it was on (missing = off)."""
+    return series.reindex(index).fillna(0.0).clip(lower=0.0, upper=1.0)
 
 
 def load_binary_indicator_hourly(filepath: str) -> pd.Series:
@@ -30,18 +31,21 @@ def derive_heating_power_kw(
     """
     Leitet thermische Heizleistung aus Gesamtzähler und Indikatoren ab.
 
-    Mit ``heating_active``: Heizung nur wenn Indikator aktiv; Filteranteil abziehen.
+    Mit ``heating_active``: Heizung in jeder Stunde, in der der Indikator überhaupt an war
+    (Anteil > 0); der Filter zählt mit Nennleistung × Einschaltanteil. ``total_kw`` ist schon
+    ein Stundenmittel, deshalb wird die Heizleistung nicht noch einmal mit dem Anteil gewichtet
+    (Entscheidung 2026-11-30; eine 0,5-Schwelle verwarf die Energie kurzer Läufe).
     Ohne Indikator: Fallback über ``heating_power_threshold_kw``.
     """
     if heating_active is not None and not heating_active.dropna().empty:
         index = total_kw.index
-        active = _is_active(heating_active.reindex(index).fillna(0.0))
+        heating_on = _on_fraction(heating_active, index) > 0.0
         if filter_active is not None and not filter_active.dropna().empty:
-            filter_on = _is_active(filter_active.reindex(index).fillna(0.0))
+            filter_share = _on_fraction(filter_active, index)
         else:
-            filter_on = pd.Series(False, index=index)
-        filter_kw = float(filter_nominal_kw) * filter_on.astype(float)
-        heating = (total_kw - filter_kw).clip(lower=0.0) * active.astype(float)
+            filter_share = pd.Series(0.0, index=index)
+        filter_kw = float(filter_nominal_kw) * filter_share
+        heating = (total_kw - filter_kw).clip(lower=0.0) * heating_on.astype(float)
         return heating, "indicator"
 
     heating = total_kw.where(total_kw >= float(heating_threshold_kw), 0.0)

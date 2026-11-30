@@ -203,7 +203,7 @@ Bei `daily_target_source: thermal` leitet das RC-Modell das Tagesenergie-Ziel au
 | `thermal_control.water_volume_liters` | Wasservolumen |
 | `thermal_control.heat_loss_kw_per_k` | Wärmeverlust pro Kelvin |
 | `consumers[].ehal_bindings` | EHAL-Felder am Pool-Verbraucher: `sens_temperature_water`, `get_temperature_water_setpoint`, `get_temperature_tolerance_c`, `sens_heating_active`. Die Außentemperatur liegt hausweit unter `plant.ehal_bindings.sens_temperature_outside`. |
-| `thermal_control.history_logs` | CSV-Pfade für die Kalibrierung; optional `heating_active_csv` / `filter_active_csv` statt einer reinen Leistungsschwelle |
+| `thermal_control.history_logs` | CSV-Pfade für die Kalibrierung; optional `heating_active_csv` / `filter_active_csv` statt einer reinen Leistungsschwelle. Mit Indikatoren zählt eine Stunde als Heizstunde, sobald die Heizung darin überhaupt lief; der Filter wird mit Nennleistung × Einschaltanteil der Stunde abgezogen |
 
 Fehlt `nominal_power_kw` am Pool (`thermal_rc`), plant Earnie mit 2,8 kW. Diesen Vorgabewert schreibt Earnie beim Speichern nicht in die Datei. Eine eingetragene Leistung von 0 kW lehnt die Planung mit einer Meldung ab, die den Verbraucher nennt.
 

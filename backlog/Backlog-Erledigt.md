@@ -2,6 +2,10 @@
 
 Archive of completed work. Open todos → [Backlog.md](Backlog.md) · Bugfixes → [Backlog-Bugfixes.md](Backlog-Bugfixes.md).
 
+### Heating calibration counts short runs (2026-11-30)
+
+- [x] **`data` 13 of the 2026-11-28 review** `[qual]` *(decision 2026-11-30, maintainer)*: `data/thermal_power.derive_heating_power_kw` counts heating in every hour whose indicator was on at all (hourly mean > 0) and subtracts the filter as nominal × on-fraction; the 0.5 cut-off dropped the energy of short runs and biased the calibration. Not weighted by the heating fraction (`total_kw` is already an hourly mean). User docs `docs/konfiguration/flexible-verbraucher.md`. Test `tests/test_thermal_power.py`.
+
 ### DST fold of the autumn night, log side (2026-11-30)
 
 - [x] **The repeated autumn hour in the log** `[qual]` *(review 2026-11-28: `runtime_store` 2, `ui` 16; decision 2026-11-30, maintainer: write the instant)*: history entries carry `written_at_utc` (`file_metadata.stamp_payload`), sampler samples `ts_utc`, closed intervals `interval_start_utc` (the latest instant of the naive start that is not after the close). New module `runtime_store/log_slot_time.py`; the history chart and the cost analysis key log entries by fixed-offset local slot (`log_entry_slot`), the closed-interval index by instant (`closed_interval_for_slot`, wall-clock fallback for older logs), the sampler matches and prunes samples by instant. Old naive entries inside the repeated hour get no slot (shown as missing, no order-based guess). User docs `docs/ui/charts.md`. Tests `tests/test_log_dst_fold.py`.
