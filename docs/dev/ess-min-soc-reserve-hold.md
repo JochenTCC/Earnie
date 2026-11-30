@@ -269,9 +269,10 @@ Answers (maintainer, 2026-11-29): all five as recommended.
   the P3 band. In the P3 hold zone the MILP bound still holds the start energy (plan slightly
   conservative); the hold goes out as Automatik and the device may release the energy above its
   floor.
-- **Done 2026-11-30:** the forced-discharge target SoC buffer stops at the device minimum SoC held
-  after the cycle (`loxone_ess_setpoints._discharge_floor_soc`; `main._with_device_min_soc` for
-  Loxone, `device_min_soc_pct` of `write_ess_setpoints_from_control` for HA). The hold cost (P2)
+- **Decided 2026-11-30 (review):** the forced-discharge target SoC buffer is **not** clamped at
+  the device minimum SoC. The inverter stops when its whole-percent reading reaches the target, so
+  a target at the device value (e.g. 12.3 %) stopped the discharge up to one step early; the device
+  stops at its own minimum anyway (a clamp built in `d6b18a5c` was taken out again). The hold cost (P2)
   and the band (P3) count no idle drain when the device floor covers the reserve floor
   (`battery.idle_drain_hold_kwh(..., held_soc=)`). The HA unit check adds `set_ess_min_soc` as `percent`
   (`ha_units.FIELD_QUANTITY`).

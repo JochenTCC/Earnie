@@ -55,7 +55,7 @@ def test_hold_drain_is_zero_at_or_below_the_device_minimum_soc() -> None:
     held = apply_device_min_soc(bat, _FLOOR)
     assert bat_mod.idle_drain_hold_kwh(held, 2.0, held_soc=_FLOOR) == 0.0
     # Above the device floor the battery still drains.
-    assert bat_mod.idle_drain_hold_kwh(held, 2.0, held_soc=_FLOOR + 5.0) == pytest.approx(0.8)
+    assert bat_mod.idle_drain_hold_kwh(held, 2.0, held_soc=_FLOOR + 10.0) == pytest.approx(0.8)
 
 
 def test_a_reserve_the_device_holds_pays_without_the_drain_cost() -> None:
@@ -77,4 +77,15 @@ def test_band_is_the_minimum_when_the_device_holds_the_floor() -> None:
     held = apply_device_min_soc(bat, _FLOOR)
     assert reserve_floor_band_soc_pct(held, dt_h=_DT_H) == pytest.approx(
         BAND_MIN_READING_STEPS * SOC_READING_RESOLUTION_PCT
+    )
+
+
+def test_hold_drain_is_only_the_gap_when_the_device_holds_just_below_the_floor() -> None:
+    """Review 2026-11-30: a device value 0.1 % below the reserve floor counted the full
+    drain of the hold time again; only the 0.1 % above the device value can drain."""
+    bat = _reserve_battery(0.4)
+    held = apply_device_min_soc(bat, _FLOOR - 0.1)
+
+    assert bat_mod.idle_drain_hold_kwh(held, 2.0, held_soc=_FLOOR) == pytest.approx(
+        0.1 / 100.0 * 10.0
     )

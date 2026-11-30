@@ -283,9 +283,9 @@ def _thermal_rc_params(consumer: dict) -> dict:
 def _flex_nominal_power_kw(consumer: dict, *, default: float) -> float:
     """MILP power of a flex consumer: missing → documented default, an explicit value must be > 0.
 
-    A normalized profile stores ``nominal_power_kw: 0.0`` for a missing value, so 0 is read
-    as missing only when the key is absent; a stored 0 raises instead of turning into the
-    default.
+    A normalized profile already carries the documented default for a missing value
+    (``profiles_consumers._normalized_nominal_power_kw``); the default here covers raw dicts.
+    A stored 0 raises instead of turning into the default.
     """
     raw = consumer.get("nominal_power_kw")
     if raw is None:

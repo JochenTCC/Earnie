@@ -84,6 +84,13 @@ def history_archive_paths() -> list[str]:
     return list_rotated_siblings(history_file_path())
 
 
+class HistoryReadError(OSError):
+    """``optimization_history.jsonl`` (or an archive) exists but cannot be read.
+
+    The pages show it with its cause (``ui.history_read_error``); the daemon logs it.
+    """
+
+
 def _clear_jsonl_history_cache() -> None:
     global _JSONL_HISTORY_CACHE, _JSONL_HISTORY_CACHE_PATH
     _JSONL_HISTORY_CACHE = None
@@ -241,7 +248,7 @@ def _rows_from_jsonl_file(path: str) -> list[dict[str, Any]]:
         logger.info("optimization_history: %s beim Lesen nicht mehr vorhanden.", path)
     except OSError as exc:
         # Fail loud: the pages show the cause instead of "no data" (review 2026-11-30).
-        raise OSError(f"Produktiv-Log {path} konnte nicht gelesen werden: {exc}") from exc
+        raise HistoryReadError(f"Produktiv-Log {path} konnte nicht gelesen werden: {exc}") from exc
     return rows
 
 

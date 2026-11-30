@@ -113,20 +113,10 @@ def ess_target_soc_percent(
         )
         # The clamp only limits the buffer; it never moves the plan's own value back.
         if mode == 3:
-            value = min(value, max(_discharge_floor_soc(battery_params), value - buffer))
+            value = min(value, max(float(battery_params["min_soc"]), value - buffer))
         else:
             value = max(value, min(float(battery_params["max_soc"]), value + buffer))
     return round(min(100.0, max(0.0, value)), 1)
-
-
-def _discharge_floor_soc(battery_params: dict) -> float:
-    """Lowest SoC a forced discharge reaches: ``min_soc``, or the device minimum SoC Earnie
-    holds this cycle (``set_ess_min_soc``, Reserve P5) when higher — the device stops there."""
-    from optimizer.ess_min_soc import DEVICE_MIN_SOC_KEY
-
-    floor = float(battery_params["min_soc"])
-    device = battery_params.get(DEVICE_MIN_SOC_KEY)
-    return max(floor, float(device)) if device is not None else floor
 
 
 _OMIT_EXPORT_CAP = object()

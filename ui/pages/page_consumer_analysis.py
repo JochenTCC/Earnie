@@ -121,8 +121,15 @@ def render() -> None:
         key="consumer_analysis_help",
         page_docs_key="consumer-analysis",
     )
+    from runtime_store.optimization_history import HistoryReadError
+    from ui.history_read_error import show_history_read_error
+
     now = live_now()
-    series = build_cost_analysis_series(now=now)
+    try:
+        series = build_cost_analysis_series(now=now)
+    except HistoryReadError as exc:
+        show_history_read_error(exc, what="Analyse Verbrauch & Kosten")
+        return
     if series is not None and series.slots_without_ist:
         st.warning(
             f"{len(series.slots_without_ist)} Viertelstunde(n) im Produktiv-Log ohne "

@@ -162,7 +162,6 @@ def write_ess_setpoints_from_control(
     automatik_discharge_cap_kw: float | None = None,
     target_soc: float | None = None,
     min_soc_pct: float | None = None,
-    device_min_soc_pct: float | None = None,
 ) -> tuple[EhalWriteError | None, list[dict[str, Any]]]:
     """Map optimizer mode/power to EHAL Design C1 ESS setpoints.
 
@@ -171,8 +170,6 @@ def write_ess_setpoints_from_control(
     writes it only where the battery activates that field. ``min_soc_pct`` adds
     ``set_ess_min_soc`` (device minimum SoC, %): only in the cycle that decided to write it
     (``integrations.ehal_live_ess_min_soc``), never as a per-cycle value.
-    ``device_min_soc_pct`` is the device minimum SoC held after this cycle: a forced
-    discharge's target SoC buffer stops there.
 
     When ``export_cap_kw`` is passed (including ``None`` = unconstrained), also write
     ``set_grid_export_power_limit`` (W magnitude; plant export maximum = PV kWp + force
@@ -185,11 +182,8 @@ def write_ess_setpoints_from_control(
     )
     from settings.ess_limits_resolve import apply_effective_ess_limits
 
-    from optimizer.ess_min_soc import apply_device_min_soc
-
-    battery_params = apply_device_min_soc(
-        apply_effective_ess_limits(live.config.get_battery_params(), telemetry=telemetry),
-        device_min_soc_pct,
+    battery_params = apply_effective_ess_limits(
+        live.config.get_battery_params(), telemetry=telemetry
     )
     control = control_from_battery_params(battery_params)
     if control == BATTERY_CONTROL_READ_ONLY:

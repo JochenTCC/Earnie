@@ -245,26 +245,16 @@ def test_startup_safe_push_sends_the_automatik_target_soc(monkeypatch) -> None:
     assert calls == [(0, 0.0, 99.0)]
 
 
-# --- Reserve P5 rest (2026-11-30): the device minimum SoC Earnie holds ends the buffer ----------
+# --- Reserve P5 (review 2026-11-30): the buffer is not clamped at the device minimum SoC ---
 
 
-def test_discharge_buffer_stops_at_the_device_minimum_soc() -> None:
+def test_discharge_buffer_reaches_below_the_device_minimum_soc() -> None:
+    """The inverter stops a forced discharge when its whole-percent reading reaches the
+    target; a target clamped at the device minimum SoC (12.3 %) stopped it up to one step
+    early. The device stops at its own minimum anyway, so the buffer stays as without it."""
     from optimizer.ess_min_soc import apply_device_min_soc
 
     held = apply_device_min_soc(dict(BATTERY), 59.0)
     assert lw.ess_target_soc_percent(
         60.5, mode=3, target_power_kw=5.0, battery_params=held
-    ) == pytest.approx(59.0)
-    # The plan's own value below the device floor is never moved up.
-    assert lw.ess_target_soc_percent(
-        58.0, mode=3, target_power_kw=5.0, battery_params=held
-    ) == pytest.approx(58.0)
-
-
-def test_ha_discharge_target_stops_at_the_device_minimum_soc_of_the_cycle(ha) -> None:
-    ha(target_activated=True)
-    error, _rows = ehal_live.write_ess_setpoints_from_control(
-        3, 5.0, target_soc=60.5, device_min_soc_pct=59.0
-    )
-    assert error is None
-    assert load_published()["ess.house.set_ess_target_soc"] == pytest.approx(59.0)
+    ) == pytest.approx(57.4)

@@ -417,16 +417,6 @@ def _plan_device_min_soc(
     return cycle, apply_device_min_soc(battery_params, cycle.held_pct)
 
 
-def _with_device_min_soc(battery_params: dict, min_soc_cycle) -> dict:
-    """Primary battery params for the writes, marked with the device minimum SoC held after
-    this cycle: a forced discharge's target SoC buffer stops there (Reserve P5)."""
-    from optimizer.ess_min_soc import apply_device_min_soc
-
-    if min_soc_cycle is None:
-        return battery_params
-    return apply_device_min_soc(battery_params, min_soc_cycle.held_pct)
-
-
 def _main_cycle(
     run_trigger: str, timing: CycleTimer, *, tick: datetime | None = None
 ) -> bool:
@@ -590,8 +580,13 @@ def _main_cycle(
     pv_snow_log = pv_snow.run_daemon_check(optimization_matrix)
 
     reported_soc = float(current_soc)
+    history_rows: list = []
     try:
         prev_logged_soc = optimization_history.latest_logged_soc_percent()
+        if prev_logged_soc is not None:
+            history_rows = optimization_history._sorted_history_rows(
+                optimization_history._load_jsonl_history()
+            )
     except OSError as exc:
         # The cycle still plans with the reported SoC; only the plausibility check is lost.
         logger.warning(
@@ -601,9 +596,6 @@ def _main_cycle(
         prev_logged_soc = None
     if prev_logged_soc is not None:
         battery_kw = float(live_power["battery"]) if live_power else 0.0
-        history_rows = optimization_history._sorted_history_rows(
-            optimization_history._load_jsonl_history()
-        )
         history_raw = [
             (row.get("_raw") or row)
             for row in history_rows
@@ -1035,7 +1027,6 @@ def _main_cycle(
                 automatik_discharge_cap_kw=automatik_discharge_cap,
                 target_soc=target_soc,
                 min_soc_pct=min_soc_cycle.write_pct if min_soc_cycle else None,
-                device_min_soc_pct=min_soc_cycle.held_pct if min_soc_cycle else None,
             )
             if min_soc_cycle is not None:
                 from integrations.ehal_live_ess_min_soc import finish_from_ha_records
@@ -1083,11 +1074,8 @@ def _main_cycle(
                 export_cap_kw=export_cap,
                 automatik_discharge_cap_kw=automatik_discharge_cap,
                 # Same live limits the plan used (primary battery, before reserves).
-                battery_params=_with_device_min_soc(
-                    apply_effective_ess_limits(
-                        config.get_battery_params(), telemetry=telemetry_for_export
-                    ),
-                    min_soc_cycle,
+                battery_params=apply_effective_ess_limits(
+                    config.get_battery_params(), telemetry=telemetry_for_export
                 ),
             )
             if min_soc_cycle is not None:
@@ -1157,11 +1145,8 @@ def _main_cycle(
             consumer_pv_follow,
             export_cap_kw=export_cap,
             automatik_discharge_cap_kw=automatik_discharge_cap,
-            battery_params=_with_device_min_soc(
-                apply_effective_ess_limits(
-                    config.get_battery_params(), telemetry=telemetry_for_export
-                ),
-                min_soc_cycle,
+            battery_params=apply_effective_ess_limits(
+                config.get_battery_params(), telemetry=telemetry_for_export
             ),
         )
         loxone_sent.update(

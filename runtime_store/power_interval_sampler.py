@@ -102,11 +102,14 @@ def _default_read_energy() -> dict[str, dict[str, float]] | None:
         try:
             qids = getattr(ehal_live.get_ha_adapter().cfg, "push_read_qids", None) or {}
         except Exception as exc:  # noqa: BLE001 — the counters themselves are read
-            logger.warning(
+            # Once per process: the sampler ticks every 30 s.
+            log = logger.debug if _HA_PUSH_ID_WARNED else logger.warning
+            log(
                 "power_interval_sampler: HA-Adapter für die Push-Zeit des Bezugszählers nicht "
                 "verfügbar (%s) — Zählerstände ohne Push-Zeit.",
                 exc,
             )
+            _note_ha_push_id_warned()
             return readings
         return _with_import_push_time(readings, qids.get(FIELD_GRID_IMPORT))
     if ehal_live.is_ehal_network_backend():
@@ -137,6 +140,14 @@ def _default_read_energy() -> dict[str, dict[str, float]] | None:
     from integrations.loxone_meter_energy import FIELD_GRID_IMPORT
 
     return _with_import_push_time(readings or None, qualified_plant_id(FIELD_GRID_IMPORT))
+
+
+_HA_PUSH_ID_WARNED = False
+
+
+def _note_ha_push_id_warned() -> None:
+    global _HA_PUSH_ID_WARNED
+    _HA_PUSH_ID_WARNED = True
 
 
 def _with_import_push_time(

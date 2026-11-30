@@ -95,7 +95,7 @@ REPLACE_RETRIES = 10
 REPLACE_RETRY_SEC = 0.05
 
 
-def _replace_with_retry(tmp_path: str, path: str, *, sleep=time.sleep) -> None:
+def _replace_with_retry(tmp_path: str, path: str) -> None:
     for attempt in range(1, REPLACE_RETRIES + 1):
         try:
             os.replace(tmp_path, path)
@@ -105,7 +105,7 @@ def _replace_with_retry(tmp_path: str, path: str, *, sleep=time.sleep) -> None:
                 raise
             if attempt == 1:
                 logger.info("%s ist gerade geöffnet — Ersetzen wird kurz wiederholt.", path)
-            sleep(REPLACE_RETRY_SEC)
+            time.sleep(REPLACE_RETRY_SEC)
 
 
 def write_json_dict(path: str, data: dict) -> None:

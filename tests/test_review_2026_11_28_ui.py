@@ -442,3 +442,57 @@ def test_27_old_se_log_without_live_id_does_not_take_the_current_one(monkeypatch
     monkeypatch.setattr(config, "get_live_scenario_id", lambda: "live_now")
     assert helpers._resolve_live_scenario_id({}) is None
     assert helpers._resolve_live_scenario_id({"live_scenario_id": "live_then"}) == "live_then"
+
+
+# --- review of cc8a5969 (2026-11-30): pages show an unreadable Produktiv-Log ----------------
+
+
+def _history_error():
+    from runtime_store.optimization_history import HistoryReadError
+
+    return HistoryReadError("Produktiv-Log X konnte nicht gelesen werden: gesperrt")
+
+
+def test_cockpit_shows_an_unreadable_history_instead_of_a_traceback(monkeypatch) -> None:
+    from ui import history_read_error
+    from ui.pages import page_cockpit as page
+
+    shown: list[str] = []
+    monkeypatch.setattr(history_read_error.st, "error", lambda text: shown.append(text))
+    for name in ("reload_runtime_config", "render_page_title_with_help", "render_countdown_block",
+                 "_render_absent_mode_hint"):
+        monkeypatch.setattr(page, name, lambda *a, **k: None)
+    monkeypatch.setattr(page, "is_live_s2_window", lambda: False)
+    monkeypatch.setattr(page.ehal_live, "read_ess_soc", lambda: 50.0)
+    import ui.ev_assignment_panel as evp
+    import ui.pv_snow_panel as snow
+
+    monkeypatch.setattr(evp, "render_ev_assignment_panel", lambda: None)
+    monkeypatch.setattr(snow, "render_pv_snow_panel", lambda: None)
+
+    def _broken(_soc):
+        raise _history_error()
+
+    monkeypatch.setattr(page, "render_optimization_savings_and_chart", _broken)
+
+    page.render()
+
+    assert len(shown) == 1 and "gesperrt" in shown[0]
+
+
+def test_cost_analysis_shows_an_unreadable_history_instead_of_a_traceback(monkeypatch) -> None:
+    from ui import history_read_error
+    from ui.pages import page_consumer_analysis as page
+
+    shown: list[str] = []
+    monkeypatch.setattr(history_read_error.st, "error", lambda text: shown.append(text))
+    monkeypatch.setattr(page, "render_page_title_with_help", lambda *a, **k: None)
+
+    def _broken(**_k):
+        raise _history_error()
+
+    monkeypatch.setattr(page, "build_cost_analysis_series", _broken)
+
+    page.render()
+
+    assert len(shown) == 1 and "Produktiv-Log" in shown[0]

@@ -2,6 +2,15 @@
 
 Archive of completed work. Open todos → [Backlog.md](Backlog.md) · Bugfixes → [Backlog-Bugfixes.md](Backlog-Bugfixes.md).
 
+### Review of d6b18a5c and cc8a5969 — fixes (2026-11-30)
+
+- [x] **Findings of the reviews of the two newer commits** `[fix]`:
+  - The forced-discharge target SoC clamp at the device minimum SoC (`d6b18a5c`) is taken out: the inverter stops when its whole-percent reading reaches the target, so the clamp stopped the discharge up to one step early. Test `tests/test_ess_target_soc.py::test_discharge_buffer_reaches_below_the_device_minimum_soc`.
+  - `idle_drain_hold_kwh`: with a device minimum SoC the hold drain is at most the gap between the held SoC and the device value (a device value 0.1 % below the floor counted the full drain). Test in `tests/test_reserve_hold_drain_device_floor.py`.
+  - An unreadable Produktiv-Log (`HistoryReadError`) is shown on the Monitor page and in Analyse Verbrauch & Kosten instead of a traceback (`ui/history_read_error.py`). Tests in `tests/test_review_2026_11_28_ui.py`.
+  - Nits: the Windows replace retry test no longer sleeps; the daemon's second history load is inside the guarded block; the HA push-id warning comes once per process; the `_flex_nominal_power_kw` docstring.
+  - Open: Backlog.md, **Review of the unpushed 2.8 commits (2026-11-30)** (power default in the file, retry in other writers, capture of a failed read, `grid_import_gap_sec`, thermal_rc zone).
+
 ### Review of the unpushed 2.8 commits — bug fixes (2026-11-30)
 
 - [x] **Bugs found by one review session per commit, each fixed with a test that fails on the old code** `[fix]`:
@@ -16,7 +25,7 @@ Archive of completed work. Open todos → [Backlog.md](Backlog.md) · Bugfixes �
 
 ### Reserve P4 / P5 — device floor in hold cost and discharge target (2026-11-30)
 
-- [x] **Hold cost and band without drain where the device holds the reserve; discharge target stops at the device floor** `[qual]` *(P4 review nit and P5 "not done" of Epic Reserve)*: `optimizer/battery.idle_drain_hold_kwh` takes the held SoC and returns 0 at or below the drain floor (device minimum SoC Earnie writes), so the P2 pays decision and the P3 band no longer charge a drain the inverter does not have. The forced-discharge target SoC buffer stops at the device minimum SoC held after the cycle (`integrations/loxone_ess_setpoints._discharge_floor_soc`; Loxone via `main._with_device_min_soc`, HA via `write_ess_setpoints_from_control(device_min_soc_pct=)`). Tests: `tests/test_reserve_hold_drain_device_floor.py`, two in `tests/test_ess_target_soc.py` (fail on the old code). Docs: `docs/konfiguration/batterie-pv.md`, `docs/dev/ess-min-soc-reserve-hold.md`.
+- [x] **Hold cost and band without drain where the device holds the reserve** `[qual]` *(the discharge-target clamp of this entry was taken out again the same day, see the review entry above)* *(P4 review nit and P5 "not done" of Epic Reserve)*: `optimizer/battery.idle_drain_hold_kwh` takes the held SoC and returns 0 at or below the drain floor (device minimum SoC Earnie writes), so the P2 pays decision and the P3 band no longer charge a drain the inverter does not have. The forced-discharge target SoC buffer stops at the device minimum SoC held after the cycle (`integrations/loxone_ess_setpoints._discharge_floor_soc`; Loxone via `main._with_device_min_soc`, HA via `write_ess_setpoints_from_control(device_min_soc_pct=)`). Tests: `tests/test_reserve_hold_drain_device_floor.py`, two in `tests/test_ess_target_soc.py` (fail on the old code). Docs: `docs/konfiguration/batterie-pv.md`, `docs/dev/ess-min-soc-reserve-hold.md`.
 
 ### Grid import measurement: boundary interpolation (2026-11-30)
 
