@@ -172,7 +172,7 @@ E-Auto und Wallbox als planbarer Verbraucher:
 
 - **Fahrzeug:** Akkukapazität, Wirkungsgrad sowie Phasen, Mindest- und Höchst-Ladestrom des Autos.
 - **Wallbox:** feste Zuordnung zu einer Wallbox aus dem Bereich **Wallboxen** (Spannung, Phasen, Ladestrom der Wallbox). Geladen wird im gemeinsamen Bereich von Auto und Wallbox; die Ladeleistung in kW steht unter der Auswahl. **Neue Wallbox für dieses E-Auto anlegen** erzeugt eine Wallbox mit den Grenzen des Autos und 230 V. Mit **Wallbox-Zuordnung: Dynamisch** darf das Auto an mehreren Wallboxen laden, und mehrere Autos können sich Wallboxen teilen; Earnie erkennt, wo es steckt. Im Szenario-Explorer gilt dafür „wer zuerst kommt, lädt zuerst“ ([Dynamische Zuordnung](../konfiguration/flexible-verbraucher.md#dynamische-zuordnung-mehrere-autos-mehrere-wallboxen)).
-- **Zeitfenster:** ab wann das Auto da ist und bis wann es geladen sein soll, getrennt für Werktage und Wochenende.
+- **Ladeplan Werktag / Ladeplan Wochenende:** ab wann das Auto da ist, bis wann es geladen sein soll und mit welchem Rest-SoC es täglich ankommt, getrennt für Werktage und Wochenende. Ist ein Ladeplan ausgeschaltet, steht dort „kein Laden an diesem Tagtyp“: Earnie plant an diesen Tagen kein tägliches Laden. Mindestens einer der beiden Ladepläne muss eingeschaltet sein.
 - **Ziel-SoC:** gewünschter Ladestand beim Abfahren.
 - **Prognose, wenn nicht angeschlossen:** optionale Lade-Prognose, auch wenn das Auto nicht an der Wallbox hängt (unabhängig vom Abwesenheitsmodus des Hauses).
 

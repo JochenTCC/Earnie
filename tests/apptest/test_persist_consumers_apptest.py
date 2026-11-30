@@ -36,6 +36,7 @@ _EXTRA_CONSUMERS = [
         "battery_capacity_kwh": 50.0, **ev_fields("ev1", phases=3, max_current_a=16.0),
         "charging_schedule": {
             "weekday": {"car_available_from_hour": 15, "ready_by_hour": 7, "daily_rest_soc": 20.0},
+            "weekend": {"car_available_from_hour": 20, "ready_by_hour": 8, "daily_rest_soc": 30.0},
         },
     },
     {
