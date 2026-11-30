@@ -302,3 +302,23 @@ def test_shadow_reads_the_change_time_from_prods_feed(monkeypatch):
     assert row["changed_ts"] == "2026-11-07T17:02:00+00:00"
     assert row["change_ema_s"] == 120.0
     assert row["last_ts"] == "2026-11-07T17:02:10+00:00"
+
+
+def test_an_inbox_row_from_before_the_change_tracking_waits_for_a_real_change():
+    """After the upgrade the first push repeats a value that may have changed minutes ago:
+    no change time until the value changes, so the sampler keeps the push-time knots and warns."""
+    from runtime_store import ehal_push_inbox
+
+    t0 = datetime(2026, 11, 7, 17, 0, tzinfo=timezone.utc)
+    ehal_push_inbox.record_push(_IMPORT_ID, "100.000", now=t0)
+    for key in ("changed_ts", "change_ema_s"):
+        ehal_push_inbox._memory[_IMPORT_ID].pop(key, None)  # as loaded from an older file
+
+    ehal_push_inbox.record_push(_IMPORT_ID, "100.000", now=t0 + timedelta(seconds=10))
+    assert ehal_push_inbox.push_change_info(_IMPORT_ID) == (None, None)
+
+    ehal_push_inbox.record_push(_IMPORT_ID, "100.100", now=t0 + timedelta(seconds=20))
+    assert ehal_push_inbox.push_change_info(_IMPORT_ID) == (
+        (t0 + timedelta(seconds=20)).isoformat(),
+        None,
+    )

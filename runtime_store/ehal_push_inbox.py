@@ -333,11 +333,11 @@ def _note_value_change(row: dict[str, Any], value: float | None, stamp: datetime
     integration) changes its value only that often; the sampler needs both to place its
     counter reads (backlog: read knots of slowly pushed counters).
     """
-    if value is None:
+    if value is None or row.get("value") == value:
+        # Unchanged; a row from before the change tracking (value, no ``changed_ts``) waits
+        # for its first real change, since the restart push says nothing about when it held.
         return
     previous_changed = _parse_ts(row.get("changed_ts"))
-    if previous_changed is not None and row.get("value") == value:
-        return
     if previous_changed is not None:
         delta = (stamp - previous_changed).total_seconds()
         if _CHANGE_EMA_MIN_S <= delta <= _CHANGE_EMA_MAX_S:
