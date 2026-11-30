@@ -293,3 +293,30 @@ def test_negative_pv_and_charger_power_read_as_zero(get_mock):
     assert telemetry["sens_evcs_active_power"] == 2000.0
     # PV −40 W standby draw counts as 0 W PV: consumers = 0 + 300 + 0
     assert telemetry["sens_power_consumers"] == pytest.approx(300.0)
+
+
+def test_live_plant_pv_goes_through_the_pv_role_block(monkeypatch):
+    """The Live PV path (``ehal_live_pv``) reads ``_sum/ProductionActivePower`` too.
+
+    It has to convert with the same role block as the adapter, not with its own clamp.
+    """
+    from dataclasses import replace
+
+    from ehal import field_registry
+    from integrations import ehal_live_pv
+
+    real = field_registry.openems_spec("sens_pv_production_active")
+    assert real is not None
+    doubled = replace(real, factor=2.0)
+    monkeypatch.setattr(
+        field_registry,
+        "openems_spec",
+        lambda field: doubled if field == "sens_pv_production_active" else real,
+    )
+    adapter = MagicMock()
+    adapter.read_channel.return_value = 500
+    monkeypatch.setattr("integrations.ehal_live.get_openems_adapter", lambda: adapter)
+
+    assert ehal_live_pv._openems_production_ac_w() == pytest.approx(1000.0)
+    adapter.read_channel.return_value = -40
+    assert ehal_live_pv._openems_production_ac_w() == 0.0
