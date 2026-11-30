@@ -574,6 +574,7 @@ def _build_live_house_plan(
         source,
         house_profile=house_profile,
         ambient_forecast_c=_live_ambient_forecast(horizon_h),
+        start=start,
         gain_kw_by_hour=gains,
         gain_source=source_label,
     )

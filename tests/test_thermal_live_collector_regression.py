@@ -137,3 +137,39 @@ def test_matrix_store_plan_reads_collector_and_gains_from_matrix_slot_0(
     assert plan is not None
     assert starts["collector"] == datetime(2026, 7, 1, 9, 0)
     assert starts["gains"] == datetime(2026, 7, 1, 9, 0)
+
+
+def test_matrix_house_plan_without_living_area_reads_collector_from_matrix_slot_0(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Review of 25af1436: the plan without store and without Wohnfläche (legacy warm-water
+    path) still read the collector from ``planning_now()``; built after an hour boundary the
+    replay asked for hours the cycle did not record."""
+    from datetime import datetime, timedelta
+
+    import optimizer.thermal_live_store as tls
+
+    monkeypatch.setattr(
+        "optimizer.thermal_live_house.planning_now", lambda: datetime(2026, 7, 1, 10, 5)
+    )
+    monkeypatch.setattr(tls, "_live_ambient_forecast", lambda horizon, **_k: [18.0] * horizon)
+    starts: dict[str, datetime] = {}
+
+    def collector(_thermal, _profile, horizon, *, start=None):
+        starts["collector"] = start
+        return [0.0] * horizon, "open_meteo"
+
+    monkeypatch.setattr(tls, "resolve_live_collector_solar_kw", collector)
+    consumer = _consumer()
+    consumer["thermal"] = {
+        k: v for k, v in consumer["thermal"].items() if k != "heat_storage"
+    }
+    matrix = [
+        {"slot_datetime": datetime(2026, 7, 1, 9, 45) + i * timedelta(minutes=15), "expected_p_act": 0.3}
+        for i in range(4 * _HORIZON)
+    ]
+
+    plan = tls.live_house_plan_for_matrix(consumer, _PROFILE, matrix)
+
+    assert plan is not None
+    assert starts["collector"] == datetime(2026, 7, 1, 9, 0)
