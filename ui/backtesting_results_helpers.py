@@ -6,7 +6,7 @@ from datetime import date, datetime, time
 import pandas as pd
 
 import config  # noqa: F401 — tests patch config.* through this module
-from scripts.run_backtesting import BACKTESTING_YEAR
+from simulation.backtesting_labels import BACKTESTING_YEAR
 from simulation.engine import (
     CONSUMPTION_TOLERANCE_REL,
     HISTORICAL_REFERENCE_ID,

@@ -336,6 +336,8 @@ Vor oder beim Start einer Rechnung braucht der Szenario-Explorer eine belastbare
 
 Die erzeugten Verbrauchsverläufe lassen sich im Explorer prüfen (Plausibilität, Monatsprofile). Stimmen Größenordnung oder Tagesgang nicht, zuerst Profil und Geräte korrigieren – sonst führen die Kostenvergleiche in die Irre.
 
+Das Verbrauchsdiagramm zeigt die modellierte PV der Szenarien und braucht dafür Klimadaten aus dem Open-Meteo-Archiv. Antwortet das Archiv nicht (Zeitüberschreitung, Ratenlimit), steht an Stelle des Diagramms eine Fehlermeldung mit der Adresse und dem Grund; der Rest der Seite (Datenstatus, Szenarien, Start der Rechnung) bleibt nutzbar. Ein Neuladen der Seite versucht den Abruf erneut.
+
 Ändern sich Parameter, aus denen der Verbrauch berechnet wird (Hausprofil, PV), müssen die Verbrauchsdaten **neu erzeugt** werden. Bis dahin bleibt der Start der Rechnung gesperrt.
 
 **Lücken in den Verbrauchsdaten:** Szenario-Explorer und Backtesting rechnen nur mit lückenlosen Stundenwerten aus `cons_data.csv` (Verbrauch und PV). Fehlt eine Stunde oder ein ganzer Tag, den ein Rechenfenster braucht, bricht die Rechnung ab. Die Meldung nennt je Tag die fehlenden Uhrzeiten oder „keine Daten“. Abhilfe: den Zeitraum auf Tage mit vollständigen Daten einschränken oder die Verbrauchsdaten neu erzeugen. Zu beachten:

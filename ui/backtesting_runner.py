@@ -129,7 +129,7 @@ def plan_run_references(
 ):
     """The references a UI run computes: the boxes, plus L2 with ``rule_reference``."""
     from house_config.entity_resolution import strip_assets_for_reference
-    from scripts.run_backtesting import HISTORICAL_REFERENCE_LABEL
+    from simulation.backtesting_labels import HISTORICAL_REFERENCE_LABEL
     from simulation.reference_selection import plan_references
 
     live_params = scenarios.get(live_scenario_id)

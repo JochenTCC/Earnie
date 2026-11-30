@@ -95,9 +95,7 @@ from simulation.horizon_mode import (
     parse_horizon_mode,
 )
 
-HISTORICAL_REFERENCE_LABEL = "Historisch (ohne Optimierung, ohne PV/Batterie)"
-# Fallback when cons_data has no bounds yet (tests / empty site).
-BACKTESTING_YEAR = 2026
+from simulation.backtesting_labels import BACKTESTING_YEAR, HISTORICAL_REFERENCE_LABEL
 
 
 def backtesting_base_year() -> int:

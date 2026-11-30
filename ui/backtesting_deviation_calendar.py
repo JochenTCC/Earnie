@@ -7,7 +7,7 @@ from datetime import date, datetime
 
 import streamlit as st
 
-from scripts.run_backtesting import BACKTESTING_YEAR
+from simulation.backtesting_labels import BACKTESTING_YEAR
 from simulation.backtesting_log import KIND_CRITICALITY_ORDER
 from simulation.backtesting_snapshots import normalize_window_anchor_key
 from simulation.engine import (
