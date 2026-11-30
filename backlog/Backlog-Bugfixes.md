@@ -42,7 +42,7 @@ Fix is **implemented** (code + tests + optional PATCH in `version.py`), but **pr
 
 ## New Bugs (Do not remove this chapter — even if empty)
 
-- **Note (2026-11-30) — fix groups by shared source code** (one session per group; update this list once the 2026-11-28 review findings are done):
+- **Note (2026-11-30) — fix groups by shared source code** (updated 2026-11-30 after the 2026-11-28 review findings were done; one session per group, each in its own worktree and branch, merged into `main` by the maintainer):
   - **G1 Log times:** repeated autumn hour lost; log and slot times read as planning-local on a host in another zone (`runtime_store/history_chart_rows._parse_completed_at`, `optimization_history`, `savings_ledger_store.log_entry_time`).
   - **G2 Hauskonfigurator entities:** "ID aus Bezeichnung übernehmen"; Powerstation consumer sync (`ui/house_config_battery_io.py`, `ui/house_config_entities_io.py`, `ui/house_config_io.py`).
   - **G3 Hauskonfigurator profile form:** EV day-plan defaults; horizon bars survive a reseed (`ui/house_config_profile_ev.py`, `ui/house_config_profile_horizon.py`, `_sync_profile_session`).
@@ -50,7 +50,7 @@ Fix is **implemented** (code + tests + optional PATCH in `version.py`), but **pr
   - **G5 Consumption display:** "PV importiert" 0 kW outside the CSV span; consumer cost chart PV in kW (`ui/consumption_display/adapters.py`, `charts.py`, `ui/consumer_cost_analysis_charts.py`).
   - **G6 Loxone `set_ess_mode`:** required with `control: full` (decision 2026-11-21; build on `main`, pick to `release/2.8`) (`ehal/required_signals.py`, `integrations/loxone_status_json.py`, mapping, docs).
   - **G7 Single small bugs, no shared code:** Chart 2 "Bisher" label (`ui/chart_account_render.py`); failed `save_run_state` (`main.py`); season mirror margin (`simulation/historical_cache.py`).
-  - **G8 Energiemonitor import** (unblocked, `data` 17 done 2026-11-30): import fails halfway (`ui/house_config_csv_io.py`, `house_config/consumption_csv.py`).
+  - **G8 Energiemonitor import:** import fails halfway (`ui/house_config_csv_io.py`, `house_config/consumption_csv.py`).
   - **Need a maintainer decision first:** "Jahresverbrauch" on a short CSV (extrapolate or label the span); baselines and the virtual reserve; `limits_from_live` (setup check, docs note or both); regenerated baseline, code part (2).
 
 - [ ] **Bugfix — history chart and cost analysis lose both passes of the repeated autumn hour** *(found 2026-11-30 in the bundled pre-push review of `842ec03a`; not fixed)*: `optimization_history._row_from_json_entry` writes a naive `completed_at` (from `written_at`) into the replay entry, and `strip_metadata` drops `written_at_utc` (now in `METADATA_KEYS`). `history_chart_rows._parse_completed_at` reads `completed_at` first and returns `None` for a naive time in the repeated hour, so a cycle logged on the DST day between 02:00 and 03:00 gets no slot in either pass (before `842ec03a` the later pass showed). The tests in `tests/test_log_dst_fold.py` build entries with `written_at_utc` by hand and never go through `append_production_run` → JSONL → `load_replay_entries_between`.
