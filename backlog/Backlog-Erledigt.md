@@ -2,6 +2,10 @@
 
 Archive of completed work. Open todos → [Backlog.md](Backlog.md) · Bugfixes → [Backlog-Bugfixes.md](Backlog-Bugfixes.md).
 
+### Migration of sidecar pack files checked end to end (2026-11-30)
+
+- [x] **Sidecar paths in the migration, checked outside the tests** `[dev]` *(left from the `house_config/` review, 2026-11-21)*: no shipped install sets the sidecar variables (the compose files set only `EARNIE_CONFIG_PATH` / `EARNIE_ENV_PATH` / `EARNIE_RUNTIME_PATH`, the HA add-on keeps the files next to `config.json`, the user docs do not offer them), so the check ran on a throwaway install: fixture `v5_pre_heat_source` split into a config folder and a sidecar folder (`components.json`, `house_profiles.json`, `tariffs.json` behind `EARNIE_COMPONENTS_PATH` / `EARNIE_HOUSE_PROFILES_PATH` / `EARNIE_TARIFFS_PATH`), `python -m scripts.migrate_config --config-dir <config>` with `--dry-run`, then with answers. Result: the dry run diffs the sidecars, the run migrates them in place (dm5 → dm6, 15 steps), no copies land in the config folder, the backup in `<config>/backups/` holds the original sidecar bytes, afterwards nothing is pending, the loaders and `load_config_or_exit` pass and leave the files unchanged. No code change.
+
 ### Findings of the 2026-11-28 rest reviews done (2026-11-30)
 
 - [x] **Fix the findings of the 2026-11-28 rest reviews** `[qual]`: the high findings (2026-11-28), the medium and low ones (2026-11-29/30) and the last two (`data` 17, `house_config` A1 second half, entries below) are done. Not changed, not a bug: `data` 22 (UTC archive days are correct at or east of UTC), `runtime_store` 6 (live entries always carry `soc_percent`), `ui` 4 delete path (only the deleted entry's own edit is dropped).
