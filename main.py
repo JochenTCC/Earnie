@@ -1344,8 +1344,16 @@ def _main_cycle(
                     soc_percent=float(current_soc),
                     soc_percent_by_ess=current_soc_by_id or None,
                 )
-            run_state.save_run_state(run_payload)
-            if run_payload.get("success"):
+            # A failed save must not skip the display snapshot below: without it Chart 1
+            # would keep the previous cycle's plan as the current one.
+            run_state_saved = False
+            try:
+                run_state.save_run_state(run_payload)
+                run_state_saved = True
+                logger.info("run_state: Durchlauf in optimizer_run_state.json gespeichert.")
+            except Exception as exc:
+                logger.warning("run_state: Zustand konnte nicht gespeichert werden: %s", exc)
+            if run_state_saved and run_payload.get("success"):
                 from runtime_store.usage_ping import note_live_cycle_success
 
                 note_live_cycle_success()
@@ -1412,9 +1420,8 @@ def _main_cycle(
                 logger.warning("optimization_history: Anhängen fehlgeschlagen: %s", exc)
             # Savings ledger (Ledger P5): books the slot closed by this cycle; never raises.
             savings_ledger_daemon.on_cycle(closed_interval, run_payload)
-            logger.info("run_state: Durchlauf in optimizer_run_state.json gespeichert.")
         except Exception as e:
-            logger.warning("run_state: Zustand konnte nicht gespeichert werden: %s", e)
+            logger.warning("Durchlauf konnte nicht vollständig gespeichert werden: %s", e)
 
         cap_report = milp_plan.get("import_cap_report") if isinstance(milp_plan, dict) else None
         _save_import_cap_report(cap_report)
