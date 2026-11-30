@@ -539,6 +539,22 @@ def test_start_below_the_device_floor_is_not_forced_up() -> None:
     assert min(socs) >= 11.0 - _SOC_TOL
 
 
+def test_start_one_step_above_the_device_floor_may_be_used() -> None:
+    """The P3 band holds a start one reading step above the floor; the device floor does not.
+
+    Without a device floor the plan keeps 13.0 % (no Automatik release one step above the
+    floor). With the device holding 12.4 % the energy above it is free: the plan covers the
+    expensive load from it down to the device floor.
+    """
+    prices = [45.0] * 16
+    without, _ = _socs(_held_battery(None), 13.0, prices)
+    assert min(without) >= 13.0 - _SOC_TOL  # P3 hold without a device floor
+    with_device, charge = _socs(_held_battery(12.4), 13.0, prices)
+    assert min(with_device) <= 12.4 + _SOC_TOL
+    assert min(with_device) >= 12.4 - _SOC_TOL
+    assert max(charge) <= _KW_TOL
+
+
 def test_device_floor_without_reserve_bounds_the_plan() -> None:
     """Cap blocked a release: the device still holds 12.4 % although no reserve is held."""
     bat = apply_device_min_soc(dict(_BAT), 12.4)

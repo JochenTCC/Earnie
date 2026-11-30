@@ -266,9 +266,9 @@ Answers (maintainer, 2026-11-29): all five as recommended.
   heute n / cap". A blocked state change stays pending (reserve states are taken over only after a
   successful write), so it is written as a state change the next day.
 - **Device covers the floor** (`device_holds_floor`): compared with the P2 floor of slot 0 before
-  the P3 band. In the P3 hold zone the MILP bound still holds the start energy (plan slightly
-  conservative); the hold goes out as Automatik and the device may release the energy above its
-  floor.
+  the P3 band. In the P3 hold zone above the floor the MILP bound is held from the floor, not
+  from the start energy, so the plan may use the energy above the device floor (2026-11-30,
+  `reserve_price_floor.banded_floor_kwh`); a hold at the floor goes out as Automatik.
 - **Decided 2026-11-30 (review):** the forced-discharge target SoC buffer is **not** clamped at
   the device minimum SoC. The inverter stops when its whole-percent reading reaches the target, so
   a target at the device value (e.g. 12.3 %) stopped the discharge up to one step early; the device

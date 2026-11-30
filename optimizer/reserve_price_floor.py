@@ -228,7 +228,9 @@ def banded_floor_kwh(
     - ``F − B ≤ e_init ≤ F + s`` (inside the band): hold. The bound at the end of slot ``k`` is
       ``e_init − d · (k + 1)``, the energy the drain alone leaves. The plan neither discharges
       (no Automatik release one step above the floor) nor has to charge (no refill of a gap
-      inside the band).
+      inside the band). When the device's own minimum SoC covers ``F``
+      (``ess_min_soc.device_holds_floor``), a start above ``F`` is held from ``F`` instead:
+      the device stops at its floor by itself, so the energy above it is free.
     - ``e_init < F − B`` (gap beyond the band): one block up to the floor. The bound is ``F`` at
       the end of slot 0 and ``F − d · k`` after it, so the block is exactly the gap plus the
       drain of slot 0, and nothing is topped up afterwards. ``reachable_floor_kwh`` spreads a
@@ -250,12 +252,20 @@ def banded_floor_kwh(
     start = float(e_init)
     if start > floor + step_kwh + _EPS:
         return floors
+    from .ess_min_soc import device_holds_floor
+
     drain_kwh = idle_drain_kw(bat) * dt_h
     refill = start < bottom - _EPS
+    # The band keeps a whole-percent reading one step above the floor from releasing a
+    # discharge pulse. A device that holds the floor by its own minimum SoC stops there by
+    # itself, so the energy above the floor is free (design ess-min-soc-reserve-hold § 5).
+    hold_from = start
+    if not refill and start > floor and device_holds_floor(bat, plan.floor_kwh[0]):
+        hold_from = floor
     for k, value in enumerate(floors):
         if value <= plan.base_kwh + _EPS:
             break
-        held = floor - drain_kwh * k if refill else start - drain_kwh * (k + 1)
+        held = floor - drain_kwh * k if refill else hold_from - drain_kwh * (k + 1)
         floors[k] = max(plan.base_kwh, held)
     if refill:
         logger.info(
