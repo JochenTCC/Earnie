@@ -94,6 +94,20 @@ DEFAULT_EV_MAX_CURRENT_A = 16.0
 # MILP suggestion while no wallbox is chosen.
 NEW_WALLBOX_VOLTAGE_V = 230.0
 
+# Day plan of a new EV, and of a day type switched on in the form. A day type without a
+# block (or without ``daily_rest_soc``) has no daily charging target: the form shows it as
+# "kein Laden an diesem Tagtyp" and never fills these values in on its own.
+DEFAULT_DAY_PLANS: dict[str, dict] = {
+    "weekday": {"car_available_from_hour": 18, "ready_by_hour": 7, "daily_rest_soc": 40.0},
+    "weekend": {"car_available_from_hour": 20, "ready_by_hour": 9, "daily_rest_soc": 30.0},
+}
+_DAY_PREFIX = {"weekday": "Werktag", "weekend": "Wochenende"}
+_DAY_FIELD_SUFFIX = {
+    "car_available_from_hour": "from",
+    "ready_by_hour": "ready",
+    "daily_rest_soc": "soc",
+}
+
 
 def ev_preview_view(item: dict) -> dict:
     """The form's EV as the loader resolves it: pair power and limits (a copy).
@@ -146,16 +160,8 @@ def _default_ev_consumer() -> dict:
             "target_soc_percent": ev_schedule_default("target_soc_percent"),
             "charging_efficiency": ev_schedule_default("charging_efficiency"),
             "forecast_when_absent": ev_schedule_default("forecast_when_absent"),
-            "weekday": {
-                "car_available_from_hour": 18,
-                "ready_by_hour": 7,
-                "daily_rest_soc": 40.0,
-            },
-            "weekend": {
-                "car_available_from_hour": 20,
-                "ready_by_hour": 9,
-                "daily_rest_soc": 30.0,
-            },
+            "weekday": dict(DEFAULT_DAY_PLANS["weekday"]),
+            "weekend": dict(DEFAULT_DAY_PLANS["weekend"]),
             "milp": _suggested_ev_milp(
                 _pair_kw(
                     DEFAULT_EV_MIN_CURRENT_A,
@@ -209,8 +215,6 @@ def _apply_ev_default_widget_keys(
     seeded: dict, index: int, *, session_scope: str
 ) -> None:
     sched = seeded.get("charging_schedule") or {}
-    weekday = sched.get("weekday") or {}
-    weekend = sched.get("weekend") or {}
     values = {
         f"hc_ev_phases_{index}": int(seeded["phases"]),
         f"hc_ev_min_a_{index}": float(seeded["min_current_a"]),
@@ -220,13 +224,9 @@ def _apply_ev_default_widget_keys(
         f"hc_ev_target_soc_{index}": float(sched.get("target_soc_percent", ev_schedule_default("target_soc_percent"))),
         f"hc_ev_eff_{index}": float(sched.get("charging_efficiency", ev_schedule_default("charging_efficiency"))),
         f"hc_ev_forecast_{index}": bool(sched.get("forecast_when_absent", ev_schedule_default("forecast_when_absent"))),
-        f"hc_ev_Werktag_from_{index}": int(weekday.get("car_available_from_hour", 18)),
-        f"hc_ev_Werktag_ready_{index}": int(weekday.get("ready_by_hour", 7)),
-        f"hc_ev_Werktag_soc_{index}": float(weekday.get("daily_rest_soc", 40.0)),
-        f"hc_ev_Wochenende_from_{index}": int(weekend.get("car_available_from_hour", 20)),
-        f"hc_ev_Wochenende_ready_{index}": int(weekend.get("ready_by_hour", 9)),
-        f"hc_ev_Wochenende_soc_{index}": float(weekend.get("daily_rest_soc", 30.0)),
     }
+    for day_key in DEFAULT_DAY_PLANS:
+        values.update(_day_widget_values(day_key, sched.get(day_key) or {}, index))
     milp = sched.get("milp") or {}
     values.update(
         {
@@ -238,40 +238,110 @@ def _apply_ev_default_widget_keys(
     for suffix, value in values.items():
         st.session_state[_scoped_key(session_scope, suffix)] = value
 
+def _day_widget_suffixes(day_key: str, index: int) -> tuple[str, dict[str, str]]:
+    """(switch suffix, field -> widget suffix) of one day type's plan."""
+    prefix = _DAY_PREFIX[day_key]
+    return (
+        f"hc_ev_{prefix}_on_{index}",
+        {
+            field: f"hc_ev_{prefix}_{suffix}_{index}"
+            for field, suffix in _DAY_FIELD_SUFFIX.items()
+        },
+    )
+
+
+def _day_field_value(field: str, raw) -> int | float:
+    return float(raw) if field == "daily_rest_soc" else int(raw)
+
+
+def _day_widget_values(day_key: str, block: dict, index: int) -> dict:
+    """Widget values of one day type: switch on for a stored block, its fields as stored."""
+    on_suffix, field_suffixes = _day_widget_suffixes(day_key, index)
+    values: dict = {on_suffix: bool(block)}
+    for field, suffix in field_suffixes.items():
+        if block.get(field) is not None:
+            values[suffix] = _day_field_value(field, block[field])
+    return values
+
+
+def _seed_switched_on_day_plan(day_key: str, on_key: str, field_keys: dict[str, str]) -> None:
+    """Switch turned on: empty fields get the default plan of this day type."""
+    if not st.session_state.get(on_key):
+        return
+    for field, key in field_keys.items():
+        if st.session_state.get(key) is None:
+            st.session_state[key] = DEFAULT_DAY_PLANS[day_key][field]
+
+
 def _render_day_schedule(
-    prefix: str,
+    day_key: str,
     block: dict,
     *,
     index: int,
     session_scope: str,
-) -> dict:
-    return {
+) -> dict | None:
+    """One day type's plan; ``None`` when the day type has no plan (no charging target)."""
+    prefix = _DAY_PREFIX[day_key]
+    on_suffix, field_suffixes = _day_widget_suffixes(day_key, index)
+    on_key = _scoped_key(session_scope, on_suffix)
+    field_keys = {
+        field: _scoped_key(session_scope, suffix) for field, suffix in field_suffixes.items()
+    }
+    on_opts: dict = {} if on_key in st.session_state else {"value": bool(block)}
+    enabled = labeled_checkbox(
+        f"Ladeplan {prefix}",
+        key=on_key,
+        on_change=_seed_switched_on_day_plan,
+        args=(day_key, on_key, field_keys),
+        help=(
+            "Aus: an diesem Tagtyp plant Earnie kein tägliches Laden (kein Rest-SOC, "
+            "kein Ladeziel). Ein: Ankunft, Fertig-Zeit und Rest-SOC dieses Tagtyps."
+        ),
+        **on_opts,
+    )
+    if not enabled:
+        st.caption(f"{prefix}: kein Laden an diesem Tagtyp.")
+        return None
+
+    def _stored(field: str):
+        raw = block.get(field)
+        return None if raw is None else _day_field_value(field, raw)
+
+    values = {
         "car_available_from_hour": labeled_number_input(
             f"{prefix}: Ankunft ab (Stunde)",
             min_value=0,
             max_value=23,
-            value=int(block.get("car_available_from_hour", 18)),
+            value=_stored("car_available_from_hour"),
             ratios=WIDE_LABEL_RATIOS,
-            key=_scoped_key(session_scope, f"hc_ev_{prefix}_from_{index}"),
+            key=field_keys["car_available_from_hour"],
         ),
         "ready_by_hour": labeled_number_input(
             f"{prefix}: Fertig bis (Stunde)",
             min_value=0,
             max_value=23,
-            value=int(block.get("ready_by_hour", 7)),
+            value=_stored("ready_by_hour"),
             ratios=WIDE_LABEL_RATIOS,
-            key=_scoped_key(session_scope, f"hc_ev_{prefix}_ready_{index}"),
+            key=field_keys["ready_by_hour"],
         ),
         "daily_rest_soc": labeled_number_input(
             f"{prefix}: Rest-SOC (%)",
             min_value=0.0,
             max_value=100.0,
-            value=float(block.get("daily_rest_soc", 30.0)),
+            value=_stored("daily_rest_soc"),
             step=1.0,
             ratios=WIDE_LABEL_RATIOS,
-            key=_scoped_key(session_scope, f"hc_ev_{prefix}_soc_{index}"),
+            key=field_keys["daily_rest_soc"],
         ),
     }
+    if values["daily_rest_soc"] is None:
+        st.caption(f"{prefix}: ohne Rest-SOC kein tägliches Ladeziel an diesem Tagtyp.")
+    return {
+        field: _day_field_value(field, value)
+        for field, value in values.items()
+        if value is not None
+    }
+
 
 def _wallbox_select_key(index: int, session_scope: str) -> str:
     return _scoped_key(session_scope, f"hc_ev_wallbox_{index}")
@@ -527,19 +597,28 @@ def _render_ev_charging_schedule(
                 "Unabhängig vom Haus-Abwesenheitsmodus."
             ),
         ),
-        "weekday": _render_day_schedule(
-            "Werktag",
-            sched.get("weekday") or {},
-            index=index,
-            session_scope=session_scope,
-        ),
-        "weekend": _render_day_schedule(
-            "Wochenende",
-            sched.get("weekend") or {},
-            index=index,
-            session_scope=session_scope,
-        ),
+        **_render_day_plans(sched, index, session_scope=session_scope),
     }
+
+
+def _render_day_plans(sched: dict, index: int, *, session_scope: str) -> dict:
+    """``weekday`` / ``weekend`` blocks of the form; a day type without a plan is left out."""
+    plans: dict = {}
+    for day_key in DEFAULT_DAY_PLANS:
+        block = _render_day_schedule(
+            day_key,
+            sched.get(day_key) or {},
+            index=index,
+            session_scope=session_scope,
+        )
+        if block is not None:
+            plans[day_key] = block
+    if not any(plans.values()):
+        st.error(
+            "Ladeplan fehlt: Werktag und/oder Wochenende braucht einen Ladeplan "
+            "(Ankunft, Fertig-Zeit oder Rest-SOC)."
+        )
+    return plans
 
 def _render_ev_fields(consumer: dict, index: int, *, session_scope: str) -> dict:
     sched = dict(consumer.get("charging_schedule") or {})

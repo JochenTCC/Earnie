@@ -597,7 +597,7 @@ Die folgenden Felder gelten, wenn der Block gesetzt ist und `enabled: true` enth
 | `target_soc_percent` | Ziel-SOC beim Abfahren in % (meist 100; fehlt das Feld, gilt 100). 0 ist ein gültiges Ziel; einen Wert außerhalb von 0 bis 100 lehnt Earnie beim Laden ab |
 | `charging_efficiency` | Lade-Wirkungsgrad (Netz → Akku) |
 | `forecast_when_absent` | Ladebedarf auch dann prognostizieren, wenn das Auto nicht angeschlossen ist (Live- und Config-Pfad) |
-| `weekday` / `weekend` | `car_available_from_hour`, `ready_by_hour`, `daily_rest_soc` |
+| `weekday` / `weekend` | `car_available_from_hour`, `ready_by_hour`, `daily_rest_soc`. Mindestens einer der beiden Blöcke ist nötig. Ein fehlender Block oder ein Block ohne `daily_rest_soc` heißt: an diesem Tagtyp kein tägliches Ladeziel. Im Hauskonfigurator schaltet **Ladeplan Werktag** / **Ladeplan Wochenende** den Block ein oder aus; ausgeschaltet steht dort „kein Laden an diesem Tagtyp“. Beim Einschalten füllt das Formular leere Felder mit 18 / 7 Uhr und 40 % (Werktag) bzw. 20 / 9 Uhr und 30 % (Wochenende). |
 | `loxone` | Legacy-Block (Config-Key): `plugged_in_name`, `ready_by_time_name`, `soc_at_plug_in_name`, `battery_capacity_kwh_name`, `nominal_power_kw_name`, `charge_immediate_*`. Die Adressen gehören heute unter `ehal_bindings` bzw. auf die Seite EHAL-Com. |
 
 **Verspätete Rückkehr:** Startpunkt ist `car_available_from_hour`.
