@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import logging
 import os
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
 
 from data.live_consumption import build_consumption_snapshot
@@ -303,6 +303,43 @@ def _iso(moment: datetime) -> str:
     return moment.replace(microsecond=0).isoformat(timespec="seconds")
 
 
+def _utc_instant(now: datetime | None) -> datetime:
+    """The instant of a sample or close: the clock's UTC time without ``now``.
+
+    ``datetime.now()`` cannot tell the two passes of the repeated autumn hour apart, so the
+    instant comes from the UTC clock; a given naive ``now`` is a host clock time.
+    """
+    if now is None:
+        return datetime.now(timezone.utc)
+    if now.tzinfo is None:
+        from runtime_store.capacity_peak_store import host_aware
+
+        now = host_aware(now)
+    return now.astimezone(timezone.utc)
+
+
+def _interval_start_instant(start: datetime, closed_at_utc: datetime) -> datetime:
+    """Instant of a naive host-clock interval start closed at ``closed_at_utc``.
+
+    In the repeated autumn hour the wall clock has two instants; the interval is the latest
+    one that does not lie after the close.
+    """
+    from runtime_store.capacity_peak_store import host_aware
+
+    candidates = sorted(
+        {host_aware(start.replace(fold=fold)).astimezone(timezone.utc) for fold in (0, 1)}
+    )
+    before = [moment for moment in candidates if moment <= closed_at_utc]
+    return before[-1] if before else candidates[0]
+
+
+def _sample_instant(sample: dict[str, Any]) -> datetime | None:
+    raw = sample.get("ts_utc")
+    if not raw:
+        return None
+    return datetime.fromisoformat(str(raw)).astimezone(timezone.utc)
+
+
 def _sample_from_snapshot(
     snapshot: dict[str, Any],
     *,
@@ -390,11 +427,21 @@ def _append_sample(state: dict[str, Any], sample: dict[str, Any]) -> None:
 def _samples_in_interval(
     samples: list[dict[str, Any]],
     interval_start: datetime,
+    *,
+    start_utc: datetime | None = None,
 ) -> list[dict[str, Any]]:
+    """Samples of ``[interval_start, +QH)``: by instant where sample and interval have one,
+    else by wall clock (older samples; both passes of the repeated hour match there)."""
     start = interval_start.replace(tzinfo=None) if interval_start.tzinfo else interval_start
     end = start + timedelta(minutes=QUARTER_HOUR_MINUTES)
+    end_utc = None if start_utc is None else start_utc + timedelta(minutes=QUARTER_HOUR_MINUTES)
     matched: list[dict[str, Any]] = []
     for sample in samples:
+        instant = _sample_instant(sample)
+        if instant is not None and start_utc is not None:
+            if start_utc <= instant < end_utc:
+                matched.append(sample)
+            continue
         ts = _parse_ts(sample.get("ts"))
         if ts is None:
             continue
@@ -622,6 +669,7 @@ def tick(
 ) -> bool:
     """Sample plant/flex/SoC when SAMPLE_INTERVAL_SEC elapsed (or force)."""
     path = state_path or _state_path()
+    instant = _utc_instant(now)
     moment = now or datetime.now()
     moment = moment.replace(tzinfo=None) if moment.tzinfo else moment
     state = _load_state(path)
@@ -647,6 +695,7 @@ def tick(
         state["last_tick_at"] = _iso(moment)
         _save_state(path, state)
         return False
+    sample["ts_utc"] = _iso(instant)
     _append_sample(state, sample)
     readings = _read_energy_once(read_energy)
     _note_energy_open_anchor(state, moment=moment, readings=readings)
@@ -764,15 +813,19 @@ def note_decision_sample(
     if not snapshot:
         return
     path = state_path or _state_path()
+    instant = _utc_instant(now)
     moment = now or datetime.now()
     moment = moment.replace(tzinfo=None) if moment.tzinfo else moment
     by_ess = soc_percent_by_ess if soc_percent_by_ess and len(soc_percent_by_ess) > 1 else None
     state = _load_state(path)
     _append_sample(
         state,
-        _sample_from_snapshot(
-            snapshot, now=moment, soc_percent=soc_percent, soc_percent_by_ess=by_ess
-        ),
+        {
+            **_sample_from_snapshot(
+                snapshot, now=moment, soc_percent=soc_percent, soc_percent_by_ess=by_ess
+            ),
+            "ts_utc": _iso(instant),
+        },
     )
     _save_state(path, state)
 
@@ -788,17 +841,23 @@ def finalize_closed_interval(
 
     ``now``: time of the closing counter read (default: the clock).
     """
+    closed_at_utc = _utc_instant(now)
     closed_at = now or datetime.now()
     closed_at = closed_at.replace(tzinfo=None) if closed_at.tzinfo else closed_at
     path = state_path or _state_path()
     start = quarter_hour_slot_start(interval_start)
-    start = start.replace(tzinfo=None) if start.tzinfo else start
+    if start.tzinfo is not None:
+        start_utc = start.astimezone(timezone.utc)
+        start = start.replace(tzinfo=None)
+    else:
+        start_utc = _interval_start_instant(start, closed_at_utc)
     state = _load_state(path)
     samples = list(state.get("samples") or [])
-    matched = _samples_in_interval(samples, start)
+    matched = _samples_in_interval(samples, start, start_utc=start_utc)
     if not matched:
         return None
     closed = _build_closed_interval(start, matched)
+    closed["interval_start_utc"] = _iso(start_utc)
     end_readings = _read_energy_once(read_energy)
     _note_import_knot(state, moment=closed_at, readings=end_readings)
     closed = _overlay_energy_counters(
@@ -815,8 +874,14 @@ def finalize_closed_interval(
     _prune_import_knots(state, end)
     # Also drop what lies before the closed slot: samples and anchors of slots no cycle
     # closed (restart, skipped cycle) are never asked for again.
+    end_utc = start_utc + timedelta(minutes=QUARTER_HOUR_MINUTES)
     kept: list[dict[str, Any]] = []
     for sample in samples:
+        instant = _sample_instant(sample)
+        if instant is not None:
+            if instant >= end_utc:
+                kept.append(sample)
+            continue
         ts = _parse_ts(sample.get("ts"))
         if ts is None or ts >= end:
             kept.append(sample)

@@ -425,8 +425,9 @@ def host_planning_moment(moment: datetime, timezone_name: str) -> datetime:
 
 
 def log_entry_time(entry: dict[str, Any]) -> datetime | None:
-    """``completed_at`` (else ``written_at``, as the history chart reads it); ``None`` without either."""
-    for key in ("completed_at", "written_at"):
+    """``completed_at`` (else ``written_at_utc``, else ``written_at``, as the history chart reads
+    it); ``None`` without any."""
+    for key in ("completed_at", "written_at_utc", "written_at"):
         raw = entry.get(key)
         if isinstance(raw, datetime):
             return raw
@@ -467,12 +468,14 @@ def ledger_inputs_from_entries(
     closed_by = index_closed_intervals_by_start(entries)
     by_slot = _entries_by_host_slot(entries, timezone_name)
     inputs: list[LedgerInput] = []
-    for naive_start in sorted(closed_by):
-        slot_start = quarter_hour_slot_start(host_planning_moment(naive_start, timezone_name))
+    # Keys are naive host clock times (older logs) or aware instants (``interval_start_utc``).
+    starts = sorted(
+        (quarter_hour_slot_start(host_planning_moment(key, timezone_name)), key)
+        for key in closed_by
+    )
+    for slot_start, key in starts:
         inputs.append(
-            ledger_input(
-                slot_start, closed_by[naive_start], by_slot.get(slot_start), batteries=batteries
-            )
+            ledger_input(slot_start, closed_by[key], by_slot.get(slot_start), batteries=batteries)
         )
     return inputs
 

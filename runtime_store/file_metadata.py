@@ -6,7 +6,7 @@ written_by_app_version: App-Release, das die Datei geschrieben hat
 """
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any
 
 from version import __version__
@@ -25,6 +25,7 @@ METADATA_KEYS = frozenset(
         "schema_version",
         "version",
         "written_at",
+        "written_at_utc",
         "written_by_app_version",
         "generated_at",
     }
@@ -37,6 +38,9 @@ def stamp_payload(payload: dict[str, Any], *, schema_version: int) -> dict[str, 
     return {
         "schema_version": schema_version,
         "written_at": datetime.now().isoformat(timespec="seconds"),
+        # The instant: ``written_at`` cannot tell the two passes of the repeated autumn hour
+        # apart (``runtime_store.log_slot_time``).
+        "written_at_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "written_by_app_version": __version__,
         **clean,
     }

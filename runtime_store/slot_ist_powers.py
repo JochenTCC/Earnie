@@ -6,6 +6,7 @@ from typing import Any
 
 from data.live_consumption import is_dead_telemetry_snapshot
 from optimizer.schedule import quarter_hour_slot_start
+from runtime_store.log_slot_time import parse_utc_instant, utc_slot_key
 from runtime_store.power_interval_sampler import MIN_SAMPLE_COUNT_FOR_MEAN
 
 IST_SOURCE_MEAN = "mean"
@@ -61,17 +62,48 @@ def snapshot_from_closed_interval(closed: dict[str, Any]) -> dict[str, Any]:
 def index_closed_intervals_by_start(
     entries: list[dict[str, Any]],
 ) -> dict[datetime, dict[str, Any]]:
-    """Map interval_start → closed_interval (later entries overwrite)."""
+    """Map interval_start → closed_interval (later entries overwrite).
+
+    Keyed by the instant (aware UTC) when the interval carries ``interval_start_utc``; older
+    intervals keep their naive wall-clock key (ambiguous in the repeated autumn hour). Look
+    up with :func:`closed_interval_for_slot`.
+    """
     indexed: dict[datetime, dict[str, Any]] = {}
     for entry in entries:
         closed = entry.get("closed_interval")
         if not isinstance(closed, dict):
+            continue
+        instant = parse_utc_instant(closed.get("interval_start_utc"))
+        if instant is not None:
+            indexed[utc_slot_key(instant)] = closed
             continue
         start = _parse_interval_start(closed.get("interval_start"))
         if start is None:
             continue
         indexed[start] = closed
     return indexed
+
+
+def closed_interval_for_slot(
+    closed_by_interval: dict[datetime, dict[str, Any]] | None,
+    slot_start: datetime,
+) -> dict[str, Any] | None:
+    """The closed interval of ``slot_start``: by instant first, else by wall clock (old logs).
+
+    A naive ``slot_start`` is read in the planning zone for the instant lookup.
+    """
+    if not closed_by_interval:
+        return None
+    aware = slot_start
+    if aware.tzinfo is None:
+        import config
+        from data.planning_window import align_to_planning_timezone
+
+        aware = align_to_planning_timezone(slot_start, config.get_planning_timezone())
+    closed = closed_by_interval.get(utc_slot_key(aware))
+    if closed is not None:
+        return closed
+    return closed_by_interval.get(slot_key(slot_start))
 
 
 def decision_snapshot(entry: dict[str, Any] | None) -> dict[str, Any]:
@@ -94,7 +126,7 @@ def resolve_ist_snapshot(
     Prefer usable ``closed_interval`` for ``slot_start``; else decision snapshot
     on the plan entry (legacy / low sample_count).
     """
-    closed = (closed_by_interval or {}).get(slot_key(slot_start))
+    closed = closed_interval_for_slot(closed_by_interval, slot_start)
     if closed_interval_usable(closed):
         return snapshot_from_closed_interval(closed or {}), IST_SOURCE_MEAN
     snap = decision_snapshot(plan_entry)
@@ -107,5 +139,5 @@ def ist_mean_usable_for_slot(
     slot_start: datetime,
     closed_by_interval: dict[datetime, dict[str, Any]] | None,
 ) -> bool:
-    closed = (closed_by_interval or {}).get(slot_key(slot_start))
+    closed = closed_interval_for_slot(closed_by_interval, slot_start)
     return closed_interval_usable(closed)

@@ -2,6 +2,12 @@
 
 Archive of completed work. Open todos → [Backlog.md](Backlog.md) · Bugfixes → [Backlog-Bugfixes.md](Backlog-Bugfixes.md).
 
+### DST fold of the autumn night, log side (2026-11-30)
+
+- [x] **The repeated autumn hour in the log** `[qual]` *(review 2026-11-28: `runtime_store` 2, `ui` 16; decision 2026-11-30, maintainer: write the instant)*: history entries carry `written_at_utc` (`file_metadata.stamp_payload`), sampler samples `ts_utc`, closed intervals `interval_start_utc` (the latest instant of the naive start that is not after the close). New module `runtime_store/log_slot_time.py`; the history chart and the cost analysis key log entries by fixed-offset local slot (`log_entry_slot`), the closed-interval index by instant (`closed_interval_for_slot`, wall-clock fallback for older logs), the sampler matches and prunes samples by instant. Old naive entries inside the repeated hour get no slot (shown as missing, no order-based guess). User docs `docs/ui/charts.md`. Tests `tests/test_log_dst_fold.py`.
+  - Also closes **Savings ledger rebuild on a machine in another zone** for new entries: `log_entry_time` prefers `written_at_utc` and the closed intervals are keyed by instant, so the host zone no longer moves the slots. Entries written before keep the host-clock reading.
+  - Not changed: the sampler's grid-import knots still run on the naive host clock; in the repeated hour the boundary interpolation of `grid_import_kw` can pick a knot of the other pass (one or two slots a year, the import cap check of that night).
+
 ### Recorder replay: irradiance capture per read (2026-11-30)
 
 - [x] **Recorder replay: irradiance capture per read** `[qual]` *(from the reviews of the unpushed 2.8 commits, 2026-11-30)*:

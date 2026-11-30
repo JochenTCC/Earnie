@@ -14,6 +14,7 @@ from runtime_store.history_timeline import (
     _consumer_kw_from_entry,
     _import_price_cent_from_entry,
     _parse_completed_at,
+    log_entry_slot,
     _power_kw_from_entry,
 )
 from ui.flow_balance_allocate import allocate_slot_flows
@@ -423,9 +424,9 @@ def _closed_interval_soc(
     closed_by_interval: dict | None,
 ) -> tuple[float | None, float | None]:
     """SoC at the slot's edges from its closed interval; None where it was not logged."""
-    from runtime_store.slot_ist_powers import closed_interval_usable, slot_key
+    from runtime_store.slot_ist_powers import closed_interval_for_slot, closed_interval_usable
 
-    closed = (closed_by_interval or {}).get(slot_key(slot_start))
+    closed = closed_interval_for_slot(closed_by_interval, slot_start)
     if not closed_interval_usable(closed):
         return None, None
 
@@ -442,7 +443,7 @@ def _entries_by_slot(entries: Sequence[dict[str, Any]]) -> dict[datetime, dict[s
         completed = _parse_completed_at(entry)
         if completed is None:
             continue
-        slot = quarter_hour_slot_start(completed)
+        slot = log_entry_slot(entry)
         existing = by_slot.get(slot)
         if existing is None:
             by_slot[slot] = entry

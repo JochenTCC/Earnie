@@ -4,6 +4,7 @@ from __future__ import annotations
 import math
 from datetime import datetime, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import config
 from data.live_consumption import is_dead_telemetry_snapshot
@@ -20,6 +21,7 @@ from optimizer.targets import (
 from settings.flexible_consumers import charging_context_lookup, flex_kw_lookup
 
 from . import optimization_history
+from .log_slot_time import instant_slot_key, is_ambiguous_wall_clock, parse_utc_instant
 from .slot_ist_powers import (
     IST_SOURCE_MEAN,
     index_closed_intervals_by_start,
@@ -50,6 +52,10 @@ def _align_log_timestamp(moment: datetime) -> datetime:
 
 
 def _parse_completed_at(entry: dict[str, Any]) -> datetime | None:
+    """Aware time of a log entry: ``completed_at``, else ``written_at_utc``, else ``written_at``.
+
+    A naive time inside the repeated autumn hour is ambiguous: ``None`` (no slot).
+    """
     text = entry.get("completed_at")
     parsed: datetime | None
     if isinstance(text, datetime):
@@ -62,6 +68,8 @@ def _parse_completed_at(entry: dict[str, Any]) -> datetime | None:
     else:
         parsed = None
     if parsed is None:
+        parsed = parse_utc_instant(entry.get("written_at_utc"))
+    if parsed is None:
         written = entry.get("written_at")
         if not written:
             return None
@@ -69,14 +77,28 @@ def _parse_completed_at(entry: dict[str, Any]) -> datetime | None:
             parsed = datetime.fromisoformat(str(written))
         except ValueError:
             return None
+    if parsed.tzinfo is None and is_ambiguous_wall_clock(parsed, _planning_zone()):
+        return None
     return _align_log_timestamp(parsed)
 
 
+def _planning_zone() -> ZoneInfo:
+    return ZoneInfo(config.get_planning_timezone())
+
+
+def log_entry_slot(entry: dict[str, Any]) -> datetime | None:
+    """Quarter-hour slot of a log entry (fixed-offset local), ``None`` without a clear time."""
+    completed = _parse_completed_at(entry)
+    if completed is None:
+        return None
+    return instant_slot_key(completed, _planning_zone())
+
+
 def _coerce_slot_start(slot_start: datetime) -> datetime:
-    """Slot-Schlüssel für Log-Lookup (aware, Planungs-TZ)."""
+    """Slot-Schlüssel für Log-Lookup (aware, Planungs-TZ, fester Offset)."""
     if slot_start.tzinfo is None:
-        return quarter_hour_slot_start(_align_log_timestamp(slot_start))
-    return quarter_hour_slot_start(slot_start)
+        slot_start = _align_log_timestamp(slot_start)
+    return instant_slot_key(slot_start, _planning_zone())
 
 
 def _index_entries_by_slot(
@@ -87,7 +109,7 @@ def _index_entries_by_slot(
         completed = _parse_completed_at(entry)
         if completed is None:
             continue
-        slot = quarter_hour_slot_start(completed)
+        slot = instant_slot_key(completed, _planning_zone())
         existing = by_slot.get(slot)
         if existing is None:
             by_slot[slot] = entry
