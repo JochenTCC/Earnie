@@ -24,7 +24,8 @@
                 "ess.5_0_kwh_speicher.sens_ess_power": "",
                 "ess.5_0_kwh_speicher.set_ess_charge_power_limit": "",
                 "ess.5_0_kwh_speicher.set_ess_discharge_power_limit": "",
-                "ess.5_0_kwh_speicher.set_ess_active_power": ""
+                "ess.5_0_kwh_speicher.set_ess_active_power": "",
+                "ess.5_0_kwh_speicher.set_ess_mode": ""
             },
             "inverter_id": "wr_main",
             "regulates_on": "grid"
@@ -50,7 +51,8 @@
                 "ess.10_kwh_speicher.sens_ess_power": "",
                 "ess.10_kwh_speicher.set_ess_charge_power_limit": "",
                 "ess.10_kwh_speicher.set_ess_discharge_power_limit": "",
-                "ess.10_kwh_speicher.set_ess_active_power": ""
+                "ess.10_kwh_speicher.set_ess_active_power": "",
+                "ess.10_kwh_speicher.set_ess_mode": ""
             },
             "inverter_id": "wr_main",
             "regulates_on": "grid"
@@ -75,7 +77,8 @@
                 "ess.5_kwh_speicher.sens_ess_power": "",
                 "ess.5_kwh_speicher.set_ess_charge_power_limit": "",
                 "ess.5_kwh_speicher.set_ess_discharge_power_limit": "",
-                "ess.5_kwh_speicher.set_ess_active_power": ""
+                "ess.5_kwh_speicher.set_ess_active_power": "",
+                "ess.5_kwh_speicher.set_ess_mode": ""
             },
             "inverter_id": "wr_main",
             "regulates_on": "grid"

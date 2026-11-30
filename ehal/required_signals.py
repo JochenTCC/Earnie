@@ -41,6 +41,12 @@ _BATTERY_LIMITS: tuple[str, ...] = (
     "set_ess_discharge_power_limit",
 )
 _BATTERY_FORCE: tuple[str, ...] = ("set_ess_active_power",)
+# Loxone Virtual Inputs are sticky: Automatik is ``set_ess_mode = 0``, an omitted
+# active power does not release a force (decision 2026-11-21). HA / OpenEMS do not
+# need the mode (HA releases via ``set_ess_active_power = 0``, OpenEMS ignores it).
+_BATTERY_LOXONE_MODE: tuple[str, ...] = ("set_ess_mode",)
+_BACKEND_LOXONE = "loxone"
+_KNOWN_BACKENDS: frozenset[str] = frozenset({"loxone", "ha", "openems"})
 
 _INVERTER_LIMIT: tuple[str, ...] = ("set_inv_ac_power_limit",)
 _INVERTER_PV_TELEMETRY: tuple[str, ...] = ("sens_inv_power_pv",)
@@ -97,12 +103,28 @@ def grid_tied_house_battery_ids(
     )
 
 
+def _require_backend(backend: str | None) -> str:
+    """Normalized hub backend (``loxone`` / ``ha`` / ``openems``); fail loud otherwise."""
+    value = str(backend or "").strip().lower()
+    if value not in _KNOWN_BACKENDS:
+        raise ValueError(
+            "battery required signals need the EHAL backend "
+            f"('loxone', 'ha' or 'openems'), got {backend!r}"
+        )
+    return value
+
+
 def required_kinds_for_battery(
     control: str | None,
     *,
+    backend: str,
     grid_tied_house: bool = False,
 ) -> tuple[str, ...]:
-    """ESS kinds required for the given ``batteries[].control`` level."""
+    """ESS kinds required for ``batteries[].control`` on the given hub backend.
+
+    ``set_ess_mode`` is required only on Loxone with ``control: full``.
+    """
+    hub = _require_backend(backend)
     level = control_from_battery_params({"control": control})
     kinds = list(_BATTERY_TELEMETRY)
     if grid_tied_house:
@@ -111,6 +133,8 @@ def required_kinds_for_battery(
         kinds.extend(_BATTERY_LIMITS)
     if level == BATTERY_CONTROL_FULL:
         kinds.extend(_BATTERY_FORCE)
+        if hub == _BACKEND_LOXONE:
+            kinds.extend(_BATTERY_LOXONE_MODE)
     if level == BATTERY_CONTROL_READ_ONLY:
         return tuple(kinds)
     return tuple(kinds)
@@ -187,12 +211,18 @@ def required_binding_keys(
     consumer_type: str = "",
     has_attached_pv: bool = False,
     grid_tied_house: bool = False,
+    backend: str | None = None,
 ) -> tuple[str, ...]:
-    """Required ``ehal_bindings`` keys for one component instance."""
+    """Required ``ehal_bindings`` keys for one component instance.
+
+    ``backend`` (EHAL hub) is required for batteries; other kinds ignore it.
+    """
     if component_kind == "plant":
         kinds = required_kinds_for_plant()
     elif component_kind == "battery":
-        kinds = required_kinds_for_battery(control, grid_tied_house=grid_tied_house)
+        kinds = required_kinds_for_battery(
+            control, backend=_require_backend(backend), grid_tied_house=grid_tied_house
+        )
     elif component_kind == "inverter":
         kinds = required_kinds_for_inverter(control, has_attached_pv=has_attached_pv)
     elif component_kind == "pv_system":

@@ -13,6 +13,7 @@ from house_config.required_signal_activation import (
     pack_missing_required,
 )
 from runtime_store.data_model import stamp_data_model
+from runtime_store.ehal_setup import active_ehal_backend
 from runtime_store.migration.types import (
     Answers,
     Docs,
@@ -21,6 +22,16 @@ from runtime_store.migration.types import (
 )
 
 STEP_ID = "dm4.required_signal_activation"
+CONFIG_FILE = "config.json"
+
+
+def pack_backend(docs: Docs) -> str:
+    """EHAL hub of the pack (``ehal.backend`` in ``config.json``; empty = Loxone).
+
+    Raises on an unknown backend value (``normalize_backend``).
+    """
+    config = docs.get(CONFIG_FILE)
+    return active_ehal_backend(config if isinstance(config, dict) else {})
 
 
 def detect(docs: Docs) -> bool:
@@ -29,6 +40,7 @@ def detect(docs: Docs) -> bool:
     return pack_missing_required(
         house if isinstance(house, dict) else None,
         components if isinstance(components, dict) else None,
+        backend=pack_backend(docs),
     )
 
 
@@ -44,7 +56,9 @@ def apply(docs: Docs, answers: Answers) -> StepResult:
         changed.append("house_profiles.json")
     components = out.get("components.json")
     if isinstance(components, dict):
-        updated_c = activate_required_in_components(components)
+        updated_c = activate_required_in_components(
+            components, backend=pack_backend(docs)
+        )
         stamp_data_model(updated_c)
         out["components.json"] = updated_c
         changed.append("components.json")

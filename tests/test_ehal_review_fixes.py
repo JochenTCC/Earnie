@@ -51,7 +51,7 @@ def _iso(delta_s: float) -> str:
 
 def test_catalog_lists_charger_signals_under_the_wallbox() -> None:
     house, components = _fixed_ev_docs()
-    entries = {e.ehal_id: e for e in iter_catalog_entries(house, components)}
+    entries = {e.ehal_id: e for e in iter_catalog_entries(house, components, backend="loxone")}
 
     assert not [i for i in entries if i.startswith("evcs.tesla.")]
     current = entries["evcs.garage.set_evcs_max_current"]
@@ -65,7 +65,7 @@ def test_catalog_lists_charger_signals_under_the_wallbox() -> None:
 
 def test_export_matches_the_inbox_index_and_the_write_path() -> None:
     house, components = _fixed_ev_docs()
-    reads, writes = signals_for_export(house, components, mode="needed")
+    reads, writes = signals_for_export(house, components, mode="needed", backend="loxone")
 
     read_ids = {s.ehal_id for s in reads} - {"heartbeat_smarthome"}
     write_ids = {s.ehal_id for s in writes} - {"heartbeat_earnie"}
@@ -80,7 +80,7 @@ def test_wallbox_of_a_dynamic_ev_is_listed_with_required_plug_signal() -> None:
         "wallbox_assignment": {"mode": "dynamic", "wallbox_ids": ["garage"]},
     }
     house = {"plant": {}, "profiles": {"live": {"consumers": [ev]}}}
-    entries = {e.ehal_id: e for e in iter_catalog_entries(house, {"wallboxes": [dict(_WALLBOX)]})}
+    entries = {e.ehal_id: e for e in iter_catalog_entries(house, {"wallboxes": [dict(_WALLBOX)]}, backend="loxone")}
 
     assert entries["evcs.garage.sens_evcs_connected"].is_required
     assert not [i for i in entries if i.startswith("evcs.tesla.")]
@@ -88,7 +88,7 @@ def test_wallbox_of_a_dynamic_ev_is_listed_with_required_plug_signal() -> None:
 
 def test_unused_wallbox_is_not_listed() -> None:
     house = {"plant": {}, "profiles": {"live": {"consumers": []}}}
-    entries = iter_catalog_entries(house, {"wallboxes": [dict(_WALLBOX)]})
+    entries = iter_catalog_entries(house, {"wallboxes": [dict(_WALLBOX)]}, backend="loxone")
     assert not [e for e in entries if e.component_kind == "wallbox"]
 
 
@@ -154,7 +154,7 @@ def test_export_rejects_an_id_the_inbox_refuses() -> None:
         "batteries": [{"id": "BYD-1", "ehal_bindings": {"ess.BYD-1.sens_ess_soc": ""}}]
     }
     with pytest.raises(ValueError, match="BYD-1"):
-        signals_for_export(house, components, mode="needed")
+        signals_for_export(house, components, mode="needed", backend="loxone")
 
 
 # --- Control capability: activation flags next to a kept hub address --------------------

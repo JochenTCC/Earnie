@@ -28,7 +28,26 @@ def test_status_payload_defaults_plant_keys() -> None:
     assert payload["set_ess_active_power"] == 0.0
     assert payload["set_ess_charge_power_limit"] == 0.0
     assert payload["set_ess_discharge_power_limit"] == 0.0
+    # No battery binds the mode: an unbound 0.0 would look like a real Automatik command.
+    assert "set_ess_mode" not in payload
+
+
+def test_status_payload_flat_ess_mode_placeholder_only_when_bound() -> None:
+    # Activated (empty Merker) qualified key → the index carries the qualified id.
+    payload = build_loxone_status_payload(
+        loxone_sent={},
+        consumers=[],
+        plant_io_index={"ess.house.set_ess_mode": "ess.house.set_ess_mode"},
+        now_ts=1_700_000_000,
+    )
     assert payload["set_ess_mode"] == 0.0
+    sent = build_loxone_status_payload(
+        loxone_sent={"Earnie_Steuerbefehl": 2.0},
+        consumers=[],
+        plant_io_index={"Earnie_Steuerbefehl": "ess.house.set_ess_mode"},
+        now_ts=1_700_000_000,
+    )
+    assert sent["set_ess_mode"] == 2.0
 
 
 def test_status_payload_maps_plant_merker_to_ehal_kw() -> None:

@@ -72,13 +72,13 @@ def test_empty_push_key_is_not_a_migration_leftover():
     house = _house()
     components = _components({PV_WEST: ""})
     docs = {"house_profiles.json": house, "components.json": components}
-    assert pack_missing_required(house, components) is False
+    assert pack_missing_required(house, components, backend="loxone") is False
     assert step_required.detect(docs) is False
     assert step_retire.detect(docs) is False
 
 
 def test_activation_in_components_keeps_empty_push_key():
-    updated = activate_required_in_components(_components({PV_WEST: ""}))
+    updated = activate_required_in_components(_components({PV_WEST: ""}), backend="loxone")
     assert updated["pv_systems"][0]["ehal_bindings"] == {PV_WEST: ""}
 
 
@@ -95,7 +95,7 @@ def test_retire_apply_keeps_empty_push_key():
 
 
 def test_activated_push_key_is_read_live():
-    components = activate_required_in_components(_components({PV_WEST: ""}))
+    components = activate_required_in_components(_components({PV_WEST: ""}), backend="loxone")
     pushed = {INV_PV: 1343.0, PV_WEST: 1343.0, PV_EAST: 0.0}
     scoped = collect_scoped_pv_live_from_bindings(components, read_value=pushed.get)
     # roof_east has no activation key → not read, even though a value is pushed.

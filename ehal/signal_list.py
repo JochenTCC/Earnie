@@ -204,6 +204,7 @@ def build_signal_rows(
     published: dict[str, dict[str, Any]] | None = None,
     fetched_at: str | None = None,
     include_heartbeat: bool = True,
+    backend: str | None = None,
 ) -> list[SignalRow]:
     """Rows for every catalog signal (required + optional) plus heartbeats.
 
@@ -215,7 +216,7 @@ def build_signal_rows(
         _row_from_catalog(
             entry, inbox=inbox, published=published, fetched_at=fetched_at
         )
-        for entry in iter_catalog_entries(house, components)
+        for entry in iter_catalog_entries(house, components, backend=backend)
     ]
     if include_heartbeat:
         rows.append(
@@ -256,13 +257,14 @@ def signals_for_export(
     components: dict,
     *,
     mode: Literal["needed", "all"] = "needed",
+    backend: str | None = None,
 ) -> tuple[list[Signal], list[Signal]]:
     """Return (read_signals, write_signals) for VO/VI export.
 
     ``needed`` = activated bindings only (+ heartbeats).
     ``all`` = every catalog signal (required + optional), activated or not.
     """
-    entries = iter_catalog_entries(house, components)
+    entries = iter_catalog_entries(house, components, backend=backend)
     reads, writes = catalog_to_signals(
         entries, activated_only=(mode == "needed")
     )

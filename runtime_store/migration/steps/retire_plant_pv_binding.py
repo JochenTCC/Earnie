@@ -17,6 +17,7 @@ from house_config.required_signal_activation import (
     activate_required_in_house,
 )
 from runtime_store.data_model import stamp_data_model
+from runtime_store.migration.steps.required_signal_activation import pack_backend
 from runtime_store.migration.types import (
     Answers,
     Blocker,
@@ -156,7 +157,8 @@ def apply(docs: Docs, answers: Answers) -> StepResult:
         updated_c = activate_required_in_components(
             out.get("components.json")
             if isinstance(out.get("components.json"), dict)
-            else components
+            else components,
+            backend=pack_backend(docs),
         )
         stamp_data_model(updated_c)
         out["components.json"] = updated_c

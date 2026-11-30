@@ -29,6 +29,8 @@ Ein Schritt schreibt Verbraucher-Bindings von Legacy-`flex.{Kennung}.*` auf die 
 
 Ein weiterer Schritt entfernt das flache Anlagen-PV-Mapping (`plant.ehal_bindings.sens_pv_production_active`). Bei genau einem netzgekoppelten Wechselrichter mit PV wird die Merker-/Entity-Adresse auf `inv.{id}.sens_inv_power_pv` übernommen; bei mehreren Wechselrichtern blockiert die Migration mit Hinweis, die WR-PV-Mappings manuell zu setzen.
 
+Ein weiterer Schritt aktiviert fehlende Pflichtsignale als leere Schlüssel in `ehal_bindings`. Bei Loxone gehört bei jedem Speicher mit `control: full` der Steuerbefehl `ess.{slug}.set_ess_mode` dazu; danach die Virtual-In-Vorlage aus der Signalliste neu exportieren (siehe [Loxone-Anbindung](loxone-anbindung.md#batteriesteuerung)).
+
 Ein weiterer Schritt ergänzt fehlende Einträge unter `scenario_explorer_conf` in `config.json` mit den Standardwerten aus der mitgelieferten `config.example.json`, z. B. `season_mirror_to_last_month` oder `export_price_series`. Vorhandene Einträge bleiben unverändert.
 
 ### Datenmodell 5: Netznutzung und Tarifformat

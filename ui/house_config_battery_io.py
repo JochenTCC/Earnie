@@ -543,9 +543,11 @@ def upsert_battery(
     )
     from ehal.required_signals import grid_tied_house_battery_ids
     from house_config.required_signal_activation import activate_battery_required
+    from runtime_store.ehal_setup import active_ehal_backend
 
     save_spec = activate_battery_required(
         save_spec,
+        backend=active_ehal_backend(),
         grid_tied_house=entity_id
         in grid_tied_house_battery_ids([save_spec], data.get("inverters")),
     )

@@ -308,9 +308,10 @@ def upsert_inverter(
     )
     # ``ac_connection`` decides which batteries are grid-tied (→ sens_ess_power required).
     from house_config.required_signal_activation import activate_batteries_required
+    from runtime_store.ehal_setup import active_ehal_backend
 
     data["batteries"] = activate_batteries_required(
-        data.get("batteries"), data["inverters"]
+        data.get("batteries"), data["inverters"], backend=active_ehal_backend()
     )
     _save_components_document(data)
     return entity_id
