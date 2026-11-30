@@ -37,9 +37,12 @@ _capture: ContextVar[dict | None] = ContextVar("earnie_outdoor_forecast_capture"
 # Recorded series while replaying. ``_REPLAY_MISSING`` forbids a live fetch.
 _serve: ContextVar[dict | None] = ContextVar("earnie_outdoor_forecast_serve", default=None)
 _REPLAY_MISSING: dict = {"missing": True}
-# Recorded tilted irradiance while replaying: {surface key: {hour iso: W/m²}}, or
+# Recorded tilted irradiance while replaying (an :class:`_IrradianceReplay`), or
 # ``_IRRADIANCE_NOT_RECORDED`` for an entry recorded before the field existed.
-_irradiance_serve: ContextVar[dict | None] = ContextVar(
+# Recording per surface: ``{"hours": {hour iso: W/m²}, "reads": [{"start", "horizon", "ok"}]}``,
+# one read per call in call order, so a failed and a successful read of one surface in the
+# same cycle replay as they happened.
+_irradiance_serve: ContextVar[object | None] = ContextVar(
     "earnie_tilted_irradiance_serve", default=None
 )
 _IRRADIANCE_NOT_RECORDED: dict = {"not_recorded": True}
@@ -64,8 +67,16 @@ class IrradianceFetchFailedWhenRecorded(IrradianceNotRecorded):
     path, so the replay takes it too (callers catch :class:`IrradianceNotRecorded`)."""
 
 
-# Marker in a recorded surface: the live read failed in that cycle.
-_FETCH_FAILED_KEY = "_fetch_failed"
+_HOURS_KEY = "hours"
+_READS_KEY = "reads"
+
+
+class _IrradianceReplay:
+    """Recorded surfaces plus the replay's position in each read sequence."""
+
+    def __init__(self, recorded: dict) -> None:
+        self.recorded = recorded
+        self.next_read: dict[tuple[str, str, int], int] = {}
 _OPEN_METEO_MAX_FORECAST_DAYS = 16
 _OPEN_METEO_MIN_FORECAST_DAYS = 2
 
@@ -407,9 +418,9 @@ def get_hourly_tilted_irradiance_forecast_wm2(
         )
     except Exception:
         # The caller takes its archive path; the replay must take it too (review 2026-11-30).
-        _note_irradiance_fetch_failed(surface_key)
+        _note_irradiance_read(surface_key, start_dt, horizon, ok=False)
         raise
-    _note_captured_irradiance(surface_key, start_dt, vector)
+    _note_irradiance_read(surface_key, start_dt, horizon, ok=True, vector=vector)
     return vector
 
 
@@ -423,48 +434,94 @@ def _hour_key(start: datetime, offset: int) -> str:
     return (start + timedelta(hours=offset)).isoformat(timespec="minutes")
 
 
-def _note_captured_irradiance(surface_key: str, start: datetime, vector: list[float]) -> None:
+def _note_irradiance_read(
+    surface_key: str,
+    start: datetime,
+    horizon: int,
+    *,
+    ok: bool,
+    vector: list[float] | None = None,
+) -> None:
+    """Record one read (start, horizon, outcome) and, when it succeeded, its hours."""
     bucket = _capture.get()
     if bucket is None:
         return
-    by_hour = bucket.setdefault(CAPTURE_TILTED_KEY, {}).setdefault(surface_key, {})
-    for offset, value in enumerate(vector):
-        by_hour[_hour_key(start, offset)] = float(value)
+    surface = bucket.setdefault(CAPTURE_TILTED_KEY, {}).setdefault(
+        surface_key, {_HOURS_KEY: {}, _READS_KEY: []}
+    )
+    surface[_READS_KEY].append(
+        {"start": _hour_key(start, 0), "horizon": int(horizon), "ok": bool(ok)}
+    )
+    for offset, value in enumerate(vector or []):
+        surface[_HOURS_KEY][_hour_key(start, offset)] = float(value)
 
 
-def _note_irradiance_fetch_failed(surface_key: str) -> None:
-    bucket = _capture.get()
-    if bucket is None:
-        return
-    bucket.setdefault(CAPTURE_TILTED_KEY, {}).setdefault(surface_key, {})[_FETCH_FAILED_KEY] = True
+def _recorded_read_ok(
+    served: _IrradianceReplay, surface_key: str, start_key: str, horizon: int
+) -> bool:
+    """Outcome of the recorded read the replay is at for this surface / start / horizon.
+
+    Reads are taken in call order. When the replay reads more often than the cycle did, the
+    recorded outcome is reused only if every recorded read of these parameters had it.
+    """
+    surface = served.recorded.get(surface_key)
+    if not isinstance(surface, dict):
+        raise RecordedIrradianceMissing(
+            f"start_state.tilted_irradiance hat keine Fläche {surface_key} "
+            f"(aufgezeichnet: {sorted(served.recorded) or 'keine'})"
+        )
+    reads = surface.get(_READS_KEY)
+    if not isinstance(reads, list):
+        raise TypeError(
+            f"start_state.tilted_irradiance, Fläche {surface_key}: 'reads' fehlt oder ist "
+            "keine Liste"
+        )
+    outcomes = [
+        bool(read["ok"])
+        for read in reads
+        if read.get("start") == start_key and int(read.get("horizon", -1)) == horizon
+    ]
+    if not outcomes:
+        recorded = ", ".join(f"{r.get('horizon')} h ab {r.get('start')}" for r in reads)
+        raise RecordedIrradianceMissing(
+            f"start_state.tilted_irradiance, Fläche {surface_key}: kein Abruf über {horizon} h "
+            f"ab {start_key} aufgezeichnet (aufgezeichnet: {recorded or 'keine'})"
+        )
+    position_key = (surface_key, start_key, horizon)
+    position = served.next_read.get(position_key, 0)
+    served.next_read[position_key] = position + 1
+    if position < len(outcomes):
+        return outcomes[position]
+    if len(set(outcomes)) == 1:
+        return outcomes[0]
+    raise RecordedIrradianceMissing(
+        f"start_state.tilted_irradiance, Fläche {surface_key}: der Replay liest {horizon} h ab "
+        f"{start_key} öfter als der Zyklus ({len(outcomes)}×) mit wechselndem Ergebnis"
+    )
 
 
 def _irradiance_from_recording(
-    served: dict, surface_key: str, start: datetime, horizon: int
+    served: object, surface_key: str, start: datetime, horizon: int
 ) -> list[float]:
     if served is _IRRADIANCE_NOT_RECORDED:
         raise IrradianceNotRecorded(
             "Aufzeichnung ohne start_state.tilted_irradiance (vor diesem Feld aufgezeichnet); "
             "der Replay ruft keine Einstrahlungsprognose live ab"
         )
-    by_hour = served.get(surface_key)
-    if not isinstance(by_hour, dict):
-        raise RecordedIrradianceMissing(
-            f"start_state.tilted_irradiance hat keine Fläche {surface_key} "
-            f"(aufgezeichnet: {sorted(served) or 'keine'})"
+    start_key = _hour_key(start, 0)
+    if not _recorded_read_ok(served, surface_key, start_key, horizon):
+        raise IrradianceFetchFailedWhenRecorded(
+            f"Einstrahlung Fläche {surface_key}: Abruf ab {start_key} im aufgezeichneten Zyklus "
+            "fehlgeschlagen; der Replay nimmt wie der Zyklus die Vorjahreswerte"
         )
+    by_hour = served.recorded[surface_key].get(_HOURS_KEY) or {}
     vector: list[float] = []
     for offset in range(horizon):
         key = _hour_key(start, offset)
         if key not in by_hour:
-            if by_hour.get(_FETCH_FAILED_KEY):
-                raise IrradianceFetchFailedWhenRecorded(
-                    f"Einstrahlung Fläche {surface_key}: im aufgezeichneten Zyklus "
-                    "fehlgeschlagen; der Replay nimmt wie der Zyklus die Vorjahreswerte"
-                )
             raise RecordedIrradianceMissing(
                 f"start_state.tilted_irradiance, Fläche {surface_key}: keine Einstrahlung "
-                f"für {key} (Replay fragt {horizon} h ab {_hour_key(start, 0)})"
+                f"für {key} (Replay fragt {horizon} h ab {start_key})"
             )
         vector.append(float(by_hour[key]))
     return vector
@@ -480,7 +537,9 @@ def replay_tilted_irradiance(recorded: dict | None) -> Iterator[None]:
     """
     if recorded is not None and not isinstance(recorded, dict):
         raise TypeError("start_state.tilted_irradiance must be a dict when present")
-    token = _irradiance_serve.set(recorded if recorded is not None else _IRRADIANCE_NOT_RECORDED)
+    token = _irradiance_serve.set(
+        _IrradianceReplay(recorded) if recorded is not None else _IRRADIANCE_NOT_RECORDED
+    )
     try:
         yield
     finally:

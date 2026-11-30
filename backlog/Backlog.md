@@ -40,10 +40,6 @@ Open bugfixes → [Backlog-Bugfixes.md](Backlog-Bugfixes.md)
   - [ ] Release notes for the RC / official: go through the archive entries since the 2.7 cut that the beta notes skipped (189 feat / fix / unmarked entries in the evidence pack of 2026-11-25, 256 without audience marker; skill `release-notes` §3) and add the user-visible ones (decided 2026-11-27, maintainer).
   - [ ] Cut `release/2.8` at the RC / official (release plan above).
 
-- [ ] **Recorder replay: irradiance capture per read** `[qual]` *(from the reviews of the unpushed 2.8 commits, 2026-11-30; the rest of those findings is fixed or dropped)*:
-  - [ ] The collector's start hour comes from `planning_now()` at read time (`optimizer/thermal_live_store.py` → `resolve_live_collector_solar_kw` without `start`); a cycle that builds the store plan after an hour boundary records keys the replay does not ask for, and the replay fails loud. Pass `start` = matrix slot 0 as the window gains do.
-  - [ ] The capture is per surface, not per read (`data/outdoor_forecast._note_captured_irradiance`): two reads of one surface overwrite each other, and a failed read A (`_fetch_failed`) followed by a successful read B of the same surface lets the replay of A serve forecast values where the cycle used the archive. Record start, horizon and outcome per read.
-
 - [ ] **Grid import measurement: after the boundary interpolation** `[qual]` *(interpolation built 2026-11-30, see [Erledigt](Backlog-Erledigt.md))*:
   - [ ] **Push lag as offset:** the field test fitted best with the boundaries about 45 s later (the push lags the meter). Check the lag on a second install before building it in.
   - [ ] **Margin proposal:** the maintainer planned to lower `house_config/import_cap.MARGIN_PROPOSAL_KW` from 0.7 to about 0.5 kW after this fix. Decide whether that waits for a field check of the interpolation against the operator's export (maintainer); then update `docs/konfiguration/preise.md` and the release note fragment.

@@ -42,6 +42,14 @@ def _fetch_forbidden(*_a, **_k):
     raise AssertionError("replay must not fetch Open-Meteo")
 
 
+def _surface(hours: dict, *reads: tuple[str, int, bool]) -> dict:
+    """One recorded surface: its hours and the reads (start, horizon, ok) in call order."""
+    return {
+        "hours": dict(hours),
+        "reads": [{"start": s, "horizon": h, "ok": ok} for s, h, ok in reads],
+    }
+
+
 def _fake_fetch(calls: list):
     def _fetch(lat, lon, *, forecast_days, hourly_vars, extra_params=None, payload_transform=None):
         calls.append(extra_params)
@@ -126,11 +134,14 @@ def test_cycle_records_tilted_irradiance_per_surface(tmp_path, monkeypatch):
     start_state = _record_cycle(tmp_path, monkeypatch, _read)
 
     assert start_state["tilted_irradiance"] == {
-        "18|28|": {
-            "2026-11-21T10:00": 1000.0,
-            "2026-11-21T11:00": 1100.0,
-            "2026-11-21T12:00": 1200.0,
-        }
+        "18|28|": _surface(
+            {
+                "2026-11-21T10:00": 1000.0,
+                "2026-11-21T11:00": 1100.0,
+                "2026-11-21T12:00": 1200.0,
+            },
+            ("2026-11-21T10:00", 3, True),
+        )
     }
 
 
@@ -142,8 +153,12 @@ def test_cycle_without_irradiance_read_records_empty_map(tmp_path, monkeypatch):
 
 def test_replay_serves_recorded_irradiance_without_fetch(monkeypatch):
     monkeypatch.setattr(of, "_fetch_open_meteo_hourly_vars", _fetch_forbidden)
-    recorded = {"18|28|": {"2026-11-21T10:00": 0.0, "2026-11-21T11:00": 400.0,
-                           "2026-11-21T12:00": 800.0}}
+    recorded = {
+        "18|28|": _surface(
+            {"2026-11-21T10:00": 0.0, "2026-11-21T11:00": 400.0, "2026-11-21T12:00": 800.0},
+            ("2026-11-21T10:00", 3, True),
+        )
+    }
 
     with of.replay_tilted_irradiance(recorded):
         solar, source = tls.resolve_live_collector_solar_kw(_THERMAL, _PROFILE, 3, start=_NOW)
@@ -165,7 +180,7 @@ def test_replay_of_recording_without_this_surface_fails_loud(monkeypatch):
 
 def test_replay_of_short_recording_names_the_missing_hour(monkeypatch):
     monkeypatch.setattr(of, "_fetch_open_meteo_hourly_vars", _fetch_forbidden)
-    recorded = {"18|28|": {"2026-11-21T10:00": 0.0}}
+    recorded = {"18|28|": _surface({"2026-11-21T10:00": 0.0}, ("2026-11-21T10:00", 2, True))}
 
     with of.replay_tilted_irradiance(recorded):
         with pytest.raises(of.RecordedIrradianceMissing, match="2026-11-21T11:00"):
@@ -251,3 +266,85 @@ def test_cycle_whose_live_read_failed_replays_the_archive_path(tmp_path, monkeyp
         replayed = tls.resolve_live_collector_solar_kw(_THERMAL, _PROFILE, 3, start=_NOW)
 
     assert replayed == live["result"]
+
+
+def test_replay_of_a_read_the_cycle_did_not_make_fails_loud(monkeypatch):
+    """The recording holds the hours, but no read over this start / horizon: the replay
+    diverged from the cycle and must not serve hours another read left behind."""
+    monkeypatch.setattr(of, "_fetch_open_meteo_hourly_vars", _fetch_forbidden)
+    recorded = {
+        "18|28|": _surface(
+            {"2026-11-21T10:00": 0.0, "2026-11-21T11:00": 400.0, "2026-11-21T12:00": 800.0},
+            ("2026-11-21T10:00", 3, True),
+        )
+    }
+
+    with of.replay_tilted_irradiance(recorded):
+        with pytest.raises(of.RecordedIrradianceMissing, match="kein Abruf über 2 h"):
+            of.get_hourly_tilted_irradiance_forecast_wm2(
+                horizon=2, tilt_deg=18.0, azimuth_deg=28.0, latitude=47.4, longitude=9.7,
+                start=_NOW,
+            )
+
+
+def test_failed_then_successful_read_of_one_surface_replay_in_call_order(
+    tmp_path, monkeypatch
+):
+    """Backlog (review 2026-11-30): the capture was per surface. Read A failed (archive
+    path), read B of the same surface succeeded and stored its hours; the replay of A then
+    served B's forecast values where the cycle had used the archive."""
+    calls = {"n": 0}
+    fetch_ok = _fake_fetch([])
+
+    def _down_once(*args, **kwargs):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise OSError("Open-Meteo nicht erreichbar")
+        return fetch_ok(*args, **kwargs)
+
+    monkeypatch.setattr(of, "_fetch_open_meteo_hourly_vars", _down_once)
+    monkeypatch.setattr(
+        tls, "_archive_year_collector_solar_kw", lambda *_a, **_k: [0.1, 0.2, 0.3]
+    )
+    live: list = []
+
+    def _read():
+        live.append(tls.resolve_live_collector_solar_kw(_THERMAL, _PROFILE, 3, start=_NOW))
+        live.append(tls.resolve_live_collector_solar_kw(_THERMAL, _PROFILE, 3, start=_NOW))
+
+    start_state = _record_cycle(tmp_path, monkeypatch, _read)
+    assert live[0][1] == tls.SOLAR_SOURCE_ARCHIVE_FALLBACK
+    assert live[1][1] == tls.SOLAR_SOURCE_FORECAST
+
+    monkeypatch.setattr(of, "_fetch_open_meteo_hourly_vars", _fetch_forbidden)
+    with of.replay_tilted_irradiance(start_state["tilted_irradiance"]):
+        replayed = [
+            tls.resolve_live_collector_solar_kw(_THERMAL, _PROFILE, 3, start=_NOW),
+            tls.resolve_live_collector_solar_kw(_THERMAL, _PROFILE, 3, start=_NOW),
+        ]
+
+    assert replayed == live
+
+
+def test_replay_reading_more_often_reuses_only_a_uniform_outcome(monkeypatch):
+    monkeypatch.setattr(of, "_fetch_open_meteo_hourly_vars", _fetch_forbidden)
+    hours = {"2026-11-21T10:00": 0.0, "2026-11-21T11:00": 400.0}
+    uniform = {"18|28|": _surface(hours, ("2026-11-21T10:00", 2, True))}
+    mixed = {
+        "18|28|": _surface(hours, ("2026-11-21T10:00", 2, False), ("2026-11-21T10:00", 2, True))
+    }
+
+    def _read():
+        return of.get_hourly_tilted_irradiance_forecast_wm2(
+            horizon=2, tilt_deg=18.0, azimuth_deg=28.0, latitude=47.4, longitude=9.7,
+            start=_NOW,
+        )
+
+    with of.replay_tilted_irradiance(uniform):
+        assert _read() == _read() == [0.0, 400.0]
+    with of.replay_tilted_irradiance(mixed):
+        with pytest.raises(of.IrradianceFetchFailedWhenRecorded):
+            _read()
+        assert _read() == [0.0, 400.0]
+        with pytest.raises(of.RecordedIrradianceMissing, match="öfter als der Zyklus"):
+            _read()

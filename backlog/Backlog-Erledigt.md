@@ -2,6 +2,12 @@
 
 Archive of completed work. Open todos → [Backlog.md](Backlog.md) · Bugfixes → [Backlog-Bugfixes.md](Backlog-Bugfixes.md).
 
+### Recorder replay: irradiance capture per read (2026-11-30)
+
+- [x] **Recorder replay: irradiance capture per read** `[qual]` *(from the reviews of the unpushed 2.8 commits, 2026-11-30)*:
+  - The Live store plan reads the collector irradiance and the window gains from the matrix's slot 0 (`live_store_plan_for_matrix` → `plan_live_store_for_thermal_consumer(start=…)`), not from `planning_now()` at read time; built after an hour boundary it asked for hours the cycle did not record. Test `tests/test_thermal_live_collector_regression.py`.
+  - `start_state.tilted_irradiance` records per surface the hours and every read (start, horizon, outcome) in call order (`data/outdoor_forecast._note_irradiance_read`); the replay takes the reads in that order, so a failed read followed by a successful one of the same surface replays as archive then forecast. A replay read with no recorded read of that start / horizon fails loud; reading more often than the cycle reuses the outcome only when all recorded reads agree. Tests `tests/test_replay_tilted_irradiance.py`. The old format was never pushed, so no migration.
+
 ### SonarCloud new code smells: mechanical cleanup (2026-11-30)
 
 - [x] **Mechanical part of the 55 new code smells since 2026-11-23** `[qual]` *(2.8 RC hardening, step 8; analysis of `origin/main`)*: `S1172` unused `consumer` parameter of `integrations/loxone_flex_outputs._effective_consumer_power_kw` (six callers); `S1066` merged `if` in `integrations/ehal_live_pv.py`; `S3358` nested conditional in `optimizer/milp_result.py`; `S7498` `dict()` → literal (2×, `ui/chart_soc_price.py`); `S7632` `noqa` comment syntax in `ui/house_config_profile_groups.py`; `S1192` constants in `studies/viability/make_houses.py` and `params.py`; the 15 `S1192` duplicated YAML lines of the generated HA automation templates (`integrations/ha_carrier_*.py`) are excluded in `sonar-project.properties` (`yaml1`). Complexity, parameter counts and the won't-fix marks moved to **SonarCloud code smells — triage and mechanical cleanup** (Backlog.md).

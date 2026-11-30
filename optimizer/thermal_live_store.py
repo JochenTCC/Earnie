@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, field, replace
+from datetime import datetime
 
 from ehal.heat_fields import KIND_STORE_MAX
 from optimizer.thermal_coupled import (
@@ -345,12 +346,20 @@ def plan_live_store_for_thermal_consumer(
     solar_forecast_kw: list[float] | None = None,
     house_doc: dict | None = None,
     baseload_kw_by_hour: list[float] | None = None,
+    start: datetime | None = None,
 ) -> LiveStorePlan | None:
     """Build Live store plan from a thermal_annual house consumer; None if no store.
 
     House gains (SUSI P2): Grundlast from ``baseload_kw_by_hour`` (matrix forecast) or, without
     it, the flat Grundlast of the year model; windows from the forecast.
+
+    ``start``: first hour of the horizon (the matrix's slot 0). Without it the planning clock at
+    read time, which can be an hour later than the matrix when the plan is built after an hour
+    boundary (and then the replay asks for hours the cycle did not record).
     """
+    from runtime_store.planning_clock import planning_now
+
+    start_dt = start or planning_now()
     from house_config.heat_source import consumer_heat_source, heat_source_efficiency
 
     thermal = consumer.get("thermal") or consumer
@@ -364,7 +373,7 @@ def plan_live_store_for_thermal_consumer(
     solar_source = "provided"
     if resolved_solar is None:
         resolved_solar, solar_source = resolve_live_collector_solar_kw(
-            thermal, house_profile, len(ambient_forecast_c)
+            thermal, house_profile, len(ambient_forecast_c), start=start_dt
         )
     from integrations.ehal_live import fetch_heat_feedback
 
@@ -389,7 +398,6 @@ def plan_live_store_for_thermal_consumer(
     if living > 0.0:
         from optimizer.thermal_live_gains import live_gain_kw_by_hour
         from optimizer.thermal_parameters import house_thermal_parameters
-        from runtime_store.planning_clock import planning_now
 
         house_h = house_thermal_parameters(
             _thermal_with_nominal(thermal, consumer), house_profile=house_profile
@@ -397,7 +405,7 @@ def plan_live_store_for_thermal_consumer(
         gains, _gain_source = live_gain_kw_by_hour(
             consumer,
             house_profile,
-            start=planning_now(),
+            start=start_dt,
             horizon=len(ambient_forecast_c),
             baseload_kw_by_hour=baseload_kw_by_hour,
         )
@@ -464,8 +472,9 @@ def live_store_plan_for_matrix(
     from optimizer.thermal_live_gains import matrix_hourly_kw
 
     baseload = matrix_hourly_kw(matrix, "expected_p_act", horizon_h)
+    start = matrix_slot_datetime(matrix, 0)
     return cycle_memo(
-        key, lambda: _build_live_store_plan(source, house_profile, horizon_h, baseload)
+        key, lambda: _build_live_store_plan(source, house_profile, horizon_h, baseload, start)
     )
 
 
@@ -504,6 +513,7 @@ def _build_live_store_plan(
     house_profile: dict,
     horizon_h: int,
     baseload_kw_by_hour: list[float],
+    start: datetime,
 ) -> LiveStorePlan | None:
     return plan_live_store_for_thermal_consumer(
         source,
@@ -511,6 +521,7 @@ def _build_live_store_plan(
         ambient_forecast_c=_live_ambient_forecast(horizon_h),
         house_doc=None,
         baseload_kw_by_hour=baseload_kw_by_hour,
+        start=start,
     )
 
 
