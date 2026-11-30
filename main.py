@@ -417,6 +417,16 @@ def _plan_device_min_soc(
     return cycle, apply_device_min_soc(battery_params, cycle.held_pct)
 
 
+def _with_device_min_soc(battery_params: dict, min_soc_cycle) -> dict:
+    """Primary battery params for the writes, marked with the device minimum SoC held after
+    this cycle: a forced discharge's target SoC buffer stops there (Reserve P5)."""
+    from optimizer.ess_min_soc import apply_device_min_soc
+
+    if min_soc_cycle is None:
+        return battery_params
+    return apply_device_min_soc(battery_params, min_soc_cycle.held_pct)
+
+
 def _main_cycle(
     run_trigger: str, timing: CycleTimer, *, tick: datetime | None = None
 ) -> bool:
@@ -1017,6 +1027,7 @@ def _main_cycle(
                 automatik_discharge_cap_kw=automatik_discharge_cap,
                 target_soc=target_soc,
                 min_soc_pct=min_soc_cycle.write_pct if min_soc_cycle else None,
+                device_min_soc_pct=min_soc_cycle.held_pct if min_soc_cycle else None,
             )
             if min_soc_cycle is not None:
                 from integrations.ehal_live_ess_min_soc import finish_from_ha_records
@@ -1064,8 +1075,11 @@ def _main_cycle(
                 export_cap_kw=export_cap,
                 automatik_discharge_cap_kw=automatik_discharge_cap,
                 # Same live limits the plan used (primary battery, before reserves).
-                battery_params=apply_effective_ess_limits(
-                    config.get_battery_params(), telemetry=telemetry_for_export
+                battery_params=_with_device_min_soc(
+                    apply_effective_ess_limits(
+                        config.get_battery_params(), telemetry=telemetry_for_export
+                    ),
+                    min_soc_cycle,
                 ),
             )
             if min_soc_cycle is not None:
@@ -1135,8 +1149,11 @@ def _main_cycle(
             consumer_pv_follow,
             export_cap_kw=export_cap,
             automatik_discharge_cap_kw=automatik_discharge_cap,
-            battery_params=apply_effective_ess_limits(
-                config.get_battery_params(), telemetry=telemetry_for_export
+            battery_params=_with_device_min_soc(
+                apply_effective_ess_limits(
+                    config.get_battery_params(), telemetry=telemetry_for_export
+                ),
+                min_soc_cycle,
             ),
         )
         loxone_sent.update(

@@ -128,11 +128,16 @@ def reserve_price_floor(
     horizon = min(int(horizon), len(matrix))
     prices = [float(matrix[t]["k_act"]) for t in range(horizon)]
     drain = idle_drain_kw(bat) > 0.0
+    floor_soc = float(bat[FLOOR_SOC_KEY])
 
     def cost(price: float, hold_h: float) -> float:
         hold = 0.0
         if drain and price > 0.0:
-            hold = price / eff * idle_drain_hold_kwh(bat, max(0.0, hold_h)) / reserve_kwh
+            hold = (
+                price / eff
+                * idle_drain_hold_kwh(bat, max(0.0, hold_h), held_soc=floor_soc)
+                / reserve_kwh
+            )
         return price / eta_rt + hold
 
     basis_price = bat.get(BASIS_PRICE_KEY)
@@ -198,7 +203,10 @@ def reserve_floor_band_soc_pct(bat: dict, *, dt_h: float) -> float:
     if capacity <= 0.0:
         raise ValueError(f"Virtuelle Reserve: battery_capacity_kwh {capacity!r} <= 0.")
     minimum = BAND_MIN_READING_STEPS * SOC_READING_RESOLUTION_PCT
-    drain_pct = idle_drain_hold_kwh(bat, BAND_HOLD_SLOTS * dt_h) / capacity * 100.0
+    held_soc = float(bat[FLOOR_SOC_KEY])
+    drain_pct = (
+        idle_drain_hold_kwh(bat, BAND_HOLD_SLOTS * dt_h, held_soc=held_soc) / capacity * 100.0
+    )
     return max(minimum, drain_pct)
 
 

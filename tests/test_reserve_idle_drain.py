@@ -76,10 +76,10 @@ def test_negative_drain_fails_loud():
 
 
 def test_hold_cost_function_for_reserve_p2():
-    assert bat.idle_drain_hold_kwh(DRAINING, 4.0) == pytest.approx(0.5)
-    assert bat.idle_drain_hold_kwh(BATTERY, 4.0) == 0.0
+    assert bat.idle_drain_hold_kwh(DRAINING, 4.0, held_soc=50.0) == pytest.approx(0.5)
+    assert bat.idle_drain_hold_kwh(BATTERY, 4.0, held_soc=50.0) == 0.0
     with pytest.raises(ValueError):
-        bat.idle_drain_hold_kwh(DRAINING, -1.0)
+        bat.idle_drain_hold_kwh(DRAINING, -1.0, held_soc=50.0)
 
 
 def test_plant_battery_sums_the_drain():

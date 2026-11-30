@@ -134,16 +134,20 @@ def certain_idle_drain_kwh(
     return min(drain_kw * float(dt_h), room)
 
 
-def idle_drain_hold_kwh(battery_params: dict, hold_hours: float) -> float:
-    """Energy (kWh) the idle drain takes from a battery held above its floor for ``hold_hours``.
+def idle_drain_hold_kwh(battery_params: dict, hold_hours: float, *, held_soc: float) -> float:
+    """Energy (kWh) the idle drain takes from a battery held at ``held_soc`` for ``hold_hours``.
 
     The hold cost of a reserve (Reserve P2) and the refill band (Reserve P3) read the drain
     through this function. It is the value the plan and the simulation use
     (``idle_drain_kw``); a learned value (``runtime_store.idle_drain_learner``) is only a
-    suggestion until it is configured.
+    suggestion until it is configured. A battery held at or below the drain floor
+    (``idle_drain_floor_soc``: the device minimum SoC Earnie writes covers the reserve) does
+    not drain: the inverter holds the charge and takes its standby power from outside.
     """
     if hold_hours < 0.0:
         raise ValueError(f"hold_hours must be >= 0 (got {hold_hours!r}).")
+    if float(held_soc) <= idle_drain_floor_soc(battery_params) + 1e-9:
+        return 0.0
     return idle_drain_kw(battery_params) * float(hold_hours)
 
 
