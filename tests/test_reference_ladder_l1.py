@@ -325,3 +325,21 @@ def test_l0_sharing_key_is_unchanged_by_the_battery(ladder_env):
     assert reference_fingerprint(scenario) == reference_fingerprint(
         {**scenario, "battery_capacity_kwh": 10.0}
     )
+
+
+def test_l1_runs_on_a_season_mirrored_period(ladder_env, monkeypatch):
+    """The first sunrise window starts at SA₀, two days before the period: the mirror covers it."""
+    from simulation.historical_cache import HistoricalDataCache
+
+    monkeypatch.setattr("data.cons_data_season_mirror.is_season_mirror_enabled", lambda: True)
+    day = pd.Timestamp(LOW_EAUTO_DAY)
+    cache = HistoricalDataCache(season_mirror_window=(day, day))
+    cache.load()
+
+    result = _run_l1({**ladder_env, "cache": cache}, LOW_EAUTO_DAY, LOW_EAUTO_DAY)
+
+    unmirrored = _run_l1(ladder_env, LOW_EAUTO_DAY, LOW_EAUTO_DAY)
+    assert list(result.frame.index) == list(unmirrored.frame.index)
+    assert result.frame["sim_cost"].notna().all()
+    assert result.plausibility.results
+    assert result.plausibility.failed == []
