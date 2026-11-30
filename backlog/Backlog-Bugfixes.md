@@ -42,7 +42,7 @@ Fix is **implemented** (code + tests + optional PATCH in `version.py`), but **pr
 
 ## New Bugs (Do not remove this chapter — even if empty)
 
-- **Note (2026-11-30) — fix groups by shared source code** (updated 2026-11-30 after the 2026-11-28 review findings were done; one session per group):
+- **Note (2026-11-30) — fix groups by shared source code** (updated 2026-11-30 after the 2026-11-28 review findings were done; one session per group, each in its own worktree and branch, merged into `main` by the maintainer):
   - **G1 Log times:** repeated autumn hour lost; log and slot times read as planning-local on a host in another zone (`runtime_store/history_chart_rows._parse_completed_at`, `optimization_history`, `savings_ledger_store.log_entry_time`).
   - **G2 Hauskonfigurator entities:** "ID aus Bezeichnung übernehmen"; Powerstation consumer sync (`ui/house_config_battery_io.py`, `ui/house_config_entities_io.py`, `ui/house_config_io.py`).
   - **G3 Hauskonfigurator profile form:** EV day-plan defaults; horizon bars survive a reseed (`ui/house_config_profile_ev.py`, `ui/house_config_profile_horizon.py`, `_sync_profile_session`).
