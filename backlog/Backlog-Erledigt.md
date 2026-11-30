@@ -2,6 +2,10 @@
 
 Archive of completed work. Open todos → [Backlog.md](Backlog.md) · Bugfixes → [Backlog-Bugfixes.md](Backlog-Bugfixes.md).
 
+### SonarCloud new code smells: mechanical cleanup (2026-11-30)
+
+- [x] **Mechanical part of the 55 new code smells since 2026-11-23** `[qual]` *(2.8 RC hardening, step 8; analysis of `origin/main`)*: `S1172` unused `consumer` parameter of `integrations/loxone_flex_outputs._effective_consumer_power_kw` (six callers); `S1066` merged `if` in `integrations/ehal_live_pv.py`; `S3358` nested conditional in `optimizer/milp_result.py`; `S7498` `dict()` → literal (2×, `ui/chart_soc_price.py`); `S7632` `noqa` comment syntax in `ui/house_config_profile_groups.py`; `S1192` constants in `studies/viability/make_houses.py` and `params.py`; the 15 `S1192` duplicated YAML lines of the generated HA automation templates (`integrations/ha_carrier_*.py`) are excluded in `sonar-project.properties` (`yaml1`). Complexity, parameter counts and the won't-fix marks moved to **SonarCloud code smells — triage and mechanical cleanup** (Backlog.md).
+
 ### Backlog triage of the 2026-11-30 review findings (2026-11-30)
 
 - [x] **Review findings sorted: decided, fixed or dropped** `[qual]` *(maintainer 2026-11-30: the backlog has to shrink; a review finding goes into it only with a concrete failure case and when it is not fixed at once)*:

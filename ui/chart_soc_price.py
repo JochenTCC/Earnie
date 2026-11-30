@@ -31,7 +31,7 @@ def add_price_on_soc_axis_trace(
 ) -> None:
     """Preis auf der SoC-Achse — Stufen je Chart-Slot (QH/Stunde), an Slot-Rändern."""
     del extrap_start, extrap_end
-    line_style = line if line is not None else dict(color="red", width=2.5, shape="hv")
+    line_style = line if line is not None else {"color": "red", "width": 2.5, "shape": "hv"}
     line_x, line_y = _hourly_price_hv_xy(axis, df, column=column)
     if line_x.empty:
         return
@@ -83,6 +83,6 @@ def add_export_price_on_soc_axis_trace(
         extrap_end=extrap_end,
         column=_EXPORT_PRICE_COLUMN,
         name="Einspeisepreis",
-        line=dict(color="orange", width=2.5, dash="dash", shape="hv"),
+        line={"color": "orange", "width": 2.5, "dash": "dash", "shape": "hv"},
         hover_label="Einspeisepreis",
     )

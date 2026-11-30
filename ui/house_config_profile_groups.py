@@ -249,7 +249,7 @@ def _render_absent_mode_status(*, profile_absent: bool) -> None:
     }
     try:
         ehal_live, bound = read_ehal_absent_mode()
-    except Exception as exc:  # noqa: BLE001 — shown and logged, the form goes on
+    except Exception as exc:  # noqa: BLE001  # shown and logged, the form goes on
         # A crash is "not readable", never "not bound": the binding may well exist.
         logging.getLogger(__name__).warning("EHAL absent_mode read failed: %s", exc)
         effective = effective_absent_mode(profile_absent, None)

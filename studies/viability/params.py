@@ -25,6 +25,7 @@ _SECTIONS = {
     "szenarien", "standard_szenarien", "stichproben", "netz", "geraete",
 }
 _GRID = {"snap_im_preisjahr", "nutzer_tarife"}
+_FENSTER_EARNIE_KEY = "geraete.fenster_earnie"
 _APPLIANCES = {
     "aktiv", "seed", "rolle", "fenster_start", "fenster_earnie", "haeufungen", "haeufung_gewicht", "haeufung_breite_h",
     "geraete", "laeufe_je_woche",
@@ -138,7 +139,7 @@ def check_appliance_window(data: dict) -> None:
     first, last = data["fenster_earnie"]
     if (last - first) % 2 or last - first < 2:
         _fail(
-            "geraete.fenster_earnie",
+            _FENSTER_EARNIE_KEY,
             f"bei rolle flex muss die Breite gerade und mindestens 2 h sein, nicht {last - first} h",
         )
     longest = max(math.ceil(spec["dauer_h"] - _EPS) for spec in data["geraete"].values())
@@ -146,14 +147,14 @@ def check_appliance_window(data: dict) -> None:
         # L2 prices a block only up to the last published day-ahead day: before noon a block past
         # midnight is never priced, so L2 would pull every late run before midnight.
         _fail(
-            "geraete.fenster_earnie",
+            _FENSTER_EARNIE_KEY,
             f"{data['fenster_earnie']} beginnt vor {EPEX_DAY_AHEAD_PUBLISH_HOUR} Uhr und reicht ueber Mitternacht; "
             "L2 kennt dann die Preise nach Mitternacht nicht",
         )
     start_first, start_last = data["fenster_start"]
     if not first <= start_first <= start_last <= last:
         _fail(
-            "geraete.fenster_earnie",
+            _FENSTER_EARNIE_KEY,
             f"{data['fenster_earnie']} enthaelt die Starts fenster_start {data['fenster_start']} nicht",
         )
 
@@ -171,7 +172,7 @@ def _validated_appliances(raw: Any, persons: list[int]) -> dict:
     earnie_first, earnie_last = data["fenster_earnie"]
     # Start hours of the run day; 24 is midnight after it (Earnie reads start hours modulo 24).
     if not 0 <= earnie_first <= earnie_last <= 24:
-        _fail("geraete.fenster_earnie", f"ungueltig: {data['fenster_earnie']}")
+        _fail(_FENSTER_EARNIE_KEY, f"ungueltig: {data['fenster_earnie']}")
     check_appliance_window(data)
     per_week = _public(data["laeufe_je_woche"], "geraete.laeufe_je_woche")
     data["laeufe_je_woche"] = {

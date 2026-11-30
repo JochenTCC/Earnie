@@ -97,13 +97,13 @@ def with_live_pv_attribution(telemetry: dict[str, Any]) -> dict[str, Any]:
     # Prefer values already on telemetry (tests / adapters) over fresh reads.
     for key, value in telemetry.items():
         key_s = str(key)
-        if (
+        is_pv_power = (
             key_s.startswith("inv.") and key_s.endswith(".sens_inv_power_pv")
         ) or (
             key_s.startswith("pv.") and key_s.endswith(".sens_pv_production_active")
-        ):
-            if value is not None:
-                scoped[key_s] = max(0.0, float(value))
+        )
+        if is_pv_power and value is not None:
+            scoped[key_s] = max(0.0, float(value))
     return with_attributed_plant_pv(
         telemetry,
         scoped_live=scoped,

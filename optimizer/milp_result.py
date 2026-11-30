@@ -91,7 +91,9 @@ def _soc_clamp_percent(
     the plan: a held reserve floor sinks with the idle drain (``sink_bounds_with_idle_drain``).
     """
     ess_ids = model.ess_ids or []
-    key = (ess_ids[0] if ess_ids else None) if ess_id is None else ess_id
+    key = ess_id
+    if key is None and ess_ids:
+        key = ess_ids[0]
     min_soc = min(min_soc, _lowest_bound_percent(model, key, min_soc))
     relaxed = model.relaxed_soc_bounds_percent
     if not isinstance(relaxed, dict) or not relaxed or key not in relaxed:
