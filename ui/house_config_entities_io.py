@@ -534,7 +534,12 @@ def resolve_live_profile_id(house_doc: dict) -> str:
     return ids[0] if ids else ""
 
 
-def upsert_scenario(scenario: dict) -> None:
+def upsert_scenario(scenario: dict) -> str | None:
+    """Save ``scenario``; return a German warning for the UI or ``None``.
+
+    When the Live-Szenario now points at another house profile, the Powerstation
+    links are rebuilt from that profile (they belong to the live profile).
+    """
     from ui import house_config_io as _io
     from house_config.import_cap import parse_import_cap
     from house_config.label_uniqueness import assert_unique_label
@@ -565,8 +570,17 @@ def upsert_scenario(scenario: dict) -> None:
             updated.append(item)
     if not replaced:
         updated.append(payload)
+    is_live = bool(live_id and scenario_id == live_id)
+    live_profile_before = (
+        resolve_live_profile_id(_io.load_house_profiles()) if is_live else ""
+    )
     doc["scenarios"] = updated
     _io.save_backtesting_scenarios(doc)
+    if is_live and resolve_live_profile_id(_io.load_house_profiles()) != (
+        live_profile_before
+    ):
+        return _io.resync_powerstation_links_from_live_profile()
+    return None
 
 def reorder_scenarios(ordered_non_live_ids: list[str]) -> None:
     """Rewrite scenarios[] as Live (if any) then non-Live in the given order."""

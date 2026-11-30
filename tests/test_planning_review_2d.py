@@ -109,7 +109,9 @@ def test_renamed_powerstation_keeps_its_builtin_inverter(components_env, monkeyp
     from ui.planning_battery_inverter import persist_builtin_inverter
 
     # No house profiles in this env; the consumer push on rename is not under test.
-    monkeypatch.setattr(battery_io, "sync_consumers_from_powerstation_attached", lambda *a: None)
+    monkeypatch.setattr(
+        battery_io, "sync_consumers_from_powerstation_attached", lambda *a, **k: None
+    )
 
     bat_id, old_inv = _physical_ps_with_limits(components_env)
     upsert_pv_system(

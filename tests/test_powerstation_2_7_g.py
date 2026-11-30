@@ -536,6 +536,8 @@ def test_sync_consumers_from_powerstation_attached_detach(monkeypatch, tmp_path)
     )
     monkeypatch.setattr(entities_io.config, "reinit_config", lambda: None)
     monkeypatch.setattr(hc_io, "resolve_house_profiles_json_path", lambda: str(profiles))
+    # The links belong to the live house profile.
+    monkeypatch.setattr(entities_io, "resolve_live_profile_id", lambda _doc: "home")
     entities_io.sync_consumers_from_powerstation_attached("ps1", [])
     saved = json.loads(profiles.read_text(encoding="utf-8"))
     rec = saved["profiles"][0]["consumers"][0]["appliance_recommendation"]

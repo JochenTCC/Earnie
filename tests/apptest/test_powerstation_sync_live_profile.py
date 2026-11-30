@@ -33,10 +33,10 @@ _PS = {
 }
 
 
-def _reserve_consumer(ps_id: str) -> dict:
+def _reserve_consumer(ps_id: str, cid: str = "kuehl") -> dict:
     return {
-        "id": "kuehl",
-        "label": "Kühlbox",
+        "id": cid,
+        "label": f"Kühlbox {cid}",
         "type": "generic",
         "earnie_role": "manual",
         "nominal_power_kw": 0.1,
@@ -54,6 +54,11 @@ def _reserve_consumer(ps_id: str) -> dict:
             "powerstation_id": ps_id,
         },
     }
+
+
+def _consumer(profile_id: str, cid: str) -> dict:
+    profile = next(p for p in _profiles() if p["id"] == profile_id)
+    return next(c for c in profile["consumers"] if c["id"] == cid)
 
 
 def _profiles() -> list[dict]:
@@ -115,3 +120,106 @@ def test_saving_the_live_profile_still_rebuilds_the_links() -> None:
     live["consumers"] = [c for c in live["consumers"] if c["id"] != "kuehl"]
     _save(live)
     assert _attached(ps_id) == []
+
+
+# --- Review 2026-11-30: battery form and live-scenario switch -------------------------
+
+
+def _with_other_profile_link(ps_id: str, other: dict, cid: str = "box") -> None:
+    other["consumers"] = [_reserve_consumer(ps_id, cid)]
+    _save(other)
+    assert _attached(ps_id) == ["kuehl"]
+
+
+def test_battery_form_detach_leaves_another_profiles_link_alone() -> None:
+    from ui.house_config_entities_io import upsert_battery
+
+    ps_id, other = _setup()
+    _with_other_profile_link(ps_id, other)
+    upsert_battery(
+        {**_PS, "attached_consumer_ids": [], "attached_consumer_id": ""}, stable_id=ps_id
+    )
+    clear_house_profiles_doc_cache()
+    assert _attached(ps_id) == []
+    live_rec = _consumer("test_home", "kuehl")["appliance_recommendation"]
+    assert live_rec["mode"] == "advice"
+    other_rec = _consumer("zweitprofil", "box")["appliance_recommendation"]
+    assert other_rec["mode"] == "reserve"
+    assert other_rec["powerstation_id"] == ps_id
+
+
+def _live_scenario() -> dict:
+    path = Path(os.environ["EARNIE_BACKTESTING_SCENARIOS_PATH"])
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    return copy.deepcopy(next(s for s in doc["scenarios"] if s["id"] == "live"))
+
+
+def test_switching_the_live_profile_rebuilds_the_links() -> None:
+    from ui.house_config_entities_io import upsert_scenario
+
+    ps_id, other = _setup()
+    _with_other_profile_link(ps_id, other)
+    scenario = _live_scenario()
+    scenario["settings"]["house_profile_id"] = "zweitprofil"
+    assert upsert_scenario(scenario) is None
+    clear_components_doc_cache()
+    assert _attached(ps_id) == ["box"]
+
+
+def test_saving_reserve_links_without_a_live_profile_warns_the_user(monkeypatch) -> None:
+    from ui import house_config_entities_io
+    from ui.house_config_io import upsert_house_profile
+
+    ps_id, _other = _setup()
+    monkeypatch.setattr(house_config_entities_io, "resolve_live_profile_id", lambda _doc: "")
+    live = next(p for p in _profiles() if p["id"] == "test_home")
+    warning = upsert_house_profile(live)
+    assert warning is not None
+    assert "kein Live-Szenario mit gültigem Hausprofil" in warning
+    assert _attached(ps_id) == ["kuehl"]
+
+
+def test_battery_form_link_change_without_a_live_profile_is_refused(monkeypatch) -> None:
+    import pytest
+
+    from ui import house_config_entities_io
+    from ui.house_config_entities_io import upsert_battery
+
+    ps_id, _other = _setup()
+    before = Path(os.environ["EARNIE_COMPONENTS_PATH"]).read_bytes()
+    monkeypatch.setattr(house_config_entities_io, "resolve_live_profile_id", lambda _doc: "")
+    with pytest.raises(ValueError, match="kein Live-Szenario mit gültigem Hausprofil"):
+        upsert_battery(
+            {**_PS, "attached_consumer_ids": [], "attached_consumer_id": ""},
+            stable_id=ps_id,
+        )
+    assert Path(os.environ["EARNIE_COMPONENTS_PATH"]).read_bytes() == before
+
+
+def test_profile_form_shows_the_missing_live_profile_warning(monkeypatch) -> None:
+    from streamlit.testing.v1 import AppTest
+
+    from ui import house_config_entities_io
+
+    ps_id, _other = _setup()
+    monkeypatch.setattr(house_config_entities_io, "resolve_live_profile_id", lambda _doc: "")
+    script = Path(__file__).parent / "scripts" / "run_page_house_config.py"
+    at = AppTest.from_file(str(script)).run(timeout=30.0)
+    assert not at.exception, [e.value for e in at.exception]
+    at.number_input(key="test_home__house_annual_kwh").set_value(4100.0).run(timeout=30.0)
+    assert not at.exception, [e.value for e in at.exception]
+    assert next(p for p in _profiles() if p["id"] == "test_home")["annual_kwh"] == 4100.0
+    warnings = [w.value for w in at.warning]
+    assert any("kein Live-Szenario mit gültigem Hausprofil" in w for w in warnings), warnings
+    assert _attached(ps_id) == ["kuehl"]
+
+
+def test_battery_form_offers_only_live_profile_consumers() -> None:
+    from ui.planning_battery_fields import _manual_consumer_options
+
+    ps_id, other = _setup()
+    _with_other_profile_link(ps_id, other)
+    clear_house_profiles_doc_cache()
+    options, _labels = _manual_consumer_options()
+    assert "kuehl" in options
+    assert "box" not in options

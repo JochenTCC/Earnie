@@ -85,30 +85,63 @@ def _strip_attached_from_other_powerstations(
         _ent()._save_components_document(data)
 
 
+NO_LIVE_PROFILE_FOR_POWERSTATION = (
+    "Angeschlossene Verbraucher der Powerstation nicht übernommen: Es gibt kein "
+    "Live-Szenario mit gültigem Hausprofil. Die Zuordnung gilt für das Hausprofil des "
+    "Live-Szenarios — zuerst das Live-Szenario mit einem Hausprofil anlegen."
+)
+
+
+def _profiles_of(doc: dict) -> list[dict]:
+    raw_profiles = doc.get("profiles") or {}
+    if isinstance(raw_profiles, dict):
+        return [p for p in raw_profiles.values() if isinstance(p, dict)]
+    if isinstance(raw_profiles, list):
+        return [p for p in raw_profiles if isinstance(p, dict)]
+    return []
+
+
+def live_profile_id_for_powerstation_links() -> str:
+    """Live house profile id; ``ValueError`` (German) when none resolves."""
+    from ui import house_config_io as _io
+
+    live_id = _ent().resolve_live_profile_id(_io.load_house_profiles())
+    if not live_id:
+        raise ValueError(NO_LIVE_PROFILE_FOR_POWERSTATION)
+    return live_id
+
+
 def sync_consumers_from_powerstation_attached(
     powerstation_id: str,
     attached_ids: list[str],
+    *,
+    old_id: str = "",
+    links_changed: bool = True,
 ) -> None:
-    """Battery-form authoritative: push attached list → house-profile consumers."""
+    """Battery-form authoritative: push the attached list into the live profile's consumers.
+
+    The links belong to the live house profile (the runtime reads them against its
+    consumers); other profiles keep their own reserve links. On a rename
+    (``old_id``) their links to the old id move to the new one. A link change
+    (``links_changed``) needs the live profile (``ValueError`` otherwise); a pure
+    rename works without one.
+    """
     from house_config.powerstation import MODE_ADVICE, MODE_RESERVE
     from ui import house_config_io as _io
 
     ps_id = str(powerstation_id or "").strip()
     if not ps_id:
         return
+    previous = str(old_id or "").strip()
     wanted = {str(cid).strip() for cid in attached_ids if str(cid or "").strip()}
     doc = _io.load_house_profiles()
-    raw_profiles = doc.get("profiles") or {}
-    if isinstance(raw_profiles, dict):
-        profiles = list(raw_profiles.values())
-    elif isinstance(raw_profiles, list):
-        profiles = list(raw_profiles)
-    else:
-        profiles = []
+    live_id = _ent().resolve_live_profile_id(doc)
+    if not live_id and links_changed:
+        raise ValueError(NO_LIVE_PROFILE_FOR_POWERSTATION)
+    # No live profile on a pure rename: only the other-profile rewrite below applies.
     changed = False
-    for profile in profiles:
-        if not isinstance(profile, dict):
-            continue
+    for profile in _profiles_of(doc):
+        is_live = str(profile.get("id") or "").strip() == live_id
         for consumer in profile.get("consumers") or []:
             if not isinstance(consumer, dict):
                 continue
@@ -118,6 +151,12 @@ def sync_consumers_from_powerstation_attached(
             rec_raw = consumer.get("appliance_recommendation")
             rec = dict(rec_raw) if isinstance(rec_raw, dict) else {}
             current_ps = str(rec.get("powerstation_id") or "").strip()
+            if not is_live:
+                if previous and previous != ps_id and current_ps == previous:
+                    rec["powerstation_id"] = ps_id
+                    consumer["appliance_recommendation"] = rec
+                    changed = True
+                continue
             if cid in wanted:
                 if (
                     str(rec.get("mode") or "").strip().lower() != MODE_RESERVE
@@ -127,7 +166,7 @@ def sync_consumers_from_powerstation_attached(
                     rec["powerstation_id"] = ps_id
                     consumer["appliance_recommendation"] = rec
                     changed = True
-            elif current_ps == ps_id:
+            elif current_ps in {ps_id, previous} - {""}:
                 rec["mode"] = MODE_ADVICE
                 rec.pop("powerstation_id", None)
                 consumer["appliance_recommendation"] = rec
@@ -563,18 +602,24 @@ def upsert_battery(
 
     # Components first (validated on save), then scenarios and consumers; one reinit
     # at the end, so no reinit sees the new id in one file and the old in the other.
+    new_attached = list(save_spec.get("attached_consumer_ids") or [])
+    # Push battery→consumer when the attached list changed or the id did
+    # (consumers carry the powerstation id); not otherwise, or auto-persist
+    # of inherited fields would detach consumers.
+    links_changed = new_attached != prev_attached
+    push_links = is_powerstation and (links_changed or renamed)
+    if push_links and links_changed:
+        # Before any write: a link change needs the live profile.
+        live_profile_id_for_powerstation_links()
     with _io.deferred_reinit():
         _ent()._save_components_document(data)
         _update_scenarios_for_battery_save(
             entity_id, old_id, is_powerstation=is_powerstation
         )
-        if is_powerstation:
-            new_attached = list(save_spec.get("attached_consumer_ids") or [])
-            # Push battery→consumer when the attached list changed or the id did
-            # (consumers carry the powerstation id); not otherwise, or auto-persist
-            # of inherited fields would detach consumers.
-            if new_attached != prev_attached or renamed:
-                sync_consumers_from_powerstation_attached(entity_id, new_attached)
+        if push_links:
+            sync_consumers_from_powerstation_attached(
+                entity_id, new_attached, old_id=old_id, links_changed=links_changed
+            )
     return entity_id
 
 
