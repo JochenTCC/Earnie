@@ -131,7 +131,7 @@ Die Live-Planung rechnet mit denselben Gewinnen. Die Fenster-Einstrahlung kommt 
 
 Solare Gewinne brauchen stündliche Wetterdaten. Ohne Open-Meteo-Archiv, also nur mit dem Offline-Klima aus Tageswerten, bricht die Berechnung mit einer Meldung ab.
 
-**Stunden nach dem Archivende:** Das Open-Meteo-Archiv reicht nur bis wenige Tage vor heute. Für spätere Stunden nimmt das Klimamodell (modellierte PV, Heizung, Kühlung) denselben Tag und dieselbe Stunde des letzten vollständigen Archivjahres und schreibt das einmal ins Log. Ein Schaltjahr hat im Klimamodell 8784 Stunden; fällt der 29. Februar auf ein Referenzjahr ohne diesen Tag, gilt der 28. Februar.
+**Stunden nach dem Archivende:** Das Open-Meteo-Archiv reicht nur bis wenige Tage vor heute. Für spätere Stunden nimmt das Klimamodell (modellierte PV, Heizung, Kühlung) denselben Tag und dieselbe Stunde des letzten vollständigen Archivjahres und schreibt das ins Log (je Planungslauf und Art). Die Poolheizung (`thermal_rc`) rechnet in diesem Fall das ganze Jahr mit dem letzten vollständigen Archivjahr. Ein Schaltjahr hat im Klimamodell 8784 Stunden; fällt der 29. Februar auf ein Referenzjahr ohne diesen Tag, gilt der 28. Februar.
 
 <a id="kuehlung"></a>
 
@@ -676,7 +676,7 @@ Waschmaschine, Trockner usw. sind **`generic`-Verbraucher** in `house_profiles.j
 
 **Dauerlast:** `duration_h` ≥ 24 bei `runs_per_week` 7 (z. B. Server, Dev-PC) ist kein verschiebbarer Lauf. Der Szenario-Explorer bucht einen solchen Verbraucher in jedem Zeitslot mit `nominal_power_kw` als feste Last (Jahresverbrauch wie in der Referenz); im Live-Betrieb bleibt er ein manueller Verbraucher (Reserve/Powerstation wie konfiguriert).
 
-**Prüfung des Zeitplans:** Bei `runs_per_week` > 0 lehnt Earnie das Hausprofil beim Laden mit einer Meldung ab, die das Feld nennt, wenn `schedule.start_hour` fehlt oder keine ganze Stunde von 0 bis 23 ist, `schedule.start_shift_h` außerhalb von 0 bis 12 h liegt oder `schedule.duration_h` nicht größer als 0 ist. Ein Lauf muss außerdem am selben Tag enden (`start_hour` + `duration_h` ≤ 24), denn Tagesprofil, Tagesziel und erlaubte Stunden buchen einen Lauf in seinem Kalendertag; sonst die Startzeit vorverlegen oder die Dauer kürzen. Eine Dauerlast (`duration_h` ≥ 24) ist davon ausgenommen.
+**Prüfung des Zeitplans:** Bei `runs_per_week` > 0 lehnt Earnie das Hausprofil beim Laden mit einer Meldung ab, die das Feld nennt, wenn `schedule.start_hour` fehlt oder keine ganze Stunde von 0 bis 23 ist, `schedule.start_shift_h` außerhalb von 0 bis 12 h liegt oder `schedule.duration_h` fehlt bzw. nicht größer als 0 ist und sich nicht aus `annual_kwh`, `nominal_power_kw` und `runs_per_week` ableiten lässt. Ein Lauf muss außerdem am selben Tag enden (`start_hour` + `duration_h` ≤ 24), denn Tagesprofil, Tagesziel und erlaubte Stunden buchen einen Lauf in seinem Kalendertag; sonst die Startzeit vorverlegen oder die Dauer kürzen. Eine Dauerlast (`duration_h` ≥ 24) ist davon ausgenommen.
 
 **Reserve-Release:** Beim Start eines angeschlossenen Geräts gibt Earnie die virtuelle Energiereserve frei. Als Start gilt: digital aktiv **oder** Leistung ≥ Schwelle **oder** UI-Button. Im Nachlauf bucht Earnie den Restvorrat ab und lädt danach preisoptimal vor dem nächsten Zeitraum nach, in dem sich die Reserve lohnt ([Batterie & PV](batterie-pv.md)). Austausch-ID: `consumer.{hk_id}.sens_consumer_active`; Loxone-Default-VO/Merker `Earnie_Verbraucher_<Slug>_Aktiv` in `VO_Earnie_Consumer.xml`.
 

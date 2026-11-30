@@ -23,7 +23,10 @@ GRID_IMPORT_SOURCE_COUNTER = "counter"
 GRID_IMPORT_SOURCE_MEAN = "mean"
 # Key in the grid readings: when the import counter's latest value arrived (inbox ``last_ts``).
 IMPORT_PUSHED_AT_KEY = "total_pushed_at"
-# Import counter knots older than this are dropped on every tick (no cycle closed them).
+# Widest gap between two counter knots that a slot boundary is interpolated across. The cycle
+# pauses the sampler for about 2 minutes (field test); longer gaps are restarts or outages.
+MAX_BOUNDARY_GAP_SEC = 5 * 60
+# Import counter knots older than this are dropped on every tick with a counter read.
 IMPORT_KNOT_MAX_AGE = timedelta(hours=1)
 SAMPLE_LOG_DIRNAME = "power_samples"
 FIELD_GRID_POWER = "sens_grid_power_active"
@@ -96,8 +99,15 @@ def _default_read_energy() -> dict[str, dict[str, float]] | None:
         if not readings:
             return readings
         # read_ha_plant_energy had the adapter; its import id names the inbox row.
-        adapter = ehal_live.get_ha_adapter()
-        qids = getattr(getattr(adapter, "cfg", None), "push_read_qids", None) or {}
+        try:
+            qids = getattr(ehal_live.get_ha_adapter().cfg, "push_read_qids", None) or {}
+        except Exception as exc:  # noqa: BLE001 — the counters themselves are read
+            logger.warning(
+                "power_interval_sampler: HA-Adapter für die Push-Zeit des Bezugszählers nicht "
+                "verfügbar (%s) — Zählerstände ohne Push-Zeit.",
+                exc,
+            )
+            return readings
         return _with_import_push_time(readings, qids.get(FIELD_GRID_IMPORT))
     if ehal_live.is_ehal_network_backend():
         # OpenEMS (and other network backends): no energy side channel yet.
@@ -529,10 +539,20 @@ def _grid_import_from_counter(
 
     slot_end = interval_start + timedelta(minutes=QUARTER_HOUR_MINUTES)
     knots = _import_knots(state)
-    if not knots:
+    inside_slot = [(t, v) for t, v in knots if interval_start <= t <= slot_end]
+    if not inside_slot:
         return None
-    start_at = max(interval_start, knots[0][0])
-    end_at = min(slot_end, knots[-1][0])
+    # A boundary is interpolated only between knots at most MAX_BOUNDARY_GAP_SEC apart;
+    # across a longer gap (restart, outage) the window starts / ends at the nearest knot
+    # inside the slot instead (review 2026-11-30: 3.8 kW instead of 1.0 kW after an outage).
+    start_at, at_start = interval_start, _counter_at(knots, interval_start)
+    if at_start is None or at_start[1] > MAX_BOUNDARY_GAP_SEC:
+        start_at, value = inside_slot[0]
+        at_start = (value, 0.0, value)
+    end_at, at_end = slot_end, _counter_at(knots, slot_end)
+    if at_end is None or at_end[1] > MAX_BOUNDARY_GAP_SEC:
+        end_at, value = inside_slot[-1]
+        at_end = (value, 0.0, value)
     seconds = (end_at - start_at).total_seconds()
     if seconds < MIN_IMPORT_WINDOW_SEC:
         logger.warning(
@@ -540,10 +560,6 @@ def _grid_import_from_counter(
             max(seconds, 0.0),
             _iso(start_at),
         )
-        return None
-    at_start = _counter_at(knots, start_at)
-    at_end = _counter_at(knots, end_at)
-    if at_start is None or at_end is None:
         return None
     inside = [v for t, v in knots if start_at <= t <= end_at]
     values = [at_start[0], *inside, at_end[0]]

@@ -148,9 +148,11 @@ def _archive_window_wm2(profile: dict, surface, start: datetime, horizon: int) -
             surfaces=[surface],
             horizon=horizon_from_profile(profile),
         )
+    from data.open_meteo_climate_series import local_wall_clock_slot
+
     out: list[float] = []
     for offset in range(horizon):
-        slot = start + timedelta(hours=offset)
+        slot = local_wall_clock_slot(start + timedelta(hours=offset), climate.timezone)
         try:
             archive_slot = slot.replace(year=year)
         except ValueError:

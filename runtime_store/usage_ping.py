@@ -8,6 +8,7 @@ See ``docs/workflow/usage-ping.md``.
 """
 from __future__ import annotations
 
+import errno
 import json
 import logging
 import os
@@ -152,6 +153,13 @@ def save_state(state: dict[str, Any]) -> None:
                     pass
 
 
+# errno of a lock another process holds (flock: EWOULDBLOCK / EAGAIN, msvcrt: EACCES /
+# EDEADLOCK); any other OSError (no lock support on the mount) is raised at once.
+_LOCK_BUSY_ERRNOS = frozenset(
+    {errno.EAGAIN, errno.EWOULDBLOCK, errno.EACCES, getattr(errno, "EDEADLOCK", errno.EDEADLK)}
+)
+
+
 @contextmanager
 def state_update_lock() -> Iterator[None]:
     """Hold the cross-process lock for one read-modify-write of the usage-ping state.
@@ -168,7 +176,10 @@ def state_update_lock() -> Iterator[None]:
             try:
                 acquire_file_lock(handle)
                 break
-            except OSError:
+            except OSError as exc:
+                if exc.errno not in _LOCK_BUSY_ERRNOS:
+                    # Not "held by another process" (e.g. a mount without locks): say so.
+                    raise
                 if time.monotonic() >= deadline:
                     raise TimeoutError(
                         f"usage_ping: Sperre {path} nicht innerhalb von "

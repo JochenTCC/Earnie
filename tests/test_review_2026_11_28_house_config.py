@@ -714,3 +714,84 @@ def test_d6_missing_fix_cent_message_names_the_key():
 
     with pytest.raises(ValueError, match="fix_cent_kwh fehlt"):
         _import_tariff_spec({"id": "t", "type": "fixed_cent", "land": "AT"}, 0)
+
+
+# --- review of b8426d67 (2026-11-30) ---------------------------------------------------------
+
+
+def test_d3_missing_power_of_a_loaded_pool_filter_plans_with_the_documented_default():
+    """Bug: normalization stored 0.0 for a missing nominal_power_kw, so the documented
+    default (0.18 kW) never reached the plan and the planning raised."""
+    from house_config.planning_flex_converters import planning_pool_filter_to_milp
+    from house_config.profiles_consumers import _normalize_consumer
+
+    consumer = _normalize_consumer(
+        {"id": "pool_filter", "type": "generic", "schedule": {"start_hour": 10, "duration_h": 4}},
+        0,
+        "p",
+    )
+
+    assert planning_pool_filter_to_milp(consumer)["nominal_power_kw"] == pytest.approx(0.18)
+
+
+def test_d3_missing_power_of_a_loaded_thermal_rc_takes_the_documented_default():
+    from house_config.profiles_consumers import _normalize_consumer
+
+    rc = {
+        "setpoint_c": 28.0,
+        "tolerance_c": 1.0,
+        "water_volume_liters": 40000.0,
+        "heat_loss_kw_per_k": 0.1,
+        "heating_efficiency": 1.0,
+    }
+    consumer = _normalize_consumer({"id": "pool", "type": "thermal_rc", "thermal_rc": rc}, 0, "p")
+
+    assert consumer["nominal_power_kw"] == pytest.approx(2.8)
+    # An explicit 0 stays 0, so the planning refuses it.
+    zero = _normalize_consumer(
+        {"id": "pool", "type": "thermal_rc", "thermal_rc": rc, "nominal_power_kw": 0}, 0, "p"
+    )
+    assert zero["nominal_power_kw"] == 0.0
+
+
+def test_d4_replace_waits_for_a_reader_that_has_the_file_open(tmp_path, monkeypatch):
+    """Bug: on Windows os.replace fails with PermissionError while a reader holds the file;
+    the save failed at once instead of retrying briefly."""
+    import settings.json_io as json_io
+
+    path = tmp_path / "tariffs.json"
+    path.write_text("{}", encoding="utf-8")
+    real_replace = json_io.os.replace
+    calls = {"n": 0}
+
+    def busy_twice(src, dst):
+        calls["n"] += 1
+        if calls["n"] <= 2:
+            raise PermissionError(13, "Zugriff verweigert", dst)
+        real_replace(src, dst)
+
+    monkeypatch.setattr(json_io.os, "replace", busy_twice)
+    monkeypatch.setattr(json_io.time, "sleep", lambda _s: None)
+
+    json_io.write_json_dict(str(path), {"new": 2})
+
+    assert json.loads(path.read_text(encoding="utf-8"))["new"] == 2
+    assert calls["n"] == 3
+
+
+def test_d4_replace_gives_up_after_the_retries(tmp_path, monkeypatch):
+    import settings.json_io as json_io
+
+    path = tmp_path / "tariffs.json"
+    path.write_text(json.dumps({"keep": 1}), encoding="utf-8")
+
+    def always_busy(src, dst):
+        raise PermissionError(13, "Zugriff verweigert", dst)
+
+    monkeypatch.setattr(json_io.os, "replace", always_busy)
+    monkeypatch.setattr(json_io.time, "sleep", lambda _s: None)
+
+    with pytest.raises(PermissionError):
+        json_io.write_json_dict(str(path), {"new": 2})
+    assert json.loads(path.read_text(encoding="utf-8")) == {"keep": 1}
+    assert [p.name for p in tmp_path.iterdir()] == ["tariffs.json"]

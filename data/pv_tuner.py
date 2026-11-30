@@ -23,6 +23,7 @@ STATE_FILE = pv_counter_state_file()
 _PV_INTEGRAL_SCHEMA = 2
 # Longest sample gap (in daemon cycles) the trapezoid integral still bridges.
 _MAX_INTEGRAL_GAP_CYCLES = 2
+_GAP_SLACK_H = 60.0 / 3600.0
 
 
 def _save_state_atomic(file_path: str, data: dict) -> None:
@@ -82,7 +83,8 @@ def _delta_kwh_from_state(
         return 0.0
     if dt_h == 0:
         return 0.0
-    max_gap_h = _MAX_INTEGRAL_GAP_CYCLES * optimization_interval_hours()
+    # One missed cycle is bridged; the slack covers a cycle that starts a little late.
+    max_gap_h = _MAX_INTEGRAL_GAP_CYCLES * optimization_interval_hours() + _GAP_SLACK_H
     if dt_h > max_gap_h:
         # The trapezoid of two samples cannot stand for hours without data (daemon down).
         logger.warning(

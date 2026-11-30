@@ -215,6 +215,19 @@ def gapless_wall_clock_hours(series: pd.Series) -> pd.Series:
     return out
 
 
+def local_wall_clock_slot(slot: datetime, timezone: str) -> datetime:
+    """``slot`` on the archive's clock: local time of ``timezone`` without zone info.
+
+    The archive series are indexed by local wall clock (``timezone`` of the request); a slot
+    with a zone (planning matrix) is converted, a naive slot is taken as already local.
+    """
+    if slot.tzinfo is None:
+        return slot
+    from zoneinfo import ZoneInfo
+
+    return slot.astimezone(ZoneInfo(timezone)).replace(tzinfo=None)
+
+
 @dataclass
 class OpenMeteoClimateBundle:
     """Hourly Open-Meteo archive series for a contiguous date window."""
@@ -225,6 +238,13 @@ class OpenMeteoClimateBundle:
     _wall_clock: dict = field(default_factory=dict, init=False, repr=False, compare=False)
 
     def _slot_key(self, slot: datetime) -> pd.Timestamp:
+        if slot.tzinfo is not None:
+            # The archive index is local wall clock without zone; convert with
+            # ``local_wall_clock_slot`` first.
+            raise ValueError(
+                f"Klimareihe: Slot {slot.isoformat()} hat eine Zeitzone; erwartet wird die "
+                "Ortszeit des Archivs ohne Zone."
+            )
         return pd.Timestamp(slot.replace(minute=0, second=0, microsecond=0))
 
     def _irradiance_wm2_at(self, surface: TiltedSurface, slot: datetime) -> float | None:
@@ -299,8 +319,10 @@ class OpenMeteoClimateBundle:
         cached = self._wall_clock.get(key)
         if cached is None:
             gapless = gapless_wall_clock_hours(series)
+            # Shift on the gapless index: the slot before the skipped spring hour takes the
+            # value stamped at the hour the clock lands on (that hour's mean).
             cached = pd.Series(
-                series.reindex(gapless.index + pd.Timedelta(hours=1)).to_numpy(),
+                gapless.reindex(gapless.index + pd.Timedelta(hours=1)).to_numpy(),
                 index=gapless.index,
                 dtype=float,
             )

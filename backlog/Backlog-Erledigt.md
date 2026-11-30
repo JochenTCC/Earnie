@@ -2,6 +2,18 @@
 
 Archive of completed work. Open todos → [Backlog.md](Backlog.md) · Bugfixes → [Backlog-Bugfixes.md](Backlog-Bugfixes.md).
 
+### Review of the unpushed 2.8 commits — bug fixes (2026-11-30)
+
+- [x] **Bugs found by one review session per commit, each fixed with a test that fails on the old code** `[fix]`:
+  - `408e5df2` replay: a cycle whose live irradiance read failed (archive fallback) recorded nothing for the surface, so its replay failed loud; the failed read is now recorded (`_fetch_failed`) and the replay takes the archive path like the cycle (`IrradianceFetchFailedWhenRecorded`). Test `tests/test_replay_tilted_irradiance.py`.
+  - `ea9a68fd` climate: `collector_surface_series` shifted the raw series, so slot 01:00 on the spring day was NaN; it shifts the gapless series. Test `tests/test_climate_bundle_wall_clock.py`.
+  - `73cccbf7` data: the live archive fallbacks (window gains, collector) passed slots with a zone to the naive archive index (TypeError); `local_wall_clock_slot` converts them, `ModeledClimateContext._archive_slot` too, and the bundle refuses a slot with a zone with a clear message. Tests in `tests/test_climate_bundle_wall_clock.py`.
+  - `b8426d67` house_config: a missing `nominal_power_kw` was normalized to 0.0, so the documented defaults (pool heater 2.8 kW, pool filter 0.18 kW) never reached the plan and planning raised; normalization applies them. `write_json_dict` retries `os.replace` briefly on Windows sharing errors. Tests in `tests/test_review_2026_11_28_house_config.py`.
+  - `2100fff1` docs / code: an unreadable `optimization_history.jsonl` was swallowed (page said "no data"); the reader raises with the path, the daemon logs it and skips the SoC plausibility check of that cycle. Docs: `duration_h` rule, archive-end log, inverter wording, `battery_min_soc` < `battery_max_soc`, CSV W columns. Test in `tests/test_review_2026_11_28_ui.py`.
+  - `b309b331` sampler: a boundary was interpolated across any gap (3.8 instead of 1.0 kW after a 30-minute outage); across more than 5 minutes the window starts / ends at the nearest knot inside the slot. A failing HA adapter lookup no longer drops all counter readings. Test in `tests/test_grid_import_boundary_interpolation.py`.
+  - Risks fixed on the way: replay points `CONSUMER_STATE_FILE` back at the caller and cleans up even when the config reload fails; the usage-ping lock raises non-busy `OSError`s (no locks on the mount) at once; the PV integral bridges one missed cycle with 60 s slack. Tests in `tests/test_recorder_replay.py`, `tests/test_review_2026_11_28_runtime_store.py`, `tests/test_review_2026_11_28_data.py`.
+  - Open risks, nits and two maintainer decisions: Backlog.md, **Review of the unpushed 2.8 commits (2026-11-30)**.
+
 ### Reserve P4 / P5 — device floor in hold cost and discharge target (2026-11-30)
 
 - [x] **Hold cost and band without drain where the device holds the reserve; discharge target stops at the device floor** `[qual]` *(P4 review nit and P5 "not done" of Epic Reserve)*: `optimizer/battery.idle_drain_hold_kwh` takes the held SoC and returns 0 at or below the drain floor (device minimum SoC Earnie writes), so the P2 pays decision and the P3 band no longer charge a drain the inverter does not have. The forced-discharge target SoC buffer stops at the device minimum SoC held after the cycle (`integrations/loxone_ess_setpoints._discharge_floor_soc`; Loxone via `main._with_device_min_soc`, HA via `write_ess_setpoints_from_control(device_min_soc_pct=)`). Tests: `tests/test_reserve_hold_drain_device_floor.py`, two in `tests/test_ess_target_soc.py` (fail on the old code). Docs: `docs/konfiguration/batterie-pv.md`, `docs/dev/ess-min-soc-reserve-hold.md`.

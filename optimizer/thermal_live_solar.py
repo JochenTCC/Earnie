@@ -118,9 +118,11 @@ def _archive_year_collector_solar_kw(
     climate = ModeledClimateContext.for_house_profile(profile, kwp=0.0)
     archive_year = last_full_archive_year()
     bundle = climate._bundle_for_calendar_year(archive_year)
+    from data.open_meteo_climate_series import local_wall_clock_slot
+
     solar: list[float] = []
     for offset in range(horizon):
-        slot = start_dt + timedelta(hours=offset)
+        slot = local_wall_clock_slot(start_dt + timedelta(hours=offset), climate.timezone)
         try:
             archive_slot = slot.replace(year=archive_year)
         except ValueError:

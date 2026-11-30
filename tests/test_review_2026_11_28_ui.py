@@ -284,6 +284,25 @@ def test_23_history_read_error_surfaces(monkeypatch, loader) -> None:
         )
 
 
+@pytest.mark.parametrize("loader", ["_load_entries_by_hour", "_load_horizons_by_hour"])
+def test_23_unreadable_history_file_reaches_the_page(tmp_path, monkeypatch, loader) -> None:
+    """Review 2026-11-30: the JSONL reader swallowed the OSError and returned no rows, so the
+    page said "no data" although the docs promise the cause. A path that cannot be opened as
+    a file (a directory) must raise up to the page loader."""
+    from runtime_store import optimization_history
+    from ui.consumption_display import heat_content_history
+
+    unreadable = tmp_path / "optimization_history.jsonl"
+    unreadable.mkdir()
+    monkeypatch.setattr(optimization_history, "_history_paths_to_load", lambda: [str(unreadable)])
+    optimization_history._clear_jsonl_history_cache()
+    try:
+        with pytest.raises(OSError, match="Produktiv-Log"):
+            getattr(heat_content_history, loader)(datetime(2026, 11, 1), datetime(2026, 11, 2))
+    finally:
+        optimization_history._clear_jsonl_history_cache()
+
+
 # --- 24: a second Szenario-Explorer run on the same machine is refused -------------------
 
 

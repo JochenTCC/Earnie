@@ -318,6 +318,30 @@ def _normalize_thermal_rc_consumer(
             spec["thermal_control"] = {"loxone": dict(loxone)}
 
 
+# Documented planning defaults when ``nominal_power_kw`` is missing (user docs
+# flexible-verbraucher.md: pool heater 2.8 kW, pool filter 0.18 kW).
+THERMAL_RC_DEFAULT_POWER_KW = 2.8
+POOL_FILTER_DEFAULT_POWER_KW = 0.18
+
+
+def _normalized_nominal_power_kw(raw: dict, consumer_type: str, consumer_id: str) -> float:
+    """``nominal_power_kw`` of a consumer; a missing value takes the documented default.
+
+    Only a missing key (or empty value) takes the default; an explicit 0 stays 0, so the
+    planning refuses it. Other types keep 0.0 for a missing value.
+    """
+    from house_config.planning_flex_bridge import POOL_FILTER_ID
+
+    value = raw.get("nominal_power_kw")
+    if value is None or (isinstance(value, str) and not value.strip()):
+        if consumer_type == "thermal_rc":
+            return THERMAL_RC_DEFAULT_POWER_KW
+        if consumer_id == POOL_FILTER_ID:
+            return POOL_FILTER_DEFAULT_POWER_KW
+        return 0.0
+    return float(value)
+
+
 def _normalize_consumer(
     raw: dict,
     index: int,
@@ -350,7 +374,7 @@ def _normalize_consumer(
         "id": consumer_id,
         "label": label,
         "type": consumer_type,
-        "nominal_power_kw": float(raw.get("nominal_power_kw", 0.0) or 0.0),
+        "nominal_power_kw": _normalized_nominal_power_kw(raw, consumer_type, consumer_id),
         "profile_csv": str(raw.get("profile_csv", "")).strip(),
         "use_profile_csv": bool(raw.get("use_profile_csv", False)),
         "absent_mode_enabled": bool(raw.get("absent_mode_enabled", False)),

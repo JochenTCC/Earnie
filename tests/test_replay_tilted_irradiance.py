@@ -224,3 +224,30 @@ def test_mapping_error_names_the_irradiance_series(monkeypatch):
             horizon=2, tilt_deg=18.0, azimuth_deg=28.0, latitude=47.4, longitude=9.7,
             start=_NOW,
         )
+
+
+def test_cycle_whose_live_read_failed_replays_the_archive_path(tmp_path, monkeypatch):
+    """Bug (review 2026-11-30): Open-Meteo was down in the cycle, the collector took the
+    archive and the recorder stored nothing for the surface; the replay then failed loud
+    instead of taking the archive path like the cycle."""
+
+    def _down(*_a, **_k):
+        raise OSError("Open-Meteo nicht erreichbar")
+
+    monkeypatch.setattr(of, "_fetch_open_meteo_hourly_vars", _down)
+    monkeypatch.setattr(
+        tls, "_archive_year_collector_solar_kw", lambda *_a, **_k: [0.1, 0.2, 0.3]
+    )
+    live: dict = {}
+
+    def _read():
+        live["result"] = tls.resolve_live_collector_solar_kw(_THERMAL, _PROFILE, 3, start=_NOW)
+
+    start_state = _record_cycle(tmp_path, monkeypatch, _read)
+    assert live["result"] == ([0.1, 0.2, 0.3], tls.SOLAR_SOURCE_ARCHIVE_FALLBACK)
+
+    monkeypatch.setattr(of, "_fetch_open_meteo_hourly_vars", _fetch_forbidden)
+    with of.replay_tilted_irradiance(start_state["tilted_irradiance"]):
+        replayed = tls.resolve_live_collector_solar_kw(_THERMAL, _PROFILE, 3, start=_NOW)
+
+    assert replayed == live["result"]

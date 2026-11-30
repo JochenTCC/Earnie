@@ -372,8 +372,12 @@ class ModeledClimateContext:
         per kind and year). Maintainer decision 2026-11-29 (review data 12)."""
         from data.open_meteo_solar_archive import archive_latest_complete_date
 
+        from data.open_meteo_climate_series import local_wall_clock_slot
+
         archive_end = archive_latest_complete_date()
-        wall = slot_dt.replace(tzinfo=None) if slot_dt.tzinfo else slot_dt
+        # The archive bundles are indexed by local wall clock without zone.
+        slot_dt = local_wall_clock_slot(slot_dt, self.timezone)
+        wall = slot_dt
         if wall.date() <= archive_end:
             return slot_dt
         reference_year = _last_full_archive_year(archive_end)

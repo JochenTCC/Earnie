@@ -168,3 +168,25 @@ def test_bundled_pubkey_path_does_not_depend_on_cwd(
     assert Path(path) == repo_root / "share" / "registry" / "earnie_registry_pubkey.pem"
     assert os.path.isfile(path)
     reg.load_ed25519_public_key(path)
+
+
+def test_usage_ping_lock_without_lock_support_fails_at_once(tmp_path, monkeypatch):
+    """Review 2026-11-30: a mount without locks (ENOLCK) waited 10 s and then reported a
+    busy lock; it must raise the real error at once."""
+    import errno
+
+    from runtime_store import usage_ping
+
+    monkeypatch.setenv("EARNIE_RUNTIME_PATH", str(tmp_path / "runtime"))
+
+    def _no_locks(_handle):
+        raise OSError(errno.ENOLCK, "No locks available")
+
+    monkeypatch.setattr(usage_ping, "acquire_file_lock", _no_locks)
+    monkeypatch.setattr(usage_ping.time, "sleep", lambda _s: pytest.fail("must not wait"))
+
+    with pytest.raises(OSError) as raised:
+        with usage_ping.state_update_lock():
+            pass
+    assert raised.value.errno == errno.ENOLCK
+    assert not isinstance(raised.value, TimeoutError)

@@ -590,7 +590,15 @@ def _main_cycle(
     pv_snow_log = pv_snow.run_daemon_check(optimization_matrix)
 
     reported_soc = float(current_soc)
-    prev_logged_soc = optimization_history.latest_logged_soc_percent()
+    try:
+        prev_logged_soc = optimization_history.latest_logged_soc_percent()
+    except OSError as exc:
+        # The cycle still plans with the reported SoC; only the plausibility check is lost.
+        logger.warning(
+            "SoC-Plausibilität entfällt in diesem Zyklus: %s",
+            exc,
+        )
+        prev_logged_soc = None
     if prev_logged_soc is not None:
         battery_kw = float(live_power["battery"]) if live_power else 0.0
         history_rows = optimization_history._sorted_history_rows(

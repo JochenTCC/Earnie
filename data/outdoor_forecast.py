@@ -57,6 +57,15 @@ class IrradianceNotRecorded(LookupError):
 
 class RecordedIrradianceMissing(ValueError):
     """Replay of an entry that recorded irradiance, but not this surface / hour: fail loud."""
+
+
+class IrradianceFetchFailedWhenRecorded(IrradianceNotRecorded):
+    """Replay of a cycle whose live read of this surface failed: the cycle took the archive
+    path, so the replay takes it too (callers catch :class:`IrradianceNotRecorded`)."""
+
+
+# Marker in a recorded surface: the live read failed in that cycle.
+_FETCH_FAILED_KEY = "_fetch_failed"
 _OPEN_METEO_MAX_FORECAST_DAYS = 16
 _OPEN_METEO_MIN_FORECAST_DAYS = 2
 
@@ -341,60 +350,65 @@ def get_hourly_tilted_irradiance_forecast_wm2(
     served = _irradiance_serve.get()
     if served is not None:
         return _irradiance_from_recording(served, surface_key, start_dt, horizon)
-    forecast_days = _required_forecast_days(start_dt, horizon)
+    try:
+        forecast_days = _required_forecast_days(start_dt, horizon)
 
-    cache_key = (
-        round(lat, 4), round(lon, 4), forecast_days, tilt, azimuth,
-        shading.token() if shading is not None else "",
-    )
-    cached = _TILTED_CACHE.get(cache_key)
-    now = datetime.now()
-    if cached and cache_entry_fresh(
-        cached[0].timestamp(), _CACHE_TTL.total_seconds(), now_epoch=now.timestamp()
-    ):
-        hourly = cached[1]
-    else:
-        record_cycle_event(EVENT_WEATHER_FETCH)
-        if shading is None:
-            series = _fetch_open_meteo_hourly_vars(
-                lat,
-                lon,
-                forecast_days=forecast_days,
-                hourly_vars=(HOURLY_TEMP_VAR, HOURLY_TILTED_VAR),
-                extra_params={"tilt": tilt, "azimuth": azimuth},
-            )
+        cache_key = (
+            round(lat, 4), round(lon, 4), forecast_days, tilt, azimuth,
+            shading.token() if shading is not None else "",
+        )
+        cached = _TILTED_CACHE.get(cache_key)
+        now = datetime.now()
+        if cached and cache_entry_fresh(
+            cached[0].timestamp(), _CACHE_TTL.total_seconds(), now_epoch=now.timestamp()
+        ):
+            hourly = cached[1]
         else:
-            from data.solar_horizon import DNI_VAR, shade_hourly_payload
-
-            def _shade(payload):
-                return shade_hourly_payload(
-                    payload,
-                    tilted_var=HOURLY_TILTED_VAR,
-                    dni_var=DNI_VAR,
-                    lat=lat,
-                    lon=lon,
-                    tilt_deg=float(tilt),
-                    azimuth_deg=float(azimuth),
-                    horizon=shading,
+            record_cycle_event(EVENT_WEATHER_FETCH)
+            if shading is None:
+                series = _fetch_open_meteo_hourly_vars(
+                    lat,
+                    lon,
+                    forecast_days=forecast_days,
+                    hourly_vars=(HOURLY_TEMP_VAR, HOURLY_TILTED_VAR),
+                    extra_params={"tilt": tilt, "azimuth": azimuth},
                 )
+            else:
+                from data.solar_horizon import DNI_VAR, shade_hourly_payload
 
-            series = _fetch_open_meteo_hourly_vars(
-                lat,
-                lon,
-                forecast_days=forecast_days,
-                hourly_vars=(HOURLY_TEMP_VAR, HOURLY_TILTED_VAR, DNI_VAR),
-                extra_params={"tilt": tilt, "azimuth": azimuth},
-                payload_transform=_shade,
-            )
-        hourly = series[HOURLY_TILTED_VAR]
-        _TILTED_CACHE[cache_key] = (now, hourly)
-        _CACHE[(round(lat, 4), round(lon, 4), forecast_days)] = (now, series[HOURLY_TEMP_VAR])
-    vector = _map_to_horizon(
-        hourly,
-        start_dt,
-        horizon,
-        series_label=f"Einstrahlung ({HOURLY_TILTED_VAR}, Fläche {surface_key})",
-    )
+                def _shade(payload):
+                    return shade_hourly_payload(
+                        payload,
+                        tilted_var=HOURLY_TILTED_VAR,
+                        dni_var=DNI_VAR,
+                        lat=lat,
+                        lon=lon,
+                        tilt_deg=float(tilt),
+                        azimuth_deg=float(azimuth),
+                        horizon=shading,
+                    )
+
+                series = _fetch_open_meteo_hourly_vars(
+                    lat,
+                    lon,
+                    forecast_days=forecast_days,
+                    hourly_vars=(HOURLY_TEMP_VAR, HOURLY_TILTED_VAR, DNI_VAR),
+                    extra_params={"tilt": tilt, "azimuth": azimuth},
+                    payload_transform=_shade,
+                )
+            hourly = series[HOURLY_TILTED_VAR]
+            _TILTED_CACHE[cache_key] = (now, hourly)
+            _CACHE[(round(lat, 4), round(lon, 4), forecast_days)] = (now, series[HOURLY_TEMP_VAR])
+        vector = _map_to_horizon(
+            hourly,
+            start_dt,
+            horizon,
+            series_label=f"Einstrahlung ({HOURLY_TILTED_VAR}, Fläche {surface_key})",
+        )
+    except Exception:
+        # The caller takes its archive path; the replay must take it too (review 2026-11-30).
+        _note_irradiance_fetch_failed(surface_key)
+        raise
     _note_captured_irradiance(surface_key, start_dt, vector)
     return vector
 
@@ -418,6 +432,13 @@ def _note_captured_irradiance(surface_key: str, start: datetime, vector: list[fl
         by_hour[_hour_key(start, offset)] = float(value)
 
 
+def _note_irradiance_fetch_failed(surface_key: str) -> None:
+    bucket = _capture.get()
+    if bucket is None:
+        return
+    bucket.setdefault(CAPTURE_TILTED_KEY, {}).setdefault(surface_key, {})[_FETCH_FAILED_KEY] = True
+
+
 def _irradiance_from_recording(
     served: dict, surface_key: str, start: datetime, horizon: int
 ) -> list[float]:
@@ -436,6 +457,11 @@ def _irradiance_from_recording(
     for offset in range(horizon):
         key = _hour_key(start, offset)
         if key not in by_hour:
+            if by_hour.get(_FETCH_FAILED_KEY):
+                raise IrradianceFetchFailedWhenRecorded(
+                    f"Einstrahlung Fläche {surface_key}: im aufgezeichneten Zyklus "
+                    "fehlgeschlagen; der Replay nimmt wie der Zyklus die Vorjahreswerte"
+                )
             raise RecordedIrradianceMissing(
                 f"start_state.tilted_irradiance, Fläche {surface_key}: keine Einstrahlung "
                 f"für {key} (Replay fragt {horizon} h ab {_hour_key(start, 0)})"

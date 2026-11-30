@@ -6,7 +6,7 @@ of those minutes was lost, or the window failed its check and the slot fell back
 """
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -16,7 +16,7 @@ from runtime_store import power_interval_sampler as sampler
 
 def _pushed(moment: datetime) -> str:
     """The inbox stamps ``last_ts`` in aware UTC; the sampler's clock is naive local."""
-    return moment.astimezone().astimezone(tz=None).isoformat()
+    return moment.astimezone().astimezone(timezone.utc).isoformat()
 
 
 def _reading(total: float, pushed_at: datetime | None) -> dict:
@@ -143,3 +143,44 @@ def test_the_default_reader_adds_when_the_import_counter_arrived(monkeypatch):
 
     assert readings["grid"][sampler.IMPORT_PUSHED_AT_KEY] == pushed.isoformat()
     assert sampler._parse_push_ts(pushed.isoformat()) == pushed.astimezone().replace(tzinfo=None)
+
+
+def test_an_outage_before_the_slot_is_not_interpolated_across(tmp_path: Path):
+    """Bug (review 2026-11-30): the daemon was down 14:49-15:20, the EV charged 11 kW until
+    15:15, then 1 kW flowed. Interpolating 15:15 between 14:49 and 15:20 gave 3.8 kW; the
+    window must start at the first value after the restart."""
+    state = tmp_path / "sampler.json"
+    before = datetime(2026, 11, 7, 14, 49)
+    base = 100.012
+    _tick(state, before - timedelta(seconds=30), _reading(base, pushed_at=None))
+    _tick(state, before, _reading(base, pushed_at=None))
+    slot = datetime(2026, 11, 7, 15, 15)
+    restart = datetime(2026, 11, 7, 15, 20)
+    at_restart = base + 11.0 * 26 / 60 + 1.0 * 5 / 60
+
+    def counter(moment: datetime) -> float:
+        return at_restart + 1.0 * (moment - restart).total_seconds() / 3600.0
+
+    moment = restart
+    while moment < slot + timedelta(minutes=15):
+        _tick(state, moment, _reading(counter(moment), pushed_at=moment), grid_kw=1.0)
+        moment += timedelta(seconds=30)
+    end = slot + timedelta(minutes=15)
+
+    closed = _finalize(state, slot, end, _reading(counter(end), pushed_at=end))
+
+    assert closed["grid_import_source"] == sampler.GRID_IMPORT_SOURCE_COUNTER
+    assert closed["grid_import_kw"] == pytest.approx(1.0, abs=0.01)
+    assert closed["grid_import_start"] == "2026-11-07T15:20:00"
+
+
+def test_a_short_window_after_an_outage_keeps_the_mean(tmp_path: Path):
+    state = tmp_path / "sampler.json"
+    _tick(state, datetime(2026, 11, 7, 14, 0), _reading(100.012, pushed_at=None), grid_kw=2.0)
+    slot = datetime(2026, 11, 7, 15, 15)
+    for second in (12 * 60, 12 * 60 + 30, 13 * 60):
+        _tick(state, slot + timedelta(seconds=second), _reading(100.512, pushed_at=None), grid_kw=2.0)
+
+    closed = _finalize(state, slot, slot + timedelta(minutes=15), _reading(100.612, pushed_at=None))
+
+    assert closed["grid_import_source"] == sampler.GRID_IMPORT_SOURCE_MEAN

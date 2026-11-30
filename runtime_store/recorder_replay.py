@@ -142,12 +142,16 @@ def replay_recorded_cycle(
         )
     finally:
         _restore_env(previous_env)
-        # CONFIG was loaded from the replay env (deleted below): reload the caller's.
-        import config
+        try:
+            # CONFIG and the consumer state path pointed into the replay env (deleted
+            # below): point them back at the caller's.
+            import config
 
-        config.reinit_config()
-        if cleanup_env:
-            _best_effort_rmtree(env_root)
+            config.reinit_config()
+            _rebind_consumer_state_path()
+        finally:
+            if cleanup_env:
+                _best_effort_rmtree(env_root)
 
 
 def _solve_prepared_entry(

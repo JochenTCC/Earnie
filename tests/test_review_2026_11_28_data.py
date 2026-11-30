@@ -66,6 +66,19 @@ def test_review_data_7_pv_integral_long_gap_returns_none(caplog):
     ) == pytest.approx(1.25)
 
 
+def test_review_data_7_one_missed_cycle_starting_a_little_late_still_integrates():
+    """Review 2026-11-30: one missed cycle with the next one 7 s late (0.5 h + 7 s) fell
+    over the exact 2-cycle bound and wrote 0 kWh PV."""
+    from data import pv_tuner
+
+    prev = datetime(2026, 7, 1, 12, 0)
+    state = {"last_ts": prev.isoformat(timespec="seconds"), "last_power_w": 4000.0}
+
+    delta = pv_tuner._delta_kwh_from_state(4000.0, prev + timedelta(minutes=30, seconds=7), state)
+
+    assert delta == pytest.approx(4.0 * (30 * 60 + 7) / 3600.0)
+
+
 # --- 8: EU power reference day after the spring clock change --------------------------------
 
 

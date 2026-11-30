@@ -236,8 +236,12 @@ def _rows_from_jsonl_file(path: str) -> list[dict[str, Any]]:
                 row = _row_from_json_entry(entry)
                 if row is not None:
                     rows.append(row)
+    except FileNotFoundError:
+        # Rotated away between listing and reading: the file is gone, not unreadable.
+        logger.info("optimization_history: %s beim Lesen nicht mehr vorhanden.", path)
     except OSError as exc:
-        logger.warning("optimization_history: %s konnte nicht gelesen werden: %s", path, exc)
+        # Fail loud: the pages show the cause instead of "no data" (review 2026-11-30).
+        raise OSError(f"Produktiv-Log {path} konnte nicht gelesen werden: {exc}") from exc
     return rows
 
 

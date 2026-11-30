@@ -114,3 +114,57 @@ def test_thermal_rc_profile_reads_the_hour_of_the_slot_after_the_spring_change(m
     kw = climate.thermal_rc_consumer_kw_at({"id": "rc"}, datetime(2025, 7, 1, 12))
 
     assert kw == float(_position("2025-07-01 12:00"))
+
+
+# --- review of ea9a68fd / 73cccbf7 (2026-11-30) ---------------------------------------------
+
+
+def test_collector_series_fills_the_slot_before_the_spring_change():
+    """Slot 01:00 on the spring day reads the stamp 03:00 (the mean of 01:00 CET .. 03:00
+    CEST); only the last hour of the window has no next stamp."""
+    series = _bundle().collector_surface_series(_SURFACE)
+
+    assert series[pd.Timestamp("2025-03-30 01:00")] == float(_position("2025-03-30 03:00"))
+    assert series.isna().sum() == 1
+    assert pd.isna(series.iloc[-1])
+
+
+def test_a_slot_with_a_zone_is_refused_by_the_bundle_and_converted_by_the_helper():
+    from zoneinfo import ZoneInfo
+
+    from data.open_meteo_climate_series import local_wall_clock_slot
+
+    aware = datetime(2025, 7, 1, 10, tzinfo=ZoneInfo("UTC"))
+    with pytest.raises(ValueError, match="Zeitzone"):
+        _bundle()._irradiance_wm2_at(_SURFACE, aware)
+    assert local_wall_clock_slot(aware, "Europe/Vienna") == datetime(2025, 7, 1, 12)
+
+
+@pytest.mark.parametrize("which", ["collector", "window"])
+def test_live_archive_fallbacks_accept_planning_slots_with_a_zone(monkeypatch, which):
+    """Bug (review 2026-11-30): the planning matrix carries aware slots; the archive
+    fallback compared them with the naive archive index and raised TypeError."""
+    from zoneinfo import ZoneInfo
+
+    import data.open_meteo_solar_archive as archive
+    from data.modeled_climate import ModeledClimateContext
+
+    climate = ModeledClimateContext(lat=47.4, lon=9.7, timezone="Europe/Vienna")
+    climate.seed_year_bundle(_YEAR, _bundle())
+    monkeypatch.setattr(ModeledClimateContext, "for_house_profile", lambda *a, **k: climate)
+    monkeypatch.setattr(archive, "last_full_archive_year", lambda *a, **k: _YEAR)
+    start = datetime(2026, 7, 1, 12, tzinfo=ZoneInfo("Europe/Vienna"))
+
+    if which == "collector":
+        from optimizer.thermal_live_solar import _archive_year_collector_solar_kw
+
+        values = _archive_year_collector_solar_kw({}, _SURFACE, 1.0, start, 2)
+        expected = _bundle().thermal_kwh_at(_SURFACE, 1.0, datetime(2025, 7, 1, 12))
+    else:
+        from optimizer.thermal_live_gains import _archive_window_wm2
+
+        values = _archive_window_wm2({}, _SURFACE, start, 2)
+        expected = float(_position("2025-07-01 13:00"))
+
+    assert len(values) == 2
+    assert values[0] == pytest.approx(expected)

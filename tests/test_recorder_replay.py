@@ -541,3 +541,48 @@ def test_replay_restores_solver_env_and_caller_config(tmp_path, monkeypatch):
     assert os.environ["EARNIE_CBC_GAP_REL"] == "0.05"
     assert os.environ["EARNIE_MILP_SOLVER"] == "cbc"
     assert config.CONFIG.config_path == caller_config_path
+
+
+def test_replay_points_the_consumer_state_file_back_at_the_caller(tmp_path, monkeypatch):
+    """Review 2026-11-30: after a replay ``optimizer.CONSUMER_STATE_FILE`` still pointed into
+    the deleted replay env, so the next optimizer run in the process lost its state."""
+    import optimizer
+    from runtime_store import recorder_replay
+    from runtime_store.persist_paths import consumer_state_file
+
+    _cfg_with_battery(tmp_path, monkeypatch)
+    now = datetime.now().replace(microsecond=0)
+    matrix = _sample_matrix(4, base=now.replace(minute=0, second=0, microsecond=0))
+    slot_times = [row["slot_datetime"].isoformat() for row in matrix]
+    token = cycle_recorder.begin_cycle(
+        optimization_matrix=matrix,
+        planning_window={
+            "start": now.isoformat(timespec="seconds"),
+            "end": (now + timedelta(hours=24)).isoformat(timespec="seconds"),
+            "horizon_hours": 24,
+            "sunrise_anchor": slot_times[-1],
+            "slot_datetimes": slot_times,
+        },
+        soc_percent=55.0,
+        soc_percent_by_ess={"home": 55.0},
+        targets={},
+        timestamp=now,
+    )
+    assert cycle_recorder.finish_cycle(
+        token, mode=0, target_power_kw=0.0, battery_plan_kw=0.0, consumer_powers_kw={}
+    )
+    entry = cycle_recorder.read_segment_cycles(cycle_recorder.segment_path_for_day(now.date()))[0]
+    caller_state_file = consumer_state_file()
+    monkeypatch.setattr(optimizer, "CONSUMER_STATE_FILE", caller_state_file)
+
+    def _prepare(entry, cfg):
+        assert optimizer.CONSUMER_STATE_FILE != caller_state_file
+        raise _StopAfterPrepare
+
+    monkeypatch.setattr(recorder_replay, "_prepare_replay_inputs", _prepare)
+    with pytest.raises(_StopAfterPrepare):
+        replay_recorded_cycle(
+            entry, recorder_root=cycle_recorder.recorder_dir(), solver_mode="strict"
+        )
+
+    assert optimizer.CONSUMER_STATE_FILE == caller_state_file
