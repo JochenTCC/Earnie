@@ -275,7 +275,7 @@ def profile_csv_looks_digital(path: str, *, timezone_name: str) -> bool:
     if series.empty:
         return False
     declared_kw = bool(series.attrs.get(_DECLARED_KW_ATTR, False))
-    cleaned = series.dropna().sort_index()
+    cleaned = series.dropna().sort_index(kind="stable")
     cleaned = cleaned[~cleaned.index.duplicated(keep="last")]
     if cleaned.empty:
         return False
@@ -560,7 +560,7 @@ def normalize_hourly_power_kw(
     if series.empty:
         raise ValueError(f"Profil-CSV '{source}' enthält keine Datenzeilen.")
     declared_kw = bool(series.attrs.get(_DECLARED_KW_ATTR, False))
-    cleaned = series.dropna().sort_index()
+    cleaned = series.dropna().sort_index(kind="stable")
     cleaned = cleaned[~cleaned.index.duplicated(keep="last")]
     if cleaned.empty:
         raise ValueError(f"Profil-CSV '{source}' enthält keine gültigen Werte.")
@@ -767,7 +767,7 @@ def _load_canonical_raw_series(path: str) -> pd.Series:
     )
     values = [kw for _, kw in rows]
     series = pd.Series(values, index=index, dtype=float)
-    series = series[~series.index.isna()].sort_index()
+    series = series[~series.index.isna()].sort_index(kind="stable")
     series = series[~series.index.duplicated(keep="last")]
     series.attrs[_DECLARED_KW_ATTR] = declared_kw
     return series

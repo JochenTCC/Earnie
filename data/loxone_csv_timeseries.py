@@ -93,7 +93,9 @@ def load_loxone_raw_value_series(
         index=timestamps,
         name=str(df.columns[resolved]),
     )
-    series = series[~series.index.isna()].sort_index()
+    # Stable: equal stamps (the repeated autumn hour) keep file order, so ``keep="last"`` is
+    # the later pass; the default sort picked either pass (review of e2668b12).
+    series = series[~series.index.isna()].sort_index(kind="stable")
     return series[~series.index.duplicated(keep="last")]
 
 
@@ -241,7 +243,7 @@ def resample_to_hourly_zoh(series: pd.Series, *, timezone_name: str) -> pd.Serie
     one naive row fed by both passes (the loaders sort and merge the samples).
     """
     zone = require_timezone(timezone_name)
-    cleaned = series.dropna().sort_index()
+    cleaned = series.dropna().sort_index(kind="stable")
     cleaned = cleaned[~cleaned.index.duplicated(keep="last")]
     if cleaned.empty:
         return cleaned
@@ -291,7 +293,7 @@ def _series_to_hourly(
         index=timestamps,
         name=str(df.columns[value_column]),
     )
-    series = series[~series.index.isna()].sort_index()
+    series = series[~series.index.isna()].sort_index(kind="stable")
     return resample_to_hourly_zoh(series, timezone_name=timezone_name)
 
 

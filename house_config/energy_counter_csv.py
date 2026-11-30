@@ -57,7 +57,7 @@ def counter_kwh_to_power_kw(
     pass (duplicates keep the last sample). A sample at a nonexistent time raises.
     """
     zone = require_timezone(timezone_name)
-    cleaned = energy.dropna().sort_index()
+    cleaned = energy.dropna().sort_index(kind="stable")
     cleaned = cleaned[~cleaned.index.duplicated(keep="last")].astype(float)
     if len(cleaned) < 2:
         raise ValueError(
@@ -106,9 +106,14 @@ def counter_kwh_to_power_kw(
 
 def _real_instants(times: pd.DatetimeIndex, zone, *, source: str) -> pd.DatetimeIndex:
     """Naive wall-clock stamps in ``zone`` → aware instants (autumn: later pass)."""
+    if times.tz is not None:
+        raise ValueError(
+            f"Energiezähler-CSV '{source}': Zeitstempel mit Zeitzonen-Angabe werden nicht "
+            "unterstützt; Ortszeit ohne Zeitzone erwartet."
+        )
     try:
         return times.tz_localize(zone, ambiguous=False, nonexistent="raise")
-    except Exception as exc:  # pandas raises NonExistentTimeError (a ValueError subclass)
+    except ValueError as exc:  # a stamp in the spring DST gap
         raise ValueError(
             f"Energiezähler-CSV '{source}': Zeitstempel existiert in der Zeitzone "
             f"{zone.key} nicht ({exc})."

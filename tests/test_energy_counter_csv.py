@@ -301,3 +301,29 @@ def test_counter_stamp_in_the_spring_gap_raises() -> None:
     energy = pd.Series([1.0, 2.0, 3.0], index=idx)
     with pytest.raises(ValueError, match="existiert in der Zeitzone"):
         counter_kwh_to_power_kw(energy, source="gap", timezone_name=TZ)
+
+
+def test_autumn_counter_log_with_both_passes_keeps_the_power(tmp_path: Path) -> None:
+    """Review of e2668b12: a quarter-hour counter log writes 02:00–02:45 twice in the
+    autumn night. The unstable sort kept either pass per stamp, so the counter jumped back
+    (0 kW) and forward (spikes); the later pass in file order is kept now."""
+    real = pd.date_range("2026-10-23 22:00", "2026-10-25 22:00", freq="15min", tz="UTC")
+    wall = real.tz_convert(TZ).tz_localize(None)  # naive Vienna clock, 02:xx twice
+    hours = [(t - real[0]).total_seconds() / 3600.0 for t in real]
+    energy = pd.Series([1000.0 + 2.0 * h for h in hours], index=wall, dtype=float)
+    assert energy.index.duplicated().sum() == 4
+
+    path = tmp_path / "autumn_counter.csv"
+    _write_loxone_counter(path, energy, header="Datum;Zeit;Zählerstand [kWh]")
+    power = load_energy_counter_as_power_kw(str(path), timezone_name=TZ)
+    assert list(power.values) == pytest.approx([2.0] * len(power), abs=1e-9)
+
+    rows = load_and_normalize_profile_csv(str(path), timezone_name=TZ)
+    assert [p for _, p in rows] == pytest.approx([2.0] * len(rows), abs=1e-9)
+
+
+def test_counter_with_offset_stamps_names_the_offset() -> None:
+    idx = pd.DatetimeIndex(pd.to_datetime(["2026-06-01 00:00", "2026-06-01 01:00"]), tz="UTC")
+    energy = pd.Series([1.0, 3.0], index=idx)
+    with pytest.raises(ValueError, match="Zeitzonen-Angabe"):
+        counter_kwh_to_power_kw(energy, source="aware", timezone_name=TZ)
