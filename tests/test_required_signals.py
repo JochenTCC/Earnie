@@ -292,6 +292,16 @@ def test_migration_activates_ess_mode_on_existing_loxone_pack():
     assert detect(_full_battery_pack(None)) is True
 
 
-def test_migration_leaves_ha_and_openems_packs_alone():
-    for backend in ("ha", "openems"):
-        assert detect(_full_battery_pack(backend)) is False
+@pytest.mark.parametrize("backend", ["ha", "openems"])
+def test_migration_leaves_ha_and_openems_packs_alone(backend):
+    import copy
+
+    docs = _full_battery_pack(backend)
+    before = copy.deepcopy(docs["components.json"])
+    assert detect(docs) is False
+    result = apply(docs, {})
+    after = result.docs["components.json"]
+    after.pop("earnie_data_model", None)  # apply stamps the model; bindings stay
+    assert after == before
+    bindings = after["batteries"][0]["ehal_bindings"]
+    assert ess_field("house", "set_ess_mode") not in bindings
