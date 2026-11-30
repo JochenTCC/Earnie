@@ -199,6 +199,10 @@ channel is active; value = what the device holds after this cycle's write decisi
   `EARNIE_SKIP_SAFE_SETPOINTS_ON_START`): compute the target (§ 2, from the persisted reserve
   states) and write it once — unless the read-back (if mapped) or, without read-back, the
   persisted `last_written_pct` already equals it (see Q3). Counts against the cap.
+  A reserve whose state differs from the persisted `reserve_states` is not decided at
+  startup: the startup reads the stored reserve states without the cycle's trigger sync from
+  telemetry, and during an appliance run the slot advance books a released reserve empty. The
+  first cycle decides (2026-11-30: a restart during a run wrote a hold and a release).
 - The safe ESS push itself (Automatik) is safe with the channel: the device holds the floor.
 - **Fail-safe** (HA watchdog, Earnie unreachable): writes nothing to `set_ess_min_soc`. The last
   value stays in the device, which keeps the reserve — the safe state. A watchdog write would

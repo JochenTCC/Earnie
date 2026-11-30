@@ -841,6 +841,27 @@ def test_startup_writes_once_and_not_again_after_a_restart(channel, monkeypatch)
     assert second is not None and second.write_pct is None
 
 
+def test_startup_leaves_a_changed_reserve_state_to_the_first_cycle(channel, monkeypatch) -> None:
+    """Production 2026-11-30: a restart during an appliance run wrote a hold and a release.
+
+    The last cycle saw the reserve released (``discharging``, triggers synced from telemetry);
+    the slot advance then booked it empty. The startup reads the stored state without the
+    trigger sync, so it saw ``empty`` and latched a hold (5.7 → 7.0 %), and the first cycle,
+    with the appliance still running, released it again (7.0 → 5.7 %): two writes for nothing.
+    """
+    from integrations import ehal_live_ess_min_soc as mod
+
+    released = _cycle([_res("A", "discharging", 0.6, stored=0.3)], soc=30.0)
+    assert released.write_pct == pytest.approx(5.0)
+    monkeypatch.setattr("integrations.ehal_live.read_ess_soc", lambda: 7.0)
+    monkeypatch.setattr(mod.live.config, "get_battery_params", lambda: dict(_BAT))
+    monkeypatch.setattr(
+        "optimizer.powerstation_live.load_active_reserves",
+        lambda: [_res("A", "empty", 0.6, stored=0.0)],
+    )
+    assert mod.plan_startup_cycle() is None
+
+
 def test_startup_without_soc_defers_to_the_first_cycle(channel, monkeypatch) -> None:
     from integrations import ehal_live_ess_min_soc as mod
 

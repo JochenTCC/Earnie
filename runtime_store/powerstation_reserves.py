@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import logging
 import os
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from runtime_store.persist_paths import runtime_path
@@ -21,6 +21,11 @@ STATE_DISCHARGING = "discharging"
 _VALID_STATES = frozenset(
     {STATE_EMPTY, STATE_CHARGING, STATE_STANDBY, STATE_DISCHARGING}
 )
+
+# An appliance run ends only after this long without a run signal. Washing machines, dryers
+# and dishwashers run in intervals (soak, heat, dry); a pause must not split one program into
+# several runs (decision 2026-11-30, maintainer: at least 90 min; learned per appliance later).
+RESERVE_RUN_GAP_MIN = 90.0
 
 
 def _path() -> str:
@@ -128,6 +133,25 @@ def clear_refill_opened(entry: dict[str, Any]) -> None:
     entry["refill_opened_at"] = None
 
 
+def stamp_run_signal(entry: dict[str, Any], *, now: datetime | None = None) -> None:
+    """Remember when the appliance of a released reserve last showed a run signal."""
+    stamp = now or _utc_now()
+    entry["run_signal_at"] = stamp.astimezone(timezone.utc).isoformat()
+
+
+def run_continues(entry: dict[str, Any], *, now: datetime | None = None) -> bool:
+    """The appliance run of a released reserve still counts as running.
+
+    True until ``RESERVE_RUN_GAP_MIN`` after the last run signal. An entry without a stamp
+    (released before 2026-11-30, or never signalled) counts as ended.
+    """
+    last = _parse_iso(entry.get("run_signal_at"))
+    if last is None:
+        return False
+    moment = now or _utc_now()
+    return moment - last < timedelta(minutes=RESERVE_RUN_GAP_MIN)
+
+
 def set_fill_basis(entry: dict[str, Any], *, price: float, at: datetime) -> None:
     """Fill basis of the stored reserve (Reserve P2): import price and time it was bought.
 
@@ -178,10 +202,13 @@ def get_or_init_state(
     return entry
 
 
-def set_trigger(powerstation_id: str, *, active: bool) -> dict[str, Any]:
+def set_trigger(
+    powerstation_id: str, *, active: bool, now: datetime | None = None
+) -> dict[str, Any]:
     """Manual / live release latch.
 
-    ``active=True`` moves to discharging (floor released).
+    ``active=True`` moves to discharging (floor released) and stamps the run signal
+    (``run_continues``).
     ``active=False`` is an explicit UI reset: wipe storage and reopen refill
     (auto inactive must **not** call this — leftover drain stays in discharging).
     """
@@ -190,6 +217,8 @@ def set_trigger(powerstation_id: str, *, active: bool) -> dict[str, Any]:
         states, powerstation_id, target_kwh=0.0, update_target=False
     )
     entry["trigger_active"] = bool(active)
+    if active:
+        stamp_run_signal(entry, now=now)
     if active and entry["state"] in (STATE_STANDBY, STATE_CHARGING, STATE_EMPTY):
         entry["state"] = STATE_DISCHARGING
         clear_refill_opened(entry)
@@ -198,7 +227,21 @@ def set_trigger(powerstation_id: str, *, active: bool) -> dict[str, Any]:
         entry["state"] = STATE_EMPTY
         entry["stored_kwh"] = 0.0
         entry["refill_opened_at"] = None
+        entry["run_signal_at"] = None
         clear_fill_basis(entry)
         ensure_refill_opened(entry)
     save_reserve_states(states)
     return entry
+
+
+def note_run_signal(powerstation_id: str, *, now: datetime | None = None) -> bool:
+    """Stamp a run signal of a released reserve (wait loop); False when it is not released."""
+    states = load_reserve_states()
+    entry = states.get(powerstation_id)
+    if entry is None:
+        return False
+    if str(entry.get("state") or "") != STATE_DISCHARGING and not entry.get("trigger_active"):
+        return False
+    stamp_run_signal(entry, now=now)
+    save_reserve_states(states)
+    return True

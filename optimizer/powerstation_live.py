@@ -23,7 +23,7 @@ from optimizer.powerstation_reserve import (
     protected_kwh_from_state,
     virtual_asap_charge_kwh,
 )
-from runtime_store.powerstation_reserves import load_reserve_states, set_trigger
+from runtime_store.powerstation_reserves import load_reserve_states, note_run_signal, set_trigger
 from optimizer.powerstation_writes import (  # noqa: F401  (re-exported: setpoint writers)
     _binding_for_ps,
     _ha_remap_powerstation_fields,
@@ -245,11 +245,14 @@ def appliance_run_signal_active(
 def sync_triggers_from_telemetry(
     telemetry: dict[str, Any] | None,
     reserves: list[dict[str, Any]],
+    *,
+    now: datetime | None = None,
 ) -> None:
     """Release when any attached consumer runs (digital OR power OR PS out).
 
-    Inactive while discharging does **not** clear the latch — leftover
-    ``stored_kwh`` keeps draining until empty, then refill opens (2.7.p).
+    Inactive while discharging does **not** clear the latch: the run ends only
+    ``RESERVE_RUN_GAP_MIN`` after the last signal (``advance_reserve_after_slot``), so
+    the pauses of an interval program are one run. Each signal stamps the run.
     """
     consumers = _consumers_by_id()
     for reserve in reserves:
@@ -276,11 +279,13 @@ def sync_triggers_from_telemetry(
             power = _telemetry_number(telemetry, f"ess.{ps_id}.sens_ess_power")
             triggered = detect_trigger_from_power(power)
         if triggered:
-            set_trigger(ps_id, active=True)
+            set_trigger(ps_id, active=True, now=now)
 
 
 def release_virtual_reserves_on_appliance_start(
     on_read_error: ReadErrorReporter | None = None,
+    *,
+    now: datetime | None = None,
 ) -> list[str]:
     """Wait-loop check (Reserve P1): latch filled virtual reserves whose appliance runs.
 
@@ -308,9 +313,10 @@ def release_virtual_reserves_on_appliance_start(
         if str(ps_by_id[ps_id].get("backing") or BACKING_VIRTUAL) != BACKING_VIRTUAL:
             continue
         entry = states.get(ps_id)
-        if entry is None or entry.get("trigger_active"):
+        if entry is None:
             continue
-        if protected_kwh_from_state(entry) <= 1e-9:
+        running = bool(entry.get("trigger_active"))
+        if not running and protected_kwh_from_state(entry) <= 1e-9:
             continue
         if consumers is None:
             consumers = _consumers_by_id(report)
@@ -322,7 +328,11 @@ def release_virtual_reserves_on_appliance_start(
                 consumers_by_id=consumers,
                 on_read_error=report,
             ):
-                set_trigger(ps_id, active=True)
+                if running:
+                    # Released already: the signal only keeps the run going (pause gap).
+                    note_run_signal(ps_id, now=now)
+                    break
+                set_trigger(ps_id, active=True, now=now)
                 logger.info(
                     "Reserve %s freigegeben: Gerät %s läuft — Plan wird neu berechnet.",
                     ps_id,
@@ -338,8 +348,13 @@ def advance_virtual_reserves_from_plan(
     battery_plan_kw: float,
     dt_h: float,
     reserves: list[dict[str, Any]],
+    now: datetime | None = None,
 ) -> None:
-    """Attribute house charge/discharge to virtual carve-outs after a slot plan."""
+    """Attribute house charge/discharge to virtual carve-outs after a slot plan.
+
+    A released reserve is drained only by the house discharge; without one nothing is booked,
+    and every slot checks whether its appliance run is over (``advance_reserve_after_slot``).
+    """
     asap_total = virtual_asap_charge_kwh(reserves)
     charge_kw = max(0.0, float(battery_plan_kw))
     discharge_kw = max(0.0, -float(battery_plan_kw))
@@ -363,24 +378,13 @@ def advance_virtual_reserves_from_plan(
     discharging = [
         r for r in virtual if r.get("state") == "discharging" or r.get("trigger_active")
     ]
-    if discharging and discharge_kwh > 1e-9:
-        share = discharge_kwh / len(discharging)
-        for reserve in discharging:
-            advance_reserve_after_slot(
-                powerstation_id=str(reserve["powerstation_id"]),
-                discharged_kwh=share,
-            )
-    elif discharging:
-        # Trigger without measured house discharge: hand off target over runtime.
-        for reserve in discharging:
-            target = float(reserve.get("target_kwh") or 0.0)
-            runtime_h = max(0.25, target / max(0.1, float(reserve.get("target_kwh") or 0.1)))
-            # Fall back: consume a slot share of target.
-            step = target * min(1.0, dt_h / max(runtime_h, dt_h))
-            advance_reserve_after_slot(
-                powerstation_id=str(reserve["powerstation_id"]),
-                discharged_kwh=step,
-            )
+    share = discharge_kwh / len(discharging) if discharging else 0.0
+    for reserve in discharging:
+        advance_reserve_after_slot(
+            powerstation_id=str(reserve["powerstation_id"]),
+            discharged_kwh=share,
+            now=now,
+        )
 
     _ = asap_total  # documented equal-share uses needing list above
 

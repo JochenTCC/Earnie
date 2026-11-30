@@ -269,10 +269,27 @@ def plan_cycle(
         soc_reading=float(soc_reading),
         hold_kwh=entry.get("hold_kwh") or {},
     )
+    previous_states = entry.get("reserve_states") or {}
+    step_reason = change_reason(previous_states, target)
+    stale = [
+        ps_id
+        for ps_id, state in target.reserve_states.items()
+        if previous_states.get(ps_id) not in (None, state)
+    ]
+    if startup and stale:
+        # The startup reads the stored reserve states without the cycle's trigger sync from
+        # telemetry: during an appliance run the slot advance books a released reserve empty,
+        # and the next cycle releases it again. A state change is the first cycle's to decide.
+        logger.info(
+            "set_ess_min_soc: beim Start %s seit dem letzten Lauf — der erste Zyklus entscheidet "
+            "nach dem Abgleich der Gerätesignale",
+            step_reason,
+        )
+        return None
     decision = decide_write(
         target_pct=target.pct,
         last_pct=entry.get("last_written_pct"),
-        step_reason=change_reason(entry.get("reserve_states") or {}, target),
+        step_reason=step_reason,
         writes_today=len(entry.get("writes") or []),
         cap=max_writes_per_day(),
         startup=startup,

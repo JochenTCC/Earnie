@@ -200,10 +200,11 @@ def test_appliance_start_latches_once(reserve_setup):
     assert entry["trigger_active"] is True
     assert entry["state"] == store.STATE_DISCHARGING
 
-    # Latched: no second wake while the appliance keeps running.
-    calls_before = len(reserve_setup["signal_calls"])
+    # Latched: no second wake while the appliance keeps running; the signal only stamps the
+    # run (pause gap, ``run_continues``).
+    stamp_before = store.load_reserve_states()["vps"]["run_signal_at"]
     assert release() == []
-    assert len(reserve_setup["signal_calls"]) == calls_before
+    assert store.load_reserve_states()["vps"]["run_signal_at"] >= stamp_before
 
 
 def test_partly_filled_reserve_releases(reserve_setup):

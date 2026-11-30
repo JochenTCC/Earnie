@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+from datetime import datetime
 from typing import Any
 
 from house_config.powerstation import (
@@ -21,6 +22,7 @@ from runtime_store.powerstation_reserves import (
     ensure_refill_opened,
     get_or_init_state,
     load_reserve_states,
+    run_continues,
     save_reserve_states,
 )
 
@@ -355,8 +357,15 @@ def advance_reserve_after_slot(
     powerstation_id: str,
     charged_kwh: float = 0.0,
     discharged_kwh: float = 0.0,
+    now: datetime | None = None,
 ) -> dict[str, Any]:
-    """Update stored energy / state after a planning slot (or trigger handoff)."""
+    """Update stored energy / state after a planning slot (or trigger handoff).
+
+    A released reserve stays released while its appliance run continues
+    (``run_continues``: less than ``RESERVE_RUN_GAP_MIN`` since the last run signal), also
+    when the house discharge has used up its energy: a pause in the program is no run end.
+    After the gap the run is over and the reserve is empty (refill opens).
+    """
     states = load_reserve_states()
     # Preserve configured/learned target — never overwrite with placeholder 0.
     entry = get_or_init_state(
@@ -368,16 +377,19 @@ def advance_reserve_after_slot(
 
     if state == STATE_DISCHARGING or entry.get("trigger_active"):
         stored = max(0.0, stored - max(0.0, discharged_kwh))
-        if stored <= 1e-6:
+        if run_continues(entry, now=now):
+            entry["state"] = STATE_DISCHARGING
+            entry["stored_kwh"] = stored
+        else:
+            # The run is over (gap since the last signal, or never stamped): the reserve is
+            # empty; energy still in the battery is free and the hold latch keeps what it shows.
             entry["state"] = STATE_EMPTY
             entry["stored_kwh"] = 0.0
             entry["trigger_active"] = False
             entry["refill_opened_at"] = None
+            entry["run_signal_at"] = None
             clear_fill_basis(entry)
             ensure_refill_opened(entry)
-        else:
-            entry["state"] = STATE_DISCHARGING
-            entry["stored_kwh"] = stored
         save_reserve_states(states)
         return entry
 

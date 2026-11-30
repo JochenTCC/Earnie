@@ -314,6 +314,28 @@ button to take it over, and an editor field for `idle_drain_kw` in the house con
 drops `idle_drain_kw` today (`ui/house_config_battery_io._battery_save_spec` builds the
 saved entry field by field); it must pass the key through before the value is set live.
 
+### 5. Run end after a pause gap (2026-11-30)
+
+Washing machines, dryers and dishwashers run in intervals (soak, heat, dry) with no run signal
+in between. Until 2026-11-30 a released reserve ended when it was booked empty: by the share of
+the house discharge, or without one by a fallback that booked the target over one hour. An
+interval program then counted as several runs; production 2026-11-30: the dishwasher signalled at
+14:03, drew nothing until 15:38, the reserve was booked empty and held again (device minimum SoC
+5.7 → 12.4 %) and released at 15:38 again, two extra flash writes.
+
+- **Decision (maintainer, 2026-11-30):** a run ends `RESERVE_RUN_GAP_MIN` = 90 min after the
+  last run signal (at least 90 min; learned per appliance in a later version).
+- Every run signal stamps `run_signal_at` in `powerstation_reserves.json`: the cycle's trigger
+  sync (`set_trigger`) and the 30 s wait loop for a released reserve (`note_run_signal`, no
+  extra cycle).
+- `advance_reserve_after_slot`: while the run continues the reserve stays `discharging`, also
+  at `stored_kwh` 0 (no refill, no hold latch); the house discharge still drains `stored_kwh`.
+  After the gap (or without a stamp) the reserve is `empty`, refill opens, and the `set_ess_min_soc`
+  latch holds what the reading shows. The one-hour fallback drain without house discharge is gone.
+- Not changed: the chart forward simulation (`powerstation_soc_chart._apply_slot_to_entry`) still
+  mirrors the old drain, which only shapes the projected virtual SoC line.
+- Tests `tests/test_reserve_run_gap.py`.
+
 ## Field tests before the build (Reserve P0)
 
 On the maintainer's plant, Earnie in silent mode during each test, evaluation from the
