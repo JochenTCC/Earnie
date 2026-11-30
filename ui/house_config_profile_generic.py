@@ -21,7 +21,7 @@ from house_config.generic_schedule import (
     generic_annual_kwh,
     reject_legacy_start_flexibility,
 )
-from house_config.profiles_consumers import NOMINAL_POWER_DEFAULT_KEY
+from house_config.profiles_consumers import ANNUAL_KWH_ENTERED_KEY, NOMINAL_POWER_DEFAULT_KEY
 from house_config.id_slug import slug_id
 from house_config.thermal_labels import (
     CONSUMER_TYPE_LABELS,
@@ -393,10 +393,10 @@ def _render_generic_role_schedule(
         "nominal_power_kw": nominal,
         "schedule": item["schedule"],
     }
-    if consumer.get(NOMINAL_POWER_DEFAULT_KEY) is not None:
-        # An unchanged documented default keeps the entered annual energy (decision 2026-11-30).
-        preview_consumer[NOMINAL_POWER_DEFAULT_KEY] = consumer[NOMINAL_POWER_DEFAULT_KEY]
-        preview_consumer["annual_kwh"] = consumer.get("annual_kwh")
+    # An unchanged documented default keeps the entered annual energy (decision 2026-11-30).
+    for key in (NOMINAL_POWER_DEFAULT_KEY, ANNUAL_KWH_ENTERED_KEY):
+        if consumer.get(key) is not None:
+            preview_consumer[key] = consumer[key]
     item["annual_kwh"] = generic_annual_kwh(preview_consumer)
     st.metric("Jahresenergie (kWh/a)", f"{item['annual_kwh']:.0f}")
     return item

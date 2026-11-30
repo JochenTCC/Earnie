@@ -328,24 +328,45 @@ POOL_FILTER_DEFAULT_POWER_KW = 0.18
 # Marks a ``nominal_power_kw`` that came from the documented default (the file had none): the
 # save leaves it out while unchanged, so a later default still applies (decision 2026-11-30).
 NOMINAL_POWER_DEFAULT_KEY = "_nominal_power_default_kw"
+# With a defaulted power: the ``annual_kwh`` the file had. Absent = the file had none, so the
+# annual energy follows default power x schedule and is not written either.
+ANNUAL_KWH_ENTERED_KEY = "_annual_kwh_entered"
 
 
-def _documented_default_power_kw(raw: dict, consumer_type: str, consumer_id: str) -> float | None:
-    """The documented default when ``nominal_power_kw`` is missing, else ``None``."""
+def _type_default_power_kw(consumer_type: str, consumer_id: str) -> float | None:
     from house_config.planning_flex_bridge import POOL_FILTER_ID
 
-    value = raw.get("nominal_power_kw")
-    if value is not None and not (isinstance(value, str) and not value.strip()):
-        # An already normalized consumer (load -> save) carries the marker: its value is still
-        # the default while unchanged.
-        if nominal_power_is_default(raw):
-            return float(raw[NOMINAL_POWER_DEFAULT_KEY])
-        return None
     if consumer_type == "thermal_rc":
         return THERMAL_RC_DEFAULT_POWER_KW
     if consumer_id == POOL_FILTER_ID:
         return POOL_FILTER_DEFAULT_POWER_KW
     return None
+
+
+def _documented_default_power_kw(raw: dict, consumer_type: str, consumer_id: str) -> float | None:
+    """The documented default when ``nominal_power_kw`` is missing, else ``None``.
+
+    An already normalized consumer (load -> save, form) carries the marker: its value is still
+    the default while unchanged and while the marker is the default of its current type.
+    """
+    type_default = _type_default_power_kw(consumer_type, consumer_id)
+    value = raw.get("nominal_power_kw")
+    if value is None or (isinstance(value, str) and not value.strip()):
+        return type_default
+    if (
+        type_default is not None
+        and nominal_power_is_default(raw)
+        and float(raw[NOMINAL_POWER_DEFAULT_KEY]) == type_default
+    ):
+        return type_default
+    return None
+
+
+def _entered_annual_kwh(raw: dict):
+    """``annual_kwh`` the file had, for a consumer with a defaulted power."""
+    if NOMINAL_POWER_DEFAULT_KEY in raw:
+        return raw.get(ANNUAL_KWH_ENTERED_KEY)
+    return raw.get("annual_kwh")
 
 
 def _normalized_nominal_power_kw(raw: dict, consumer_type: str, consumer_id: str) -> float:
@@ -409,6 +430,9 @@ def _normalize_consumer(
     default_power = _documented_default_power_kw(raw, consumer_type, consumer_id)
     if default_power is not None:
         spec[NOMINAL_POWER_DEFAULT_KEY] = default_power
+        entered_annual = _entered_annual_kwh(raw)
+        if consumer_type == "generic" and entered_annual is not None:
+            spec[ANNUAL_KWH_ENTERED_KEY] = float(entered_annual)
     if "id_locked" in raw:
         spec["id_locked"] = bool(raw.get("id_locked"))
     provisional = str(raw.get("id_provisional_label") or "").strip()
@@ -496,7 +520,11 @@ def _copy_loxone_io_fields(consumer: dict, out: dict, *, outputs: bool = True) -
 
 
 def _serialize_generic_fields(consumer: dict, out: dict) -> None:
-    out["annual_kwh"] = consumer.get("annual_kwh", 0.0)
+    if not nominal_power_is_default(consumer):
+        out["annual_kwh"] = consumer.get("annual_kwh", 0.0)
+    elif consumer.get(ANNUAL_KWH_ENTERED_KEY) is not None:
+        out["annual_kwh"] = consumer[ANNUAL_KWH_ENTERED_KEY]
+    # else: derived from the default power; the next load derives it again from the schedule.
     if consumer.get("schedule"):
         out["schedule"] = consumer["schedule"]
     if _is_pool_filter_consumer(consumer):

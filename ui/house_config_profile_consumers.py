@@ -31,7 +31,7 @@ from house_config.entity_id_lock import (
 )
 from house_config.house_gains import INTERNAL_GAIN_FACTOR_KEY, default_consumer_gain_factor
 from house_config.id_slug import slug_id
-from house_config.profiles_consumers import NOMINAL_POWER_DEFAULT_KEY
+from house_config.profiles_consumers import ANNUAL_KWH_ENTERED_KEY, NOMINAL_POWER_DEFAULT_KEY
 from house_config.thermal_labels import CONSUMER_TYPE_LABELS
 from ui.form_layout import (
     labeled_checkbox,
@@ -348,9 +348,10 @@ def _render_consumer_form_body(
     }
     if c_type != "ev":
         item["nominal_power_kw"] = nominal
-        if consumer.get(NOMINAL_POWER_DEFAULT_KEY) is not None:
-            # Keeps an unchanged documented default out of the file (decision 2026-11-30).
-            item[NOMINAL_POWER_DEFAULT_KEY] = consumer[NOMINAL_POWER_DEFAULT_KEY]
+        # Keeps an unchanged documented default out of the file (decision 2026-11-30).
+        for key in (NOMINAL_POWER_DEFAULT_KEY, ANNUAL_KWH_ENTERED_KEY):
+            if consumer.get(key) is not None:
+                item[key] = consumer[key]
     # „Haus Wärme“: the absent-mode setback is a house setting (group „Heizung“).
     if c_type != "thermal_annual":
         # Rendered in „Betrieb“ at the end of the form; the slot keeps the key order.

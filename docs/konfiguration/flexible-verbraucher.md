@@ -644,7 +644,7 @@ Der Filter ist ein eigener Verbraucher `pool_filter`. Die Heizung bleibt ein sep
 | `filter_schedule.enabled` | `true` = das native Duty-Cycle-Fenster sperrt MILP-Slots |
 | `filter_schedule.config_fallback` | Festes Fenster für Backtesting/Offline (kein natives Live-Fenster) |
 
-Fehlt `nominal_power_kw` am Filter, plant Earnie mit 0,18 kW. Diesen Vorgabewert schreibt Earnie beim Speichern nicht in die Datei, und der Jahresverbrauch bleibt bei `annual_kwh`. Fehlt auch `annual_kwh`, rechnet Earnie den Jahresverbrauch aus 0,18 kW und dem Zeitplan. Eine eingetragene Leistung von 0 kW lehnt die Planung mit einer Meldung ab, die den Verbraucher nennt.
+Fehlt `nominal_power_kw` am Filter, plant Earnie mit 0,18 kW. Diesen Vorgabewert schreibt Earnie beim Speichern nicht in die Datei, und der Jahresverbrauch bleibt bei `annual_kwh`. Fehlt auch `annual_kwh`, rechnet Earnie den Jahresverbrauch aus 0,18 kW und dem Zeitplan; dieser Wert folgt jeder Änderung am Zeitplan und steht ebenfalls nicht in der Datei. Eine eingetragene Leistung von 0 kW lehnt die Planung mit einer Meldung ab, die den Verbraucher nennt.
 
 Earnie schaltet nur **ergänzend** außerhalb des nativen Fensters ein (`flex.pool_filter.set_enable`). Entwickler-Spec: [Pool-Filter](../dev/done/swimspa-filter.md).
 

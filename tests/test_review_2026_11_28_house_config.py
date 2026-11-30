@@ -954,3 +954,104 @@ def test_d3_consumer_form_keeps_the_default_power_out_of_the_file():
 
     assert "nominal_power_kw" not in saved
     assert saved["annual_kwh"] == pytest.approx(300.0)
+
+
+def test_d3_default_marker_does_not_survive_a_type_switch():
+    """Review of 964a23da: a thermal_rc without power (default 2.8 kW) switched to generic in
+    the form kept the marker, so the 2.8 kW shown was not written and reloaded as 0 kW."""
+    from house_config.profiles_consumers import (
+        NOMINAL_POWER_DEFAULT_KEY,
+        _documented_default_power_kw,
+        _normalize_consumer,
+        _serialize_consumer,
+    )
+
+    switched = {
+        "id": "heizstab",
+        "type": "generic",
+        "nominal_power_kw": 2.8,
+        NOMINAL_POWER_DEFAULT_KEY: 2.8,
+        "schedule": {"runs_per_week": 7, "start_hour": 10, "duration_h": 2},
+    }
+    saved = _serialize_consumer(_normalize_consumer(switched, 0, "p"))
+    assert saved["nominal_power_kw"] == pytest.approx(2.8)
+    # The other way round: the pool filter's 0.18 marker is no default of a thermal_rc.
+    raw = {"nominal_power_kw": 0.18, NOMINAL_POWER_DEFAULT_KEY: 0.18}
+    assert _documented_default_power_kw(raw, "thermal_rc", "pool_filter") is None
+
+
+def _pool_filter_edit_app():
+    import streamlit as st
+
+    from ui.house_config_profile_consumers import _render_consumer_form_body
+    from ui.house_config_profile_session import _scoped_key
+
+    st.session_state[_scoped_key("t", "house_heating_state")] = {
+        "heating_enabled": True,
+        "persons": 4,
+    }
+    consumer = st.session_state["consumer_in"]
+    st.session_state["form_item"] = _render_consumer_form_body(
+        dict(consumer), 0, consumers=[consumer], latitude=47.4, longitude=9.7, session_scope="t"
+    )
+
+
+def _form_round(at, label: str, value: float) -> dict:
+    """Sets one number field, reruns, and feeds the item back as the next run's consumer."""
+    (field,) = [w for w in at.number_input if w.label == label]
+    field.set_value(value)
+    at.run(timeout=30)
+    assert not at.exception, at.exception
+    item = {"id": "pool_filter", **at.session_state["form_item"]}
+    at.session_state["consumer_in"] = item
+    return item
+
+
+def _saved_after_reload(item: dict) -> tuple[dict, dict]:
+    from house_config.profiles_consumers import _normalize_consumer, _serialize_consumer
+
+    saved = _serialize_consumer(_normalize_consumer(item, 0, "p"))
+    return saved, _normalize_consumer(dict(saved), 0, "p")
+
+
+def test_d3_form_power_set_back_to_the_default_keeps_the_entered_annual_energy():
+    """Review of 964a23da: 0.18 -> 0.25 -> 0.18 kW in the form left the default out of the
+    file but kept the annual energy of 0.25 kW (546 instead of the entered 300 kWh)."""
+    from streamlit.testing.v1 import AppTest
+
+    from house_config.profiles_consumers import _normalize_consumer
+
+    at = AppTest.from_function(_pool_filter_edit_app)
+    at.session_state["consumer_in"] = _normalize_consumer(dict(_POOL_FILTER_WITHOUT_POWER), 0, "p")
+    at.run(timeout=30)
+    assert not at.exception, at.exception
+
+    changed = _form_round(at, "Nennleistung (kW)", 0.25)
+    assert changed["annual_kwh"] == pytest.approx(0.25 * 6 * 7 * 52)
+    back = _form_round(at, "Nennleistung (kW)", 0.18)
+    saved, reloaded = _saved_after_reload(back)
+
+    assert "nominal_power_kw" not in saved
+    assert saved["annual_kwh"] == pytest.approx(300.0)
+    assert reloaded["annual_kwh"] == pytest.approx(300.0)
+
+
+def test_d3_form_derived_annual_energy_follows_the_schedule():
+    """Review of 964a23da: a pool filter without annual_kwh froze the derived 393.12 kWh in
+    the file; a longer run (6 -> 12 h) kept it instead of 786.24 kWh."""
+    from streamlit.testing.v1 import AppTest
+
+    from house_config.profiles_consumers import _normalize_consumer
+
+    raw = {k: v for k, v in _POOL_FILTER_WITHOUT_POWER.items() if k != "annual_kwh"}
+    at = AppTest.from_function(_pool_filter_edit_app)
+    at.session_state["consumer_in"] = _normalize_consumer(raw, 0, "p")
+    at.run(timeout=30)
+    assert not at.exception, at.exception
+
+    item = _form_round(at, "Nenndauer pro Lauf (h)", 12.0)
+    saved, reloaded = _saved_after_reload(item)
+
+    assert "nominal_power_kw" not in saved
+    assert "annual_kwh" not in saved  # derived from the default power, derived again on load
+    assert reloaded["annual_kwh"] == pytest.approx(0.18 * 12 * 7 * 52)
