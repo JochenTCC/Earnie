@@ -286,6 +286,25 @@ def test_bisher_label_stands_at_jetzt_inside_a_window_that_starts_within_the_fir
     assert (label.yref == "paper") is (mode == ANCHOR_NOW)
 
 
+@pytest.mark.parametrize("mode", [ANCHOR_NOW, ANCHOR_START])
+@pytest.mark.parametrize(("history", "xanchor"), [(1, "left"), (3, "right")])
+def test_bisher_label_runs_into_the_wider_part_of_the_window(mode, history, xanchor):
+    """Bug 2026-11-27: with Jetzt early in the window the right-anchored label ran left
+    past the plot area over the y-axis title and was cut off."""
+    states = [SLOT_COUNTED] * history + [SLOT_PLAN] * (4 - history)
+    view_data = _savings_view(states)
+    slots = account_slots(view_data, history_slot_count=history, slot_count=4)
+    view = build_account_view(slots, mode)
+
+    fig = build_account_figure(
+        _frame(), slots, view, ledger=view_data["ledger_savings"], chart_window=None
+    )
+
+    label = next(a for a in fig.layout.annotations if a.text.startswith("Bisher"))
+    assert label.x == _START + _QUARTER * history
+    assert label.xanchor == xanchor
+
+
 # --- Account view P3: the analysis page's 7 / 28-day window -----------------------------
 
 

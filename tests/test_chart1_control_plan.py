@@ -326,6 +326,52 @@ def test_main_failed_snapshot_build_replaces_the_previous_chart_plan(monkeypatch
     assert saved[0]["no_plan"] == live_optimization_debug.NO_PLAN_FORECAST_FAILED
 
 
+def _fail_run_state_save(_payload):
+    raise OSError("disk full")
+
+
+@pytest.mark.parametrize(
+    ("horizon", "no_plan"),
+    [
+        ({}, live_optimization_debug.NO_PLAN_AUTOMATIK),
+        (
+            {HORIZON_SCHEDULE_KEY: [{"marker": 1}]},
+            live_optimization_debug.NO_PLAN_FORECAST_FAILED,
+        ),
+    ],
+)
+def test_main_failed_run_state_save_still_replaces_the_chart_plan(
+    monkeypatch, caplog, horizon, no_plan
+):
+    """Review 2026-11-25: a raising ``save_run_state`` skipped every display snapshot, so
+    Chart 1 kept showing the previous cycle's plan as current."""
+    patch_main_run(monkeypatch, silent=True)
+    monkeypatch.setattr(
+        main_module.optimizer,
+        "milp_optimizer",
+        lambda *a, **k: (0, 0.0, 99.0, {}, {}, dict(horizon), {}),
+    )
+
+    def _fail(*_a, **_k):
+        raise ValueError("simulation broke")
+
+    monkeypatch.setattr(main_module.optimizer, "calculate_optimization_savings", _fail)
+    saved: list[dict] = []
+    monkeypatch.setattr(
+        main_module.live_optimization_debug,
+        "save_debug_snapshot",
+        lambda payload, **_: saved.append(payload),
+    )
+    monkeypatch.setattr(main_module.run_state, "save_run_state", _fail_run_state_save)
+
+    with caplog.at_level("WARNING"):
+        main_module.main(run_trigger=TRIGGER_QUARTER_HOUR)
+
+    assert "run_state: Zustand konnte nicht gespeichert werden: disk full" in caplog.text
+    assert len(saved) == 1
+    assert saved[0]["no_plan"] == no_plan
+
+
 def test_main_passes_the_control_plan_to_the_forecast(monkeypatch):
     patch_main_run(monkeypatch, silent=True)
     schedule = [{"marker": 1}]

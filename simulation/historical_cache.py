@@ -8,7 +8,11 @@ from data import profile_manager
 from optimizer.slot_duration import DEFAULT_DT_H
 
 # Mirrored days before and after the simulation period (see `_maybe_season_mirror`).
-_MIRROR_MARGIN_DAYS = 1
+# The widest window any run or reference reads is the sunrise step's MILP window
+# (`resolve_ready_by_sunrise_step`): the first anchor (dated the period start) starts at
+# SA₀ = sunrise two days earlier; the last anchor (dated the day after the period) ends at
+# that day's sunrise plus the look-ahead, which two days after the period still covers.
+_MIRROR_MARGIN_DAYS = 2
 
 
 def _floor_dedup_to_hour(series_or_frame):
@@ -119,8 +123,8 @@ class HistoricalDataCache:
         window = self._season_mirror_window
         if window is None:
             window = wall_clock_simulation_window()
-        # Windows reach one day past the period: a charging plan's window starts the day
-        # before (ready_by), a sunrise book chain runs from the day before to the day after.
+        # Windows reach past the period: the first sunrise MILP window starts at SA₀ two
+        # days before it (see `_MIRROR_MARGIN_DAYS`).
         margin = pd.Timedelta(days=_MIRROR_MARGIN_DAYS)
         return season_mirror_cons_dataframe(
             cons_df,

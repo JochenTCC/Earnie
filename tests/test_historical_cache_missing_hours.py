@@ -127,7 +127,8 @@ def test_anchor_list_raises_for_a_day_without_data(monkeypatch):
         )
 
 
-def test_season_mirror_covers_one_day_around_the_period(monkeypatch):
+def test_season_mirror_covers_two_days_around_the_period(monkeypatch):
+    """The first sunrise MILP window starts at SA₀, two days before the period."""
     monkeypatch.setattr("data.cons_data_season_mirror.is_season_mirror_enabled", lambda: True)
     source = _frame("2025-01-01", 24 * 365)
     cache = HistoricalDataCache(
@@ -136,9 +137,9 @@ def test_season_mirror_covers_one_day_around_the_period(monkeypatch):
 
     mirrored = cache._maybe_season_mirror(source)
 
-    assert mirrored.index.min() == pd.Timestamp("2026-01-31 00:00")
-    assert mirrored.index.max() == pd.Timestamp("2026-03-01 23:00")
-    assert len(mirrored) == 30 * 24
+    assert mirrored.index.min() == pd.Timestamp("2026-01-30 00:00")
+    assert mirrored.index.max() == pd.Timestamp("2026-03-02 23:00")
+    assert len(mirrored) == 32 * 24
 
 
 def test_hold_reindex_has_no_gap_after_a_complete_mirror(monkeypatch):
