@@ -23,7 +23,7 @@ from optimizer import battery as bat
 from optimizer.deviation_eval import evaluate_entry_deviations
 from optimizer.deviation_rules import load_deviation_rules
 from optimizer.schedule import QUARTER_HOUR_MINUTES, quarter_hour_slot_start
-from runtime_store.slot_ist_powers import slot_key
+from runtime_store.slot_ist_powers import closed_interval_key, slot_key
 from scripts.seed_history_test_logs import _remap_entries, _write_jsonl
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -293,7 +293,7 @@ def _evaluate(row: dict, rules_doc: dict) -> list:
         row,
         rules_doc=rules_doc,
         slot_start=slot,
-        closed_by_interval={slot: closed},
+        closed_by_interval={closed_interval_key(slot): closed},
     )
 
 

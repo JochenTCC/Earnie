@@ -50,6 +50,9 @@ STATE_FILENAME = "savings_ledger_state.json"
 _KEPT_FIELDS = (
     "completed_at",
     "written_at",
+    # the instant: keeps the two passes of the repeated autumn hour apart and makes a rebuild
+    # on a machine in another zone read the slots the writing host meant
+    "written_at_utc",
     "closed_interval",
     "market_price_cent",
     "epex_price_cent",
@@ -154,7 +157,10 @@ def build(
         def entry_moment(entry: dict[str, Any]) -> datetime:
             return store.host_planning_moment(store.log_entry_time(entry), timezone_name)
 
-        last = max(entries, key=entry_moment)
+        # An old naive entry inside the repeated autumn hour has no time (``read_entries``
+        # already leaves it out).
+        timed = [entry for entry in entries if store.log_entry_time(entry) is not None]
+        last = max(timed, key=entry_moment)
         slot = quarter_hour_slot_start(entry_moment(last))
         state = replace(state, pending_slot=store.pending_slot_from_entry(slot, last))
     return rows, slot_records, state, len(inputs)

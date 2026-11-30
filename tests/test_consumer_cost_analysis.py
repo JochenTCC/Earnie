@@ -641,6 +641,7 @@ def test_battery_caption_names_a_missing_capacity() -> None:
 
 
 def test_slot_from_replay_entry_takes_the_soc_of_the_closed_interval() -> None:
+    from runtime_store.slot_ist_powers import closed_interval_key
     from ui.consumer_cost_analysis_data import slot_from_replay_entry
 
     start = datetime(2026, 11, 24, 17, 45)
@@ -661,7 +662,7 @@ def test_slot_from_replay_entry_takes_the_soc_of_the_closed_interval() -> None:
         start,
         consumers=[],
         schedules={},
-        closed_by_interval={start: closed},
+        closed_by_interval={closed_interval_key(start): closed},
     )
     assert slot.soc_start_percent == pytest.approx(16.0)
     assert slot.soc_end_percent == pytest.approx(15.0)
