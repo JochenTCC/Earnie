@@ -30,10 +30,10 @@ def rules_doc() -> dict:
 
 
 def _closed_battery_mean(slot: datetime, battery_kw: float) -> dict:
-    from optimizer.schedule import quarter_hour_slot_start
+    from runtime_store.slot_ist_powers import closed_interval_key
 
     return {
-        quarter_hour_slot_start(slot): {
+        closed_interval_key(slot): {
             "sample_count": 10,
             "battery_kw": battery_kw,
         }
@@ -285,7 +285,7 @@ class TestScenarioCatalog:
 
     @staticmethod
     def _wp_events(rules_doc, mean_kw, *, soll_kw=1.5, mean_flex=None):
-        from optimizer.schedule import quarter_hour_slot_start
+        from runtime_store.slot_ist_powers import closed_interval_key
 
         slot = datetime(2026, 10, 30, 1, 15)
         entry = _entry(
@@ -295,7 +295,7 @@ class TestScenarioCatalog:
         )
         flex = {"wp_heating": mean_kw} if mean_flex is None else mean_flex
         closed = {
-            quarter_hour_slot_start(slot): {
+            closed_interval_key(slot): {
                 "sample_count": 10,
                 "battery_kw": 0.0,
                 "flex_kw": flex,

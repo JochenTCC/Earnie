@@ -21,7 +21,7 @@ from optimizer.targets import (
 from settings.flexible_consumers import charging_context_lookup, flex_kw_lookup
 
 from . import optimization_history
-from .log_slot_time import instant_slot_key, is_ambiguous_wall_clock, parse_utc_instant
+from .log_slot_time import instant_slot_key, log_entry_instant
 from .slot_ist_powers import (
     IST_SOURCE_MEAN,
     index_closed_intervals_by_start,
@@ -52,34 +52,15 @@ def _align_log_timestamp(moment: datetime) -> datetime:
 
 
 def _parse_completed_at(entry: dict[str, Any]) -> datetime | None:
-    """Aware time of a log entry: ``completed_at``, else ``written_at_utc``, else ``written_at``.
+    """Time of a log entry in the planning zone (``log_slot_time.log_entry_instant``).
 
-    A naive time inside the repeated autumn hour is ambiguous: ``None`` (no slot).
+    ``written_at_utc`` first; naive times are the host clock. A naive time inside the host's
+    repeated autumn hour is ambiguous: ``None`` (no slot).
     """
-    text = entry.get("completed_at")
-    parsed: datetime | None
-    if isinstance(text, datetime):
-        parsed = text
-    elif text:
-        try:
-            parsed = datetime.fromisoformat(str(text))
-        except ValueError:
-            parsed = None
-    else:
-        parsed = None
-    if parsed is None:
-        parsed = parse_utc_instant(entry.get("written_at_utc"))
-    if parsed is None:
-        written = entry.get("written_at")
-        if not written:
-            return None
-        try:
-            parsed = datetime.fromisoformat(str(written))
-        except ValueError:
-            return None
-    if parsed.tzinfo is None and is_ambiguous_wall_clock(parsed, _planning_zone()):
+    instant = log_entry_instant(entry)
+    if instant is None:
         return None
-    return _align_log_timestamp(parsed)
+    return instant.astimezone(_planning_zone())
 
 
 def _planning_zone() -> ZoneInfo:
