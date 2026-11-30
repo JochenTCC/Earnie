@@ -795,3 +795,73 @@ def test_d4_replace_gives_up_after_the_retries(tmp_path, monkeypatch):
         json_io.write_json_dict(str(path), {"new": 2})
     assert json.loads(path.read_text(encoding="utf-8")) == {"keep": 1}
     assert [p.name for p in tmp_path.iterdir()] == ["tariffs.json"]
+
+
+def test_c3_pool_filter_may_run_past_midnight():
+    """Maintainer decision 2026-11-30: the pool filter plans through its own window, which
+    handles runs past midnight; the midnight rule applies to the other generics."""
+    from house_config.profiles_consumers import _normalize_consumer
+
+    schedule = {"runs_per_week": 7, "start_hour": 22, "duration_h": 6}
+    pool = _normalize_consumer(
+        {"id": "pool_filter", "type": "generic", "nominal_power_kw": 0.2, "schedule": schedule},
+        0,
+        "p",
+    )
+    assert pool["schedule"]["start_hour"] == 22
+    with pytest.raises(ValueError, match="Mitternacht"):
+        _normalize_consumer(
+            {"id": "wasch", "type": "generic", "nominal_power_kw": 2.0, "schedule": schedule},
+            0,
+            "p",
+        )
+
+
+def test_d3_documented_default_power_is_not_written_into_the_file():
+    """Maintainer decision 2026-11-30: a nominal_power_kw the file lacked stays out of the
+    saved file while unchanged, and the pool filter keeps its entered annual energy."""
+    from house_config.generic_schedule import generic_annual_kwh
+    from house_config.profiles_consumers import _normalize_consumer, _serialize_consumer
+
+    raw = {
+        "id": "pool_filter",
+        "type": "generic",
+        "annual_kwh": 300.0,
+        "schedule": {"runs_per_week": 7, "start_hour": 10, "duration_h": 4},
+    }
+    consumer = _normalize_consumer(raw, 0, "p")
+
+    assert consumer["nominal_power_kw"] == pytest.approx(0.18)
+    assert "nominal_power_kw" not in _serialize_consumer(consumer)
+    assert generic_annual_kwh(consumer) == pytest.approx(300.0)
+    # A value the user sets is written.
+    changed = {**consumer, "nominal_power_kw": 0.25}
+    assert _serialize_consumer(changed)["nominal_power_kw"] == pytest.approx(0.25)
+
+
+def test_d4_house_profile_save_waits_for_a_reader_too(tmp_path, monkeypatch):
+    """Review 2026-11-30: the replace retry was only in write_json_dict; the house profile
+    save (the UI's most frequent write) failed at once while a reader held the file."""
+    import settings.json_io as json_io
+    from house_config import profiles_store
+
+    path = tmp_path / "house_profiles.json"
+    real_replace = json_io.os.replace
+    calls = {"n": 0}
+
+    def busy_once(src, dst):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise PermissionError(13, "Zugriff verweigert", dst)
+        real_replace(src, dst)
+
+    monkeypatch.setattr(json_io.os, "replace", busy_once)
+    monkeypatch.setattr(json_io.time, "sleep", lambda _s: None)
+    monkeypatch.setattr(
+        profiles_store, "serialize_house_profiles_document", lambda _p, doc: {"profiles": []}
+    )
+
+    profiles_store.save_house_profiles_document(str(path), {"profiles": []})
+
+    assert json.loads(path.read_text(encoding="utf-8")) == {"profiles": []}
+    assert calls["n"] == 2

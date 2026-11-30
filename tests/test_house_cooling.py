@@ -330,3 +330,23 @@ def test_synthetic_cons_data_has_a_cooling_column(monkeypatch):
     assert cons_data_consumer_ids(off) == []
     # Synthetic data made before the cooling was switched on is reported as stale.
     assert house_profile_cons_data_fingerprint(profile) != house_profile_cons_data_fingerprint(off)
+
+
+def test_switched_off_heat_pump_cooling_with_a_gas_heating_loads():
+    """Maintainer decision 2026-11-30: a cooling block is not checked against the heat
+    source while cooling is off; it is kept for the file and not used."""
+    from house_config.profiles_store import _serialize_profile, normalize_house_profiles_document
+
+    raw = _raw_profile(cooling_enabled=False, cooling={"type": "heat_pump"})
+    profile = normalize_house_profiles_document(
+        {"profiles": [raw]}, heating_systems=_catalog("gas")
+    )["profiles"]["home"]
+
+    assert cooling_consumer(profile) is None
+    assert _serialize_profile(profile)["consumers"][0]["cooling"]["type"] == "heat_pump"
+    # Switched on, the same block fails loud.
+    with pytest.raises(ValueError, match="Wärmequelle ist aber 'gas'"):
+        normalize_house_profiles_document(
+            {"profiles": [_raw_profile(cooling_enabled=True, cooling={"type": "heat_pump"})]},
+            heating_systems=_catalog("gas"),
+        )

@@ -95,7 +95,8 @@ REPLACE_RETRIES = 10
 REPLACE_RETRY_SEC = 0.05
 
 
-def _replace_with_retry(tmp_path: str, path: str) -> None:
+def replace_with_retry(tmp_path: str, path: str) -> None:
+    """``os.replace`` that waits briefly for a reader holding ``path`` open (Windows)."""
     for attempt in range(1, REPLACE_RETRIES + 1):
         try:
             os.replace(tmp_path, path)
@@ -128,7 +129,7 @@ def write_json_dict(path: str, data: dict) -> None:
             os.fsync(f.fileno())
         # mkstemp creates 0600; keep the mode an open(path, "w") would have given.
         os.chmod(tmp_path, _target_mode(path))
-        _replace_with_retry(tmp_path, path)
+        replace_with_retry(tmp_path, path)
     except BaseException:
         try:
             os.unlink(tmp_path)

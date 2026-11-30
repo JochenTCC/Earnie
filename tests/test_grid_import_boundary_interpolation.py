@@ -172,6 +172,8 @@ def test_an_outage_before_the_slot_is_not_interpolated_across(tmp_path: Path):
     assert closed["grid_import_source"] == sampler.GRID_IMPORT_SOURCE_COUNTER
     assert closed["grid_import_kw"] == pytest.approx(1.0, abs=0.01)
     assert closed["grid_import_start"] == "2026-11-07T15:20:00"
+    # The outage stays visible in the record.
+    assert closed["grid_import_gap_sec"] == 31 * 60
 
 
 def test_a_short_window_after_an_outage_keeps_the_mean(tmp_path: Path):

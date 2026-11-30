@@ -687,7 +687,11 @@ def apply_scenario_heating_systems(
     if not effective:
         return profile
     out = copy.deepcopy(profile)
-    from house_config.house_cooling import COOLING_KEY, normalize_cooling
+    from house_config.house_cooling import (
+        COOLING_ENABLED_KEY,
+        COOLING_KEY,
+        require_heat_pump_for_cooling,
+    )
 
     out[BASELOAD_REFERENCE_CONSUMERS_KEY] = copy.deepcopy(profile["consumers"])
     variants: list[dict[str, Any]] = []
@@ -698,9 +702,10 @@ def apply_scenario_heating_systems(
         reference_id = consumer[HEATING_SYSTEM_ID_KEY]
         reference_heating = _reference_heating_params(consumer)
         apply_heating_system(consumer, heating_systems[effective[consumer_id]])
-        if consumer.get(COOLING_KEY):
-            # Heat-pump cooling needs a heat pump: re-check against the variant's source.
-            consumer[COOLING_KEY] = normalize_cooling(
+        if consumer.get(COOLING_KEY) and profile.get(COOLING_ENABLED_KEY):
+            # Heat-pump cooling needs a heat pump: re-check against the variant's source
+            # (only while cooling is on; a switched-off block is not used).
+            require_heat_pump_for_cooling(
                 consumer[COOLING_KEY],
                 label=f"{label}: Heizsystem '{effective[consumer_id]}' für '{consumer_id}'",
                 heat_source=consumer["thermal"]["heat_source"],

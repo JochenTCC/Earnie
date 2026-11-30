@@ -557,10 +557,13 @@ def _grid_import_from_counter(
     # across a longer gap (restart, outage) the window starts / ends at the nearest knot
     # inside the slot instead (review 2026-11-30: 3.8 kW instead of 1.0 kW after an outage).
     start_at, at_start = interval_start, _counter_at(knots, interval_start)
+    # The gap reported is the bracket around the boundary, also when it was too wide to use.
+    start_gap = at_start[1] if at_start is not None else 0.0
     if at_start is None or at_start[1] > MAX_BOUNDARY_GAP_SEC:
         start_at, value = inside_slot[0]
         at_start = (value, 0.0, value)
     end_at, at_end = slot_end, _counter_at(knots, slot_end)
+    end_gap = at_end[1] if at_end is not None else 0.0
     if at_end is None or at_end[1] > MAX_BOUNDARY_GAP_SEC:
         end_at, value = inside_slot[-1]
         at_end = (value, 0.0, value)
@@ -592,7 +595,7 @@ def _grid_import_from_counter(
         "grid_import_source": GRID_IMPORT_SOURCE_COUNTER,
         "grid_import_start": _iso(start_at),
         "grid_import_end": _iso(end_at),
-        "grid_import_gap_sec": round(max(at_start[1], at_end[1])),
+        "grid_import_gap_sec": round(max(start_gap, end_gap)),
     }
 
 

@@ -248,6 +248,16 @@ def _normalize_profile(
         consumers, inactive, annual_kwh=fields["annual_kwh"], factor=house[BASELOAD_GAIN_FACTOR_KEY]
     )
     _require_cooling_consumer(house[COOLING_ENABLED_KEY], normalized_consumers, where)
+    if house[COOLING_ENABLED_KEY]:
+        from house_config.house_cooling import require_heat_pump_for_cooling
+
+        for consumer in normalized_consumers:
+            if consumer["type"] == "thermal_annual" and consumer.get(COOLING_KEY):
+                require_heat_pump_for_cooling(
+                    consumer[COOLING_KEY],
+                    label=f"{where} consumers '{consumer['id']}'",
+                    heat_source=(consumer.get("thermal") or {}).get("heat_source"),
+                )
     spec = _profile_spec(raw, profile_id, label, fields, consumers, house)
     if inactive:
         spec[INACTIVE_CONSUMERS_KEY] = inactive

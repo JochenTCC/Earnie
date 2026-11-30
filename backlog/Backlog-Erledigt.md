@@ -2,6 +2,14 @@
 
 Archive of completed work. Open todos → [Backlog.md](Backlog.md) · Bugfixes → [Backlog-Bugfixes.md](Backlog-Bugfixes.md).
 
+### Backlog triage of the 2026-11-30 review findings (2026-11-30)
+
+- [x] **Review findings sorted: decided, fixed or dropped** `[qual]` *(maintainer 2026-11-30: the backlog has to shrink; a review finding goes into it only with a concrete failure case and when it is not fixed at once)*:
+  - **Decided and built** (tests in `tests/test_review_2026_11_28_house_config.py`, `tests/test_house_cooling.py`): the pool filter may run past midnight (`may_cross_midnight`); a switched-off cooling block is not checked against the heat source (`require_heat_pump_for_cooling` only while `cooling_enabled`, profile load and variants); a documented power default (`_nominal_power_default_kw`) is not written into the file while unchanged, and the pool filter keeps its entered `annual_kwh`.
+  - **Fixed**: the Windows replace retry also in `save_house_profiles_document` and the components writer (`settings/json_io.replace_with_retry`); `grid_import_gap_sec` reports the gap that cut the window.
+  - **Dropped (no observed or realistic failure)**: NaN irradiance → 0 in the year model, `_milp_tail_rows` hourly fallback on the fold (legacy hourly matrices only), stale Scenario Explorer run lock after a reload, `live_scenario_missing` preselection, per-cycle warning of a Loxone target without merker name, `REG-S-negative-prices` tie (handle when it flips), thermal_rc zone strip (zones equal), the nits (navigation docstring, `duration_min` truncation, field names in number errors, `status_text(now)`, umask), `ui` 13 and `ui` 26 of the 2026-11-28 review. The `data` 18 overlay follow-up stays in its existing entry.
+  - **Kept**: **Recorder replay: irradiance capture per read** and the read-knot point under **Grid import measurement** (Backlog.md).
+
 ### Review of d6b18a5c and cc8a5969 — fixes (2026-11-30)
 
 - [x] **Findings of the reviews of the two newer commits** `[fix]`:

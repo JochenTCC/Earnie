@@ -306,7 +306,9 @@ def save_house_profiles_document(path: str, doc: dict) -> None:
     with open(tmp, "w", encoding="utf-8") as handle:
         json.dump(serializable, handle, indent=4, ensure_ascii=False)
         handle.write("\n")
-    os.replace(tmp, target)
+    from settings.json_io import replace_with_retry
+
+    replace_with_retry(tmp, target)
     clear_house_profiles_doc_cache()
 
 
