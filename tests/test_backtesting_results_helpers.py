@@ -704,3 +704,32 @@ def test_consumption_totals_from_report_adds_booked_series():
     assert totals["optimized_kwh"] == 10.0
     assert totals["booked_kwh"] == 9.2
     assert totals["booked_delta_kwh"] == -0.8
+
+
+def test_scenario_overlay_keeps_the_air_conditioning_column(monkeypatch):
+    """Review 2026-11-28 data 18 follow-up: ids and labels came from the profile consumers
+    only, so the scenario overlay dropped the ``<heating>_cooling`` column of the synthesis
+    and the baseline overlay showed it without a label."""
+    from ui import backtesting_scenario_consumption as bsc
+
+    profile = {
+        "id": "home",
+        "cooling_enabled": True,
+        "consumers": [
+            {"id": "wp", "type": "thermal_annual", "label": "WP", "cooling": {"type": "heat_pump"}}
+        ],
+    }
+    monkeypatch.setattr(
+        bsc,
+        "hourly_kw_by_consumer_for_timestamps",
+        lambda _profile, _ts: {"wp": [1.0], "wp_cooling": [0.4], "baseload": [0.3]},
+    )
+
+    bundle = bsc.build_scenario_consumer_overlays(
+        {"s1": {"_house_profile": profile}}, {"s1": "S1"}, ["2026-07-01T12:00"]
+    )
+
+    assert bundle is not None
+    assert bundle.consumer_ids == ["wp", "wp_cooling", "baseload"]
+    assert bundle.consumer_labels["wp_cooling"] == "Klimaanlage"
+    assert bundle.scenarios[0].consumer_kw["wp_cooling"] == [0.4]

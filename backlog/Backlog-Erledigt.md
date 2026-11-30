@@ -2,6 +2,10 @@
 
 Archive of completed work. Open todos → [Backlog.md](Backlog.md) · Bugfixes → [Backlog-Bugfixes.md](Backlog-Bugfixes.md).
 
+### Scenario overlay keeps the air conditioning column (2026-11-30)
+
+- [x] **`data` 18 follow-up of the 2026-11-28 review** `[qual]`: `ui/backtesting_scenario_consumption.py` takes the series ids of a profile from its consumers plus the air conditioning column (`<heating>_cooling`), labelled „Klimaanlage“; the scenario overlay dropped it and the baseline overlay showed it without a label. Test `tests/test_backtesting_results_helpers.py`.
+
 ### Heating calibration counts short runs (2026-11-30)
 
 - [x] **`data` 13 of the 2026-11-28 review** `[qual]` *(decision 2026-11-30, maintainer)*: `data/thermal_power.derive_heating_power_kw` counts heating in every hour whose indicator was on at all (hourly mean > 0) and subtracts the filter as nominal × on-fraction; the 0.5 cut-off dropped the energy of short runs and biased the calibration. Not weighted by the heating fraction (`total_kw` is already an hourly mean). User docs `docs/konfiguration/flexible-verbraucher.md`. Test `tests/test_thermal_power.py`.
