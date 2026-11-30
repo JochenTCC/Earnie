@@ -24,6 +24,7 @@ from runtime_store.powerstation_reserves import (
     load_reserve_states,
     run_continues,
     save_reserve_states,
+    stamp_run_signal,
 )
 
 from .reserve_price_floor import (
@@ -377,12 +378,15 @@ def advance_reserve_after_slot(
 
     if state == STATE_DISCHARGING or entry.get("trigger_active"):
         stored = max(0.0, stored - max(0.0, discharged_kwh))
+        if not entry.get("run_signal_at"):
+            # Released before the run stamp existed (update during a run): the run counts
+            # from now, so the update does not end it.
+            stamp_run_signal(entry, now=now)
         if run_continues(entry, now=now):
             entry["state"] = STATE_DISCHARGING
             entry["stored_kwh"] = stored
         else:
-            # The run is over (gap since the last signal, or never stamped): the reserve is
-            # empty; energy still in the battery is free and the hold latch keeps what it shows.
+            # The run is over (gap since the last signal): the reserve is empty; energy still in the battery is free and the hold latch keeps what it shows.
             entry["state"] = STATE_EMPTY
             entry["stored_kwh"] = 0.0
             entry["trigger_active"] = False

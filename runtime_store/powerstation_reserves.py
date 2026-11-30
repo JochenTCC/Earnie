@@ -142,8 +142,8 @@ def stamp_run_signal(entry: dict[str, Any], *, now: datetime | None = None) -> N
 def run_continues(entry: dict[str, Any], *, now: datetime | None = None) -> bool:
     """The appliance run of a released reserve still counts as running.
 
-    True until ``RESERVE_RUN_GAP_MIN`` after the last run signal. An entry without a stamp
-    (released before 2026-11-30, or never signalled) counts as ended.
+    True until ``RESERVE_RUN_GAP_MIN`` after the last run signal; an entry without a stamp
+    counts as ended (``advance_reserve_after_slot`` stamps a released one first).
     """
     last = _parse_iso(entry.get("run_signal_at"))
     if last is None:
@@ -234,14 +234,29 @@ def set_trigger(
     return entry
 
 
+# The wait loop polls every 30 s; a stamp this fresh is not written again.
+_RUN_SIGNAL_RESTAMP_S = 60.0
+
+
 def note_run_signal(powerstation_id: str, *, now: datetime | None = None) -> bool:
-    """Stamp a run signal of a released reserve (wait loop); False when it is not released."""
+    """Stamp a run signal of a released reserve whose run continues (wait loop).
+
+    False when the reserve is not released, or its run is over (gap passed, the slot advance
+    has not booked it empty yet): a signal then belongs to a new run, which the cycle starts.
+    A stamp younger than ``_RUN_SIGNAL_RESTAMP_S`` is kept without writing the file.
+    """
     states = load_reserve_states()
     entry = states.get(powerstation_id)
     if entry is None:
         return False
     if str(entry.get("state") or "") != STATE_DISCHARGING and not entry.get("trigger_active"):
         return False
-    stamp_run_signal(entry, now=now)
+    moment = now or _utc_now()
+    if not run_continues(entry, now=moment):
+        return False
+    last = _parse_iso(entry.get("run_signal_at"))
+    if last is not None and (moment - last).total_seconds() < _RUN_SIGNAL_RESTAMP_S:
+        return True
+    stamp_run_signal(entry, now=moment)
     save_reserve_states(states)
     return True

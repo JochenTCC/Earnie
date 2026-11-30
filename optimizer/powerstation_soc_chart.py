@@ -159,7 +159,12 @@ def _apply_slot_to_entry(
     charged_kwh: float = 0.0,
     discharged_kwh: float = 0.0,
 ) -> None:
-    """In-memory mirror of ``advance_reserve_after_slot`` (no store I/O)."""
+    """In-memory forward step of a reserve for the SoC chart (no store I/O).
+
+    Follows ``advance_reserve_after_slot`` except the run end after a pause gap
+    (``RESERVE_RUN_GAP_MIN``): the forecast has no future run signals, so a drained reserve ends
+    here and the projected line refills earlier than the live state.
+    """
     target = max(0.0, float(entry.get("target_kwh") or 0.0))
     stored = max(0.0, float(entry.get("stored_kwh") or 0.0))
     state = str(entry.get("state") or STATE_EMPTY)

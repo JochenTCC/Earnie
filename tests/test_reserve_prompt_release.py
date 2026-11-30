@@ -1,6 +1,8 @@
 """Reserve P1 — prompt release of a virtual reserve on appliance start (wait loop)."""
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
+
 import pytest
 
 from integrations import ehal_request_http as http_mod
@@ -202,9 +204,9 @@ def test_appliance_start_latches_once(reserve_setup):
 
     # Latched: no second wake while the appliance keeps running; the signal only stamps the
     # run (pause gap, ``run_continues``).
-    stamp_before = store.load_reserve_states()["vps"]["run_signal_at"]
-    assert release() == []
-    assert store.load_reserve_states()["vps"]["run_signal_at"] >= stamp_before
+    later = datetime.now(timezone.utc) + timedelta(minutes=30)
+    assert release(now=later) == []
+    assert store.load_reserve_states()["vps"]["run_signal_at"] == later.isoformat()
 
 
 def test_partly_filled_reserve_releases(reserve_setup):

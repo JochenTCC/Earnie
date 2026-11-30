@@ -124,3 +124,46 @@ def test_the_wait_loop_refreshes_the_signal_of_a_running_reserve(store, monkeypa
     later = _T0 + timedelta(minutes=80)
     assert live.release_virtual_reserves_on_appliance_start(now=later) == []
     assert _slot(store, 150)["state"] == store.STATE_DISCHARGING
+
+
+def test_a_reserve_released_before_the_update_keeps_its_run(store) -> None:
+    """Deploy during a run: the stored entry has no run stamp yet; the run counts from now."""
+    states = store.load_reserve_states()
+    entry = states["virtual_gs"]
+    entry["state"] = store.STATE_DISCHARGING
+    entry["trigger_active"] = True
+    entry["stored_kwh"] = 0.4
+    store.save_reserve_states(states)
+    entry = _slot(store, 15)
+    assert entry["state"] == store.STATE_DISCHARGING
+    assert entry["stored_kwh"] == pytest.approx(0.4)
+    assert _slot(store, 15 + 91)["state"] == store.STATE_EMPTY
+
+
+def _wait_loop(store, monkeypatch, minutes: float) -> list[str]:
+    from optimizer import powerstation_live as live
+
+    ps = {"id": "virtual_gs", "type": "powerstation", "backing": "virtual", "role": "single_use"}
+    appliance = {"id": "geschirrspueler", "mode": "reserve", "powerstation_id": "virtual_gs"}
+    monkeypatch.setattr(live, "_planning_powerstations", lambda report=None: [ps])
+    monkeypatch.setattr(live, "_reserve_appliances", lambda report=None: [appliance])
+    monkeypatch.setattr(live, "_consumers_by_id", lambda report=None: {})
+    monkeypatch.setattr(live, "appliance_run_signal_active", lambda *a, **k: True)
+    return live.release_virtual_reserves_on_appliance_start(now=_T0 + timedelta(minutes=minutes))
+
+
+def test_the_wait_loop_does_not_revive_a_run_past_its_gap(store, monkeypatch) -> None:
+    """A late cycle has not booked the run empty yet; a signal after the gap is a new program."""
+    store.set_trigger("virtual_gs", active=True, now=_T0)
+    assert _wait_loop(store, monkeypatch, 95) == []
+    assert store.load_reserve_states()["virtual_gs"]["run_signal_at"] == _T0.isoformat()
+    assert _slot(store, 96)["state"] == store.STATE_EMPTY
+
+
+def test_the_wait_loop_keeps_a_fresh_stamp_without_writing(store, monkeypatch) -> None:
+    store.set_trigger("virtual_gs", active=True, now=_T0)
+    _wait_loop(store, monkeypatch, 0.5)
+    assert store.load_reserve_states()["virtual_gs"]["run_signal_at"] == _T0.isoformat()
+    _wait_loop(store, monkeypatch, 2)
+    later = (_T0 + timedelta(minutes=2)).isoformat()
+    assert store.load_reserve_states()["virtual_gs"]["run_signal_at"] == later
