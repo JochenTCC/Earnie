@@ -286,10 +286,16 @@ def _perform_house_profile_save(
             profile_label=label.strip() or profile_id,
             land=location.get("land"),
         )
-        upsert_house_profile(profile)
+        links_warning = upsert_house_profile(profile)
     except ValueError as exc:
         st.error(str(exc))
         return None
+    if links_warning:
+        # A rerun below drops a direct st.warning: queue it for the next run then.
+        if is_new or not from_auto:
+            flash("warning", links_warning)
+        else:
+            st.warning(links_warning)
     st.session_state[_SESSION_FILE_STAMP_KEY] = _house_profiles_file_stamp()
     if is_new:
         saved_profile = load_house_profiles().get("profiles", {}).get(profile_id, {})

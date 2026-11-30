@@ -517,11 +517,13 @@ def _render_missing_refs_notice(ctx: dict) -> None:
     existing = dict(ctx["existing"])
     existing["settings"] = drop_missing_refs(stored_settings, missing)
     try:
-        upsert_scenario(existing)
+        links_warning = upsert_scenario(existing)
     except ValueError as exc:
         st.error(str(exc))
         return
     flash("success", "Fehlende Verweise entfernt.")
+    if links_warning:
+        flash("warning", links_warning)
     st.rerun()
 
 
@@ -556,10 +558,15 @@ def _auto_persist_scenario(
 
     def _save_scenario() -> None:
         try:
-            upsert_scenario(payload)
+            links_warning = upsert_scenario(payload)
         except ValueError as exc:
             st.error(str(exc))
             raise PersistRejected() from exc
+        if links_warning:
+            if ctx["is_new"]:
+                flash("warning", links_warning)
+            else:
+                st.warning(links_warning)
         if ctx["is_new"]:
             st.session_state[_SESSION_SELECT_PENDING_KEY] = save_id
             st.rerun()

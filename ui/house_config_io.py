@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -23,6 +24,8 @@ from runtime_store.persist_paths import (
     resolve_uploads_dir,
 )
 from settings.json_io import read_json_dict, write_json_dict
+
+_LOG = logging.getLogger(__name__)
 
 # Writers that touch components.json and backtesting_scenarios.json in one action
 # (rename / delete of a battery or PV system) must reinit once, after both files are
@@ -344,7 +347,8 @@ def house_profile_write_pending(profile: dict) -> bool:
     return would_write != read_json_document(built["path"])
 
 
-def upsert_house_profile(profile: dict) -> None:
+def upsert_house_profile(profile: dict) -> str | None:
+    """Save ``profile``; return a German warning for the UI (Powerstation links) or ``None``."""
     from house_config.heating_systems import HEATING_SYSTEMS_KEY
     from house_config.wallboxes import WALLBOXES_KEY
 
@@ -358,9 +362,102 @@ def upsert_house_profile(profile: dict) -> None:
             }
         )
     save_house_profiles_document(built["path"], built["payload"])
-    from ui.house_config_entities_io import sync_powerstation_attached_from_consumers
+    return _sync_powerstations_from_live_profile(
+        str(profile.get("id") or "").strip(),
+        built["payload"],
+        built["consumers"],
+        batteries=list(built["components"].get("batteries") or []),
+        profile_label=str(profile.get("label") or profile.get("id") or "").strip(),
+    )
 
-    sync_powerstation_attached_from_consumers(built["consumers"])
+
+def _no_live_profile_links_message(profile_label: str) -> str:
+    return (
+        f"Hausprofil „{profile_label}“: Die Energiereserve-Verknüpfungen wurden nicht an "
+        "die Powerstation übertragen, weil es kein Live-Szenario mit gültigem Hausprofil "
+        "gibt. Sie wirken erst aus dem Hausprofil des Live-Szenarios."
+    )
+
+
+def _sync_powerstations_from_live_profile(
+    profile_id: str,
+    house_doc: dict,
+    consumers: list[dict],
+    *,
+    batteries: list,
+    profile_label: str = "",
+) -> str | None:
+    """Rebuild the Powerstation links when ``profile_id`` is the live house profile.
+
+    The runtime reads ``attached_consumer_ids`` against the live profile's consumers
+    (``optimizer.powerstation_live.load_standby_packs``), so only a save of that
+    profile rebuilds them; saving another profile leaves them alone. Returns a German
+    warning for the UI when the saved profile has reserve links but no live profile
+    resolves (nothing synced), else ``None``.
+    """
+    from house_config.powerstation import is_powerstation, reserve_links_from_consumers
+    from ui.house_config_entities_io import (
+        resolve_live_profile_id,
+        sync_powerstation_attached_from_consumers,
+    )
+
+    if not any(isinstance(b, dict) and is_powerstation(b) for b in batteries):
+        return None
+    live_id = resolve_live_profile_id(house_doc)
+    if live_id and live_id == profile_id:
+        sync_powerstation_attached_from_consumers(consumers)
+        return None
+    if not live_id and reserve_links_from_consumers(consumers):
+        _LOG.warning(
+            "Hausprofil '%s': Energiereserve-Verknüpfungen nicht an die Powerstation "
+            "übertragen — kein Live-Szenario mit gültigem Hausprofil.",
+            profile_id,
+        )
+        return _no_live_profile_links_message(profile_label or profile_id)
+    return None
+
+
+def resync_powerstation_links_from_live_profile() -> str | None:
+    """Rebuild the Powerstation links from the current live house profile.
+
+    Called when the Live-Szenario points at another house profile. Returns a German
+    warning for the UI when Powerstations exist but no live profile resolves (links
+    unchanged), else ``None``.
+    """
+    from house_config.components_store import load_components_document
+    from house_config.powerstation import is_powerstation
+    from ui.house_config_entities_io import (
+        resolve_live_profile_id,
+        sync_powerstation_attached_from_consumers,
+    )
+
+    components = load_components_document(resolve_components_json_path())
+    batteries = list(components.get("batteries") or [])
+    if not any(isinstance(b, dict) and is_powerstation(b) for b in batteries):
+        return None
+    doc = load_house_profiles()
+    live_id = resolve_live_profile_id(doc)
+    if not live_id:
+        _LOG.warning(
+            "Powerstation-Verknüpfungen nicht neu aufgebaut — kein Live-Szenario mit "
+            "gültigem Hausprofil."
+        )
+        return (
+            "Die Powerstation-Verknüpfungen wurden nicht neu aufgebaut, weil das "
+            "Live-Szenario auf kein gültiges Hausprofil zeigt."
+        )
+    raw_profiles = doc.get("profiles") or {}
+    profile = (
+        raw_profiles.get(live_id)
+        if isinstance(raw_profiles, dict)
+        else next(
+            (p for p in raw_profiles if isinstance(p, dict) and p.get("id") == live_id),
+            None,
+        )
+    )
+    consumers = list((profile or {}).get("consumers") or [])
+    sync_powerstation_attached_from_consumers(consumers)
+    return None
 
 
 def _scenario_ids_using_house_profile(profile_id: str) -> tuple[list[str], bool]:
