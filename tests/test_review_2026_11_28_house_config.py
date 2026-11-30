@@ -418,7 +418,10 @@ def test_a7_min_on_below_one_raises(value):
 # --- A8: scenario heating variant re-checks the cooling ---------------------------------------
 
 
-def test_a8_gas_variant_with_heat_pump_cooling_raises():
+@pytest.mark.parametrize("cooling_enabled", [True, False])
+def test_a8_gas_variant_with_heat_pump_cooling_raises(cooling_enabled):
+    """A gas variant refuses heat-pump cooling; a switched-off cooling block is not checked
+    (maintainer decision 2026-11-30, review of 77f6d981)."""
     from house_config.heating_systems import (
         apply_scenario_heating_systems,
         heating_systems_by_id,
@@ -447,7 +450,7 @@ def test_a8_gas_variant_with_heat_pump_cooling_raises():
                 "timezone_name": "Europe/Vienna",
                 "netznutzung": {"area_id": "user_no_grid_fee"},
                 "heating_enabled": True,
-                "cooling_enabled": True,
+                "cooling_enabled": cooling_enabled,
                 "persons": 2,
                 "thermal": {"living_area_m2": 150.0, "building_class": 2, "hwb_kwh_m2": 40.0},
                 "consumers": [
@@ -462,6 +465,10 @@ def test_a8_gas_variant_with_heat_pump_cooling_raises():
         ]
     }
     profile = normalize_house_profiles_document(raw, heating_systems=catalog)["profiles"]["home"]
+    if not cooling_enabled:
+        out = apply_scenario_heating_systems(profile, {"waermepumpe": "gas"}, catalog, label="t")
+        assert out["consumers"][0]["heating_system_id"] == "gas"
+        return
     with pytest.raises(ValueError, match="cooling"):
         apply_scenario_heating_systems(profile, {"waermepumpe": "gas"}, catalog, label="t")
 
@@ -865,3 +872,85 @@ def test_d4_house_profile_save_waits_for_a_reader_too(tmp_path, monkeypatch):
 
     assert json.loads(path.read_text(encoding="utf-8")) == {"profiles": []}
     assert calls["n"] == 2
+
+
+_POOL_FILTER_WITHOUT_POWER = {
+    "id": "pool_filter",
+    "type": "generic",
+    "annual_kwh": 300.0,
+    "schedule": {"runs_per_week": 7, "start_hour": 22, "duration_h": 6},
+}
+
+
+def test_d3_default_power_stays_out_of_the_file_after_load_and_save():
+    """Review of 77f6d981: every save normalizes the already loaded profile again. Then
+    nominal_power_kw was present, the marker was lost, 0.18 kW went into the file and the
+    annual energy was recomputed (300 -> 393.12 kWh)."""
+    from house_config.profiles_consumers import _normalize_consumer, _serialize_consumer
+
+    loaded = _normalize_consumer(dict(_POOL_FILTER_WITHOUT_POWER), 0, "p")
+    saved = _serialize_consumer(_normalize_consumer(loaded, 0, "p"))
+
+    assert "nominal_power_kw" not in saved
+    assert saved["annual_kwh"] == pytest.approx(300.0)
+    # A value the user sets after loading is written and drives the annual energy.
+    changed = _normalize_consumer({**loaded, "nominal_power_kw": 0.25}, 0, "p")
+    assert _serialize_consumer(changed)["nominal_power_kw"] == pytest.approx(0.25)
+    assert changed["annual_kwh"] == pytest.approx(0.25 * 6 * 7 * 52)
+
+
+def test_d3_pool_filter_without_annual_energy_uses_the_default_power():
+    """Review of 77f6d981: without annual_kwh and nominal_power_kw the pool filter had 0 kWh
+    a year, so the base load no longer took out the filter the planning still runs."""
+    from house_config.profiles_consumers import _normalize_consumer, _serialize_consumer
+
+    raw = {k: v for k, v in _POOL_FILTER_WITHOUT_POWER.items() if k != "annual_kwh"}
+    consumer = _normalize_consumer(raw, 0, "p")
+
+    expected = 0.18 * 6 * 7 * 52
+    assert consumer["annual_kwh"] == pytest.approx(expected)
+    reloaded = _normalize_consumer(_serialize_consumer(consumer), 0, "p")
+    assert reloaded["annual_kwh"] == pytest.approx(expected)
+
+
+def _pool_filter_form_app():
+    import streamlit as st
+
+    from house_config.profiles_consumers import _normalize_consumer
+    from ui.house_config_profile_consumers import _render_consumer_form_body
+    from ui.house_config_profile_session import _scoped_key
+
+    # The group „Heizung“ renders first and leaves its values for the consumer forms.
+    st.session_state[_scoped_key("t", "house_heating_state")] = {
+        "heating_enabled": True,
+        "persons": 4,
+    }
+    consumer = _normalize_consumer(
+        {
+            "id": "pool_filter",
+            "type": "generic",
+            "annual_kwh": 300.0,
+            "schedule": {"runs_per_week": 7, "start_hour": 22, "duration_h": 6},
+        },
+        0,
+        "p",
+    )
+    st.session_state["form_item"] = _render_consumer_form_body(
+        consumer, 0, consumers=[consumer], latitude=47.4, longitude=9.7, session_scope="t"
+    )
+
+
+def test_d3_consumer_form_keeps_the_default_power_out_of_the_file():
+    """Review of 77f6d981: the house configurator form rebuilt the consumer without the
+    default marker, so saving the form wrote the 0.18 kW default into the file."""
+    from streamlit.testing.v1 import AppTest
+
+    from house_config.profiles_consumers import _normalize_consumer, _serialize_consumer
+
+    at = AppTest.from_function(_pool_filter_form_app).run(timeout=30)
+    assert not at.exception, at.exception
+    item = {"id": "pool_filter", **at.session_state["form_item"]}
+    saved = _serialize_consumer(_normalize_consumer(item, 0, "p"))
+
+    assert "nominal_power_kw" not in saved
+    assert saved["annual_kwh"] == pytest.approx(300.0)

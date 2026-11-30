@@ -336,6 +336,10 @@ def _documented_default_power_kw(raw: dict, consumer_type: str, consumer_id: str
 
     value = raw.get("nominal_power_kw")
     if value is not None and not (isinstance(value, str) and not value.strip()):
+        # An already normalized consumer (load -> save) carries the marker: its value is still
+        # the default while unchanged.
+        if nominal_power_is_default(raw):
+            return float(raw[NOMINAL_POWER_DEFAULT_KEY])
         return None
     if consumer_type == "thermal_rc":
         return THERMAL_RC_DEFAULT_POWER_KW

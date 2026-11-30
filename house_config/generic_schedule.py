@@ -167,7 +167,7 @@ def generic_annual_kwh(consumer: dict) -> float:
     nominal = float(consumer.get("nominal_power_kw", 0.0) or 0.0)
     from house_config.profiles_consumers import nominal_power_is_default
 
-    if nominal_power_is_default(consumer):
+    if nominal_power_is_default(consumer) and consumer.get("annual_kwh") is not None:
         # The planning default is no measured power: keep the entered annual energy.
         nominal = 0.0
     if duration <= 0 or nominal <= 0:
