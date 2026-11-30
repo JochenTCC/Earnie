@@ -267,6 +267,8 @@ Details: [EHAL-Spec § Plant topology](../referenz/ehal.md) (Entwickler-Doku auf
 | `limits_only` | Nur PV-Überschuss laden, nur Hauslast decken | Nur Automatik / Entladesperre (Lade-/Entladegrenzen) |
 | `read_only` | Eigenverbrauch-Kopplung (kein freier Fahrplan) | Keine ESS-Sollwerte |
 
+Bei Loxone ist mit `full` zusätzlich der Steuerbefehl `set_ess_mode` ein Pflichtsignal, weil Virtual Inputs den letzten Wert halten und Automatik nur über `set_ess_mode = 0` erkennbar ist (siehe [Loxone-Anbindung](../einrichtung/loxone-anbindung.md#batteriesteuerung)).
+
 Verlangt `control` mehr, als das EHAL-Mapping hergibt (z. B. `full` ohne `set_ess_active_power` und ohne `plant.ha_ess_force`), warnt EHAL-Com. Für Huawei ohne Wirkleistungs-Entity gibt es optional `plant.ha_ess_force` (`driver: huawei_solar`, `device_id`, `duration_min`: ganze Minuten von 1 bis 1440, fehlt = 20; 0 lehnt Earnie beim Laden ab), siehe [EHAL-Spec](../referenz/ehal.md) (Entwickler-Doku auf Englisch) und [EHAL-Com](../ui/ehal-com.md).
 
 <a id="einspeisegrenze"></a>

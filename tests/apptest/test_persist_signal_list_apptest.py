@@ -155,8 +155,8 @@ def test_activation_changes_the_match_text_of_the_row() -> None:
 def export_spy(monkeypatch):
     calls: list[dict] = []
 
-    def fake_build_export_zip(house, components, *, host, port, mode):
-        calls.append({"host": host, "port": port, "mode": mode})
+    def fake_build_export_zip(house, components, *, host, port, mode, backend):
+        calls.append({"host": host, "port": port, "mode": mode, "backend": backend})
         return b"PK-fake"
 
     monkeypatch.setattr("ui.ehal_signal_list.build_export_zip", fake_build_export_zip)
@@ -174,7 +174,12 @@ def test_export_offers_download_with_default_host_port_and_mode(export_spy) -> N
     assert at.text_input(key="ehal_signal_export_host").value == "192.168.1.10"
     assert at.radio(key="ehal_signal_export_mode").value == "needed"
     assert len(_download_buttons(at)) == 1
-    assert export_spy[-1] == {"host": "192.168.1.10", "port": 8541, "mode": "needed"}
+    assert export_spy[-1] == {
+        "host": "192.168.1.10",
+        "port": 8541,
+        "mode": "needed",
+        "backend": "loxone",
+    }
 
 
 def test_export_passes_changed_values_through(export_spy) -> None:
@@ -186,7 +191,12 @@ def test_export_passes_changed_values_through(export_spy) -> None:
     at.run(timeout=_TIMEOUT_S)
 
     assert_clean(at)
-    assert export_spy[-1] == {"host": "10.0.0.5", "port": 9000, "mode": "all"}
+    assert export_spy[-1] == {
+        "host": "10.0.0.5",
+        "port": 9000,
+        "mode": "all",
+        "backend": "loxone",
+    }
 
 
 def test_export_without_host_hides_download_and_shows_hint(export_spy) -> None:

@@ -52,7 +52,9 @@ def _docs() -> tuple[dict, dict]:
 @pytest.fixture(scope="module")
 def export() -> dict[str, bytes]:
     house, components = _docs()
-    payload = build_export_zip(house, components, host="192.168.1.10", port=8541, mode="all")
+    payload = build_export_zip(
+        house, components, host="192.168.1.10", port=8541, mode="all", backend="loxone"
+    )
     with zipfile.ZipFile(io.BytesIO(payload)) as zf:
         return {name: zf.read(name) for name in zf.namelist()}
 
