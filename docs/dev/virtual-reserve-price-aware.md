@@ -347,12 +347,15 @@ A higher threshold does not separate them: the pump phases of a real program rea
 
 - **Decision (maintainer, 2026-11-30):** power alone releases only after 10 min above the
   threshold: a second reading at least `POWER_TRIGGER_CONFIRM_MIN` (10 min) and at most
-  `POWER_TRIGGER_WINDOW_MIN` (20 min) after the first (`power_seen_at` in
+  `POWER_TRIGGER_WINDOW_MIN` (35 min, two quarter-hour cycles: a reserve without energy is seen
+  only by the cycle) after the first (`power_seen_at` in
   `powerstation_reserves.json`, `confirm_power_signal`). The cycle (every 15 min) and the 30 s
   wait loop both feed it. The threshold stays 0.05 kW.
 - A digital "läuft" signal, the UI button and the physical pack's output power release at once.
   A reserve that is released already keeps its run with any signal (§ 5).
-- Tests `tests/test_reserve_power_confirm.py`.
+- Tests `tests/test_reserve_power_confirm.py`. Review fixes (same day): the physical pack's output
+  releases at once also beside an appliance power spike; the run end and the UI reset clear
+  `power_seen_at`; two appliances of one reserve share the candidate (accepted).
 
 ## Field tests before the build (Reserve P0)
 

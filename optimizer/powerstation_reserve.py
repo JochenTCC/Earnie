@@ -392,6 +392,7 @@ def advance_reserve_after_slot(
             entry["trigger_active"] = False
             entry["refill_opened_at"] = None
             entry["run_signal_at"] = None
+            entry["power_seen_at"] = None
             clear_fill_basis(entry)
             ensure_refill_opened(entry)
         save_reserve_states(states)

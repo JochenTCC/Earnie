@@ -326,8 +326,8 @@ def sync_triggers_from_telemetry(
             kind = None
         running = bool(reserve.get("trigger_active")) or reserve.get("state") == "discharging"
         triggered = _release_now(ps_id, kind, running=running, now=now)
-        if not triggered and kind is None:
-            # Physical pack out power as free meter (2.7.g bonus).
+        if not triggered:
+            # Physical pack out power as free meter (2.7.g bonus); releases at once.
             power = _telemetry_number(telemetry, f"ess.{ps_id}.sens_ess_power")
             triggered = detect_trigger_from_power(power)
         if triggered:

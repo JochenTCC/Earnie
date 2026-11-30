@@ -27,12 +27,14 @@ _VALID_STATES = frozenset(
 # several runs (decision 2026-11-30, maintainer: at least 90 min; learned per appliance later).
 RESERVE_RUN_GAP_MIN = 90.0
 
-# Power alone releases a reserve only when it stays above the threshold this long: a second
-# reading above it at least this long after the first, within ``POWER_TRIGGER_WINDOW_MIN``.
-# Some appliances show single power readings while off (production 2026-11-30: a dishwasher
-# with 0.09 kW about once a day). Decision 2026-11-30, maintainer: 10 min.
+# Power alone releases a reserve only when a second reading above the threshold comes at least
+# ``POWER_TRIGGER_CONFIRM_MIN`` after the first, within ``POWER_TRIGGER_WINDOW_MIN``. Some
+# appliances show single power readings while off (production 2026-11-30: a dishwasher with
+# 0.09 kW about once a day). Decision 2026-11-30, maintainer: 10 min. The window spans two
+# quarter-hour cycles, so a reserve seen only by the cycle (no energy, no 30 s wait loop)
+# confirms although one reading falls into a quiet pump phase.
 POWER_TRIGGER_CONFIRM_MIN = 10.0
-POWER_TRIGGER_WINDOW_MIN = 20.0
+POWER_TRIGGER_WINDOW_MIN = 35.0
 
 
 def _path() -> str:
@@ -236,6 +238,7 @@ def set_trigger(
         entry["stored_kwh"] = 0.0
         entry["refill_opened_at"] = None
         entry["run_signal_at"] = None
+        entry["power_seen_at"] = None
         clear_fill_basis(entry)
         ensure_refill_opened(entry)
     save_reserve_states(states)
@@ -250,7 +253,9 @@ def confirm_power_signal(powerstation_id: str, *, now: datetime | None = None) -
     over, so a single reading never releases.
     """
     states = load_reserve_states()
-    entry = get_or_init_state(states, powerstation_id, target_kwh=0.0, update_target=False)
+    entry = states.get(powerstation_id)
+    if entry is None:
+        return False
     moment = now or _utc_now()
     first = _parse_iso(entry.get("power_seen_at"))
     if first is not None:
