@@ -124,6 +124,7 @@ def normalize_wallbox(raw: Any, *, index: int) -> dict[str, Any]:
         raise ValueError(
             f"{label}: ehal_bindings enthält Felder, die nicht zur Wallbox gehören: {foreign}."
         )
+    _refuse_two_keys_of_one_kind(bindings, label=label)
     out = {
         "id": wallbox_id,
         "label": str(raw.get("label") or wallbox_id).strip() or wallbox_id,
@@ -136,6 +137,22 @@ def normalize_wallbox(raw: Any, *, index: int) -> dict[str, Any]:
     if raw.get(UNKNOWN_VEHICLE_KEY) is not None:
         out[UNKNOWN_VEHICLE_KEY] = _unknown_vehicle_policy(raw, out, label=label)
     return out
+
+
+def _refuse_two_keys_of_one_kind(bindings: dict, *, label: str) -> None:
+    """One binding key per charger kind: ``set_evcs_max_current`` next to
+    ``evcs.<Wallbox>.set_evcs_max_current`` left it to dict order which one the readers
+    took (review 2026-11-28 house_config A1). The migration merges them."""
+    by_kind: dict[str, list[str]] = {}
+    for key in bindings:
+        by_kind.setdefault(field_kind(str(key).strip()), []).append(str(key))
+    doubled = {kind: keys for kind, keys in by_kind.items() if len(keys) > 1}
+    if doubled:
+        detail = "; ".join(f"{kind}: {', '.join(keys)}" for kind, keys in sorted(doubled.items()))
+        raise ValueError(
+            f"{label}: ein Wallbox-Signal ist unter zwei Schlüsseln eingetragen ({detail}). "
+            f"{_MIGRATE_HINT}."
+        )
 
 
 def _unknown_vehicle_policy(raw: dict, wallbox: dict[str, Any], *, label: str) -> str:

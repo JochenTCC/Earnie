@@ -60,4 +60,7 @@ STEP = MigrationStep(
     files=("components.json",),
     detect=detect,
     apply=apply,
+    # Merging is lossless (a conflict stops the replay loud); ``normalize_wallbox`` refuses
+    # two keys of one kind, so dm6 recorder snapshots with both spellings need it.
+    replay_same_model=True,
 )

@@ -150,7 +150,11 @@ def test_fixture_migrates_and_loads_with_the_same_building_values(tmp_path):
     # The loader reads data model 6: the EV of the fixture needs its wallbox (dm6.wallboxes).
     from runtime_store.migration.steps.wallboxes import apply as apply_wallboxes
 
+    from runtime_store.migration.steps.wallbox_charger_keys import apply as apply_charger_keys
+
     dm6 = apply_wallboxes({HOUSE: result.docs[HOUSE], "components.json": components}, {}).docs
+    # The loader refuses two keys of one charger kind; the chain merges them next.
+    dm6 = apply_charger_keys(dm6, {}).docs
     components = dm6["components.json"]
     (config_dir / HOUSE).write_text(json.dumps(dm6[HOUSE]), encoding="utf-8")
     (config_dir / "components.json").write_text(json.dumps(components), encoding="utf-8")

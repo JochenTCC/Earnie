@@ -45,7 +45,6 @@ Open bugfixes → [Backlog-Bugfixes.md](Backlog-Bugfixes.md)
   - **Note (2026-11-28):** the parts not read on 2026-11-21/22 are reviewed (high, read-only side sessions): `house_config/` rest (34 findings), `data/` rest (22), `ui/` rest (27), `runtime_store/` rest (6). Findings with file:line, scenario and proposed fix: [`docs/dev/code-review-2026-11-28/`](../docs/dev/code-review-2026-11-28/). Not fixed yet; each fix needs a test that fails on today's code, and several are maintainer decisions (fallback rules).
   - [ ] **Fix the findings of the 2026-11-28 rest reviews**, high first (the five high findings are done, see [Erledigt](Backlog-Erledigt.md), 2026-11-28):
     - [ ] **Open from the medium and low findings** (rest done 2026-11-29, [Erledigt](Backlog-Erledigt.md)); each needs a maintainer decision or work outside its package:
-      - [ ] `house_config` A1, second half: `normalize_wallbox` should refuse two binding keys of one kind (bare + qualified). Two recorder snapshots have both (`REG-O-reserve-floor-peak`, `tests/regression/fixtures/heating_rod_fuel_recorder`); re-record or migrate them first.
       - Not changed, not a bug: `data` 22 (UTC archive days are correct at or east of UTC), `runtime_store` 6 (live entries always carry `soc_percent`), `ui` 4 delete path (only the deleted entry's own edit is dropped).
   - [ ] **Open from the `house_config/` review:**
     - [ ] The sidecar paths in the migration are covered by tests only, not checked on an install that sets `EARNIE_*_PATH`.

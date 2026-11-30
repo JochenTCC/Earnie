@@ -103,6 +103,10 @@ class MigrationStep:
     # Wizard only: a recorder replay and a pack import skip it, so it never changes what an
     # archived config computes. An imported pack then meets the step in the wizard.
     attended_only: bool = False
+    # Lossless cleanup that a recorder snapshot of the step's own data model gets too: the
+    # replay otherwise runs only later models' steps, and a loader that refuses the old form
+    # would stop the replay (review 2026-11-28 house_config A1).
+    replay_same_model: bool = False
 
 
 def step_questions(step: MigrationStep, docs: Docs) -> tuple[Question, ...]:

@@ -9,6 +9,7 @@ import math
 from datetime import datetime
 
 import pytest
+from pathlib import Path
 
 # Wall-clock zone of the test CSVs (hourly ZOH drops its spring DST gap).
 TZ = "Europe/Vienna"
@@ -293,8 +294,48 @@ def _wallbox(**fields) -> dict:
     return raw
 
 
-# The load-time rejection of two keys of one kind (second half of the A1 fix) is not built:
-# recorder snapshots used by the regression replay still hold both spellings.
+def test_a1_load_refuses_two_keys_of_one_kind():
+    """Second half of A1: a wallbox with the bare and the qualified key of one kind fails
+    loud at load (the readers took whichever came first) and points to the migration."""
+    from house_config.wallboxes import normalize_wallbox
+
+    raw = _wallbox(
+        ehal_bindings={"set_evcs_max_current": "", "evcs.W.set_evcs_max_current": ""}
+    )
+    with pytest.raises(ValueError, match="unter zwei Schlüsseln.*set_evcs_max_current"):
+        normalize_wallbox(raw, index=0)
+
+
+def test_a1_one_key_per_kind_still_loads():
+    from house_config.wallboxes import normalize_wallbox
+
+    raw = _wallbox(
+        ehal_bindings={"evcs.W.set_evcs_max_current": "m1", "evcs.W.set_evcs_mode": "m2"}
+    )
+    assert normalize_wallbox(raw, index=0)["ehal_bindings"] == raw["ehal_bindings"]
+
+
+def test_a1_recorder_snapshot_of_the_same_model_gets_the_charger_key_merge(tmp_path):
+    """Recorder snapshots (data model 6) with both spellings must still replay: the snapshot
+    migration runs ``dm6.wallbox_charger_keys`` although it is a same-model step."""
+    import json
+    import shutil
+
+    from house_config.wallboxes import normalize_wallboxes
+    from runtime_store.migration.runner import migrate_config_dir_unattended
+
+    fixture = Path(__file__).parent / "fixtures" / "migration" / "v6_pre_wallbox_charger_keys"
+    config_dir = tmp_path / "config"
+    shutil.copytree(fixture, config_dir)
+
+    written = migrate_config_dir_unattended(
+        config_dir, label="recorder config snapshot", model_bump_only=True
+    )
+
+    assert "components.json" in written
+    components = json.loads((config_dir / "components.json").read_text(encoding="utf-8"))
+    wallboxes = normalize_wallboxes(components["wallboxes"])
+    assert wallboxes[0]["ehal_bindings"]["evcs.e_auto.set_evcs_max_current"] == "alias_6"
 
 
 def test_a1_route_replaces_stored_bare_key_of_same_kind():

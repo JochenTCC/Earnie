@@ -2,6 +2,10 @@
 
 Archive of completed work. Open todos → [Backlog.md](Backlog.md) · Bugfixes → [Backlog-Bugfixes.md](Backlog-Bugfixes.md).
 
+### One wallbox binding key per charger kind at load (2026-11-30)
+
+- [x] **`house_config` A1 of the 2026-11-28 review, second half** `[qual]`: `house_config/wallboxes.normalize_wallbox` refuses a wallbox that holds one charger kind under two keys (bare and `evcs.<Wallbox>.<kind>`) and points to the configuration migration, which merges them (`dm6.wallbox_charger_keys`). Recorder snapshots of data model 6 with both spellings still replay: the new `MigrationStep.replay_same_model` lets the snapshot migration (`model_bump_only`) run this lossless same-model step too (a conflict stops the replay loud); the snapshot files stay as recorded. Tests in `tests/test_review_2026_11_28_house_config.py` (refusal, replay merge) fail on the old code.
+
 ### Hourly CSV import knows the spring DST gap (2026-11-30)
 
 - [x] **`data` 17 of the 2026-11-28 review** `[qual]` *(decision 2026-11-30, maintainer: planning timezone, slim variant)*: `data/loxone_csv_timeseries.resample_to_hourly_zoh(series, *, timezone_name)` takes the zone as a required keyword (`require_timezone`: empty or unknown raises) and drops hourly rows that do not exist in it, so the spring DST day has 23 hours and no 02:00 row; the repeated autumn hour stays one merged 02:00 row (no fold handling). The zone is threaded through the Loxone loaders, `energiemonitor_csv`, the public `house_config/consumption_csv` functions and the thermal loaders; the Hauskonfigurator callers, `integrations/loxone_log_import` and `scripts/tune_thermal_model.py` pass `config.get_planning_timezone()`. Synthetic year series from 2023-01-01 now have 8759 rows. Docs: `docs/konfiguration/verbrauchs-csv.md` (Zeitumstellung). Tests: `tests/test_loxone_csv_timeseries.py` (spring, autumn, zone-dependent gap, bad zone, profile import), `tests/test_house_config_csv_upload.py` (planning zone); the spring tests fail on the old resampler.
