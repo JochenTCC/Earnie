@@ -51,7 +51,7 @@ def _load_cons_frame(path: Path) -> pd.DataFrame:
             raise ValueError(f"{path}: Spalte '{col}' fehlt.")
     df = df.copy()
     df["timestamp"] = pd.to_datetime(df["timestamp"])
-    df = df.set_index("timestamp").sort_index()
+    df = df.set_index("timestamp").sort_index(kind="stable")
     df = df[~df.index.duplicated(keep="last")]
     return df
 

@@ -154,7 +154,7 @@ def _normalize_cons_dataframe(df: pd.DataFrame) -> pd.DataFrame:
     elif not isinstance(df.index, pd.DatetimeIndex):
         raise ValueError("DataFrame braucht Spalte 'timestamp' oder DatetimeIndex.")
 
-    df = df.sort_index()
+    df = df.sort_index(kind="stable")
     df = df[~df.index.duplicated(keep="last")]
 
     for col in ("total_kw", "baseload_kw", "pv_kw"):

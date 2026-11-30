@@ -62,11 +62,13 @@ def load_loxone_raw_value_series(
     *,
     encoding: str = "latin-1",
     value_column: int | None = None,
+    file_order: bool = False,
 ) -> pd.Series:
     """Loxone-CSV → Rohserie (Sample-Zeitstempel, ohne stündliches ZOH).
 
     ``value_column`` selects a specific column index; default resolves
-    ``leistung`` or the last column.
+    ``leistung`` or the last column. ``file_order``: rows as written (unsorted, duplicates
+    kept), for readers that tell the two passes of the repeated autumn hour apart.
     """
     path = Path(filepath)
     if not path.is_file():
@@ -95,7 +97,10 @@ def load_loxone_raw_value_series(
     )
     # Stable: equal stamps (the repeated autumn hour) keep file order, so ``keep="last"`` is
     # the later pass; the default sort picked either pass (review of e2668b12).
-    series = series[~series.index.isna()].sort_index(kind="stable")
+    series = series[~series.index.isna()]
+    if file_order:
+        return series
+    series = series.sort_index(kind="stable")
     return series[~series.index.duplicated(keep="last")]
 
 

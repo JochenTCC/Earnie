@@ -5,6 +5,7 @@ import logging
 import re
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 from data.loxone_csv_timeseries import (
@@ -50,25 +51,30 @@ def counter_kwh_to_power_kw(
     P(t_i) = (E(t_{i+1}) - E(t_i)) / Δt_i [h]. Negative ΔE → warn and P=0.
     The last sample has no forward interval and is dropped.
 
-    The index is a naive wall clock in ``timezone_name``; Δt is the elapsed real time, so
-    01:00 → 03:00 on the spring DST day is one hour (the wall-clock difference of two hours
-    halved the power of that hour, and the hourly resampler drops the nonexistent 02:00 row
-    that used to carry the other half). A sample of the repeated autumn hour is the later
-    pass (duplicates keep the last sample). A sample at a nonexistent time raises.
+    The index is a naive wall clock in ``timezone_name``, in the order the logger wrote it;
+    Δt is the elapsed real time, so 01:00 → 03:00 on the spring DST day is one hour (the
+    wall-clock difference of two hours halved the power of that hour). In the repeated autumn
+    hour the file order tells the passes apart (see :func:`_real_instants`); sorting by the
+    naive clock interleaved them and the counter jumped back and forth. A sample at a
+    nonexistent time raises. The output index stays the naive left endpoint.
     """
     zone = require_timezone(timezone_name)
-    cleaned = energy.dropna().sort_index(kind="stable")
-    cleaned = cleaned[~cleaned.index.duplicated(keep="last")].astype(float)
-    if len(cleaned) < 2:
+    raw = energy.dropna().astype(float)
+    instants = _real_instants(raw.index, zone, source=source)
+    frame = pd.DataFrame({"naive": raw.index, "energy": raw.values}, index=instants)
+    frame = frame.sort_index(kind="stable")
+    frame = frame[~frame.index.duplicated(keep="last")]
+    if len(frame) < 2:
         raise ValueError(
             f"Energiezähler-CSV '{source}' braucht mindestens 2 Samples "
-            f"(got {len(cleaned)})."
+            f"(got {len(frame)})."
         )
     powers: list[float] = []
     indices: list[pd.Timestamp] = []
-    times = cleaned.index
-    instants = _real_instants(times, zone, source=source)
-    for i in range(len(cleaned) - 1):
+    times = pd.DatetimeIndex(frame["naive"])
+    instants = frame.index
+    cleaned = frame["energy"]
+    for i in range(len(frame) - 1):
         t0 = times[i]
         t1 = times[i + 1]
         dt_h = (instants[i + 1] - instants[i]).total_seconds() / 3600.0
@@ -105,26 +111,62 @@ def counter_kwh_to_power_kw(
 
 
 def _real_instants(times: pd.DatetimeIndex, zone, *, source: str) -> pd.DatetimeIndex:
-    """Naive wall-clock stamps in ``zone`` → aware instants (autumn: later pass)."""
+    """Naive wall-clock stamps in file order → aware instants.
+
+    A logger writes the repeated autumn hour twice in a row: within one run of ambiguous
+    stamps, the first step back on the clock (or a repeated stamp) starts the second pass.
+    A run without such a step cannot be split; it counts as the later pass, as an exact
+    duplicate keeps its last sample. A stamp in the spring gap raises (detected here, not
+    from the exception type, which differs between pandas versions).
+    """
     if times.tz is not None:
         raise ValueError(
             f"Energiezähler-CSV '{source}': Zeitstempel mit Zeitzonen-Angabe werden nicht "
             "unterstützt; Ortszeit ohne Zeitzone erwartet."
         )
-    try:
-        return times.tz_localize(zone, ambiguous=False, nonexistent="raise")
-    except ValueError as exc:  # a stamp in the spring DST gap
+    n = len(times)
+    every_first = np.ones(n, dtype=bool)
+    gap = np.asarray(
+        times.tz_localize(zone, ambiguous=every_first, nonexistent="NaT").isna()
+    )
+    if gap.any():
+        stamp = times[int(np.argmax(gap))]
         raise ValueError(
-            f"Energiezähler-CSV '{source}': Zeitstempel existiert in der Zeitzone "
-            f"{zone.key} nicht ({exc})."
-        ) from exc
+            f"Energiezähler-CSV '{source}': Zeitstempel {stamp} existiert in der Zeitzone "
+            f"{zone.key} nicht (Sommerzeit-Umstellung)."
+        )
+    ambiguous = np.asarray(
+        times.tz_localize(zone, ambiguous="NaT", nonexistent="NaT").isna()
+    )
+    first_pass = _first_pass_flags(times, ambiguous)
+    return times.tz_localize(zone, ambiguous=first_pass, nonexistent="raise")
+
+
+def _first_pass_flags(times: pd.DatetimeIndex, ambiguous: np.ndarray) -> np.ndarray:
+    """True for ambiguous stamps of the first (summer-time) pass, per run in file order."""
+    flags = np.zeros(len(times), dtype=bool)
+    i = 0
+    while i < len(times):
+        if not ambiguous[i]:
+            i += 1
+            continue
+        end = i
+        while end + 1 < len(times) and ambiguous[end + 1]:
+            end += 1
+        step_back = next(
+            (k for k in range(i + 1, end + 1) if times[k] <= times[k - 1]), None
+        )
+        if step_back is not None:
+            flags[i:step_back] = True
+        i = end + 1
+    return flags
 
 
 def load_energy_counter_as_power_kw(
     path: str, *, encoding: str = "latin-1", timezone_name: str
 ) -> pd.Series:
     """Load Loxone-style counter CSV and return interval-average power (kW)."""
-    energy = load_loxone_raw_value_series(path, encoding=encoding)
+    energy = load_loxone_raw_value_series(path, encoding=encoding, file_order=True)
     if energy.empty:
         raise ValueError(f"Energiezähler-CSV '{path}' enthält keine Datenzeilen.")
     return counter_kwh_to_power_kw(energy, source=path, timezone_name=timezone_name)
@@ -170,10 +212,10 @@ def load_grid_dual_energy_as_power_kw(
             "es werden zwei Spalten benötigt (Bezug [kWh], dann Einspeisung [kWh])."
         )
     e_import = load_loxone_raw_value_series(
-        str(file_path), encoding=encoding, value_column=ts_width
+        str(file_path), encoding=encoding, value_column=ts_width, file_order=True
     )
     e_export = load_loxone_raw_value_series(
-        str(file_path), encoding=encoding, value_column=ts_width + 1
+        str(file_path), encoding=encoding, value_column=ts_width + 1, file_order=True
     )
     if e_import.empty or e_export.empty:
         raise ValueError(f"Netz-CSV '{path}' enthält keine Datenzeilen.")

@@ -327,3 +327,34 @@ def test_counter_with_offset_stamps_names_the_offset() -> None:
     energy = pd.Series([1.0, 3.0], index=idx)
     with pytest.raises(ValueError, match="Zeitzonen-Angabe"):
         counter_kwh_to_power_kw(energy, source="aware", timezone_name=TZ)
+
+
+def test_autumn_counter_log_with_offset_second_pass_keeps_the_power(tmp_path: Path) -> None:
+    """Review of 69434f5d: an event-based log stamps the second pass a minute off
+    (02:00, 02:15 … then 02:01, 02:16 …), so there are no duplicates and the naive sort
+    interleaved both passes (row 02:00 = 8.6 kW at a constant 2 kW). The file order now
+    tells the passes apart."""
+    first = pd.date_range("2026-10-24 22:00", "2026-10-25 00:45", freq="15min", tz="UTC")
+    second = pd.date_range("2026-10-25 01:01", "2026-10-25 04:01", freq="15min", tz="UTC")
+    real = first.append(second)
+    wall = real.tz_convert(TZ).tz_localize(None)
+    hours = [(t - real[0]).total_seconds() / 3600.0 for t in real]
+    energy = pd.Series([500.0 + 2.0 * h for h in hours], index=wall, dtype=float)
+    assert not energy.index.duplicated().any()
+    assert not energy.index.is_monotonic_increasing
+
+    path = tmp_path / "autumn_offset.csv"
+    _write_loxone_counter(path, energy, header="Datum;Zeit;Zählerstand [kWh]")
+    # The CSV keeps 6 decimals of kWh; the 16-minute step across the passes rounds.
+    power = load_energy_counter_as_power_kw(str(path), timezone_name=TZ)
+    assert list(power.values) == pytest.approx([2.0] * len(power), abs=1e-4)
+
+    rows = load_and_normalize_profile_csv(str(path), timezone_name=TZ)
+    assert [p for _, p in rows] == pytest.approx([2.0] * len(rows), abs=1e-4)
+
+
+def test_counter_spring_gap_message_does_not_depend_on_the_exception_type() -> None:
+    idx = pd.to_datetime(["2026-03-29 01:30", "2026-03-29 02:30", "2026-03-29 03:30"])
+    energy = pd.Series([1.0, 2.0, 3.0], index=idx)
+    with pytest.raises(ValueError, match="02:30:00 existiert in der Zeitzone"):
+        counter_kwh_to_power_kw(energy, source="gap", timezone_name=TZ)
