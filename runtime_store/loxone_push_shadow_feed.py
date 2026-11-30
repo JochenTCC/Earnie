@@ -14,15 +14,31 @@ def _shadow_feed_key(ehal_id: str) -> str:
     return f"loxone:io:{ehal_id}"
 
 
-def _record_push_to_shadow_feed(ehal_id: str, text: str, *, parse_ok: bool) -> None:
-    """Prod: mirror VO push into the shadow feed (never raises)."""
+def _record_push_to_shadow_feed(
+    ehal_id: str,
+    text: str,
+    *,
+    parse_ok: bool,
+    changed_ts: str | None = None,
+    change_ema_s: float | None = None,
+) -> None:
+    """Prod: mirror VO push into the shadow feed (never raises).
+
+    ``changed_ts`` / ``change_ema_s`` carry Prod's change tracking, so Shadow places its counter
+    reads by Prod's clock (``push_change_info``).
+    """
     try:
         from runtime_store.shadow.hooks import record_transport
 
+        entry: dict[str, Any] = {"value": text}
+        if changed_ts is not None:
+            entry["changed_ts"] = changed_ts
+        if change_ema_s is not None:
+            entry["change_ema_s"] = change_ema_s
         record_transport(
             _shadow_feed_key(ehal_id),
             ok=parse_ok,
-            payload={"LL": {"value": text}},
+            payload={"LL": entry},
             error=None if parse_ok else "parse_failed",
         )
     except Exception:  # noqa: BLE001 — recorder must never break Prod
@@ -63,7 +79,7 @@ def _inbox_row_from_shadow_feed(ehal_id: str) -> dict[str, Any] | None:
             "source": SHADOW_FEED_SOURCE,
         }
     value = parse_push_value(raw)
-    return {
+    row = {
         "value": value,
         "raw": raw,
         "parse_ok": value is not None,
@@ -72,6 +88,12 @@ def _inbox_row_from_shadow_feed(ehal_id: str) -> dict[str, Any] | None:
         "count": 1,
         "source": SHADOW_FEED_SOURCE,
     }
+    entry = payload.get("LL") if isinstance(payload, dict) else None
+    if isinstance(entry, dict):
+        for key in ("changed_ts", "change_ema_s"):
+            if entry.get(key) is not None:
+                row[key] = entry[key]
+    return row
 
 
 def _shadow_feed_signals_for_read(ehal_id: str) -> dict[str, dict[str, Any]]:

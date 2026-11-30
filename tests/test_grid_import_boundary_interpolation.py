@@ -186,3 +186,119 @@ def test_a_short_window_after_an_outage_keeps_the_mean(tmp_path: Path):
     closed = _finalize(state, slot, slot + timedelta(minutes=15), _reading(100.612, pushed_at=None))
 
     assert closed["grid_import_source"] == sampler.GRID_IMPORT_SOURCE_MEAN
+
+
+_IMPORT_ID = "grid.meter.sens_grid_energy_import"
+
+
+def _energy_kwh(moment: datetime, peak: datetime) -> float:
+    """Import counter: 1.5 kW, 7 kW in the quarter hour from ``peak``, then 1.5 kW again."""
+    base = datetime(2026, 11, 7, 17, 0)
+    hours = lambda a, b: max((min(moment, b) - a).total_seconds(), 0.0) / 3600.0  # noqa: E731
+    end = peak + timedelta(minutes=15)
+    return 100.0 + 1.5 * hours(base, peak) + 7.0 * hours(peak, end) + 1.5 * hours(end, moment)
+
+
+def _closed_slots_of_a_slow_counter(tmp_path: Path, phase_s: int) -> dict[datetime, dict]:
+    """HA integration reporting every 2 minutes, the carrier repeating it every 10 s."""
+    from runtime_store import ehal_push_inbox
+
+    state = tmp_path / "sampler.json"
+    peak = datetime(2026, 11, 7, 18, 0)
+    start = datetime(2026, 11, 7, 17, 30)
+    sensor = round(_energy_kwh(start, peak), 3)
+    closed: dict[datetime, dict] = {}
+    for step in range(0, 65 * 6):
+        moment = start + timedelta(seconds=10 * step)
+        if (moment - start).total_seconds() % 120 == phase_s:  # the integration reports
+            sensor = round(_energy_kwh(moment, peak), 3)
+        ehal_push_inbox.record_push(_IMPORT_ID, f"{sensor:.3f}", now=moment.astimezone(timezone.utc))
+        reading = sampler._with_import_push_time(
+            {"grid": {"total": sensor, "total_neg": 5.0}}, _IMPORT_ID
+        )
+        second_in_slot = (moment.minute % 15) * 60 + moment.second
+        if moment.second % 30 == 0 and not 14 * 60 <= second_in_slot < 14 * 60 + 110:
+            _tick(state, moment, reading)
+        if second_in_slot == 110 and moment - timedelta(minutes=15) >= start:
+            slot = moment.replace(second=0) - timedelta(minutes=16)
+            closed[slot] = _finalize(state, slot, moment, reading)
+
+    return closed
+
+
+def test_a_counter_that_reports_every_two_minutes_keeps_its_import_in_its_quarter_hour(
+    tmp_path: Path,
+):
+    """HA integration reporting every 2 minutes, the carrier repeating it every 10 s.
+
+    The repeats made each read claim the counter stood still up to the read, so the import
+    of up to two minutes before a boundary landed in the next quarter hour (6.23 instead of 7 kW
+    in the peak quarter hour, 2.27 instead of 1.5 kW after it). The reads now count from the change time, one change interval back.
+    """
+    # The integration reports at 18:01:10, 18:03:10, …: 70 s after the peak's start.
+    closed = _closed_slots_of_a_slow_counter(tmp_path, phase_s=70)
+    peak = datetime(2026, 11, 7, 18, 0)
+
+    assert closed[peak]["grid_import_source"] == sampler.GRID_IMPORT_SOURCE_COUNTER
+    assert closed[peak]["grid_import_kw"] == pytest.approx(7.0, abs=0.3)
+    assert closed[peak - timedelta(minutes=15)]["grid_import_kw"] == pytest.approx(1.5, abs=0.3)
+    assert closed[peak + timedelta(minutes=15)]["grid_import_kw"] == pytest.approx(1.5, abs=0.3)
+
+
+def test_the_inbox_tracks_when_a_repeated_value_changed_and_how_often():
+    from runtime_store import ehal_push_inbox
+
+    t0 = datetime(2026, 11, 7, 17, 0, tzinfo=timezone.utc)
+    for second in range(0, 400, 10):  # repeated every 10 s, a new value every 120 s
+        value = 100.0 + 0.1 * (second // 120)
+        ehal_push_inbox.record_push(_IMPORT_ID, f"{value:.3f}", now=t0 + timedelta(seconds=second))
+
+    changed_at, interval_s = ehal_push_inbox.push_change_info(_IMPORT_ID)
+
+    assert changed_at == (t0 + timedelta(seconds=360)).isoformat()
+    assert interval_s == pytest.approx(120.0)
+    assert ehal_push_inbox.push_last_ts(_IMPORT_ID) == (t0 + timedelta(seconds=390)).isoformat()
+
+
+def test_without_a_known_change_interval_a_read_places_only_the_change():
+    state = {"import_knots": []}
+    changed = datetime(2026, 11, 7, 17, 50)
+    grid = {
+        "total": 100.5,
+        sampler.IMPORT_PUSHED_AT_KEY: _pushed(changed + timedelta(minutes=2)),
+        sampler.IMPORT_CHANGED_AT_KEY: _pushed(changed),
+        sampler.IMPORT_CHANGE_INTERVAL_KEY: None,
+    }
+
+    sampler._note_import_knot(state, moment=changed + timedelta(minutes=2), readings={"grid": grid})
+
+    assert sampler._import_knots(state) == [(changed, 100.5)]
+
+
+def test_shadow_reads_the_change_time_from_prods_feed(monkeypatch):
+    """Shadow places its counter reads by Prod's change tracking, carried in the feed."""
+    from runtime_store import loxone_push_shadow_feed as feed
+    from runtime_store.shadow import hooks
+    from runtime_store.shadow import mode
+
+    stored: dict[str, dict] = {}
+
+    def record_transport(key, *, ok, payload=None, **_):
+        stored[key] = {"ok": ok, "payload": payload, "ts": "2026-11-07T17:02:10+00:00"}
+
+    monkeypatch.setattr(hooks, "record_transport", record_transport)
+    feed._record_push_to_shadow_feed(
+        _IMPORT_ID,
+        "100.300",
+        parse_ok=True,
+        changed_ts="2026-11-07T17:02:00+00:00",
+        change_ema_s=120.0,
+    )
+    monkeypatch.setattr(mode, "is_shadow_mode", lambda: True)
+    monkeypatch.setattr(hooks, "lookup_record", lambda key, **_: stored.get(key))
+
+    row = feed._inbox_row_from_shadow_feed(_IMPORT_ID)
+
+    assert row["changed_ts"] == "2026-11-07T17:02:00+00:00"
+    assert row["change_ema_s"] == 120.0
+    assert row["last_ts"] == "2026-11-07T17:02:10+00:00"

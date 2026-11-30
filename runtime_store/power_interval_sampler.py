@@ -23,6 +23,11 @@ GRID_IMPORT_SOURCE_COUNTER = "counter"
 GRID_IMPORT_SOURCE_MEAN = "mean"
 # Key in the grid readings: when the import counter's latest value arrived (inbox ``last_ts``).
 IMPORT_PUSHED_AT_KEY = "total_pushed_at"
+# Since when the import counter holds its value (inbox ``changed_ts``) and how often it changes
+# (``change_ema_s``). Carriers repeat unchanged values, so the push time alone does not say that
+# the counter stood still until the read (an HA integration that reports every few minutes).
+IMPORT_CHANGED_AT_KEY = "total_changed_at"
+IMPORT_CHANGE_INTERVAL_KEY = "total_change_interval_s"
 # Widest gap between two counter knots that a slot boundary is interpolated across. The cycle
 # pauses the sampler for about 2 minutes (field test); longer gaps are restarts or outages.
 MAX_BOUNDARY_GAP_SEC = 5 * 60
@@ -153,9 +158,10 @@ def _note_ha_push_id_warned() -> None:
 def _with_import_push_time(
     readings: dict[str, Any] | None, import_id: str | None
 ) -> dict[str, Any] | None:
-    """Add when the import counter value arrived, so the slot boundaries can be interpolated."""
+    """Add when the import counter value arrived and since when it holds it, so the slot
+    boundaries can be interpolated."""
     from integrations.loxone_meter_energy import CHANNEL_GRID
-    from runtime_store.ehal_push_inbox import push_last_ts
+    from runtime_store.ehal_push_inbox import push_change_info, push_last_ts
 
     grid = (readings or {}).get(CHANNEL_GRID)
     if not isinstance(grid, dict) or "total" not in grid or not import_id:
@@ -163,7 +169,30 @@ def _with_import_push_time(
     pushed_at = push_last_ts(import_id)
     if pushed_at is None:
         return readings
-    return {**readings, CHANNEL_GRID: {**grid, IMPORT_PUSHED_AT_KEY: pushed_at}}
+    extra: dict[str, Any] = {IMPORT_PUSHED_AT_KEY: pushed_at}
+    changed_at, change_interval_s = push_change_info(import_id)
+    if changed_at is None:
+        _warn_change_time_unknown(import_id)
+    else:
+        extra[IMPORT_CHANGED_AT_KEY] = changed_at
+        extra[IMPORT_CHANGE_INTERVAL_KEY] = change_interval_s
+    return {**readings, CHANNEL_GRID: {**grid, **extra}}
+
+
+_CHANGE_TIME_UNKNOWN_WARNED = False
+
+
+def _warn_change_time_unknown(import_id: str) -> None:
+    global _CHANGE_TIME_UNKNOWN_WARNED
+    if _CHANGE_TIME_UNKNOWN_WARNED:
+        return
+    _CHANGE_TIME_UNKNOWN_WARNED = True
+    logger.warning(
+        "power_interval_sampler: %s carries no change time (inbox or Shadow feed of an older "
+        "version) — counter reads count as unchanged up to the read, a slowly reporting "
+        "counter shifts import into the next quarter hour.",
+        import_id,
+    )
 
 
 def _read_energy_once(
@@ -536,9 +565,12 @@ def _note_import_knot(
 ) -> None:
     """Remember where the import counter stood, for the interpolation on the slot boundaries.
 
-    A read at ``moment`` says the counter had its value when it arrived (push time, when known)
-    and still had it at ``moment``. A newer value whose push time lies before earlier reads
-    (Shadow reads Prod's feed late) replaces what those reads said.
+    A read at ``moment`` says the counter had its value since it changed and still had it one
+    change interval before ``moment``: a source that reports every few minutes may already hold
+    a newer value it has not sent. Until two changes were seen the read places only the change.
+    Without a change time (older inbox or feed) the value counts from its push time up to
+    ``moment``. A newer value that holds since before earlier reads (Shadow reads Prod's feed
+    late) replaces what those reads said.
     """
     from integrations.loxone_meter_energy import CHANNEL_GRID
 
@@ -548,11 +580,21 @@ def _note_import_knot(
     total = float(grid["total"])
     oldest = moment - IMPORT_KNOT_MAX_AGE
     knots = [(t, v) for t, v in _import_knots(state) if t >= oldest]
-    pushed = _parse_push_ts(grid.get(IMPORT_PUSHED_AT_KEY))
-    if pushed is not None and pushed <= moment:
-        knots = [(t, v) for t, v in knots if not (t >= pushed and v < total)]
-        knots.append((pushed, total))
-    knots.append((moment, total))
+    changed = _parse_push_ts(grid.get(IMPORT_CHANGED_AT_KEY))
+    read_at: datetime | None = moment
+    if changed is not None:
+        since: datetime | None = changed
+        interval = grid.get(IMPORT_CHANGE_INTERVAL_KEY)
+        read_at = (
+            None if interval is None else max(changed, moment - timedelta(seconds=float(interval)))
+        )
+    else:
+        since = _parse_push_ts(grid.get(IMPORT_PUSHED_AT_KEY))
+    if since is not None and since <= moment:
+        knots = [(t, v) for t, v in knots if not (t >= since and v < total)]
+        knots.append((since, total))
+    if read_at is not None:
+        knots.append((read_at, total))
     knots.sort(key=lambda knot: knot[0])
     state["import_knots"] = [[_iso(t), v] for t, v in knots]
 
