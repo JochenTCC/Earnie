@@ -283,7 +283,11 @@ def with_imported_pv_overlay(
     profile: dict | None = None,
     scenarios: dict[str, dict] | None = None,
 ) -> ConsumptionSeriesBundle:
-    """Attach house-profile ``pv_profile_csv`` as dotted overlay (plot only)."""
+    """Attach house-profile ``pv_profile_csv`` as dotted overlay (plot only).
+
+    Hours the CSV does not cover are NaN, so the charts draw a gap there instead of
+    a zero line, and monthly sums can tell partial months apart.
+    """
     if not bundle.timestamps:
         return bundle
     path = _resolve_pv_profile_csv_path(profile, scenarios)
@@ -292,14 +296,14 @@ def with_imported_pv_overlay(
     from datetime import datetime
     from pathlib import Path
 
-    from data.consumption_profiles import csv_kw_at_datetime
+    from data.consumption_profiles import csv_kw_at_datetime_or_none
 
     if not Path(path).is_file():
         raise FileNotFoundError(f"PV-Import-CSV (pv_profile_csv) nicht gefunden: {path}")
-    values = [
-        float(csv_kw_at_datetime(path, datetime.strptime(ts, "%Y-%m-%d %H:%M:%S")))
-        for ts in bundle.timestamps
-    ]
+    values = []
+    for ts in bundle.timestamps:
+        kw = csv_kw_at_datetime_or_none(path, datetime.strptime(ts, "%Y-%m-%d %H:%M:%S"))
+        values.append(float("nan") if kw is None else kw)
     return replace(bundle, pv_imported=values)
 
 

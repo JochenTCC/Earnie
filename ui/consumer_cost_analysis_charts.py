@@ -81,7 +81,7 @@ def window_usage_vs_price_pv_chart(
     labels: Mapping[str, str],
     window: TimeWindow,
 ) -> go.Figure:
-    """Stacked consumer kWh bars, export below zero, PV (kW) and price overlays.
+    """Stacked consumer kWh bars, export below zero, PV (kWh per slot) and price overlays.
 
     Colors follow Monitor Chart 1 (history zone).
     """
@@ -135,10 +135,11 @@ def window_usage_vs_price_pv_chart(
             yaxis="y",
         )
 
+    # PV as kWh per slot: same unit as the consumer bars on the shared axis.
     fig.add_scatter(
-        name="PV (kW)",
+        name="PV (kWh)",
         x=x_values,
-        y=[slot.pv_kw for slot in slots],
+        y=[slot.pv_kwh for slot in slots],
         mode="lines",
         line=dict(color=CHART_PV_LINE_COLOR, width=2),
         fill="tozeroy",
@@ -158,7 +159,7 @@ def window_usage_vs_price_pv_chart(
         barmode="relative",
         height=380,
         margin=dict(l=40, r=50, t=50, b=40),
-        yaxis=dict(title="kWh / kW", side="left"),
+        yaxis=dict(title="kWh je Viertelstunde", side="left"),
         yaxis2=dict(
             title="Cent/kWh",
             overlaying="y",

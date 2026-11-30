@@ -108,6 +108,12 @@ def csv_kw_at_datetime(path: str, slot_dt: datetime) -> float:
     return float(_csv_kw_lookup(path).get(_timestamp_hour_key(slot_dt), 0.0))
 
 
+def csv_kw_at_datetime_or_none(path: str, slot_dt: datetime) -> float | None:
+    """kW from a historical CSV at the calendar hour; None for hours the CSV lacks."""
+    value = _csv_kw_lookup(path).get(_timestamp_hour_key(slot_dt))
+    return None if value is None else float(value)
+
+
 def modeled_consumer_kw_at_datetime(
     consumer: dict,
     slot_dt: datetime,

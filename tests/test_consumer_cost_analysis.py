@@ -164,8 +164,8 @@ def test_usage_vs_price_pv_chart_monitor_colors_and_export() -> None:
     assert traces["Einspeisung (PV)"].marker.color == MUTED_EXPORT_PV
     assert list(traces["Einspeisung (Batterie)"].y) == pytest.approx([0.0, -0.5])
     assert traces["Einspeisung (Batterie)"].marker.color == MUTED_BATTERY_EXPORT
-    assert traces["PV (kW)"].line.color == CHART_PV_LINE_COLOR
-    assert traces["PV (kW)"].fillcolor == CHART_PV_FILL_COLOR
+    assert traces["PV (kWh)"].line.color == CHART_PV_LINE_COLOR
+    assert traces["PV (kWh)"].fillcolor == CHART_PV_FILL_COLOR
     assert traces["Importpreis"].line.color == "red"
 
 

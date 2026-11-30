@@ -63,6 +63,8 @@ class CostAnalysisSlot:
     slot_start: datetime
     price_cent: float
     pv_kw: float
+    # PV energy of the slot (pv_kw × slot length): the unit of the consumer bars.
+    pv_kwh: float
     load_kw: float
     shares: tuple[ConsumerSlotShare, ...]
     battery_charge_kwh: float
@@ -198,6 +200,7 @@ def build_slot_from_powers(
         slot_start=slot_start,
         price_cent=float(price_cent),
         pv_kw=max(float(pv_kw), 0.0),
+        pv_kwh=round(max(float(pv_kw), 0.0) * dt_hours, 6),
         load_kw=load_kw,
         shares=shares,
         battery_charge_kwh=round(flows.charge_kw * dt_hours, 6),
