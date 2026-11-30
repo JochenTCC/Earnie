@@ -39,7 +39,9 @@ Open bugfixes → [Backlog-Bugfixes.md](Backlog-Bugfixes.md)
   - [ ] Release notes for the RC / official: go through the archive entries since the 2.7 cut that the beta notes skipped (189 feat / fix / unmarked entries in the evidence pack of 2026-11-25, 256 without audience marker; skill `release-notes` §3) and add the user-visible ones (decided 2026-11-27, maintainer).
   - [ ] Cut `release/2.8` at the RC / official (release plan above).
 
-- [ ] **Grid import measurement: boundary interpolation** `[qual]` *(from the field test, 2026-11-23; after the beta, maintainer 2026-11-23)*: (1) take the quarter-hour import from the counter interpolated on the boundaries by its push times (`*_pushed_at`), as P5a planned, instead of dividing by the time between two reads; check the 45 s lag on a second install before building it in as an offset; (2) keep the sampler reading at the boundary while the cycle runs, so the mean fallback becomes rare. Each fix needs a test that fails on today's behaviour (missing boundary read → mean; read-time window).
+- [ ] **Grid import measurement: after the boundary interpolation** `[qual]` *(interpolation built 2026-11-30, see [Erledigt](Backlog-Erledigt.md))*:
+  - [ ] **Push lag as offset:** the field test fitted best with the boundaries about 45 s later (the push lags the meter). Check the lag on a second install before building it in.
+  - [ ] **Margin proposal:** the maintainer planned to lower `house_config/import_cap.MARGIN_PROPOSAL_KW` from 0.7 to about 0.5 kW after this fix. Decide whether that waits for a field check of the interpolation against the operator's export (maintainer); then update `docs/konfiguration/preise.md` and the release note fragment.
   - **Note (2026-11-25):** the rest of **Implement max-power dependent tariff** (2.8 scope L2–L4, field test, margin 0.7 kW, observe mode, user docs) is done, see [Erledigt](Backlog-Erledigt.md).
 
 - [ ] **Code review by package: remaining order** `[dev]` *(planned 2026-11-18, order set 2026-11-21)*: `/code-review high <package>` per package, findings fixed on a branch with the full suite and the regression. Each review runs in its own session.

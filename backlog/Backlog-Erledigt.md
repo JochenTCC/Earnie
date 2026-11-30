@@ -2,6 +2,10 @@
 
 Archive of completed work. Open todos → [Backlog.md](Backlog.md) · Bugfixes → [Backlog-Bugfixes.md](Backlog-Bugfixes.md).
 
+### Grid import measurement: boundary interpolation (2026-11-30)
+
+- [x] **Quarter-hour grid import from the counter interpolated on the boundaries** `[qual]` *(from the field test 2026-11-23)*: every sampler tick and the close read keep a knot of the import counter (value at its inbox push time and at the read time); the close interpolates the counter at the slot start and end, so the import of the minutes the cycle pauses the sampler counts and a late close keeps the counter instead of the mean. A newer value pushed before older reads replaces them (Shadow feed). Without a knot before the start or after the end the window is cut to the nearest knot (≥ 5 minutes); a counter going back, coarse readings or an implausible delta keep the mean. New field `grid_import_gap_sec`. (2) of the item: no sampling during the solve; the hold before the tick already samples and the interpolation bridges the solve. Tests: `tests/test_grid_import_boundary_interpolation.py` (fail on the old sampler). Docs: `docs/ui/charts.md`, `docs/dev/max-power-tariff-plan.md`. Open: push lag offset, margin proposal (Backlog.md).
+
 ### Code review follow-ups — medium and low findings of the 2026-11-28 rest reviews (2026-11-29)
 
 - [x] **Medium and low findings fixed per package** (`docs/dev/code-review-2026-11-28/`; each fix with a test that fails on the unfixed code; open remainder with decisions in Backlog.md). Maintainer decisions 2026-11-29: invalid config values raise at load (checked against the maintainer's pack, 24 fixture packs and 160 recorder snapshots: no real config refused), `data` 8 reference day = last day with 24 h, `data` 11 today's target = configured target with a warning, `data` 12 = reference-year rule after the archive end.
