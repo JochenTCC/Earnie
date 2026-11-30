@@ -43,9 +43,8 @@ def _matrix(prices: list[float]) -> list[dict]:
     ]
 
 
-def test_feed_in_settings_from_dict_needs_k_push_cent():
-    with pytest.raises(KeyError, match="k_push_cent"):
-        feed_in_settings_from_dict({})
+def test_feed_in_settings_k_push_cent_only_for_a_fixed_export_tariff():
+    assert feed_in_settings_from_dict({}).k_push_cent is None
     settings = feed_in_settings_from_dict({"k_push_cent": 3.7})
     assert settings == FeedInSettings(k_push_cent=3.7, edibert_pricing=None)
 
@@ -120,3 +119,40 @@ def test_validate_fixed_monthly_feed_in_rates():
         ])
     with pytest.raises(ValueError, match="month muss 1–12"):
         validate_fixed_monthly_feed_in_rates([{"year": 2026, "month": 13, "tariff_cent_kwh": 3.6}])
+
+
+
+def test_row_without_slot_price_and_without_fixed_price_fails_loud():
+    """Review 2026-11-28 house_config D5: a non-fixed export tariff had ``k_push_cent`` 0.0,
+    so a matrix row or log entry without ``k_push_act`` was priced at 0 ct silently."""
+    from data.feed_in_prices import k_push_act_for_matrix_row
+
+    assert k_push_act_for_matrix_row({"k_push_act": 7.5}, None) == 7.5
+    assert k_push_act_for_matrix_row({}, 8.1) == 8.1
+    with pytest.raises(ValueError, match="Einspeisepreis fehlt"):
+        k_push_act_for_matrix_row({"hour": 10}, None)
+
+
+
+def test_milp_still_drops_binaries_when_rows_carry_their_sell_price():
+    """With D5 a non-fixed export tariff passes no constant price (``None``). ``None`` meant
+    "callers without prices" in the MILP and kept every binary; rows that carry
+    ``k_push_act`` must still be analysed as before."""
+    from optimizer.milp_horizon import _exclusivity_slots
+
+    matrix = [{"k_act": 20.0, "k_push_act": 8.0}, {"k_act": 5.0, "k_push_act": 8.0}]
+    need_import, need_charge = _exclusivity_slots(matrix, 2, [], None)
+
+    assert need_import == [False, True]
+    assert need_charge == [False, False]
+    assert _exclusivity_slots([{"k_act": 20.0}], 1, [], None) == ([True], [True])
+
+
+def test_history_entry_without_slot_price_and_without_fixed_price_fails_loud(monkeypatch):
+    import config
+    from runtime_store.history_chart_rows import _feed_in_price_cent_from_entry
+
+    monkeypatch.setattr(config, "get_push_price_cent", lambda: None)
+    assert _feed_in_price_cent_from_entry({"k_push_act": 6.2}) == 6.2
+    with pytest.raises(ValueError, match="Einspeisepreis fehlt"):
+        _feed_in_price_cent_from_entry({})

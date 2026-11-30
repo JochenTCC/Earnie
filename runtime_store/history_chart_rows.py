@@ -273,10 +273,16 @@ def _immediate_charge_flags_from_entry(entry: dict[str, Any] | None) -> dict[str
 
 
 def _feed_in_price_cent_from_entry(entry: dict[str, Any] | None) -> float:
-    """Einspeisevergütung aus k_push_act im Log, sonst fixer Config-Fallback."""
+    """Einspeisevergütung aus k_push_act im Log, sonst der feste Preis des Einspeisetarifs."""
     if entry is not None and entry.get("k_push_act") is not None:
         return round(float(entry["k_push_act"]), 4)
-    return round(config.get_push_price_cent(), 4)
+    fixed = config.get_push_price_cent()
+    if fixed is None:
+        raise ValueError(
+            "Einspeisepreis fehlt: Log-Eintrag ohne k_push_act, und der Einspeisetarif hat "
+            "keinen festen Preis."
+        )
+    return round(fixed, 4)
 
 
 def _import_price_cent_from_entry(

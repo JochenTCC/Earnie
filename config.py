@@ -285,7 +285,8 @@ class Config:
             capacity_kwh=capacity_kwh,
         )
 
-    def get_push_price_cent(self) -> float:
+    def get_push_price_cent(self) -> float | None:
+        """Constant of a fixed export tariff; ``None`` for other tariffs (slot prices only)."""
         return self.get('K_PUSH_CENT', cast=float)
 
     def get_feed_in_settings(self, runtime_override: dict | None = None):
@@ -602,7 +603,7 @@ def get_battery_wear_cent_per_kwh(capacity_kwh: float) -> float:
     return CONFIG.get_battery_wear_cent_per_kwh(capacity_kwh)
 
 
-def get_push_price_cent() -> float:
+def get_push_price_cent() -> float | None:
     return CONFIG.get_push_price_cent()
 
 

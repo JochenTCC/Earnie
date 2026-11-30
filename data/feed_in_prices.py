@@ -17,8 +17,8 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class FeedInSettings:
-    # Constant of a fixed export tariff (0 for other types); only history / log fallbacks.
-    k_push_cent: float
+    # Constant of a fixed export tariff (``None`` for other types); only history / log fallbacks.
+    k_push_cent: float | None
     # Edibert pricing reference (``_edibert_pricing``) of the resolved scenario.
     edibert_pricing: dict | None = None
 
@@ -63,12 +63,11 @@ def validate_fixed_monthly_feed_in_rates(raw: list) -> tuple[tuple[int, int, flo
 
 
 def feed_in_settings_from_dict(runtime: dict[str, Any]) -> FeedInSettings:
-    if "k_push_cent" not in runtime:
-        raise KeyError("feed_in_settings erfordert k_push_cent aus aufgelöstem Export-Tarif.")
     from data.edibert_slot_prices import EDIBERT_PRICING_KEY
 
+    cent = runtime.get("k_push_cent")
     return FeedInSettings(
-        k_push_cent=float(runtime["k_push_cent"]),
+        k_push_cent=None if cent is None else float(cent),
         edibert_pricing=runtime.get(EDIBERT_PRICING_KEY),
     )
 
@@ -108,9 +107,18 @@ def enrich_matrix_feed_in_prices(
         row["k_push_act"] = price
 
 
-def k_push_act_for_matrix_row(row: dict[str, Any], fallback_k_push: float) -> float:
-    """Liest k_push_act aus der Matrix-Zeile oder nutzt den Fallback."""
+def k_push_act_for_matrix_row(row: dict[str, Any], fallback_k_push: float | None) -> float:
+    """``k_push_act`` of the row, else the fixed export price; neither: fail loud.
+
+    Only a fixed export tariff has a constant price; for other tariffs a row without
+    ``k_push_act`` cannot be priced (it was 0 ct before, review 2026-11-28 D5).
+    """
     value = row.get("k_push_act")
     if value is not None:
         return float(value)
+    if fallback_k_push is None:
+        raise ValueError(
+            "Einspeisepreis fehlt: Zeile ohne k_push_act, und der Einspeisetarif hat keinen "
+            f"festen Preis (Zeile {row.get('slot_datetime') or row.get('hour')})."
+        )
     return float(fallback_k_push)

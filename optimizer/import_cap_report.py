@@ -251,7 +251,7 @@ def _slot0_of(model: MilpHorizonModel) -> dict[str, Any]:
 
 
 def plan_energy_cost_cent(
-    model: MilpHorizonModel, matrix: Sequence[Mapping[str, Any]], fallback_k_push: float
+    model: MilpHorizonModel, matrix: Sequence[Mapping[str, Any]], fallback_k_push: float | None
 ) -> float:
     """Grid cash flow of a solved plan over its horizon, as the objective prices it, in cent.
 
@@ -294,7 +294,7 @@ def observe_report(
     matrix: Sequence[Mapping[str, Any]],
     caps: ImportCaps,
     consumer_remaining_kwh: Mapping[str, float] | None,
-    fallback_k_push: float,
+    fallback_k_push: float | None,
 ) -> dict[str, Any]:
     """Observe mode: the shadow plan's report plus slot 0 of both plans.
 

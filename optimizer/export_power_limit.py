@@ -107,14 +107,14 @@ def export_caps_for_horizon(
     *,
     hk_max_export_kw: float | None = None,
     inbound_limit_kw: float | None = None,
-    fallback_k_push: float = 0.0,
+    fallback_k_push: float | None = None,
 ) -> list[float | None]:
     """Per-slot effective export caps (kW) for the MILP horizon."""
     from data.feed_in_prices import k_push_act_for_matrix_row
 
     caps: list[float | None] = []
     for row in matrix:
-        k_push = k_push_act_for_matrix_row(row, float(fallback_k_push))
+        k_push = k_push_act_for_matrix_row(row, fallback_k_push)
         caps.append(
             effective_export_cap_kw(
                 hk_max_export_kw=hk_max_export_kw,

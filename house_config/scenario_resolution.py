@@ -254,9 +254,11 @@ def _attach_tariffs(
     if export_tariff_id:
         info = tariff_info(tariff(ref, EXPORT))
         out["_export_tariff_spec"] = info
-        # Constant of a fixed export tariff for history fallbacks (``K_PUSH_CENT``);
-        # slot prices always come from the tariff.
-        out["k_push_cent"] = float(info.get("k_push_cent", 0.0) or 0.0)
+        # Constant of a fixed export tariff for history fallbacks (``K_PUSH_CENT``); slot
+        # prices always come from the tariff. Other export tariffs have none: a 0.0 here
+        # priced rows without ``k_push_act`` at 0 ct (review 2026-11-28 D5).
+        if info.get("k_push_cent") is not None:
+            out["k_push_cent"] = float(info["k_push_cent"])
 
 
 def _ensure_geo_defaults(out: dict) -> None:

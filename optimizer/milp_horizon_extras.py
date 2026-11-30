@@ -138,7 +138,7 @@ def _terminal_soc_energy_kwh(
 def _add_milp_objective(
     model: MilpHorizonModel,
     matrix: list[dict[str, Any]],
-    fallback_k_push: float,
+    fallback_k_push: float | None,
     ev_milp_params_by_id: dict[str, dict[str, float]],
     *,
     wear_cent_per_kwh: float,

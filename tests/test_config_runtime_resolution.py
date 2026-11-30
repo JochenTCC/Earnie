@@ -272,7 +272,8 @@ def test_backtesting_feed_in_settings_uses_resolved_baseline(tmp_path, monkeypat
 
     settings = cfg.get_backtesting_feed_in_settings()
     assert settings.edibert_pricing["export_tariff_id"] == "monthly_exp"
-    assert settings.k_push_cent == pytest.approx(0.0)
+    # Not a fixed export tariff: no constant price (review 2026-11-28 D5; was 0.0).
+    assert settings.k_push_cent is None
 
 
 def test_live_scenario_in_backtesting_scenarios(tmp_path, monkeypatch):

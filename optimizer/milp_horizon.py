@@ -100,13 +100,17 @@ def _exclusivity_slots(
     - ``delta_import`` when the sell price reaches the buy price, or for every slot when a
       battery runs ``limits_only`` / ``read_only`` (their control constraints use it);
     - ``delta_charge`` when the buy or the sell price is zero or below.
-    ``fallback_k_push`` ``None``: every slot keeps both binaries (callers without prices).
+    ``fallback_k_push`` ``None`` and a row without ``k_push_act``: every slot keeps both
+    binaries (callers without prices); rows that carry their price are analysed as usual.
     Vendor mode keeps them too: its export rules would be dodged by running both at once.
     A plan that still runs both at once is reported after the solve (``simultaneous_flow_slots``).
     """
     from .milp_vendor_mode import plan_vendor_mode_enabled
 
-    if fallback_k_push is None or plan_vendor_mode_enabled():
+    if plan_vendor_mode_enabled() or (
+        fallback_k_push is None
+        and any(row.get("k_push_act") is None for row in matrix[:horizon])
+    ):
         return [True] * horizon, [True] * horizon
     from house_config.battery_control import (
         BATTERY_CONTROL_LIMITS_ONLY,

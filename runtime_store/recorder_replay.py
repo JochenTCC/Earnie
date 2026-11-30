@@ -51,7 +51,6 @@ from runtime_store.recorder_replay_inputs import (  # noqa: F401
     _recorded_planning_moment,
     _recorded_sunrise_soc_min_index,
     _recorded_thermal_readings,
-    _require_push_price_cent,
 )
 
 logger = logging.getLogger(__name__)
@@ -309,7 +308,9 @@ def _prepare_replay_inputs(entry: dict[str, Any], config_module: Any) -> _Prepar
         continue_on=get_generic_flex_continue_on(contexts, consumers),
         inverter_params=_inverter_params_from_config(config_module),
         pv_systems=_pv_systems_from_config(config_module),
-        k_push=_require_push_price_cent(config_module),
+        # Like the live cycle: the fixed export price, ``None`` for other tariffs (rows
+        # carry k_push_act).
+        k_push=config_module.get_push_price_cent(),
         **_recorded_export_limits(start_state),
         import_caps=_recorded_import_caps(start_state),
         import_cap_observe=_recorded_import_cap_observe(start_state),

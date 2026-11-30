@@ -154,9 +154,8 @@ def test_scenario_without_import_tariff_cannot_be_priced(profiles_path):
 def test_scenario_without_export_tariff_cannot_be_priced(profiles_path):
     resolved = _resolve({"import_tariff_id": "awattar_at"}, profiles_path)
     matrix = [{"slot_datetime": datetime(2026, 7, 1, 10), "price_buy": 5.0}]
-    with pytest.raises(KeyError, match="k_push_cent"):
-        feed_in_settings_from_dict(resolved)
-    settings = feed_in_settings_from_dict({**resolved, "k_push_cent": 0.0})
+    settings = feed_in_settings_from_dict(resolved)
+    assert settings.k_push_cent is None
     with pytest.raises(ValueError, match="export_tariff_id fehlt"):
         enrich_matrix_feed_in_prices(matrix, settings)
 

@@ -100,16 +100,6 @@ def _recorded_thermal_readings(entry: dict[str, Any]):
         ehal_live.fetch_thermal_readings = original
 
 
-def _require_push_price_cent(config_module: Any) -> float:
-    raw = config_module.get_push_price_cent()
-    if raw is None:
-        raise ValueError(
-            "get_push_price_cent() returned None; snapshot export tariff / "
-            "push price must be configured for offline replay"
-        )
-    return float(raw)
-
-
 def _recorded_sunrise_soc_min_index(entry: dict[str, Any]) -> int | None:
     """Index of the live PV-only charge limit, or None when the cycle had none.
 
