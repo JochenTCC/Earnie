@@ -183,3 +183,113 @@ def test_write_lock_reports_error_and_keeps_ess_capability(post_mock):
     # Reported every cycle, never a silent capability flip (retried next cycle).
     caps = adapter.capabilities()
     assert caps["supports_ess_write"] is True
+
+
+# --- Read path through the role files (ehal/ review 2026-11-21) -------------------------
+
+
+def test_role_files_carry_the_openems_read_blocks():
+    from ehal.field_registry import openems_spec
+
+    ess = openems_spec("sens_ess_power")
+    assert ess is not None and ess.sign == 1 and ess.factor == 1 and ess.clamp_min is None
+    evcs = openems_spec("sens_evcs_active_power")
+    assert evcs is not None and evcs.sign == 1 and evcs.clamp_min == 0
+    pv = openems_spec("sens_pv_production_active")
+    assert pv is not None and pv.sign == 1 and pv.clamp_min == 0
+
+
+def _channel_get(values: dict[str, float | None]):
+    """``requests.get`` stub: first key contained in the URL wins, else no value."""
+
+    def _get(url, **_kwargs):
+        response = MagicMock()
+        response.status_code = 200
+        for key, value in values.items():
+            if key in url:
+                response.json.return_value = {"value": value}
+                return response
+        response.json.return_value = {"value": None}
+        return response
+
+    return _get
+
+
+_HOUSE_BATTERY = {
+    "id": "bat1",
+    "battery_max_charge_power_kw": 5.0,
+    "battery_max_discharge_power_kw": 5.0,
+}
+
+
+@pytest.fixture
+def plant_with_battery(monkeypatch):
+    monkeypatch.setattr(
+        "integrations.pv_attribution.load_components_for_attribution",
+        lambda: {"batteries": [dict(_HOUSE_BATTERY)], "inverters": []},
+    )
+    monkeypatch.setattr("integrations.pv_attribution.load_house_for_attribution", lambda: {})
+
+
+@patch("integrations.openems_adapter.requests.get")
+def test_implausible_battery_power_fails_the_read(get_mock, plant_with_battery):
+    # 5 kW battery, ess0 reports 2 MW (kW sent as W at the source): never planned with.
+    get_mock.side_effect = _channel_get(
+        {
+            "GridActivePower": 100,
+            "ProductionActivePower": 0,
+            "ess0/ActivePower": 2_000_000,
+        }
+    )
+    adapter = OpenemsAdapter(_cfg())
+    from integrations.openems_adapter import OpenemsHttpError
+
+    with pytest.raises(OpenemsHttpError, match="Implausible value for sens_ess_power"):
+        adapter.read_telemetry()
+
+
+@patch("integrations.openems_adapter.requests.get")
+def test_plausible_battery_power_keeps_its_sign(get_mock, plant_with_battery):
+    get_mock.side_effect = _channel_get(
+        {
+            "GridActivePower": 3500,
+            "ProductionActivePower": 0,
+            "ess0/ActivePower": -3000,
+        }
+    )
+    telemetry = OpenemsAdapter(_cfg()).read_telemetry()
+    assert telemetry["sens_ess_power"] == -3000.0
+    assert telemetry["sens_power_consumers"] == pytest.approx(500.0)
+
+
+@patch("integrations.openems_adapter.requests.get")
+def test_a_silent_charger_leaves_the_plant_total_missing(get_mock):
+    # evcs1 has no value: the plant total would count it as 0 W otherwise.
+    get_mock.side_effect = _channel_get(
+        {
+            "GridActivePower": 100,
+            "ProductionActivePower": 0,
+            "evcs0/ActivePower": 1200,
+            "ess0/ActivePower": 0,
+        }
+    )
+    adapter = OpenemsAdapter(_cfg(evcs_channels=_TWO_CHARGERS))
+    telemetry = adapter.read_telemetry()
+    assert "sens_evcs_active_power" not in telemetry
+
+
+@patch("integrations.openems_adapter.requests.get")
+def test_negative_pv_and_charger_power_read_as_zero(get_mock):
+    get_mock.side_effect = _channel_get(
+        {
+            "GridActivePower": 300,
+            "ProductionActivePower": -40,
+            "evcs0/ActivePower": -5,
+            "evcs1/ActivePower": 2000,
+            "ess0/ActivePower": 0,
+        }
+    )
+    telemetry = OpenemsAdapter(_cfg(evcs_channels=_TWO_CHARGERS)).read_telemetry()
+    assert telemetry["sens_evcs_active_power"] == 2000.0
+    # PV −40 W standby draw counts as 0 W PV: consumers = 0 + 300 + 0
+    assert telemetry["sens_power_consumers"] == pytest.approx(300.0)
