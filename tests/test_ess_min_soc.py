@@ -856,8 +856,11 @@ def _written_then_read_back(read_back: float):
     return mod, first.write_pct
 
 
-def test_status_names_a_device_value_that_differs_from_the_written_one(channel) -> None:
+def test_status_names_a_device_value_that_differs_from_the_written_one(channel, monkeypatch) -> None:
     mod, written = _written_then_read_back(20.0)
+    # The writes were counted on the test's day; "today" must be that day, not the real one.
+    test_day = mod.local_today(_START + timedelta(minutes=15))
+    monkeypatch.setattr(mod, "local_today", lambda now=None: test_day)
     text = mod.status_text("house")
     assert f"Sollwert {written:.1f} %" in text
     assert "Gerät meldet 20.0 %" in text
