@@ -151,3 +151,60 @@ def test_import_energiemonitor_short_allowed_by_default(tmp_path: Path) -> None:
     )
     rows_v = load_hourly_profile_csv(result["total_profile_csv"])
     assert len(rows_v) == 100
+
+
+def test_import_energiemonitor_invalid_later_column_changes_no_file(tmp_path: Path) -> None:
+    """Verbrauch passes, Produktion fails: no destination of the previous import changes."""
+    dests = {
+        "verbrauch_dest": tmp_path / "verbrauch.csv",
+        "produktion_dest": tmp_path / "pv.csv",
+        "battery_dest": tmp_path / "battery.csv",
+        "grid_dest": tmp_path / "grid.csv",
+    }
+    good = tmp_path / "em_good.csv"
+    _write_energiemonitor(good, hours=48)
+    import_energiemonitor_to_canonical(
+        str(good), **{k: str(v) for k, v in dests.items()}, timezone_name=TZ
+    )
+    before = {k: v.read_bytes() for k, v in dests.items()}
+
+    # New Verbrauch is valid (and differs); Produktion 75 has an unclear unit (W or kW).
+    bad = tmp_path / "em_bad.csv"
+    _write_energiemonitor(bad, hours=48, verbrauch=0.7, produktion=75.0)
+    with pytest.raises(ValueError, match="Einheit unklar"):
+        import_energiemonitor_to_canonical(
+            str(bad), **{k: str(v) for k, v in dests.items()}, timezone_name=TZ
+        )
+
+    assert {k: v.read_bytes() for k, v in dests.items()} == before
+    assert sorted(p.name for p in tmp_path.iterdir()) == sorted(
+        ["em_good.csv", "em_bad.csv", "verbrauch.csv", "pv.csv", "battery.csv", "grid.csv"]
+    )
+
+
+def test_write_canonical_set_failing_write_keeps_all_targets(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Disk error on the second staged file: no target replaced, no staged copy left."""
+    import house_config.consumption_csv as mod
+
+    first, second = tmp_path / "a.csv", tmp_path / "b.csv"
+    first.write_text("old a\n", encoding="utf-8")
+    second.write_text("old b\n", encoding="utf-8")
+    real_write = mod._write_canonical_rows
+    calls: list[Path] = []
+
+    def failing_write(target: Path, rows: list[tuple[str, float]]) -> None:
+        calls.append(target)
+        if len(calls) == 2:
+            raise OSError("disk full")
+        real_write(target, rows)
+
+    monkeypatch.setattr(mod, "_write_canonical_rows", failing_write)
+    rows = [("2024-01-01 00:00:00", 1.0)]
+    with pytest.raises(OSError, match="disk full"):
+        mod.write_canonical_hourly_csv_set([(str(first), rows), (str(second), rows)])
+
+    assert first.read_text(encoding="utf-8") == "old a\n"
+    assert second.read_text(encoding="utf-8") == "old b\n"
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["a.csv", "b.csv"]

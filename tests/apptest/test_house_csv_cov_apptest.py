@@ -149,6 +149,24 @@ def test_save_energiemonitor_profile_csvs_honours_min_hours():
         save_energiemonitor_profile_csvs("p1", _energiemonitor_bytes(hours=24), "em.csv", min_hours=100)
 
 
+def test_save_energiemonitor_profile_csvs_invalid_reupload_changes_no_file():
+    """Verbrauch valid, Produktion invalid: raw copy and all series of the last import stay."""
+    from ui.house_config_csv_io import save_energiemonitor_profile_csvs
+
+    good = _energiemonitor_bytes(hours=24)
+    result = save_energiemonitor_profile_csvs("p1", good, "em.csv")
+    uploads = Path(resolve_config_prefixed_path(result["total_profile_csv"])).parent
+    before = {p.name: p.read_bytes() for p in uploads.iterdir()}
+    assert before["p1_energiemonitor_raw_em.csv"] == good
+
+    # Same file name; Verbrauch changes, Produktion 75 has an unclear unit (W or kW).
+    bad = good.replace(b";1,200;0,500;", b";75,000;0,700;")
+    with pytest.raises(ValueError, match=r"'em\.csv#Produktion': Einheit unklar"):
+        save_energiemonitor_profile_csvs("p1", bad, "em.csv")
+
+    assert {p.name: p.read_bytes() for p in uploads.iterdir()} == before
+
+
 def test_save_balance_total_from_component_paths_derives_and_writes_total():
     from ui.house_config_csv_io import save_balance_total_from_component_paths
 
@@ -333,7 +351,10 @@ def test_energiemonitor_invalid_upload_shows_error_and_keeps_paths(monkeypatch):
     _one_shot_upload(monkeypatch, _EM_MODULE, _Upload("em.csv", b"Datum;Zeit;Irgendwas\n01.01.2023;00:00:00;1\n"))
     at = AppTest.from_function(_em_app, default_timeout=_TIMEOUT_S).run()
     assert not at.exception
-    assert any(e.value.startswith("Energiemonitor-CSV ungültig:") for e in at.error)
+    [error] = [e.value for e in at.error]
+    # Names the upload, not the internal staging copy it was parsed from.
+    assert error.startswith("Energiemonitor-CSV ungültig: Energiemonitor-CSV 'em.csv': Spalte")
+    assert error.endswith("Es wurde nichts übernommen; die bisher importierten Dateien bleiben unverändert.")
     assert at.session_state["cov_em_paths"] == {"verbrauch": None, "pv": None, "battery": None, "grid": None}
     assert "house_profile_em_csv_upload_nonce_p1" not in at.session_state
 

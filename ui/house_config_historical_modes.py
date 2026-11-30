@@ -518,7 +518,10 @@ def _store_energiemonitor_upload(
         _bump_nonce(nonce_key)
         st.rerun()
     except (ValueError, OSError, FileNotFoundError) as exc:
-        st.error(f"Energiemonitor-CSV ungültig: {exc}")
+        st.error(
+            f"Energiemonitor-CSV ungültig: {exc} Es wurde nichts übernommen; "
+            "die bisher importierten Dateien bleiben unverändert."
+        )
 
 def _render_energiemonitor_captions(keys: dict[str, str]) -> None:
     for slot, label in _EM_CAPTION_LABELS:
