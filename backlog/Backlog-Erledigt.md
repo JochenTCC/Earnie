@@ -2,6 +2,10 @@
 
 Archive of completed work. Open todos → [Backlog.md](Backlog.md) · Bugfixes → [Backlog-Bugfixes.md](Backlog-Bugfixes.md).
 
+### No 0 ct stand-in price for non-fixed export tariffs (2026-11-30)
+
+- [x] **`house_config` D5 of the 2026-11-28 review** `[qual]`: `k_push_cent` is set only for a fixed export tariff (`scenario_resolution`, `FeedInSettings`, `K_PUSH_CENT` `None` otherwise); `k_push_act_for_matrix_row` and the history chart fail loud on a row without `k_push_act` and without a fixed price (was 0 ct). The MILP keeps dropping the exclusivity binaries while the rows carry their sell price (`None` meant "no prices" there); the recorder replay passes the push price like the live cycle. Tests `tests/test_feed_in_prices.py`. Commit `3a102a33`.
+
 ### cons_data display fails loud on unknown columns (2026-11-30)
 
 - [x] **`ui` 27 of the 2026-11-28 review** `[qual]` *(decision 2026-11-30, maintainer)*: `ui/consumption_display/adapters._cons_data_consumer_ids` took every `*_kw` column when no house-profile consumer matched; it now raises with the unknown columns and the profile's consumers (re-create cons_data.csv). The two display tests set the profile consumers themselves instead of reading the machine's live house profile. Tests `tests/test_consumption_display.py`.
