@@ -27,6 +27,13 @@ _VALID_STATES = frozenset(
 # several runs (decision 2026-11-30, maintainer: at least 90 min; learned per appliance later).
 RESERVE_RUN_GAP_MIN = 90.0
 
+# Power alone releases a reserve only when it stays above the threshold this long: a second
+# reading above it at least this long after the first, within ``POWER_TRIGGER_WINDOW_MIN``.
+# Some appliances show single power readings while off (production 2026-11-30: a dishwasher
+# with 0.09 kW about once a day). Decision 2026-11-30, maintainer: 10 min.
+POWER_TRIGGER_CONFIRM_MIN = 10.0
+POWER_TRIGGER_WINDOW_MIN = 20.0
+
 
 def _path() -> str:
     return runtime_path(FILENAME)
@@ -219,6 +226,7 @@ def set_trigger(
     entry["trigger_active"] = bool(active)
     if active:
         stamp_run_signal(entry, now=now)
+        entry["power_seen_at"] = None
     if active and entry["state"] in (STATE_STANDBY, STATE_CHARGING, STATE_EMPTY):
         entry["state"] = STATE_DISCHARGING
         clear_refill_opened(entry)
@@ -232,6 +240,31 @@ def set_trigger(
         ensure_refill_opened(entry)
     save_reserve_states(states)
     return entry
+
+
+def confirm_power_signal(powerstation_id: str, *, now: datetime | None = None) -> bool:
+    """A power reading above the threshold; True once it is confirmed (``POWER_TRIGGER_*``).
+
+    The first reading stamps ``power_seen_at``; a reading ``POWER_TRIGGER_CONFIRM_MIN`` later
+    (and within ``POWER_TRIGGER_WINDOW_MIN``) confirms. A stamp older than the window starts
+    over, so a single reading never releases.
+    """
+    states = load_reserve_states()
+    entry = get_or_init_state(states, powerstation_id, target_kwh=0.0, update_target=False)
+    moment = now or _utc_now()
+    first = _parse_iso(entry.get("power_seen_at"))
+    if first is not None:
+        age = moment - first
+        confirm = timedelta(minutes=POWER_TRIGGER_CONFIRM_MIN)
+        if confirm <= age <= timedelta(minutes=POWER_TRIGGER_WINDOW_MIN):
+            entry["power_seen_at"] = None
+            save_reserve_states(states)
+            return True
+        if age < confirm:
+            return False
+    entry["power_seen_at"] = moment.astimezone(timezone.utc).isoformat()
+    save_reserve_states(states)
+    return False
 
 
 # The wait loop polls every 30 s; a stamp this fresh is not written again.

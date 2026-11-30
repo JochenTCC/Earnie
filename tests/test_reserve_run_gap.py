@@ -120,7 +120,7 @@ def test_the_wait_loop_refreshes_the_signal_of_a_running_reserve(store, monkeypa
     monkeypatch.setattr(live, "_planning_powerstations", lambda report=None: [ps])
     monkeypatch.setattr(live, "_reserve_appliances", lambda report=None: [appliance])
     monkeypatch.setattr(live, "_consumers_by_id", lambda report=None: {})
-    monkeypatch.setattr(live, "appliance_run_signal_active", lambda *a, **k: True)
+    monkeypatch.setattr(live, "appliance_run_signal_kind", lambda *a, **k: live.SIGNAL_DIGITAL)
     later = _T0 + timedelta(minutes=80)
     assert live.release_virtual_reserves_on_appliance_start(now=later) == []
     assert _slot(store, 150)["state"] == store.STATE_DISCHARGING
@@ -148,7 +148,7 @@ def _wait_loop(store, monkeypatch, minutes: float) -> list[str]:
     monkeypatch.setattr(live, "_planning_powerstations", lambda report=None: [ps])
     monkeypatch.setattr(live, "_reserve_appliances", lambda report=None: [appliance])
     monkeypatch.setattr(live, "_consumers_by_id", lambda report=None: {})
-    monkeypatch.setattr(live, "appliance_run_signal_active", lambda *a, **k: True)
+    monkeypatch.setattr(live, "appliance_run_signal_kind", lambda *a, **k: live.SIGNAL_DIGITAL)
     return live.release_virtual_reserves_on_appliance_start(now=_T0 + timedelta(minutes=minutes))
 
 

@@ -169,9 +169,9 @@ def reserve_setup(tmp_path, monkeypatch):
     def fake_signal(appliance_id, *, telemetry, consumers_by_id, on_read_error=None):
         assert telemetry is None
         signal_calls.append(appliance_id)
-        return running.get(appliance_id, False)
+        return powerstation_live.SIGNAL_DIGITAL if running.get(appliance_id, False) else None
 
-    monkeypatch.setattr(powerstation_live, "appliance_run_signal_active", fake_signal)
+    monkeypatch.setattr(powerstation_live, "appliance_run_signal_kind", fake_signal)
 
     def seed(state: str, stored_kwh: float, *, trigger_active: bool = False) -> None:
         states = store.load_reserve_states()

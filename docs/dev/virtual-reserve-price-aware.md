@@ -335,6 +335,24 @@ interval program then counted as several runs; production 2026-11-30: the dishwa
 - Not changed: the chart forward simulation (`powerstation_soc_chart._apply_slot_to_entry`) still
   mirrors the old drain, which only shapes the projected virtual SoC line.
 - Tests `tests/test_reserve_run_gap.py`.
+- Later the same day: the 14:03 signal was most likely a single power spike of the switched-off
+  dishwasher (§ 6), not a pause of a program; the gap still covers real interval programs.
+
+### 6. Power trigger needs 10 minutes (2026-11-30)
+
+The power trigger (`TRIGGER_POWER_KW` = 0.05 kW on `sens_power_act`) released on a single reading.
+Production: the dishwasher showed one reading of 0.09 kW about once a day while switched off
+(2026-11-22 to 2026-11-30, ten times), and each released the reserve (2026-11-30: 14:03 and 21:52).
+A higher threshold does not separate them: the pump phases of a real program read 0.06–0.16 kW.
+
+- **Decision (maintainer, 2026-11-30):** power alone releases only after 10 min above the
+  threshold: a second reading at least `POWER_TRIGGER_CONFIRM_MIN` (10 min) and at most
+  `POWER_TRIGGER_WINDOW_MIN` (20 min) after the first (`power_seen_at` in
+  `powerstation_reserves.json`, `confirm_power_signal`). The cycle (every 15 min) and the 30 s
+  wait loop both feed it. The threshold stays 0.05 kW.
+- A digital "läuft" signal, the UI button and the physical pack's output power release at once.
+  A reserve that is released already keeps its run with any signal (§ 5).
+- Tests `tests/test_reserve_power_confirm.py`.
 
 ## Field tests before the build (Reserve P0)
 

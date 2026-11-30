@@ -23,7 +23,12 @@ from optimizer.powerstation_reserve import (
     protected_kwh_from_state,
     virtual_asap_charge_kwh,
 )
-from runtime_store.powerstation_reserves import load_reserve_states, note_run_signal, set_trigger
+from runtime_store.powerstation_reserves import (
+    confirm_power_signal,
+    load_reserve_states,
+    note_run_signal,
+    set_trigger,
+)
 from optimizer.powerstation_writes import (  # noqa: F401  (re-exported: setpoint writers)
     _binding_for_ps,
     _ha_remap_powerstation_fields,
@@ -202,6 +207,10 @@ def _first_telemetry_number(
     return None
 
 
+SIGNAL_DIGITAL = "digital"
+SIGNAL_POWER = "power"
+
+
 def appliance_run_signal_active(
     appliance_id: str,
     *,
@@ -209,14 +218,33 @@ def appliance_run_signal_active(
     consumers_by_id: dict[str, dict] | None = None,
     on_read_error: ReadErrorReporter | None = None,
 ) -> bool:
-    """OR trigger: digital active, power threshold, or telemetry keys (2.7.p).
+    """OR trigger: digital active, power threshold, or telemetry keys (2.7.p)."""
+    return (
+        appliance_run_signal_kind(
+            appliance_id,
+            telemetry=telemetry,
+            consumers_by_id=consumers_by_id,
+            on_read_error=on_read_error,
+        )
+        is not None
+    )
 
-    ``on_read_error``: receives failed live reads (wait loop); without it they count as no
-    signal, as in the cycle, which has the telemetry.
+
+def appliance_run_signal_kind(
+    appliance_id: str,
+    *,
+    telemetry: dict[str, Any] | None,
+    consumers_by_id: dict[str, dict] | None = None,
+    on_read_error: ReadErrorReporter | None = None,
+) -> str | None:
+    """Which run signal the appliance shows: ``SIGNAL_DIGITAL``, ``SIGNAL_POWER`` or ``None``.
+
+    A digital "läuft" signal wins over power. ``on_read_error``: receives failed live reads
+    (wait loop); without it they count as no signal, as in the cycle, which has the telemetry.
     """
     cid = str(appliance_id or "").strip()
     if not cid:
-        return False
+        return None
     # Exchange form consumer.* (2.7.n); flex.* remains an accepted storage/legacy alias.
     digital = _first_telemetry_number(
         telemetry,
@@ -224,22 +252,38 @@ def appliance_run_signal_active(
         f"flex.{cid}.sens_consumer_active",
     )
     if digital is not None and digital >= 0.5:
-        return True
+        return SIGNAL_DIGITAL
     power = _first_telemetry_number(
         telemetry,
         f"consumer.{cid}.sens_power_act",
         f"flex.{cid}.sens_power_act",
     )
-    if detect_trigger_from_power(power):
-        return True
+    power_seen = detect_trigger_from_power(power)
     consumer = (consumers_by_id or {}).get(cid)
     if consumer is None:
-        return False
+        return SIGNAL_POWER if power_seen else None
     live_digital = _digital_active_from_consumer(consumer, on_read_error)
     if live_digital is True:
-        return True
+        return SIGNAL_DIGITAL
+    if power_seen:
+        return SIGNAL_POWER
     live_power = _live_power_kw(consumer, on_read_error)
-    return detect_trigger_from_power(live_power)
+    return SIGNAL_POWER if detect_trigger_from_power(live_power) else None
+
+
+def _release_now(ps_id: str, kind: str | None, *, running: bool, now: datetime | None) -> bool:
+    """Whether a run signal of ``kind`` releases (or keeps released) reserve ``ps_id`` now.
+
+    A digital signal releases at once. Power alone releases only once it is confirmed
+    (``confirm_power_signal``: above the threshold for ``POWER_TRIGGER_CONFIRM_MIN``): some
+    appliances show single power readings while switched off (production: a dishwasher with
+    0.09 kW about once a day). A reserve that is released already keeps its run with any signal.
+    """
+    if kind is None:
+        return False
+    if running or kind == SIGNAL_DIGITAL:
+        return True
+    return confirm_power_signal(ps_id, now=now)
 
 
 def sync_triggers_from_telemetry(
@@ -268,13 +312,21 @@ def sync_triggers_from_telemetry(
             singular = str(reserve.get("appliance_id") or "").strip()
             if singular:
                 appliance_ids = [singular]
-        triggered = any(
-            appliance_run_signal_active(
+        kinds = {
+            appliance_run_signal_kind(
                 appliance_id, telemetry=telemetry, consumers_by_id=consumers
             )
             for appliance_id in appliance_ids
-        )
-        if not triggered:
+        }
+        if SIGNAL_DIGITAL in kinds:
+            kind: str | None = SIGNAL_DIGITAL
+        elif SIGNAL_POWER in kinds:
+            kind = SIGNAL_POWER
+        else:
+            kind = None
+        running = bool(reserve.get("trigger_active")) or reserve.get("state") == "discharging"
+        triggered = _release_now(ps_id, kind, running=running, now=now)
+        if not triggered and kind is None:
             # Physical pack out power as free meter (2.7.g bonus).
             power = _telemetry_number(telemetry, f"ess.{ps_id}.sens_ess_power")
             triggered = detect_trigger_from_power(power)
@@ -322,12 +374,17 @@ def release_virtual_reserves_on_appliance_start(
             consumers = _consumers_by_id(report)
         for appliance in group:
             appliance_id = str(appliance.get("id") or "").strip()
-            if appliance_id and appliance_run_signal_active(
-                appliance_id,
-                telemetry=None,
-                consumers_by_id=consumers,
-                on_read_error=report,
-            ):
+            kind = (
+                appliance_run_signal_kind(
+                    appliance_id,
+                    telemetry=None,
+                    consumers_by_id=consumers,
+                    on_read_error=report,
+                )
+                if appliance_id
+                else None
+            )
+            if _release_now(ps_id, kind, running=running, now=now):
                 if running:
                     # Released already: the signal only keeps the run going (pause gap).
                     note_run_signal(ps_id, now=now)

@@ -56,7 +56,7 @@ Mehrere manuelle Geräte können dieselbe virtuelle Powerstation nutzen. Sie tei
 **Freigabe-Auslöser (Release-Trigger, ODER-verknüpft):**
 
 - digitales `consumer.{slug}.sens_consumer_active` (0/1 „Gerät läuft“, VO/Merker `Earnie_Verbraucher_<Slug>_Aktiv`),
-- Leistungsschwelle auf `consumer.{slug}.sens_power_act` (Binding ggf. noch `flex.{slug}.*`),
+- Leistung über 0,05 kW auf `consumer.{slug}.sens_power_act` (Binding ggf. noch `flex.{slug}.*`), und zwar mindestens 10 Minuten lang: Ein zweiter Messwert über der Schwelle muss frühestens 10 und spätestens 20 Minuten nach dem ersten kommen. Manche Geräte zeigen ausgeschaltet einzelne kurze Leistungswerte (etwa ein Geschirrspüler mit 0,09 kW); ein einzelner Wert gibt die Reserve deshalb nicht frei. Bei einem echten Start kommt die Freigabe so bis zu 10 Minuten später,
 - bei physischer Powerstation die Ausgangsleistung `ess.{id}.sens_ess_power`,
 - Button auf der Seite **Manuelle Geräte**.
 
@@ -66,7 +66,7 @@ Solange ein Gerät aktiv ist, gibt Earnie die gehaltene Reserve frei, der SoC-Fl
 
 Nach dem Laufende lädt Earnie **preisoptimal** vor dem nächsten Zeitraum nach, in dem sich die Reserve lohnt (siehe unten). Gibt es im Planungshorizont keinen solchen Zeitraum, lädt Earnie nicht nach.
 
-**Freigabe ohne Warten auf die nächste Viertelstunde:** Zwischen zwei Läufen prüft Earnie alle 30 Sekunden die Geräte virtueller Reserven, die Energie halten und noch nicht freigegeben sind (digitales Signal und Live-Leistung). Bei freigegebenen Reserven verlängert ein Signal den laufenden Lauf (siehe **Laufende**). Startet ein Gerät, gibt Earnie die Reserve sofort frei und startet einen außerplanmäßigen Lauf (Trigger **Reserve-Freigabe** im Verlauf). Der neue Plan entscheidet, wann die freigegebene Energie genutzt wird; die Batterie muss das Gerät nicht selbst versorgen. Die Verzögerung liegt bei bis zu 30 Sekunden plus der Laufzeit der Optimierung.
+**Freigabe ohne Warten auf die nächste Viertelstunde:** Zwischen zwei Läufen prüft Earnie alle 30 Sekunden die Geräte virtueller Reserven, die Energie halten und noch nicht freigegeben sind (digitales Signal und Live-Leistung). Bei freigegebenen Reserven verlängert ein Signal den laufenden Lauf (siehe **Laufende**). Startet ein Gerät (digitales Signal sofort, Leistung nach 10 Minuten, siehe oben), gibt Earnie die Reserve frei und startet einen außerplanmäßigen Lauf (Trigger **Reserve-Freigabe** im Verlauf). Der neue Plan entscheidet, wann die freigegebene Energie genutzt wird; die Batterie muss das Gerät nicht selbst versorgen. Die Verzögerung liegt bei bis zu 30 Sekunden plus der Laufzeit der Optimierung.
 
 - Pro Gerätestart gibt es genau einen Zusatzlauf. Die Freigabe bleibt bis zum Laufende bestehen; ein weiter laufendes Gerät weckt Earnie also nicht erneut. Sein Signal verlängert nur den Lauf.
 - Beginnt der nächste reguläre Lauf ohnehin innerhalb seiner erwarteten Laufzeit (Vorlauf des Frühstarts), weckt Earnie nicht. Der reguläre Lauf übernimmt die Freigabe.
