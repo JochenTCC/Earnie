@@ -6,6 +6,8 @@ from ui.house_config_profile_session import _SESSION_SELECTED_ID_KEY, _scoped_ke
 
 import os
 
+import config
+
 import streamlit as st
 
 from house_config.earnie_role import (
@@ -106,20 +108,25 @@ def _ensure_consumer_csv_normalized(
         write_canonical_hourly_csv,
     )
 
+    timezone_name = config.get_planning_timezone()
     if digital_scale_kw is not None:
         raw = _raw_upload_of(path)
         if raw:
             # Scale the 0/1 samples as uploaded, then average to hours.
-            rows = load_and_normalize_profile_csv(raw, digital_scale_kw=digital_scale_kw)
+            rows = load_and_normalize_profile_csv(
+                raw, digital_scale_kw=digital_scale_kw, timezone_name=timezone_name
+            )
             write_canonical_hourly_csv(path, rows)
         else:
-            normalize_profile_csv_file(path, digital_scale_kw=digital_scale_kw)
+            normalize_profile_csv_file(
+                path, digital_scale_kw=digital_scale_kw, timezone_name=timezone_name
+            )
         _drop_raw_upload(path)
         return
     try:
         load_hourly_profile_csv(path)
     except ValueError:
-        normalize_profile_csv_file(path)
+        normalize_profile_csv_file(path, timezone_name=timezone_name)
 
 def _render_digital_csv_scale_prompt(
     path: str,
@@ -144,7 +151,9 @@ def _render_digital_csv_scale_prompt(
     try:
         # Detect on the upload as sent: hourly averaging of a 15-minute on/off log
         # yields fractions that no longer look digital.
-        looks_digital = profile_csv_looks_digital(_raw_upload_of(path) or path)
+        looks_digital = profile_csv_looks_digital(
+            _raw_upload_of(path) or path, timezone_name=config.get_planning_timezone()
+        )
     except (ValueError, OSError, FileNotFoundError) as exc:
         st.warning(f"CSV noch nicht normalisierbar: {exc}")
         return

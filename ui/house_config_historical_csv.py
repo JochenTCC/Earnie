@@ -5,6 +5,8 @@ from pathlib import Path
 
 import streamlit as st
 
+import config
+
 from ui.form_layout import labeled_text_input
 from ui.house_config_io import (
     apply_csv_path_pending,
@@ -328,7 +330,7 @@ def _load_ist_series(
     try:
         return load_hourly_profile_csv(active_path)
     except ValueError:
-        return normalize_profile_csv_file(active_path)
+        return normalize_profile_csv_file(active_path, timezone_name=config.get_planning_timezone())
 
 
 def _render_baseload_dist_radio(key: str) -> str:

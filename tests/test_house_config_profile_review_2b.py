@@ -7,6 +7,9 @@ import pytest
 
 from tests.test_entity_id_lock import profiles_env  # noqa: F401 — fixture
 
+# Wall-clock zone of the test CSVs (hourly ZOH drops its spring DST gap).
+TZ = "Europe/Vienna"
+
 
 def _quarter_hour_on_off_csv(hours: int = 48) -> bytes:
     """15-minute 0/1 log: on in the first quarter of every hour (hourly mean 0.25)."""
@@ -35,10 +38,10 @@ def test_sub_hourly_digital_upload_is_detected_and_scaled(tmp_path: Path, monkey
     # The stored file is normalized (usable without a decision) ...
     unscaled = load_hourly_profile_csv(saved)
     assert 0.25 in {kw for _, kw in unscaled}
-    assert profile_csv_looks_digital(saved) is False
+    assert profile_csv_looks_digital(saved, timezone_name=TZ) is False
     # ... the upload as sent still shows the on/off signal.
     assert _raw_upload_of(saved) == raw_upload_sidecar(saved)
-    assert profile_csv_looks_digital(_raw_upload_of(saved)) is True
+    assert profile_csv_looks_digital(_raw_upload_of(saved), timezone_name=TZ) is True
 
     _ensure_consumer_csv_normalized(saved, digital_scale_kw=2.0)
     scaled = load_hourly_profile_csv(saved)

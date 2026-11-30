@@ -8,6 +8,9 @@ import pytest
 
 from tests.test_entity_id_lock import profiles_env  # noqa: F401 — fixture
 
+# Wall-clock zone of the test CSVs (hourly ZOH drops its spring DST gap).
+TZ = "Europe/Vienna"
+
 
 # --- 2c-3: W/kW from the high end, not the median ---------------------------------------
 
@@ -22,14 +25,16 @@ def test_pv_in_watt_with_night_zeros_is_divided():
     from house_config.consumption_csv import normalize_hourly_power_kw
 
     day = [0.0] * 14 + [5000.0] * 10
-    rows = normalize_hourly_power_kw(_hourly(day * 2), source="pv.csv")
+    rows = normalize_hourly_power_kw(_hourly(day * 2), source="pv.csv", timezone_name=TZ)
     assert max(kw for _, kw in rows) == pytest.approx(5.0)
 
 
 def test_kw_series_stays_kw():
     from house_config.consumption_csv import normalize_hourly_power_kw
 
-    rows = normalize_hourly_power_kw(_hourly([0.4, 3.2, 11.0, 0.0] * 12), source="load.csv")
+    rows = normalize_hourly_power_kw(
+        _hourly([0.4, 3.2, 11.0, 0.0] * 12), source="load.csv", timezone_name=TZ
+    )
     assert max(kw for _, kw in rows) == pytest.approx(11.0)
 
 
@@ -37,7 +42,7 @@ def test_unclear_unit_fails_loud():
     from house_config.consumption_csv import normalize_hourly_power_kw
 
     with pytest.raises(ValueError, match="Einheit unklar"):
-        normalize_hourly_power_kw(_hourly([70.0] * 48), source="odd.csv")
+        normalize_hourly_power_kw(_hourly([70.0] * 48), source="odd.csv", timezone_name=TZ)
 
 
 # --- 2c-6: timestamps with an offset are rejected, not cut ------------------------------

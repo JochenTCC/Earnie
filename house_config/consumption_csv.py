@@ -155,14 +155,19 @@ def load_and_normalize_profile_csv(
     *,
     min_hours: int = MIN_HOURS_IMPORT,
     digital_scale_kw: float | None = None,
+    timezone_name: str,
 ) -> list[tuple[str, float]]:
-    """Detect format, normalize to hourly positive kW, enforce min length."""
-    series = detect_and_load_raw_series(path)
+    """Detect format, normalize to hourly positive kW, enforce min length.
+
+    ``timezone_name``: zone of the CSV's naive wall clock (hourly ZOH drops the spring gap).
+    """
+    series = detect_and_load_raw_series(path, timezone_name=timezone_name)
     return normalize_hourly_power_kw(
         series,
         min_hours=min_hours,
         source=path,
         digital_scale_kw=digital_scale_kw,
+        timezone_name=timezone_name,
     )
 
 
@@ -171,12 +176,14 @@ def normalize_profile_csv_file(
     *,
     min_hours: int = MIN_HOURS_IMPORT,
     digital_scale_kw: float | None = None,
+    timezone_name: str,
 ) -> list[tuple[str, float]]:
     """Normalize file in place and rewrite as canonical timestamp;power_kw."""
     rows = load_and_normalize_profile_csv(
         path,
         min_hours=min_hours,
         digital_scale_kw=digital_scale_kw,
+        timezone_name=timezone_name,
     )
     write_canonical_hourly_csv(path, rows)
     return rows
@@ -262,9 +269,9 @@ def is_digital_on_off_series(series: pd.Series) -> bool:
     return float(near_zero + near_one) / float(len(values)) >= _DIGITAL_MATCH_FRACTION
 
 
-def profile_csv_looks_digital(path: str) -> bool:
+def profile_csv_looks_digital(path: str, *, timezone_name: str) -> bool:
     """True if raw profile looks digital after unit/sign normalization."""
-    series = detect_and_load_raw_series(path)
+    series = detect_and_load_raw_series(path, timezone_name=timezone_name)
     if series.empty:
         return False
     declared_kw = bool(series.attrs.get(_DECLARED_KW_ATTR, False))
@@ -298,6 +305,7 @@ def import_energiemonitor_to_canonical(
     battery_dest: str | None = None,
     grid_dest: str | None = None,
     min_hours: int = MIN_HOURS_IMPORT,
+    timezone_name: str,
 ) -> dict[str, str]:
     """Parse Energiemonitor CSV; write Verbrauch (+ optional PV/Batt/Netz).
 
@@ -307,11 +315,12 @@ def import_energiemonitor_to_canonical(
     """
     from data.energiemonitor_csv import load_energiemonitor_hourly
 
-    series_map = load_energiemonitor_hourly(source_path)
+    series_map = load_energiemonitor_hourly(source_path, timezone_name=timezone_name)
     verbrauch_rows = normalize_hourly_power_kw(
         series_map["verbrauch"],
         min_hours=min_hours,
         source=f"{source_path}#Verbrauch",
+        timezone_name=timezone_name,
     )
     write_canonical_hourly_csv(verbrauch_dest, verbrauch_rows)
     result: dict[str, str] = {"total_profile_csv": verbrauch_dest}
@@ -320,6 +329,7 @@ def import_energiemonitor_to_canonical(
             series_map["produktion"],
             min_hours=min_hours,
             source=f"{source_path}#Produktion",
+            timezone_name=timezone_name,
         )
         write_canonical_hourly_csv(produktion_dest, produktion_rows)
         result["pv_profile_csv"] = produktion_dest
@@ -329,6 +339,7 @@ def import_energiemonitor_to_canonical(
             min_hours=min_hours,
             source=f"{source_path}#Batterie",
             preserve_sign=True,
+            timezone_name=timezone_name,
         )
         write_canonical_hourly_csv(battery_dest, batt_rows)
         result["battery_profile_csv"] = battery_dest
@@ -338,6 +349,7 @@ def import_energiemonitor_to_canonical(
             min_hours=min_hours,
             source=f"{source_path}#Energieversorger",
             preserve_sign=True,
+            timezone_name=timezone_name,
         )
         write_canonical_hourly_csv(grid_dest, grid_rows)
         result["grid_profile_csv"] = grid_dest
@@ -354,6 +366,7 @@ def import_energiemonitor_balance_to_canonical(
     min_hours: int = MIN_HOURS_IMPORT,
     invert_battery: bool = False,
     invert_grid: bool = False,
+    timezone_name: str,
 ) -> dict[str, object]:
     """Derive Verbrauch from Produktion + Batterie + Energieversorger.
 
@@ -361,7 +374,9 @@ def import_energiemonitor_balance_to_canonical(
     """
     from data.energiemonitor_csv import load_energiemonitor_hourly
 
-    series_map = load_energiemonitor_hourly(source_path, require_verbrauch=False)
+    series_map = load_energiemonitor_hourly(
+        source_path, require_verbrauch=False, timezone_name=timezone_name
+    )
     missing = [
         name
         for name, key in (
@@ -380,18 +395,21 @@ def import_energiemonitor_balance_to_canonical(
         series_map["produktion"],
         min_hours=min_hours,
         source=f"{source_path}#Produktion",
+        timezone_name=timezone_name,
     )
     batt_rows = normalize_hourly_power_kw(
         series_map["batterie"],
         min_hours=min_hours,
         source=f"{source_path}#Batterie",
         preserve_sign=True,
+        timezone_name=timezone_name,
     )
     grid_rows = normalize_hourly_power_kw(
         series_map["energieversorger"],
         min_hours=min_hours,
         source=f"{source_path}#Energieversorger",
         preserve_sign=True,
+        timezone_name=timezone_name,
     )
     total_rows, clipped = derive_total_from_balance(
         pv_rows,
@@ -427,25 +445,30 @@ def derive_and_write_balance_total(
     min_hours: int = MIN_HOURS_IMPORT,
     invert_battery: bool = False,
     invert_grid: bool = False,
+    timezone_name: str,
 ) -> dict[str, object]:
     """Load PV + Netz (+ optional Batterie), derive total, write ``total_dest``."""
-    pv_rows = load_and_normalize_profile_csv(pv_path, min_hours=min_hours)
-    grid_series = detect_and_load_raw_series(grid_path)
+    pv_rows = load_and_normalize_profile_csv(
+        pv_path, min_hours=min_hours, timezone_name=timezone_name
+    )
+    grid_series = detect_and_load_raw_series(grid_path, timezone_name=timezone_name)
     grid_rows = normalize_hourly_power_kw(
         grid_series,
         min_hours=min_hours,
         source=grid_path,
         preserve_sign=True,
+        timezone_name=timezone_name,
     )
     batt_rows: list[tuple[str, float]] = []
     batt = str(battery_path or "").strip()
     if batt:
-        batt_series = detect_and_load_raw_series(batt)
+        batt_series = detect_and_load_raw_series(batt, timezone_name=timezone_name)
         batt_rows = normalize_hourly_power_kw(
             batt_series,
             min_hours=min_hours,
             source=batt,
             preserve_sign=True,
+            timezone_name=timezone_name,
         )
         write_canonical_hourly_csv(batt, batt_rows)
     write_canonical_hourly_csv(grid_path, grid_rows)
@@ -470,8 +493,11 @@ def derive_and_write_balance_total(
     }
 
 
-def detect_and_load_raw_series(path: str) -> pd.Series:
-    """Load raw power series (any sampling); energy counter, Loxone, or canonical."""
+def detect_and_load_raw_series(path: str, *, timezone_name: str) -> pd.Series:
+    """Load raw power series (any sampling); energy counter, Loxone, or canonical.
+
+    ``timezone_name``: zone of the wall clock; the Loxone path is already hourly ZOH.
+    """
     from house_config.energy_counter_csv import (
         load_energy_counter_as_power_kw,
         looks_like_energy_counter,
@@ -484,13 +510,13 @@ def detect_and_load_raw_series(path: str) -> pd.Series:
         raise FileNotFoundError(f"Profil-CSV nicht gefunden: {path}")
     # Energy counters also match Loxone layout — convert ΔE/Δt before ZOH path.
     if looks_like_energy_counter(file_path):
-        return load_energy_counter_as_power_kw(str(file_path))
+        return load_energy_counter_as_power_kw(str(file_path), timezone_name=timezone_name)
     if _looks_like_loxone_meter(file_path):
-        return _load_loxone_raw_or_hourly(str(file_path))
+        return _load_loxone_raw_or_hourly(str(file_path), timezone_name=timezone_name)
     return _load_canonical_raw_series(path)
 
 
-def detect_and_load_grid_raw_series(path: str) -> pd.Series:
+def detect_and_load_grid_raw_series(path: str, *, timezone_name: str) -> pd.Series:
     """Load Bilanz Netz series: bipolar kW, or dual cumulative kWh → signed power.
 
     First value column ``[kWh]`` requires a second ``[kWh]`` column
@@ -511,10 +537,10 @@ def detect_and_load_grid_raw_series(path: str) -> pd.Series:
         first_unit = first_value_column_unit_kind(file_path)
     except ValueError:
         # Non-Loxone layout (e.g. canonical) — use generic path.
-        return detect_and_load_raw_series(path)
+        return detect_and_load_raw_series(path, timezone_name=timezone_name)
     if first_unit == "energy":
-        return load_grid_dual_energy_as_power_kw(str(file_path))
-    return detect_and_load_raw_series(path)
+        return load_grid_dual_energy_as_power_kw(str(file_path), timezone_name=timezone_name)
+    return detect_and_load_raw_series(path, timezone_name=timezone_name)
 
 
 def normalize_hourly_power_kw(
@@ -524,10 +550,12 @@ def normalize_hourly_power_kw(
     source: str = "",
     digital_scale_kw: float | None = None,
     preserve_sign: bool = False,
+    timezone_name: str,
 ) -> list[tuple[str, float]]:
     """Unit/sign/resample to 1h; require min_hours samples.
 
     ``preserve_sign=True`` keeps bipolar series (battery/grid: + into system).
+    ``timezone_name``: zone of the naive wall clock; hours in its spring DST gap are dropped.
     """
     if series.empty:
         raise ValueError(f"Profil-CSV '{source}' enthält keine Datenzeilen.")
@@ -542,7 +570,7 @@ def normalize_hourly_power_kw(
     else:
         signed = _normalize_consumption_sign(scaled, source=source)
     signed = _maybe_scale_digital(signed, digital_scale_kw, source=source)
-    hourly = _resample_to_hourly(signed)
+    hourly = _resample_to_hourly(signed, timezone_name=timezone_name)
     if len(hourly) < min_hours:
         raise ValueError(
             f"Profil-CSV '{source}' hat nach Normalisierung nur {len(hourly)} Stunden "
@@ -723,9 +751,9 @@ def _row_looks_like_loxone_date(value: object) -> bool:
         return False
 
 
-def _load_loxone_raw_or_hourly(path: str) -> pd.Series:
+def _load_loxone_raw_or_hourly(path: str, *, timezone_name: str) -> pd.Series:
     """Loxone CSV via flexible loader (split/combined ts; already hourly mean)."""
-    series = load_loxone_value_hourly(path)
+    series = load_loxone_value_hourly(path, timezone_name=timezone_name)
     if series.empty:
         raise ValueError(f"Loxone-Profil-CSV '{path}' enthält keine Datenzeilen.")
     return series.astype(float)
@@ -798,6 +826,6 @@ def _normalize_consumption_sign(series: pd.Series, *, source: str) -> pd.Series:
     return series
 
 
-def _resample_to_hourly(series: pd.Series) -> pd.Series:
+def _resample_to_hourly(series: pd.Series, *, timezone_name: str) -> pd.Series:
     """Zero-order hold to 1 min, then hourly mean (= ∫P dt / 1h)."""
-    return resample_to_hourly_zoh(series)
+    return resample_to_hourly_zoh(series, timezone_name=timezone_name)

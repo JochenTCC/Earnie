@@ -14,12 +14,14 @@ def load_merged_history(
     *,
     heating_threshold_kw: float = 2.0,
     filter_nominal_kw: float = 0.18,
+    timezone_name: str,
 ) -> pd.DataFrame:
     """Stündliche Ist-, Außen- und Leistungsdaten aus thermal_control.history_logs."""
     return load_thermal_history_merged(
         history_logs,
         heating_threshold_kw=heating_threshold_kw,
         filter_nominal_kw=filter_nominal_kw,
+        timezone_name=timezone_name,
     )
 
 

@@ -10,6 +10,9 @@ from datetime import datetime
 
 import pytest
 
+# Wall-clock zone of the test CSVs (hourly ZOH drops its spring DST gap).
+TZ = "Europe/Vienna"
+
 # --- E1: one predicate for "virtual powerstation" (missing backing = virtual) ---------------
 
 
@@ -529,7 +532,7 @@ def test_c6_watt_header_is_converted(tmp_path):
     from house_config.consumption_csv import load_and_normalize_profile_csv
 
     path = _write_canonical(tmp_path / "w.csv", [40.0] * 4, header="power_w")
-    rows = load_and_normalize_profile_csv(path, min_hours=1)
+    rows = load_and_normalize_profile_csv(path, min_hours=1, timezone_name=TZ)
     assert all(math.isclose(kw, 0.04) for _ts, kw in rows)
 
 
@@ -545,7 +548,7 @@ def test_c6_watt_header_with_implausible_values_fails_loud(tmp_path):
 
     path = _write_canonical(tmp_path / "w.csv", [90_000_000.0] * 4, header="power_w")
     with pytest.raises(ValueError, match="Watt"):
-        load_and_normalize_profile_csv(path, min_hours=1)
+        load_and_normalize_profile_csv(path, min_hours=1, timezone_name=TZ)
 
 
 # --- C7: baseload_distribution -------------------------------------------------------------

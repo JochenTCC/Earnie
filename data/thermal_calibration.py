@@ -27,6 +27,7 @@ def estimate_heat_loss_kw_per_k(
     filter_nominal_kw: float = 0.18,
     min_flat_hours: int = 12,
     min_samples: int = 20,
+    timezone_name: str,
 ) -> tuple[float, dict]:
     """
     Schätzt U (kW/K) aus Abkühlphasen ohne Heizung.
@@ -36,6 +37,7 @@ def estimate_heat_loss_kw_per_k(
         history_logs,
         heating_threshold_kw=heating_power_threshold_kw,
         filter_nominal_kw=filter_nominal_kw,
+        timezone_name=timezone_name,
     )
     attribution = merged.attrs.get("heating_attribution", "threshold")
 

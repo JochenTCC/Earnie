@@ -6,6 +6,8 @@ from pathlib import Path
 
 import streamlit as st
 
+import config
+
 from house_config.id_slug import slug_id
 from runtime_store.persist_paths import resolve_config_prefixed_path, resolve_uploads_dir
 
@@ -168,7 +170,11 @@ def save_profile_consumption_csv(
     try:
         if normalize:
             hours = min_hours if min_hours > 0 else MIN_HOURS_IMPORT
-            normalize_profile_csv_file(f"config/uploads/{staging.name}", min_hours=hours)
+            normalize_profile_csv_file(
+                f"config/uploads/{staging.name}",
+                min_hours=hours,
+                timezone_name=config.get_planning_timezone(),
+            )
         os.replace(staging, target)
     finally:
         staging.unlink(missing_ok=True)
@@ -217,6 +223,7 @@ def save_energiemonitor_profile_csvs(
         battery_dest=battery_dest,
         grid_dest=grid_dest,
         min_hours=hours,
+        timezone_name=config.get_planning_timezone(),
     )
 
 
@@ -246,4 +253,5 @@ def save_balance_total_from_component_paths(
         min_hours=hours,
         invert_battery=invert_battery,
         invert_grid=invert_grid,
+        timezone_name=config.get_planning_timezone(),
     )

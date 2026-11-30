@@ -19,6 +19,11 @@ from house_config.consumption_csv import (
     write_canonical_hourly_csv,
 )
 
+# Wall-clock zone of the test CSVs (hourly ZOH drops its spring DST gap).
+TZ = "Europe/Vienna"
+# 8760 naive hours from 2023-01-01 include 2023-03-26 02:00, which does not exist in TZ.
+FULL_YEAR_LOCAL_ROWS = MIN_HOURS_FULL_YEAR - 1
+
 
 def _write_canonical_hours(path: Path, hours: int, *, power_kw: float = 1.5) -> None:
     start = datetime(2023, 1, 1)
@@ -45,8 +50,8 @@ def test_normalize_15min_mean(tmp_path: Path) -> None:
         ts = start + timedelta(minutes=15 * i)
         lines.append(f"{ts.strftime('%Y-%m-%d %H:%M:%S')};1,0")
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    rows = load_and_normalize_profile_csv(str(path))
-    assert len(rows) >= MIN_HOURS_FULL_YEAR
+    rows = load_and_normalize_profile_csv(str(path), timezone_name=TZ)
+    assert len(rows) >= FULL_YEAR_LOCAL_ROWS
     assert rows[0][1] == pytest.approx(1.0)
 
 
@@ -60,7 +65,7 @@ def test_normalize_15min_energy_conserved() -> None:
     # Close the hour so ZOH covers :45–:59 (same pattern as continuous meter logs).
     idx.append(start + timedelta(hours=1))
     series = pd.Series(powers + [powers[-1]], index=pd.DatetimeIndex(idx))
-    hourly = resample_to_hourly_zoh(series)
+    hourly = resample_to_hourly_zoh(series, timezone_name=TZ)
     assert hourly.loc[start] == pytest.approx(sum(powers) / 4.0)
     # Mean kW over 1 h equals ∫P·dt for that hour (kWh).
     assert float(hourly.loc[start]) == pytest.approx(sum(p * 0.25 for p in powers))
@@ -74,7 +79,7 @@ def test_normalize_irregular_pulse_zoh_energy() -> None:
         ["2023-06-01 12:00:00", "2023-06-01 12:10:00", "2023-06-01 13:00:00"]
     )
     series = pd.Series([3.5, 0.0, 0.0], index=idx)
-    hourly = resample_to_hourly_zoh(series)
+    hourly = resample_to_hourly_zoh(series, timezone_name=TZ)
     assert hourly.loc["2023-06-01 12:00:00"] == pytest.approx(3.5 * 10 / 60)
     assert hourly.loc["2023-06-01 12:00:00"] != pytest.approx(1.75)
 
@@ -89,7 +94,7 @@ def test_normalize_sparse_zoh_holds(tmp_path: Path) -> None:
         ts = start + timedelta(hours=2 * i)
         lines.append(f"{ts.strftime('%Y-%m-%d %H:%M:%S')};2.0")
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    rows = load_and_normalize_profile_csv(str(path))
+    rows = load_and_normalize_profile_csv(str(path), timezone_name=TZ)
     assert len(rows) >= MIN_HOURS_FULL_YEAR
     assert rows[0][1] == pytest.approx(2.0)
     assert rows[1][1] == pytest.approx(2.0)
@@ -100,7 +105,7 @@ def test_resample_sparse_gap_holds_constant() -> None:
 
     idx = pd.to_datetime(["2023-01-01 00:00:00", "2023-01-01 03:00:00"])
     series = pd.Series([4.0, 4.0], index=idx)
-    hourly = resample_to_hourly_zoh(series)
+    hourly = resample_to_hourly_zoh(series, timezone_name=TZ)
     assert hourly.loc["2023-01-01 00:00:00"] == pytest.approx(4.0)
     assert hourly.loc["2023-01-01 01:00:00"] == pytest.approx(4.0)
     assert hourly.loc["2023-01-01 02:00:00"] == pytest.approx(4.0)
@@ -109,14 +114,14 @@ def test_resample_sparse_gap_holds_constant() -> None:
 def test_normalize_sign_flip(tmp_path: Path) -> None:
     path = tmp_path / "neg.csv"
     _write_canonical_hours(path, MIN_HOURS_FULL_YEAR, power_kw=-3.0)
-    rows = load_and_normalize_profile_csv(str(path))
+    rows = load_and_normalize_profile_csv(str(path), timezone_name=TZ)
     assert rows[0][1] == pytest.approx(3.0)
 
 
 def test_normalize_watt_to_kw(tmp_path: Path) -> None:
     path = tmp_path / "watt.csv"
     _write_canonical_hours(path, MIN_HOURS_FULL_YEAR, power_kw=1500.0)
-    rows = load_and_normalize_profile_csv(str(path))
+    rows = load_and_normalize_profile_csv(str(path), timezone_name=TZ)
     assert rows[0][1] == pytest.approx(1.5)
 
 
@@ -124,13 +129,15 @@ def test_normalize_too_short_raises_when_full_year_required(tmp_path: Path) -> N
     path = tmp_path / "short.csv"
     _write_canonical_hours(path, 100)
     with pytest.raises(ValueError, match="8760"):
-        load_and_normalize_profile_csv(str(path), min_hours=MIN_HOURS_FULL_YEAR)
+        load_and_normalize_profile_csv(
+            str(path), min_hours=MIN_HOURS_FULL_YEAR, timezone_name=TZ
+        )
 
 
 def test_normalize_short_series_allowed_by_default(tmp_path: Path) -> None:
     path = tmp_path / "short_ok.csv"
     _write_canonical_hours(path, 100)
-    rows = load_and_normalize_profile_csv(str(path))
+    rows = load_and_normalize_profile_csv(str(path), timezone_name=TZ)
     assert len(rows) == 100
 
 
@@ -145,8 +152,8 @@ def test_import_span_adequate_for_se_helpers(tmp_path: Path) -> None:
     full_path = tmp_path / "full.csv"
     _write_canonical_hours(short_path, 100)
     _write_canonical_hours(full_path, MIN_HOURS_FULL_YEAR)
-    short_rows = load_and_normalize_profile_csv(str(short_path))
-    full_rows = load_and_normalize_profile_csv(str(full_path))
+    short_rows = load_and_normalize_profile_csv(str(short_path), timezone_name=TZ)
+    full_rows = load_and_normalize_profile_csv(str(full_path), timezone_name=TZ)
     assert profile_span_hours(short_rows) == 100
     assert profile_span_hours(full_rows) >= MIN_HOURS_FULL_YEAR
     assert not import_span_adequate_for_se(short_rows, None)
@@ -165,8 +172,8 @@ def test_loxone_style_import(tmp_path: Path) -> None:
             f"{ts.strftime('%d.%m.%Y')};{ts.strftime('%H:%M:%S')};0;2,5"
         )
     path.write_text("\n".join(lines) + "\n", encoding="latin-1")
-    rows = load_and_normalize_profile_csv(str(path))
-    assert len(rows) >= MIN_HOURS_FULL_YEAR
+    rows = load_and_normalize_profile_csv(str(path), timezone_name=TZ)
+    assert len(rows) >= FULL_YEAR_LOCAL_ROWS
     assert rows[0][1] == pytest.approx(2.5)
 
 
@@ -181,8 +188,8 @@ def test_loxone_three_col_digital_import(tmp_path: Path) -> None:
             f"{ts.strftime('%d.%m.%Y')};{ts.strftime('%H:%M:%S')};{value}"
         )
     path.write_text("\n".join(lines) + "\n", encoding="latin-1")
-    rows = load_and_normalize_profile_csv(str(path))
-    assert len(rows) >= MIN_HOURS_FULL_YEAR
+    rows = load_and_normalize_profile_csv(str(path), timezone_name=TZ)
+    assert len(rows) >= FULL_YEAR_LOCAL_ROWS
     assert rows[0][1] == pytest.approx(1.0)
     assert rows[1][1] == pytest.approx(0.0)
 
@@ -197,7 +204,7 @@ def test_loxone_prefers_leistung_over_wert(tmp_path: Path) -> None:
             f"{ts.strftime('%d.%m.%Y')};{ts.strftime('%H:%M:%S')};9;1,5"
         )
     path.write_text("\n".join(lines) + "\n", encoding="latin-1")
-    rows = load_and_normalize_profile_csv(str(path))
+    rows = load_and_normalize_profile_csv(str(path), timezone_name=TZ)
     assert rows[0][1] == pytest.approx(1.5)
 
 
@@ -209,8 +216,8 @@ def test_loxone_combined_timestamp_import(tmp_path: Path) -> None:
         ts = start + timedelta(hours=i)
         lines.append(f"{ts.strftime('%d.%m.%Y %H:%M:%S')};3,0")
     path.write_text("\n".join(lines) + "\n", encoding="latin-1")
-    rows = load_and_normalize_profile_csv(str(path))
-    assert len(rows) >= MIN_HOURS_FULL_YEAR
+    rows = load_and_normalize_profile_csv(str(path), timezone_name=TZ)
+    assert len(rows) >= FULL_YEAR_LOCAL_ROWS
     assert rows[0][1] == pytest.approx(3.0)
 
 
@@ -335,8 +342,8 @@ def test_consumer_annual_kwh_csv_error_is_not_swallowed(tmp_path: Path) -> None:
 def test_normalize_hourly_power_kw_direct() -> None:
     idx = pd.date_range("2023-01-01", periods=MIN_HOURS_FULL_YEAR, freq="h")
     series = pd.Series([1.0] * MIN_HOURS_FULL_YEAR, index=idx)
-    rows = normalize_hourly_power_kw(series, min_hours=MIN_HOURS_FULL_YEAR)
-    assert len(rows) == MIN_HOURS_FULL_YEAR
+    rows = normalize_hourly_power_kw(series, min_hours=FULL_YEAR_LOCAL_ROWS, timezone_name=TZ)
+    assert len(rows) == FULL_YEAR_LOCAL_ROWS
 
 
 def test_is_digital_on_off_series_true() -> None:
@@ -362,8 +369,8 @@ def test_normalize_digital_scale_by_nominal(tmp_path: Path) -> None:
         for i in range(MIN_HOURS_FULL_YEAR)
     ]
     write_canonical_hourly_csv(str(path), rows)
-    assert profile_csv_looks_digital(str(path))
-    out = load_and_normalize_profile_csv(str(path), digital_scale_kw=3.5)
+    assert profile_csv_looks_digital(str(path), timezone_name=TZ)
+    out = load_and_normalize_profile_csv(str(path), digital_scale_kw=3.5, timezone_name=TZ)
     assert out[0][1] == pytest.approx(3.5)
     assert out[1][1] == pytest.approx(0.0)
 
@@ -372,13 +379,13 @@ def test_normalize_digital_scale_rejects_non_digital(tmp_path: Path) -> None:
     path = tmp_path / "analog.csv"
     _write_canonical_hours(path, MIN_HOURS_FULL_YEAR, power_kw=2.0)
     with pytest.raises(ValueError, match="kein digitales"):
-        load_and_normalize_profile_csv(str(path), digital_scale_kw=3.5)
+        load_and_normalize_profile_csv(str(path), digital_scale_kw=3.5, timezone_name=TZ)
 
 
 def test_normalize_without_digital_scale_leaves_house_path(tmp_path: Path) -> None:
     path = tmp_path / "house.csv"
     _write_canonical_hours(path, MIN_HOURS_FULL_YEAR, power_kw=2.0)
-    rows = load_and_normalize_profile_csv(str(path))
+    rows = load_and_normalize_profile_csv(str(path), timezone_name=TZ)
     assert rows[0][1] == pytest.approx(2.0)
 
 
@@ -390,10 +397,10 @@ def test_normalize_profile_csv_file_rewrites_scaled(tmp_path: Path) -> None:
         for i in range(MIN_HOURS_FULL_YEAR)
     ]
     write_canonical_hourly_csv(str(path), rows)
-    normalize_profile_csv_file(str(path), digital_scale_kw=2.0)
+    normalize_profile_csv_file(str(path), digital_scale_kw=2.0, timezone_name=TZ)
     loaded = load_hourly_profile_csv(str(path))
     assert loaded[0][1] == pytest.approx(2.0)
-    assert not profile_csv_looks_digital(str(path))
+    assert not profile_csv_looks_digital(str(path), timezone_name=TZ)
 
 @pytest.mark.parametrize("power_header", ["leistung_kw", "leistung"])
 def test_canonical_iso_csv_with_leistung_header_keeps_day_and_month(tmp_path: Path, power_header: str) -> None:
@@ -409,7 +416,7 @@ def test_canonical_iso_csv_with_leistung_header_keeps_day_and_month(tmp_path: Pa
     path = tmp_path / "profile.csv"
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
-    series = detect_and_load_raw_series(str(path))
+    series = detect_and_load_raw_series(str(path), timezone_name=TZ)
 
     assert series.index.min() == pd.Timestamp("2024-01-01 00:00")
     assert series.index.max() == pd.Timestamp("2024-01-20 23:00")

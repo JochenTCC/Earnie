@@ -13,6 +13,9 @@ from house_config.consumption_csv import (
     load_hourly_profile_csv,
 )
 
+# Wall-clock zone of the test CSVs (hourly ZOH drops its spring DST gap).
+TZ = "Europe/Vienna"
+
 
 _HEADER = (
     "Datum;Zeit;Leistung Produktion [kW];Leistung Verbrauch [kW];"
@@ -61,7 +64,7 @@ def test_looks_like_energiemonitor(tmp_path: Path) -> None:
 def test_load_energiemonitor_hourly_both_series(tmp_path: Path) -> None:
     path = tmp_path / "em.csv"
     _write_energiemonitor(path, hours=48, step_minutes=10)
-    series = load_energiemonitor_hourly(str(path))
+    series = load_energiemonitor_hourly(str(path), timezone_name=TZ)
     assert "verbrauch" in series
     assert "produktion" in series
     assert len(series["verbrauch"]) >= 48
@@ -72,7 +75,7 @@ def test_load_energiemonitor_hourly_both_series(tmp_path: Path) -> None:
 def test_load_energiemonitor_without_produktion(tmp_path: Path) -> None:
     path = tmp_path / "em_no_pv.csv"
     _write_energiemonitor(path, hours=24, include_produktion=False)
-    series = load_energiemonitor_hourly(str(path))
+    series = load_energiemonitor_hourly(str(path), timezone_name=TZ)
     assert "verbrauch" in series
     assert "produktion" not in series
 
@@ -84,7 +87,7 @@ def test_load_energiemonitor_missing_verbrauch_raises(tmp_path: Path) -> None:
         encoding="latin-1",
     )
     with pytest.raises(ValueError, match="Verbrauch"):
-        load_energiemonitor_hourly(str(path))
+        load_energiemonitor_hourly(str(path), timezone_name=TZ)
 
 
 def test_import_energiemonitor_to_canonical(tmp_path: Path) -> None:
@@ -100,6 +103,7 @@ def test_import_energiemonitor_to_canonical(tmp_path: Path) -> None:
         produktion_dest=str(produktion_dest),
         battery_dest=str(battery_dest),
         grid_dest=str(grid_dest),
+        timezone_name=TZ,
     )
     assert result["total_profile_csv"] == str(verbrauch_dest)
     assert result["pv_profile_csv"] == str(produktion_dest)
@@ -109,10 +113,11 @@ def test_import_energiemonitor_to_canonical(tmp_path: Path) -> None:
     rows_p = load_hourly_profile_csv(str(produktion_dest))
     rows_b = load_hourly_profile_csv(str(battery_dest))
     rows_g = load_hourly_profile_csv(str(grid_dest))
-    assert len(rows_v) >= MIN_HOURS_FULL_YEAR
-    assert len(rows_p) >= MIN_HOURS_FULL_YEAR
-    assert len(rows_b) >= MIN_HOURS_FULL_YEAR
-    assert len(rows_g) >= MIN_HOURS_FULL_YEAR
+    # 2023-03-26 02:00 does not exist in TZ: one row less than the naive hours.
+    assert len(rows_v) >= MIN_HOURS_FULL_YEAR - 1
+    assert len(rows_p) >= MIN_HOURS_FULL_YEAR - 1
+    assert len(rows_b) >= MIN_HOURS_FULL_YEAR - 1
+    assert len(rows_g) >= MIN_HOURS_FULL_YEAR - 1
     assert rows_v[0][1] == pytest.approx(0.5)
     assert rows_p[0][1] == pytest.approx(1.2)
     assert rows_b[0][1] == pytest.approx(0.0)
@@ -130,6 +135,7 @@ def test_import_energiemonitor_too_short_raises_when_full_year_required(
             verbrauch_dest=str(tmp_path / "v.csv"),
             produktion_dest=str(tmp_path / "p.csv"),
             min_hours=MIN_HOURS_FULL_YEAR,
+            timezone_name=TZ,
         )
 
 
@@ -141,6 +147,7 @@ def test_import_energiemonitor_short_allowed_by_default(tmp_path: Path) -> None:
         str(source),
         verbrauch_dest=str(verbrauch_dest),
         produktion_dest=str(tmp_path / "p.csv"),
+        timezone_name=TZ,
     )
     rows_v = load_hourly_profile_csv(result["total_profile_csv"])
     assert len(rows_v) == 100

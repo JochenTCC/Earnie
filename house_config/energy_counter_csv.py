@@ -10,6 +10,7 @@ import pandas as pd
 from data.loxone_csv_timeseries import (
     load_loxone_raw_value_series,
     loxone_value_column_headers,
+    require_timezone,
 )
 
 logger = logging.getLogger(__name__)
@@ -41,12 +42,21 @@ def looks_like_energy_counter(path: str | Path) -> bool:
     return _values_look_like_energy_counter(series)
 
 
-def counter_kwh_to_power_kw(energy: pd.Series, *, source: str = "") -> pd.Series:
+def counter_kwh_to_power_kw(
+    energy: pd.Series, *, source: str = "", timezone_name: str
+) -> pd.Series:
     """Convert cumulative kWh samples to interval-average kW at left endpoints.
 
     P(t_i) = (E(t_{i+1}) - E(t_i)) / Δt_i [h]. Negative ΔE → warn and P=0.
     The last sample has no forward interval and is dropped.
+
+    The index is a naive wall clock in ``timezone_name``; Δt is the elapsed real time, so
+    01:00 → 03:00 on the spring DST day is one hour (the wall-clock difference of two hours
+    halved the power of that hour, and the hourly resampler drops the nonexistent 02:00 row
+    that used to carry the other half). A sample of the repeated autumn hour is the later
+    pass (duplicates keep the last sample). A sample at a nonexistent time raises.
     """
+    zone = require_timezone(timezone_name)
     cleaned = energy.dropna().sort_index()
     cleaned = cleaned[~cleaned.index.duplicated(keep="last")].astype(float)
     if len(cleaned) < 2:
@@ -57,10 +67,11 @@ def counter_kwh_to_power_kw(energy: pd.Series, *, source: str = "") -> pd.Series
     powers: list[float] = []
     indices: list[pd.Timestamp] = []
     times = cleaned.index
+    instants = _real_instants(times, zone, source=source)
     for i in range(len(cleaned) - 1):
         t0 = times[i]
         t1 = times[i + 1]
-        dt_h = (t1 - t0).total_seconds() / 3600.0
+        dt_h = (instants[i + 1] - instants[i]).total_seconds() / 3600.0
         if dt_h <= 0.0:
             logger.warning(
                 "Energiezähler-CSV '%s': non-positive Δt between %s and %s — skip.",
@@ -93,12 +104,25 @@ def counter_kwh_to_power_kw(energy: pd.Series, *, source: str = "") -> pd.Series
     return pd.Series(powers, index=pd.DatetimeIndex(indices), dtype=float)
 
 
-def load_energy_counter_as_power_kw(path: str, *, encoding: str = "latin-1") -> pd.Series:
+def _real_instants(times: pd.DatetimeIndex, zone, *, source: str) -> pd.DatetimeIndex:
+    """Naive wall-clock stamps in ``zone`` → aware instants (autumn: later pass)."""
+    try:
+        return times.tz_localize(zone, ambiguous=False, nonexistent="raise")
+    except Exception as exc:  # pandas raises NonExistentTimeError (a ValueError subclass)
+        raise ValueError(
+            f"Energiezähler-CSV '{source}': Zeitstempel existiert in der Zeitzone "
+            f"{zone.key} nicht ({exc})."
+        ) from exc
+
+
+def load_energy_counter_as_power_kw(
+    path: str, *, encoding: str = "latin-1", timezone_name: str
+) -> pd.Series:
     """Load Loxone-style counter CSV and return interval-average power (kW)."""
     energy = load_loxone_raw_value_series(path, encoding=encoding)
     if energy.empty:
         raise ValueError(f"Energiezähler-CSV '{path}' enthält keine Datenzeilen.")
-    return counter_kwh_to_power_kw(energy, source=path)
+    return counter_kwh_to_power_kw(energy, source=path, timezone_name=timezone_name)
 
 
 def column_header_unit_kind(header: str) -> str | None:
@@ -121,7 +145,7 @@ def first_value_column_unit_kind(path: str | Path, *, encoding: str = "latin-1")
 
 
 def load_grid_dual_energy_as_power_kw(
-    path: str, *, encoding: str = "latin-1"
+    path: str, *, encoding: str = "latin-1", timezone_name: str
 ) -> pd.Series:
     """Netz: two cumulative kWh columns → bipolar power (Bezug − Einspeisung).
 
@@ -148,8 +172,12 @@ def load_grid_dual_energy_as_power_kw(
     )
     if e_import.empty or e_export.empty:
         raise ValueError(f"Netz-CSV '{path}' enthält keine Datenzeilen.")
-    p_import = counter_kwh_to_power_kw(e_import, source=f"{path}#bezug")
-    p_export = counter_kwh_to_power_kw(e_export, source=f"{path}#einspeisung")
+    p_import = counter_kwh_to_power_kw(
+        e_import, source=f"{path}#bezug", timezone_name=timezone_name
+    )
+    p_export = counter_kwh_to_power_kw(
+        e_export, source=f"{path}#einspeisung", timezone_name=timezone_name
+    )
     aligned = pd.concat(
         [p_import.rename("bezug"), p_export.rename("einspeisung")],
         axis=1,

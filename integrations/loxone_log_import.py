@@ -10,11 +10,22 @@ import os
 import pandas as pd
 
 import config
-from data.loxone_csv_timeseries import resample_to_hourly_zoh
+from data.loxone_csv_timeseries import require_timezone, resample_to_hourly_zoh
 
 
-def load_and_resample_csv(filepath: str, is_wp: bool = False, wp_power: float = 1.6) -> pd.Series:
-    """Lädt eine Loxone-CSV und aggregiert auf 1-Stunden-Mittelwerte."""
+def load_and_resample_csv(
+    filepath: str,
+    is_wp: bool = False,
+    wp_power: float = 1.6,
+    *,
+    timezone_name: str,
+) -> pd.Series:
+    """Lädt eine Loxone-CSV und aggregiert auf 1-Stunden-Mittelwerte.
+
+    ``timezone_name``: zone of the log's wall clock; an invalid zone fails loud (not swallowed
+    by the per-file warning below).
+    """
+    require_timezone(timezone_name)
     if not filepath or not os.path.exists(filepath):
         return pd.Series(dtype=float)
 
@@ -47,7 +58,7 @@ def load_and_resample_csv(filepath: str, is_wp: bool = False, wp_power: float = 
         series = df["value"]
         if is_wp:
             series = series * wp_power
-        return resample_to_hourly_zoh(series)
+        return resample_to_hourly_zoh(series, timezone_name=timezone_name)
 
     except Exception as e:
         print(f"[WARN] Fehler beim Verarbeiten von {filepath}: {e}")
@@ -63,6 +74,7 @@ def load_consumer_series(consumer: dict) -> pd.Series:
         consumer.get("path_historical_log", ""),
         is_wp=is_binary,
         wp_power=nominal,
+        timezone_name=config.get_planning_timezone(),
     )
 
 

@@ -310,15 +310,17 @@ def _save_signed_component_csv(
     target = uploads_dir / f"{profile_id}_{role}_{stem}_resampled.csv"
     target.write_bytes(content)
     portable = f"config/uploads/{target.name}"
+    timezone_name = config.get_planning_timezone()
     if role == "grid":
-        series = detect_and_load_grid_raw_series(portable)
+        series = detect_and_load_grid_raw_series(portable, timezone_name=timezone_name)
     else:
-        series = detect_and_load_raw_series(portable)
+        series = detect_and_load_raw_series(portable, timezone_name=timezone_name)
     rows = normalize_hourly_power_kw(
         series,
         min_hours=MIN_HOURS_IMPORT,
         source=portable,
         preserve_sign=True,
+        timezone_name=timezone_name,
     )
     write_canonical_hourly_csv(portable, rows)
     return portable

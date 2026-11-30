@@ -12,6 +12,9 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 import pytest
 
+# Wall-clock zone of the test CSVs (hourly ZOH drops its spring DST gap).
+TZ = "Europe/Vienna"
+
 VIENNA = ZoneInfo("Europe/Vienna")
 
 
@@ -360,7 +363,7 @@ def test_review_data_17_zoh_edge_hours_are_whole_hours():
     from data.loxone_csv_timeseries import resample_to_hourly_zoh
 
     idx = pd.to_datetime(["2023-06-01 12:50:00", "2023-06-01 13:00:00", "2023-06-01 14:10:00"])
-    hourly = resample_to_hourly_zoh(pd.Series([2.0, 2.0, 0.0], index=idx))
+    hourly = resample_to_hourly_zoh(pd.Series([2.0, 2.0, 0.0], index=idx), timezone_name=TZ)
     assert list(hourly.index) == [pd.Timestamp("2023-06-01 13:00:00"), pd.Timestamp("2023-06-01 14:00:00")]
     assert float(hourly.iloc[0]) == pytest.approx(2.0)
     assert float(hourly.iloc[1]) == pytest.approx(2.0 * 10 / 60)

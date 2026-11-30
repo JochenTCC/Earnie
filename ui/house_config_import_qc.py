@@ -7,6 +7,8 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
+import config
+
 from house_config.consumption_csv import (
     MIN_HOURS_FULL_YEAR,
     derive_total_from_balance,
@@ -31,7 +33,7 @@ def _load_profile_rows(path: str) -> list[tuple[str, float]] | None:
         return load_hourly_profile_csv(path)
     except ValueError:
         try:
-            return normalize_profile_csv_file(path)
+            return normalize_profile_csv_file(path, timezone_name=config.get_planning_timezone())
         except (ValueError, OSError):
             return None
     except (OSError, FileNotFoundError):

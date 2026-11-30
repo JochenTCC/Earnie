@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+import numpy as np
 import pandas as pd
 
 _TIME_HEADER_NAMES = frozenset({"zeit", "uhrzeit"})
@@ -20,8 +22,12 @@ def load_hourly_series(
     *,
     value_column: int = 2,
     encoding: str = "latin-1",
+    timezone_name: str,
 ) -> pd.Series:
-    """Lädt eine Loxone-CSV (Datum;Zeit;…) und liefert eine stündliche Float-Serie."""
+    """Lädt eine Loxone-CSV (Datum;Zeit;…) und liefert eine stündliche Float-Serie.
+
+    ``timezone_name``: zone of the naive wall clock (see :func:`resample_to_hourly_zoh`).
+    """
     path = Path(filepath)
     if not path.is_file():
         raise FileNotFoundError(f"Loxone-CSV nicht gefunden: {filepath}")
@@ -33,18 +39,22 @@ def load_hourly_series(
             f"(erwartet mindestens {value_column + 1})."
         )
     timestamps = _parse_split_timestamps(df)
-    return _series_to_hourly(df, timestamps, value_column)
+    return _series_to_hourly(df, timestamps, value_column, timezone_name=timezone_name)
 
 
-def load_power_hourly(filepath: str, *, encoding: str = "latin-1") -> pd.Series:
+def load_power_hourly(
+    filepath: str, *, encoding: str = "latin-1", timezone_name: str
+) -> pd.Series:
     """Loxone-Leistungs-/Wert-CSV: flexible Zeitstempel- und Wertspalte."""
-    return load_loxone_value_hourly(filepath, encoding=encoding)
+    return load_loxone_value_hourly(filepath, encoding=encoding, timezone_name=timezone_name)
 
 
-def load_loxone_value_hourly(filepath: str, *, encoding: str = "latin-1") -> pd.Series:
+def load_loxone_value_hourly(
+    filepath: str, *, encoding: str = "latin-1", timezone_name: str
+) -> pd.Series:
     """Loxone-CSV → stündliche Serie: split oder kombiniert; Leistung oder letzte Spalte."""
     series = load_loxone_raw_value_series(filepath, encoding=encoding)
-    return resample_to_hourly_zoh(series)
+    return resample_to_hourly_zoh(series, timezone_name=timezone_name)
 
 
 def load_loxone_raw_value_series(
@@ -217,14 +227,20 @@ def _parse_combined_timestamps(df: pd.DataFrame) -> pd.DatetimeIndex:
 _ISO_DATE_PREFIX = re.compile(r"^\d{4}-\d{2}-\d{2}")
 
 
-def resample_to_hourly_zoh(series: pd.Series) -> pd.Series:
+def resample_to_hourly_zoh(series: pd.Series, *, timezone_name: str) -> pd.Series:
     """Zero-order hold to 1 min, then hourly mean (= ∫P dt / 1h).
 
     Each sample holds until the next one; the last sample holds to the end of its hour (as
     every other value holds until the next change). The hour of the first sample is dropped
     unless the sample is on the full hour: the value before it is unknown, so its mean would
     be no hourly value.
+
+    The index is a naive wall clock in ``timezone_name``; the output stays naive local time.
+    Hours that do not exist in that zone (spring DST gap, e.g. 02:00 in Europe/Vienna on the
+    last Sunday of March) are dropped, so that day has 23 hours. The repeated autumn hour is
+    one naive row fed by both passes (the loaders sort and merge the samples).
     """
+    zone = require_timezone(timezone_name)
     cleaned = series.dropna().sort_index()
     cleaned = cleaned[~cleaned.index.duplicated(keep="last")]
     if cleaned.empty:
@@ -237,13 +253,37 @@ def resample_to_hourly_zoh(series: pd.Series) -> pd.Series:
     )
     minutely = cleaned.resample("1min").ffill().reindex(grid).ffill()
     hourly = minutely.resample("1h").mean().dropna()
-    return hourly[hourly.index >= first.floor("min")]
+    hourly = hourly[hourly.index >= first.floor("min")]
+    return hourly[~_nonexistent_local_hours(hourly.index, zone)]
+
+
+def require_timezone(timezone_name: str) -> ZoneInfo:
+    """``ZoneInfo`` for ``timezone_name``; an empty or unknown name raises ``ValueError``."""
+    name = str(timezone_name or "").strip()
+    if not name:
+        raise ValueError("Stündliche Umrechnung: keine Zeitzone angegeben.")
+    try:
+        return ZoneInfo(name)
+    except (ZoneInfoNotFoundError, ValueError) as exc:
+        raise ValueError(f"Stündliche Umrechnung: unbekannte Zeitzone '{name}'.") from exc
+
+
+def _nonexistent_local_hours(index: pd.DatetimeIndex, zone: ZoneInfo) -> np.ndarray:
+    """True where the naive wall-clock time does not exist in ``zone`` (spring gap)."""
+    if len(index) == 0:
+        return np.zeros(0, dtype=bool)
+    localized = index.tz_localize(
+        zone, ambiguous=np.ones(len(index), dtype=bool), nonexistent="NaT"
+    )
+    return np.asarray(localized.isna())
 
 
 def _series_to_hourly(
     df: pd.DataFrame,
     timestamps: pd.Series | pd.DatetimeIndex,
     value_column: int,
+    *,
+    timezone_name: str,
 ) -> pd.Series:
     values = _to_numeric_power(df.iloc[:, value_column])
     series = pd.Series(
@@ -252,7 +292,7 @@ def _series_to_hourly(
         name=str(df.columns[value_column]),
     )
     series = series[~series.index.isna()].sort_index()
-    return resample_to_hourly_zoh(series)
+    return resample_to_hourly_zoh(series, timezone_name=timezone_name)
 
 
 def _looks_like_date_only(text: str) -> bool:
