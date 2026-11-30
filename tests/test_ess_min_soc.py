@@ -555,6 +555,16 @@ def test_start_one_step_above_the_device_floor_may_be_used() -> None:
     assert max(charge) <= _KW_TOL
 
 
+@pytest.mark.parametrize(("device_pct", "soc"), [(12.0, 13.0), (12.4, 12.4)])
+def test_band_hold_stays_without_a_covering_device_floor_or_at_the_floor(
+    device_pct: float, soc: float
+) -> None:
+    """Device floor below the reserve floor, or a start at the device floor: nothing released."""
+    socs, charge = _socs(_held_battery(device_pct), soc, [45.0] * 16)
+    assert min(socs) >= soc - _SOC_TOL
+    assert max(charge) <= _KW_TOL
+
+
 def test_device_floor_without_reserve_bounds_the_plan() -> None:
     """Cap blocked a release: the device still holds 12.4 % although no reserve is held."""
     bat = apply_device_min_soc(dict(_BAT), 12.4)
