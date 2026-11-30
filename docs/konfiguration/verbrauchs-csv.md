@@ -160,7 +160,8 @@ Optionaler Jahresverlauf der PV-Leistung als Summe über alle PV-Felder. Im Szen
 
 - **Mindestlänge:** Die PV-CSV muss dafür mindestens ca. **12 Monate** abdecken.
 - **Kürzere Importe** bleiben im Hauskonfigurator sichtbar, der Szenario-Explorer verwendet sie aber **nicht** und greift auf Open-Meteo zurück.
-- **Darstellung:** In den Lastverhaltens-Charts erscheint importiertes PV zusätzlich als **punktierte** Linie. Fehlt die eingetragene Datei, zeigt Earnie eine Warnung mit dem Pfad; die Charts erscheinen ohne die importierte PV-Linie.
+- **Darstellung:** In den Lastverhaltens-Charts erscheint importiertes PV zusätzlich als **punktierte** Linie („PV importiert“). Fehlt die eingetragene Datei, zeigt Earnie eine Warnung mit dem Pfad; die Charts erscheinen ohne die importierte PV-Linie.
+- **Zeiten außerhalb der CSV:** Stunden, die die PV-CSV nicht enthält, bleiben im Verlauf eine **Lücke**. Im Monatschart zählt Earnie nur die Stunden aus der CSV. Ein Monat, den die CSV nur teilweise abdeckt, hat einen **hohlen Punkt**; der Tooltip nennt „Teilmonat: n von m Stunden aus der CSV“. Ein Monat ganz ohne CSV-Daten bleibt leer.
 
 ## Verbraucher-CSV (`profile_csv` + `use_profile_csv`)
 

@@ -1,7 +1,9 @@
 """Monats- und Perioden-Aggregation für Verbrauchs-Charts."""
 from __future__ import annotations
 
+import math
 from collections import defaultdict
+from dataclasses import dataclass
 from datetime import datetime
 from typing import TYPE_CHECKING
 
@@ -78,6 +80,45 @@ def _monthly_sum(values: list[float], keys: list[str]) -> dict[str, float]:
 
 def monthly_kwh_from_series(values: list[float], timestamps: list[str]) -> dict[str, float]:
     return _monthly_sum(values, month_keys(timestamps))
+
+
+@dataclass(frozen=True)
+class MonthlyCoverage:
+    """kWh of the covered hours of one month and how many hours were covered."""
+
+    kwh: float
+    covered_hours: int
+    total_hours: int
+
+    @property
+    def is_partial(self) -> bool:
+        return 0 < self.covered_hours < self.total_hours
+
+
+def monthly_kwh_with_coverage(
+    values: list[float],
+    timestamps: list[str],
+) -> dict[str, MonthlyCoverage]:
+    """Monthly kWh of an hourly kW series with gaps (NaN = hour not covered).
+
+    Only covered hours are summed; ``covered_hours`` against ``total_hours`` (hours of
+    the month in ``timestamps``) tells whether the month is partial. A month with no
+    covered hour has ``covered_hours == 0`` and ``kwh == 0`` — callers draw it as a gap.
+    """
+    kwh: dict[str, float] = defaultdict(float)
+    covered: dict[str, int] = defaultdict(int)
+    total: dict[str, int] = defaultdict(int)
+    for key, power_kw in zip(month_keys(timestamps), values):
+        total[key] += 1
+        value = float(power_kw)
+        if math.isnan(value):
+            continue
+        kwh[key] += value
+        covered[key] += 1
+    return {
+        key: MonthlyCoverage(kwh=kwh[key], covered_hours=covered[key], total_hours=total[key])
+        for key in sorted(total)
+    }
 
 
 def monthly_kwh_by_consumer(
