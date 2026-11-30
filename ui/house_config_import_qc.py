@@ -72,7 +72,6 @@ def balance_gesamt_for_chart(
     battery_rows: list[tuple[str, float]] | None,
     grid_rows: list[tuple[str, float]] | None,
     *,
-    invert_pv: bool = False,
     invert_battery: bool = False,
     invert_grid: bool = False,
 ) -> tuple[list[tuple[str, float]] | None, int]:
@@ -84,7 +83,6 @@ def balance_gesamt_for_chart(
             pv_rows,
             battery_rows,
             grid_rows,
-            invert_pv=invert_pv,
             invert_battery=invert_battery,
             invert_grid=invert_grid,
         )
@@ -98,7 +96,6 @@ def load_balance_gesamt_series(
     battery_path: str,
     grid_path: str,
     *,
-    invert_pv: bool = False,
     invert_battery: bool = False,
     invert_grid: bool = False,
 ) -> tuple[list[tuple[str, float]] | None, int]:
@@ -107,7 +104,6 @@ def load_balance_gesamt_series(
         _load_profile_rows(pv_path),
         _load_profile_rows(battery_path),
         _load_profile_rows(grid_path),
-        invert_pv=invert_pv,
         invert_battery=invert_battery,
         invert_grid=invert_grid,
     )
@@ -202,7 +198,6 @@ _QC_MISSING_LABELS = (
 def _apply_balance_derivation(
     rows: dict[str, list[tuple[str, float]] | None],
     *,
-    invert_pv: bool,
     invert_battery: bool,
     invert_grid: bool,
 ) -> None:
@@ -211,7 +206,6 @@ def _apply_balance_derivation(
         rows["pv"],
         rows["battery"],
         rows["grid"],
-        invert_pv=invert_pv,
         invert_battery=invert_battery,
         invert_grid=invert_grid,
     )
@@ -285,7 +279,6 @@ def render_import_power_qc(
     pv_path: str,
     battery_path: str = "",
     grid_path: str = "",
-    invert_pv: bool = False,
     invert_battery: bool = False,
     invert_grid: bool = False,
 ) -> None:
@@ -299,7 +292,6 @@ def render_import_power_qc(
     rows = {slot: _load_profile_rows(path) for slot, path in paths.items()}
     _apply_balance_derivation(
         rows,
-        invert_pv=invert_pv,
         invert_battery=invert_battery,
         invert_grid=invert_grid,
     )

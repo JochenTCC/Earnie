@@ -352,7 +352,6 @@ def import_energiemonitor_balance_to_canonical(
     battery_dest: str,
     grid_dest: str,
     min_hours: int = MIN_HOURS_IMPORT,
-    invert_pv: bool = False,
     invert_battery: bool = False,
     invert_grid: bool = False,
 ) -> dict[str, object]:
@@ -398,7 +397,6 @@ def import_energiemonitor_balance_to_canonical(
         pv_rows,
         batt_rows,
         grid_rows,
-        invert_pv=invert_pv,
         invert_battery=invert_battery,
         invert_grid=invert_grid,
     )
@@ -427,7 +425,6 @@ def derive_and_write_balance_total(
     grid_path: str,
     total_dest: str,
     min_hours: int = MIN_HOURS_IMPORT,
-    invert_pv: bool = False,
     invert_battery: bool = False,
     invert_grid: bool = False,
 ) -> dict[str, object]:
@@ -457,7 +454,6 @@ def derive_and_write_balance_total(
         pv_rows,
         batt_rows,
         grid_rows,
-        invert_pv=invert_pv,
         invert_battery=invert_battery,
         invert_grid=invert_grid,
     )
@@ -567,11 +563,13 @@ def derive_total_from_balance(
     battery_rows: list[tuple[str, float]] | None,
     grid_rows: list[tuple[str, float]],
     *,
-    invert_pv: bool = False,
     invert_battery: bool = False,
     invert_grid: bool = False,
 ) -> tuple[list[tuple[str, float]], int]:
     """Derive house load: P_Ges = P_PV + P_Batt + P_Grid (+ = into system).
+
+    PV is generation and always positive (its rows are sign-normalized on import); only the
+    bipolar battery and grid series can be inverted (decision 2026-11-30, review C2).
 
     Battery may be empty/None (treated as 0 kW). Returns (rows, clipped_negative_hours).
     Intersection: PV ∩ Grid, and ∩ Battery when battery rows are present.
@@ -589,14 +587,13 @@ def derive_total_from_balance(
         raise ValueError(
             f"Bilanz-Import: keine gemeinsamen Zeitstempel zwischen {missing_msg}."
         )
-    sign_pv = -1.0 if invert_pv else 1.0
     sign_batt = -1.0 if invert_battery else 1.0
     sign_grid = -1.0 if invert_grid else 1.0
     out: list[tuple[str, float]] = []
     clipped = 0
     for ts in common:
         total = (
-            sign_pv * float(pv[ts])
+            float(pv[ts])
             + sign_batt * float(batt.get(ts, 0.0))
             + sign_grid * float(grid[ts])
         )

@@ -4,6 +4,8 @@ Split from ``house_config.profiles_store`` (KPI refactor); that module re-export
 """
 from __future__ import annotations
 
+import logging
+
 from ehal.flex_fields import flex_ehal_slug
 from ehal.qualified_ids import consumer_namespace
 from house_config.wallboxes import reject_shared_fixed_wallboxes
@@ -381,7 +383,11 @@ def _profile_spec(
 BALANCE_SIGN_INVERTS_KEY = "balance_sign_inverts"
 
 
-_BALANCE_SIGN_PARTS = ("pv", "battery", "grid")
+_BALANCE_SIGN_PARTS = ("battery", "grid")
+# Written by 2.8.0-beta.1: PV is always positive since 2026-11-30; the flag has no effect.
+_LEGACY_PV_SIGN_PART = "pv"
+_LEGACY_PV_SIGN_WARNED: set[str] = set()
+logger = logging.getLogger(__name__)
 
 
 def _normalize_balance_sign_inverts(raw: dict, where: str) -> dict[str, bool] | None:
@@ -391,7 +397,21 @@ def _normalize_balance_sign_inverts(raw: dict, where: str) -> dict[str, bool] | 
         return None
     if not isinstance(value, dict):
         raise ValueError(f"{where}: {BALANCE_SIGN_INVERTS_KEY} muss ein Objekt sein.")
-    unknown = sorted(set(value) - set(_BALANCE_SIGN_PARTS))
+    legacy_pv = value.get(_LEGACY_PV_SIGN_PART, False)
+    if not isinstance(legacy_pv, bool):
+        raise ValueError(
+            f"{where}: {BALANCE_SIGN_INVERTS_KEY}.{_LEGACY_PV_SIGN_PART} muss true oder false sein."
+        )
+    if legacy_pv and where not in _LEGACY_PV_SIGN_WARNED:
+        _LEGACY_PV_SIGN_WARNED.add(where)
+        logger.warning(
+            "%s: %s.pv=true wird ignoriert — PV zählt in der Bilanz immer positiv. Das "
+            "gespeicherte Lastprofil wurde mit umgedrehter PV abgeleitet: im Hauskonfigurator "
+            "(Bilanz) neu ableiten.",
+            where,
+            BALANCE_SIGN_INVERTS_KEY,
+        )
+    unknown = sorted(set(value) - set(_BALANCE_SIGN_PARTS) - {_LEGACY_PV_SIGN_PART})
     if unknown:
         raise ValueError(
             f"{where}: {BALANCE_SIGN_INVERTS_KEY} hat unbekannte Felder {unknown} "

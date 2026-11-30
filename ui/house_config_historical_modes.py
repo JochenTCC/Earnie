@@ -61,7 +61,6 @@ def session_keys(session_scope: str) -> dict[str, str]:
         "battery": f"{prefix}battery_csv_path",
         "grid": f"{prefix}grid_csv_path",
         "baseload_dist": f"{prefix}baseload_dist",
-        "invert_pv": f"{prefix}balance_invert_pv",
         "invert_battery": f"{prefix}balance_invert_batt",
         "invert_grid": f"{prefix}balance_invert_grid",
         "balance_fp": f"{prefix}balance_fp",
@@ -71,7 +70,7 @@ def session_keys(session_scope: str) -> dict[str, str]:
 
 # Profile field with the Bilanz sign flags; written only for the Bilanz source.
 BALANCE_SIGN_INVERTS_KEY = "balance_sign_inverts"
-_BALANCE_SIGN_PARTS = ("pv", "battery", "grid")
+_BALANCE_SIGN_PARTS = ("battery", "grid")
 
 
 def balance_fingerprint(
@@ -79,15 +78,11 @@ def balance_fingerprint(
     battery_path: str,
     grid_path: str,
     *,
-    invert_pv: bool,
     invert_battery: bool,
     invert_grid: bool,
 ) -> str:
     """Inputs of the derived Bilanz load; a change re-derives it."""
-    return (
-        f"{pv_path}|{battery_path}|{grid_path}|"
-        f"{invert_pv:d}|{invert_battery:d}|{invert_grid:d}"
-    )
+    return f"{pv_path}|{battery_path}|{grid_path}|{invert_battery:d}|{invert_grid:d}"
 
 def _render_gesamtverbraeuche(
     *,
@@ -361,7 +356,6 @@ def _render_balance_mode(preview_id: str, keys: dict[str, str]) -> None:
             "Profil). Das gespeicherte Lastprofil bleibt, bis ein Pfad oder ein Vorzeichen "
             "geändert wird. Bitte die Häkchen prüfen."
         )
-    invert_pv_key = keys["invert_pv"]
     invert_batt_key = keys["invert_battery"]
     invert_grid_key = keys["invert_grid"]
 
@@ -371,8 +365,7 @@ def _render_balance_mode(preview_id: str, keys: dict[str, str]) -> None:
         path_key=keys["pv"],
         label="PV",
         role="pv",
-        help_path="Pflicht für Bilanz-Import.",
-        invert_key=invert_pv_key,
+        help_path="Pflicht für Bilanz-Import. Erzeugung zählt immer positiv.",
     )
     st.markdown("**Batterie-Leistung**")
     _render_component_upload(
@@ -395,7 +388,6 @@ def _render_balance_mode(preview_id: str, keys: dict[str, str]) -> None:
         invert_key=invert_grid_key,
     )
 
-    invert_pv = bool(st.session_state.get(invert_pv_key, False))
     invert_batt = bool(st.session_state.get(invert_batt_key, False))
     invert_grid = bool(st.session_state.get(invert_grid_key, False))
 
@@ -408,7 +400,6 @@ def _render_balance_mode(preview_id: str, keys: dict[str, str]) -> None:
         pv_path=pv,
         battery_path=batt,
         grid_path=grid,
-        invert_pv=invert_pv,
         invert_battery=invert_batt,
         invert_grid=invert_grid,
     )
@@ -425,7 +416,6 @@ def _maybe_persist_balance_total(
     pv_path: str,
     battery_path: str,
     grid_path: str,
-    invert_pv: bool,
     invert_battery: bool,
     invert_grid: bool,
 ) -> None:
@@ -436,7 +426,6 @@ def _maybe_persist_balance_total(
         pv_path,
         battery_path,
         grid_path,
-        invert_pv=invert_pv,
         invert_battery=invert_battery,
         invert_grid=invert_grid,
     )
@@ -451,8 +440,7 @@ def _maybe_persist_balance_total(
             pv_path=pv_path,
             battery_path=battery_path,
             grid_path=grid_path,
-            invert_pv=invert_pv,
-            invert_battery=invert_battery,
+                invert_battery=invert_battery,
             invert_grid=invert_grid,
         )
     except (ValueError, OSError, FileNotFoundError) as exc:

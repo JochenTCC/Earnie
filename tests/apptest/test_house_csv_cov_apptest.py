@@ -256,8 +256,8 @@ def test_baseload_display_monthly_falls_back_to_series_without_consumers():
 def test_balance_reset_extra_encodes_flags_and_paths():
     from ui.house_config_historical_csv import _balance_reset_extra
 
-    state = {"invert_pv": True, "invert_battery": False, "invert_grid": True, "pv": "a.csv", "battery": "", "grid": "g.csv"}
-    assert _balance_reset_extra(state) == "101:a.csv::g.csv"
+    state = {"invert_battery": False, "invert_grid": True, "pv": "a.csv", "battery": "", "grid": "g.csv"}
+    assert _balance_reset_extra(state) == "01:a.csv::g.csv"
 
 
 # --- Energiemonitor mode (AppTest) -------------------------------------------------------

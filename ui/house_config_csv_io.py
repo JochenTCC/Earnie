@@ -227,7 +227,6 @@ def save_balance_total_from_component_paths(
     battery_path: str,
     grid_path: str,
     min_hours: int = 0,
-    invert_pv: bool = False,
     invert_battery: bool = False,
     invert_grid: bool = False,
 ) -> dict[str, object]:
@@ -245,7 +244,6 @@ def save_balance_total_from_component_paths(
         grid_path=grid_path,
         total_dest=total_dest,
         min_hours=hours,
-        invert_pv=invert_pv,
         invert_battery=invert_battery,
         invert_grid=invert_grid,
     )

@@ -53,7 +53,7 @@ In der Gruppe **Historische Messdaten (CSV)** des Hausprofils stehen drei Modi z
 - **Positiv** bei Batterie und Netz bedeutet Leistung **in** das Haussystem (Entladen bzw. Netzbezug).
 - **Negativ** bedeutet Laden bzw. Einspeisung.
 - Ein negatives \(P_\mathrm{Ges}\) setzt Earnie auf 0 und gibt eine Warnung aus.
-- Optional lässt sich das Vorzeichen je Serie umkehren. Earnie speichert diese Einstellung im Hausprofil und leitet das Lastprofil beim nächsten Öffnen nicht neu ab, solange sich weder ein Pfad noch ein Vorzeichen geändert hat.
+- PV ist Erzeugung und zählt immer positiv. Für Batterie und Netz lässt sich das Vorzeichen optional umkehren. Earnie speichert diese Einstellung im Hausprofil und leitet das Lastprofil beim nächsten Öffnen nicht neu ab, solange sich weder ein Pfad noch ein Vorzeichen geändert hat.
 - Fehlt im Hausprofil die Vorzeichen-Einstellung, weist der Hauskonfigurator darauf hin und behält das gespeicherte Lastprofil, bis ein Pfad oder ein Vorzeichen geändert wird.
 
 Gespeicherte Pfade im Hausprofil:
@@ -62,7 +62,7 @@ Gespeicherte Pfade im Hausprofil:
 - `pv_profile_csv`: optionales PV-Erzeugungsprofil
 - `battery_profile_csv` / `grid_profile_csv`: Serien für den Modus Bilanz
 - `historical_csv_source`: gewählter Modus (`separate` / `energiemonitor` / `balance`). Fehlt das Feld, gilt `separate`. Ein anderer Wert ist ein Ladefehler des Hausprofils mit Hinweis auf die erlaubten Werte.
-- `balance_sign_inverts`: nur im Modus Bilanz, Vorzeichen-Umkehr je Serie (`pv`, `battery`, `grid`)
+- `balance_sign_inverts`: nur im Modus Bilanz, Vorzeichen-Umkehr für `battery` und `grid`; ein Feld `pv` liest Earnie und verwirft es (bei `true` mit Warnung im Log: das Lastprofil im Modus Bilanz neu ableiten)
 
 ### Historische Messdaten (CSV)
 

@@ -2,6 +2,10 @@
 
 Archive of completed work. Open todos → [Backlog.md](Backlog.md) · Bugfixes → [Backlog-Bugfixes.md](Backlog-Bugfixes.md).
 
+### Bilanz import: PV always positive (2026-11-30)
+
+- [x] **`house_config` C2 of the 2026-11-28 review** `[qual]` *(decision 2026-11-30, maintainer)*: `invert_pv` flipped the already sign-normalized PV a second time, and the SE read the PV file raw. PV is now always positive: `invert_pv` is gone from `derive_total_from_balance`, the Bilanz import, the QC chart and the Hauskonfigurator (no PV checkbox); `balance_sign_inverts` holds `battery` and `grid`. A `pv` flag written by 2.8.0-beta.1 is read and dropped (`true` warns once: re-derive the load). User docs `docs/konfiguration/verbrauchs-csv.md`. Tests `tests/test_house_config_review_2c.py`.
+
 ### Scenario overlay keeps the air conditioning column (2026-11-30)
 
 - [x] **`data` 18 follow-up of the 2026-11-28 review** `[qual]`: `ui/backtesting_scenario_consumption.py` takes the series ids of a profile from its consumers plus the air conditioning column (`<heating>_cooling`), labelled „Klimaanlage“; the scenario overlay dropped it and the baseline overlay showed it without a label. Test `tests/test_backtesting_results_helpers.py`.
