@@ -86,7 +86,7 @@ def test_overlay_matches_loxone_math_from_ha_readings():
         "grid": {"total": 100.25, "total_neg": 20.05},
     }
     closed = {
-        "pv_kw": 9.0,
+        "pv_kw": 2.1,
         "grid_kw": 9.0,
         "battery_kw": -0.5,
         "flex_kw": {},

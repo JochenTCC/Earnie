@@ -279,21 +279,28 @@ def _record_coarse_counters(
     *,
     closed_at: datetime,
 ) -> None:
-    """Keep ``{channel: last seen}`` of too-coarse counters for the EHAL-Com warning.
+    """Keep too-coarse and mismatched counters for the EHAL-Com warnings.
 
-    A channel whose counter is used again (source ``counter``) is dropped at once.
+    ``coarse_counters`` holds ``{channel: last seen}``; ``mismatched_counters`` also the
+    counter and mean power of that slot. A channel whose counter is used again (source
+    ``counter``) is dropped from both at once.
     """
     seen = dict(state.get("coarse_counters") or {})
+    mismatched = dict(state.get("mismatched_counters") or {})
     sources = closed.get("ist_power_source") or {}
-    for channel in ("pv", "grid"):
-        if sources.get(channel) == "counter":
-            seen.pop(channel, None)
-    for cid, source in (sources.get("flex") or {}).items():
-        if source == "counter":
-            seen.pop(f"flex:{cid}", None)
+    counted = [ch for ch in ("pv", "grid") if sources.get(ch) == "counter"]
+    counted += [
+        f"flex:{cid}" for cid, source in (sources.get("flex") or {}).items() if source == "counter"
+    ]
+    for channel in counted:
+        seen.pop(channel, None)
+        mismatched.pop(channel, None)
     for channel in closed.get("coarse_counters") or []:
         seen[str(channel)] = _iso(closed_at)
+    for channel, values in (closed.get("mismatched_counters") or {}).items():
+        mismatched[str(channel)] = {"seen": _iso(closed_at), **dict(values)}
     state["coarse_counters"] = seen
+    state["mismatched_counters"] = mismatched
 
 
 COARSE_COUNTER_MAX_AGE = timedelta(days=1)
@@ -313,6 +320,28 @@ def coarse_counter_channels(
         seen = _parse_ts(seen_at)
         if seen is not None and moment - seen <= COARSE_COUNTER_MAX_AGE:
             out[str(channel)] = str(seen_at)
+    return out
+
+
+def mismatched_counter_channels(
+    *,
+    state_path: str | None = None,
+    now: datetime | None = None,
+) -> dict[str, dict[str, Any]]:
+    """Counters that did not match the power mean in the last day.
+
+    ``{channel: {seen, counter_kw, mean_kw}}`` of the latest such slot per channel.
+    """
+    state = _load_state(state_path or _state_path())
+    moment = now or datetime.now()
+    moment = moment.replace(tzinfo=None) if moment.tzinfo else moment
+    out: dict[str, dict[str, Any]] = {}
+    for channel, entry in (state.get("mismatched_counters") or {}).items():
+        if not isinstance(entry, dict):
+            continue
+        seen = _parse_ts(entry.get("seen"))
+        if seen is not None and moment - seen <= COARSE_COUNTER_MAX_AGE:
+            out[str(channel)] = dict(entry)
     return out
 
 
