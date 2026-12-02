@@ -189,9 +189,6 @@ _HSL_ESS_UNDERLAY_DISCHARGE = (348.0, 83.0, 45.0)
 COLOR_ESS_UNDERLAY_HOLD = color_from_hsl(*_HSL_ESS_UNDERLAY_HOLD)
 COLOR_ESS_UNDERLAY_CHARGE = color_from_hsl(*_HSL_ESS_UNDERLAY_CHARGE)
 COLOR_ESS_UNDERLAY_DISCHARGE = color_from_hsl(*_HSL_ESS_UNDERLAY_DISCHARGE)
-# Raised SoC floor of the plan (virtual reserve): yellow-orange, narrower on top of the ESS underlay
-_HSL_SOC_RESERVE_FLOOR = (38.0, 95.0, 50.0)
-COLOR_SOC_RESERVE_FLOOR = color_from_hsl(*_HSL_SOC_RESERVE_FLOOR)
 
 
 # --- Chart 1 — Legacy-Batterie-Balken (Steuerbefehl) --------------------------
