@@ -11,18 +11,11 @@ from .milp_consumers import (
     _consumer_pv_follow_at_all,
     _planned_consumer_kwh,
 )
-from .reserve_price_floor import BASE_MIN_SOC_KEY
 
 if TYPE_CHECKING:
     from .milp_horizon import MilpHorizonModel
 
 logger = logging.getLogger(__name__)
-
-# Schedule slot key: the primary battery's lower SoC bound (%) at the end of the slot where the
-# plan raised it above the configured min_soc (virtual reserve floor, device minimum SoC).
-RESERVE_FLOOR_SOC_KEY = "reserve_floor_soc_percent"
-# Raised by less than this (SoC %) counts as not raised (float noise of the bound).
-_RAISED_FLOOR_MIN_PCT = 0.05
 
 
 def _var_value_at(variables: list, hour_index: int) -> float:
@@ -179,29 +172,6 @@ def _planned_soc_by_ess_at(model: MilpHorizonModel, hour_index: int) -> dict[str
     return out
 
 
-def raised_floor_soc_by_slot(model: MilpHorizonModel) -> list[float | None]:
-    """Primary battery's raised SoC floor (%) per slot; ``None`` where it is the base min_soc.
-
-    The floor is the energy bound at the end of the slot (``reserve_floor_kwh``), set only
-    with a virtual reserve. The base is the configured min_soc under the reserve.
-    """
-    horizon = int(model.horizon)
-    floors = model.reserve_floor_kwh
-    ess_ids = model.ess_ids or []
-    if not floors or not ess_ids:
-        return [None] * horizon
-    params = (model.battery_params_by_id or {})[ess_ids[0]]
-    capacity = float(params["battery_capacity_kwh"])
-    if capacity <= 0.0:
-        raise ValueError(f"Reserve-Boden: Kapazität {capacity!r} der Primärbatterie ≤ 0.")
-    base_pct = float(params.get(BASE_MIN_SOC_KEY, params["min_soc"]))
-    out: list[float | None] = []
-    for t in range(horizon):
-        pct = float(floors[t]) / capacity * 100.0 if t < len(floors) else base_pct
-        out.append(round(pct, 1) if pct > base_pct + _RAISED_FLOOR_MIN_PCT else None)
-    return out
-
-
 def extract_horizon_schedule(
     model: MilpHorizonModel,
     battery_params: dict,
@@ -215,7 +185,6 @@ def extract_horizon_schedule(
     """
     min_soc, max_soc, capacity = _plan_soc_range(model, battery_params)
     presets_by_slot = _normalize_preset_by_slot(preset_powers_t0_or_by_slot)
-    raised_floors = raised_floor_soc_by_slot(model)
     slots: list[dict[str, Any]] = []
     for t in range(model.horizon):
         milp_plan = _extract_milp_plan_at(model, t)
@@ -239,8 +208,6 @@ def extract_horizon_schedule(
         by_ess = _planned_soc_by_ess_at(model, t)
         if by_ess:
             slot["planned_soc_by_ess"] = by_ess
-        if raised_floors[t] is not None:
-            slot[RESERVE_FLOOR_SOC_KEY] = raised_floors[t]
         slots.append(slot)
     return slots
 
