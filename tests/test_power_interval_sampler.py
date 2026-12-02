@@ -492,16 +492,23 @@ def test_rescaled_grid_counter_keeps_the_import_mean(tmp_path: Path):
 
 
 def _close_judged_slot(
-    state: Path, start: datetime, open_r: dict, close_r: dict, *, pv: float, grid: float
+    state: Path,
+    start: datetime,
+    open_r: dict,
+    close_r: dict,
+    *,
+    pv: float,
+    grid: float,
+    samples: int = 12,
 ) -> dict:
-    """Twelve samples: enough for the mean to judge a counter."""
+    """Twelve samples by default: enough for the mean to judge a counter."""
     phase = {"n": 0}
 
     def read_energy():
         phase["n"] += 1
         return open_r if phase["n"] == 1 else close_r
 
-    for offset in range(30, 390, 30):
+    for offset in range(30, 30 + 30 * samples, 30):
         assert sampler.tick(
             now=start + timedelta(seconds=offset),
             force=True,
@@ -544,6 +551,31 @@ def test_mismatched_counter_is_kept_for_the_ehal_com_warning_until_it_matches(tm
     assert sampler.mismatched_counter_channels(
         state_path=str(state), now=later + timedelta(minutes=20)
     ) == {}
+
+
+def test_restart_slot_keeps_the_mismatch_warning(tmp_path: Path):
+    """Review of 7833ecb6: a slot with too few samples (restart) is not judged and keeps the
+    counter; that is no proof the counter matches, so the warning must stay."""
+    state = tmp_path / "sampler.json"
+    start = datetime(2026, 12, 2, 10, 30, 0)
+    _close_judged_slot(
+        state, start, {"pv": {"total": 40288.99}}, {"pv": {"total": 40289.12}}, pv=1.8, grid=0.0
+    )
+    later = start + timedelta(minutes=15)
+    closed = _close_judged_slot(
+        state,
+        later,
+        {"pv": {"total": 40289.12}},
+        {"pv": {"total": 40289.25}},
+        pv=1.8,
+        grid=0.0,
+        samples=3,
+    )
+    assert closed["ist_power_source"]["pv"] == "counter"
+    seen = sampler.mismatched_counter_channels(
+        state_path=str(state), now=later + timedelta(minutes=20)
+    )
+    assert set(seen) == {"pv"}
 
 
 def test_grid_counter_above_the_mean_is_not_judged(tmp_path: Path):

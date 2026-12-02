@@ -342,7 +342,7 @@ def _overlay_flex_counters(
             f"flex:{fid}",
             counter_kw=delta / dt_h,
             mean_kw=flex_kw.get(fid),
-            judge=_mean_judges_counter(out),
+            judge=mean_judges_counter(out),
         ):
             continue
         flex_kw[fid] = round(delta / dt_h, 3)
@@ -470,7 +470,7 @@ def counter_mean_mismatch(counter_kw: float, mean_kw: float) -> bool:
     return diff > max(COUNTER_MISMATCH_MIN_KW, COUNTER_MISMATCH_FRACTION * larger)
 
 
-def _mean_judges_counter(closed: dict[str, Any]) -> bool:
+def mean_judges_counter(closed: dict[str, Any]) -> bool:
     """Only a mean of known, sufficient sample count judges a counter (sampler sets it)."""
     count = closed.get("sample_count")
     return isinstance(count, int) and count >= COUNTER_MISMATCH_MIN_SAMPLES
@@ -599,7 +599,7 @@ def overlay_counter_on_closed(
     ):
         _note_implausible_counter(out, CHANNEL_PV, open_r.get(CHANNEL_PV), end_r.get(CHANNEL_PV))
         pv_delta = None
-    judge = _mean_judges_counter(closed)
+    judge = mean_judges_counter(closed)
     if pv_delta is not None and _counter_disagrees(
         out, CHANNEL_PV, counter_kw=pv_delta / dt_h, mean_kw=closed.get("pv_kw"), judge=judge
     ):

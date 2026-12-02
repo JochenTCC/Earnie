@@ -283,8 +283,13 @@ def _record_coarse_counters(
 
     ``coarse_counters`` holds ``{channel: last seen}``; ``mismatched_counters`` also the
     counter and mean power of that slot. A channel whose counter is used again (source
-    ``counter``) is dropped from both at once.
+    ``counter``) is dropped from ``coarse_counters`` at once, from ``mismatched_counters``
+    only when the slot's mean judged the counter: a slot with too few samples (restart)
+    keeps the counter unjudged, which says nothing about whether it matches.
     """
+    from integrations.loxone_meter_energy import mean_judges_counter
+
+    judged = mean_judges_counter(closed)
     seen = dict(state.get("coarse_counters") or {})
     mismatched = dict(state.get("mismatched_counters") or {})
     sources = closed.get("ist_power_source") or {}
@@ -294,7 +299,8 @@ def _record_coarse_counters(
     ]
     for channel in counted:
         seen.pop(channel, None)
-        mismatched.pop(channel, None)
+        if judged:
+            mismatched.pop(channel, None)
     for channel in closed.get("coarse_counters") or []:
         seen[str(channel)] = _iso(closed_at)
     for channel, values in (closed.get("mismatched_counters") or {}).items():
