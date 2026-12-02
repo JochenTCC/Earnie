@@ -122,7 +122,7 @@ Ist bei der Hausbatterie das optionale Signal `set_ess_min_soc` zugeordnet (Loxo
 - **Silent-Modus, Shadow und Fail-safe:** Im Silent-Modus und im Shadow-Betrieb schreibt Earnie nichts und hält die Reserve wie ohne das Signal. Der Fail-safe des HA-Pakets schreibt das Signal nie; der letzte Wert hält die Reserve weiter.
 - **Anzeige:** EHAL-Com → **Live-Schreiben** zeigt den gehaltenen Wert und die Schreibvorgänge des Tages. Jeder Schreibvorgang steht im Log (`set_ess_min_soc ess.<id>: … → … (Grund), …, Schreibung n/6 heute`) und als Zeile im Live-Schreiben. Laufzeitdatei: `runtime/ess_min_soc_state.json`.
 - Bei mehreren Hausbatterien gilt das Signal nur für die erste, die die virtuellen Reserven trägt; eine Zuordnung an einer anderen Batterie meldet Earnie mit einer Warnung im Log.
-- Mit dem Signal dient `get_ess_soc_min` nur zur Kontrolle des geschriebenen Werts (es liest oft dasselbe Register), nicht als Grenze. Meldet es einen anderen Wert als den geschriebenen (der Wechselrichter hat ihn nicht übernommen), plant Earnie mit dem gemeldeten Wert, hält den Rest der Reserve mit Entladesperre und Entladelimit und warnt im Log; Earnie schreibt denselben Wert nicht erneut.
+- Mit dem Signal dient `get_ess_soc_min` nur zur Kontrolle des geschriebenen Werts (es liest oft dasselbe Register), nicht als Grenze. Meldet es einen anderen Wert als den geschriebenen, plant Earnie mit dem gemeldeten Wert und hält den Rest der Reserve mit Entladesperre und Entladelimit. Ein Wechselrichter übernimmt einen neuen Wert oft erst nach einigen Minuten; erst wenn er ihn 20 Minuten nach dem Schreiben noch nicht übernommen hat, warnt Earnie im Log. Earnie schreibt denselben Wert nicht erneut.
 
 ### Standby-Backup (`role: standby_backup`)
 

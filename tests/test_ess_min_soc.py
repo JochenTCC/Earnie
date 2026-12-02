@@ -326,7 +326,7 @@ def test_read_back_mismatch_warns_once(channel, caplog) -> None:
     full = [_res("A", "standby", 0.6)]
     _cycle(full)
     tel = {"ess.house.get_ess_soc_min": 20.0}
-    later = _START + timedelta(minutes=15)
+    later = _START + timedelta(minutes=25)  # past the confirm window
     with caplog.at_level(logging.WARNING, logger="integrations.ehal_live_ess_min_soc"):
         for _ in range(2):
             cycle = mod.plan_cycle(dict(_BAT), full, 40.0, telemetry=tel, now=later)
@@ -717,7 +717,7 @@ def test_refused_value_is_planned_with_the_read_back(channel, caplog) -> None:
     big = [_res("A", "standby", 4.5)]  # 5 % + 30 % → 35 %: outside a 0–20 % cutoff range
     _cycle(big)
     tel = {"ess.house.get_ess_soc_min": 20.0}
-    later = _START + timedelta(minutes=15)
+    later = _START + timedelta(minutes=25)  # past the confirm window
     with caplog.at_level(logging.WARNING, logger="integrations.ehal_live_ess_min_soc"):
         for _ in range(2):
             cycle = mod.plan_cycle(dict(_BAT), big, 60.0, telemetry=tel, now=later)
@@ -896,7 +896,7 @@ def _written_then_read_back(read_back: float):
 
     big = [_res("A", "standby", 4.5)]
     first = _cycle(big)
-    later = _START + timedelta(minutes=15)
+    later = _START + timedelta(minutes=25)  # past the confirm window
     tel = {"ess.house.get_ess_soc_min": read_back}
     cycle = mod.plan_cycle(dict(_BAT), big, 60.0, telemetry=tel, now=later)
     mod.finish_cycle(cycle, success=None, now=later)
@@ -990,3 +990,67 @@ def test_held_device_min_soc_right_after_a_write_is_the_written_value(channel) -
 
     written = _cycle([_res("A", "standby", 4.5)]).write_pct
     assert mod.held_device_min_soc_pct("house") == pytest.approx(written)
+
+
+# --- live 2026-12-01: the inverter takes a new value only after minutes -----------------------
+
+
+def test_slow_device_is_planned_with_its_read_back_without_a_warning(channel, caplog) -> None:
+    """NAS log 2026-12-02: 47082 took a new value 11 min after the write. Until the device
+    confirms, the plan uses what it reports (the old value), and nothing warns."""
+    from integrations import ehal_live_ess_min_soc as mod
+
+    full = [_res("A", "standby", 0.6), _res("B", "standby", 0.5)]
+    written = _cycle(full).write_pct
+    tel = {"ess.house.get_ess_soc_min": 5.0}  # still the old value
+    with caplog.at_level(logging.WARNING, logger="integrations.ehal_live_ess_min_soc"):
+        for minutes in (1, 5, 11):
+            now = _START + timedelta(minutes=minutes)
+            cycle = mod.plan_cycle(dict(_BAT), full, 40.0, telemetry=tel, now=now)
+            assert cycle.write_pct is None
+            assert cycle.held_pct == pytest.approx(5.0)
+            mod.finish_cycle(cycle, success=None, now=now)
+        now = _START + timedelta(minutes=12)
+        confirmed = {"ess.house.get_ess_soc_min": written}
+        cycle = mod.plan_cycle(dict(_BAT), full, 40.0, telemetry=confirmed, now=now)
+        assert cycle.held_pct == pytest.approx(written)
+        mod.finish_cycle(cycle, success=None, now=now)
+    assert not [r for r in caplog.records if "Gerät meldet Min-SoC" in r.getMessage()]
+
+
+def test_lost_write_warns_after_the_confirm_window(channel, caplog) -> None:
+    """NAS log 2026-12-01 21:45: the hub sends only on a change, the write was lost and the
+    device kept 5.0 %. The warning comes once the confirm window has passed."""
+    from integrations import ehal_live_ess_min_soc as mod
+
+    full = [_res("A", "standby", 0.6), _res("B", "standby", 0.5)]
+    _cycle(full)
+    tel = {"ess.house.get_ess_soc_min": 5.0}
+    with caplog.at_level(logging.WARNING, logger="integrations.ehal_live_ess_min_soc"):
+        for minutes in (15, 19):
+            now = _START + timedelta(minutes=minutes)
+            cycle = mod.plan_cycle(dict(_BAT), full, 40.0, telemetry=tel, now=now)
+            mod.finish_cycle(cycle, success=None, now=now)
+        assert not [r for r in caplog.records if "Gerät meldet Min-SoC" in r.getMessage()]
+        now = _START + timedelta(minutes=21)
+        cycle = mod.plan_cycle(dict(_BAT), full, 40.0, telemetry=tel, now=now)
+        assert cycle.held_pct == pytest.approx(5.0)
+        mod.finish_cycle(cycle, success=None, now=now)
+    assert len([r for r in caplog.records if "Gerät meldet Min-SoC" in r.getMessage()]) == 1
+
+
+def test_status_while_the_device_has_not_taken_the_new_value_yet(channel) -> None:
+    from integrations import ehal_live_ess_min_soc as mod
+
+    full = [_res("A", "standby", 0.6), _res("B", "standby", 0.5)]
+    _cycle(full)
+    now = _START + timedelta(minutes=5)
+    cycle = mod.plan_cycle(
+        dict(_BAT), full, 40.0, telemetry={"ess.house.get_ess_soc_min": 5.0}, now=now
+    )
+    mod.finish_cycle(cycle, success=None, now=now)
+    text = mod.status_text("house")
+    assert "Gerät meldet 5.0 %" in text
+    assert "neuer Wert noch nicht übernommen" in text
+    assert "Earnie hält die Reserve per Entladesperre" in text
+    assert "— nicht übernommen" not in text

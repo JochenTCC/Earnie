@@ -29,8 +29,10 @@ KIND = "set_ess_min_soc"
 MAX_WRITES_KEY = "ess_min_soc_max_writes_per_day"
 # Read-back difference (%) that counts as "the device did not take the value".
 READ_BACK_TOLERANCE_PCT = 0.1
-# A read-back is compared only this long after the write (hub poll + device apply).
-READ_BACK_DELAY_S = 120.0
+# A read-back that still differs this long after the write is a warning (the device did not
+# take the value, or the hub lost the write). Until then the device may still be applying it:
+# a Huawei behind Loxone took a new value 11 min after the write (NAS log 2026-12-02).
+READ_BACK_CONFIRM_S = 1200.0
 
 
 @dataclass
@@ -186,11 +188,12 @@ def _device_pct(
 ) -> float | None:
     """Minimum SoC the device holds: the read-back when it contradicts the written value.
 
-    Without ``get_ess_soc_min`` (or shortly after a write) it is the last written value. A
-    read-back that differs by more than ``READ_BACK_TOLERANCE_PCT`` wins (the device did not
-    take the value, e.g. outside its cutoff range): warning once per written value, and the
-    plan holds what the device does not with Entladesperre / discharge cap. No rewrite: the
-    same value would be refused again and cost a flash write.
+    Without ``get_ess_soc_min`` it is the last written value. A read-back that differs by more
+    than ``READ_BACK_TOLERANCE_PCT`` wins at once, so the plan holds what the device does not
+    (yet) hold with Entladesperre / discharge cap. Within ``READ_BACK_CONFIRM_S`` after the
+    write the device may still be applying the value, so no warning; after that a warning once
+    per written value (the device refused it, e.g. outside its cutoff range, or the hub lost
+    the write). No rewrite: the same value would be refused again and cost a flash write.
     """
     from settings.ess_limits_resolve import _telemetry_soc_percent, telemetry_for_ess
 
@@ -209,12 +212,12 @@ def _device_pct(
     # For the Live page: what the device reports, next to what Earnie wrote.
     entry["device_read_pct"] = float(read_back)
     entry["device_read_at"] = now.isoformat(timespec="seconds")
-    age_s = (now - datetime.fromisoformat(str(written_at))).total_seconds()
-    if age_s < READ_BACK_DELAY_S:
-        return float(last)
     if abs(read_back - float(last)) <= READ_BACK_TOLERANCE_PCT + 1e-9:
         entry["read_back_warned_pct"] = None
         return float(last)
+    age_s = (now - datetime.fromisoformat(str(written_at))).total_seconds()
+    if age_s < READ_BACK_CONFIRM_S:
+        return float(read_back)
     if entry.get("read_back_warned_pct") != float(last):
         entry["read_back_warned_pct"] = float(last)
         logger.warning(
@@ -496,18 +499,26 @@ def _written_and_device(entry: dict[str, Any]) -> str:
     if device is None:
         return text + " · Gerät meldet keinen Wert (get_ess_soc_min)"
     read_at, written_at = entry.get("device_read_at"), entry.get("last_written_at")
-    if written_at and (
-        not read_at
-        or (datetime.fromisoformat(str(read_at)) - datetime.fromisoformat(str(written_at))).total_seconds()
-        < READ_BACK_DELAY_S
-    ):
-        # Read before (or right after) the last write: no answer to the new value yet.
+    age_s = None
+    if written_at and read_at:
+        age_s = (
+            datetime.fromisoformat(str(read_at)) - datetime.fromisoformat(str(written_at))
+        ).total_seconds()
+    if written_at and (age_s is None or age_s <= 0):
+        # Read before (or in the cycle of) the last write: no answer to the new value yet.
         return text + " · Gerät: noch keine Rückmeldung zum neuen Wert"
     text += f" · Gerät meldet {float(device):.1f} %"
     if abs(float(device) - float(last)) > READ_BACK_TOLERANCE_PCT + 1e-9:
-        text += (
-            " — nicht übernommen; Earnie hält die Reserve per Entladesperre / Entladegrenze"
-        )
+        if age_s is not None and age_s < READ_BACK_CONFIRM_S:
+            text += (
+                f" — neuer Wert noch nicht übernommen (Übernahme bis "
+                f"{READ_BACK_CONFIRM_S / 60:.0f} min normal); Earnie hält die Reserve per "
+                "Entladesperre / Entladegrenze"
+            )
+        else:
+            text += (
+                " — nicht übernommen; Earnie hält die Reserve per Entladesperre / Entladegrenze"
+            )
     return text
 
 

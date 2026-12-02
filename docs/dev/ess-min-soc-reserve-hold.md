@@ -188,9 +188,14 @@ channel is active; value = what the device holds after this cycle's write decisi
 - **Simulation / baseline / SE**: unchanged. The floor is the same; only the device-side
   mechanism differs. The idle drain below the floor is not modelled today either.
 - **Read-back**: when `get_ess_soc_min` is mapped, the cycle compares it with
-  `last_written_pct` one cycle after a write; a difference > 0.1 % is a warning
-  (`Gerät meldet Min-SoC X %, geschrieben Y %`) — this catches a register that rejects the
-  value (e.g. a device range limit) or a hub that does not forward it. Without read-back there
+  `last_written_pct`. A difference > 0.1 % makes the plan use the read-back at once
+  (Entladesperre / discharge cap hold the rest). The warning
+  (`Gerät meldet Min-SoC X %, geschrieben Y %`) comes only when the difference is still there
+  `READ_BACK_CONFIRM_S` (20 min) after the write: a Huawei behind Loxone took a new value
+  11 min after the write (NAS log 2026-12-02), and a Loxone actuator that writes on change only
+  can lose a write (2026-12-01 21:45, the device kept the old value). This catches a register
+  that rejects the value (e.g. a device range limit) or a hub that does not forward it. Earnie
+  does not resend; a resend after a lasting difference belongs to the hub (Loxone docs). Without read-back there
   is no verification; the user docs say so.
 
 ## 6. Startup and fail-safe
