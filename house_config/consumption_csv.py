@@ -128,7 +128,7 @@ def _read_canonical_csv(path: str) -> tuple[list[tuple[str, float]], bool]:
         for line_no, row in enumerate(reader, start=first_line):
             parsed = _parse_canonical_row(row, col_ts, col_kw, path, line_no)
             if parsed is not None:
-                rows.append((parsed[0], parsed[1] * factor) if factor != 1.0 else parsed)
+                rows.append((parsed[0], parsed[1] * factor))
     if not rows:
         raise ValueError(f"Profil-CSV '{path}' enthält keine Datenzeilen.")
     return rows, declared_kw
