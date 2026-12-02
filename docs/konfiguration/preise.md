@@ -89,7 +89,11 @@ Das noch ältere Feld `netznutzung_arbeitspreis_cent_kwh` stellt derselbe Wizard
 
 Ab 2027 rechnen die österreichischen Netzbetreiber einen Teil des Netzentgelts als **Leistungspreis** ab (Systemnutzungsentgelte-Verordnung SNE-G-V, BGBl. II Nr. 299/2026). Maßgeblich ist je Kalendermonat die höchste Viertelstunde des Netzbezugs, gemittelt über die Viertelstunde. Für Haushalte (Netzebene 7) gibt es zwei Sätze in Cent je kW und Monat: einen bis 10 kW und einen höheren für den Anteil darüber. Abgerechnet werden mindestens 2 kW. Ein angebrochener Monat zählt voll.
 
-**Start je Netzbereich.** Die Verordnung gilt ab 1.1.2027, der Netzbetreiber kann den Start für seinen Netzbereich aber bis 30.6.2028 hinausschieben. Earnie rechnet den Leistungspreis deshalb nur für Monate, die ein Eintrag des Netzbereichs abdeckt. Vor dem ersten Eintrag fällt keiner an, und eine Bezugsgrenze bleibt inaktiv; Monitor und Szenario-Formular sagen dann „Die Grenze bleibt inaktiv bis …“. Fehlt nach dem Start ein Monat, meldet Earnie einen Fehler, statt mit 0 zu rechnen.
+**Start je Netzbereich.** Die Verordnung gilt ab 1.1.2027, der gestufte Leistungspreis regulär ab 1.12.2027. Eine weitere Verordnung kann den Start je Netzbereich auf einen Termin zwischen 1.1.2027 und 30.6.2028 legen (§ 6 Abs. 3a und 3b SNE-G-V).
+
+**Übergangszeit.** Bis zum Start im Netzbereich gilt eine Übergangsregel (§ 6 Abs. 3a SNE-G-V): Kunden ohne Leistungsmessung zahlen einen festen Betrag je Zählpunkt statt eines Leistungspreises, die Monatsspitze kostet dann nichts. „Ohne Leistungsmessung“ heißt, dass der Netzbetreiber die Leistung nicht misst und verrechnet; ein Viertelstunden-Smart-Meter allein ändert das nicht. Das betrifft in der Regel Haushalte, und Earnie rechnet immer mit nicht gemessener Leistung (`power_metering`, siehe [Netznutzung am Hausprofil](#netznutzung-am-hausprofil-netznutzung)). Kunden mit Leistungsmessung zahlen in der Übergangszeit einen einheitlichen Satz je kW, ohne 10-kW-Stufe. Ein eigener Eintrag (siehe unten) beginnt deshalb mit dem Start des gestuften Leistungspreises im eigenen Netzbereich.
+
+Earnie rechnet den Leistungspreis deshalb nur für Monate, die ein Eintrag des Netzbereichs abdeckt. Vor dem ersten Eintrag fällt keiner an, und eine Bezugsgrenze bleibt inaktiv; Monitor und Szenario-Formular sagen dann „Die Grenze bleibt inaktiv bis …“. Fehlt nach dem Start ein Monat, meldet Earnie einen Fehler, statt mit 0 zu rechnen.
 
 **Preise und ihr Status.** Die Sätze je Netzbereich legt erst die Tarifverordnung (SNE-T-V) fest. Bis dahin enthält der Katalog **keine** Leistungspreise. Wer schon jetzt rechnen will, trägt sie in einen eigenen Netzbereich in `user_grid_fees.json` ein (siehe [Eigener Arbeitspreis](#eigener-arbeitspreis-benutzer-netzbereich)), zum Beispiel:
 
@@ -103,8 +107,8 @@ Ab 2027 rechnen die österreichischen Netzbetreiber einen Teil des Netzentgelts 
       { "up_to_kw": 10, "cent_per_kw_month": 150 },
       { "up_to_kw": null, "cent_per_kw_month": 300 }
     ],
-    "valid_from": "2027-01-01",
-    "valid_to": "2027-12-31"
+    "valid_from": "2027-12-01",
+    "valid_to": null
   }
 ]
 ```
