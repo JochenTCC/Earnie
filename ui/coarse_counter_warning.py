@@ -1,4 +1,4 @@
-"""EHAL-Com warning for energy counters too coarse for quarter-hour Ist."""
+"""EHAL-Com warnings for energy counters too coarse or not matching the power."""
 from __future__ import annotations
 
 from typing import Any
@@ -32,14 +32,50 @@ def coarse_counter_warning_text(
     )
 
 
+def _kw(value: Any) -> str:
+    return f"{float(value):.2f}".replace(".", ",")
+
+
+def mismatched_counter_warning_text(
+    channels: dict[str, dict[str, Any]],
+    consumers: list[dict[str, Any]] | None = None,
+) -> str | None:
+    """Markdown warning for counters whose power does not match the sample mean."""
+    if not channels:
+        return None
+    lines = [
+        f"- {coarse_channel_label(channel, consumers)} — zuletzt "
+        f"{str(entry.get('seen') or '').replace('T', ' ')}: Zähler {_kw(entry['counter_kw'])} kW, "
+        f"Leistung im Mittel {_kw(entry['mean_kw'])} kW"
+        for channel, entry in sorted(channels.items())
+    ]
+    return (
+        "**Zähler passt nicht zur Leistung — bitte prüfen.** Für diese Kanäle ergibt der "
+        "Zählerstand je Viertelstunde eine ganz andere Leistung als die gemessene Leistung:\n\n"
+        + "\n".join(lines)
+        + "\n\nMeist hängt am Zähler das falsche Register oder ein Zähler, der mehr zählt, "
+        "z. B. der Gesamtertrag eines Hybrid-Wechselrichters (zählt die Batterieentladung "
+        "mit) statt des PV-Ertrags. Earnie nimmt für diese Viertelstunden den "
+        "Leistungs-Mittelwert, nicht den Zähler. **Abhilfe:** prüfen, welcher Zähler den "
+        "Wert liefert (Loxone: Quelle des Virtual Output; Home Assistant: Energie-Sensor), "
+        "oder das Energiefeld nicht senden. Die Warnung verschwindet, sobald Zähler und "
+        "Leistung wieder zusammenpassen."
+    )
+
+
 def render_coarse_counter_warning() -> None:
     import streamlit as st
 
     from integrations.loxone_meter_energy import load_live_profile_consumers
-    from runtime_store.power_interval_sampler import coarse_counter_channels
-
-    text = coarse_counter_warning_text(
-        coarse_counter_channels(), load_live_profile_consumers()
+    from runtime_store.power_interval_sampler import (
+        coarse_counter_channels,
+        mismatched_counter_channels,
     )
-    if text:
-        st.warning(text)
+
+    consumers = load_live_profile_consumers()
+    for text in (
+        coarse_counter_warning_text(coarse_counter_channels(), consumers),
+        mismatched_counter_warning_text(mismatched_counter_channels(), consumers),
+    ):
+        if text:
+            st.warning(text)

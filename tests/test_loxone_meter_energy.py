@@ -52,9 +52,9 @@ def test_channel_delta_grid_bipolar_and_reset():
 
 def test_overlay_counter_on_closed_prefers_delta():
     closed = {
-        "pv_kw": 4.0,
-        "grid_kw": 1.0,
-        "pv_energy_kwh": 1.0,
+        "pv_kw": 2.2,
+        "grid_kw": -0.3,
+        "pv_energy_kwh": 0.55,
         "grid_energy_kwh": 0.25,
     }
     out = overlay_counter_on_closed(
@@ -347,3 +347,89 @@ def test_counter_delta_limit_follows_the_window():
     assert counter_delta_implausible(limit + 0.1, dt_h=0.25)
     assert counter_delta_implausible(-(limit + 0.1), dt_h=0.25)
     assert not counter_delta_implausible(None, dt_h=0.25)
+
+
+def test_counter_that_counts_battery_discharge_keeps_the_pv_mean(caplog, monkeypatch):
+    """Bug (production 2026-12-02): ``sens_pv_energy`` carried Huawei register 32106, the
+    inverter's AC yield, which counts battery discharge and misses battery charging.
+    With 1.8 kW PV charging the battery, Chart 1 showed 0.52 kW PV for 10:30-10:45; at
+    07:30 in the dark it showed 1.76 kW while the battery discharged."""
+    import integrations.loxone_meter_energy as lme
+
+    monkeypatch.setattr(lme, "_warned_mismatch_channels", set())
+    with caplog.at_level("WARNING"):
+        out = overlay_counter_on_closed(
+            {"sample_count": 31, "pv_kw": 1.8, "grid_kw": 0.0},
+            open_readings={
+                "pv": {"total": 40288.99},
+                "grid": {"total": 2528.43, "total_neg": 594.757},
+            },
+            end_readings={
+                "pv": {"total": 40289.12},
+                "grid": {"total": 2528.43, "total_neg": 594.757},
+            },
+            dt_h=0.25,
+        )
+    assert out["pv_kw"] == pytest.approx(1.8)
+    assert out["ist_power_source"]["pv"] == "mean"
+    assert "pv_energy_kwh" not in out
+    assert out["mismatched_counters"] == {"pv": {"counter_kw": 0.52, "mean_kw": 1.8}}
+    # The grid counter matches its mean and is still used.
+    assert out["ist_power_source"]["grid"] == "counter"
+    assert "Zählerenergie pv" in caplog.text
+
+    night = overlay_counter_on_closed(
+        {"sample_count": 30, "pv_kw": 0.04},
+        open_readings={"pv": {"total": 40287.36}},
+        end_readings={"pv": {"total": 40287.80}},
+        dt_h=0.25,
+    )
+    assert night["pv_kw"] == pytest.approx(0.04)
+    assert night["mismatched_counters"]["pv"]["counter_kw"] == pytest.approx(1.76)
+
+
+def test_flex_counter_that_disagrees_with_its_power_keeps_the_mean():
+    out = overlay_counter_on_closed(
+        {"sample_count": 30, "flex_kw": {"waermepumpe": 1.9, "tv": 0.1}},
+        open_readings={"flex": {"waermepumpe": {"total": 162.46}, "tv": {"total": 3783.894}}},
+        end_readings={"flex": {"waermepumpe": {"total": 162.46}, "tv": {"total": 3783.92}}},
+        dt_h=0.25,
+    )
+    assert out["flex_kw"]["waermepumpe"] == pytest.approx(1.9)
+    assert out["ist_power_source"]["flex"]["waermepumpe"] == "mean"
+    assert out["ist_power_source"]["flex"]["tv"] == "counter"
+    assert out["mismatched_counters"] == {
+        "flex:waermepumpe": {"counter_kw": 0.0, "mean_kw": 1.9}
+    }
+
+
+def test_few_samples_do_not_judge_the_counter():
+    """After a restart in the slot a handful of samples is no basis to reject a counter."""
+    out = overlay_counter_on_closed(
+        {"sample_count": 3, "pv_kw": 1.8},
+        open_readings={"pv": {"total": 40288.99}},
+        end_readings={"pv": {"total": 40289.12}},
+        dt_h=0.25,
+    )
+    assert out["ist_power_source"]["pv"] == "counter"
+    assert out["pv_kw"] == pytest.approx(0.52)
+    assert "mismatched_counters" not in out
+
+
+@pytest.mark.parametrize(
+    ("counter_kw", "mean_kw", "mismatch"),
+    [
+        (0.52, 1.8, True),
+        (1.76, 0.0, True),
+        (0.0, 0.6, True),
+        (0.76, 1.2, False),
+        (0.04, 0.0, False),
+        (2.0, 2.4, False),
+        (-0.4, -0.3, False),
+        (-1.5, 0.5, True),
+    ],
+)
+def test_counter_mean_mismatch(counter_kw, mean_kw, mismatch):
+    from integrations.loxone_meter_energy import counter_mean_mismatch
+
+    assert counter_mean_mismatch(counter_kw, mean_kw) is mismatch

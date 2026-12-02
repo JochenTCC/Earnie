@@ -2,6 +2,10 @@
 
 Archive of completed work. Open todos → [Backlog.md](Backlog.md) · Bugfixes → [Backlog-Bugfixes.md](Backlog-Bugfixes.md).
 
+### Energy counter checked against the power mean (2026-12-02)
+
+- [x] **Slot-Ist PV from a counter that counts something else** `[bug]`: production 2026-12-02, Chart 1 showed 0.52 kW PV for 10:30–10:45 while the inverter delivered ~1.8 kW, and 1.76 kW at 07:30 in the dark. `sens_pv_energy` carried Huawei register 32106 (inverter AC yield: counts battery discharge, misses battery charging); the maintainer moved the Loxone counter to the two PV fields the same day. Fix: `overlay_counter_on_closed` compares each PV and flex counter's quarter-hour power with the sample mean (`counter_mean_mismatch`: more than 0.5 kW and more than half the larger value; skipped below 10 samples). The grid is not judged: its mean misses the minutes the cycle pauses the sampler, which the grid counter corrects. A mismatching channel keeps the mean, is listed under `mismatched_counters` with both values, warned once per channel in the log, and EHAL-Com shows *Zähler passt nicht zur Leistung — bitte prüfen* for a day or until the counter matches again. Thresholds backtested on 14 days of the shadow feed: matching counters stay inside, the wrong PV register is caught. Tests `tests/test_loxone_meter_energy.py`, `tests/test_power_interval_sampler.py`, `tests/test_coarse_counter_warning.py`; user docs `docs/ui/charts.md`, `docs/ui/ehal-com.md`.
+
 ### Epic Reserve: P3 and P4 closed, P3 band with the device floor (2026-11-30)
 
 Epic re-cut by the maintainer on 2026-11-30; the open rest is under Version 2.+1 (**Reserve follow-ups**) and the P5 live check under Version 2.8.
