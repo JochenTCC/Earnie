@@ -433,3 +433,15 @@ def test_counter_mean_mismatch(counter_kw, mean_kw, mismatch):
     from integrations.loxone_meter_energy import counter_mean_mismatch
 
     assert counter_mean_mismatch(counter_kw, mean_kw) is mismatch
+
+
+def test_a_mean_without_sample_count_does_not_judge_the_counter():
+    """Review 84fdafe6: an unknown sample count is no basis to reject a counter."""
+    out = overlay_counter_on_closed(
+        {"pv_kw": 1.8},
+        open_readings={"pv": {"total": 40288.99}},
+        end_readings={"pv": {"total": 40289.12}},
+        dt_h=0.25,
+    )
+    assert out["ist_power_source"]["pv"] == "counter"
+    assert "mismatched_counters" not in out

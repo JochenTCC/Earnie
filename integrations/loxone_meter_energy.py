@@ -471,8 +471,9 @@ def counter_mean_mismatch(counter_kw: float, mean_kw: float) -> bool:
 
 
 def _mean_judges_counter(closed: dict[str, Any]) -> bool:
+    """Only a mean of known, sufficient sample count judges a counter (sampler sets it)."""
     count = closed.get("sample_count")
-    return not isinstance(count, int) or count >= COUNTER_MISMATCH_MIN_SAMPLES
+    return isinstance(count, int) and count >= COUNTER_MISMATCH_MIN_SAMPLES
 
 
 def _counter_disagrees(
