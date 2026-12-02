@@ -8,7 +8,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 import pandas as pd
-from edibert import api
+from tared import api
 
 import config
 from data.ols_forecaster import METHOD_OLS, OlsForecaster, SeamAnchor
@@ -18,12 +18,12 @@ logger = logging.getLogger(__name__)
 PRICE_SOURCE_DAY_AHEAD = "day_ahead"
 PRICE_SOURCE_MIRRORED = "mirrored"
 PRICE_SOURCE_PREDICTED = "predicted"
-MAX_MIRROR_LOOKBACK_DAYS = 7  # as far back as Edibert's MirrorForecaster looks
+MAX_MIRROR_LOOKBACK_DAYS = 7  # as far back as Earnie-TarEd's MirrorForecaster looks
 # Longest hole inside the price data that epex_prices_for_slots fills with the previous price
 # (spring DST hour, a single missing archive value); a longer one raises.
 MAX_PRICE_GAP = timedelta(minutes=60)
 _HOUR = pd.Timedelta(hours=1)
-MAX_FORECAST_HOURS = 72  # as Edibert's publisher; edibert.api does not export it
+MAX_FORECAST_HOURS = 72  # as Earnie-TarEd's publisher; tared.api does not export it
 _SLOT = timedelta(minutes=15)
 MISSING_PRICE_STRATEGY_MIRROR = "mirror"
 MISSING_PRICE_STRATEGY_FORECAST = "forecast"
@@ -76,7 +76,7 @@ def index_market_data_by_slot(market_data: list[dict[str, Any]]) -> dict[datetim
 
 
 def price_source_for_method(method: str) -> str:
-    """Slot label (``price_source``) for an Edibert price method; an unknown method is an error."""
+    """Slot label (``price_source``) for an Earnie-TarEd price method; an unknown method is an error."""
     try:
         return _PRICE_SOURCE_BY_METHOD[method]
     except KeyError:
@@ -278,7 +278,7 @@ def _forecast_missing_slots(
     *,
     ols_blocks: list[tuple[list[datetime], OlsForecaster]],
 ) -> dict[datetime, tuple[float, str]]:
-    """Price and method per missing UTC slot: OLS where it has features, else Edibert's mirror.
+    """Price and method per missing UTC slot: OLS where it has features, else Earnie-TarEd's mirror.
 
     ``ols_blocks`` pairs each contiguous block of missing slots with its forecaster (own bias
     and seam); empty without OLS.
@@ -329,10 +329,10 @@ def resolve_market_slots(
     Liefert Börsenpreis-Slots (``price_buy``) für target_hours (beliebige Länge >= 1).
 
     Endkundenpreise (``k_act``) kommen danach für die ganze Liste aus dem Tarif
-    (``data.backtesting_prices.enrich_slots_import_prices``, Edibert).
+    (``data.backtesting_prices.enrich_slots_import_prices``, Earnie-TarEd).
 
-    Fehlende Day-Ahead-Stunden: Spiegelung (Standard, Edibert ``MirrorForecaster``) oder
-    OLS-Prognose bei missing_price_strategy='forecast' (``OlsForecaster``, ein Edibert-Forecaster;
+    Fehlende Day-Ahead-Stunden: Spiegelung (Standard, Earnie-TarEd ``MirrorForecaster``) oder
+    OLS-Prognose bei missing_price_strategy='forecast' (``OlsForecaster``, ein Earnie-TarEd-Forecaster;
     Slots ohne Features: Spiegelung). Stündliche Werte gelten für alle vier Viertelstunden ihrer
     Stunde. Der Prognosezeitraum (erster bis letzter fehlender Slot) ist höchstens
     ``MAX_FORECAST_HOURS`` lang, sonst ``ValueError``.

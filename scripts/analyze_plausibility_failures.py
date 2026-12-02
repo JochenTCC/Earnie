@@ -310,7 +310,7 @@ def main(argv: list[str] | None = None) -> None:
         log_path=args.log,
     )
 
-    from data.edibert_market_range import load_market_prices
+    from data.tared_market_range import load_market_prices
     from scripts.run_backtesting import resolve_backtesting_window
     from simulation.backtesting_log import load_backtesting_log
     from simulation.engine import HistoricalDataCache, list_simulation_anchors

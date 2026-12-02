@@ -6,7 +6,7 @@ Diese Seite beschreibt die Konfiguration: Tariftypen, JSON-Felder und Datenquell
 
 ## Überblick: Woher kommen die Preise?
 
-Live-Bezugspreise entstehen aus Spot-Tarifen (`spot_hourly` u. a.) und dem Day-Ahead-Marktpreis. Den Marktpreis holt Earnie über die Edibert-Bibliothek, in dieser Reihenfolge:
+Live-Bezugspreise entstehen aus Spot-Tarifen (`spot_hourly` u. a.) und dem Day-Ahead-Marktpreis. Den Marktpreis holt Earnie über die Earnie-TarEd-Bibliothek, in dieser Reihenfolge:
 
 1. Cache, solange er das erwartete Fenster abdeckt,
 2. **ENTSO-E**, wenn `ENTSOE_API_TOKEN` in `config/.env` gesetzt ist,
@@ -133,7 +133,7 @@ Die Zahlen sind Platzhalter. Die Sätze sind netto; Earnie rechnet die USt des B
 
 Der Hauskonfigurator speichert unter Standort das Feld `land` (`AT`/`DE`/`CH`). Steht in `house_profiles.json` ein anderer Wert, ist das ein Ladefehler des Hausprofils mit Hinweis auf die erlaubten Werte. Fehlt das Feld, gilt `AT`. Im Szenarienkonfigurator ist der Filter **Land** Pflicht (kein „Alle“); er wird aus dem gewählten Hausprofil vorbelegt.
 
-Optional speichert er daneben die **Region (Feiertage)** als Feld `region`: Bundesland bzw. Kanton für den Feiertagskalender (AT `1` Burgenland … `9` Wien, DE z. B. `BY`, CH z. B. `ZH`). Tarife mit Zeitregeln nach Wochentag oder Feiertag (z. B. Benutzertarife aus Edibert, siehe unten) brauchen sie zum Rechnen. Ohne Region gibt es keinen Feiertagskalender. Eine unbekannte Region lehnt Earnie beim Speichern ab.
+Optional speichert er daneben die **Region (Feiertage)** als Feld `region`: Bundesland bzw. Kanton für den Feiertagskalender (AT `1` Burgenland … `9` Wien, DE z. B. `BY`, CH z. B. `ZH`). Tarife mit Zeitregeln nach Wochentag oder Feiertag (z. B. Benutzertarife aus Earnie-TarEd, siehe unten) brauchen sie zum Rechnen. Ohne Region gibt es keinen Feiertagskalender. Eine unbekannte Region lehnt Earnie beim Speichern ab.
 
 Die Region schlägt auch den **Netzbereich** vor. Jeder österreichische Katalog-Netzbereich nennt in `grid_fees.json` sein Bundesland (Feld `regions`). Liegt in der gewählten Region genau ein Netzbereich, setzt der Hauskonfigurator ihn beim Wählen der Region; eine Zeile unter dem Netzbereich sagt das. In Österreich gilt das für Burgenland, Niederösterreich, Salzburg und Wien. In Kärnten, Oberösterreich, Steiermark, Tirol und Vorarlberg gibt es zusätzlich ein Stadt- bzw. Talnetz (Klagenfurt, Linz, Graz, Innsbruck, Kleinwalsertal); dort wählt der Benutzer selbst.
 
@@ -146,7 +146,7 @@ Die Region schlägt auch den **Netzbereich** vor. Jeder österreichische Katalog
 
 Die Live-Optimierung löst die `import_tariff_id` des Live-Szenarios gegen `earnie_env/config/tariffs.json` auf (Seed aus öffentlichem [`share/config/tariffs.json`](../../share/config/tariffs.json)). Aufschläge stehen **am Tarif-Eintrag** (`settlement_fee_cent_kwh`, `markup_percent`, `vat_percent` / `prices_include_vat`).
 
-Die Preise je Slot berechnet die Tarif-Bibliothek [Edibert](https://github.com/JochenTCC/Edibert) – für Live und für den Szenario-Explorer dieselbe Rechnung. Jedes Szenario braucht dafür einen **Bezugs- und einen Einspeisetarif** (Katalog, Benutzertarif oder **Eigener Festpreis**). Ohne Tarif bricht die Berechnung mit einer Meldung ab; Earnie nimmt weder den Tarif des Live-Szenarios noch einen festen Ersatzwert. Ältere Szenarien mit `k_push_cent` / `feed_in_mode` ohne Einspeisetarif stellt der **Migrations-Wizard** um (Frage je Szenario).
+Die Preise je Slot berechnet die Tarif-Bibliothek [Earnie-TarEd](https://github.com/JochenTCC/Earnie-TarEd) – für Live und für den Szenario-Explorer dieselbe Rechnung. Jedes Szenario braucht dafür einen **Bezugs- und einen Einspeisetarif** (Katalog, Benutzertarif oder **Eigener Festpreis**). Ohne Tarif bricht die Berechnung mit einer Meldung ab; Earnie nimmt weder den Tarif des Live-Szenarios noch einen festen Ersatzwert. Ältere Szenarien mit `k_push_cent` / `feed_in_mode` ohne Einspeisetarif stellt der **Migrations-Wizard** um (Frage je Szenario).
 
 ### Marktpreise abrufen
 
@@ -156,7 +156,7 @@ Die Marktpreise (Live) kommen aus der Gebotszone des Hausprofil-`land` (AT / DE-
 - **ENTSO-E:** Mit `ENTSOE_API_TOKEN` in `config/.env` fragt Earnie zuerst die **ENTSO-E Transparency Platform** ab (A44 Day-Ahead). AT/DE-LU liefern meist PT15M, CH derzeit PT60M; stündliche Werte gelten für alle vier Viertelstunden.
 - **Energy-Charts:** Ohne Token oder wenn ENTSO-E nicht das ganze Fenster liefert, folgt **Energy-Charts** (Fraunhofer).
 - **aWATTar:** Danach **aWATTar** (stündlich, auf 15-Min-Slots aufgeteilt), nur für AT (`api.awattar.at`) und DE (`api.awattar.de`). **CH hat keine dritte Quelle.**
-- **Cache:** Der letzte Abruf liegt unter `runtime/edibert_market/market_<zone>.json`. Deckt er das Fenster ab, fragt Earnie keine Quelle. Fehlt etwas, fragt Earnie höchstens alle 10 Minuten erneut nach.
+- **Cache:** Der letzte Abruf liegt unter `runtime/tared_market/market_<zone>.json`. Deckt er das Fenster ab, fragt Earnie keine Quelle. Fehlt etwas, fragt Earnie höchstens alle 10 Minuten erneut nach.
 - **Ausfall aller Quellen:** Earnie nimmt die beste Teilantwort (auch aus dem Cache) und meldet die fehlenden Viertelstunden im Log; die Lücke füllt die Strategie für fehlende Preise. Ohne jeden Preis bricht der Lauf mit „Keine Day-Ahead-Preise“ ab.
 - **Land:** Fehlt `land` im Hausprofil oder ist es unbekannt, bricht der Abruf mit einer Fehlermeldung ab.
 
@@ -195,23 +195,23 @@ Die Live-Optimierung löst die `export_tariff_id` des Live-Szenarios auf. Bei Ty
 
 ### Benutzertarife (`user_tariffs.json`)
 
-Eigene Tarife entstehen auf der Seite **Konfiguration → Tarife** (Tarif-Editor von [Edibert](https://github.com/JochenTCC/Edibert), eingebettet in Earnie; Beschreibung im [Benutzer-Handbuch](../user-manual/Benutzer-Handbuch-Earnie.md#tarife-benutzertarife)). Sie liegen in `user_tariffs.json` **neben** `tariffs.json` (gleiches Verzeichnis, gleiche Struktur, IDs beginnen mit `user_`). Earnie liest die Datei, wenn sie existiert; fehlt sie, gibt es einfach keine Benutzertarife. Die Datei gehört zum Config-Paket (Export/Import).
+Eigene Tarife entstehen auf der Seite **Konfiguration → Tarife** (Tarif-Editor von [Earnie-TarEd](https://github.com/JochenTCC/Earnie-TarEd), eingebettet in Earnie; Beschreibung im [Benutzer-Handbuch](../user-manual/Benutzer-Handbuch-Earnie.md#tarife-benutzertarife)). Sie liegen in `user_tariffs.json` **neben** `tariffs.json` (gleiches Verzeichnis, gleiche Struktur, IDs beginnen mit `user_`). Earnie liest die Datei, wenn sie existiert; fehlt sie, gibt es einfach keine Benutzertarife. Die Datei gehört zum Config-Paket (Export/Import).
 
 - Nach jedem Speichern oder Löschen auf der Seite Tarife prüft Earnie die Tarife einmal (Katalog, Benutzertarife, Netzbereiche, Hausprofile und die Tarif-Verweise der Szenarien) und zeigt Befunde als Fehlermeldung.
 - Nutzt ein Szenario einen Benutzertarif, fragt der Editor vor dem Löschen nach und nennt die Szenarien. Nach dem Löschen meldet die Prüfung diese Szenarien, bis dort ein anderer Tarif gewählt ist; Earnie setzt die Auswahl nicht von sich aus zurück.
 
 - Im Szenarienkonfigurator erscheinen Benutzertarife mit dem Zusatz **· Benutzertarif** in den Dropdowns Bezug und Einspeise.
-- Benutzertarife mit Zeitregeln (`rules`), Preisunter- oder -obergrenze (`price_floor_cent_kwh` / `price_cap_cent_kwh`) berechnet Earnie über Edibert wie jeden anderen Tarif.
-- Edibert prüft die Datei streng: ein falsches ID-Präfix, ein unbekanntes Feld oder eine doppelte ID ist ein Ladefehler mit Hinweis auf `user_tariffs.json`. Jeder Benutzertarif braucht wie Katalog-Tarife ein `land` und einen `vat_percent` (`0` erlaubt).
+- Benutzertarife mit Zeitregeln (`rules`), Preisunter- oder -obergrenze (`price_floor_cent_kwh` / `price_cap_cent_kwh`) berechnet Earnie über Earnie-TarEd wie jeden anderen Tarif.
+- Earnie-TarEd prüft die Datei streng: ein falsches ID-Präfix, ein unbekanntes Feld oder eine doppelte ID ist ein Ladefehler mit Hinweis auf `user_tariffs.json`. Jeder Benutzertarif braucht wie Katalog-Tarife ein `land` und einen `vat_percent` (`0` erlaubt).
 - **Migration (Tarifformat 1):** Für Benutzertarife ohne `vat_percent` fragt der Migrations-Wizard den USt-Satz ab. Er schlägt den Standardsatz des Landes vor (AT 20 %, DE 19 %, CH 8,1 %), übernimmt ihn aber nur nach Bestätigung (Schaltfläche **Vorschlag übernehmen** oder eigener Wert).
-- **Netz-Grundgebühr (`grid_monthly_fee_eur`):** Seit Edibert 0.1.12 gehört die monatliche Netz-Grundgebühr zum Netzbereich, nicht mehr zum Tarif. Ein Benutzertarif mit `grid_monthly_fee_eur` ist ein Ladefehler mit Hinweis auf die Migration. Der Migrations-Wizard verschiebt den Betrag als feste Jahresgebühr (`grid_base_fee`) in den eigenen Netzbereich, wenn alle Hausprofile denselben Benutzer-Netzbereich verwenden. Nutzen die Hausprofile verschiedene Netzbereiche oder einen Katalog-Netzbereich, oder haben mehrere Tarife verschiedene Werte, blockiert der Wizard und nennt die Tarife; das Feld ist dann von Hand zu entfernen. Im Szenario-Explorer zählt sie dann wie die übrigen festen Beträge des Netzbereichs (siehe [Netznutzungsentgelte](#netznutzungsentgelte-arbeitspreis)).
+- **Netz-Grundgebühr (`grid_monthly_fee_eur`):** Seit Earnie-TarEd 0.1.12 gehört die monatliche Netz-Grundgebühr zum Netzbereich, nicht mehr zum Tarif. Ein Benutzertarif mit `grid_monthly_fee_eur` ist ein Ladefehler mit Hinweis auf die Migration. Der Migrations-Wizard verschiebt den Betrag als feste Jahresgebühr (`grid_base_fee`) in den eigenen Netzbereich, wenn alle Hausprofile denselben Benutzer-Netzbereich verwenden. Nutzen die Hausprofile verschiedene Netzbereiche oder einen Katalog-Netzbereich, oder haben mehrere Tarife verschiedene Werte, blockiert der Wizard und nennt die Tarife; das Feld ist dann von Hand zu entfernen. Im Szenario-Explorer zählt sie dann wie die übrigen festen Beträge des Netzbereichs (siehe [Netznutzungsentgelte](#netznutzungsentgelte-arbeitspreis)).
 - **Teilen mit der Tarifdatenbank:** nur mit eigener Zustimmung auf der Seite *Tarife* (siehe [Benutzer-Handbuch](../user-manual/Benutzer-Handbuch-Earnie.md#tarife-benutzertarife)). Die Antwort steht in `runtime/tariff_share.json`; ohne Zustimmung bekommt der Editor weder Sendeweg noch Serververbindung.
 
 ## Planung & Backtesting
 
 Der veröffentlichte Katalog liegt in [`share/config/tariffs.json`](../../share/config/tariffs.json) mit dem Root-Feld `catalog_as_of`. Zur Laufzeit nutzt Earnie `earnie_env/config/tariffs.json`; beim Bootstrap kopiert Earnie den Katalog bei Bedarf aus `share`. Szenarien in `backtesting_scenarios.json` verweisen auf `import_tariff_id` und `export_tariff_id` (oder auf `__user_fixed__` mit szenario-lokalen Cent-Feldern, siehe oben).
 
-**Basiskatalog ohne neue Einträge (ab 2.8):** `share/config/tariffs.json` und `share/config/grid_fees.json` bekommen nur noch Korrekturen bestehender Einträge und die neuen Monatswerte der Referenzkurven, aber keine neuen Tarife oder Netzbereiche. Ein Tarif, der im Katalog fehlt, wird als Benutzertarif auf der Seite *Tarife* angelegt (siehe [Benutzertarife](#benutzertarife-usertariffsjson)). Neue Katalogtarife kommen künftig über den Community-Katalog von Edibert.
+**Basiskatalog ohne neue Einträge (ab 2.8):** `share/config/tariffs.json` und `share/config/grid_fees.json` bekommen nur noch Korrekturen bestehender Einträge und die neuen Monatswerte der Referenzkurven, aber keine neuen Tarife oder Netzbereiche. Ein Tarif, der im Katalog fehlt, wird als Benutzertarif auf der Seite *Tarife* angelegt (siehe [Benutzertarife](#benutzertarife-usertariffsjson)). Neue Katalogtarife kommen künftig über den Community-Katalog von Earnie-TarEd.
 
 ### Import-Typen
 
@@ -231,7 +231,7 @@ Der veröffentlichte Katalog liegt in [`share/config/tariffs.json`](../../share/
 
 Beispiel mit Prozentabschlag: Katalog-id `dynamic_epex` (aWATTar SUNNY SPOT) als `spot_hourly` mit `feed_in_fee_factor: 0.19`.
 
-Die Berechnung macht Edibert (Anbindung in [`data/edibert_slot_prices.py`](../../data/edibert_slot_prices.py)). Die MILP-Matrix nutzt `k_act` (Bezug) und `k_push_act` (Einspeisung) je **15-Min-Slot** (`dt_h = 0.25`).
+Die Berechnung macht Earnie-TarEd (Anbindung in [`data/tared_slot_prices.py`](../../data/tared_slot_prices.py)). Die MILP-Matrix nutzt `k_act` (Bezug) und `k_push_act` (Einspeisung) je **15-Min-Slot** (`dt_h = 0.25`).
 
 **Abrechnung vs. Plan:** Earnie plant alle Lieferanten auf derselben QH-Matrix, sowohl solche mit Viertelstunden-EPEX (z. B. VKW, Tibber) als auch solche mit Stundenprodukt (z. B. aWATTar HOURLY). Stündliche Marktdaten (CH auf Energy-Charts, aWATTar-Fallback, Historie vor ~2025-10) expandiert Earnie auf vier gleiche QH-Preise. Tarife mit `settlement_mtu: 60min` rechnen mit dem Mittel der vier Viertelstunden **der echten Stunde**. Beginnt oder endet der Planungshorizont mitten in einer Stunde, holt Earnie die fehlenden Viertelstunden-Börsenpreise dieser Stunde dazu (Day-Ahead, sonst Spiegelung bzw. Prognose wie im Horizont), statt nur die vorhandenen zu mitteln. In der Herbst-Zeitumstellung zählen die beiden 02:00-Stunden getrennt.
 
@@ -313,8 +313,8 @@ Spec: [Preis-Prognose](../dev/done/price-forecast-renewables.md) (Entwickler-Dok
 
 Für das **Backtesting** (Szenario-Explorer) legt `scenario_explorer_conf.price_source` die Quelle fest: `api` oder CSV über `path_price`.
 
-- Die API lädt **Energy-Charts** (natives EPEX-Viertelstundenraster) über Edibert. Antwortet Energy-Charts nicht und liegt nichts im Cache, bricht der Lauf mit einer Fehlermeldung ab.
-- **Cache:** ein Monat pro Datei unter `runtime/edibert_market/market_archive/<Zone>/JJJJ-MM.json`. Ein abgeschlossener Monat wird nicht erneut abgefragt; wiederholte Backtests laufen damit ohne Netz. Fehlende Viertelstunden meldet das Log als Warnung.
+- Die API lädt **Energy-Charts** (natives EPEX-Viertelstundenraster) über Earnie-TarEd. Antwortet Energy-Charts nicht und liegt nichts im Cache, bricht der Lauf mit einer Fehlermeldung ab.
+- **Cache:** ein Monat pro Datei unter `runtime/tared_market/market_archive/<Zone>/JJJJ-MM.json`. Ein abgeschlossener Monat wird nicht erneut abgefragt; wiederholte Backtests laufen damit ohne Netz. Fehlende Viertelstunden meldet das Log als Warnung.
 - **CSV** (`price_source` ≠ `api`): eine Energy-Charts-CSV unter `path_price`, Spalte `Day Ahead Auktion (<Zone>)`.
 - `price_provider` ist ein Legacy-Feld und steuert die Reihenfolge nicht mehr.
 - Die Bidding-Zone kommt aus dem Live-Importtarif (`market_zone` / `land`), sonst aus `energy_charts_bzn`. Fehlen beide, bricht der Lauf ab.

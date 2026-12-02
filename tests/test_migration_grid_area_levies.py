@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from house_config.edibert_tariffs import load_grid_fees, profile_grid_fee
+from house_config.tared_tariffs import load_grid_fees, profile_grid_fee
 from house_config.netznutzung import default_netznutzung_config
 from runtime_store.migration import MigrationError, plan_migration, run_migration
 from runtime_store.migration.io_util import load_pack_docs

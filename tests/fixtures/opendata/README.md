@@ -1,4 +1,4 @@
-# Open-Meteo / Energy-Charts parity fixture (Edibert P6)
+# Open-Meteo / Energy-Charts parity fixture (Earnie-TarEd P6)
 
 Recorded with `python -m scripts.opendata_golden record` on the pre-P6 access code, clock frozen at
 2026-10-27 18:00 Europe/Vienna. Read by `tests/test_opendata_parity.py` (replay, no network).

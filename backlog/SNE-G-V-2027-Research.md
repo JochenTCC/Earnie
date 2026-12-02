@@ -1,8 +1,8 @@
 # SNE-G-V 2027 — research note (capacity-based grid fee, Austria)
 
-Research date: 2026-10-24. Backlog context: **Edibert integration → Capacity charge AT 2027** and **Implement max-power dependent tariff** (Version 2.8). Companion drafts: [Capacity-Peak-Budget-Draft.md](Capacity-Peak-Budget-Draft.md); external development document `Earnie-Projekt\Entwicklungsplan\Offen\Earnie-Leistungstarif-AT-2027-Entwicklungsdokument.md`.
+Research date: 2026-10-24. Backlog context: **Earnie-TarEd integration → Capacity charge AT 2027** and **Implement max-power dependent tariff** (Version 2.8). Companion drafts: [Capacity-Peak-Budget-Draft.md](Capacity-Peak-Budget-Draft.md); external development document `Earnie-Projekt\Entwicklungsplan\Offen\Earnie-Leistungstarif-AT-2027-Entwicklungsdokument.md`.
 
-Purpose: record what is **final** in the ordinance text, what is still **open**, and where each statement comes from, so the Earnie/Edibert design can cite it instead of secondary articles.
+Purpose: record what is **final** in the ordinance text, what is still **open**, and where each statement comes from, so the Earnie/Earnie-TarEd design can cite it instead of secondary articles.
 
 ## 1. Legal status
 
@@ -22,10 +22,10 @@ Purpose: record what is **final** in the ordinance text, what is still **open**,
 - **Ratio capacity : energy price:** to be raised stepwise in favour of the capacity price (§ 5 Abs. 1); **no quota and no year steps in the text**. E-Control communicates a 50:50 target [S2]; the presentation [S3] quotes end-state values.
 - **Transition 2027:** § 6 Abs. 3a covers 2027-01-01 → 2027-11-30, including a flat EUR amount per Zählpunkt for customers without measured 15-min values (§ 6 Abs. 3a Z 1, referring to § 5 Abs. 1 Z 6 SNE-V 2018).
 - **Introduction per Netzbereich:** operators report their expected readiness to the regulator by 2026-11-11 (§ 6 Abs. 3b); the dates can be modified per Netzbereich within 2027-01-01 → 2028-06-30 by a further ordinance under § 135 Abs. 1 ElWG. Secondary sources phrase this as "between 1 January 2027 and 1 July 2028, depending on the grid area" [S7].
-- **Existing Netzebene-7 connections (§ 34 Abs. 1):** for connections built or contracted before 2027-01-01 the highest of (1) 10 kW, (2) the contracted netzwirksame Leistung as of 2026-12-31, (3) the mean of the two highest monthly 15-min peaks of 2026 (or 2027 if 2026 is missing) is "maßgeblich". Exceptions: Kleinstanschlüsse and connections that were interruptible per § 2 Abs. 1 Z 13 SNE-V 2018 on 2026-12-31 (§ 34 Abs. 2). **Reading:** this fixes the contracted power for grid-fee purposes (Netzbereitstellung / contracted capacity), not the monthly billing base of the capacity price (which is the measured peak with the 2 kW floor). **To verify against the Erläuterungen** before Edibert hardcodes anything.
+- **Existing Netzebene-7 connections (§ 34 Abs. 1):** for connections built or contracted before 2027-01-01 the highest of (1) 10 kW, (2) the contracted netzwirksame Leistung as of 2026-12-31, (3) the mean of the two highest monthly 15-min peaks of 2026 (or 2027 if 2026 is missing) is "maßgeblich". Exceptions: Kleinstanschlüsse and connections that were interruptible per § 2 Abs. 1 Z 13 SNE-V 2018 on 2026-12-31 (§ 34 Abs. 2). **Reading:** this fixes the contracted power for grid-fee purposes (Netzbereitstellung / contracted capacity), not the monthly billing base of the capacity price (which is the measured peak with the 2 kW floor). **To verify against the Erläuterungen** before Earnie-TarEd hardcodes anything.
 - **No 15-min values:** SNAP and WiNAP do not apply to connections without measured 15-min values (§ 7 Abs. 5). A smart-meter opt-out is not regulated in the text.
 - **Rounding:** commercially to two decimals (§ 28 Abs. 2).
-- **SNAP / WiNAP windows (§ 7 Abs. 3, 4):** SNAP 1 April → 30 September, 10:00–16:00; WiNAP 1 October → 31 March, 23:00–05:00, first WiNAP from 2027-10-01 (§ 32 Abs. 4). Relevant for the existing SNAP regression case in Edibert/Earnie.
+- **SNAP / WiNAP windows (§ 7 Abs. 3, 4):** SNAP 1 April → 30 September, 10:00–16:00; WiNAP 1 October → 31 March, 23:00–05:00, first WiNAP from 2027-10-01 (§ 32 Abs. 4). Relevant for the existing SNAP regression case in Earnie-TarEd/Earnie.
 
 ## 3. Still open (as of 2026-10-24)
 
@@ -40,6 +40,25 @@ Purpose: record what is **final** in the ordinance text, what is still **open**,
 - **SNE-T-V draft:** in consultation since 2026-10-29, comments until 2026-11-20 [S22]. Tariffs are published for both systems; the new one applies only once a Netzbereich has switched. The press release, its charts and the E-Control pages read give **no capacity price per kW** and no link to the draft text, so catalog values (plan D1) are still out of reach. The chart for the new system shows per-kWh equivalents at an assumed 4 kW and 3,500 kWh a year, for example Austrian average 9.55 ct/kWh, Vorarlberg 6.86 ct/kWh, net [S23]. These are preliminary and not usable as tariff data.
 - **Start date:** the press release says the operators decide per Netzbereich, between 2027-01-01 and 2028-07-01 at the latest [S22]. One source gives 2027-12-01 as the default start [S24]. It fits the transition in § 6 Abs. 3a, which ends 2027-11-30, but was not checked against the ordinance. No dates per Netzbereich were published on the pages read; the operators' report is due 2026-11-11.
 - **Next check:** after 2026-11-20 and when the final SNE-T-V is out (expected December 2026).
+
+### Update 2026-12-02
+
+- **SNE-T-V 2027 draft text read** [S25] (26 pages, "Entwurf", Regulierungskommission). In force 2027-01-01 (§ 17), replaces the SNE-V 2018. The final SNE-T-V was **not yet published** on 2026-12-02 (no RIS entry found; secondary sources expect the decision in December).
+- **Capacity price is a monthly value** in ct/kW (§ 2 Z 4, Erläuterungen: "nicht mehr als Jahres- sondern als Monatswert"), rounded to two decimals. Matches Edibert's `capacity_charges` unit (ct per kW and month).
+- **End state, Netzebene 7 (§ 5 Abs. 1 Z 6), per Netzbereich:** LP for the share up to 10 kW, LP above 10 kW, AP, and one SNAP/WiNAP value (80 % of AP, Erläuterungen to Z 5 and 7). The upper LP is **1.5 ×** the lower in every Netzbereich (not 2 × as in the presentation [S3]). Examples (draft values):
+
+  | Netzbereich | LP ≤ 10 kW (ct/kW/month) | LP > 10 kW | AP (ct/kWh) | SNAP / WiNAP | AP interruptible |
+  |---|---|---|---|---|---|
+  | Vorarlberg | 200 | 300 | 3.77 | 3.02 | 3.95 |
+  | Wien | 246 | 369 | 5.58 | 4.46 | 4.90 |
+  | Tirol | 245 | 368 | 4.98 | 3.98 | 5.80 |
+  | Kleinwalsertal | 583 | 875 | 11.10 | 8.88 | 9.60 |
+
+- **Transition (§ 5 Abs. 2 of the draft):** until a date per Netzbereich that the Regulierungskommission sets after the consultation ("XXX" in the draft), NE 7 has one uniform LP for measured customers, a flat 82.80 EUR/year per metering point for customers without measured power, and own AP / SNAP / WiNAP values. Vorarlberg (§ 5 Abs. 2 Z 1 lit. l, page 6): measured LP 481 ct/kW, AP 2.57, SNAP/WiNAP 2.06; not measured 8,280 ct/year flat, AP 4.20, SNAP/WiNAP 3.36; interruptible AP 3.95, SNAP/WiNAP 3.16. The table header says only "Cent/kW" without a period; by § 2 Z 4 it is a monthly value, but 481 is more than twice the end-state 200 — check before using it.
+- **Start date confirmed in the ordinance:** SNE-G-V § 6 Abs. 3a and § 7 Abs. 4a set the transition 2027-01-01 → 2027-11-30, so the tiered NE 7 capacity price applies from **2027-12-01** unless a further ordinance moves it per Netzbereich within 2027-01-01 → 2028-06-30 (§ 6 Abs. 3b, § 7 Abs. 4b) [S1]. WiNAP from 2027-10-01. No per-Netzbereich dates published yet.
+- **Flexible withdrawal (§ 10 of the draft):** reduced LP (NE 7 Vorarlberg 50.00 ct/kW in the end state, 120.25 in the transition; about 75 % below the regular LP); power above the fixed zone during a restricted period costs **10 ×** the regular LP on top (§ 10 Abs. 3). SNE-G-V: the remaining fixed share on NE 7 is at least 4 kW.
+- **Consequence:** catalog values (plan D1) are now available as **draft** values; enter them only once the final SNE-T-V is out, or mark them `draft`. The MILP model (two segments, 2 kW floor, monthly reset) still matches; the segment-2 slope is 1.5 × in the draft.
+- **Next check:** final SNE-T-V on RIS (expected December 2026), and the per-Netzbereich start dates.
 
 ## 3a. Does the meter count on whole quarter hours? (research 2026-11-07)
 
@@ -60,7 +79,7 @@ Question: can Earnie measure in step with the official meter, without reading it
 ## 4. Consequences for the backlog items
 
 - The MILP design (peak variable, convex two-segment ladder, 2 kW minimum, monthly reset) matches the final text. No model change needed.
-- Prices, start date, minimum and segment slopes are **parameters per grid area supplied by Edibert**, never hardcoded in Earnie; this lets *Leistungstarif part 2* ship before the SNE-T-V values are published.
+- Prices, start date, minimum and segment slopes are **parameters per grid area supplied by Earnie-TarEd**, never hardcoded in Earnie; this lets *Leistungstarif part 2* ship before the SNE-T-V values are published.
 - The 2 kW floor means a household peak budget below 2 kW buys nothing; the budget loop should treat 2 kW as the lower bound.
 - The 10 kW split applies to the **measured** peak on Netzebene 7 regardless of § 34; the § 34 value only matters if a Netzbereich bills a contracted-power component — keep a hook, do not model it until the SNE-T-V shows such a line.
 
@@ -99,5 +118,10 @@ Added 2026-11-07 for section 3a:
 - [S22] E-Control, press release on the tariff consultation, 2026-10-29: <https://www.e-control.at/documents/d/guest/2026_10_28_stromnetzentgelte_begutachtung_final_final-pdf>; consultation page: <https://www.e-control.at/begutachtungsentwurf-systemnutzungstarife-verordnung-2027>
 - [S23] E-Control, chart of household grid fees from 2027, new system (consultation draft): <https://www.e-control.at/documents/d/guest/stromnetzengelte-darstellung-neue-systematik-1-jpg>
 - [S24] Wiener Stadtwerke, "Systemnutzungsentgelte neu geregelt", 2026-10-14: <https://positionen.wienerstadtwerke.at/aktuelles/sne-g-vo>
+
+Added 2026-12-02:
+
+- [S25] E-Control, SNE-T-V 2027 Begutachtungsentwurf (26 pages, text extracted from the PDF): <https://www.e-control.at/documents/d/guest/snt-v-2027-begutachtungsentwurf-pdf>
+- [S26] Haslinger / Nagele, "E-Control erlässt Netzentgelte-Verordnung", 2026-10-14 (final SNE-G-V vs. draft: WiNAP 23–5 h, seasonal storage > 10 h): <https://www.haslinger-nagele.com/e-control-erlaesst-netzentgelte-verordnung/>
 
 Verification level: [S1] read in full; [S2] read as summary only; [S3]–[S6] located, key figures taken from search excerpts; secondary sources not independently verified. Re-check [S2] and the SNE-T-V when the consultation draft is published.

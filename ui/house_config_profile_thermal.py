@@ -96,7 +96,7 @@ def _autoselect_grid_area(session_scope: str, land: str, region_key: str) -> Non
     Keeps *Eigener Arbeitspreis* and a chosen area that lies in the new region; with zero or
     several areas in the region the user picks. The caption under the Netzbereich says why.
     """
-    from house_config.edibert_tariffs import area_in_region, region_grid_area
+    from house_config.tared_tariffs import area_in_region, region_grid_area
     from house_config.own_grid_fee import OWN_AREA
 
     region = str(st.session_state.get(region_key) or "")
@@ -114,7 +114,7 @@ def _autoselect_grid_area(session_scope: str, land: str, region_key: str) -> Non
 
 
 def _render_region_select(*, session_scope: str, land: str) -> str:
-    from house_config.edibert_tariffs import holiday_regions, region_label
+    from house_config.tared_tariffs import holiday_regions, region_label
 
     options = ["", *holiday_regions(land)]
     key = region_widget_key(session_scope, land)
@@ -130,7 +130,7 @@ def _render_region_select(*, session_scope: str, land: str) -> str:
         help=(
             "Bundesland bzw. Kanton für den Feiertagskalender und den Netzbereich: "
             "liegt in der Region genau ein Netzbereich, wird er gesetzt. Nötig für Tarife "
-            "mit Zeitregeln nach Wochentag/Feiertag (Benutzertarife aus Edibert)."
+            "mit Zeitregeln nach Wochentag/Feiertag (Benutzertarife aus Earnie-TarEd)."
         ),
     )
     return str(region or "")
@@ -182,7 +182,7 @@ def _render_pv_default_row(*, session_scope: str) -> tuple[float, float]:
     return float(default_pv_tilt), float(default_pv_azimuth)
 
 def _load_grid_fee_catalog_for_ui() -> dict:
-    from house_config.edibert_tariffs import grid_area_view
+    from house_config.tared_tariffs import grid_area_view
     from runtime_store.persist_paths import resolve_grid_fees_json_path
 
     return grid_area_view(resolve_grid_fees_json_path())
@@ -192,7 +192,7 @@ def _render_nne_area_fields(
     catalog: dict, *, session_scope: str, land: str, region: str
 ) -> tuple[str | None, float | None]:
     """Netzbereich select plus own Arbeitspreis (user grid area) when chosen."""
-    from house_config.edibert_tariffs import region_grid_area, region_label
+    from house_config.tared_tariffs import region_grid_area, region_label
     from house_config.own_grid_fee import OWN_AREA
 
     areas = catalog["areas"]
@@ -245,8 +245,8 @@ def _render_nne_area_fields(
 
 
 def _resolved_grid_fee(config: dict):
-    """Grid fee of the form's ``netznutzung`` through Edibert; shows the error and returns ``None``."""
-    from house_config.edibert_tariffs import cached_grid_fees, profile_grid_fee
+    """Grid fee of the form's ``netznutzung`` through Earnie-TarEd; shows the error and returns ``None``."""
+    from house_config.tared_tariffs import cached_grid_fees, profile_grid_fee
     from runtime_store.persist_paths import resolve_grid_fees_json_path
 
     try:
@@ -280,7 +280,7 @@ def _grid_parts_text(fee) -> str:
 
 
 def _show_nne_spec_caption(config: dict) -> None:
-    """Resolved prices of the chosen Netzbereich (via Edibert)."""
+    """Resolved prices of the chosen Netzbereich (via Earnie-TarEd)."""
     fee = _resolved_grid_fee(config)
     if fee is None:
         return

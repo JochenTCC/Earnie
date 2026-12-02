@@ -1,4 +1,4 @@
-"""Edibert P1: tariff files load through ``edibert.api`` (prices since P3b via Edibert too)."""
+"""Earnie-TarEd P1: tariff files load through ``tared.api`` (prices since P3b via Earnie-TarEd too)."""
 from __future__ import annotations
 
 import io
@@ -10,9 +10,9 @@ from pathlib import Path
 
 import pytest
 
-from house_config.edibert_tariffs import (
-    EdibertLoadError,
-    collect_edibert_load_errors,
+from house_config.tared_tariffs import (
+    TaredLoadError,
+    collect_tared_load_errors,
     holiday_regions,
     load_grid_fees,
     load_tariff_set,
@@ -98,37 +98,37 @@ def _write_user(directory: Path, imports: list[dict], exports: list[dict] | None
     return path
 
 
-# --- Done clause: catalog and grid areas load through Edibert --------------------------
+# --- Done clause: catalog and grid areas load through Earnie-TarEd --------------------------
 
 
-def test_catalog_counts_through_edibert() -> None:
+def test_catalog_counts_through_tared() -> None:
     tariffs = load_tariff_set(str(CATALOG))
     assert (len(tariffs.imports), len(tariffs.exports)) == (37, 13)
     assert len(load_grid_fees(str(GRID_FEES)).areas) == 14
 
 
 @pytest.mark.parametrize("tariff_id", _catalog_ids("import_tariffs"))
-def test_catalog_import_tariff_loads_through_edibert(tariff_id: str) -> None:
+def test_catalog_import_tariff_loads_through_tared(tariff_id: str) -> None:
     tariffs = load_tariff_set(str(CATALOG))
     assert tariffs.origin[("import", tariff_id)] == "catalog"
 
 
 @pytest.mark.parametrize("tariff_id", _catalog_ids("export_tariffs"))
-def test_catalog_export_tariff_loads_through_edibert(tariff_id: str) -> None:
+def test_catalog_export_tariff_loads_through_tared(tariff_id: str) -> None:
     tariffs = load_tariff_set(str(CATALOG))
     assert tariffs.origin[("export", tariff_id)] == "catalog"
 
 
 @pytest.mark.parametrize("area_id", _grid_area_ids())
-def test_grid_area_loads_through_edibert(area_id: str) -> None:
+def test_grid_area_loads_through_tared(area_id: str) -> None:
     assert area_id in load_grid_fees(str(GRID_FEES)).areas
 
 
-def test_edibert_and_earnie_see_the_same_catalog_ids() -> None:
-    edibert = load_tariff_set(str(CATALOG))
+def test_tared_and_earnie_see_the_same_catalog_ids() -> None:
+    tared = load_tariff_set(str(CATALOG))
     earnie = load_tariffs_document(str(CATALOG))
-    assert set(edibert.imports) == set(earnie["import_tariffs"])
-    assert set(edibert.exports) == set(earnie["export_tariffs"])
+    assert set(tared.imports) == set(earnie["import_tariffs"])
+    assert set(tared.exports) == set(earnie["export_tariffs"])
 
 
 # --- user_tariffs.json in Earnie's read path ----------------------------------------------
@@ -150,7 +150,7 @@ def test_user_tariffs_are_merged_with_origin(catalog_dir: Path) -> None:
 
 
 def test_rule_user_tariff_is_listed_like_any_user_tariff(catalog_dir: Path) -> None:
-    """Since P3b Edibert prices rules too: no 'erst ab Engine-Umstellung' marker any more."""
+    """Since P3b Earnie-TarEd prices rules too: no 'erst ab Engine-Umstellung' marker any more."""
     _write_user(catalog_dir, [USER_DAY_NIGHT])
     doc = load_tariffs_document(str(catalog_dir / "tariffs.json"))
     tariff = doc["import_tariffs"]["user_day_night"]
@@ -171,7 +171,7 @@ def test_display_labels() -> None:
 )
 def test_bad_user_file_fails_loud(catalog_dir: Path, entry: dict, code: str) -> None:
     _write_user(catalog_dir, [entry])
-    with pytest.raises(EdibertLoadError) as info:
+    with pytest.raises(TaredLoadError) as info:
         load_tariffs_document(str(catalog_dir / "tariffs.json"))
     assert info.value.code == code
     assert "user_tariffs.json" in str(info.value)
@@ -180,16 +180,16 @@ def test_bad_user_file_fails_loud(catalog_dir: Path, entry: dict, code: str) -> 
 def test_load_error_survives_pickling(catalog_dir: Path) -> None:
     """Backtesting workers return the error through a process pool."""
     _write_user(catalog_dir, [USER_FIXED, USER_FIXED])
-    with pytest.raises(EdibertLoadError) as info:
+    with pytest.raises(TaredLoadError) as info:
         load_tariffs_document(str(catalog_dir / "tariffs.json"))
     restored = pickle.loads(pickle.dumps(info.value))
-    assert isinstance(restored, EdibertLoadError)
+    assert isinstance(restored, TaredLoadError)
     assert (str(restored), restored.code, restored.params) == (str(info.value), info.value.code, info.value.params)
 
 
 def test_duplicate_user_tariff_fails_loud(catalog_dir: Path) -> None:
     _write_user(catalog_dir, [USER_FIXED, USER_FIXED])
-    with pytest.raises(EdibertLoadError) as info:
+    with pytest.raises(TaredLoadError) as info:
         load_tariffs_document(str(catalog_dir / "tariffs.json"))
     assert info.value.code == "ID_COLLISION"
 
@@ -232,7 +232,7 @@ def test_plausibility_accepts_scenarios_on_user_tariffs(catalog_dir: Path) -> No
     ok = collect_tariff_plausibility_errors(
         tariffs_path=str(catalog_dir / "tariffs.json"),
         scenarios_path=str(_scenarios(catalog_dir / "scen.json", "user_my_fixed")),
-        with_edibert=True,
+        with_tared=True,
         grid_fees_path=str(GRID_FEES),
     )
     assert ok == []
@@ -258,10 +258,10 @@ def test_pricing_context_with_region() -> None:
 
 
 def test_unknown_region_is_coded_error() -> None:
-    with pytest.raises(EdibertLoadError) as info:
+    with pytest.raises(TaredLoadError) as info:
         pricing_context_for_profile("p", {"land": "AT", "region": "XX"})
     assert info.value.code == "HOLIDAY_REGION_UNKNOWN"
-    errors = collect_edibert_load_errors(
+    errors = collect_tared_load_errors(
         tariffs_path=str(CATALOG), profiles={"p": {"land": "AT", "region": "XX"}}
     )
     assert len(errors) == 1 and "Hausprofil 'p'" in errors[0]

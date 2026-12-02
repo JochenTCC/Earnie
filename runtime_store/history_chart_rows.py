@@ -285,8 +285,8 @@ def _import_price_cent_from_entry(
     if k_push is None:
         return round(raw, 4)
 
-    from data.edibert_slot_prices import require_pricing_reference, single_slot_cent
-    from house_config.edibert_tariffs import EXPORT, IMPORT
+    from data.tared_slot_prices import require_pricing_reference, single_slot_cent
+    from house_config.tared_tariffs import EXPORT, IMPORT
 
     if slot_start is None:
         raise ValueError("Legacy-Logeintrag ohne epex_price_cent erfordert slot_start.")

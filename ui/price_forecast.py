@@ -6,7 +6,7 @@ from pathlib import Path
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
-from edibert.ui.number_columns import localized_number_column
+from tared.ui.number_columns import localized_number_column
 from plotly.subplots import make_subplots
 
 from data.price_forecast_model import peak_regression_metrics

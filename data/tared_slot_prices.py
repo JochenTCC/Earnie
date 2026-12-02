@@ -1,17 +1,17 @@
-"""Slot prices from Edibert (Edibert P3a; the only pricing path since P3b).
+"""Slot prices from Earnie-TarEd (Earnie-TarEd P3a; the only pricing path since P3b).
 
-Maps Earnie's slot lists (``slot_datetimes`` + EPEX cent/kWh) to Edibert's
+Maps Earnie's slot lists (``slot_datetimes`` + EPEX cent/kWh) to Earnie-TarEd's
 ``tariff_price_series`` and back, so the seams get ``k_act`` / ``k_push_act`` lists in the
 same order as their input. No model change: the MILP keeps receiving cent per slot.
 
 Which tariff, grid fee and pricing context apply comes from the *pricing reference*
 (:func:`pricing_reference`), a plain dict that the scenario resolution stores under
-:data:`EDIBERT_PRICING_KEY`. Edibert loads the tariff and grid files itself.
+:data:`TARED_PRICING_KEY`. Earnie-TarEd loads the tariff and grid files itself.
 
 Consecutive 15-min slots are priced as one series, so hourly settled spot tariffs get
-Edibert's own hourly mean. When the input covers an hour only partly (a horizon that starts
+Earnie-TarEd's own hourly mean. When the input covers an hour only partly (a horizon that starts
 or ends mid-hour), the caller's ``market_for`` supplies the market prices of the missing
-quarter-hours (Edibert P3b decision D1); without it the partial hour is Edibert's
+quarter-hours (Earnie-TarEd P3b decision D1); without it the partial hour is Earnie-TarEd's
 ``PRICE_MISSING`` — an error, never a guess.
 """
 from __future__ import annotations
@@ -21,11 +21,11 @@ from collections.abc import Callable, Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from house_config import edibert_tariffs as eb
+from house_config import tared_tariffs as eb
 
 logger = logging.getLogger(__name__)
 
-EDIBERT_PRICING_KEY = "_edibert_pricing"
+TARED_PRICING_KEY = "_tared_pricing"
 _SLOT = timedelta(minutes=15)
 _LOGGED_WARNINGS: set[tuple[str, str]] = set()
 
@@ -43,7 +43,7 @@ def pricing_reference(
     profile: dict | None,
     user_fixed: dict[str, dict[str, float]] | None = None,
 ) -> dict[str, Any]:
-    """What Edibert needs to price a scenario: file paths, tariff IDs, profile location.
+    """What Earnie-TarEd needs to price a scenario: file paths, tariff IDs, profile location.
 
     ``__user_fixed__`` (*Eigener Festpreis*) is no file tariff: ``user_fixed[direction]`` holds
     its ``cent`` and ``vat_percent`` from the resolved scenario; missing values are an error.
@@ -55,7 +55,7 @@ def pricing_reference(
         values = (user_fixed or {}).get(direction)
         if not values or "cent" not in values or "vat_percent" not in values:
             raise ValueError(
-                f"Edibert-Preisreferenz: Eigener Festpreis ({direction}) ohne cent/vat_percent."
+                f"Earnie-TarEd-Preisreferenz: Eigener Festpreis ({direction}) ohne cent/vat_percent."
             )
         fixed[direction] = {"cent": float(values["cent"]), "vat_percent": float(values["vat_percent"])}
     profile = profile if isinstance(profile, dict) else {}
@@ -75,10 +75,10 @@ def pricing_reference(
 
 def require_pricing_reference(source: dict | None, *, where: str) -> dict[str, Any]:
     """The pricing reference of resolved settings; missing means a path bypassed resolution."""
-    ref = (source or {}).get(EDIBERT_PRICING_KEY) if isinstance(source, dict) else None
+    ref = (source or {}).get(TARED_PRICING_KEY) if isinstance(source, dict) else None
     if not isinstance(ref, dict):
         raise ValueError(
-            f"{where} hat keine Edibert-Preisreferenz ({EDIBERT_PRICING_KEY}); "
+            f"{where} hat keine Earnie-TarEd-Preisreferenz ({TARED_PRICING_KEY}); "
             "Einstellungen wurden ohne Szenario-Auflösung gebaut."
         )
     return ref
@@ -92,21 +92,21 @@ def pricing_context(ref: dict[str, Any]) -> Any:
 
 
 def grid_fee(ref: dict[str, Any]) -> Any:
-    """Resolved Edibert ``GridFee`` of the reference; ``None`` without ``netznutzung``."""
+    """Resolved Earnie-TarEd ``GridFee`` of the reference; ``None`` without ``netznutzung``."""
     if ref.get("netznutzung") is None:
         return None
     if not ref.get("grid_fees_path"):
-        raise ValueError("Edibert-Preisreferenz: netznutzung gesetzt, aber kein grid_fees_path.")
+        raise ValueError("Earnie-TarEd-Preisreferenz: netznutzung gesetzt, aber kein grid_fees_path.")
     catalog = eb.cached_grid_fees(ref["grid_fees_path"])
     return eb.profile_grid_fee("Preisreferenz", {"netznutzung": ref["netznutzung"]}, catalog)
 
 
 def tariff(ref: dict[str, Any], direction: str) -> Any:
-    """Edibert ``Tariff`` of one direction (catalog / user file, or *Eigener Festpreis*)."""
+    """Earnie-TarEd ``Tariff`` of one direction (catalog / user file, or *Eigener Festpreis*)."""
     key = "import_tariff_id" if direction == eb.IMPORT else "export_tariff_id"
     tariff_id = ref.get(key)
     if not tariff_id:
-        raise ValueError(f"Edibert-Preisreferenz: {key} fehlt.")
+        raise ValueError(f"Earnie-TarEd-Preisreferenz: {key} fehlt.")
     if tariff_id == eb.USER_FIXED_ID:
         values = ref["user_fixed"][direction]
         return eb.synthetic_fixed_tariff(
@@ -132,11 +132,11 @@ def _log_warnings(tariff_id: str, warnings: Sequence[Any]) -> None:
         if (tariff_id, text) in _LOGGED_WARNINGS:
             continue
         _LOGGED_WARNINGS.add((tariff_id, text))
-        logger.warning("Edibert-Tarif %s: %s", tariff_id, text)
+        logger.warning("Earnie-TarEd-Tarif %s: %s", tariff_id, text)
 
 
 def _hour_quarters(slot_utc: datetime, ctx: Any) -> list[datetime]:
-    """The four UTC slot starts of the local hour of ``slot_utc`` (Edibert's hourly mean)."""
+    """The four UTC slot starts of the local hour of ``slot_utc`` (Earnie-TarEd's hourly mean)."""
     hour = ctx.to_local(slot_utc).replace(minute=0, second=0, microsecond=0).astimezone(UTC)
     return [hour + _SLOT * index for index in range(4)]
 
@@ -155,7 +155,7 @@ def _fill_partial_hours(
         {quarter for slot in utc_slots for quarter in _hour_quarters(slot, ctx)} - set(utc_slots)
     )
     if not wanted or market_for is None:
-        return  # a slot without its hour stays PRICE_MISSING in Edibert
+        return  # a slot without its hour stays PRICE_MISSING in Earnie-TarEd
     local = [ctx.to_local(quarter) for quarter in wanted]
     values = list(market_for(local))
     if len(values) != len(wanted):
@@ -174,7 +174,7 @@ def price_points(
     market_for: MarketFor | None = None,
     warnings_out: list[str] | None = None,
 ) -> list[Any]:
-    """Edibert ``PricePoint`` per input slot, in input order (naive slots = house time).
+    """Earnie-TarEd ``PricePoint`` per input slot, in input order (naive slots = house time).
 
     ``market_for`` supplies market prices for quarter-hours outside the input that an hourly
     settled tariff needs (D1). Warnings are logged once per tariff; ``warnings_out`` also

@@ -2,7 +2,7 @@
 
 Two optional settings on a scenario. Both absent means no cap, so existing files stay valid. The
 cap counts only in months with a capacity charge (plan decision D3); which months those are comes
-from the grid area through Edibert.
+from the grid area through Earnie-TarEd.
 
 A third setting, ``import_cap_mode``, says what Live does with the cap (plan P6d, decision O1):
 ``optimize`` plans under it, ``observe`` plans without it and only reports what a plan with it
@@ -99,7 +99,7 @@ def parse_import_cap_mode(settings: dict | None, *, required: bool) -> str | Non
 
 
 def check_import_cap(cap: ImportCap, fee: Any | None, today: date) -> ImportCapCheck:
-    """What the grid area ``fee`` (Edibert ``GridFee``, ``None`` without area) means for the cap."""
+    """What the grid area ``fee`` (Earnie-TarEd ``GridFee``, ``None`` without area) means for the cap."""
     if fee is None:
         return ImportCapCheck(
             errors=("Eine Bezugsgrenze braucht ein Hausprofil mit Netzbereich (Netznutzung).",)

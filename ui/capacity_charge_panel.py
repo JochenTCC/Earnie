@@ -55,7 +55,7 @@ class CapacityPanel:
     has_grid_area: bool
     cap_errors: tuple[str, ...]
     cap_notes: tuple[str, ...]
-    charge: Any | None  # Edibert CapacityCharge of the month
+    charge: Any | None  # Earnie-TarEd CapacityCharge of the month
     peak: MonthPeak | None
     billed_kw: float | None
     gross_eur: float | None
@@ -90,11 +90,11 @@ def build_capacity_panel(
 
     ``report``: ``import_cap_report_store.load()``. ``read_observe_peak`` and
     ``read_observe_baseline``: the hypothetical and the measured month peak over the observed
-    quarter hours, both needed in observe mode. Edibert errors (gap in the grid area's charges, unreadable
+    quarter hours, both needed in observe mode. Earnie-TarEd errors (gap in the grid area's charges, unreadable
     files) and a cap without mode are raised, not hidden.
     """
-    from data.edibert_slot_prices import EDIBERT_PRICING_KEY, grid_fee, tariff
-    from house_config.edibert_tariffs import (
+    from data.tared_slot_prices import TARED_PRICING_KEY, grid_fee, tariff
+    from house_config.tared_tariffs import (
         IMPORT,
         capacity_charge_for_month,
         capacity_charge_net_eur,
@@ -105,7 +105,7 @@ def build_capacity_panel(
     observe = mode == MODE_OBSERVE
     if observe and (read_observe_peak is None or read_observe_baseline is None):
         raise ValueError("Beobachtungsmodus: Monatsspitzen der Beobachtung nicht übergeben.")
-    ref = params.get(EDIBERT_PRICING_KEY) if isinstance(params, dict) else None
+    ref = params.get(TARED_PRICING_KEY) if isinstance(params, dict) else None
     fee = grid_fee(ref) if isinstance(ref, dict) else None
     first_day = now.date().replace(day=1)
     charge = capacity_charge_for_month(fee, first_day) if fee is not None else None

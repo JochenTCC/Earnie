@@ -1,4 +1,4 @@
-"""Edibert P6: the ``opendata`` package stands alone and has one retry policy."""
+"""Earnie-TarEd P6: the ``opendata`` package stands alone and has one retry policy."""
 from __future__ import annotations
 
 import ast
@@ -195,9 +195,9 @@ def test_earnie_tests_never_use_the_repo_cache():
 
 # Product packages (pyproject ``packages.find``) plus the entry points in the repo root.
 PRODUCT_DIRS = ("optimizer", "data", "integrations", "runtime_store", "ui", "simulation", "scripts", "ehal")
-# Day-Ahead prices come from Edibert's market module (Edibert P4a); the host only names the shadow feed.
+# Day-Ahead prices come from Earnie-TarEd's market module (Earnie-TarEd P4a); the host only names the shadow feed.
 HOST_NAMED_OUTSIDE_OPENDATA = {
-    "data/edibert_live_market.py",
+    "data/tared_live_market.py",
     # Standalone dev logger: compares raw provider forecasts, not part of the daemon.
     "scripts/pv_forecast_compare.py",
 }

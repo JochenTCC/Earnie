@@ -1,5 +1,5 @@
 {
- "comment": "Edibert P3a parity fixture: Earnie's prices (engine before P3b) for the share/config catalog, netznutzung as Earnie writes it. Regenerate: python -m scripts.edibert_parity --write-fixture tests/fixtures/edibert_parity/expected_prices.json",
+ "comment": "Earnie-TarEd P3a parity fixture: Earnie's prices (engine before P3b) for the share/config catalog, netznutzung as Earnie writes it. Regenerate: python -m scripts.tared_parity --write-fixture tests/fixtures/tared_parity/expected_prices.json",
  "timezone": "Europe/Vienna",
  "windows": [
   {

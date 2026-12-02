@@ -8,7 +8,7 @@ import pandas as pd
 import pytest
 
 import config
-from data.edibert_market_range import load_market_prices
+from data.tared_market_range import load_market_prices
 from optimizer.charging_context import resolve_charging_context
 from simulation.backtesting_log import (
     BACKTESTING_PRICE_SERIES_CSV,

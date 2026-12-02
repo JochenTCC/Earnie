@@ -1,4 +1,4 @@
-"""Live Day-Ahead prices through Edibert (Edibert P4a): zone, shadow transport, chain."""
+"""Live Day-Ahead prices through Earnie-TarEd (Earnie-TarEd P4a): zone, shadow transport, chain."""
 from __future__ import annotations
 
 import json
@@ -7,10 +7,10 @@ from zoneinfo import ZoneInfo
 
 import pytest
 import requests
-from edibert import api
+from tared import api
 
-from data import edibert_live_market as elm
-from house_config.edibert_tariffs import EdibertLoadError
+from data import tared_live_market as elm
+from house_config.tared_tariffs import TaredLoadError
 
 TZ = ZoneInfo("Europe/Vienna")
 DAY_START = datetime(2026, 12, 14, 23, 0, tzinfo=UTC)  # 2026-12-15 00:00 Vienna
@@ -178,5 +178,5 @@ def test_a_house_profile_without_land_fails_loud(live, monkeypatch):
 
 def test_an_unknown_land_fails_loud(live):
     live["land"]["value"] = "FR"
-    with pytest.raises(EdibertLoadError):
+    with pytest.raises(TaredLoadError):
         elm.fetch_live_day_ahead_prices()

@@ -1,13 +1,13 @@
-"""Step tf1.tariff_format — tariff-track files to ``tariff_format: 1`` (Edibert P2).
+"""Step tf1.tariff_format — tariff-track files to ``tariff_format: 1`` (Earnie-TarEd P2).
 
-Thin wrapper around Edibert's pure migration (``edibert.api.plan_migration`` / ``migrate``
-through ``house_config.edibert_tariffs``): tags ``tariffs.json``, ``user_tariffs.json``,
+Thin wrapper around Earnie-TarEd's pure migration (``tared.api.plan_migration`` / ``migrate``
+through ``house_config.tared_tariffs``): tags ``tariffs.json``, ``user_tariffs.json``,
 ``grid_fees.json`` and ``user_grid_fees.json``, drops ``earnie_data_model`` from them, writes
 the user grid areas handed over by ``dm5.netznutzung_split`` and asks for the VAT rate of
 every user tariff without one (required, the country rate is only a suggestion).
-Since the Edibert pin ``v0.1.12`` it also moves a ``grid_monthly_fee_eur`` of the user tariffs
+Since the Earnie-TarEd pin ``v0.1.12`` it also moves a ``grid_monthly_fee_eur`` of the user tariffs
 into the grid area the house profiles use (``grid_fee_area``): only when every profile names the
-same area; Edibert blocks a catalog area, an area missing from ``user_grid_fees.json`` and
+same area; Earnie-TarEd blocks a catalog area, an area missing from ``user_grid_fees.json`` and
 differing values, so nothing is guessed.
 Runs after the Earnie-track steps in the same wizard run and backup.
 """
@@ -17,8 +17,8 @@ import copy
 import math
 from typing import Any
 
-from house_config.edibert_tariffs import (
-    EdibertLoadError,
+from house_config.tared_tariffs import (
+    TaredLoadError,
     migrate_tariff_files,
     migration_blocker_de,
     plan_tariff_migration,
@@ -160,7 +160,7 @@ def apply(docs: Docs, answers: Answers) -> StepResult:
         result = migrate_tariff_files(
             tariff_docs, vat, user_grid_areas=areas, grid_fee_area=target
         )
-    except EdibertLoadError as exc:
+    except TaredLoadError as exc:
         return _blocked(docs, [str(exc)])
     if result.blockers:
         return _blocked(docs, [migration_blocker_de(b) for b in result.blockers])

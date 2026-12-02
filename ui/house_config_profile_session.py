@@ -288,7 +288,7 @@ def _seed_nne_session(session_scope: str, netznutzung: dict, profile_id: str) ->
     area_value = form_area_value(netznutzung, profile_id)
     own_base: float | None = 0.0
     if area_value == OWN_AREA:
-        from house_config.edibert_tariffs import grid_area_view
+        from house_config.tared_tariffs import grid_area_view
         from runtime_store.persist_paths import resolve_grid_fees_json_path
 
         catalog = grid_area_view(resolve_grid_fees_json_path())

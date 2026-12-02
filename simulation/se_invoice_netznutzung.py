@@ -17,7 +17,7 @@ from simulation.se_invoice_format import (
 
 @dataclass(frozen=True)
 class InvoiceGridFee:
-    """Grid fee of a scenario as the invoice needs it, resolved by Edibert (since P3b)."""
+    """Grid fee of a scenario as the invoice needs it, resolved by Earnie-TarEd (since P3b)."""
 
     base_cent_kwh: float
     rule_labels: dict[str, str]  # rule ID → label, in catalog order
@@ -34,12 +34,12 @@ def _skipped_reason(skipped) -> str:
 
 
 def _grid_fee_from_params(params: dict | None) -> InvoiceGridFee | None:
-    """Grid fee of the scenario's Edibert pricing reference (``None`` without ``netznutzung``)."""
-    from data.edibert_slot_prices import EDIBERT_PRICING_KEY, grid_fee, pricing_context
+    """Grid fee of the scenario's Earnie-TarEd pricing reference (``None`` without ``netznutzung``)."""
+    from data.tared_slot_prices import TARED_PRICING_KEY, grid_fee, pricing_context
 
     if not isinstance(params, dict):
         return None
-    ref = params.get(EDIBERT_PRICING_KEY)
+    ref = params.get(TARED_PRICING_KEY)
     if not isinstance(ref, dict):
         return None
     fee = grid_fee(ref)

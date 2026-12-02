@@ -17,7 +17,7 @@ if str(ROOT) not in sys.path:
 from runtime_store.config_load import load_config_or_exit
 
 config = load_config_or_exit()
-from data.edibert_market_range import load_market_prices
+from data.tared_market_range import load_market_prices
 from data.planning_window import normalize_hour_slot
 from scripts.run_backtesting import resolve_backtesting_window
 from simulation.backtesting_horizon import (

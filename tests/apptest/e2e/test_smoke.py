@@ -131,7 +131,7 @@ def test_t9_value_survives_app_restart(page: Page, app_server: AppServer) -> Non
     expect(_label_input(page)).to_have_value(_NEW_LABEL)
 
 
-# --- Tarife: Benutzertarif anlegen und im Szenario wählen (Edibert P7) ------------------
+# --- Tarife: Benutzertarif anlegen und im Szenario wählen (Earnie-TarEd P7) ------------------
 
 _USER_TARIFF_LABEL = "Browser Fixtarif"
 _USER_TARIFF_ID = "user_browser_fixtarif"
@@ -175,8 +175,8 @@ def test_tariffs_user_tariff_created_and_selected_in_a_scenario(page: Page, app_
     expect(page.get_by_role("button", name="Benutzertarif bearbeiten")).to_be_visible()
 
 
-# --- Tarife: Monatstabelle im Browser (Edibert 0.1.h, TE4) -------------------------------
-# AppTest kann ``st.data_editor`` nicht bedienen; Edibert prüft TE4 deshalb nur auf
+# --- Tarife: Monatstabelle im Browser (Earnie-TarEd 0.1.h, TE4) -------------------------------
+# AppTest kann ``st.data_editor`` nicht bedienen; Earnie-TarEd prüft TE4 deshalb nur auf
 # Modellebene. Hier wird die Tabelle (Glide-Grid, Canvas) über die Zell-Editoren befüllt.
 
 _MONTHLY_LABEL = "Browser Monatstarif"

@@ -33,7 +33,7 @@
     "tariff_format": {
       "type": "integer",
       "const": 1,
-      "description": "Edibert tariff-format version (tariff track, independent of earnie_data_model)."
+      "description": "Earnie-TarEd tariff-format version (tariff track, independent of earnie_data_model)."
     },
     "econtrol_referenzmarktwert_pv_monthly": {
       "$ref": "#/definitions/monthly_rates",

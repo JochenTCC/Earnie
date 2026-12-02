@@ -34,7 +34,7 @@ def test_switch_import_tariff_renders_without_exception():
 
 
 def test_user_tariffs_appear_in_selection():
-    """Edibert P1: user_tariffs.json next to tariffs.json shows up in the tariff selects."""
+    """Earnie-TarEd P1: user_tariffs.json next to tariffs.json shows up in the tariff selects."""
     import json
     import os
 
@@ -66,4 +66,4 @@ def test_user_tariffs_appear_in_selection():
     assert not at.exception
     options = next(sb for sb in at.selectbox if sb.label == "Bezugstarif").options
     assert "Mein Fixtarif · Benutzertarif" in options
-    assert "Tag/Nacht · Benutzertarif" in options  # Edibert prices rules since P3b
+    assert "Tag/Nacht · Benutzertarif" in options  # Earnie-TarEd prices rules since P3b

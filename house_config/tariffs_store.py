@@ -1,8 +1,8 @@
 """Laden und Validieren von config/tariffs.json (Auswahl und Anzeige im UI).
 
-Seit Edibert P3b bepreist und löst Edibert die Tarife auf (``house_config/scenario_resolution``,
-``data/edibert_slot_prices``); dieses Modul liefert nur noch die Tarifliste für die Auswahl
-(bis Edibert P7) und pflegt Monatszeilen der Katalogkopie (bis Edibert P8).
+Seit Earnie-TarEd P3b bepreist und löst Earnie-TarEd die Tarife auf (``house_config/scenario_resolution``,
+``data/tared_slot_prices``); dieses Modul liefert nur noch die Tarifliste für die Auswahl
+(bis Earnie-TarEd P7) und pflegt Monatszeilen der Katalogkopie (bis Earnie-TarEd P8).
 """
 from __future__ import annotations
 
@@ -403,10 +403,10 @@ def normalize_tariffs_document(doc: dict) -> dict:
 
 
 def load_tariffs_document(path: str) -> dict:
-    """``tariffs.json`` plus the Edibert user file ``user_tariffs.json`` next to it (if present).
+    """``tariffs.json`` plus the Earnie-TarEd user file ``user_tariffs.json`` next to it (if present).
 
     Both are tariff-track files: an existing file without the current ``tariff_format`` is
-    rejected with the migration hint (Edibert P2).
+    rejected with the migration hint (Earnie-TarEd P2).
     """
     from runtime_store.data_model import ensure_tariff_format
     from runtime_store.persist_paths import user_tariffs_path_for
@@ -421,7 +421,7 @@ def load_tariffs_document(path: str) -> dict:
     return normalized
 
 
-# --- Edibert user tariffs (user_tariffs.json, Edibert P1) ---------------------------
+# --- Earnie-TarEd user tariffs (user_tariffs.json, Earnie-TarEd P1) ---------------------------
 
 ORIGIN_KEY = "origin"
 ORIGIN_USER = "user"
@@ -457,8 +457,8 @@ def _merge_user_section(
 
 
 def merge_user_tariffs(normalized: dict, user_path: str) -> None:
-    """Add the user tariffs to a normalized catalog; Edibert checks the file first (fail loud)."""
-    from house_config.edibert_tariffs import load_user_tariff_set
+    """Add the user tariffs to a normalized catalog; Earnie-TarEd checks the file first (fail loud)."""
+    from house_config.tared_tariffs import load_user_tariff_set
 
     load_user_tariff_set(user_path)
     doc = _read_json(user_path)

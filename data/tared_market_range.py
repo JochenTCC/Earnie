@@ -1,7 +1,7 @@
-"""Market prices for the SE and backtesting through Edibert's archive (Edibert P4b).
+"""Market prices for the SE and backtesting through Earnie-TarEd's archive (Earnie-TarEd P4b).
 
-``price_source: api`` asks :class:`edibert.api.MarketArchive` (Energy-Charts, one cache file per
-UTC month under ``runtime/edibert_market/market_archive/<zone>/``, HTTP 429 waited out). There is no
+``price_source: api`` asks :class:`tared.api.MarketArchive` (Energy-Charts, one cache file per
+UTC month under ``runtime/tared_market/market_archive/<zone>/``, HTTP 429 waited out). There is no
 aWATTar fallback: without an answer and without a cache the run fails. ``price_source: csv`` reads an
 Energy-Charts CSV download (offline source, test fixtures).
 
@@ -15,14 +15,33 @@ import os
 from pathlib import Path
 
 import pandas as pd
-from edibert import api
+from tared import api
 
 import config
 from runtime_store.persist_paths import runtime_path
 
 logger = logging.getLogger(__name__)
 
-CACHE_DIR_NAME = "edibert_market"
+CACHE_DIR_NAME = "tared_market"
+# Cache folder from before the rename Edibert -> Earnie-TarEd (2026-12-02); moved once by market_cache_dir().
+LEGACY_CACHE_DIR_NAME = "edibert_market"
+
+
+def market_cache_dir() -> Path:
+    """``runtime/tared_market``, the day-ahead cache shared by the live fetch and the market archive.
+
+    A cache under the old name ``runtime/edibert_market`` is moved here once (logged), so the monthly
+    archive is not fetched again after the rename. With both folders present the new one is used and the
+    old one is left for the user to delete.
+    """
+    target = Path(runtime_path(CACHE_DIR_NAME))
+    legacy = Path(runtime_path(LEGACY_CACHE_DIR_NAME))
+    if legacy.is_dir() and not target.exists():
+        legacy.rename(target)
+        logger.info("Marktpreis-Cache umbenannt: %s -> %s", legacy, target)
+    elif legacy.is_dir():
+        logger.warning("Alter Marktpreis-Cache %s wird nicht mehr genutzt und kann gelöscht werden.", legacy)
+    return target
 
 
 def energy_charts_price_column(zone: str) -> str:
@@ -55,7 +74,7 @@ def _archive_prices(
     tz = price_index_tz()
     first = start.normalize().tz_localize(tz).to_pydatetime()
     last = (end.normalize() + pd.Timedelta(days=1)).tz_localize(tz).to_pydatetime()
-    archive = api.MarketArchive(zone, Path(runtime_path(CACHE_DIR_NAME)), timeout=timeout)
+    archive = api.MarketArchive(zone, market_cache_dir(), timeout=timeout)
     data = archive.prices(first, last)
     for note in data.notes:
         logger.warning("Marktpreise %s: %s (%s)", zone, note.message, note.code)

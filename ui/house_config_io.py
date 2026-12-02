@@ -212,7 +212,7 @@ def list_inverters() -> list[dict]:
     return config.get_inverters()
 
 def _selection_entries(tariffs: dict) -> list[dict]:
-    """Tariffs for the selects; user tariffs (Edibert) carry a marker in the label."""
+    """Tariffs for the selects; user tariffs (Earnie-TarEd) carry a marker in the label."""
     from house_config.tariffs_store import tariff_display_label
 
     return [{**t, "label": tariff_display_label(t)} for t in tariffs.values()]

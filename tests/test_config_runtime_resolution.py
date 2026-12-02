@@ -228,7 +228,7 @@ def test_config_loads_id_only_live_scenario(tmp_path, monkeypatch):
     assert resolved["timezone_name"] == "Europe/Berlin"
     assert resolved.get("_house_profile") is not None
     assert resolved["_export_tariff_spec"]["monthly_rates"] == ((2025, 6, 5.5),)
-    assert resolved["_edibert_pricing"]["export_tariff_id"] == "monthly_exp"
+    assert resolved["_tared_pricing"]["export_tariff_id"] == "monthly_exp"
     assert cfg.get_battery_wear_cent_per_kwh(5.0) == pytest.approx(2.5, rel=1e-3)
 
 
@@ -271,7 +271,7 @@ def test_backtesting_feed_in_settings_uses_resolved_baseline(tmp_path, monkeypat
     )
 
     settings = cfg.get_backtesting_feed_in_settings()
-    assert settings.edibert_pricing["export_tariff_id"] == "monthly_exp"
+    assert settings.tared_pricing["export_tariff_id"] == "monthly_exp"
     # Not a fixed export tariff: no constant price (review 2026-11-28 D5; was 0.0).
     assert settings.k_push_cent is None
 

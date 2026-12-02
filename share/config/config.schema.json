@@ -415,7 +415,7 @@
         },
         "price_provider": {
           "type": "string",
-          "description": "Legacy label without effect. The SE API fetch uses Energy-Charts through Edibert (monthly cache, no aWATTar fallback)."
+          "description": "Legacy label without effect. The SE API fetch uses Energy-Charts through Earnie-TarEd (monthly cache, no aWATTar fallback)."
         },
         "price_range": {
           "type": "string",

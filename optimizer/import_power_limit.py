@@ -68,13 +68,13 @@ def import_caps_from_params(
     peak_by_month: Mapping[str, float],
 ) -> ImportCaps | None:
     """Limits of a resolved scenario; ``None`` without a cap or outside the active months."""
-    from data.edibert_slot_prices import EDIBERT_PRICING_KEY, grid_fee
-    from house_config.edibert_tariffs import capacity_charge_for_month
+    from data.tared_slot_prices import TARED_PRICING_KEY, grid_fee
+    from house_config.tared_tariffs import capacity_charge_for_month
 
     cap = parse_import_cap(params)
     if cap is None:
         return None
-    ref = params.get(EDIBERT_PRICING_KEY) if isinstance(params, dict) else None
+    ref = params.get(TARED_PRICING_KEY) if isinstance(params, dict) else None
     fee = grid_fee(ref) if isinstance(ref, dict) else None
     if fee is None:
         raise ValueError("Szenario: import_cap_kw braucht ein Hausprofil mit Netzbereich (netznutzung).")

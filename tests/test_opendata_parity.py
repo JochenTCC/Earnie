@@ -1,4 +1,4 @@
-"""Edibert P6: the weather / power-data access returns the pre-P6 outputs on recorded responses.
+"""Earnie-TarEd P6: the weather / power-data access returns the pre-P6 outputs on recorded responses.
 
 The golden ``tests/fixtures/opendata/`` was recorded with the pre-P6 access code against the real
 services (``scripts.opendata_golden``); the replay answers ``requests.get`` from it, never the network.

@@ -34,11 +34,11 @@ _AWATTAR_SURCHARGES = {
 
 
 def _write_pack(tmp_path, *, grid_fee_cent: float | None = None) -> dict[str, str]:
-    """Tariff files in Edibert format: a quarter-hour spot tariff with aWATTar surcharges and a
+    """Tariff files in Earnie-TarEd format: a quarter-hour spot tariff with aWATTar surcharges and a
     fixed import tariff; optionally a flat user grid area."""
     import json
 
-    from house_config.edibert_tariffs import flat_user_grid_area
+    from house_config.tared_tariffs import flat_user_grid_area
 
     tariffs = {
         "tariff_format": 1,
@@ -64,14 +64,14 @@ def _write_pack(tmp_path, *, grid_fee_cent: float | None = None) -> dict[str, st
 
 
 def _resolved(tmp_path, import_id: str, *, grid_fee_cent: float | None = None) -> dict:
-    from data.edibert_slot_prices import EDIBERT_PRICING_KEY, pricing_reference
+    from data.tared_slot_prices import TARED_PRICING_KEY, pricing_reference
 
     paths = _write_pack(tmp_path, grid_fee_cent=grid_fee_cent)
     profile: dict = {"land": "AT"}
     if grid_fee_cent is not None:
         profile["netznutzung"] = {"area_id": "user_home", "quarter_hour_meter": True}
     return {
-        EDIBERT_PRICING_KEY: pricing_reference(
+        TARED_PRICING_KEY: pricing_reference(
             tariffs_path=paths["tariffs"], grid_fees_path=paths["grid"],
             import_tariff_id=import_id, export_tariff_id=None,
             timezone_name="Europe/Vienna", profile=profile,

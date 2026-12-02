@@ -24,7 +24,7 @@ from ui.tariff_filter_helpers import tariff_parameter_rows
 
 
 def flat_grid_fee_spec(base_cent_kwh: float) -> InvoiceGridFee:
-    """Flat grid fee without time rules, as the invoice receives it from Edibert."""
+    """Flat grid fee without time rules, as the invoice receives it from Earnie-TarEd."""
     return InvoiceGridFee(
         base_cent_kwh=base_cent_kwh,
         rule_labels={},

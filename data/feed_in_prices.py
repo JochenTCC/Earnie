@@ -1,8 +1,8 @@
-"""Einspeisevergütung je Slot (``k_push_act``) aus dem Einspeisetarif — bepreist von Edibert.
+"""Einspeisevergütung je Slot (``k_push_act``) aus dem Einspeisetarif — bepreist von Earnie-TarEd.
 
-Seit Edibert P3b gibt es keinen eigenen Einspeise-Pfad mehr (kein ``feed_in_mode``, keine
+Seit Earnie-TarEd P3b gibt es keinen eigenen Einspeise-Pfad mehr (kein ``feed_in_mode``, keine
 Monatstabelle, kein fixes ``k_push_cent`` ohne Tarif): jede Zeile bekommt den Preis des
-Einspeisetarifs aus der Edibert-Preisreferenz. Ein Szenario ohne Einspeisetarif kann nicht
+Einspeisetarifs aus der Earnie-TarEd-Preisreferenz. Ein Szenario ohne Einspeisetarif kann nicht
 bepreist werden (Fehler, kein Ersatzwert).
 """
 from __future__ import annotations
@@ -12,15 +12,15 @@ from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from data.edibert_slot_prices import MarketFor
+    from data.tared_slot_prices import MarketFor
 
 
 @dataclass(frozen=True)
 class FeedInSettings:
     # Constant of a fixed export tariff (``None`` for other types); only history / log fallbacks.
     k_push_cent: float | None
-    # Edibert pricing reference (``_edibert_pricing``) of the resolved scenario.
-    edibert_pricing: dict | None = None
+    # Earnie-TarEd pricing reference (``_tared_pricing``) of the resolved scenario.
+    tared_pricing: dict | None = None
 
 
 def validate_fixed_monthly_feed_in_rates(raw: list) -> tuple[tuple[int, int, float], ...]:
@@ -63,12 +63,12 @@ def validate_fixed_monthly_feed_in_rates(raw: list) -> tuple[tuple[int, int, flo
 
 
 def feed_in_settings_from_dict(runtime: dict[str, Any]) -> FeedInSettings:
-    from data.edibert_slot_prices import EDIBERT_PRICING_KEY
+    from data.tared_slot_prices import TARED_PRICING_KEY
 
     cent = runtime.get("k_push_cent")
     return FeedInSettings(
         k_push_cent=None if cent is None else float(cent),
-        edibert_pricing=runtime.get(EDIBERT_PRICING_KEY),
+        tared_pricing=runtime.get(TARED_PRICING_KEY),
     )
 
 
@@ -80,12 +80,12 @@ def export_cents_for_slots(
     market_for: MarketFor | None = None,
 ) -> list[float]:
     """``k_push_act`` per slot from the export tariff (a whole list, so hourly means work)."""
-    from data.edibert_slot_prices import EDIBERT_PRICING_KEY, export_cents, require_pricing_reference
+    from data.tared_slot_prices import TARED_PRICING_KEY, export_cents, require_pricing_reference
 
     if any(slot is None for slot in slot_datetimes):
         raise ValueError("Einspeisepreis erfordert slot_datetime je Zeile.")
     ref = require_pricing_reference(
-        {EDIBERT_PRICING_KEY: settings.edibert_pricing}, where="Einspeisepreis"
+        {TARED_PRICING_KEY: settings.tared_pricing}, where="Einspeisepreis"
     )
     return export_cents(slot_datetimes, epex_values, ref, market_for=market_for)  # type: ignore[arg-type]
 

@@ -160,15 +160,15 @@ def collect_tariff_plausibility_errors(
     tariffs_path: str,
     scenarios_path: str | None = None,
     schema_path: str | None = None,
-    with_edibert: bool = False,
+    with_tared: bool = False,
     grid_fees_path: str | None = None,
     house_profiles_path: str | None = None,
 ) -> list[str]:
     """Sammelt alle Plausibilitätsfehler (leer = ok).
 
-    ``with_edibert``: zusätzlich lädt Edibert Katalog, Benutzertarife, ``grid_fees.json`` mit
+    ``with_tared``: zusätzlich lädt Earnie-TarEd Katalog, Benutzertarife, ``grid_fees.json`` mit
     ``user_grid_fees.json``, den Netzbereich (``netznutzung``) und den Preis-Kontext jedes
-    Hausprofils (dieselben Dateien, mit denen Edibert bepreist). Start-Check und
+    Hausprofils (dieselben Dateien, mit denen Earnie-TarEd bepreist). Start-Check und
     ``scripts.validate_tariffs``.
     """
     errors: list[str] = []
@@ -187,9 +187,9 @@ def collect_tariff_plausibility_errors(
         except ValueError as exc:
             errors.append(str(exc))
 
-    if with_edibert:
+    if with_tared:
         errors.extend(
-            _collect_edibert_errors(
+            _collect_tared_errors(
                 tariffs_path=tariffs_path,
                 grid_fees_path=grid_fees_path,
                 house_profiles_path=house_profiles_path,
@@ -201,13 +201,13 @@ def collect_tariff_plausibility_errors(
     return errors
 
 
-def _collect_edibert_errors(
+def _collect_tared_errors(
     *,
     tariffs_path: str,
     grid_fees_path: str | None,
     house_profiles_path: str | None,
 ) -> list[str]:
-    from house_config.edibert_tariffs import collect_edibert_load_errors
+    from house_config.tared_tariffs import collect_tared_load_errors
     from runtime_store.persist_paths import user_grid_fees_path_for, user_tariffs_path_for
 
     profiles: dict = {}
@@ -218,7 +218,7 @@ def _collect_edibert_errors(
             profiles = load_house_profiles_document(house_profiles_path).get("profiles", {})
         except ValueError as exc:
             return [f"house_profiles.json: {exc}"]
-    return collect_edibert_load_errors(
+    return collect_tared_load_errors(
         tariffs_path=tariffs_path,
         user_tariffs_path=user_tariffs_path_for(tariffs_path),
         grid_fees_path=grid_fees_path,

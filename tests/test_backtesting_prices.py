@@ -137,16 +137,16 @@ def test_matrix_prices_mirror_marks_extrapolated_slots(tmp_path):
         planning_moment=planning,
     )
     _, _, sources = matrix_prices_from_context(
-        prices, slots, ctx, edibert_pricing=_spot_ref(tmp_path, {})
+        prices, slots, ctx, tared_pricing=_spot_ref(tmp_path, {})
     )
     assert sources == [PRICE_SOURCE_MIRRORED] * 3
 
 
 def _spot_ref(tmp_path, extra: dict) -> dict:
-    """Pricing reference of a net spot import tariff without fees (Edibert format)."""
+    """Pricing reference of a net spot import tariff without fees (Earnie-TarEd format)."""
     import json
 
-    from data.edibert_slot_prices import pricing_reference
+    from data.tared_slot_prices import pricing_reference
 
     tariff = {
         "id": "spot", "label": "Spot", "type": "spot_hourly", "land": "AT", "supplier_id": "test",
@@ -170,7 +170,7 @@ def test_import_brutto_cent_hourly_settlement_averages_quarters(tmp_path):
     slots = [hour + timedelta(minutes=15 * i) for i in range(4)]
     epex_values = [10.0, 20.0, 30.0, 40.0]  # mean = 25.0
     ref = _spot_ref(tmp_path, {"settlement_mtu": "60min"})
-    brutto = import_brutto_cent_for_slots(epex_values, slots, edibert_pricing=ref)
+    brutto = import_brutto_cent_for_slots(epex_values, slots, tared_pricing=ref)
     assert brutto == [pytest.approx(25.0)] * 4
 
 
@@ -179,5 +179,5 @@ def test_import_brutto_cent_quarter_hour_settlement_keeps_per_slot_prices(tmp_pa
     hour = datetime(2026, 7, 4, 9, 0, tzinfo=VIENNA)
     slots = [hour + timedelta(minutes=15 * i) for i in range(4)]
     epex_values = [10.0, 20.0, 30.0, 40.0]
-    brutto = import_brutto_cent_for_slots(epex_values, slots, edibert_pricing=_spot_ref(tmp_path, {}))
+    brutto = import_brutto_cent_for_slots(epex_values, slots, tared_pricing=_spot_ref(tmp_path, {}))
     assert brutto == [pytest.approx(v) for v in epex_values]

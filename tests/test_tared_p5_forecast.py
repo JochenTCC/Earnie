@@ -1,6 +1,6 @@
-"""Edibert P5: OLS forecast through ``OlsForecaster`` (an Edibert forecaster) equals the pre-P5 output.
+"""Earnie-TarEd P5: OLS forecast through ``OlsForecaster`` (an Earnie-TarEd forecaster) equals the pre-P5 output.
 
-The golden ``tests/fixtures/edibert_forecast/expected.json`` was recorded with the pre-P5
+The golden ``tests/fixtures/tared_forecast/expected.json`` was recorded with the pre-P5
 ``resolve_market_slots`` on recorded EU features and Day-Ahead prices (``scripts.ols_forecast_golden``).
 Re-recorded 2026-11-21 for the DST slot grid: the live-bias lookback is now 48 real hours (before:
 48 wall-clock hours, 47 / 49 real ones across the change), which moves only the ``bias_on`` cases.
@@ -16,7 +16,7 @@ from zoneinfo import ZoneInfo
 
 import pandas as pd
 import pytest
-from edibert import api
+from tared import api
 
 from data.market_prices import MAX_FORECAST_HOURS, resolve_market_slots
 from data.ols_forecaster import OlsForecaster
@@ -61,7 +61,7 @@ def _forecaster(inputs, **kwargs) -> OlsForecaster:
 
 
 def _run(forecaster: api.Forecaster, start: datetime, end: datetime):
-    """Called through Edibert's interface type, as Edibert would."""
+    """Called through Earnie-TarEd's interface type, as Earnie-TarEd would."""
     return forecaster.forecast({}, start, end)
 
 

@@ -1,8 +1,8 @@
-"""*Eigener Arbeitspreis* of a house profile = user grid area ``user_<profile_id>`` (Edibert P2).
+"""*Eigener Arbeitspreis* of a house profile = user grid area ``user_<profile_id>`` (Earnie-TarEd P2).
 
 The house-profile form offers an own flat Netznutzung work price next to the catalog areas.
 Since data model 5 the profile only references a grid area; the own price lives in
-``user_grid_fees.json`` (next to ``grid_fees.json``), written through Edibert.
+``user_grid_fees.json`` (next to ``grid_fees.json``), written through Earnie-TarEd.
 
 The form edits only the work price. Everything else an existing area holds (time rules, fixed
 amounts such as a migrated grid base fee, components, levies) stays as it is.
@@ -20,7 +20,7 @@ OWN_BASE_KEY = "own_base_cent_kwh"
 
 
 def own_area_id(profile_id: str) -> str:
-    from house_config.edibert_tariffs import user_grid_area_id
+    from house_config.tared_tariffs import user_grid_area_id
 
     return user_grid_area_id(profile_id)
 
@@ -85,7 +85,7 @@ def persist_own_grid_fee(
 
     if is_shadow_config_readonly():
         raise ValueError("Shadow Mode: Konfiguration schreibgeschützt (user_grid_fees.json).")
-    from house_config.edibert_tariffs import flat_user_grid_area, save_user_grid_area
+    from house_config.tared_tariffs import flat_user_grid_area, save_user_grid_area
     from runtime_store.persist_paths import resolve_grid_fees_json_path, user_grid_fees_path_for
 
     area_id = own_area_id(profile_id)

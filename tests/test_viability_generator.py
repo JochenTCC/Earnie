@@ -15,7 +15,7 @@ import pytest
 
 from data.consumption_profiles import _timestamp_hour_key
 from house_config.generic_schedule import eligible_start_hours, generic_allowed_slot_hours
-from house_config.edibert_tariffs import load_grid_fees, profile_grid_fee
+from house_config.tared_tariffs import load_grid_fees, profile_grid_fee
 from house_config.netznutzung import default_netznutzung_config
 from studies.viability import params as params_mod
 from studies.viability.appliances import baseload_target_kwh, daily_runs, start_hour_weights, write_profile
@@ -541,7 +541,7 @@ def test_german_pack_passes_the_tariff_check(params_de, tmp_path):
 
     root = write_pack(derive_house(_house(szenarien=["de_fix", "de_dynamisch"]), params_de), params_de, tmp_path / "T")
     config = root / "pack/config"
-    # Catalog, study tariffs, grid areas and the house profile's price context, all through Edibert.
+    # Catalog, study tariffs, grid areas and the house profile's price context, all through Earnie-TarEd.
     assert validate_tariffs([
         "--tariffs", str(config / "tariffs.json"),
         "--scenarios", str(config / "backtesting_scenarios.json"),

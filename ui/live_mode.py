@@ -5,7 +5,7 @@ import streamlit as st
 import pandas as pd
 
 from data import consumer_targets, live_consumption, profile_manager
-from data.edibert_live_market import fetch_live_day_ahead_prices
+from data.tared_live_market import fetch_live_day_ahead_prices
 from runtime_store import main_daemon, run_state, savings_ledger_store
 from runtime_store.live_optimization_debug import (
     NO_PLAN_AUTOMATIK,

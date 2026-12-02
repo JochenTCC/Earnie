@@ -1,9 +1,9 @@
-"""Edibert library access (epic Edibert: P1 load and check, P2 user grid areas and migration,
+"""Earnie-TarEd library access (epic Earnie-TarEd: P1 load and check, P2 user grid areas and migration,
 P3a/P3b slot prices — since P3b the only pricing engine).
 
-The only module that calls ``edibert.api``. Tariff files, grid-fee files and the pricing
+The only module that calls ``tared.api``. Tariff files, grid-fee files and the pricing
 context of each house profile are loaded here; slot prices are computed through
-``data/edibert_slot_prices.py``. Every ``EdibertError`` becomes an :class:`EdibertLoadError`
+``data/tared_slot_prices.py``. Every ``TaredError`` becomes an :class:`TaredLoadError`
 with a German message; nothing is skipped silently.
 """
 from __future__ import annotations
@@ -15,8 +15,8 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-import holidays as holidays_lib  # Edibert dependency; same calendar Edibert uses
-from edibert import api
+import holidays as holidays_lib  # Earnie-TarEd dependency; same calendar Earnie-TarEd uses
+from tared import api
 
 from house_config.geo_timezone import timezone_for_land
 
@@ -59,7 +59,7 @@ _MESSAGES_DE: dict[str, str] = {
     "PRICE_MISSING": "Tarif '{tariff_id}': kein Preis für Slot {slot}",
     "MARKET_PRICE_REQUIRED": "Tarif '{tariff_id}': Börsenpreis für Slot {slot} erforderlich",
     "GRID_MONTHLY_FEE_LEGACY": (
-        "Tarif '{tariff_id}': grid_monthly_fee_eur gehört seit Edibert 0.1.12 zum Netzbereich — "
+        "Tarif '{tariff_id}': grid_monthly_fee_eur gehört seit Earnie-TarEd 0.1.12 zum Netzbereich — "
         "Konfiguration migrieren (Streamlit-Seite „Konfigurations-Migration“ oder "
         "python -m scripts.migrate_config)"
     ),
@@ -80,10 +80,10 @@ _MESSAGES_DE: dict[str, str] = {
 }
 
 
-class EdibertLoadError(ValueError):
-    """A coded Edibert error with a German message (``code``/``params`` kept for tests and logs)."""
+class TaredLoadError(ValueError):
+    """A coded Earnie-TarEd error with a German message (``code``/``params`` kept for tests and logs)."""
 
-    def __init__(self, source: str, exc: api.EdibertError) -> None:
+    def __init__(self, source: str, exc: api.TaredError) -> None:
         self.code = str(exc.code)
         self.params: dict[str, Any] = dict(exc.params)
         template = _MESSAGES_DE.get(self.code)
@@ -91,7 +91,7 @@ class EdibertLoadError(ValueError):
             detail = template.format(**self.params) if template else str(exc)
         except (KeyError, IndexError):
             detail = str(exc)
-        super().__init__(f"{source}: {detail} (Edibert {self.code}).")
+        super().__init__(f"{source}: {detail} (Earnie-TarEd {self.code}).")
 
     def __reduce__(self):
         # Worker processes hand the error back through pickle; the default would replay __init__ with the
@@ -99,8 +99,8 @@ class EdibertLoadError(ValueError):
         return (_restore_load_error, (self.args[0], self.code, self.params))
 
 
-def _restore_load_error(message: str, code: str, params: dict[str, Any]) -> "EdibertLoadError":
-    error = EdibertLoadError.__new__(EdibertLoadError)
+def _restore_load_error(message: str, code: str, params: dict[str, Any]) -> "TaredLoadError":
+    error = TaredLoadError.__new__(TaredLoadError)
     ValueError.__init__(error, message)
     error.code = code
     error.params = dict(params)
@@ -108,22 +108,22 @@ def _restore_load_error(message: str, code: str, params: dict[str, Any]) -> "Edi
 
 
 def load_tariff_set(tariffs_path: str, user_path: str | None = None) -> api.TariffSet:
-    """Catalog and optional user file as one Edibert set (missing user file = no user tariffs)."""
+    """Catalog and optional user file as one Earnie-TarEd set (missing user file = no user tariffs)."""
     source = "tariffs.json" if user_path is None else "tariffs.json / user_tariffs.json"
     try:
         return api.load_tariffs(
             Path(tariffs_path), Path(user_path) if user_path else None
         )
-    except api.EdibertError as exc:
-        raise EdibertLoadError(source, exc) from exc
+    except api.TaredError as exc:
+        raise TaredLoadError(source, exc) from exc
 
 
 def load_user_tariff_set(user_path: str) -> api.TariffSet:
-    """Only the user file, strictly checked by Edibert (prefix, unknown fields, duplicates)."""
+    """Only the user file, strictly checked by Earnie-TarEd (prefix, unknown fields, duplicates)."""
     try:
         return api.load_tariffs(None, Path(user_path))
-    except api.EdibertError as exc:
-        raise EdibertLoadError(f"user_tariffs.json ({user_path})", exc) from exc
+    except api.TaredError as exc:
+        raise TaredLoadError(f"user_tariffs.json ({user_path})", exc) from exc
 
 
 def load_grid_fees(grid_fees_path: str, user_path: str | None = None) -> api.GridFeeCatalog:
@@ -131,14 +131,14 @@ def load_grid_fees(grid_fees_path: str, user_path: str | None = None) -> api.Gri
     source = "grid_fees.json" if user_path is None else "grid_fees.json / user_grid_fees.json"
     try:
         return api.load_grid_fees(Path(grid_fees_path), Path(user_path) if user_path else None)
-    except api.EdibertError as exc:
-        raise EdibertLoadError(f"{source} ({grid_fees_path})", exc) from exc
+    except api.TaredError as exc:
+        raise TaredLoadError(f"{source} ({grid_fees_path})", exc) from exc
 
 
 def flat_user_grid_area(
     area_id: str, base_cent_kwh: float, *, label: str, land: str | None
 ) -> dict:
-    """One own work price for both metering types, no rules (Edibert shape)."""
+    """One own work price for both metering types, no rules (Earnie-TarEd shape)."""
     return api.flat_user_grid_area(area_id, float(base_cent_kwh), label=label, land=land or None)
 
 
@@ -146,8 +146,8 @@ def save_user_grid_area(user_path: str, area: dict) -> None:
     """Add or replace one area in ``user_grid_fees.json``; the file stays unchanged on error."""
     try:
         api.save_user_grid_area(Path(user_path), area)
-    except api.EdibertError as exc:
-        raise EdibertLoadError(f"user_grid_fees.json ({user_path})", exc) from exc
+    except api.TaredError as exc:
+        raise TaredLoadError(f"user_grid_fees.json ({user_path})", exc) from exc
 
 
 def user_grid_area_id(profile_id: str) -> str:
@@ -155,10 +155,10 @@ def user_grid_area_id(profile_id: str) -> str:
     return f"{api.USER_PREFIX}{profile_id}"
 
 
-# --- Tariff-track migration (Edibert P2, wrapped by tf1.tariff_format) -------------
+# --- Tariff-track migration (Earnie-TarEd P2, wrapped by tf1.tariff_format) -------------
 
-EDIBERT_TARIFF_FORMAT = api.TARIFF_FORMAT
-EDIBERT_TARIFF_TRACK_FILES = tuple(api.TARIFF_TRACK_FILES)
+TARED_TARIFF_FORMAT = api.TARIFF_FORMAT
+TARED_TARIFF_TRACK_FILES = tuple(api.TARIFF_TRACK_FILES)
 STANDARD_VAT_PERCENT = dict(api.STANDARD_VAT_PERCENT)
 
 
@@ -168,7 +168,7 @@ def plan_tariff_migration(
     user_grid_areas: tuple[dict, ...] = (),
     grid_fee_area: str | None = None,
 ) -> api.MigrationPlan:
-    """Pure: what Edibert's migration would change, its questions and blockers."""
+    """Pure: what Earnie-TarEd's migration would change, its questions and blockers."""
     return api.plan_migration(
         docs, user_grid_areas=user_grid_areas, grid_fee_area=grid_fee_area
     )
@@ -186,12 +186,12 @@ def migrate_tariff_files(
         return api.migrate(
             docs, answers, user_grid_areas=user_grid_areas, grid_fee_area=grid_fee_area
         )
-    except api.EdibertError as exc:
-        raise EdibertLoadError("Tarif-Migration", exc) from exc
+    except api.TaredError as exc:
+        raise TaredLoadError("Tarif-Migration", exc) from exc
 
 
 def migration_blocker_de(blocker: api.MigrationBlocker) -> str:
-    """German text of one Edibert migration blocker (file + coded message)."""
+    """German text of one Earnie-TarEd migration blocker (file + coded message)."""
     code = str(blocker.code)
     template = _MESSAGES_DE.get(code)
     try:
@@ -199,7 +199,7 @@ def migration_blocker_de(blocker: api.MigrationBlocker) -> str:
     except (KeyError, IndexError):
         detail = blocker.message
     source = blocker.file or "Tarifdateien"
-    return f"{source}: {detail} (Edibert {code})."
+    return f"{source}: {detail} (Earnie-TarEd {code})."
 
 
 def profile_timezone(profile: dict) -> str:
@@ -209,13 +209,13 @@ def profile_timezone(profile: dict) -> str:
 
 
 def pricing_context_for_profile(profile_id: str, profile: dict) -> api.PricingContext:
-    """Edibert pricing context of one house profile; an unknown region is an error."""
+    """Earnie-TarEd pricing context of one house profile; an unknown region is an error."""
     region = str(profile.get("region", "") or "").strip() or None
     land = str(profile.get("land", "") or "").strip() or None
     try:
         return api.pricing_context(profile_timezone(profile), land, region)
-    except api.EdibertError as exc:
-        raise EdibertLoadError(f"Hausprofil '{profile_id}'", exc) from exc
+    except api.TaredError as exc:
+        raise TaredLoadError(f"Hausprofil '{profile_id}'", exc) from exc
 
 
 def holiday_regions(land: str) -> list[str]:
@@ -234,7 +234,7 @@ def region_label(land: str, code: str) -> str:
     return code
 
 
-def collect_edibert_load_errors(
+def collect_tared_load_errors(
     *,
     tariffs_path: str,
     user_tariffs_path: str | None = None,
@@ -242,12 +242,12 @@ def collect_edibert_load_errors(
     user_grid_fees_path: str | None = None,
     profiles: dict[str, dict] | None = None,
 ) -> list[str]:
-    """All files and profile contexts through Edibert; one German message per problem."""
+    """All files and profile contexts through Earnie-TarEd; one German message per problem."""
     errors: list[str] = []
     user = user_tariffs_path if user_tariffs_path and os.path.isfile(user_tariffs_path) else None
     try:
         load_tariff_set(tariffs_path, user)
-    except EdibertLoadError as exc:
+    except TaredLoadError as exc:
         errors.append(str(exc))
     grid_catalog: api.GridFeeCatalog | None = None
     if grid_fees_path and os.path.isfile(grid_fees_path):
@@ -258,19 +258,19 @@ def collect_edibert_load_errors(
         )
         try:
             grid_catalog = load_grid_fees(grid_fees_path, user_grid)
-        except EdibertLoadError as exc:
+        except TaredLoadError as exc:
             errors.append(str(exc))
     for profile_id, profile in (profiles or {}).items():
         if not isinstance(profile, dict):
             continue
         try:
             pricing_context_for_profile(str(profile_id), profile)
-        except EdibertLoadError as exc:
+        except TaredLoadError as exc:
             errors.append(str(exc))
         if grid_catalog is not None:
             try:
                 profile_grid_fee(str(profile_id), profile, grid_catalog)
-            except EdibertLoadError as exc:
+            except TaredLoadError as exc:
                 errors.append(str(exc))
     return errors
 
@@ -320,29 +320,29 @@ def profile_grid_fee(profile_id: str, profile: dict, catalog: api.GridFeeCatalog
     try:
         config = api.parse_grid_fee_config(profile.get("netznutzung"))
         return api.resolve_grid_fee(config, catalog)
-    except api.EdibertError as exc:
-        raise EdibertLoadError(f"Hausprofil '{profile_id}' (netznutzung)", exc) from exc
+    except api.TaredError as exc:
+        raise TaredLoadError(f"Hausprofil '{profile_id}' (netznutzung)", exc) from exc
 
 
 def capacity_charge_for_month(fee: api.GridFee, month: date) -> api.CapacityCharge | None:
     """Capacity charge in effect in the calendar month of ``month``; ``None`` before the first entry starts."""
     try:
         return api.charge_for_month(fee.capacity, month, fee.area_id)
-    except api.EdibertError as exc:
-        raise EdibertLoadError(f"Netzbereich '{fee.area_id}'", exc) from exc
+    except api.TaredError as exc:
+        raise TaredLoadError(f"Netzbereich '{fee.area_id}'", exc) from exc
 
 
 def capacity_charge_net_eur(charge: api.CapacityCharge, peak_kw: float) -> float:
-    """Net EUR of one month for a month peak of ``peak_kw``, minimum and bands applied by Edibert."""
+    """Net EUR of one month for a month peak of ``peak_kw``, minimum and bands applied by Earnie-TarEd."""
     try:
         return float(api.capacity_charge_eur(charge, peak_kw))
-    except api.EdibertError as exc:
-        raise EdibertLoadError(f"Leistungspreis '{charge.id}'", exc) from exc
+    except api.TaredError as exc:
+        raise TaredLoadError(f"Leistungspreis '{charge.id}'", exc) from exc
 
 
 def host_house_for_profile(profile_id: str, profile: dict, grid_fees_path: str):
-    """House facts of one profile for the embedded Edibert editor (P7 D4); read-only there."""
-    from edibert.ui.config import HostHouse
+    """House facts of one profile for the embedded Earnie-TarEd editor (P7 D4); read-only there."""
+    from tared.ui.config import HostHouse
 
     from house_config.netznutzung import ASSUMED_METER_CAPABILITIES
 
@@ -355,7 +355,7 @@ def host_house_for_profile(profile_id: str, profile: dict, grid_fees_path: str):
     )
 
 
-# --- Slot prices (Edibert P3a) --------------------------------------------------------
+# --- Slot prices (Earnie-TarEd P3a) --------------------------------------------------------
 
 IMPORT = api.IMPORT
 EXPORT = api.EXPORT
@@ -409,7 +409,7 @@ USER_FIXED_ID = "__user_fixed__"
 def synthetic_fixed_tariff(
     direction: str, cent: float, *, vat_percent: float, land: str | None
 ) -> api.Tariff:
-    """*Eigener Festpreis* (scenario shortcut, no tariff file) as an Edibert tariff.
+    """*Eigener Festpreis* (scenario shortcut, no tariff file) as an Earnie-TarEd tariff.
 
     Gross price as entered; import carries the land's VAT rate (VAT on the net grid fee),
     export ``vat_percent`` 0 — the same values Earnie's own synthetic specs use.
@@ -429,16 +429,16 @@ def synthetic_fixed_tariff(
         raw.update(type="fixed", k_push_cent=float(cent))
     try:
         return api.parse_tariff(raw, direction)
-    except api.EdibertError as exc:
-        raise EdibertLoadError("Eigener Festpreis", exc) from exc
+    except api.TaredError as exc:
+        raise TaredLoadError("Eigener Festpreis", exc) from exc
 
 
 def tariff_by_id(tariff_set: api.TariffSet, direction: str, tariff_id: str) -> api.Tariff:
     """One tariff of the set; an unknown ID is an error."""
     try:
         return tariff_set.get(direction, tariff_id)
-    except api.EdibertError as exc:
-        raise EdibertLoadError(f"Tarif '{tariff_id}' ({direction})", exc) from exc
+    except api.TaredError as exc:
+        raise TaredLoadError(f"Tarif '{tariff_id}' ({direction})", exc) from exc
 
 
 def price_series(
@@ -455,8 +455,8 @@ def price_series(
         return api.tariff_price_series(
             tariff, ctx, start, end, resolution_min=15, market=market, grid_fee=grid_fee
         )
-    except api.EdibertError as exc:
-        raise EdibertLoadError(f"Preisreihe Tarif '{tariff.id}'", exc) from exc
+    except api.TaredError as exc:
+        raise TaredLoadError(f"Preisreihe Tarif '{tariff.id}'", exc) from exc
 
 
 def evaluate_slot(
@@ -470,24 +470,24 @@ def evaluate_slot(
     """One slot with the intermediate steps (no hourly averaging; used for diff reports)."""
     try:
         return api.evaluate(tariff, slot, ctx, epex_cent, grid_fee)
-    except api.EdibertError as exc:
-        raise EdibertLoadError(f"Preis Tarif '{tariff.id}'", exc) from exc
+    except api.TaredError as exc:
+        raise TaredLoadError(f"Preis Tarif '{tariff.id}'", exc) from exc
 
 
 def market_zone(land: str) -> str:
     """Bidding zone of a country (``AT``, ``DE-LU``, ``CH``); an unknown country is an error."""
     try:
         return api.market_zone(str(land or "").strip().upper())
-    except api.EdibertError as exc:
-        raise EdibertLoadError(f"Marktgebiet für Land {land!r}", exc) from exc
+    except api.TaredError as exc:
+        raise TaredLoadError(f"Marktgebiet für Land {land!r}", exc) from exc
 
 
 def tariff_info(tariff: api.Tariff) -> dict[str, Any]:
-    """Catalog parameters of one Edibert tariff as a plain dict (``_import_tariff_spec`` /
+    """Catalog parameters of one Earnie-TarEd tariff as a plain dict (``_import_tariff_spec`` /
     ``_export_tariff_spec`` since P3b).
 
     For display, monthly fees and fingerprints only; no Earnie code prices from it (prices
-    come from :mod:`data.edibert_slot_prices`). Optional fields appear only when the tariff
+    come from :mod:`data.tared_slot_prices`). Optional fields appear only when the tariff
     has them, as in the tariff file.
     """
     info: dict[str, Any] = {
@@ -522,7 +522,7 @@ def tariff_info(tariff: api.Tariff) -> dict[str, Any]:
     return info
 
 
-def warning_text(warning: api.EdibertWarning) -> str:
-    """Code plus params of one Edibert warning, for logs and reports."""
+def warning_text(warning: api.TaredWarning) -> str:
+    """Code plus params of one Earnie-TarEd warning, for logs and reports."""
     params = ", ".join(f"{key}={value}" for key, value in sorted(dict(warning.params).items()))
     return f"{warning.code}({params})" if params else str(warning.code)

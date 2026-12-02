@@ -1,9 +1,9 @@
-"""Recorded inputs and golden output of the OLS price forecast (Edibert P5 parity).
+"""Recorded inputs and golden output of the OLS price forecast (Earnie-TarEd P5 parity).
 
 ``record`` fetches the EU features (Energy-Charts, Open-Meteo archive) and the Day-Ahead
-prices (Edibert ``MarketArchive``) of two DST weeks once and writes them with the model to
-``tests/fixtures/edibert_forecast/``. ``golden`` runs ``resolve_market_slots`` over every
-case and writes ``expected.json``. ``tests/test_edibert_p5_forecast.py`` rebuilds the same
+prices (Earnie-TarEd ``MarketArchive``) of two DST weeks once and writes them with the model to
+``tests/fixtures/tared_forecast/``. ``golden`` runs ``resolve_market_slots`` over every
+case and writes ``expected.json``. ``tests/test_tared_p5_forecast.py`` rebuilds the same
 cases from the fixture and compares.
 
     python -m scripts.ols_forecast_golden record
@@ -24,7 +24,7 @@ from zoneinfo import ZoneInfo
 
 import pandas as pd
 
-FIXTURE_DIR = Path("tests/fixtures/edibert_forecast")
+FIXTURE_DIR = Path("tests/fixtures/tared_forecast")
 MODEL_FILE = "model.json"
 EXPECTED_FILE = "expected.json"
 VIENNA = ZoneInfo("Europe/Vienna")
@@ -86,11 +86,11 @@ def record() -> None:
 
 
 def _utc_prices(start: date, end: date) -> pd.Series:
-    from data.edibert_market_range import CACHE_DIR_NAME
-    from edibert import api
-    from runtime_store.persist_paths import runtime_path
+    from tared import api
 
-    archive = api.MarketArchive(ZONE, Path(runtime_path(CACHE_DIR_NAME)), timeout=60)
+    from data.tared_market_range import market_cache_dir
+
+    archive = api.MarketArchive(ZONE, market_cache_dir(), timeout=60)
     first = datetime(start.year, start.month, start.day, tzinfo=VIENNA)
     last = datetime(end.year, end.month, end.day, tzinfo=VIENNA)
     data = archive.prices(first, last)

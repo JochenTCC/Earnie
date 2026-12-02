@@ -1,10 +1,10 @@
-"""Earnie's OLS price model as an Edibert forecaster (Edibert P5).
+"""Earnie's OLS price model as an Earnie-TarEd forecaster (Earnie-TarEd P5).
 
-``OlsForecaster`` implements :class:`edibert.api.Forecaster`: Earnie hands the object in directly,
-no key involved (the key only guards Edibert plug-ins loaded through entry points). It is pure: the
+``OlsForecaster`` implements :class:`tared.api.Forecaster`: Earnie hands the object in directly,
+no key involved (the key only guards Earnie-TarEd plug-ins loaded through entry points). It is pure: the
 feature frame and the live bias are computed by the caller (``data.price_forecast_live``,
 ``data.backtesting_prices``) and passed in. Slots without a feature row are left out, never
-guessed; the caller fills them with Edibert's mirror.
+guessed; the caller fills them with Earnie-TarEd's mirror.
 """
 from __future__ import annotations
 

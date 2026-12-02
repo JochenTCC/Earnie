@@ -2,14 +2,14 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://earnie.local/user_grid_fees.schema.json",
   "title": "Earnie Benutzer-Netzbereiche (user_grid_fees.json)",
-  "description": "Eigene Netzbereiche neben grid_fees.json (Tarif-Track, Edibert-Format; Spezifikation: Edibert docs/spec/tariff-format.md §5a). Ein eigener Arbeitspreis eines Hausprofils ist ein Netzbereich user_<profil_id> mit gleichem Preis für beide Messarten und ohne Regelsatz. IDs beginnen mit user_; eine ID in beiden Dateien ist ein Fehler.",
+  "description": "Eigene Netzbereiche neben grid_fees.json (Tarif-Track, Earnie-TarEd-Format; Spezifikation: Earnie-TarEd docs/spec/tariff-format.md §5a). Ein eigener Arbeitspreis eines Hausprofils ist ein Netzbereich user_<profil_id> mit gleichem Preis für beide Messarten und ohne Regelsatz. IDs beginnen mit user_; eine ID in beiden Dateien ist ein Fehler.",
   "type": "object",
   "required": ["tariff_format", "areas"],
   "properties": {
     "tariff_format": {
       "type": "integer",
       "const": 1,
-      "description": "Edibert tariff-format version (tariff track, independent of earnie_data_model)."
+      "description": "Earnie-TarEd tariff-format version (tariff track, independent of earnie_data_model)."
     },
     "description": {
       "type": "string"

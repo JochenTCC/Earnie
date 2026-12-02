@@ -7,7 +7,7 @@ import pandas as pd
 import pytest
 
 import config
-from data import edibert_market_range as emr
+from data import tared_market_range as emr
 from data import live_consumption
 
 

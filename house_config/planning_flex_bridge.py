@@ -75,11 +75,11 @@ def tariff_reference_fingerprint(scenario_params: dict | None) -> tuple:
     """Vergleichsschlüssel für Referenz-Tarife (Import/Export)."""
     if not scenario_params:
         return ()
-    from data.edibert_slot_prices import EDIBERT_PRICING_KEY
+    from data.tared_slot_prices import TARED_PRICING_KEY
 
     import_spec = scenario_params.get("_import_tariff_spec")
     export_spec = scenario_params.get("_export_tariff_spec")
-    ref = scenario_params.get(EDIBERT_PRICING_KEY) or {}
+    ref = scenario_params.get(TARED_PRICING_KEY) or {}
     user_fixed = ref.get("user_fixed") or {}
     return (
         import_spec.get("id") if isinstance(import_spec, dict) else None,
@@ -132,11 +132,11 @@ def profile_reference_fingerprint(scenario_params: dict | None) -> tuple:
     """
     if not scenario_params:
         return ()
-    from data.edibert_slot_prices import EDIBERT_PRICING_KEY
+    from data.tared_slot_prices import TARED_PRICING_KEY
 
     profile = scenario_params.get("_house_profile")
     profile_id = str(profile.get("id") or "") if isinstance(profile, dict) else ""
-    ref = scenario_params.get(EDIBERT_PRICING_KEY) or {}
+    ref = scenario_params.get(TARED_PRICING_KEY) or {}
     netznutzung = ref.get("netznutzung")
     area = (
         tuple(sorted((str(k), repr(v)) for k, v in netznutzung.items()))

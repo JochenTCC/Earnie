@@ -1,4 +1,4 @@
-"""Edibert P2: Netznutzung split (dm5.netznutzung_split) and tariff format (tf1.tariff_format)."""
+"""Earnie-TarEd P2: Netznutzung split (dm5.netznutzung_split) and tariff format (tf1.tariff_format)."""
 from __future__ import annotations
 
 import json
@@ -7,9 +7,9 @@ from pathlib import Path
 
 import pytest
 
-from house_config.edibert_tariffs import (
-    EDIBERT_TARIFF_FORMAT,
-    EDIBERT_TARIFF_TRACK_FILES,
+from house_config.tared_tariffs import (
+    TARED_TARIFF_FORMAT,
+    TARED_TARIFF_TRACK_FILES,
 )
 from runtime_store.data_model import (
     CURRENT_DATA_MODEL,
@@ -42,9 +42,9 @@ def _json(path: Path) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def test_tracks_match_edibert() -> None:
-    assert CURRENT_TARIFF_FORMAT == EDIBERT_TARIFF_FORMAT
-    assert TARIFF_TRACK_FILES == frozenset(EDIBERT_TARIFF_TRACK_FILES)
+def test_tracks_match_tared() -> None:
+    assert CURRENT_TARIFF_FORMAT == TARED_TARIFF_FORMAT
+    assert TARIFF_TRACK_FILES == frozenset(TARED_TARIFF_TRACK_FILES)
     assert CURRENT_DATA_MODEL == 6
 
 
@@ -220,7 +220,7 @@ def test_tariff_loader_fails_fast_on_untagged_file() -> None:
 
 
 def test_own_grid_fee_writes_user_area(tmp_path: Path) -> None:
-    from house_config.edibert_tariffs import load_grid_fees, profile_grid_fee
+    from house_config.tared_tariffs import load_grid_fees, profile_grid_fee
     from house_config.own_grid_fee import OWN_AREA, OWN_BASE_KEY, persist_own_grid_fee
 
     shutil.copy(Path("share/config/grid_fees.json"), tmp_path / "grid_fees.json")
@@ -257,7 +257,7 @@ def test_own_grid_fee_writes_user_area(tmp_path: Path) -> None:
 
 def test_own_grid_fee_keeps_what_the_form_does_not_edit(tmp_path: Path) -> None:
     """A migrated grid base fee and time rules survive saving the house profile."""
-    from house_config.edibert_tariffs import load_grid_fees, profile_grid_fee
+    from house_config.tared_tariffs import load_grid_fees, profile_grid_fee
     from house_config.own_grid_fee import OWN_AREA, OWN_BASE_KEY, persist_own_grid_fee
 
     shutil.copy(Path("share/config/grid_fees.json"), tmp_path / "grid_fees.json")
@@ -343,7 +343,7 @@ def _migrated_with_monthly_fee(tmp_path: Path, area_ids: dict[str, str]) -> Path
 
 
 def test_monthly_grid_fee_moves_into_the_shared_user_area(tmp_path: Path) -> None:
-    """Edibert v0.1.12 pin: the fee becomes the fixed amount of the area all profiles use."""
+    """Earnie-TarEd v0.1.12 pin: the fee becomes the fixed amount of the area all profiles use."""
     same = {"profile_a": "user_profile_a", "profile_b": "user_profile_a", "profile_c": "user_profile_a"}
     config_dir = _migrated_with_monthly_fee(tmp_path, same)
     plan = plan_migration(config_dir)

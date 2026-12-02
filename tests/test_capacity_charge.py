@@ -1,4 +1,4 @@
-"""Capacity charge in the SE: month peak, amount from Edibert, summary, invoice, table."""
+"""Capacity charge in the SE: month peak, amount from Earnie-TarEd, summary, invoice, table."""
 from __future__ import annotations
 
 import json
@@ -10,7 +10,7 @@ import pandas as pd
 import pytest
 
 import config
-from house_config.edibert_tariffs import EdibertLoadError
+from house_config.tared_tariffs import TaredLoadError
 from house_config.scenario_resolution import resolve_scenario_settings
 from simulation.backtesting_log import _build_summary, _fee_and_summary_parts
 from simulation.capacity_charge import (
@@ -176,10 +176,10 @@ def test_no_charge_before_the_area_starts(tmp_path):
 
 def test_gap_fails_loud_and_before_the_run(tmp_path):
     params = _params(tmp_path, [_charge(valid_from="2027-01-01", valid_to="2027-01-31")])
-    with pytest.raises(EdibertLoadError, match="kein Leistungspreis für 2027-02") as exc:
+    with pytest.raises(TaredLoadError, match="kein Leistungspreis für 2027-02") as exc:
         capacity_for_result(_frame({datetime(2027, 2, 3, 18): 3.0}), params)
     assert exc.value.code == "CAPACITY_CHARGE_MISSING"
-    with pytest.raises(EdibertLoadError, match="2027-02"):
+    with pytest.raises(TaredLoadError, match="2027-02"):
         check_capacity_coverage(params, pd.Timestamp("2027-01-01"), pd.Timestamp("2027-03-31"))
 
 

@@ -189,7 +189,7 @@ def test_build_open_meteo_climate_bundle_raises_on_api_error(monkeypatch):
 
     monkeypatch.setattr(requests, "get", _fake_get)
     monkeypatch.setattr("opendata.http.time.sleep", lambda *_args, **_kwargs: None)
-    # A connection error is not retried (opendata, Edibert P6 D3).
+    # A connection error is not retried (opendata, Earnie-TarEd P6 D3).
     with pytest.raises(ApiUnreachableError, match="nicht erreichbar"):
         archive.build_open_meteo_climate_bundle(
             date(2024, 7, 13),

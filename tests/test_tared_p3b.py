@@ -1,4 +1,4 @@
-"""Edibert P3b: engine switch — partial hours (D1), required tariffs (D2), invoice, fingerprint."""
+"""Earnie-TarEd P3b: engine switch — partial hours (D1), required tariffs (D2), invoice, fingerprint."""
 from __future__ import annotations
 
 import json
@@ -11,7 +11,7 @@ import pytest
 
 import config
 from data.backtesting_prices import import_brutto_cent_for_slots, pricing_kwargs_from_resolved
-from data.edibert_slot_prices import EDIBERT_PRICING_KEY, price_points, pricing_digest
+from data.tared_slot_prices import TARED_PRICING_KEY, price_points, pricing_digest
 from data.feed_in_prices import enrich_matrix_feed_in_prices, feed_in_settings_from_dict
 from house_config.netznutzung import default_netznutzung_config, normalize_netznutzung_config
 from house_config.scenario_resolution import resolve_scenario_settings
@@ -181,7 +181,7 @@ def test_tariff_info_carries_catalog_parameters(profiles_path):
     assert resolved["k_push_cent"] == pytest.approx(exp["k_push_cent"])
 
 
-# --- SE invoice: grid-fee line from Edibert -------------------------------------------
+# --- SE invoice: grid-fee line from Earnie-TarEd -------------------------------------------
 
 
 def test_invoice_splits_arbeitspreis_by_time_window(profiles_path):
@@ -250,7 +250,7 @@ def test_pricing_digest_follows_catalog_content(tmp_path, profiles_path):
     shutil.copy(GRID_FEES, grid)
     settings = {"import_tariff_id": "at_vkw_strom_duo", "export_tariff_id": "dynamic_epex"}
     ref = _resolve(settings, profiles_path, tariffs_path=str(tariffs),
-                   grid_fees_path=str(grid))[EDIBERT_PRICING_KEY]
+                   grid_fees_path=str(grid))[TARED_PRICING_KEY]
     before = pricing_digest(ref)
 
     doc = json.loads(tariffs.read_text(encoding="utf-8"))
@@ -276,7 +276,7 @@ def test_pricing_digest_follows_grid_rule_set(tmp_path, profiles_path):
     shutil.copy(GRID_FEES, grid)
     ref = _resolve({"import_tariff_id": "awattar_at", "export_tariff_id": "dynamic_epex"},
                    profiles_path, tariffs_path=str(tariffs),
-                   grid_fees_path=str(grid))[EDIBERT_PRICING_KEY]
+                   grid_fees_path=str(grid))[TARED_PRICING_KEY]
     before = pricing_digest(ref)
     doc = json.loads(grid.read_text(encoding="utf-8"))
     doc["rule_sets"]["AT_NE7"][0]["effect"]["value"] = 25.0
@@ -320,7 +320,7 @@ def test_catalog_duo_covers_day_before_2025_run_start(profiles_path, tariff_id):
                         profiles_path)
     warnings: list[str] = []
     points = price_points(
-        "import", [datetime(2024, 12, 31, 20)], [None], resolved[EDIBERT_PRICING_KEY],
+        "import", [datetime(2024, 12, 31, 20)], [None], resolved[TARED_PRICING_KEY],
         warnings_out=warnings,
     )
     assert not any(w.startswith("MONTH_RATE_FALLBACK") for w in warnings)

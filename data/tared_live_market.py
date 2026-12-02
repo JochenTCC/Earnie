@@ -1,6 +1,6 @@
-"""Live Day-Ahead prices through Edibert's market chain (Edibert P4a).
+"""Live Day-Ahead prices through Earnie-TarEd's market chain (Earnie-TarEd P4a).
 
-Edibert asks its cache, then ENTSO-E (with ``ENTSOE_API_TOKEN``), Energy-Charts and
+Earnie-TarEd asks its cache, then ENTSO-E (with ``ENTSOE_API_TOKEN``), Energy-Charts and
 aWATTar (AT / DE-LU only; CH has no third source). Every HTTP request goes through
 :func:`_shadow_get`, so Prod records each answer under its ``ext:prices:*`` feed key
 and Shadow replays it. Seven days before today are part of the window: they are the
@@ -13,28 +13,26 @@ import logging
 import os
 import re
 from datetime import datetime
-from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 from zoneinfo import ZoneInfo
 
 import requests
-from edibert import api
+from tared import api
 
 import config
 from data.market_prices import MAX_MIRROR_LOOKBACK_DAYS, normalize_price_slot
-from house_config.edibert_tariffs import market_zone
+from data.tared_market_range import market_cache_dir
+from house_config.tared_tariffs import market_zone
 from runtime_store.cycle_duration_stats import (
     EVENT_DAY_AHEAD_FETCH,
     record_event as record_cycle_event,
 )
-from runtime_store.persist_paths import runtime_path
 from runtime_store.planning_clock import planning_now
 
 logger = logging.getLogger(__name__)
 
 HTTP_TIMEOUT_S = 30
-CACHE_DIR_NAME = "edibert_market"
 _USER_AGENT = "Earnie (energy optimizer; live day-ahead prices)"
 _FEED_BY_HOST = {
     "web-api.tp.entsoe.eu": "ext:prices:entsoe",
@@ -100,7 +98,7 @@ def _replay_text(feed_key: str) -> str | None:
 
 
 def _shadow_get(url: str, params: Any, timeout: float) -> str:
-    """Edibert ``HttpGet``: shadow-aware request; failures raise ``api.MarketSourceError``."""
+    """Earnie-TarEd ``HttpGet``: shadow-aware request; failures raise ``api.MarketSourceError``."""
     from runtime_store.shadow.mode import is_shadow_mode
     from runtime_store.shadow.transport import ext_get, safe_record
 
@@ -168,7 +166,7 @@ def fetch_live_day_ahead_prices(
 ) -> list[dict[str, Any]] | None:
     """
     Day-Ahead prices for live planning: seven days back up to today, or tomorrow
-    from the 12:00 publish on (Edibert ``market_live``).
+    from the 12:00 publish on (Earnie-TarEd ``market_live``).
 
     ``planning_end`` only sets the time zone of the planning clock; slots beyond the
     last published day are filled by ``resolve_market_slots`` (mirror / forecast).
@@ -191,7 +189,7 @@ def fetch_live_day_ahead_prices(
     try:
         data = api.market_live(
             zone,
-            Path(runtime_path(CACHE_DIR_NAME)),
+            market_cache_dir(),
             tz,
             entsoe_token=read_entsoe_api_token(),
             get=_get,
@@ -199,7 +197,7 @@ def fetch_live_day_ahead_prices(
             timeout=HTTP_TIMEOUT_S,
             now=planning_now(tz),
         )
-    except api.EdibertError as exc:
+    except api.TaredError as exc:
         if exc.code != api.ErrorCode.MARKET_DATA_UNAVAILABLE:
             raise
         logger.error("Keine Day-Ahead-Preise für %s: %s", zone, exc)

@@ -173,7 +173,7 @@ USER_GRID_FEES_JSON = "user_grid_fees.json"
 
 
 def user_grid_fees_path_for(grid_fees_path: str) -> str:
-    """Edibert user grid areas (``user_grid_fees.json``) next to the given ``grid_fees.json``."""
+    """Earnie-TarEd user grid areas (``user_grid_fees.json``) next to the given ``grid_fees.json``."""
     return os.path.join(os.path.dirname(grid_fees_path), USER_GRID_FEES_JSON)
 
 
@@ -548,7 +548,7 @@ USER_TARIFFS_JSON = "user_tariffs.json"
 
 
 def user_tariffs_path_for(tariffs_path: str) -> str:
-    """Edibert user file (``user_tariffs.json``) next to the given ``tariffs.json``."""
+    """Earnie-TarEd user file (``user_tariffs.json``) next to the given ``tariffs.json``."""
     return os.path.join(os.path.dirname(tariffs_path), USER_TARIFFS_JSON)
 
 

@@ -1,4 +1,4 @@
-"""SE / backtesting market prices through Edibert's archive (Edibert P4b)."""
+"""SE / backtesting market prices through Earnie-TarEd's archive (Earnie-TarEd P4b)."""
 from __future__ import annotations
 
 import json
@@ -6,15 +6,15 @@ from datetime import UTC, datetime, timedelta
 
 import pandas as pd
 import pytest
-from edibert import api
+from tared import api
 
-from data import edibert_market_range as emr
+from data import tared_market_range as emr
 
 API_CFG = {"price_source": "api"}
 
 
 class _EnergyCharts:
-    """Fake Edibert ``http_get`` for Energy-Charts: EUR/MWh = 100 × UTC hour of the slot."""
+    """Fake Earnie-TarEd ``http_get`` for Energy-Charts: EUR/MWh = 100 × UTC hour of the slot."""
 
     def __init__(self, fail: bool = False) -> None:
         self.fail = fail
@@ -39,7 +39,7 @@ class _EnergyCharts:
 def archive(tmp_path, monkeypatch):
     monkeypatch.setenv("EARNIE_RUNTIME_PATH", str(tmp_path))
     web = _EnergyCharts()
-    monkeypatch.setattr("edibert.market.archive.http_get", web)
+    monkeypatch.setattr("tared.market.archive.http_get", web)
     return {"web": web, "dir": tmp_path}
 
 
@@ -62,7 +62,7 @@ def test_a_cached_month_is_not_asked_again(archive):
     again = emr.load_market_prices(day, day + pd.Timedelta(days=1), API_CFG, market_zone="DE-LU")
 
     assert len(archive["web"].calls) == 1
-    assert (archive["dir"] / "edibert_market" / "market_archive" / "DE-LU" / "2025-06.json").is_file()
+    assert (archive["dir"] / "tared_market" / "market_archive" / "DE-LU" / "2025-06.json").is_file()
     pd.testing.assert_frame_equal(first, again.iloc[: len(first)])
 
 
@@ -79,7 +79,7 @@ def test_no_zone_at_all_fails_loud(archive):
 
 def test_no_answer_and_no_cache_fails_loud_without_awattar(archive):
     archive["web"].fail = True
-    with pytest.raises(api.EdibertError) as exc:
+    with pytest.raises(api.TaredError) as exc:
         emr.load_market_prices(
             pd.Timestamp("2025-06-10"), pd.Timestamp("2025-06-10"), API_CFG, market_zone="AT"
         )

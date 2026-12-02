@@ -297,8 +297,8 @@ def _render_scenario_entity_picks(ctx: dict) -> dict:
 
 
 def _import_cap_grid_fee(picks: dict):
-    """Edibert grid fee of the picked house profile; ``None`` without profile or area."""
-    from house_config import edibert_tariffs as eb
+    """Earnie-TarEd grid fee of the picked house profile; ``None`` without profile or area."""
+    from house_config import tared_tariffs as eb
     from runtime_store.persist_paths import resolve_grid_fees_json_path
 
     profile = picks.get("selected_profile") or {}
@@ -310,7 +310,7 @@ def _import_cap_grid_fee(picks: dict):
 
 def _render_scenario_import_cap(ctx: dict, picks: dict) -> tuple[str, ...]:
     """Cap and margin for the capacity charge; returns the errors that stop saving."""
-    from house_config.edibert_tariffs import EdibertLoadError
+    from house_config.tared_tariffs import TaredLoadError
     from house_config.import_cap import (
         IMPORT_CAP_KEY,
         IMPORT_CAP_MARGIN_KEY,
@@ -365,7 +365,7 @@ def _render_scenario_import_cap(ctx: dict, picks: dict) -> tuple[str, ...]:
     try:
         cap = parse_import_cap({IMPORT_CAP_KEY: cap_kw, IMPORT_CAP_MARGIN_KEY: margin_kw})
         check = check_import_cap(cap, _import_cap_grid_fee(picks), planning_now().date())
-    except (ValueError, EdibertLoadError) as exc:
+    except (ValueError, TaredLoadError) as exc:
         st.error(str(exc))
         return (str(exc),)
     for error in check.errors:

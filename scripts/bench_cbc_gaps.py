@@ -15,7 +15,7 @@ os.environ.setdefault("EARNIE_OFFLINE", "1")
 from runtime_store.config_load import load_config_or_exit
 
 config = load_config_or_exit()
-from data.edibert_market_range import load_market_prices
+from data.tared_market_range import load_market_prices
 from optimizer.cbc_solver import (
     apply_cbc_solver_env,
     clear_cbc_solver_env,

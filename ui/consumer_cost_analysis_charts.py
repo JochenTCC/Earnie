@@ -7,7 +7,7 @@ from typing import Any
 
 import plotly.graph_objects as go
 import streamlit as st
-from edibert.ui.number_columns import localized_number_column
+from tared.ui.number_columns import localized_number_column
 
 import config
 from ui.chart_colors import (

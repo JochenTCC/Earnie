@@ -477,7 +477,7 @@ def render_scenario_invoice_markdown(
     ``booked_consumption`` is this result's ``booked_consumption_totals`` entry —
     the same source as SE Gesamtkosten Jahres Verbrauch / Speicher-Standby.
 
-    ``grid_fee`` is the house-profile grid fee resolved by Edibert (``InvoiceGridFee``).
+    ``grid_fee`` is the house-profile grid fee resolved by Earnie-TarEd (``InvoiceGridFee``).
     When set, Jahr splits Lieferant vs Netznutzung (same Gesamt; AP already in k_act).
     """
     ctx = _build_invoice_year_context(

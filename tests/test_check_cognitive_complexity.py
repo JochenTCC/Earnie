@@ -35,7 +35,7 @@ def test_scope_follows_sonar_project_properties():
         ("optimizer/milp_horizon.py", True),
         ("main.py", True),
         ("house_sim/core/evcs.py", True),
-        ("data/edibert_slot_prices.py", True),
+        ("data/tared_slot_prices.py", True),
         ("runtime_store/migration/steps/ehal_bindings.py", True),
         ("integrations/loxone_structure.py", True),
         ("integrations/loxone_mcp_probe.py", False),

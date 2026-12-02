@@ -1,7 +1,7 @@
-"""Numbers in the viewer's browser language, on top of ``edibert.i18n.numbers``.
+"""Numbers in the viewer's browser language, on top of ``tared.i18n.numbers``.
 
 Streamlit renders on the server, so the container locale says nothing about the viewer.
-The ``Accept-Language`` header of the request does: Edibert picks the supported language
+The ``Accept-Language`` header of the request does: Earnie-TarEd picks the supported language
 (``en`` / ``de``) the browser prefers most. Without a header (AppTest, scripts) or when the
 header names neither language, Earnie uses ``de``, because its UI is German.
 
@@ -10,7 +10,7 @@ Three paths, one per way a number reaches the screen:
 * Text built on the server: ``format_decimal`` / ``format_general`` and the amount helpers.
   The units are Earnie's own wording (``€``, ``Cent/kWh``, ``kWh``).
 * Plotly: ``localized_figure`` around every figure passed to ``st.plotly_chart``.
-* Numeric table columns: ``edibert.ui.number_columns.localized_number_column``. The browser
+* Numeric table columns: ``tared.ui.number_columns.localized_number_column``. The browser
   formats them by its own locale, so a browser in neither language can differ from the text.
 
 ``st.number_input`` is not covered: Streamlit writes its printf format with a point.
@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import plotly.graph_objects as go
 import streamlit as st
-from edibert.i18n import numbers
+from tared.i18n import numbers
 
 UI_LANGUAGE = "de"
 

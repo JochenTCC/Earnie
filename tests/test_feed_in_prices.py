@@ -1,4 +1,4 @@
-"""Tests für die Einspeisevergütung je Slot (Einspeisetarif, bepreist von Edibert)."""
+"""Tests für die Einspeisevergütung je Slot (Einspeisetarif, bepreist von Earnie-TarEd)."""
 from __future__ import annotations
 
 import json
@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from data.edibert_slot_prices import EDIBERT_PRICING_KEY, pricing_reference
+from data.tared_slot_prices import TARED_PRICING_KEY, pricing_reference
 from data.feed_in_prices import (
     FeedInSettings,
     enrich_matrix_feed_in_prices,
@@ -21,7 +21,7 @@ VIENNA = ZoneInfo("Europe/Vienna")
 
 
 def _settings(tmp_path, tariff: dict) -> FeedInSettings:
-    """FeedInSettings with an export tariff file of one entry (Edibert format)."""
+    """FeedInSettings with an export tariff file of one entry (Earnie-TarEd format)."""
     entry = {"label": "Test", "land": "AT", "supplier_id": "test", "vat_percent": 0.0, **tariff}
     path = tmp_path / "tariffs.json"
     path.write_text(
@@ -32,7 +32,7 @@ def _settings(tmp_path, tariff: dict) -> FeedInSettings:
         tariffs_path=str(path), grid_fees_path=None, import_tariff_id=None,
         export_tariff_id=entry["id"], timezone_name="Europe/Vienna", profile={"land": "AT"},
     )
-    return feed_in_settings_from_dict({"k_push_cent": 0.0, EDIBERT_PRICING_KEY: ref})
+    return feed_in_settings_from_dict({"k_push_cent": 0.0, TARED_PRICING_KEY: ref})
 
 
 def _matrix(prices: list[float]) -> list[dict]:
@@ -46,7 +46,7 @@ def _matrix(prices: list[float]) -> list[dict]:
 def test_feed_in_settings_k_push_cent_only_for_a_fixed_export_tariff():
     assert feed_in_settings_from_dict({}).k_push_cent is None
     settings = feed_in_settings_from_dict({"k_push_cent": 3.7})
-    assert settings == FeedInSettings(k_push_cent=3.7, edibert_pricing=None)
+    assert settings == FeedInSettings(k_push_cent=3.7, tared_pricing=None)
 
 
 def test_spot_export_hourly_settlement_bills_hour_mean(tmp_path):
@@ -93,7 +93,7 @@ def test_export_price_needs_slot_datetime(tmp_path):
 
 
 def test_export_price_needs_reference():
-    with pytest.raises(ValueError, match="Edibert-Preisreferenz"):
+    with pytest.raises(ValueError, match="Earnie-TarEd-Preisreferenz"):
         export_cents_for_slots([datetime(2026, 7, 1, 10)], [5.0], FeedInSettings(k_push_cent=3.5))
 
 

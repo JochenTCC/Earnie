@@ -647,12 +647,12 @@ def test_c9_unknown_power_header_raises(tmp_path):
 
 
 def _d1_params(profile_id: str, *, land: str = "AT", area: str = "AT-VBG", vat: float = 20.0):
-    from data.edibert_slot_prices import EDIBERT_PRICING_KEY
+    from data.tared_slot_prices import TARED_PRICING_KEY
 
     return {
         "pv_kwp": 0.0,
         "_house_profile": {"id": profile_id, "land": land},
-        EDIBERT_PRICING_KEY: {
+        TARED_PRICING_KEY: {
             "land": land,
             "region": None,
             "netznutzung": {"area_id": area, "include_status": ["verordnet"]},

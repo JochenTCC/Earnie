@@ -90,7 +90,7 @@ def test_export_monthly_ui_label() -> None:
     )
 
 
-def test_labels_follow_edibert_editor_wording() -> None:
+def test_labels_follow_tared_editor_wording() -> None:
     assert IMPORT_TYPE_LABELS == {
         "fixed_cent": "Festpreis – Bezug",
         "spot_hourly": "Börsenpreis + Aufschlag – Bezug",

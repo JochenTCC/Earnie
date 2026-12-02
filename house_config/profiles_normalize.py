@@ -137,11 +137,11 @@ def _float_field_or_default(raw: dict, key: str, default: float) -> float:
 
 
 def _normalize_region(raw: dict, land: str) -> str:
-    """Optional holiday region (Bundesland/Kanton) for Edibert; empty = none. Unknown = error."""
+    """Optional holiday region (Bundesland/Kanton) for Earnie-TarEd; empty = none. Unknown = error."""
     region = str(raw.get("region", "") or "").strip()
     if not region:
         return ""
-    from house_config.edibert_tariffs import holiday_regions
+    from house_config.tared_tariffs import holiday_regions
 
     if region not in holiday_regions(land):
         raise ValueError(

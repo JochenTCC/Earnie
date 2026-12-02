@@ -40,7 +40,7 @@ One row per scenario, in file order: Position · Bezeichnung (click = open in th
 
 1. **Bezeichnung** (open) — label; Live info; missing-references warning + "Fehlende Verweise entfernen".
 2. **Komponenten** (open) — Hausprofil (+ location caption), Batterien, PV-Felder, imported PV option, Heizsystem.
-3. **Tarife** (open) — land / type filter, Bezugs- and Einspeisetarif (+ own fixed prices), Edibert preview; nested, collapsed: next-month rates and tariff editor links.
+3. **Tarife** (open) — land / type filter, Bezugs- and Einspeisetarif (+ own fixed prices), Earnie-TarEd preview; nested, collapsed: next-month rates and tariff editor links.
 4. **Bezugsgrenze / Leistungspreis** (collapsed, status in title) — cap, margin, live mode.
 5. **Szenario entfernen …** with a confirmation step (not for Live).
 

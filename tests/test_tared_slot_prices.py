@@ -1,4 +1,4 @@
-"""Slot prices through Edibert (P3a parity fixture, P3b only engine): adapter and seams."""
+"""Slot prices through Earnie-TarEd (P3a parity fixture, P3b only engine): adapter and seams."""
 from __future__ import annotations
 
 import json
@@ -9,22 +9,22 @@ import pytest
 
 import config
 from data.backtesting_prices import import_brutto_cent_for_slots, pricing_kwargs_from_resolved
-from data.edibert_slot_prices import (
-    EDIBERT_PRICING_KEY,
+from data.tared_slot_prices import (
+    TARED_PRICING_KEY,
     import_cents,
     price_points,
     pricing_reference,
     require_pricing_reference,
 )
 from data.feed_in_prices import enrich_matrix_feed_in_prices, feed_in_settings_from_dict
-from house_config.edibert_tariffs import EdibertLoadError
+from house_config.tared_tariffs import TaredLoadError
 from house_config.netznutzung import default_netznutzung_config
 from house_config.scenario_resolution import resolve_scenario_settings
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 CATALOG = str(REPO_ROOT / "share" / "config" / "tariffs.json")
 GRID_FEES = str(REPO_ROOT / "share" / "config" / "grid_fees.json")
-FIXTURE = REPO_ROOT / "tests" / "fixtures" / "edibert_parity" / "expected_prices.json"
+FIXTURE = REPO_ROOT / "tests" / "fixtures" / "tared_parity" / "expected_prices.json"
 TOLERANCE = 1e-4
 
 
@@ -71,11 +71,11 @@ def _fixture_points(expected: dict, slots: list[datetime], epex: list[float], gr
     return price_points(direction, slots, epex, ref)
 
 
-# --- Committed fixture (Earnie's prices before P3b; also Edibert's compatibility data) ---
+# --- Committed fixture (Earnie's prices before P3b; also Earnie-TarEd's compatibility data) ---
 
-# Triaged deviations (docs/dev/edibert-integration.md § P3a, triage table): Earnie bug, Edibert
+# Triaged deviations (docs/dev/tared-integration.md § P3a, triage table): Earnie bug, Earnie-TarEd
 # correct. Hourly settlement grouped by wall-clock hour, so on the autumn DST night Earnie
-# averaged both 02:00 hours (CEST and CET, eight quarter-hours); Edibert per real hour.
+# averaged both 02:00 hours (CEST and CET, eight quarter-hours); Earnie-TarEd per real hour.
 DST_REPEATED_HOUR = {
     ("dst_autumn_2025", "import", "awattar_at"),
     ("dst_autumn_2025", "export", "dynamic_epex"),
@@ -83,7 +83,7 @@ DST_REPEATED_HOUR = {
 
 
 @pytest.mark.parametrize(("window", "expected"), _fixture_params())
-def test_edibert_matches_fixture(window, expected, work_price_grid_fees):
+def test_tared_matches_fixture(window, expected, work_price_grid_fees):
     slots = [datetime.fromisoformat(slot) for slot in window["slots"]]
     points = _fixture_points(expected, slots, window["epex_cent"], work_price_grid_fees)
     cents = [p.cent for p in points]
@@ -155,7 +155,7 @@ def _snap_day_slots() -> tuple[list[datetime], list[float]]:
 
 
 def test_resolution_attaches_plain_reference(scenario):
-    ref = scenario()[EDIBERT_PRICING_KEY]
+    ref = scenario()[TARED_PRICING_KEY]
     assert ref["import_tariff_id"] == "awattar_at"
     assert ref["netznutzung"]["area_id"] == "AT-VBG"
     json.dumps(ref)  # plain data: travels through SE workers and debug dumps
@@ -165,7 +165,7 @@ def test_import_seam_prices_snap_window(scenario):
     slots, epex = _snap_day_slots()
     kwargs = pricing_kwargs_from_resolved(scenario())
     k_act = import_brutto_cent_for_slots(epex, slots, **kwargs)
-    points = price_points("import", slots, epex, kwargs["edibert_pricing"])
+    points = price_points("import", slots, epex, kwargs["tared_pricing"])
     assert k_act == [p.cent for p in points]
     grid = {round(p.grid_cent, 4) for p in points}
     # base price outside, SNAP (−20 % on the work price only) inside 10–16 h, 1.113 grid loss and levies in both
@@ -176,25 +176,25 @@ def test_export_seam_fills_every_row(scenario):
     slots, epex = _snap_day_slots()
     matrix = [{"slot_datetime": s, "price_buy": e} for s, e in zip(slots, epex)]
     enrich_matrix_feed_in_prices(matrix, feed_in_settings_from_dict(scenario()))
-    ref = scenario()[EDIBERT_PRICING_KEY]
+    ref = scenario()[TARED_PRICING_KEY]
     assert [row["k_push_act"] for row in matrix] == [
         p.cent for p in price_points("export", slots, epex, ref)
     ]
 
 
 def test_partial_hour_without_market_source_is_an_error(scenario):
-    """An hour the input covers only partly is Edibert's error, never a partial mean."""
+    """An hour the input covers only partly is Earnie-TarEd's error, never a partial mean."""
     kwargs = pricing_kwargs_from_resolved(scenario())
     slots = [datetime(2026, 7, 1, 10, 30), datetime(2026, 7, 1, 10, 45)]
-    with pytest.raises(EdibertLoadError) as info:
+    with pytest.raises(TaredLoadError) as info:
         import_brutto_cent_for_slots([5.0, 6.0], slots, **kwargs)
     assert info.value.code == "PRICE_MISSING"
 
 
 def test_pricing_needs_reference():
-    with pytest.raises(ValueError, match="Edibert-Preisreferenz"):
+    with pytest.raises(ValueError, match="Earnie-TarEd-Preisreferenz"):
         import_brutto_cent_for_slots([5.0], [datetime(2026, 7, 1, 10)])
-    with pytest.raises(ValueError, match="Edibert-Preisreferenz"):
+    with pytest.raises(ValueError, match="Earnie-TarEd-Preisreferenz"):
         require_pricing_reference({}, where="Test")
 
 
@@ -210,7 +210,7 @@ def test_user_fixed_price_with_land_vat_on_grid_fee(scenario):
     """T3: Eigener Festpreis, gross with the land's VAT on the net grid fee (AT-VBG, SNAP day)."""
     slots, epex = _snap_day_slots()
     resolved = scenario(**USER_FIXED)
-    assert resolved[EDIBERT_PRICING_KEY]["user_fixed"] == {
+    assert resolved[TARED_PRICING_KEY]["user_fixed"] == {
         "import": {"cent": 30.0, "vat_percent": 20.0},
         "export": {"cent": 8.0, "vat_percent": 0.0},
     }
@@ -238,7 +238,7 @@ def test_user_fixed_reference_needs_values():
     [((2026, 6), "prior_year", "2025-06", 7.5), ((2026, 8), "prior_month", "2026-07", 9.25)],
 )
 def test_monthly_fallback_surfaced(tmp_path, month, rule, used, cent):
-    """Edibert's MONTH_RATE_FALLBACK (Earnie's former order): prior year, then prior month."""
+    """Earnie-TarEd's MONTH_RATE_FALLBACK (Earnie's former order): prior year, then prior month."""
     rates = [
         {"year": 2025, "month": 6, "tariff_cent_kwh": 7.5},
         {"year": 2026, "month": 7, "tariff_cent_kwh": 9.25},
@@ -267,7 +267,7 @@ def test_monthly_fallback_surfaced(tmp_path, month, rule, used, cent):
     )
 
 
-def test_unknown_tariff_is_edibert_error():
+def test_unknown_tariff_is_tared_error():
     ref = pricing_reference(
         tariffs_path=CATALOG,
         grid_fees_path=GRID_FEES,
@@ -276,5 +276,5 @@ def test_unknown_tariff_is_edibert_error():
         timezone_name="Europe/Vienna",
         profile={"land": "AT"},
     )
-    with pytest.raises(EdibertLoadError):
+    with pytest.raises(TaredLoadError):
         import_cents([datetime(2026, 7, 1, 10)], [5.0], ref)

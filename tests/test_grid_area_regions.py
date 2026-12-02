@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from house_config.edibert_tariffs import area_in_region, grid_area_view, region_grid_area
+from house_config.tared_tariffs import area_in_region, grid_area_view, region_grid_area
 
 SHARE_GRID_FEES = Path(__file__).resolve().parents[1] / "share" / "config" / "grid_fees.json"
 

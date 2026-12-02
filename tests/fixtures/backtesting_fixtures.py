@@ -206,9 +206,9 @@ def fixture_tariff_params(
     *,
     timezone_name: str = "Europe/Vienna",
 ) -> dict:
-    """Tariff part of resolved scenario params for hand-built scenarios (Edibert P3b).
+    """Tariff part of resolved scenario params for hand-built scenarios (Earnie-TarEd P3b).
 
-    ``_edibert_pricing`` plus ``_import_tariff_spec`` / ``_export_tariff_spec`` / ``k_push_cent``
+    ``_tared_pricing`` plus ``_import_tariff_spec`` / ``_export_tariff_spec`` / ``k_push_cent``
     from the fixture ``tariffs.json``, exactly as the scenario resolution attaches them (no house
     profile, so no grid fee).
     """

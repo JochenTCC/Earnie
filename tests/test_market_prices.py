@@ -139,7 +139,7 @@ def test_mirror_keeps_the_wall_clock_time_across_the_spring_dst_change():
     assert resolved[0]["price_buy"] == 10.0
 
 
-def test_price_source_follows_the_edibert_method():
+def test_price_source_follows_the_tared_method():
     assert price_source_for_method("exact") == PRICE_SOURCE_DAY_AHEAD
     assert price_source_for_method("mirror") == PRICE_SOURCE_MIRRORED
     assert price_source_for_method("ols") == PRICE_SOURCE_PREDICTED
@@ -191,7 +191,7 @@ def test_hourly_market_expands_onto_quarter_hour_targets():
 
 
 def test_resolve_market_slots_leaves_retail_price_to_the_tariff():
-    """Since Edibert P3b the slots carry only market prices; k_act is priced per list."""
+    """Since Earnie-TarEd P3b the slots carry only market prices; k_act is priced per list."""
     slot = normalize_price_slot(datetime(2026, 9, 29, 10, 0, tzinfo=VIENNA))
     out = resolve_market_slots([{"timestamp": slot, "price_buy": 12.5}], [slot])
     assert out[0]["price_buy"] == 12.5

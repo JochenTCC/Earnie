@@ -296,7 +296,7 @@ def scenario_market_zone(scenario_ids: list[str], params: dict, user_dir: Path |
 
     A pack has one price file, so scenarios of two zones (an AT and a DE tariff) fail loud.
     """
-    from house_config.edibert_tariffs import market_zone
+    from house_config.tared_tariffs import market_zone
 
     tariffs = list(_load(SHARE / _TARIFFS_FILE)["import_tariffs"])
     if user_dir is not None:

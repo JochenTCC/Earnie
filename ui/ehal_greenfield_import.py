@@ -200,7 +200,7 @@ def _render_new_profile_grid_area() -> tuple[str | None, bool]:
     """No house profile yet: the import creates one and needs its grid area (no default)."""
     if (load_house_profiles().get("profiles") or {}):
         return None, True
-    from house_config.edibert_tariffs import grid_area_view
+    from house_config.tared_tariffs import grid_area_view
     from runtime_store.persist_paths import resolve_grid_fees_json_path
 
     areas = grid_area_view(resolve_grid_fees_json_path())["areas"]

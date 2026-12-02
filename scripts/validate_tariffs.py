@@ -71,7 +71,7 @@ def run_validation(
         tariffs_path=tariffs_path,
         scenarios_path=scenarios_path,
         schema_path=schema_path,
-        with_edibert=True,
+        with_tared=True,
         grid_fees_path=grid_fees_path,
         house_profiles_path=house_profiles_path,
     )
@@ -118,12 +118,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--grid-fees",
         default=None,
-        help="Pfad zu grid_fees.json (Standard: neben config.json); Prüfung über Edibert",
+        help="Pfad zu grid_fees.json (Standard: neben config.json); Prüfung über Earnie-TarEd",
     )
     parser.add_argument(
         "--house-profiles",
         default=None,
-        help="Pfad zu house_profiles.json (Standard: neben config.json); Region/Land über Edibert",
+        help="Pfad zu house_profiles.json (Standard: neben config.json); Region/Land über Earnie-TarEd",
     )
     parser.add_argument(
         "--skip-profiles",

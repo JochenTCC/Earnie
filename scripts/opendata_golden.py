@@ -1,4 +1,4 @@
-"""Recorded HTTP responses and golden outputs of the weather / power-data access (Edibert P6 parity).
+"""Recorded HTTP responses and golden outputs of the weather / power-data access (Earnie-TarEd P6 parity).
 
 ``record`` runs every public entry point of the Open-Meteo and Energy-Charts access once against
 the real services with the clock frozen at :data:`FROZEN_NOW`, and writes each response

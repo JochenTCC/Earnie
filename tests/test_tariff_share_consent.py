@@ -1,4 +1,4 @@
-"""Edibert share consent: stored answer and the exchange handed to the embedded editor."""
+"""Earnie-TarEd share consent: stored answer and the exchange handed to the embedded editor."""
 from __future__ import annotations
 
 import json
@@ -10,7 +10,7 @@ import pytest
 from runtime_store.persist_paths import tariff_share_state_file
 from runtime_store.tariff_share_consent import (
     OFF_EARNIE_OFFLINE,
-    OFF_EDIBERT_SWITCH,
+    OFF_TARED_SWITCH,
     OFF_NO_CONSENT,
     exchange_for_editor,
     load_consent,
@@ -21,8 +21,8 @@ from runtime_store.tariff_share_consent import (
 @pytest.fixture(autouse=True)
 def _isolated(tmp_path, monkeypatch):
     monkeypatch.setenv("EARNIE_RUNTIME_PATH", str(tmp_path))
-    monkeypatch.setenv("EDIBERT_EXCHANGE_URL", "http://127.0.0.1:9")
-    monkeypatch.delenv("EDIBERT_EXCHANGE_OFF", raising=False)
+    monkeypatch.setenv("TARED_EXCHANGE_URL", "http://127.0.0.1:9")
+    monkeypatch.delenv("TARED_EXCHANGE_OFF", raising=False)
     monkeypatch.delenv("EARNIE_OFFLINE", raising=False)
 
 
@@ -33,7 +33,7 @@ def test_missing_file_is_unset_and_gives_no_exchange():
 
 
 def test_consent_on_builds_client_and_transport_for_the_configured_server():
-    from edibert.exchange import ServerTransport
+    from tared.exchange import ServerTransport
 
     set_consent("on", today=date(2026, 10, 31))
     state = json.loads(Path(tariff_share_state_file()).read_text(encoding="utf-8"))
@@ -53,7 +53,7 @@ def test_revoked_consent_gives_no_exchange():
 
 @pytest.mark.parametrize(
     "env, reason",
-    [("EARNIE_OFFLINE", OFF_EARNIE_OFFLINE), ("EDIBERT_EXCHANGE_OFF", OFF_EDIBERT_SWITCH)],
+    [("EARNIE_OFFLINE", OFF_EARNIE_OFFLINE), ("TARED_EXCHANGE_OFF", OFF_TARED_SWITCH)],
 )
 def test_off_switches_win_over_consent(monkeypatch, env, reason):
     set_consent("on")

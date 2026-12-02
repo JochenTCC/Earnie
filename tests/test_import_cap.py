@@ -8,7 +8,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from edibert.capacity import parse_capacity_charges
+from tared.capacity import parse_capacity_charges
 
 import config
 from house_config.entity_resolution import strip_assets_for_reference

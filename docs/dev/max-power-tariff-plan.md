@@ -16,8 +16,8 @@ Not in this item: the automatic peak budget, the effective price in the MILP, co
 
 | Area | Finding | Where |
 |---|---|---|
-| Edibert | `v0.1.16` is pinned (capacity module since `v0.1.14`) and has `capacity_charge_eur`, `capacity_ladder`, `charge_for_month`, `CapacityState`. `GridFee.capacity` holds the entries in effect. Default `include_status` is `verordnet` only. | `Edibert/src/edibert/capacity.py`, `gridfee.py:51` |
-| Prices | **No grid area in the shipped catalog has `capacity_charges`.** Earnie's user-area helper `flat_user_grid_area` does not write them, and the Edibert editor keeps them but does not edit them (Edibert backlog, open). Today they can only be typed into `user_grid_fees.json`. | `share/config/grid_fees.json`, `Edibert/src/edibert/editor/house.py:200` |
+| Earnie-TarEd | `v0.1.16` is pinned (capacity module since `v0.1.14`) and has `capacity_charge_eur`, `capacity_ladder`, `charge_for_month`, `CapacityState`. `GridFee.capacity` holds the entries in effect. Default `include_status` is `verordnet` only. | `Earnie-TarEd/src/tared/capacity.py`, `gridfee.py:51` |
+| Prices | **No grid area in the shipped catalog has `capacity_charges`.** Earnie's user-area helper `flat_user_grid_area` does not write them, and the Earnie-TarEd editor keeps them but does not edit them (Earnie-TarEd backlog, open). Today they can only be typed into `user_grid_fees.json`. | `share/config/grid_fees.json`, `Earnie-TarEd/src/tared/editor/house.py:200` |
 | MILP | Per-slot export caps exist as a list and are the model for import caps. `p_grid_buy` is not limited. Added constraints run after the model is built (`add_vendor_mode_export_constraints`). | `optimizer/milp_horizon.py:392-398`, `optimizer/milp.py:372` |
 | Infeasible plan | `_solve_milp_to_model` returns `None`, Live falls back to Automatik. So a hard cap needs a slack variable. | `optimizer/milp.py:382-384` |
 | SE plan | `milp_horizon_schedule` gets no caps at all, which is why `max_export_power_kw` has no effect in the SE. Import caps must be wired through. | `optimizer/simulation.py:375` |
@@ -25,7 +25,7 @@ Not in this item: the automatic peak budget, the effective price in the MILP, co
 | SE cost | Fees are one constant per month (`monthly_fee_by_scenario`). A capacity charge differs per month and per result, so this shape does not hold it. | `simulation/backtesting_log.py:124-144`, `ui/backtesting_results.py:179,265` |
 | SE invoice | The text says "Leistungspreis fehlt"; the fixed-amounts table is the model for the new line. | `simulation/se_invoice_netznutzung.py:194-217`, `simulation/se_invoice_markdown.py:216-222` |
 | Study | The ladder export sums `sim_cost` and excludes fixed fees, so a charge outside `sim_cost` leaves the study unchanged. | `simulation/reference_ladder_export.py:4,89` |
-| Load resolution | Profiles are still hourly in places (`load_hourly_profile_csv`, hourly resampling). 15-minute profiles belong to **Edibert meter CSV import**, Version 2.+1. Hourly means flatten short peaks, so SE peaks may be too low. Size not measured. | `data/consumption_profiles.py`, `data/cons_data_house_profile.py` |
+| Load resolution | Profiles are still hourly in places (`load_hourly_profile_csv`, hourly resampling). 15-minute profiles belong to **Earnie-TarEd meter CSV import**, Version 2.+1. Hourly means flatten short peaks, so SE peaks may be too low. Size not measured. | `data/consumption_profiles.py`, `data/cons_data_house_profile.py` |
 | Live measurement | The sampler closes clock-aligned quarter hours with `grid_kw`, from 30 s samples or the counter delta. That value is **net** of export inside the quarter hour; the bill needs import only. The counter delta runs from the first sample in the slot to the close, yet is divided by a fixed 0.25 h, so the window it covers is not exactly the quarter hour. The sampler state holds open samples only, so no month peak survives. | `runtime_store/power_interval_sampler.py:108-129`, `integrations/loxone_meter_energy.py:386`, `main.py:107-114` |
 | Replay | `recorder_replay` calls the MILP and must see the same cap and peak, as it does for the export limits. | `runtime_store/recorder_replay.py:631`, `main.py:631` |
 | Solver | CBC or HiGHS (the regression suite runs HiGHS in strict mode), with a two-stage relative gap. A large penalty in the objective widens what that gap allows on the energy cost. | `optimizer/cbc_solver.py` |
@@ -36,7 +36,7 @@ All accepted by the maintainer on 2026-11-07, as recommended. D4 and D6 go beyon
 
 | # | Question | Decision | Why |
 |---|---|---|---|
-| D1 | Where do prices come from in 2.8? | Catalog entries per grid area from the final SNE-T-V, as a data step like `tf1.grid_area_levies`. Until then test with a hand-written user area. Pull the Edibert editor field forward only if the SNE-T-V slips past the release. | Only per-area values are correct, and the editor is a separate Edibert release. Without D1 the feature ships invisible. |
+| D1 | Where do prices come from in 2.8? | Catalog entries per grid area from the final SNE-T-V, as a data step like `tf1.grid_area_levies`. Until then test with a hand-written user area. Pull the Earnie-TarEd editor field forward only if the SNE-T-V slips past the release. | Only per-area values are correct, and the editor is a separate Earnie-TarEd release. Without D1 the feature ships invisible. |
 | D2 | Where does the cap live? | Scenario field `import_cap_kw` with `import_cap_margin_kw`. The Live scenario is a scenario too, so Live and SE read one source. | The 2.8 scope has users compare caps by hand, which needs one cap per scenario. `plant.*` holds one value per file and does not reach the SE. |
 | D3 | Does the cap apply in months without a capacity charge? | No. It is active only where `charge_for_month` finds an entry; the UI shows "inaktiv bis …". A cap with no `netznutzung` is an error. | The start differs per grid area up to mid-2028. Earlier, the cap costs energy money and saves nothing. |
 | D4 | How is overshoot penalized? | Per-slot slack **plus** one overshoot variable per month, `S_m >= s[t]`. | This goes beyond the backlog text. Linear slack alone treats one slot at +4 kW like four slots at +1 kW, but the bill counts only the height. |
@@ -63,10 +63,10 @@ Each phase is one chat session and ends with green tests and a commit.
 
 **Built 2026-11-07.** Differences from the list below: `check_capacity_coverage` stops a run with a gap before it starts; the German docs changed with it. Measured for D9, on one house with 15 months of 10-minute import counter readings: the hourly peak is 8 % (0.6 kW) below the 15-minute peak in the median month and 15 % (1.2 kW) in the worst full month. Interpolating 10-minute readings makes the 15-minute value a lower bound. D9 stands, and caps compared on hourly profiles look easier to hold than they are. A real one-month SE on a copy of the offline fixture pack produced the log block and the invoices; the logged peaks matched the booked CSV, and every total equalled `sim_cost` plus the amount. That run has no battery cap and low load, so it checks the wiring, not the size of the charge.
 
-- `house_config/edibert_tariffs.py`: wrappers for `charge_for_month` and `capacity_charge_eur`, since it is the only module that calls `edibert.api`. German messages for `CAPACITY_CHARGE_MISSING` and `CAPACITY_STATE_*`.
+- `house_config/tared_tariffs.py`: wrappers for `charge_for_month` and `capacity_charge_eur`, since it is the only module that calls `tared.api`. German messages for `CAPACITY_CHARGE_MISSING` and `CAPACITY_STATE_*`.
 - New `simulation/capacity_charge.py`:
   - month peak per result from booked `import_kwh`, `kW = kWh / dt_h`, grouped by local calendar month, one value per slot (`heat_fuel.py` shows the deduplication; the autumn clock change needs its own test);
-  - month amount net from Edibert, gross with the import tariff's VAT, as in `grid_fixed_parts`.
+  - month amount net from Earnie-TarEd, gross with the import tariff's VAT, as in `grid_fixed_parts`.
 - Result: `{result_id: {month: CapacityMonth(peak_kw, billed_kw, net_eur, gross_eur)}}`. It stays outside `sim_cost` and is added after aggregation, like the fixed fees.
 - Carry it through `_build_summary`, `ui/backtesting_results.py`, the invoice (year line and a month table with peak and amount) and the hints. Remove "Leistungspreis fehlt".
 - Partial months count like the fixed fees, per calendar month touched, with a hint in the invoice.
@@ -209,8 +209,8 @@ Split on 2026-11-11 (maintainer) into **P6a** report, **P6b** Monitor page and *
 - Cap: cap, margin and the planning limit `max(cap, peak) − margin`; a peak above the cap is named.
 - Report (`import_cap_report_store.load()`): warning with count, first slot and main cause (most frequent `cause` over the slots, the earliest on a tie), a line for this month's measured overshoots, both as tables in an expander; info when the last cycle did not plan the cap (trivial window, Automatik); a caption when no report exists yet or the plan holds. The report has no timestamp of its own, so the block shows the plan's first slot.
 - Notices from `check_import_cap`: below the grid area's minimum (D5 at runtime: warning, cap used as entered), inactive until the charge starts, no released charge. A cap without grid area is an error.
-- Errors (Edibert gap `CAPACITY_CHARGE_MISSING`, unreadable store or report, unknown cause key) are shown as an error in the block; the rest of the Monitor still renders. During onboarding (`is_runtime_params_deferred`) the block is not shown.
-- **Tests:** `tests/test_capacity_charge_panel.py` (billing, minimum, band limit, unknown month, planning limit, inactive, D5, report and measured filtering, Edibert gap, main cause), `tests/apptest/test_capacity_charge_panel_apptest.py` (shown, hidden, warning with details, unknown month, not planned, D5, inactive, error), Monitor smoke: hidden without cap and charge.
+- Errors (Earnie-TarEd gap `CAPACITY_CHARGE_MISSING`, unreadable store or report, unknown cause key) are shown as an error in the block; the rest of the Monitor still renders. During onboarding (`is_runtime_params_deferred`) the block is not shown.
+- **Tests:** `tests/test_capacity_charge_panel.py` (billing, minimum, band limit, unknown month, planning limit, inactive, D5, report and measured filtering, Earnie-TarEd gap, main cause), `tests/apptest/test_capacity_charge_panel_apptest.py` (shown, hidden, warning with details, unknown month, not planned, D5, inactive, error), Monitor smoke: hidden without cap and charge.
 - **Not checked:** the block in a running app with a real cap; covered by AppTest only.
 
 **P6c built 2026-11-11.** The SE month report names days and causes; a HouseSim run at 1.5 kW and a first estimate of the margin's forecast part.
@@ -293,7 +293,7 @@ Steps, each committed to `main` with green tests (E4):
 
 - German user docs, in the same change as the behaviour where possible: `docs/konfiguration/preise.md`, `docs/referenz/tarife-quellen.md`, `docs/ui/betriebsmodi.md`, `docs/user-manual/Benutzer-Handbuch-Earnie.md`, `docs/einrichtung/betrieb.md`. They state: a reliable plan, no guarantee; start per grid area; prices with their status.
 - Catalog values per D1 once the SNE-T-V is final. A change to `grid_fees.json` needs a matching release on both sides if the format changes.
-- Backlog, Edibert backlog item and dev doc kept consistent. Release notes as a draft only.
+- Backlog, Earnie-TarEd backlog item and dev doc kept consistent. Release notes as a draft only.
 - `version.py` stays untouched until approved.
 
 ## Meter timing
@@ -324,7 +324,7 @@ Not used here, kept for later: the customer interface gives the meter's clock an
 | Plan holds, meter does not | Short peaks inside a quarter hour, forecast errors | Margin, L4 report, docs; control inside the quarter hour is L4b |
 | Penalty and solver gap | Worse energy plan or longer solves on every capped run | Sized by test in P3 |
 | Cap costs more than it saves | User picks a cap too low | SE shows both; the proposal comes with the automatic budget in 2.+1 |
-| Open rules | § 34 Abs. 1, billing month of the peak | Parameters stay in Edibert; research note re-checked in P0 and P7 |
+| Open rules | § 34 Abs. 1, billing month of the peak | Parameters stay in Earnie-TarEd; research note re-checked in P0 and P7 |
 
 ## Done means
 
