@@ -70,7 +70,8 @@ def refuse_shadow_config_write(path: str) -> None:
 
 def _read_umask() -> int:
     # os.umask can only be read by setting it; done once at import (no thread race later).
-    umask = os.umask(0)
+    # Probe with the most restrictive mask (0o777) so no file can be created permissively meanwhile.
+    umask = os.umask(0o777)
     os.umask(umask)
     return umask
 
