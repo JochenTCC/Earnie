@@ -25,6 +25,7 @@ from .sim_chart_rows import (
     _chart_row_from_schedule_slot,
     attach_ess_soc_columns,
     finalize_chart_row_energy,
+    reserve_floor_marks,
 )
 from .sim_house_batteries import (
     HouseBatteryControl,
@@ -341,6 +342,7 @@ def _commit_slot_outcome(
             dict(slot.get("consumer_pv_follow") or {}),
         )
         chart_row.update(_slot_limit_marks(slot))
+        chart_row.update(reserve_floor_marks(slot))
         return _SlotOutcome(chart_row, controls, planned_by, slot=slot)
     state.sim_soc, chart_row, mode, target_power = _chart_row_from_schedule_slot(
         booked_row,

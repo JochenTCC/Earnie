@@ -1,6 +1,7 @@
 """Hausprofil consumers → MILP flex shapes (generic / EV / thermal / pool)."""
 from __future__ import annotations
 
+import math
 from datetime import datetime
 from typing import TYPE_CHECKING
 
@@ -306,7 +307,7 @@ def _optional_number(
     if raw is None:
         return float(default)
     value = float(raw)
-    if value < minimum or (exclusive and value == minimum) or value != value:
+    if value < minimum or (exclusive and value == minimum) or math.isnan(value):
         bound = f"> {minimum:g}" if exclusive else f">= {minimum:g}"
         raise ValueError(
             f"Verbraucher '{consumer.get('id') or '?'}': {key} muss {bound} sein (ist {raw!r})."

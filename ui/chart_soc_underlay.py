@@ -16,12 +16,14 @@ from optimizer.slot_duration import (
     normalize_quarter_hour_slot,
     slot_step,
 )
+from optimizer.sim_chart_rows import COL_RESERVE_FLOOR_SOC
 from runtime_store.history_timeline import CHART_IST_BATTERY_KW_COLUMN
 from ui.chart_colors import (
     COLOR_ESS_UNDERLAY_CHARGE,
     COLOR_ESS_UNDERLAY_DISCHARGE,
     COLOR_ESS_UNDERLAY_HOLD,
     COLOR_SOC,
+    COLOR_SOC_RESERVE_FLOOR,
 )
 from ui.chart_slot_axis import (
     ChartSlotAxis,
@@ -95,6 +97,9 @@ ESS_UNDERLAY_CHARGE = "charge"
 
 ESS_UNDERLAY_DISCHARGE = "discharge"
 
+# Raised SoC floor (virtual reserve): its own band, drawn over the ESS-mode underlay.
+SOC_UNDERLAY_RESERVE_FLOOR = "reserve_floor"
+
 _ESS_UNDERLAY_NEAR_ZERO_FRACTION = 0.05
 
 _ESS_UNDERLAY_LINE_WIDTH = 16.0
@@ -105,13 +110,21 @@ _ESS_UNDERLAY_TRACE_NAMES = {
     ESS_UNDERLAY_HOLD: "Entladesperre / Hold",
     ESS_UNDERLAY_CHARGE: "Zwangsladen",
     ESS_UNDERLAY_DISCHARGE: "Zwangsentladen",
+    SOC_UNDERLAY_RESERVE_FLOOR: "Reserve-Boden (SoC-Min angehoben)",
 }
 
 _ESS_UNDERLAY_COLORS = {
     ESS_UNDERLAY_HOLD: COLOR_ESS_UNDERLAY_HOLD,
     ESS_UNDERLAY_CHARGE: COLOR_ESS_UNDERLAY_CHARGE,
     ESS_UNDERLAY_DISCHARGE: COLOR_ESS_UNDERLAY_DISCHARGE,
+    SOC_UNDERLAY_RESERVE_FLOOR: COLOR_SOC_RESERVE_FLOOR,
 }
+
+# Narrower and stronger than the ESS underlay, so both stay visible where they overlap.
+_RESERVE_FLOOR_LINE_WIDTH = 8.0
+_RESERVE_FLOOR_OPACITY = 0.75
+_UNDERLAY_LINE_WIDTHS = {SOC_UNDERLAY_RESERVE_FLOOR: _RESERVE_FLOOR_LINE_WIDTH}
+_UNDERLAY_OPACITIES = {SOC_UNDERLAY_RESERVE_FLOOR: _RESERVE_FLOOR_OPACITY}
 
 _ZWANGS_POWER_RE = re.compile(
     r"^Zwangs(?:laden|entladen)\s*\(([-\d.]+)\s*kW\)",
@@ -191,8 +204,11 @@ def _add_ess_underlay_scatter(
         name=_ESS_UNDERLAY_TRACE_NAMES[kind],
         showlegend=show_legend,
         mode="lines",
-        line=dict(color=_ESS_UNDERLAY_COLORS[kind], width=_ESS_UNDERLAY_LINE_WIDTH),
-        opacity=_ESS_UNDERLAY_OPACITY,
+        line=dict(
+            color=_ESS_UNDERLAY_COLORS[kind],
+            width=_UNDERLAY_LINE_WIDTHS.get(kind, _ESS_UNDERLAY_LINE_WIDTH),
+        ),
+        opacity=_UNDERLAY_OPACITIES.get(kind, _ESS_UNDERLAY_OPACITY),
         yaxis=yaxis,
         connectgaps=False,
         customdata=hover_labels,
@@ -522,8 +538,14 @@ def add_ess_mode_soc_underlay_traces(
     chart_now: datetime | None = None,
     battery_params: dict | None = None,
 ) -> None:
-    """Thicker translucent SoC underlay by ESS mode (hold/charge/discharge)."""
-    if "Steuerbefehl" not in df.columns:
+    """Thicker translucent SoC underlay by ESS mode (hold/charge/discharge).
+
+    Slots with a raised SoC floor (``Reserve-Boden SoC (%)``, virtual reserve) get a narrower
+    yellow-orange band on top.
+    """
+    has_command = "Steuerbefehl" in df.columns
+    has_floor = COL_RESERVE_FLOOR_SOC in df.columns
+    if not has_command and not has_floor:
         return
     soc_column = _resolve_underlay_soc_column(df, battery_params=battery_params)
     if soc_column is None:
@@ -533,6 +555,8 @@ def add_ess_mode_soc_underlay_traces(
     length = len(df)
     kinds = [
         classify_ess_soc_underlay(df["Steuerbefehl"].iloc[i], max_power_kw)
+        if has_command
+        else None
         for i in range(length)
     ]
     soc = df[soc_column]
@@ -552,3 +576,12 @@ def add_ess_mode_soc_underlay_traces(
     legend_shown: set[str] = set()
     for part_start, part_end in _underlay_part_ranges(length, history_slot_count):
         _add_underlay_part(fig, ctx, part_start, part_end, kinds, legend_shown)
+    if not has_floor:
+        return
+    floor_kinds = [
+        SOC_UNDERLAY_RESERVE_FLOOR if _optional_float(df[COL_RESERVE_FLOOR_SOC].iloc[i]) is not None
+        else None
+        for i in range(length)
+    ]
+    for part_start, part_end in _underlay_part_ranges(length, history_slot_count):
+        _add_underlay_part(fig, ctx, part_start, part_end, floor_kinds, legend_shown)
