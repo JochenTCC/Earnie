@@ -94,11 +94,12 @@ def hardware_reference_fingerprint(scenario_params: dict | None) -> tuple:
 
     Gleiche kWp mit anderer Ausrichtung/Neigung (z. B. Ost/West statt Süd) oder anderer
     Importquelle liefert ein anderes PV-Profil und braucht eine eigene Referenz.
+
+    Always a 3-tuple; scenario params without PV give ``(0.0, (), "")``.
     """
-    if not scenario_params:
-        return ()
     from data.modeled_climate import _planning_systems_from_scenario
 
+    scenario_params = scenario_params or {}
     layout = tuple(
         sorted(
             (round(system.kwp, 3), round(system.surface.tilt_deg, 1), round(system.surface.azimuth_deg, 1))
@@ -129,11 +130,12 @@ def profile_reference_fingerprint(scenario_params: dict | None) -> tuple:
 
     Two scenarios on different house profiles (another load, grid fee or VAT) price a
     different reference even with the same tariff and PV.
+
+    Always a 5-tuple; scenario params without profile or pricing give empty fields.
     """
-    if not scenario_params:
-        return ()
     from data.tared_slot_prices import TARED_PRICING_KEY
 
+    scenario_params = scenario_params or {}
     profile = scenario_params.get("_house_profile")
     profile_id = str(profile.get("id") or "") if isinstance(profile, dict) else ""
     ref = scenario_params.get(TARED_PRICING_KEY) or {}

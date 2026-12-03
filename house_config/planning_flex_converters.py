@@ -292,7 +292,7 @@ def _flex_nominal_power_kw(consumer: dict, *, default: float) -> float:
     if raw is None:
         return float(default)
     value = float(raw)
-    if not value > 0.0:
+    if math.isnan(value) or value <= 0.0:
         raise ValueError(
             f"Verbraucher '{consumer.get('id') or '?'}': nominal_power_kw muss > 0 sein "
             f"(ist {raw!r})."

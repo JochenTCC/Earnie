@@ -158,16 +158,16 @@ def window_usage_vs_price_pv_chart(
         title=f"Verbrauch vs. Preis & PV — {format_window_label(window)}",
         barmode="relative",
         height=380,
-        margin=dict(l=40, r=50, t=50, b=40),
-        yaxis=dict(title="kWh je Viertelstunde", side="left"),
-        yaxis2=dict(
-            title="Cent/kWh",
-            overlaying="y",
-            side="right",
-            showgrid=False,
-        ),
-        legend=dict(orientation="h", yanchor="bottom", y=1.02),
-        xaxis=dict(type="date", tickformat="%a %d.%m. %H:%M"),
+        margin={"l": 40, "r": 50, "t": 50, "b": 40},
+        yaxis={"title": "kWh je Viertelstunde", "side": "left"},
+        yaxis2={
+            "title": "Cent/kWh",
+            "overlaying": "y",
+            "side": "right",
+            "showgrid": False,
+        },
+        legend={"orientation": "h", "yanchor": "bottom", "y": 1.02},
+        xaxis={"type": "date", "tickformat": "%a %d.%m. %H:%M"},
     )
     return fig
 
