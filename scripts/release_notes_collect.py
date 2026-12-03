@@ -26,7 +26,7 @@ _ERLEDIGT_HEADING_RE = re.compile(r"^###\s+(.*)\((\d{4}-\d{2}-\d{2})\)\s*$")
 _ISSUE_RE = re.compile(r"(?<![\w/])#(\d+)\b")
 _PREFIX_RE = re.compile(r"^([a-zA-Z0-9_\-]+)(?:\(([^)]*)\))?:")
 _NOISE_PREFIXES = frozenset({"backlog", "merge"})
-_AUDIENCE_RE = re.compile(r"\[(feat|qual|dev)\]")
+_AUDIENCE_RE = re.compile(r"\[(feat|fix|qual|dev)\]")
 # Internal backlog version chapters (2.7.n, 2.6.a, 2.+1) — never shown to readers.
 BACKLOG_ID_RE = re.compile(r"\b[1-3]\.\d+\.[a-z]\b|\b\d+\.\+\d+\b")
 

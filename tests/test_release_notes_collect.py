@@ -125,6 +125,17 @@ def test_classify_entry_explicit_markers_win():
     assert classify_entry("**Shadow Mode** `[qual]`", "Topic", _CFG)["audience"] == "qual"
 
 
+def test_classify_entry_fix_marker_outside_bugfix_sections():
+    """A fix archived under a non-"Bugfix" title (e.g. a review finding) is marked `[fix]`."""
+    from scripts.release_notes_collect import classify_entry
+
+    assert classify_entry("**G4 — Explorer survives an archive failure** `[fix]`: a", "Bug groups", _CFG) == {
+        "audience": "fix",
+        "suggestion": None,
+    }
+    assert classify_entry("**Recorder for Shadow Mode** `[fix]`", "Topic", _CFG)["audience"] == "fix"
+
+
 def test_classify_entry_bugfix_counts_as_fix_but_dev_overrides():
     from scripts.release_notes_collect import classify_entry
 
