@@ -87,7 +87,7 @@ Das noch ältere Feld `netznutzung_arbeitspreis_cent_kwh` stellt derselbe Wizard
 
 ### Leistungsabhängiges Netzentgelt und Bezugsgrenze
 
-Ab 2027 rechnen die österreichischen Netzbetreiber einen Teil des Netzentgelts leistungsabhängig ab (**leistungsabhängiges Netzentgelt**) (Systemnutzungsentgelte-Verordnung SNE-G-V, BGBl. II Nr. 299/2026). Maßgeblich ist je Kalendermonat die höchste Viertelstunde des Netzbezugs, gemittelt über die Viertelstunde. Für Haushalte (Netzebene 7) gibt es zwei Sätze in Cent je kW und Monat: einen bis 10 kW und einen höheren für den Anteil darüber. Abgerechnet werden mindestens 2 kW. Ein angebrochener Monat zählt voll.
+Ab 2027 rechnen die österreichischen Netzbetreiber einen Teil des Netzentgelts leistungsabhängig ab (**leistungsabhängiges Netzentgelt**, Systemnutzungsentgelte-Verordnung SNE-G-V, BGBl. II Nr. 299/2026). Maßgeblich ist je Kalendermonat die höchste Viertelstunde des Netzbezugs, gemittelt über die Viertelstunde. Für Haushalte (Netzebene 7) gibt es zwei Sätze in Cent je kW und Monat: einen bis 10 kW und einen höheren für den Anteil darüber. Abgerechnet werden mindestens 2 kW. Ein angebrochener Monat zählt voll.
 
 **Start je Netzbereich.** Die Verordnung gilt ab 1.1.2027, das gestufte leistungsabhängige Netzentgelt regulär ab 1.12.2027. Eine weitere Verordnung kann den Start je Netzbereich auf einen Termin zwischen 1.1.2027 und 30.6.2028 legen (§ 6 Abs. 3a und 3b SNE-G-V).
 

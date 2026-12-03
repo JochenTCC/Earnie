@@ -247,7 +247,7 @@ def test_invoice_lists_year_line_month_table_and_total(params):
     assert "| Leistungsabhängiges Netzentgelt | 25.20 € |" in body  # 21.00 EUR net + 20 % VAT
     assert "| 2027-01 | 12.00 kW | 12.00 kW | 21.00 € | 25.20 € |" in body
     assert f"| **Gesamt** | **{energy + 25.20:.2f} €** |" in body
-    assert "Leistungsabhängiges Netzentgelt fehlt" not in body
+    assert "Leistungspreis fehlt" not in body
 
 
 def test_invoice_without_charge_has_no_year_line():
