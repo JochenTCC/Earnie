@@ -2,6 +2,11 @@
 
 Archive of completed work. Open todos → [Backlog.md](Backlog.md) · Bugfixes → [Backlog-Bugfixes.md](Backlog-Bugfixes.md).
 
+### UI wording: leistungsabhängiges Netzentgelt (2026-12-03)
+
+- [x] **UI wording: "leistungsabhängiges Netzentgelt" instead of "Leistungspreis"** `[feat]` *(2026-12-03, maintainer, from the 2.8.0 release notes review)*: users do not understand "Leistungspreis"; the release notes say "leistungsabhängige Netzentgelte (Österreich, ab 2027)". The UI still uses "Leistungspreis" (section "Bezugsgrenze / Leistungspreis", column "Leistungspreis [€]", hints and error texts in `ui/`), and the user docs too. **Done when:** visible UI texts and German user docs use "leistungsabhängiges Netzentgelt" (short forms where space is tight, e.g. "Leistungsentgelt"), UI tests pass, and the bridge half-sentence "in Earnie heißt dieser Anteil „Leistungspreis“" is removed from the 2.8.0 release notes draft. Code identifiers stay.
+  - **Done (2026-12-03):** UI texts (Monitor section, Scenario Explorer table and invoices, scenario form group "Bezugsgrenze / Leistungsentgelt", hints and error messages in `ui/`, `house_config/`, `simulation/`) and the German user docs (heading and anchor in `docs/konfiguration/preise.md` renamed, links updated) say "leistungsabhängiges Netzentgelt"; tests adjusted. The text of the frozen migration step `grid_area_levies` stays (goldens and recorded configs hold it). The Earnie-TarEd catalog labels (`src/tared/i18n/catalogs/de.json`) still say "Leistungspreis" (separate repo).
+
 ### Epic Reserve: P5 closed after the live check (2026-12-03)
 
 - [x] **Reserve P5 — hold the reserve through the device minimum SoC (`set_ess_min_soc`)** `[dev]` *(decision 2026-11-29, maintainer)*: design [`docs/dev/ess-min-soc-reserve-hold.md`](../docs/dev/ess-min-soc-reserve-hold.md). Observed on a Huawei hybrid: in Entladesperre at the floor the inverter stays awake and draws from the battery; at its own discharge cutoff SOC it sleeps and draws less, from the grid. Register 47082 (U16, gain 10, RW) keeps a written value across an inverter reset (flash, endurance unknown): only a few writes per day.

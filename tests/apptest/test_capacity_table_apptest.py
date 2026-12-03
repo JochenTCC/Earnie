@@ -39,7 +39,7 @@ def test_table_shows_for_a_result_with_months():
         _render, args=(_meta({"months": [_month()], "skipped": {}, "not_convex": [], "gross_eur": 9.0}),)
     ).run(timeout=60)
     assert not app.exception
-    assert [item.value for item in app.subheader] == ["Leistungspreis"]
+    assert [item.value for item in app.subheader] == ["Leistungsabhängiges Netzentgelt"]
     assert len(app.dataframe) == 1
     assert list(app.dataframe[0].value["Monat"]) == ["2027-01"]
     assert not app.info

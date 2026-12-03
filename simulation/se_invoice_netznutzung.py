@@ -220,10 +220,10 @@ def _netznutzung_section_lines(
             "Feste Netzbeträge zählen je Kalendermonat mit einem Zwölftel des "
             "Jahresbetrags, mit USt laut Bezugstarif. "
             + (
-                "Der Leistungspreis zählt je Kalendermonat mit der höchsten gebuchten "
-                "Viertelstunde, mit USt laut Bezugstarif."
+                "Das leistungsabhängige Netzentgelt zählt je Kalendermonat mit der höchsten "
+                "gebuchten Viertelstunde, mit USt laut Bezugstarif."
                 if capacity.months
-                else "Für diesen Zeitraum gilt im Netzbereich kein Leistungspreis."
+                else "Für diesen Zeitraum gilt im Netzbereich kein leistungsabhängiges Netzentgelt."
             ),
             "",
         ]
@@ -237,7 +237,7 @@ def _capacity_lines(capacity: CapacityResult) -> list[str]:
     if capacity.months:
         lines.extend(
             [
-                "| Leistungspreis | Höchste Viertelstunde | Abgerechnet | Netto | Betrag |",
+                "| Leistungsentgelt | Höchste Viertelstunde | Abgerechnet | Netto | Betrag |",
                 "| --- | ---: | ---: | ---: | ---: |",
             ]
         )
@@ -249,11 +249,11 @@ def _capacity_lines(capacity: CapacityResult) -> list[str]:
         lines.append("")
     if capacity.skipped:
         text = ", ".join(f"{cid} (status={status})" for cid, status in capacity.skipped.items())
-        lines.extend([f"Nicht berücksichtigter Leistungspreis: {text}.", ""])
+        lines.extend([f"Nicht berücksichtigtes leistungsabhängiges Netzentgelt: {text}.", ""])
     if capacity.not_convex:
         lines.extend(
             [
-                "Leistungspreis mit fallendem Satz im oberen Band: "
+                "Leistungsabhängiges Netzentgelt mit fallendem Satz im oberen Band: "
                 f"{', '.join(capacity.not_convex)}.",
                 "",
             ]

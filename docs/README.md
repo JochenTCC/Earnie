@@ -57,7 +57,7 @@ Der Szenario-Explorer lässt sich ohne Installation online ausprobieren:
 - [Flexible Verbraucher](konfiguration/flexible-verbraucher.md) – Pool, E-Auto und Wallbox, Heizsystem (Wärmepumpe, Heizstab, Wärmespeicher), Klimaanlage, manuelle Geräte, Abwesenheit
 - [Wärmespeicher Schichtung / T_eq](konfiguration/waermespeicher-schichtung-teq.md) – aus Schichtfühlern die äquivalente Temperatur für Earnie bilden (Loxone-Formel, Gewichte)
 - [Historische Leistungsprofil-CSV](konfiguration/verbrauchs-csv.md) – Last-, PV- und Verbraucher-Profile, Normalisierung, Loxone-Import
-- [Preise und Marktdaten](konfiguration/preise.md) – Bezugspreis, Einspeisevergütung, Leistungspreis und Bezugsgrenze, Preis-Prognose
+- [Preise und Marktdaten](konfiguration/preise.md) – Bezugspreis, Einspeisevergütung, leistungsabhängiges Netzentgelt und Bezugsgrenze, Preis-Prognose
 
 ### Benutzeroberfläche (Streamlit)
 

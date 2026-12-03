@@ -176,7 +176,7 @@ def test_no_charge_before_the_area_starts(tmp_path):
 
 def test_gap_fails_loud_and_before_the_run(tmp_path):
     params = _params(tmp_path, [_charge(valid_from="2027-01-01", valid_to="2027-01-31")])
-    with pytest.raises(TaredLoadError, match="kein Leistungspreis für 2027-02") as exc:
+    with pytest.raises(TaredLoadError, match="kein leistungsabhängiges Netzentgelt für 2027-02") as exc:
         capacity_for_result(_frame({datetime(2027, 2, 3, 18): 3.0}), params)
     assert exc.value.code == "CAPACITY_CHARGE_MISSING"
     with pytest.raises(TaredLoadError, match="2027-02"):
@@ -244,23 +244,23 @@ def test_invoice_lists_year_line_month_table_and_total(params):
     capacity = capacity_for_result(frame, params)
     body = _invoice(frame, capacity)
     energy = float(frame["import_cost_eur"].sum())
-    assert "| Leistungspreis | 25.20 € |" in body  # 21.00 EUR net + 20 % VAT
+    assert "| Leistungsabhängiges Netzentgelt | 25.20 € |" in body  # 21.00 EUR net + 20 % VAT
     assert "| 2027-01 | 12.00 kW | 12.00 kW | 21.00 € | 25.20 € |" in body
     assert f"| **Gesamt** | **{energy + 25.20:.2f} €** |" in body
-    assert "Leistungspreis fehlt" not in body
+    assert "Leistungsabhängiges Netzentgelt fehlt" not in body
 
 
 def test_invoice_without_charge_has_no_year_line():
     body = _invoice(_frame({JAN: 3.0}), None)
-    assert "| Leistungspreis |" not in body
+    assert "| Leistungsabhängiges Netzentgelt |" not in body
 
 
 def test_invoice_names_a_skipped_entry(tmp_path):
     params = _params(tmp_path, [_charge(status="entwurf")])
     frame = _frame({JAN: 3.0})
     body = _invoice(frame, capacity_for_result(frame, params))
-    assert "Nicht berücksichtigter Leistungspreis: lp_2027 (status=entwurf)." in body
-    assert "Für diesen Zeitraum gilt im Netzbereich kein Leistungspreis." in body
+    assert "Nicht berücksichtigtes leistungsabhängiges Netzentgelt: lp_2027 (status=entwurf)." in body
+    assert "Für diesen Zeitraum gilt im Netzbereich kein leistungsabhängiges Netzentgelt." in body
 
 
 def test_write_invoices_uses_the_given_capacity(tmp_path, params):
@@ -278,7 +278,7 @@ def test_write_invoices_uses_the_given_capacity(tmp_path, params):
         capacity_by_scenario=capacity,
     )
     text = (tmp_path / "invoices" / "S_jahresrechnung.md").read_text(encoding="utf-8")
-    assert "| Leistungspreis | 9.00 € |" in text
+    assert "| Leistungsabhängiges Netzentgelt | 9.00 € |" in text
 
 
 def test_table_rows_show_the_highest_month_and_the_sum(params):
@@ -294,7 +294,7 @@ def test_table_rows_show_the_highest_month_and_the_sum(params):
     assert row["Szenario"] == "S"
     assert row["Monat"] == "2027-01"
     assert "5" in row["Höchste Monatsspitze [kW]"]
-    assert "14" in row["Leistungspreis [€]"]  # (7.50 + 4.50) * 1.2 = 14.40
+    assert "14" in row["Leistungsentgelt [€]"]  # (7.50 + 4.50) * 1.2 = 14.40
     assert capacity_skipped_text(meta) is None
 
 

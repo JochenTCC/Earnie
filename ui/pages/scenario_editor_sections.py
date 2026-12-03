@@ -331,8 +331,9 @@ def _render_scenario_import_cap(ctx: dict, picks: dict) -> tuple[str, ...]:
         placeholder="∞ (keine Grenze)",
         key=scoped_widget_key(session_scope, "scenario_import_cap"),
         help=(
-            "Für den Leistungspreis: Der Plan hält den Netzbezug je Viertelstunde unter dieser "
-            "Grenze. Leer = keine Grenze. Wirkt nur in Monaten mit Leistungspreis im Netzbereich. "
+            "Für das leistungsabhängige Netzentgelt: Der Plan hält den Netzbezug je "
+            "Viertelstunde unter dieser Grenze. Leer = keine Grenze. Wirkt nur in Monaten mit "
+            "leistungsabhängigem Netzentgelt im Netzbereich. "
             "Eine enge Grenze kann mehr kosten, als sie spart. "
             "Änderungen machen vorhandene SE-Ergebnisse ungültig."
         ),

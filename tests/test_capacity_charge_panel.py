@@ -89,7 +89,7 @@ def test_a_cap_before_the_charge_starts_is_inactive(tmp_path: Path):
     params = {**_params(tmp_path, [_charge(valid_from="2027-06-01")]), **CAP}
     panel = _panel(params, month_peak(3.0))
     assert panel.charge is None
-    assert panel.cap_notes == ("Die Grenze bleibt inaktiv bis 06/2027: Dann beginnt der Leistungspreis.",)
+    assert panel.cap_notes == ("Die Grenze bleibt inaktiv bis 06/2027: Dann beginnt das leistungsabhängige Netzentgelt.",)
     assert panel.planning_limit_kw is None
     assert panel.peak is None
 

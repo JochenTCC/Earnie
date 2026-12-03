@@ -216,7 +216,7 @@ def _year_summary_lines(
     if standby_kwh_year > 0.0:
         lines.append(f"| Speicher-Standby (Info) | {_fmt_kwh(standby_kwh_year)} |")
     if capacity_eur > 0.0:
-        lines.append(f"| Leistungspreis | {_fmt_eur(capacity_eur)} |")
+        lines.append(f"| Leistungsabhängiges Netzentgelt | {_fmt_eur(capacity_eur)} |")
     lines.extend(
         [
             f"| Lieferant-Grundpreis | {_fmt_eur(fees.supplier_monthly_eur * month_count)} |",
@@ -247,7 +247,7 @@ def _hinweise_lines(*, has_netznutzung_ap: bool) -> list[str]:
         "",
         "- Näherung für Plausibilität im Szenario-Explorer — **keine** echte Stromrechnung.",
         nne_hint,
-        "- **Leistungspreis:** aus dem Netzbereich, wenn dort hinterlegt: je Kalendermonat "
+        "- **Leistungsabhängiges Netzentgelt:** aus dem Netzbereich, wenn dort hinterlegt: je Kalendermonat "
         "die höchste gebuchte Viertelstunde, mindestens die Mindestleistung. Ein angebrochener "
         "Monat zählt voll. Lastprofile aus Stundenwerten glätten kurze Spitzen, die echte "
         "Spitze kann höher liegen.",

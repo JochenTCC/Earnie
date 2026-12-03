@@ -75,7 +75,7 @@ _MESSAGES_DE: dict[str, str] = {
     ),
     "DB_REF_LEGACY": "veraltetes db_ref mit 'database' ({path}) — Konfiguration migrieren",
     "CAPACITY_CHARGE_MISSING": (
-        "kein Leistungspreis für {month} im Netzbereich '{area_id}' — Eintrag für diesen Monat ergänzen"
+        "kein leistungsabhängiges Netzentgelt für {month} im Netzbereich '{area_id}' — Eintrag für diesen Monat ergänzen"
     ),
 }
 
@@ -337,7 +337,7 @@ def capacity_charge_net_eur(charge: api.CapacityCharge, peak_kw: float) -> float
     try:
         return float(api.capacity_charge_eur(charge, peak_kw))
     except api.TaredError as exc:
-        raise TaredLoadError(f"Leistungspreis '{charge.id}'", exc) from exc
+        raise TaredLoadError(f"Leistungsabhängiges Netzentgelt '{charge.id}'", exc) from exc
 
 
 def host_house_for_profile(profile_id: str, profile: dict, grid_fees_path: str):

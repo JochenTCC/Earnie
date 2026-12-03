@@ -216,7 +216,7 @@ def render_capacity_table(meta: dict) -> None:
     rows = build_capacity_rows(meta)
     skipped = capacity_skipped_text(meta)
     if rows:
-        st.subheader("Leistungspreis")
+        st.subheader("Leistungsabhängiges Netzentgelt")
         st.dataframe(pd.DataFrame(rows), width="stretch", hide_index=True)
         st.caption(
             "Je Kalendermonat zählt die höchste gebuchte Viertelstunde, mindestens die "
@@ -229,7 +229,7 @@ def render_capacity_table(meta: dict) -> None:
         )
     if skipped:
         st.info(
-            f"Leistungspreis nicht berücksichtigt: {skipped}. Der Status ist in "
+            f"Leistungsabhängiges Netzentgelt nicht berücksichtigt: {skipped}. Der Status ist in "
             "`include_status` am Hausprofil nicht freigegeben."
         )
 

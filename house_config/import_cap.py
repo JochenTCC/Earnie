@@ -110,7 +110,8 @@ def check_import_cap(cap: ImportCap, fee: Any | None, today: date) -> ImportCapC
         skipped = ", ".join(f"{cid} (Status {status})" for cid, status in fee.capacity_skipped.items())
         return ImportCapCheck(
             notes=(
-                f"Der Netzbereich hat keinen freigegebenen Leistungspreis{f': {skipped}' if skipped else ''}. "
+                f"Der Netzbereich hat kein freigegebenes leistungsabhängiges Netzentgelt"
+                f"{f': {skipped}' if skipped else ''}. "
                 "Die Grenze bleibt inaktiv.",
             )
         )
@@ -125,5 +126,8 @@ def check_import_cap(cap: ImportCap, fee: Any | None, today: date) -> ImportCapC
     if not any(charge.covers(month) for charge in open_charges):
         starts = [c.valid_from for c in open_charges if c.valid_from is not None]
         if starts:
-            notes.append(f"Die Grenze bleibt inaktiv bis {min(starts):%m/%Y}: Dann beginnt der Leistungspreis.")
+            notes.append(
+                f"Die Grenze bleibt inaktiv bis {min(starts):%m/%Y}: "
+                "Dann beginnt das leistungsabhängige Netzentgelt."
+            )
     return ImportCapCheck(errors=tuple(errors), notes=tuple(notes))

@@ -88,7 +88,7 @@ def _pricing_reference(params: dict | None) -> dict | None:
 def _booked_import_kw(unique: pd.DataFrame) -> pd.Series:
     """Booked import power per slot of rows that hold every slot once."""
     if "import_kwh" not in unique.columns:
-        raise ValueError("Leistungspreis: Ergebnisreihe ohne Spalte import_kwh.")
+        raise ValueError("Leistungsabhängiges Netzentgelt: Ergebnisreihe ohne Spalte import_kwh.")
     return unique["import_kwh"].fillna(0.0).clip(lower=0.0) / validate_dt_h(DEFAULT_DT_H)
 
 

@@ -296,7 +296,10 @@ def _render_figures(panel: CapacityPanel) -> None:
         format_euro(panel.gross_eur)
         if panel.gross_eur is not None
         else f"mind. {format_euro(panel.minimum_gross_eur)}",
-        help="Leistungspreis des Monats bei der bisherigen Spitze, mit der USt des Bezugstarifs.",
+        help=(
+            "Leistungsabhängiges Netzentgelt des Monats bei der bisherigen Spitze, mit der USt "
+            "des Bezugstarifs."
+        ),
     )
     cols[3].metric(
         "Nächstes kW",
@@ -349,7 +352,7 @@ def _render_observe_figures(panel: CapacityPanel) -> None:
         "Ersparnis (geschätzt)",
         format_euro(panel.saving_gross_eur) if panel.saving_gross_eur is not None else "unbekannt",
         help=(
-            "Leistungspreis bei der Spitze ohne Earnie minus Leistungspreis bei der Spitze mit "
+            "Leistungsentgelt bei der Spitze ohne Earnie minus Leistungsentgelt bei der Spitze mit "
             "Earnie, beide seit Beginn der Beobachtung (brutto)."
         ),
     )
@@ -470,7 +473,7 @@ def _render_report(panel: CapacityPanel) -> None:
 
 
 def render_capacity_panel(panel: CapacityPanel) -> None:
-    st.subheader("Leistungspreis")
+    st.subheader("Leistungsabhängiges Netzentgelt")
     if panel.charge is not None:
         _render_figures(panel)
         if panel.observe:
@@ -518,5 +521,5 @@ def render_capacity_charge_panel(
                 render_capacity_panel(panel)
     except Exception as exc:  # noqa: BLE001 — shown to the user, the Monitor must still render
         with placeholder.container():
-            st.subheader("Leistungspreis")
-            st.error(f"Leistungspreis kann nicht angezeigt werden: {exc}")
+            st.subheader("Leistungsabhängiges Netzentgelt")
+            st.error(f"Leistungsabhängiges Netzentgelt kann nicht angezeigt werden: {exc}")

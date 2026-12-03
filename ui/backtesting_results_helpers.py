@@ -502,7 +502,7 @@ def build_capacity_rows(meta: dict) -> list[dict]:
                 "Ø abgerechnet [kW]": format_decimal(
                     sum(float(month["billed_kw"]) for month in months) / len(months)
                 ),
-                "Leistungspreis [€]": format_euro(
+                "Leistungsentgelt [€]": format_euro(
                     sum(float(month["gross_eur"]) for month in months)
                 ),
                 "Bezugsgrenze [kW]": (
