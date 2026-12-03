@@ -701,7 +701,7 @@ def _main_cycle(
         _band_max = _rc.get("band_max")
         logger.info(
             "Thermisch %s (mode=%s): aktiv %.2f kWh, thermisch %.2f kWh, Delta %+.2f kWh, "
-            "Heizstunden %s, Ist %s °C, Band %s–%s °C%s",
+            "Heizstunden %s, Ist %s °C, Band %s–%s °C%s%s",
             item["consumer_id"],
             item.get("mode"),
             item.get("active_target_kwh", 0.0),
@@ -711,6 +711,12 @@ def _main_cycle(
             "n/a" if _ist_c is None else f"{float(_ist_c):.1f}",
             "n/a" if _band_min is None else f"{float(_band_min):.1f}",
             "n/a" if _band_max is None else f"{float(_band_max):.1f}",
+            (
+                f", T_low {float(_rc['temp_low']):.1f} °C (Schichtung "
+                f"{float(_rc.get('stratification_k') or 0.0):.1f} K)"
+                if _rc.get("temp_low") is not None
+                else ""
+            ),
             (
                 f", historical {item['baseline_target_kwh']:.2f} kWh"
                 if item.get("baseline_target_kwh") is not None

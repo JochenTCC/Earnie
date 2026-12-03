@@ -40,18 +40,17 @@ def build_heat_storage_observability(
     if storage is None:
         return None
     capacity = capacity_kwh_per_k_from_volume(storage["volume_liters"])
-    q_meas = heat_content_kwh(plan.start_temp_c, capacity)
-    q_sim = (
-        float(plan.q_sim_kwh[0])
-        if plan.q_sim_kwh
-        else heat_content_kwh(plan.start_temp_c, capacity)
-    )
+    q_meas = heat_content_kwh(plan.temp_eq_c, capacity)
+    q_sim = float(plan.q_sim_kwh[0]) if plan.q_sim_kwh else q_meas
     return {
         "consumer_id": consumer.get("id"),
         "kind": "heat_storage",
         "readings_c": {
-            "temp_eq": plan.start_temp_c,
+            "temp_eq": round(plan.temp_eq_c, 3),
             "temp_low": plan.temp_low_c,
+            # T_eq − T_low: the plan runs on the bottom sensor (the controller switches on it).
+            "stratification_k": plan.stratification_k,
+            "plan_start": plan.start_temp_c,
             "setpoint": plan.band.setpoint_c,
             "tolerance": plan.band.tolerance_c,
             "band_min": plan.band.min_c,

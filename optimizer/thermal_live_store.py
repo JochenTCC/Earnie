@@ -16,6 +16,7 @@ from datetime import datetime
 
 from ehal.heat_fields import KIND_STORE_MAX
 from optimizer.thermal_coupled import (
+    HEAT_STORAGE_ABS_MAX_C,
     heat_storage_enabled,
     normalize_heat_storage,
 )
@@ -89,6 +90,8 @@ class LiveStorePlan:
     forced_hour_flags: list[bool]
     floor_electric_kwh: float
     opp_cap_electric_kwh: float
+    # Plan temperature at the start: the bottom sensor where it is measured (the controller
+    # switches on it), otherwise T_eq. ``store_temp_c`` and the level model use the same space.
     start_temp_c: float
     temp_low_c: float | None
     used_measured_eq: bool
@@ -119,6 +122,14 @@ class LiveStorePlan:
     efficiency: LiveEfficiency = field(default_factory=LiveEfficiency)
     # The store target signal (level 2) is mapped: Earnie doses the charge itself.
     target_mapped: bool = False
+    # T_eq − T_low at the start (K, ≥ 0), held over the horizon: plan temperature + this offset
+    # is T_eq (heat content, ``q_sim_kwh``). 0 without a measured T_low or T_eq.
+    stratification_k: float = 0.0
+
+    @property
+    def temp_eq_c(self) -> float:
+        """T_eq at the start (measured, or the setpoint when it has no value)."""
+        return float(self.start_temp_c) + float(self.stratification_k)
 
     @property
     def charge_max_c(self) -> float:
@@ -219,6 +230,16 @@ def resolve_heat_storage_readings(
     measured = fetch_heat_storage_temps(consumer, house_doc=house_doc)
     eq = measured.get("temp_eq_c")
     low = measured.get("temp_low_c")
+    if low is not None and not 0.0 <= float(low) <= HEAT_STORAGE_ABS_MAX_C:
+        # A broken bottom sensor must not shift the whole plan; visible per cycle.
+        logger.warning(
+            "Wärmespeicher '%s': T_low (sens_temperature_heat_storage_low) %.1f °C ist "
+            "unplausibel (0–%.0f °C) – Speicherplan rechnet ohne unteren Fühler mit T_eq.",
+            consumer.get("id") or "?",
+            float(low),
+            HEAT_STORAGE_ABS_MAX_C,
+        )
+        low = None
     used_eq = eq is not None
     if not used_eq:
         logger.warning(
@@ -260,11 +281,15 @@ def plan_live_store_horizon(
     boost_k: float = 0.0,
     store_max_c: float | None = None,
 ) -> LiveStorePlan:
-    """Bang-bang floor on T_eq plus optional T_low near-term force; opp headroom.
+    """Bang-bang floor on the bottom sensor plus T_low near-term force; opp headroom.
 
-    The floor simulates normal operation (charge ends at the setpoint). The opportunistic
-    headroom reaches setpoint + ``boost_k``: an Earnie charge (enable 1 / SG-Ready state 3)
-    ends there on levels 0 and 1 (HeatControl P2).
+    ``start_temp_c`` is the measured T_eq. The controller switches on the bottom sensor, so
+    with T_eq and T_low measured the whole plan (floor, headroom, level model, charge target)
+    runs on T_low: the start is T_low and the stratification ``T_eq − T_low`` is held over the
+    horizon; only the heat content (``q_sim_kwh``) adds it back. Without a measured T_low (or
+    T_eq) the plan runs on T_eq. The floor simulates normal operation (charge ends at the
+    setpoint). The opportunistic headroom reaches setpoint + ``boost_k``: an Earnie charge
+    (enable 1 / SG-Ready state 3) ends there on levels 0 and 1 (HeatControl P2).
     """
     horizon = len(ambient_forecast_c)
     if horizon < 1:
@@ -284,8 +309,12 @@ def plan_live_store_horizon(
         start_house_temp_c=start_house_temp_c,
         max_heat=wp_kw * jaz_f,
     )
+    stratification_k = 0.0
+    if used_measured_eq and temp_low_c is not None:
+        stratification_k = max(0.0, float(start_temp_c) - float(temp_low_c))
+    plan_start_c = float(start_temp_c) - stratification_k
     forced, electric_by_hour, floor_electric, store_temps, draw_kw = _simulate_store_floor_hours(
-        start_temp_c=start_temp_c,
+        start_temp_c=plan_start_c,
         ambient_forecast_c=ambient_forecast_c,
         solar=solar,
         band=band,
@@ -310,16 +339,16 @@ def plan_live_store_horizon(
     charge_max = band.setpoint_c + float(boost_k)
     if store_max_c is not None:
         charge_max = max(band.setpoint_c, min(charge_max, float(store_max_c)))
-    fill_thermal = max(0.0, (charge_max - float(start_temp_c)) * capacity_kwh_per_k)
+    fill_thermal = max(0.0, (charge_max - plan_start_c) * capacity_kwh_per_k)
     opp_cap = max(0.0, fill_thermal / jaz_f - floor_electric)
     q_sim = [
-        heat_content_kwh(temp_c, capacity_kwh_per_k) for temp_c in store_temps
+        heat_content_kwh(temp_c + stratification_k, capacity_kwh_per_k) for temp_c in store_temps
     ]
     return LiveStorePlan(
         forced_hour_flags=forced,
         floor_electric_kwh=round(floor_electric, 3),
         opp_cap_electric_kwh=round(opp_cap, 3),
-        start_temp_c=round(float(start_temp_c), 3),
+        start_temp_c=round(plan_start_c, 3),
         temp_low_c=None if temp_low_c is None else round(float(temp_low_c), 3),
         used_measured_eq=bool(used_measured_eq),
         used_measured_low=bool(used_measured_low) or low_forced,
@@ -335,6 +364,7 @@ def plan_live_store_horizon(
         ambient_c=[float(v) for v in ambient_forecast_c],
         draw_kw_by_hour=draw_kw,
         collector_kw_by_hour=[float(v) for v in solar[:horizon]],
+        stratification_k=round(stratification_k, 3),
     )
 
 

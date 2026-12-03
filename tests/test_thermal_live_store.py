@@ -132,6 +132,102 @@ def test_plan_missing_t_low_skips_hint():
     assert cold_bottom.forced_hour_flags[0] is True
 
 
+def _stratified_plan(*, temp_low_c: float | None, used_measured_eq: bool = True):
+    """Reference plant 2026-12-03: band 33 ± 2 on the bottom sensor, store stratified."""
+    return plan_live_store_horizon(
+        start_temp_c=41.6,
+        ambient_forecast_c=[15.0] * 6,
+        band=ThermalBand(setpoint_c=33.0, tolerance_c=2.0),
+        capacity_kwh_per_k=capacity_kwh_per_k_from_volume(887.0),
+        heat_loss_kw_per_k=0.05,
+        wp_electric_kw=1.9,
+        jaz=4.3,
+        temp_low_c=temp_low_c,
+        living_area_m2=0.0,
+        persons=0,
+        used_measured_eq=used_measured_eq,
+        used_measured_low=temp_low_c is not None,
+    )
+
+
+def test_stratified_store_starts_when_the_bottom_sensor_reaches_the_band():
+    """The controller switches on the bottom sensor (S5), not on T_eq.
+
+    T_eq 41.6 °C lies far above the band 31–35 °C, but the bottom sensor is 1 K above the
+    band floor: the controller starts within the next hour or two. Before, the floor ran on
+    T_eq alone and expected no start within six hours.
+    """
+    plan = _stratified_plan(temp_low_c=32.0)
+    first = next((i for i, f in enumerate(plan.forced_hour_flags) if f), None)
+    assert first is not None and first <= 1
+    assert plan.stratification_k == pytest.approx(9.6)
+    # The plan runs on the bottom sensor; the heat content adds the stratification back.
+    assert plan.start_temp_c == pytest.approx(32.0)
+    assert plan.temp_eq_c == pytest.approx(41.6)
+    capacity = capacity_kwh_per_k_from_volume(887.0)
+    assert plan.q_sim_kwh[0] == pytest.approx(capacity * (plan.store_temp_c[0] + 9.6))
+
+
+def test_stratified_store_level_and_room_are_on_the_bottom_sensor():
+    """Level model, charge room and floor share one space: the bottom sensor.
+
+    Before, the floor and the MILP store level started from T_eq: a store with T_eq above
+    the charge maximum counted as full although the bottom sensor was near the band floor.
+    """
+    from optimizer.thermal_live_level import live_store_level_model
+
+    plan = _stratified_plan(temp_low_c=32.0)
+    capacity = capacity_kwh_per_k_from_volume(887.0)
+    matrix = [
+        {"date": date(2026, 12, 3), "hour": 16 + h, "slot_datetime": datetime(2026, 12, 3, 16 + h)}
+        for h in range(6)
+    ]
+    level = live_store_level_model(matrix, plan, 1.0)
+    assert level.start_kwh == pytest.approx(capacity * (32.0 - 31.0))
+    assert level.start_kwh < level.capacity_kwh
+    assert plan.charge_room_heat_kwh > capacity * (33.0 - 32.0)
+
+
+def test_implausible_t_low_is_ignored_with_a_warning(caplog):
+    """A broken bottom sensor (0 °C) must not shift the plan by 40 K or force the WP."""
+    import logging
+
+    from optimizer.thermal_live_store import resolve_heat_storage_readings
+
+    consumer = {
+        "id": "waermepumpe",
+        "thermal": {
+            "heat_storage": {
+                "volume_liters": 887.0,
+                "heat_loss_kw_per_k": 0.01,
+                "setpoint_c": 33.0,
+                "tolerance_c": 2.0,
+            }
+        },
+    }
+    with patch(
+        "integrations.ehal_live.fetch_heat_storage_temps",
+        return_value={"temp_eq_c": 41.6, "temp_low_c": -0.5},
+    ):
+        with caplog.at_level(logging.WARNING, logger="optimizer.thermal_live_store"):
+            readings = resolve_heat_storage_readings(consumer)
+    assert readings.temp_low_c is None
+    assert readings.used_measured_low is False
+    assert "T_low" in caplog.text
+
+
+def test_stratification_not_applied_without_measured_t_eq():
+    """A T_eq fallback (setpoint) says nothing about the stratification."""
+    plan = _stratified_plan(temp_low_c=32.0, used_measured_eq=False)
+    assert plan.stratification_k == 0.0
+
+
+def test_unstratified_store_keeps_the_t_eq_floor():
+    plan = _stratified_plan(temp_low_c=None)
+    assert plan.stratification_k == 0.0
+    assert not any(plan.forced_hour_flags)
+
+
 def test_map_forced_hours_to_quarter_slots():
     day = date(2026, 1, 15)
     matrix = [
@@ -226,7 +322,9 @@ def test_hot_store_floor_does_not_force_within_few_hours():
     )
     first = next((i for i, f in enumerate(plan.forced_hour_flags) if f), None)
     assert plan.opp_cap_electric_kwh == 0.0
-    assert first is None or first >= 12
+    # The inflated H forced within ~3 h. The plan runs on T_low (56.1 °C), which reaches
+    # the band floor 42 °C after about 10 h at this draw.
+    assert first is None or first >= 8
     assert plan.store_temp_c[3] > 52.0
 
 
@@ -263,6 +361,9 @@ def test_build_heat_storage_observability_includes_q(mock_readings):
     assert item is not None
     assert item["kind"] == "heat_storage"
     assert item["readings_c"]["temp_eq"] == 42.0
+    # The plan runs on the bottom sensor; the heat content stays on T_eq.
+    assert item["readings_c"]["plan_start"] == 38.0
+    assert item["readings_c"]["stratification_k"] == 4.0
     capacity = capacity_kwh_per_k_from_volume(500.0)
     assert item["heat_content_kwh"]["q_meas"] == pytest.approx(
         round(capacity * 42.0, 3)
