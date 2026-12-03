@@ -9,7 +9,7 @@
 
 ## 0. Scope and method
 
-- Read the theses paper, the linked documents ([`docs/referenz/ehal.md`](../docs/referenz/ehal.md), [`docs/dev/done/conversion-losses.md`](../docs/dev/done/conversion-losses.md), [`EHAL-Inverter-Draft.md`](EHAL-Inverter-Draft.md)) and the code the paper cites, plus the MILP balance, inverter clip, live PV attribution, and standby-powerstation paths.
+- Read the theses paper, the linked documents ([`docs/referenz/ehal.md`](../../referenz/ehal.md), [`docs/dev/done/conversion-losses.md`](conversion-losses.md), [`EHAL-Inverter-Draft.md`](EHAL-Inverter-Draft.md)) and the code the paper cites, plus the MILP balance, inverter clip, live PV attribution, and standby-powerstation paths.
 - Same evidence tags as the paper: **[code]** = verified in this repository, **[inference]** = reasoning by the reviewer.
 - **Not re-checked:** vendor and forum sources in §5 of the paper (Victron, Huawei, SMA, VBEW). Counter-examples below are installation types, not documented real cases.
 

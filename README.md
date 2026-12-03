@@ -137,7 +137,7 @@ Details: [Betrieb](docs/einrichtung/betrieb.md)
 
 ## Roadmap
 
-Was als Nächstes kommt, steht im [Backlog](backlog/Backlog.md).
+Die Themen der weiteren Entwicklung stehen in der [Roadmap](ROADMAP.md), die Arbeit an der laufenden Version im [Backlog](backlog/Backlog.md).
 
 ## Lizenz
 

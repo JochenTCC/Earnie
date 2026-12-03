@@ -234,7 +234,7 @@ A battery attached to an inverter with `type: pv_string` is **rejected** (schema
 
 ## Plant topology (Topology P1–P2)
 
-Decision record: [`backlog/Plant-Topology-Conclusion.md`](../../backlog/Plant-Topology-Conclusion.md). Earnie balances at exactly one **root balance node** = one tariff boundary. The root meter is `grid.meter.*` on `plant.ehal_bindings`; there are no sub-nodes.
+Decision record: [`docs/dev/done/Plant-Topology-Conclusion.md`](../dev/done/Plant-Topology-Conclusion.md). Earnie balances at exactly one **root balance node** = one tariff boundary. The root meter is `grid.meter.*` on `plant.ehal_bindings`; there are no sub-nodes.
 
 **Model (condensed M1–M9):**
 

@@ -2,7 +2,7 @@
 
 Review for Backlog 2.7: *Any SH-Backend communication should be concentrated at one code*.
 
-**Verdict:** There is already an intended single entry for plant live I/O — [`integrations/ehal_live.py`](../integrations/ehal_live.py) → `*Adapter`. Communication is **not fully concentrated**: Loxone flex / EV / thermal / powerstation / Huawei paths still call [`loxone_client`](../integrations/loxone_client.py) / [`loxone_writes`](../integrations/loxone_writes.py) from `optimizer/`, `main.py`, and `data/`. Refactor is warranted as a **phased follow-up**, not a greenfield rewrite.
+**Verdict:** There is already an intended single entry for plant live I/O — [`integrations/ehal_live.py`](../../../integrations/ehal_live.py) → `*Adapter`. Communication is **not fully concentrated**: Loxone flex / EV / thermal / powerstation / Huawei paths still call [`loxone_client`](../../../integrations/loxone_client.py) / [`loxone_writes`](../../../integrations/loxone_writes.py) from `optimizer/`, `main.py`, and `data/`. Refactor is warranted as a **phased follow-up**, not a greenfield rewrite.
 
 ## Existing façade
 

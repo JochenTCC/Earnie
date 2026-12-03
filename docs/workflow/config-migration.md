@@ -3,7 +3,7 @@
 **Status:** implemented (ConfigMigration P0–P4, 2026-10-16)
 **Date:** 2026-10-16
 **Backlog:** epic **ConfigMigration** (Version 2.7 → `backlog/Backlog-Erledigt.md`)
-**Related:** design draft [`backlog/Config-Migration-Draft.md`](../../backlog/Config-Migration-Draft.md), inventory [`backlog/Config-Migration-Inventory.md`](../../backlog/Config-Migration-Inventory.md), package `runtime_store/migration/`, wizard `ui/pages/page_config_migration.py`, CLI `python -m scripts.migrate_config`, rule `.cursor/rules/config-migration.mdc`, release checklist [release-checklist.md](release-checklist.md)
+**Related:** design draft [`docs/dev/done/Config-Migration-Draft.md`](../dev/done/Config-Migration-Draft.md), inventory [`docs/dev/done/Config-Migration-Inventory.md`](../dev/done/Config-Migration-Inventory.md), package `runtime_store/migration/`, wizard `ui/pages/page_config_migration.py`, CLI `python -m scripts.migrate_config`, rule `.cursor/rules/config-migration.mdc`, release checklist [release-checklist.md](release-checklist.md)
 
 This document is the living contract. Design history and open 2.8 points stay in the draft.
 

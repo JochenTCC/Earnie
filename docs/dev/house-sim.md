@@ -26,7 +26,7 @@
 
 Code: `house_sim/contract.py`, `house_sim/push_harness.py`. YAML placeholder fill for tests: `fill_yaml_placeholders` / `fill_carrier_yaml_for_contract`.
 
-**Concept (German):** [Earnie-HA-Kompatibilitaetstests-Entwicklungsdokument](https://github.com/JochenTCC/Earnie-Projekt/blob/main/Entwicklungsplan/Earnie-HA-Kompatibilitaetstests-Entwicklungsdokument.md) §5 S4.
+**Concept (German):** the maintainer's HA compatibility test concept (private, not published), §5 S4.
 
 ---
 

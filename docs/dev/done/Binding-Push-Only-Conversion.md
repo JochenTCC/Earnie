@@ -10,7 +10,7 @@
 
 **Starter prompt (paste into the new chat):**
 
-> Read `backlog/Binding-Push-Only-Conversion.md` (and the project rules in `.cursor/rules/*.mdc`; `CLAUDE.md` summarises the essentials). We migrate the Loxone binding to push-only entity by entity (pilot branch `spike/vo-push-pilot`). Section 9 decisions are locked (2026-10-07); implement WP1–WP8 then flip entities per section 7.
+> Read `docs/dev/done/Binding-Push-Only-Conversion.md` (and the project rules in `.cursor/rules/*.mdc`; `CLAUDE.md` summarises the essentials). We migrate the Loxone binding to push-only entity by entity (pilot branch `spike/vo-push-pilot`). Section 9 decisions are locked (2026-10-07); implement WP1–WP8 then flip entities per section 7.
 
 ---
 

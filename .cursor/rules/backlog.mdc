@@ -8,7 +8,11 @@ alwaysApply: false
 
 ## 1. File Structure & Responsibilities
 
-* **`backlog/Backlog.md`:** Open features (sorted by version, packaging, references). Repeated `### Version …` headings are intentional – move blocks, do not merge them.
+* **`backlog/Backlog.md`:** Open features of the **numbered versions in progress** (today 2.8 and 2.8.1), sorted by version. Repeated `### Version …` headings are intentional – move blocks, do not merge them. This repo is public: see §8 for what may go here.
+
+* **Future backlog (private, outside this repo):** research items, ideas and every epic or item not yet assigned to a numbered version (`2.+1`, `3.0`, …) live in the private file `../Earnie-Projekt/Entwicklungsplan/Backlog-Zukunft.md` (same format and IDs; drafts in `Backlog-Zukunft/` next to it). Cut made with Release 2.8 (2026-12-03).
+
+* **`ROADMAP.md`** (repo root, German): the public outline of the future themes, no dates, no IDs, no business details. Update it when a theme starts, ends or changes.
 
 * **`backlog/Backlog-Bugfixes.md`:** Open bugs, deviations, and regressions (`xfail`). Contains the dedicated chapters `## Bugfix Verifications Pending` and `## Document Review Findings`.
 
@@ -86,3 +90,11 @@ Example: ``- [x] **Shadow R4 — Feed gaps** `[dev]`: …``. Sub-bullets inherit
 * **Missing marker:** when creating or archiving an entry without a marker, **ask the user** which one applies (propose one) and write the entry only after the answer.
 * **Bugfixes** (`Backlog-Bugfixes.md`, "Bugfix —" entries) need no marker — they count as fixes. Other fix entries take `[fix]`. Add `[dev]` only to hide an internal-only bug.
 * Hints (`- **Note:**`) are not entries and need no marker.
+
+## 8. Public and private backlog
+
+* **New idea, research item or epic without a numbered version** → the private future backlog (`../Earnie-Projekt/Entwicklungsplan/Backlog-Zukunft.md`), never `backlog/Backlog.md`. Design drafts for such items are written there too (`Backlog-Zukunft/`); they move to `docs/dev/` when the epic is planned into a version.
+* **Planning a version:** its items move from the private file into `backlog/Backlog.md` under `### Version X.Y`, IDs unchanged. Before they go public, remove references to private content: paths or links into private repos, customer data, business decisions (pricing, tiers, partners, funding, trademarks). Tracker rows of moved items switch `backlog` from `Earnie-Projekt:<id>` to `Earnie:<id>` (skill `tracker-sync`).
+* **Moving items out** (a version is cut down, an item is postponed past the numbered versions): back to the private file, same rule the other way round.
+* **No pointers into the private file** from public files: name a moved item at most by its title (e.g. "moved to Version 2.+1"), never by path or link.
+* Bugfixes (`Backlog-Bugfixes.md`) and the archive (`Backlog-Erledigt.md`) stay public; a bug that reveals a future plan is written without that plan.

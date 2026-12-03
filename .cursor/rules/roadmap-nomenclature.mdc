@@ -9,7 +9,7 @@ alwaysApply: true
 
 * **Cycle Logic:** Development steps proceed alphabetically up to Release `.0` (e.g., `1.24.a` → `1.24.b` → Release `1.24.0` → Next Minor `1.25.0`).
 
-* **Placeholders:** Future minors that are not yet numbered are designated as `N.+1` (e.g., `2.+1`).
+* **Placeholders:** Future minors that are not yet numbered are designated as `N.+1` (e.g., `2.+1`). `N.+1` chapters and later majors live only in the private future backlog (`../Earnie-Projekt/Entwicklungsplan/Backlog-Zukunft.md`, `backlog.mdc` §8); the public `backlog/Backlog.md` holds numbered versions only.
 
 * **`version.py` vs. Backlog:** `version.py` holds SemVer (`X.Y.Z` or pre-release `X.Y.Z-alpha.N` / `-rc.N`) — not backlog letters (`.a`, `.b`). Changes to `version.py` **always** require explicit user approval (no automatic increment).
 

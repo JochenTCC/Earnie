@@ -5,8 +5,8 @@
 **Scope:** How Earnie models the electrical topology of a plant (meters, inverters, PV, batteries, loads) and which topologies it accepts.
 **Audience:** An independent reviewer (LLM or human). Please challenge the theses; do not just confirm them.
 
-Related: [`docs/referenz/ehal.md`](../docs/referenz/ehal.md), [`docs/dev/done/conversion-losses.md`](../docs/dev/done/conversion-losses.md), [`EHAL-Inverter-Draft.md`](EHAL-Inverter-Draft.md).
-**Follow-up (2026-10-12):** reviews [`Plant-Topology-Theses-Review-Claude.md`](Plant-Topology-Theses-Review-Claude.md), [`Plant-Topology-Theses-Review-Grok.md`](Plant-Topology-Theses-Review-Grok.md); decisions in [`Plant-Topology-Conclusion.md`](Plant-Topology-Conclusion.md) (T5 replaced by the regulator rule, balance nodes instead of `meters[]`, epic **Topology** P1–P5 in [`Backlog.md`](Backlog.md)).
+Related: [`docs/referenz/ehal.md`](../../referenz/ehal.md), [`docs/dev/done/conversion-losses.md`](conversion-losses.md), [`EHAL-Inverter-Draft.md`](EHAL-Inverter-Draft.md).
+**Follow-up (2026-10-12):** reviews [`Plant-Topology-Theses-Review-Claude.md`](Plant-Topology-Theses-Review-Claude.md), [`Plant-Topology-Theses-Review-Grok.md`](Plant-Topology-Theses-Review-Grok.md); decisions in [`Plant-Topology-Conclusion.md`](Plant-Topology-Conclusion.md) (T5 replaced by the regulator rule, balance nodes instead of `meters[]`, epic **Topology** P1–P5 in [`Backlog.md`](../../../backlog/Backlog.md)).
 
 ---
 

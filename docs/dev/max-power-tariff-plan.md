@@ -1,8 +1,8 @@
 # Max-power dependent tariff: implementation plan (Version 2.8)
 
 **Status:** P0–P5b and P6a–P6c on `main` (PR #96 merged 2026-11-08; P6a–P6c 2026-11-11). P6d 2026-11-11. P7 docs 2026-11-20 (`docs/konfiguration/preise.md` § Leistungspreis und Bezugsgrenze). Open: P5c field test with the margin proposal; catalog values per D1 once the SNE-T-V is final.
-**Backlog item:** **Implement max-power dependent tariff**, Version 2.8. Scope as decided on 2026-11-07: dev doc steps L2, L3 and L4, stage A of [`Capacity-Peak-Budget-Draft.md`](../../backlog/Capacity-Peak-Budget-Draft.md) with a cap the user chooses.
-**Regulation:** [`SNE-G-V-2027-Research.md`](../../backlog/SNE-G-V-2027-Research.md).
+**Backlog item:** **Implement max-power dependent tariff**, Version 2.8. Scope as decided on 2026-11-07: dev doc steps L2, L3 and L4, stage A of [`Capacity-Peak-Budget-Draft.md`](Capacity-Peak-Budget-Draft.md) with a cap the user chooses.
+**Regulation:** [`SNE-G-V-2027-Research.md`](SNE-G-V-2027-Research.md).
 
 ## Goal
 
@@ -298,7 +298,7 @@ Steps, each committed to `main` with green tests (E4):
 
 ## Meter timing
 
-Research of 2026-11-07, details and sources in [`SNE-G-V-2027-Research.md`](../../backlog/SNE-G-V-2027-Research.md) section 3a.
+Research of 2026-11-07, details and sources in [`SNE-G-V-2027-Research.md`](SNE-G-V-2027-Research.md) section 3a.
 
 - Fixed quarter hours at :00, :15, :30, :45 on the meter's own clock are explicit for Flanders. In Austria the ordinance speaks of a 15-minute market interval; the texts read do not state the alignment or a limit for the clock. Treat clock alignment as the working assumption, not as a confirmed rule.
 - Germany allows 27 s against legal time, so a deviation of that order is a sensible case to plan for.

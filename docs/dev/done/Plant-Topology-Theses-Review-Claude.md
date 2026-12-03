@@ -9,7 +9,7 @@
 
 ## 0. Scope and method
 
-- Read the theses paper, the linked documents ([`docs/referenz/ehal.md`](../docs/referenz/ehal.md), [`docs/dev/done/conversion-losses.md`](../docs/dev/done/conversion-losses.md), [`EHAL-Inverter-Draft.md`](EHAL-Inverter-Draft.md)) and the code the paper cites, plus the MILP battery-control and live-load paths it depends on.
+- Read the theses paper, the linked documents ([`docs/referenz/ehal.md`](../../referenz/ehal.md), [`docs/dev/done/conversion-losses.md`](conversion-losses.md), [`EHAL-Inverter-Draft.md`](EHAL-Inverter-Draft.md)) and the code the paper cites, plus the MILP battery-control and live-load paths it depends on.
 - Same evidence tags as the paper: **[code]** = verified in this repository (file:line), **[inference]** = reasoning by the reviewer.
 - **Not re-checked:** vendor and forum sources in §5 of the paper (Victron, Huawei, SMA, VBEW). Counter-examples below are installation *types*, not documented real cases.
 
@@ -27,20 +27,20 @@ The core idea holds: a tree instead of a mesh, one root as the balancing node, s
 
 | Paper claim | Verdict | Evidence / correction |
 |---|---|---|
-| `inverters[]` fields; η_inv mandatory | correct | [code] `house_config/inverter.py:163` rejects a missing `efficiency`. Minor inconsistency: [`pv_attribution.py:17-19`](../integrations/pv_attribution.py) silently falls back to 0.97 when `efficiency` is missing (no-fallback rule). |
-| Battery on `pv_string` not rejected | correct | [code] [`inverter.py:281`](../house_config/inverter.py) only rejects PV on `battery`. Addition: the MILP then treats that inverter like a hybrid without notice ([`milp_inverter.py:287`](../optimizer/milp_inverter.py)). |
-| MILP clips `pv + discharge <= max_ac` | imprecise | [code] PV is not a decision variable in this clip. It is the forecast after η and clip, `pv_ac = min(pv·η, max_ac)`, then `discharge <= max_ac − pv_ac` ([`milp_inverter.py:136`](../optimizer/milp_inverter.py)). Consequence [inference]: for a hybrid with DC/AC ratio > 1, PV above `max_ac` is lost in the model, although a real hybrid would store it on the DC side. Storage gain is under-estimated for oversized arrays. |
+| `inverters[]` fields; η_inv mandatory | correct | [code] `house_config/inverter.py:163` rejects a missing `efficiency`. Minor inconsistency: [`pv_attribution.py:17-19`](../../../integrations/pv_attribution.py) silently falls back to 0.97 when `efficiency` is missing (no-fallback rule). |
+| Battery on `pv_string` not rejected | correct | [code] [`inverter.py:281`](../../../house_config/inverter.py) only rejects PV on `battery`. Addition: the MILP then treats that inverter like a hybrid without notice ([`milp_inverter.py:287`](../../../optimizer/milp_inverter.py)). |
+| MILP clips `pv + discharge <= max_ac` | imprecise | [code] PV is not a decision variable in this clip. It is the forecast after η and clip, `pv_ac = min(pv·η, max_ac)`, then `discharge <= max_ac − pv_ac` ([`milp_inverter.py:136`](../../../optimizer/milp_inverter.py)). Consequence [inference]: for a hybrid with DC/AC ratio > 1, PV above `max_ac` is lost in the model, although a real hybrid would store it on the DC side. Storage gain is under-estimated for oversized arrays. |
 | Island inverters contribute nothing | correct | [code] PV excluded (`house_balance_pv_kw`), batteries filtered (`filter_house_balance_batteries`). |
-| Grid meter only as plant bindings; `GRID_METER_ID = "meter"` | correct | [code] [`ehal/qualified_ids.py:30`](../ehal/qualified_ids.py). |
-| `P_cons = max(0, P_PV + P_grid + P_ess)` | correct | [code] [`ehal_live.py:147-148`](../integrations/ehal_live.py). Addition: a missing `sens_ess_power` silently becomes 0. |
+| Grid meter only as plant bindings; `GRID_METER_ID = "meter"` | correct | [code] [`ehal/qualified_ids.py:30`](../../../ehal/qualified_ids.py). |
+| `P_cons = max(0, P_PV + P_grid + P_ess)` | correct | [code] [`ehal_live.py:147-148`](../../../integrations/ehal_live.py). Addition: a missing `sens_ess_power` silently becomes 0. |
 | `grid.meter` in ~99 places / 31 files | correct | [code] `git grep`: 96 matches in 31 tracked files. |
-| `earnie_data_model = 4` | correct | [code] [`runtime_store/data_model.py:7`](../runtime_store/data_model.py). |
+| `earnie_data_model = 4` | correct | [code] [`runtime_store/data_model.py:7`](../../../runtime_store/data_model.py). |
 
 **Missing implicit assumption.** Besides "exactly one meter", today's code also assumes **exactly one battery power in the load balance** and a **complete plant PV value**:
 
-- [code] Loxone live power reads the primary battery only ([`loxone_live_power.py:514`](../integrations/loxone_live_power.py), `resolve_primary_ess_binding`).
-- [code] Load derive reads a single `sens_ess_power` ([`ehal_live.py:147`](../integrations/ehal_live.py)).
-- [code] A mapped plant `sens_pv_production_active` is taken as authoritative; per-inverter coverage is only checked when plant PV is *derived* ([`pv_attribution.py`](../integrations/pv_attribution.py), `with_attributed_plant_pv`).
+- [code] Loxone live power reads the primary battery only ([`loxone_live_power.py:514`](../../../integrations/loxone_live_power.py), `resolve_primary_ess_binding`).
+- [code] Load derive reads a single `sens_ess_power` ([`ehal_live.py:147`](../../../integrations/ehal_live.py)).
+- [code] A mapped plant `sens_pv_production_active` is taken as authoritative; per-inverter coverage is only checked when plant PV is *derived* ([`pv_attribution.py`](../../../integrations/pv_attribution.py), `with_attributed_plant_pv`).
 
 ---
 
@@ -54,7 +54,7 @@ The core idea holds: a tree instead of a mesh, one root as the balancing node, s
 
 ### 3.2 DC and AC quantities are mixed in the balance
 
-[code] Derived plant PV is `Σ PV_DC · η_inv` ([`pv_attribution.py`](../integrations/pv_attribution.py), `derive_plant_pv_ac_w`). [inference] On a hybrid, `sens_ess_power` is often the DC battery power (e.g. the Huawei battery register cited in `ehal.md`). The true AC output of the hybrid is `η·(PV_DC + P_bat_DC)`. The derived load is then off by `P_bat_DC · (1 − η)`, about 3 % of battery power, systematically (lower while charging, higher while discharging). PV that flows on the DC side straight into the battery also pays η_inv, which it physically does not.
+[code] Derived plant PV is `Σ PV_DC · η_inv` ([`pv_attribution.py`](../../../integrations/pv_attribution.py), `derive_plant_pv_ac_w`). [inference] On a hybrid, `sens_ess_power` is often the DC battery power (e.g. the Huawei battery register cited in `ehal.md`). The true AC output of the hybrid is `η·(PV_DC + P_bat_DC)`. The derived load is then off by `P_bat_DC · (1 − η)`, about 3 % of battery power, systematically (lower while charging, higher while discharging). PV that flows on the DC side straight into the battery also pays η_inv, which it physically does not.
 
 `conversion-losses.md` already lists the DC shortcut as out of scope, so this is acceptable for v1. The paper should state it under Q7, because the problem is DC/AC mixing, not sub-meters.
 
@@ -104,8 +104,8 @@ Counter-examples to T5 as written [inference]:
 
 ### 4.2 §8 "MILP unaffected" does not hold
 
-- **Case (b) with a `read_only` battery:** [code] the self-consumption coupling is disabled as soon as more than one ESS exists ([`milp_horizon.py:411`](../optimizer/milp_horizon.py)). The MILP then plans the uncontrolled battery freely within its envelope, as if Earnie coordinated it. The plan cannot be executed.
-- **Case (d) with an autonomous battery in a sub-network:** the battery regulates on the sub-meter. [code] The `limits_only` / `read_only` envelope uses whole-house PV and load (`p_charge <= p_pv`, `p_discharge <= p_con + p_flex`, [`milp_horizon.py:530-531`](../optimizer/milp_horizon.py)). That is wrong once the sub-network has its own generation or load split.
+- **Case (b) with a `read_only` battery:** [code] the self-consumption coupling is disabled as soon as more than one ESS exists ([`milp_horizon.py:411`](../../../optimizer/milp_horizon.py)). The MILP then plans the uncontrolled battery freely within its envelope, as if Earnie coordinated it. The plan cannot be executed.
+- **Case (d) with an autonomous battery in a sub-network:** the battery regulates on the sub-meter. [code] The `limits_only` / `read_only` envelope uses whole-house PV and load (`p_charge <= p_pv`, `p_discharge <= p_con + p_flex`, [`milp_horizon.py:530-531`](../../../optimizer/milp_horizon.py)). That is wrong once the sub-network has its own generation or load split.
 
 The sub-meter scope therefore matters to the MILP whenever a battery behind it regulates itself. Either the MILP gets per-node coupling for self-regulating batteries, or such configurations are rejected until it does.
 
@@ -135,7 +135,7 @@ T6 is right that foreign generators must be read. [code] Today a mapped plant PV
 **T9 details:**
 
 - `set_grid_export_power_limit` / `get_grid_export_power_limit` do not belong to a meter (a meter cannot limit). They belong to the plant or to the regulating cluster that enforces them. Only the `sens_grid_*` kinds move to the root meter.
-- The sub-meter namespace `meter.<id>.*` contradicts [`ehal.md:44`](../docs/referenz/ehal.md) ("more `grid.<Kennung>.*` meters may follow") and the comment at [`qualified_ids.py:30`](../ehal/qualified_ids.py). This can be a deliberate change, but the paper should name it as one.
+- The sub-meter namespace `meter.<id>.*` contradicts [`ehal.md:44`](../../referenz/ehal.md) ("more `grid.<Kennung>.*` meters may follow") and the comment at [`qualified_ids.py:30`](../../../ehal/qualified_ids.py). This can be a deliberate change, but the paper should name it as one.
 - Field kinds would then read `meter.<id>.sens_grid_*`, which is misleading for a sub-meter. The namespace `meter` also clashes visually with the Kennung `meter` in `grid.meter`.
 - Replace the validation "at most one non-`read_only` cluster per meter" with the regulator rule from §4.1.
 - `meters[]` must stay optional: backtesting scenarios share `components.json` and have no meters (Q10).

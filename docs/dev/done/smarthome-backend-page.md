@@ -1,7 +1,7 @@
 # Smarthome Backend (SB) page — development plan
 
 **Status:** Drafted 2026-08-18, implemented same day (M1–M6 done). Backlog item: [`backlog/Backlog.md`](../../../backlog/Backlog.md) § Version 2.5.0 ("Create 'Smarthome Backend' page (SB)"). See §5 for deviations from the original plan discovered during implementation.
-**Related:** Detection design draft [`backlog/SB-Identification-Draft.md`](../../../backlog/SB-Identification-Draft.md); EHAL spec [`docs/referenz/ehal.md`](../../referenz/ehal.md); UI mode doc [`docs/ui/betriebsmodi.md`](../../ui/betriebsmodi.md).
+**Related:** Detection design draft [`docs/dev/done/SB-Identification-Draft.md`](SB-Identification-Draft.md); EHAL spec [`docs/referenz/ehal.md`](../../referenz/ehal.md); UI mode doc [`docs/ui/betriebsmodi.md`](../../ui/betriebsmodi.md).
 
 ## 1. Goal
 
@@ -18,7 +18,7 @@ The SB page becomes the single place where a `live_environment` install:
 
 - **New readiness predicate**, next to the existing ones in `ui/setup_readiness.py` (pattern: `is_betrieb_unlocked()`, `needs_planning_onboarding()`): `is_sb_configured()` / `needs_sb_setup()`. Reads `ehal.backend` from `config.json` (via `runtime_store/ehal_setup.py:44` `active_ehal_backend()`) plus `hub_credentials_configured()` (same module, line 63). No new boolean flag is introduced — this repo's convention is to derive readiness from existing config state, not to store a separate "done" flag.
 - **Nav gating**: `ui/navigation.py` gains a new `PageSpec` for the SB page, registered whenever `"live_environment" in enabled_mode_keys`, mirroring `_echtzeit_page_specs()` (lines 100–118). Unlike Optimierer-Dienst/EHAL-Com, the SB page must render *before* those are usable — the existing `is_setup_navigation_restricted()` mechanism (`ui/setup_readiness.py`, consumed at `ui/navigation.py:173`) is the natural hook to force-show SB and hide the other live pages until `is_sb_configured()` is true, the same way onboarding currently restricts nav to Hauskonfigurator + forced Daemon pages.
-- **Detection module**: new `integrations/integration_scanner.py`, per `backlog/SB-Identification-Draft.md`. Pure network/detection logic, no Streamlit imports, so it can be unit-tested headless and reused outside the page (e.g. later CLI use) — same separation as `integrations/loxone_connectivity.py` / `integrations/loxone_structure.py`.
+- **Detection module**: new `integrations/integration_scanner.py`, per `docs/dev/done/SB-Identification-Draft.md`. Pure network/detection logic, no Streamlit imports, so it can be unit-tested headless and reused outside the page (e.g. later CLI use) — same separation as `integrations/loxone_connectivity.py` / `integrations/loxone_structure.py`.
 - **Session-state / wizard pattern**: reuse the flag set from `ui/ehal_greenfield_import.py:17-21` (`_SESSION_WIZARD`, `_SESSION_DISMISSED`, `_SESSION_LAST_REPORT`, `_SESSION_FLASH_OK`, `_SESSION_ACCESS`) for the SB page's own scan-result cache and post-rerun flash messages, instead of inventing a new pattern.
 - **Credentials & persistence**: Loxone and HA secrets go through `.env` (`runtime_store/dotenv_io.py` `write_loxone_dotenv()` / `write_ha_dotenv()`). OpenEMS still uses `config.json["ehal"].openems`. Non-secret HA settings (`ehal.backend`, `ehal.ha.sign`) stay in `config.json` via `save_main_config`. The SB page calls these existing forms; it does not reimplement them.
 - **New dependency**: passive mDNS/SSDP discovery needs a library (e.g. `zeroconf` for mDNS; SSDP M-SEARCH can be hand-rolled over UDP without a new dependency). Add to `pyproject.toml` (canonical dependency file per `requirements.txt:1`), not `requirements.txt` directly.
@@ -81,7 +81,7 @@ The SB page becomes the single place where a `live_environment` install:
 
 - M1 and M2 are independent of Streamlit and can be built/tested in isolation first; M3–M5 are UI wiring on top of them and should follow in that order since M5 depends on M3 having replaced the selector's role.
 - Active port scanning (OpenEMS) and subnet-scan fallback can trigger firewall/IDS alerts (explicitly called out in the draft, e.g. UniFi setups) — keep these behind an explicit extra confirmation step distinct from the initial passive scan consent, and log what was scanned for support/debugging.
-- OpenEMS non-standard ports remain an open question from the draft (`backlog/SB-Identification-Draft.md:26`) — M1 should default to the standard 8080/8085 pair and leave a documented TODO rather than building configurable-port scanning now (no backlog item currently asks for it).
+- OpenEMS non-standard ports remain an open question from the draft (`docs/dev/done/SB-Identification-Draft.md:26`) — M1 should default to the standard 8080/8085 pair and leave a documented TODO rather than building configurable-port scanning now (no backlog item currently asks for it).
 - The "later HA & openEMS" automated import in M4 is explicitly scoped out beyond a stub — do not build HA/OpenEMS import logic under this item; track it as a new backlog entry once SB/Loxone ships.
 
 ## 5. Implementation notes (deviations from the plan above)

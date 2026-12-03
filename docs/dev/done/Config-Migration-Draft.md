@@ -1,7 +1,7 @@
 # Config migration orchestration — design draft
 
-Backlog item: epic **ConfigMigration** (Version 2.7, [Backlog.md](Backlog.md)); formerly *Full orchestration of model version migration*.
-Status: implemented P0–P4 (2026-10-16); living contract [`docs/workflow/config-migration.md`](../docs/workflow/config-migration.md). Owner decisions from chat the same day (see §1 and §7). Backlog: epic **ConfigMigration** → Erledigt; §8 remains open for Version 2.8 only.
+Backlog item: epic **ConfigMigration** (Version 2.7, [Backlog.md](../../../backlog/Backlog.md)); formerly *Full orchestration of model version migration*.
+Status: implemented P0–P4 (2026-10-16); living contract [`docs/workflow/config-migration.md`](../../workflow/config-migration.md). Owner decisions from chat the same day (see §1 and §7). Backlog: epic **ConfigMigration** → Erledigt; §8 remains open for Version 2.8 only.
 
 ## 1. Owner decisions (2026-10-16)
 
@@ -30,7 +30,7 @@ P0 table (order, detect, files, idempotency, loader rejections, fixture map): [`
   `migrate_ehal_bindings`, `migrate_ess_bindings_once`, `migrate_inverters_once`, `migrate_conversion_efficiency_once`, `migrate_topology_once`, `migrate_pool_filter_milp`, `migrate_grid_fee_profile` (needs user input: `--area-id`, `--quarter-hour-meter`).
 - **Silent migration in bootstrap (conflicts with the target):** `bootstrap._stamp_pack_jsons_to_current_data_model()` stamps every pack JSON `< 4` (and untagged ones, read as `1`) to 4 **without** migrating content; `_migrate_pack_legacy_keys()` runs parts of v3→v4 on every start. This bypasses `ensure_compatible` and the "ask first" target.
 - **Startup path (all channels):** `docker/entrypoint.sh` → `scripts.bootstrap_runtime` → `scripts.run_streamlit` (`bootstrap.run()` → `load_config_or_exit()` → auto-start `main.py` when `EARNIE_AUTO_START_MAIN=1` → Streamlit). HA add-on `run.sh` and LoxBerry compose end in the same entrypoint. **Consequence:** an incompatible config aborts *before* Streamlit is up — there is no UI to guide the user.
-- **Finding — `grid_fees.json` gets `earnie_data_model` by side effect** (bug entry in [Backlog-Bugfixes.md](Backlog-Bugfixes.md)): the seed `share/config/grid_fees.json` and the bootstrap copy carry no version key, but `build_config_pack_bytes()` stamps `earnie_data_model` on every pack file (`runtime_store/config_pack.py:60`), and the import stamps again via `stamp_data_model` + `write_json_dict` (`settings/json_io.py:56`, stamps every file it writes). After an export / import round trip the site copy carries `earnie_data_model: 4`; without one it carries nothing. Earnie's own loader (`data/grid_fees.py` `normalize_grid_fee_catalog`) ignores unknown root keys, so nothing breaks in Earnie — but Earnie-TarEd's strict loader rejects the stamped file, and the file has two possible states. Target (§3.7): stamping is track-aware, tariff files never get `earnie_data_model`.
+- **Finding — `grid_fees.json` gets `earnie_data_model` by side effect** (bug entry in [Backlog-Bugfixes.md](../../../backlog/Backlog-Bugfixes.md)): the seed `share/config/grid_fees.json` and the bootstrap copy carry no version key, but `build_config_pack_bytes()` stamps `earnie_data_model` on every pack file (`runtime_store/config_pack.py:60`), and the import stamps again via `stamp_data_model` + `write_json_dict` (`settings/json_io.py:56`, stamps every file it writes). After an export / import round trip the site copy carries `earnie_data_model: 4`; without one it carries nothing. Earnie's own loader (`data/grid_fees.py` `normalize_grid_fee_catalog`) ignores unknown root keys, so nothing breaks in Earnie — but Earnie-TarEd's strict loader rejects the stamped file, and the file has two possible states. Target (§3.7): stamping is track-aware, tariff files never get `earnie_data_model`.
 - **Version tracking:** `runtime_store/version_track.py` (`last_run_version`, downgrade warning).
 - **Release notes:** `.github/release-notes/v<version>.md` per `docs/workflow/release-checklist.md`.
 
@@ -165,7 +165,7 @@ Two independent **version tracks**; each file belongs to exactly one:
 
 ## 5. Phases (epic **ConfigMigration**, Version 2.7)
 
-Registered in `roadmap-nomenclature.mdc` (2026-10-16; the name `Migration` is taken by the file-structure plan `docs/dev/done/MIGRATION.md`). **2.7 scope:** v3 → v4 + legacy in-model steps on the Earnie track only. The tariff track (§3.7: `tariff_format`, `grid_fees.json` step, Netznutzung split) moves to the Earnie-TarEd integration in **Version 2.8**; until then `grid_fees.json` stays untagged and is exempt from the untagged blocker (§7.1), and the stamping bug ([Backlog-Bugfixes.md](Backlog-Bugfixes.md)) is fixed first.
+Registered in `roadmap-nomenclature.mdc` (2026-10-16; the name `Migration` is taken by the file-structure plan `docs/dev/done/MIGRATION.md`). **2.7 scope:** v3 → v4 + legacy in-model steps on the Earnie track only. The tariff track (§3.7: `tariff_format`, `grid_fees.json` step, Netznutzung split) moves to the Earnie-TarEd integration in **Version 2.8**; until then `grid_fees.json` stays untagged and is exempt from the untagged blocker (§7.1), and the stamping bug ([Backlog-Bugfixes.md](../../../backlog/Backlog-Bugfixes.md)) is fixed first.
 
 | Phase | Content | Depends on |
 |-------|---------|------------|

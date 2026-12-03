@@ -2,7 +2,7 @@
 
 **Status:** current lab checklist (plant / REST channels; first verified on Raspberry Pi). Bring-up steps: [`openems-lab-setup.md`](openems-lab-setup.md).  
 **Purpose:** Local lab stack for the OpenEMS EHAL prototype (backlog history: **2.4.b**).  
-**Strategic source:** `Earnie-Projekt/Entwicklungsplan/Entwicklungs-Plan-Earnie-cons.md` §2.2, §2.5 Phase 2, §2.6; backlog `2.4.b`.  
+**Strategic source:** the maintainer's development plan (private, not published); backlog `2.4.b`.  
 **EHAL wire contract (frozen):** [`docs/referenz/ehal.md`](../referenz/ehal.md) — schemas in `share/ehal/`, Python package `ehal`. Adapters must emit/consume only that contract.  
 **Goal:** Run `openems-edge` so Earnie can talk **network API only** (REST/WS) — Separate Works / copyleft shield (OpenEMS Edge EPL-2.0, UI AGPL-3.0). No OpenEMS source or libraries in Earnie repos.  
 **Host IP:** `192.168.178.34` (Pi lab; on a Dev-PC use that machine’s LAN IP / `localhost`)
@@ -327,7 +327,6 @@ curl.exe -u x:admin http://192.168.178.34:8084/rest/channel/_sum/GridActivePower
 ## Quick references
 
 - Backlog: `backlog/Backlog.md` → Version 2.4 / `2.4.b`
-- Entwicklungsplan: `Earnie-Projekt/Entwicklungsplan/Entwicklungs-Plan-Earnie-cons.md`
 - OpenEMS Docker: [https://openems.github.io/openems.io/openems/latest/edge/deploy/docker.html](https://openems.github.io/openems.io/openems/latest/edge/deploy/docker.html)
 - OpenEMS Getting Started (simulator): [https://openems.github.io/openems.io/openems/latest/gettingstarted.html](https://openems.github.io/openems.io/openems/latest/gettingstarted.html)
 

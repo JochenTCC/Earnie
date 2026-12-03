@@ -1,7 +1,7 @@
 # House gains and H re-calibration (SUSI P2)
 
 Status: implemented 2026-11-03 (data model 5, step `dm5.house_gains`). Design source:
-`Earnie-Projekt/Entwicklungsplan/Offen/Earnie-SUSI-Epic-Entwurf.md` § P2. User docs:
+the maintainer's SUSI concept (private, not published), § P2. User docs:
 `docs/konfiguration/flexible-verbraucher.md` § *Heizwärme und Gewinne*.
 
 ## Data model

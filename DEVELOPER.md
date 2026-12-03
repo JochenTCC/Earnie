@@ -9,7 +9,7 @@ Earnie/
 ├── main.py, app.py          # Entry points (stay in the root)
 ├── config.py                # Configuration loader
 ├── docker/                  # Dockerfile, Compose, build scripts (see docker/README.md)
-├── backlog/                 # Roadmap (Backlog.md, Backlog-Bugfixes.md, Backlog-Erledigt.md)
+├── backlog/                 # Backlog of the version in progress (Backlog.md, Backlog-Bugfixes.md, Backlog-Erledigt.md)
 ├── share/config/            # Templates (config.example.json, schema, snippets)
 ├── earnie_env/              # Local persistence (gitignored): config/ + runtime/
 ├── ehal/                    # EHAL field catalog, qualified IDs, roles
@@ -297,4 +297,4 @@ The release image ships only the Shadow core that Prod needs to record the feed:
 
 ## Roadmap
 
-Open features and epics → **[backlog/Backlog.md](backlog/Backlog.md)**
+Open features of the version in progress → **[backlog/Backlog.md](backlog/Backlog.md)**; themes after it → **[ROADMAP.md](ROADMAP.md)**. Ideas and epics without a numbered version are kept in the maintainer's private planning (`.cursor/rules/backlog.mdc` §8).

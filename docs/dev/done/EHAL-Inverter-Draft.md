@@ -1,7 +1,7 @@
 # EHAL — Inverter entity: doc change draft (2.7.l)
 
-**Status:** draft, nothing applied. Backlog: [Backlog.md](Backlog.md) → **2.7.l — Inverter entity**.
-**Target files:** [`docs/referenz/ehal.md`](../docs/referenz/ehal.md) and [`docs/ui/ehal-com.md`](../docs/ui/ehal-com.md) (both English). Apply in **Inverter P4**; German user docs (`docs/konfiguration/batterie-pv.md`) follow in **Inverter P2**.
+**Status:** draft, nothing applied. Backlog: [Backlog.md](../../../backlog/Backlog.md) → **2.7.l — Inverter entity**.
+**Target files:** [`docs/referenz/ehal.md`](../../referenz/ehal.md) and [`docs/ui/ehal-com.md`](../../ui/ehal-com.md) (both English). Apply in **Inverter P4**; German user docs (`docs/konfiguration/batterie-pv.md`) follow in **Inverter P2**.
 
 Decided: wire `schema_version` stays **4** (2.7 is unreleased, all new fields are optional). No version bump in the envelope row or section titles.
 

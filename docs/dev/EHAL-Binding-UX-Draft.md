@@ -1,12 +1,12 @@
 # EHAL-Com Binding UX — Draft (epic `Binding`)
 
-**Status:** proposal 2026-10-07; **revised 2026-10-08 and 2026-10-18 (§0 is authoritative; where §1–§8 contradict it, §0 wins; within §0, §0.6 wins)**. Backlog entry: [Backlog.md](Backlog.md) → *Version 2.+1 - Enhance Auto Binding functionality*; Binding P5 → *Version 2.7*. Language: English (backlog rule); UI strings German later.
+**Status:** proposal 2026-10-07; **revised 2026-10-08 and 2026-10-18 (§0 is authoritative; where §1–§8 contradict it, §0 wins; within §0, §0.6 wins)**. Backlog entry: [Backlog.md](../../backlog/Backlog.md) → *Version 2.+1 - Enhance Auto Binding functionality*; Binding P5 → *Version 2.7*. Language: English (backlog rule); UI strings German later.
 
 **Terms:** **SB** = smarthome backend (Loxone / Home Assistant / OpenEMS / later MQTT). **EHAL ID** = identifier of a signal on the Earnie side (`ess.ecoflow_delta_3.sens_ess_power`). **SB name** = identifier of the same signal on the SB side (Loxone Merker / VI-VO title, HA `entity_id`). **Kennung** = the entity slug (`ecoflow_delta_3`) that both identifiers embed.
 
 ## 0. Revision 2026-10-08 — consequences of push-only
 
-The Loxone read path went push-only (backlog 2.7.o, `backlog/Binding-Push-Only-Conversion.md`) and works. The maintainer then decided:
+The Loxone read path went push-only (backlog 2.7.o, `docs/dev/done/Binding-Push-Only-Conversion.md`) and works. The maintainer then decided:
 
 1. **Writes go push-only too** (backlog **2.7.q**): Earnie publishes `set_*` / enables in `status.json` under their qualified EHAL IDs, the Miniserver VI picks them up. No direct `/dev/sps/io/<name>/<value>` call, no Merker name.
 2. **Meter-energy poll (`/all`) is retired.** Each meter gets a second VO that pushes the total energy next to its power VO (2.7.q Q6). The slot-Ist sampler reads the counter from the inbox; ΔkWh logic stays, no averaging or integration of power is added.
@@ -177,7 +177,7 @@ Order: **P0 → P1 → P2 → P3**; P4 after P1; P6 can start now (builds on the
 **P0 — Spikes (S).** No product code.
 - (a) Loxone Config round trip: import our VI/VO XML, "Als Vorlage speichern", diff; fix the canonical template shape; check what Config accepts for installing generated templates.
 - (b) What does `LoxAPP3.json` expose beyond name / uuid / type / room / category (VI Check, VO CmdOn, description)? Decides whether import can read EHAL IDs from Loxone, and whether a Loxone project file / exported template XML is parseable.
-- (c) Which persisted files key by entity id (optimization history, run state, Shadow overlay, debug dumps, regression fixtures)? **Done 2026-10-10** — [`Binding-P0c-Inventory.md`](Binding-P0c-Inventory.md); **Alias table: yes**.
+- (c) Which persisted files key by entity id (optimization history, run state, Shadow overlay, debug dumps, regression fixtures)? **Done 2026-10-10** — [`Binding-P0c-Inventory.md`](done/Binding-P0c-Inventory.md); **Alias table: yes**.
 - (d) Runtime behaviour for a bound but missing Merker (F11).
 
 **P1 — Naming grammar + qualified EHAL ID (M).** `qualified_ehal_id` + parser for all entity kinds (storage unchanged). Device map → bidirectional `{field → prefix, tail}` incl. battery group and irregular names. `suggest_sb_name` (Loxone, slug always included) / `parse_sb_name`. Optional `suggest_ha_helper_id` for `set_*`. `status.json` dual-emits qualified + legacy keys. Tests: round trip, uniqueness against scanned names, every role field covered.
@@ -223,7 +223,7 @@ Order: **P0 → P1 → P2 → P3**; P4 after P1; P6 can start now (builds on the
 
 **Decided:**
 - Epic `Binding` with phases P0–P6 is registered in `roadmap-nomenclature.mdc` (as done for `Inverter`).
-- **Kennung is editable** (P6), defaulting from the Bezeichnung. Rename only as an explicit action with cascade dry-run and a report of SB names that now deviate. **P0c done (2026-10-10):** history / runtime state / shadow / ledgers / cons_data keyed by id → **alias table yes** (alias-on-read for history; rewrite-on-rename for small live files; dumps/fixtures re-record) — [`Binding-P0c-Inventory.md`](Binding-P0c-Inventory.md). No separate immutable `uid`.
+- **Kennung is editable** (P6), defaulting from the Bezeichnung. Rename only as an explicit action with cascade dry-run and a report of SB names that now deviate. **P0c done (2026-10-10):** history / runtime state / shadow / ledgers / cons_data keyed by id → **alias table yes** (alias-on-read for history; rewrite-on-rename for small live files; dumps/fixtures re-record) — [`Binding-P0c-Inventory.md`](done/Binding-P0c-Inventory.md). No separate immutable `uid`.
 - **Always-slug names (F8):** new name suggestions always contain the Kennung; legacy bare names stay recognised.
 - **Two namespaces for wallbox and vehicle:** `evcs.<wallbox>.*` and `ev.<vehicle>.*` (§9).
 - **`sens_evcs_connected`** is valid in both namespaces and keeps its name in 2.7.n.
@@ -238,7 +238,7 @@ External development documents (`Entwicklungsplan`, HA add-on docs) are not in t
 
 Principle: **freeze the identifiers now, build the tools later.** An identifier that is baked into deployed Loxone configs, VI templates and bindings is hard to change; table, export and import can be added any time.
 
-**In 2.7.n:** four bugfixes (two fixed directly, two closed by the generic write path), P0c (**done** — alias yes; see [`Binding-P0c-Inventory.md`](Binding-P0c-Inventory.md)) / P0d (dropped after push-only), qualified EHAL ID for all entity kinds, stable Kennung (batteries / PV, lock for consumers / EVs), characterization tests, field registry in the role JSON, generic Loxone read and write path. **Not in 2.7.n:** three-column table, colours, export, import hardening, signal catalog, HA parity, multi-EV runtime.
+**In 2.7.n:** four bugfixes (two fixed directly, two closed by the generic write path), P0c (**done** — alias yes; see [`Binding-P0c-Inventory.md`](done/Binding-P0c-Inventory.md)) / P0d (dropped after push-only), qualified EHAL ID for all entity kinds, stable Kennung (batteries / PV, lock for consumers / EVs), characterization tests, field registry in the role JSON, generic Loxone read and write path. **Not in 2.7.n:** three-column table, colours, export, import hardening, signal catalog, HA parity, multi-EV runtime.
 
 **Several wallboxes and EVs (naming only).** Bindings are already stored per EV consumer and resolved per consumer; only the entity-scoped spelling is missing (today a mix in `status.json` `ev.{id}.Earnie_EAuto_Soll_A` and the VO path `ev.{ev_id}.<field>`).
 

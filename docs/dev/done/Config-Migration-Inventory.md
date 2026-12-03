@@ -1,6 +1,6 @@
 # Config migration inventory (P0)
 
-Companion to [`Config-Migration-Draft.md`](Config-Migration-Draft.md). Documents today's v3→v4 gate and the seven in-model one-shots for the **ConfigMigration** epic. Fixtures: [`tests/fixtures/migration/`](../tests/fixtures/migration/).
+Companion to [`Config-Migration-Draft.md`](Config-Migration-Draft.md). Documents today's v3→v4 gate and the seven in-model one-shots for the **ConfigMigration** epic. Fixtures: [`tests/fixtures/migration/`](../../../tests/fixtures/migration/).
 
 **Chain start:** `earnie_data_model` **3**. Models **1** and **2** = blocker ("zu alt") — not migratable; July 2026 v1 in Earnie-env-home is only a nest source for `v3_pre_ehal`.
 

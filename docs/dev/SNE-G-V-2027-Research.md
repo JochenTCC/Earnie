@@ -1,6 +1,6 @@
 # SNE-G-V 2027 — research note (capacity-based grid fee, Austria)
 
-Research date: 2026-10-24. Backlog context: **Earnie-TarEd integration → Capacity charge AT 2027** and **Implement max-power dependent tariff** (Version 2.8). Companion drafts: [Capacity-Peak-Budget-Draft.md](Capacity-Peak-Budget-Draft.md); external development document `Earnie-Projekt\Entwicklungsplan\Offen\Earnie-Leistungstarif-AT-2027-Entwicklungsdokument.md`.
+Research date: 2026-10-24. Backlog context: **Earnie-TarEd integration → Capacity charge AT 2027** and **Implement max-power dependent tariff** (Version 2.8). Companion drafts: [Capacity-Peak-Budget-Draft.md](Capacity-Peak-Budget-Draft.md); the maintainer's Leistungstarif concept (private, not published).
 
 Purpose: record what is **final** in the ordinance text, what is still **open**, and where each statement comes from, so the Earnie/Earnie-TarEd design can cite it instead of secondary articles.
 

@@ -14,7 +14,7 @@ Comparison of EHAL field mapping / binding for Loxone and HA: shared surface, sa
 
 ## Safe unification (done)
 
-Hub-agnostic field-membership catalogs live in [`ehal/field_catalog.py`](../ehal/field_catalog.py):
+Hub-agnostic field-membership catalogs live in [`ehal/field_catalog.py`](../../../ehal/field_catalog.py):
 
 - `TELEMETRY_REQUIRED`, `TELEMETRY_OPTIONAL_CORE` / `_HA` / `_LOXONE`
 - `TELEMETRY_BINARY_OPTIONAL`, `TELEMETRY_ENERGY_OPTIONAL`, `SETPOINT_FIELDS`

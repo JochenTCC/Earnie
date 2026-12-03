@@ -26,7 +26,7 @@ isProject: false
 # 2.4.f — Loxone one-click mapping + structure research
 
 **Prerequisite:** `2.4.e` finished (Loxone-EHAL adapter + `ehal.backend=loxone`).  
-**Strategic source:** Earnie-Projekt `Entwicklungs-Plan-Earnie-cons.md` §3.1.  
+**Strategic source:** the maintainer's development plan §3.1 (private).  
 **UI pattern:** [`ui/ehal_ha_mapping.py`](ui/ehal_ha_mapping.py) (HITL scan → EHAL fields → confirm).  
 **Persist path:** proposals shown as EHAL fields; on confirm write flat [`loxone_blocks`](ui/loxone_marker_forms.py) (same keys Live already uses) via `save_main_config` + `reset_adapter_cache()`.
 
