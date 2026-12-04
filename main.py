@@ -808,11 +808,10 @@ def _main_cycle(
             apply_reserves_to_battery_params,
             cycle_powerstation_charge_kw,
             cycle_standby_source_selects,
-            load_active_reserves,
+            load_cycle_reserves,
             load_standby_packs,
             physical_charge_setpoints_kw,
             planned_powerstation_loxone_sent,
-            sync_triggers_from_telemetry,
             update_reserve_fill_basis,
             write_cycle_powerstation_setpoints,
         )
@@ -823,10 +822,9 @@ def _main_cycle(
         )
         from optimizer.slot_duration import DEFAULT_DT_H
 
-        active_reserves = load_active_reserves()
-        sync_triggers_from_telemetry(telemetry_for_export, active_reserves)
-        # Re-load after trigger updates so MILP sees discharging state.
-        active_reserves = load_active_reserves()
+        active_reserves = load_cycle_reserves(
+            telemetry_for_export, absent_active=bool(absent_status["effective"])
+        )
         cycle_recorder.record_active_reserves(recorder_token, active_reserves)
         battery_params = apply_reserves_to_battery_params(battery_params, active_reserves)
         battery_params = ehal_live.filter_planning_batteries_with_soc(

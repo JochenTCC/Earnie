@@ -245,6 +245,36 @@ def set_trigger(
     return entry
 
 
+def suspend_reserve(powerstation_id: str) -> bool:
+    """Empty a virtual reserve while the absent mode is effective.
+
+    Without its floor the house may use the energy, so a kept ``stored_kwh`` would claim a
+    reserve that is no longer in the battery. The reserve is booked empty (no release latch,
+    no run, no fill basis); after the absence it is refilled like any empty reserve. True
+    when the stored state changed (and was written).
+    """
+    states = load_reserve_states()
+    entry = states.get(powerstation_id)
+    if entry is None:
+        return False
+    suspended = {
+        "state": STATE_EMPTY,
+        "stored_kwh": 0.0,
+        "trigger_active": False,
+        # ``refill_opened_at`` stays: every load stamps it for an empty reserve
+        # (``ensure_refill_opened``), clearing it here would rewrite the file each cycle.
+        "run_signal_at": None,
+        "power_seen_at": None,
+        "fill_basis_price": None,
+        "fill_basis_at": None,
+    }
+    if all(entry.get(key) == value for key, value in suspended.items()):
+        return False
+    entry.update(suspended)
+    save_reserve_states(states)
+    return True
+
+
 def confirm_power_signal(powerstation_id: str, *, now: datetime | None = None) -> bool:
     """A power reading above the threshold; True once it is confirmed (``POWER_TRIGGER_*``).
 

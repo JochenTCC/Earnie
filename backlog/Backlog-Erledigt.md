@@ -2,6 +2,10 @@
 
 Archive of completed work. Open todos → [Backlog.md](Backlog.md) · Bugfixes → [Backlog-Bugfixes.md](Backlog-Bugfixes.md).
 
+### Absent mode suspends the virtual reserves (2026-12-04)
+
+- [x] **No virtual reserve while the absent mode is effective** `[feat]` *(2026-12-04, maintainer)*: during an absence nobody starts the reserve appliances, yet Earnie kept the floor, the refill, the device minimum SoC and the release check of every virtual powerstation. Now `optimizer/powerstation_live.load_cycle_reserves` drops the virtual reserves from the cycle when the absent mode is effective (every virtual powerstation, no per-appliance opt-in; decision 2026-12-04, maintainer: variant A) and books them empty (`runtime_store/powerstation_reserves.suspend_reserve`, written once per absence): without the floor the house may use the energy. After the absence the reserve refills price-aware like any empty one. The startup decision of `set_ess_min_soc` drops them too. Physical packs keep their reserve. Tests `tests/test_absent_mode_reserves.py`; user docs `docs/konfiguration/batterie-pv.md` (anchor `reserve-abwesenheit`), `docs/konfiguration/flexible-verbraucher.md`, user manual.
+
 ### UI wording: leistungsabhängiges Netzentgelt (2026-12-03)
 
 - [x] **UI wording: "leistungsabhängiges Netzentgelt" instead of "Leistungspreis"** `[feat]` *(2026-12-03, maintainer, from the 2.8.0 release notes review)*: users do not understand "Leistungspreis"; the release notes say "leistungsabhängige Netzentgelte (Österreich, ab 2027)". The UI still uses "Leistungspreis" (section "Bezugsgrenze / Leistungspreis", column "Leistungspreis [€]", hints and error texts in `ui/`), and the user docs too. **Done when:** visible UI texts and German user docs use "leistungsabhängiges Netzentgelt" (short forms where space is tight, e.g. "Leistungsentgelt"), UI tests pass, and the bridge half-sentence "in Earnie heißt dieser Anteil „Leistungspreis“" is removed from the 2.8.0 release notes draft. Code identifiers stay.

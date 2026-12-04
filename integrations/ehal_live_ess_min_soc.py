@@ -584,7 +584,11 @@ def plan_startup_cycle() -> MinSocCycle | None:
     written again (every deploy restarts Earnie). ``None`` when the channel is inactive or no
     SoC is readable yet (the first cycle decides then).
     """
-    from optimizer.powerstation_live import load_active_reserves
+    from optimizer.absent_mode import resolve_absent_status
+    from optimizer.powerstation_live import (
+        load_active_reserves,
+        without_absent_virtual_reserves,
+    )
 
     if not channel_binding():
         return None
@@ -594,8 +598,12 @@ def plan_startup_cycle() -> MinSocCycle | None:
             "set_ess_min_soc: beim Start kein SoC lesbar — der erste Zyklus entscheidet den Wert"
         )
         return None
+    reserves = without_absent_virtual_reserves(
+        load_active_reserves(),
+        absent_active=bool(resolve_absent_status()["effective"]),
+    )
     return plan_cycle(
-        live.config.get_battery_params(), load_active_reserves(), float(soc), startup=True
+        live.config.get_battery_params(), reserves, float(soc), startup=True
     )
 
 

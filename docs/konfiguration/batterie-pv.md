@@ -66,6 +66,9 @@ Solange ein Gerät aktiv ist, gibt Earnie die gehaltene Reserve frei, der SoC-Fl
 
 Nach dem Laufende lädt Earnie **preisoptimal** vor dem nächsten Zeitraum nach, in dem sich die Reserve lohnt (siehe unten). Gibt es im Planungshorizont keinen solchen Zeitraum, lädt Earnie nicht nach.
 
+<a id="reserve-abwesenheit"></a>
+**Abwesenheit:** Ist der [Abwesenheitsmodus](flexible-verbraucher.md#abwesenheitsmodus-live) wirksam, hält Earnie keine virtuelle Reserve: kein SoC-Floor im Plan, kein Nachladen, kein Min-SoC fürs Gerät (`set_ess_min_soc`) und keine Freigabe-Prüfung. Das gilt für jede virtuelle Powerstation, unabhängig von „Inaktiv wenn abwesend“ an den Geräten. Die Reserve gilt dann als leer, denn das Haus darf ihre Energie nutzen. Nach der Rückkehr lädt Earnie sie wie jede leere Reserve preisoptimal nach. Physische Powerstations behalten ihre Reserve, die Energie liegt im eigenen Akku.
+
 **Freigabe ohne Warten auf die nächste Viertelstunde:** Zwischen zwei Läufen prüft Earnie alle 30 Sekunden die Geräte virtueller Reserven, die Energie halten und noch nicht freigegeben sind (digitales Signal und Live-Leistung). Bei freigegebenen Reserven verlängert ein Signal den laufenden Lauf (siehe **Laufende**). Startet ein Gerät (digitales Signal sofort, Leistung nach 10 Minuten, siehe oben), gibt Earnie die Reserve frei und startet einen außerplanmäßigen Lauf (Trigger **Reserve-Freigabe** im Verlauf). Der neue Plan entscheidet, wann die freigegebene Energie genutzt wird; die Batterie muss das Gerät nicht selbst versorgen. Die Verzögerung liegt bei bis zu 30 Sekunden plus der Laufzeit der Optimierung.
 
 - Pro Gerätestart gibt es genau einen Zusatzlauf. Die Freigabe bleibt bis zum Laufende bestehen; ein weiter laufendes Gerät weckt Earnie also nicht erneut. Sein Signal verlängert nur den Lauf.

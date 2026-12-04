@@ -28,6 +28,7 @@ from runtime_store.powerstation_reserves import (
     load_reserve_states,
     note_run_signal,
     set_trigger,
+    suspend_reserve,
 )
 from optimizer.powerstation_writes import (  # noqa: F401  (re-exported: setpoint writers)
     _binding_for_ps,
@@ -119,6 +120,51 @@ def load_active_reserves() -> list[dict[str, Any]]:
     return collect_active_reserves(
         appliances=_reserve_appliances(),
         powerstations=_planning_powerstations(),
+    )
+
+
+def without_absent_virtual_reserves(
+    reserves: list[dict[str, Any]],
+    *,
+    absent_active: bool,
+) -> list[dict[str, Any]]:
+    """Drop the virtual reserves while the absent mode is effective (and book them empty).
+
+    Nobody starts the reserve appliances during an absence: no floor in the plan, no refill,
+    no device minimum SoC and no release check for the virtual carve-outs. Physical packs
+    keep their reserve (the energy is in the pack).
+    """
+    if not absent_active:
+        return list(reserves)
+    kept: list[dict[str, Any]] = []
+    for reserve in reserves:
+        if str(reserve.get("backing") or BACKING_VIRTUAL) != BACKING_VIRTUAL:
+            kept.append(reserve)
+            continue
+        ps_id = str(reserve.get("powerstation_id") or "")
+        if suspend_reserve(ps_id):
+            logger.info(
+                "Abwesenheitsmodus: virtuelle Reserve %s ausgesetzt und leer gebucht "
+                "(%.2f kWh gespeichert) — nach der Rückkehr wird sie neu gefüllt.",
+                ps_id,
+                float(reserve.get("stored_kwh") or 0.0),
+            )
+    return kept
+
+
+def load_cycle_reserves(
+    telemetry: dict[str, Any] | None,
+    *,
+    absent_active: bool,
+) -> list[dict[str, Any]]:
+    """Reserves of a live cycle: release triggers synced, virtual ones out when absent."""
+    reserves = without_absent_virtual_reserves(
+        load_active_reserves(), absent_active=absent_active
+    )
+    sync_triggers_from_telemetry(telemetry, reserves)
+    # Re-load after trigger updates so MILP sees discharging state.
+    return without_absent_virtual_reserves(
+        load_active_reserves(), absent_active=absent_active
     )
 
 
