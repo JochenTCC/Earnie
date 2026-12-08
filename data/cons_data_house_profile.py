@@ -108,6 +108,30 @@ def resolve_runtime_house_profile() -> dict | None:
     return None
 
 
+def require_runtime_house_profile() -> dict:
+    """Active house profile of the live scenario; raises a clear error when there is none.
+
+    The cons_data synthesis needs it: consumers, PV orientation and climate all come from
+    the house profile, so there is nothing to generate without one.
+    """
+    from ui.house_config_io import get_live_scenario_refs
+
+    profile = resolve_runtime_house_profile()
+    if profile is not None:
+        return profile
+    profile_id = str(get_live_scenario_refs().get("house_profile_id", "") or "").strip()
+    if not profile_id:
+        raise ValueError(
+            "Das Live-Szenario hat kein Hausprofil. Verbrauchsdaten entstehen aus dem "
+            "Hausprofil: zuerst im Szenarienkonfigurator ein Hausprofil für das "
+            "Live-Szenario wählen und speichern."
+        )
+    raise ValueError(
+        f"Das Hausprofil '{profile_id}' des Live-Szenarios wurde nicht gefunden. "
+        "Im Szenarienkonfigurator ein vorhandenes Hausprofil für das Live-Szenario wählen."
+    )
+
+
 def _house_profile_consumer_ids(profile: dict) -> list[str]:
     """Alle modellierten Verbraucher-IDs des Hausprofils (ohne Klimaanlage)."""
     from data.consumption_profiles import _consumer_id as cid_fn

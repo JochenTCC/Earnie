@@ -104,7 +104,7 @@ def test_build_synthetic_without_consumers_scales_to_annual_kwh(monkeypatch):
             return 0.0
 
     profile = {"id": "no_consumers", "annual_kwh": 3500.0, "consumers": []}
-    monkeypatch.setattr(gcd, "resolve_runtime_house_profile", lambda: profile)
+    monkeypatch.setattr(gcd, "require_runtime_house_profile", lambda: profile)
     monkeypatch.setattr(
         gcd.ModeledClimateContext, "for_house_profile", lambda *_a, **_k: _Climate()
     )
@@ -131,3 +131,30 @@ def test_synthesis_reports_progress_in_whole_percent_steps():
     assert 100 <= len(calls) <= 102
     assert calls[0][1] == datetime(2025, 1, 1, 0, 0)
     assert {slot.month for _fraction, slot in calls} == set(range(1, 13))
+
+
+def test_build_synthetic_without_live_house_profile_fails_loud(monkeypatch):
+    """No house profile on the live scenario: a clear German error, no legacy config path.
+
+    Regression: the demo crashed with ``float() argument must be ... not 'NoneType'`` because
+    the legacy path read PV_TILT, which only a house profile provides.
+    """
+    from scripts import generate_cons_data as gcd
+
+    monkeypatch.setattr("ui.house_config_io.get_live_scenario_refs", lambda: {})
+    with pytest.raises(ValueError, match="Szenarienkonfigurator ein Hausprofil"):
+        gcd.build_synthetic(date(2025, 1, 1), date(2025, 1, 2))
+
+
+def test_build_synthetic_with_unknown_live_house_profile_fails_loud(monkeypatch):
+    from scripts import generate_cons_data as gcd
+
+    monkeypatch.setattr(
+        "ui.house_config_io.get_live_scenario_refs",
+        lambda: {"house_profile_id": "deleted_profile"},
+    )
+    monkeypatch.setattr(
+        "ui.house_config_io.load_house_profiles", lambda: {"profiles": {}}
+    )
+    with pytest.raises(ValueError, match="'deleted_profile'.*nicht gefunden"):
+        gcd.build_synthetic(date(2025, 1, 1), date(2025, 1, 2))
