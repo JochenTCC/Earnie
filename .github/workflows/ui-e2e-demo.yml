@@ -1,0 +1,81 @@
+name: UI journey (Streamlit demo)
+
+# Runs the browser journey tests/apptest/e2e/test_journey_new_house.py against a deployed app
+# (default: the Streamlit Community Cloud demo). Docs: docs/workflow/ui-e2e-journey.md.
+# - workflow_dispatch: any URL, any ref (the test code comes from the chosen ref).
+# - push to streamlitcloud: Community Cloud redeploys that branch; the test reloads until the
+#   footer shows the pushed version.py version, then runs the journey. The push trigger only
+#   fires when this file exists on the streamlitcloud branch.
+
+on:
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: "App URL (Community Cloud root or any streamlit server)"
+        required: true
+        default: "https://earnie.streamlit.app"
+      expect_version:
+        description: "Optional: wait until the app footer shows this version (e.g. 2.8.0-rc.3)"
+        required: false
+        default: ""
+  push:
+    branches: [streamlitcloud]
+
+concurrency:
+  # A newer push cancels the older push run; manual runs do not cancel push runs or each other.
+  group: ui-e2e-demo-${{ github.event_name == 'push' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  journey:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      PYTHONUTF8: "1"
+      PYTHONIOENCODING: utf-8
+      EARNIE_E2E_BASE_URL: ${{ github.event_name == 'workflow_dispatch' && inputs.base_url || 'https://earnie.streamlit.app' }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: 'pip install --only-binary=:all: --no-binary=earnie-tared -e ".[dev]"'
+
+      - name: Install Chromium
+        run: python -m playwright install --with-deps chromium
+
+      - name: Expected version
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_EXPECT_VERSION: ${{ inputs.expect_version }}
+        run: |
+          if [ "$EVENT_NAME" = "push" ]; then
+            version=$(python -c "import version; print(version.__version__)")
+            # Community Cloud needs a moment to notice the push before it redeploys.
+            sleep 120
+          else
+            version="$INPUT_EXPECT_VERSION"
+          fi
+          echo "EARNIE_E2E_EXPECT_VERSION=$version" >> "$GITHUB_ENV"
+          echo "Target: $EARNIE_E2E_BASE_URL, expected version: ${version:-any}"
+
+      - name: Run journey against the deployed app
+        run: >
+          python -m pytest tests/apptest/e2e/test_journey_new_house.py -m e2e -n 0 -v --tb=short
+          --tracing retain-on-failure --screenshot only-on-failure --output test-results
+
+      # TODO: pin to a commit SHA like the other actions in this repo (same as ui-tests.yml).
+      - name: Upload Playwright trace and screenshot
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-journey-demo-trace
+          path: test-results/
