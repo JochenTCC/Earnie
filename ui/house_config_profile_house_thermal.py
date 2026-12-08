@@ -355,6 +355,9 @@ def render_house_heating_section(
             stored[SOLAR_GAINS_KEY] = default_solar_gains_for_new_house(
                 float(stored["living_area_m2"])
             )
+        from ui.house_config_heating_hint import render_heating_consumer_hint
+
+        render_heating_consumer_hint(session_scope)
         st.markdown("**Gebäude**")
         thermal = _render_building_fields(stored, session_scope=session_scope)
         st.markdown("**Regelung**")

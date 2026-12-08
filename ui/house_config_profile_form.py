@@ -142,7 +142,11 @@ def _edit_and_sync_consumers(
 ) -> tuple[list, list]:
     st.caption(
         "Optional — ohne Verbraucher gilt der gesamte Jahresverbrauch als Grundlast. "
-        "„Haus Wärme“ ist nicht erforderlich."
+        + (
+            "Bei eingeschalteter Heizung ist „Haus Wärme“ das Heizsystem und nötig."
+            if heating["heating_enabled"]
+            else "„Haus Wärme“ gibt es nur bei eingeschalteter Heizung."
+        )
     )
     consumers = list(st.session_state.get(_SESSION_CONSUMERS_KEY, []))
     if st.button("Verbraucher hinzufügen", key=_scoped_key(session_scope, "house_consumer_add")):
@@ -164,6 +168,9 @@ def _edit_and_sync_consumers(
         )
         for index, consumer in enumerate(consumers)
     ]
+    from ui.house_config_heating_hint import render_pending_jump
+
+    render_pending_jump(session_scope)
     # Form fields omit thermal_rc lat/lon; keep session geo so expander kWh/a
     # does not fall back to 0 on the next rerun.
     # Pre-merge session rows as `existing` so unlock/rename sees the prior label.
