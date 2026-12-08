@@ -6,7 +6,7 @@ import streamlit as st
 
 from data import cons_data_store
 from opendata.http import ApiUnreachableError
-from ui.cons_data_refresh import regenerate_consumption_baseline
+from ui.cons_data_refresh import progress_bar_report, regenerate_consumption_baseline
 from ui.backtesting_results_helpers import cons_data_has_flex_energy
 from ui.backtesting_time_ranges import cons_data_section_caption, render_time_range_help
 from ui.consumption_display import ConsumptionDisplayMode, render_consumption_display
@@ -104,7 +104,7 @@ def _render_cons_data_generate_button(*, run_active: bool) -> None:
         return
     with st.status("Generiere Verbrauchsdaten…", expanded=True) as status:
         try:
-            regenerate_consumption_baseline()
+            regenerate_consumption_baseline(progress_bar_report())
         except Exception as exc:
             status.update(label="Generierung fehlgeschlagen", state="error")
             st.error(f"Generierung fehlgeschlagen: {exc}")

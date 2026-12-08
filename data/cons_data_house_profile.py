@@ -24,6 +24,10 @@ if TYPE_CHECKING:
     from data.modeled_climate import ModeledClimateContext
 
 
+
+# (done share 0…1, slot being computed): progress of the hourly synthesis.
+SynthesisProgress = Callable[[float, datetime], None]
+
 def _parse_hourly_timestamp(ts_raw: str) -> datetime:
     return datetime.fromisoformat(ts_raw.replace(" ", "T", 1)[:19])
 
@@ -261,8 +265,14 @@ def build_synthetic_dataframe_from_house_profile(
     source: str,
     climate: ModeledClimateContext | None = None,
     pv_kw_at_datetime: Callable[[datetime], float] | None = None,
+    progress: SynthesisProgress | None = None,
 ) -> pd.DataFrame:
-    """Stündliche cons_data aus modelliertem Hausprofil (Verbraucher + Basislast)."""
+    """Stündliche cons_data aus modelliertem Hausprofil (Verbraucher + Basislast).
+
+    ``progress(fraction, month)`` is called whenever the done share of the hours passes a
+    whole percent (about 100 calls, ``month`` = the slot being computed). The first hour of
+    each calendar year may load that year's climate data, so a step can take a while.
+    """
     if climate is None and pv_kw_at_datetime is None:
         from data.modeled_climate import ModeledClimateContext
 
@@ -290,8 +300,14 @@ def build_synthetic_dataframe_from_house_profile(
     # matches HK Modell + MILP profile_spec (metric flat), not meter residual.
 
     rows: list[dict] = []
+    reported_percent = -1
     for hour_index, ts in enumerate(timestamps):
         slot_dt = ts.to_pydatetime()
+        if progress is not None:
+            percent = hour_index * 100 // hours
+            if percent != reported_percent:
+                reported_percent = percent
+                progress(hour_index / hours, slot_dt)
         flex_vals = {
             cid: modeled_consumer_kw_at_datetime(
                 consumers[index],
@@ -319,4 +335,6 @@ def build_synthetic_dataframe_from_house_profile(
                 **{f"{cid}_kw": round(kw, 3) for cid, kw in flex_vals.items()},
             }
         )
+    if progress is not None:
+        progress(1.0, end_dt)
     return pd.DataFrame(rows).set_index("timestamp")

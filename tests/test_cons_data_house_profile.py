@@ -110,3 +110,24 @@ def test_build_synthetic_without_consumers_scales_to_annual_kwh(monkeypatch):
     )
     df = gcd.build_synthetic(date(2025, 1, 1), date(2025, 12, 31))
     assert df["total_kw"].sum() == pytest.approx(3500.0, rel=0.01)
+
+
+def test_synthesis_reports_progress_in_whole_percent_steps():
+    """The UI shows a progress bar: about one report per percent, ascending, ending at 1."""
+    calls: list[tuple[float, datetime]] = []
+    build_synthetic_dataframe_from_house_profile(
+        _sample_profile(),
+        start=date(2025, 1, 1),
+        end=date(2025, 12, 31),
+        kwp=5.0,
+        source="synthetic",
+        pv_kw_at_datetime=lambda _slot: 0.0,
+        progress=lambda fraction, slot: calls.append((fraction, slot)),
+    )
+    fractions = [fraction for fraction, _slot in calls]
+    assert fractions[0] == 0.0
+    assert fractions[-1] == 1.0
+    assert fractions == sorted(fractions)
+    assert 100 <= len(calls) <= 102
+    assert calls[0][1] == datetime(2025, 1, 1, 0, 0)
+    assert {slot.month for _fraction, slot in calls} == set(range(1, 13))

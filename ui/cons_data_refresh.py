@@ -1,6 +1,8 @@
 """Regenerate the consumption baseline (cons_data + profiles) after a house-profile change."""
 from __future__ import annotations
 
+from collections.abc import Callable
+
 import streamlit as st
 
 from data import cons_data_store
@@ -12,17 +14,54 @@ _STALE_REASONS = {
 }
 
 
-def regenerate_consumption_baseline() -> None:
+# Network time (requests and retry waits) the climate download of one regeneration may take;
+# past it the user gets a clear error instead of an endless spinner (rate limit, slow network).
+GENERATION_FETCH_BUDGET_S = 120.0
+# Share of the progress bar for the hourly synthesis; the profiles take the rest.
+_SYNTHESIS_SHARE = 0.9
+
+# (done share 0…1, German text for the user)
+ProgressReport = Callable[[float, str], None]
+
+
+def regenerate_consumption_baseline(report: ProgressReport | None = None) -> None:
     """Rewrite the synthetic cons_data rows (measured hours stay) and the profiles from it.
 
     The profiles (base load, total, flex shape) feed the live planning; without this step
-    they would follow the new data only at the next month change.
+    they would follow the new data only at the next month change. ``report`` gets the
+    progress; the climate download is capped at :data:`GENERATION_FETCH_BUDGET_S`.
     """
     from data import profile_manager
+    from opendata import fetch_budget
     from scripts.generate_cons_data import generate
 
-    generate(source="synthetic")
+    def synthesis(fraction: float, slot) -> None:
+        if report is not None:
+            report(
+                _SYNTHESIS_SHARE * fraction,
+                f"Verbrauch berechnen: {slot:%m/%Y} ({fraction:.0%}) — "
+                "Klimadaten werden je Kalenderjahr von Open-Meteo geladen",
+            )
+
+    if report is not None:
+        report(0.0, "Starte Generierung …")
+    with fetch_budget(GENERATION_FETCH_BUDGET_S):
+        generate(source="synthetic", progress=synthesis)
+    if report is not None:
+        report(_SYNTHESIS_SHARE, "Verbrauchsprofile berechnen …")
     profile_manager.generate_consumption_profile()
+    if report is not None:
+        report(1.0, "Fertig")
+
+
+def progress_bar_report() -> ProgressReport:
+    """A Streamlit progress bar at the current position as a ``report`` callback."""
+    bar = st.progress(0.0, text="Starte Generierung …")
+
+    def report(fraction: float, text: str) -> None:
+        bar.progress(min(max(fraction, 0.0), 1.0), text=text)
+
+    return report
 
 
 def stale_baseline_reason() -> str | None:
@@ -47,7 +86,7 @@ def render_stale_baseline_notice() -> None:
         return
     with st.status("Erzeuge Verbrauchs-Baseline…", expanded=True) as status:
         try:
-            regenerate_consumption_baseline()
+            regenerate_consumption_baseline(progress_bar_report())
         except Exception as exc:
             status.update(label="Erzeugung fehlgeschlagen", state="error")
             st.error(f"Erzeugung fehlgeschlagen: {exc}")
