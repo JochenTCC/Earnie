@@ -106,3 +106,35 @@ def test_regenerate_baseline_also_rebuilds_the_profiles(monkeypatch):
     )
     cons_data_refresh.regenerate_consumption_baseline()
     assert calls == ["generate:synthetic", "profiles"]
+
+
+def test_regenerate_reports_progress_and_caps_the_climate_download(monkeypatch):
+    """Streamlit Cloud: the generation ran with no feedback and no time limit. The UI now
+    gets ascending progress reports, and the download runs inside a fetch budget."""
+    from datetime import datetime
+
+    from data import profile_manager
+    from opendata import http
+    from scripts import generate_cons_data as gcd
+    from ui import cons_data_refresh
+
+    seen_budget: list[float | None] = []
+
+    def fake_generate(*, source, progress):
+        seen_budget.append(http._remaining_budget_s())
+        progress(0.0, datetime(2025, 1, 1))
+        progress(0.5, datetime(2025, 7, 1))
+        progress(1.0, datetime(2025, 12, 31, 23))
+
+    monkeypatch.setattr(gcd, "generate", fake_generate)
+    monkeypatch.setattr(profile_manager, "generate_consumption_profile", lambda: None)
+    reports: list[tuple[float, str]] = []
+    cons_data_refresh.regenerate_consumption_baseline(
+        lambda fraction, text: reports.append((fraction, text))
+    )
+    assert seen_budget == [cons_data_refresh.GENERATION_FETCH_BUDGET_S]
+    fractions = [fraction for fraction, _text in reports]
+    assert fractions == sorted(fractions)
+    assert fractions[0] == 0.0 and fractions[-1] == 1.0
+    assert any("07/2025" in text for _fraction, text in reports)
+    assert http._remaining_budget_s() is None  # budget ends with the generation

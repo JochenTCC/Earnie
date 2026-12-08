@@ -20,6 +20,7 @@ from runtime_store.config_load import load_config_or_exit
 config = load_config_or_exit()
 from data import cons_data_store
 from data.cons_data_house_profile import (
+    SynthesisProgress,
     build_synthetic_dataframe_from_house_profile,
     resolve_runtime_house_profile,
 )
@@ -135,6 +136,8 @@ def _synthetic_pv_kw(hour: int, month: int, kwp: float) -> float:
 def build_synthetic(
     start: date | None = None,
     end: date | None = None,
+    *,
+    progress: SynthesisProgress | None = None,
 ) -> pd.DataFrame:
     today = datetime.now().date()
     if end is None:
@@ -160,6 +163,7 @@ def build_synthetic(
             kwp=kwp,
             source=SOURCE_SYNTHETIC,
             climate=climate,
+            progress=progress,
         )
         df = cons_data_store._normalize_cons_dataframe(df)
         consumer_ids = [
@@ -222,20 +226,23 @@ def generate(
     output: str | None = None,
     synthetic_start: date | None = None,
     synthetic_end: date | None = None,
+    progress: SynthesisProgress | None = None,
 ) -> pd.DataFrame:
+    """``progress``: see :func:`build_synthetic_dataframe_from_house_profile` (house profile
+    synthesis only; the legacy config path and Loxone report nothing)."""
     output = output or get_output_path()
 
     if source == "auto":
         df = build_from_loxone()
         if df is None or df.empty:
             print("[INFO] Fallback auf synthetische Daten aus config.json ...")
-            df = build_synthetic(synthetic_start, synthetic_end)
+            df = build_synthetic(synthetic_start, synthetic_end, progress=progress)
     elif source == "loxone":
         df = build_from_loxone()
         if df is None or df.empty:
             raise SystemExit("Abbruch: Keine Loxone-Daten verfügbar.")
     elif source == "synthetic":
-        df = build_synthetic(synthetic_start, synthetic_end)
+        df = build_synthetic(synthetic_start, synthetic_end, progress=progress)
     else:
         raise SystemExit(f"Unbekannte Quelle: {source}")
 
