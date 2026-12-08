@@ -57,7 +57,7 @@ def _render_scenarios_tab() -> None:
     with form_group("Tarife", key=GROUP_KEYS["tariffs"], expanded=True):
         tariffs = _render_scenario_tariff_block(ctx, picks)
     with form_group(
-        "Bezugsgrenze / Leistungspreis",
+        "Bezugsgrenze / Leistungsentgelt",
         key=GROUP_KEYS["import_cap"],
         status=_import_cap_status(ctx),
     ):

@@ -1,8 +1,8 @@
-"""House-profile field ``netznutzung``: grid area selection (Edibert prices it since P3b).
+"""House-profile field ``netznutzung``: grid area selection (Earnie-TarEd prices it since P3b).
 
 The grid-fee catalog (``grid_fees.json``) and the user grid areas (``user_grid_fees.json``)
-are loaded and evaluated by Edibert (``house_config/edibert_tariffs.py``,
-``data/edibert_slot_prices.py``). Here only the profile field is checked and defaulted.
+are loaded and evaluated by Earnie-TarEd (``house_config/tared_tariffs.py``,
+``data/tared_slot_prices.py``). Here only the profile field is checked and defaulted.
 """
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ VALID_STATUS = frozenset({STATUS_VERORDNET, STATUS_ENTWURF, STATUS_ILLUSTRATIV})
 
 METERING_UNMETERED = "unmetered_power"
 
-# Edibert ``requires`` vocabulary met by the same assumption as ``quarter_hour_meter: True``
+# Earnie-TarEd ``requires`` vocabulary met by the same assumption as ``quarter_hour_meter: True``
 # below (QH smart meter, not an Earnie configuration). ``separate_meter`` and
 # ``controllable_device`` have no Earnie field and are never claimed.
 ASSUMED_METER_CAPABILITIES = ("smart_meter", "quarter_hour_meter")

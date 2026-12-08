@@ -662,7 +662,7 @@ def test_profile_netznutzung_arbeitspreis_resolution(tmp_path):
         encoding="utf-8",
     )
     # Own work price = user grid area next to grid_fees.json (data model 5)
-    from house_config.edibert_tariffs import flat_user_grid_area, save_user_grid_area
+    from house_config.tared_tariffs import flat_user_grid_area, save_user_grid_area
 
     import shutil
 
@@ -683,9 +683,9 @@ def test_profile_netznutzung_arbeitspreis_resolution(tmp_path):
         grid_fees_path=str(tmp_path / "grid_fees.json"),
     )
     from data.backtesting_prices import import_brutto_cent_for_slots, pricing_kwargs_from_resolved
-    from data.edibert_slot_prices import grid_fee
+    from data.tared_slot_prices import grid_fee
 
-    assert grid_fee(resolved["_edibert_pricing"]).base_cent_kwh == pytest.approx(5.353)
+    assert grid_fee(resolved["_tared_pricing"]).base_cent_kwh == pytest.approx(5.353)
     kwargs = pricing_kwargs_from_resolved(resolved)
     # Gross tariff: the net own work price gets the tariff's VAT on top.
     assert import_brutto_cent_for_slots([0.0], [datetime(2026, 1, 15, 12)], **kwargs) == [

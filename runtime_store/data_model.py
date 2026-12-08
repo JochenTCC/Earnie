@@ -10,7 +10,7 @@ MIGRATABLE_DATA_MODELS: frozenset[int] = frozenset({3, 4, 5})
 
 DATA_MODEL_KEY = "earnie_data_model"
 
-# Tariff track (Edibert P2): own format version, owned by Edibert (``edibert.api``
+# Tariff track (Earnie-TarEd P2): own format version, owned by Earnie-TarEd (``tared.api``
 # ``TARIFF_FORMAT`` / ``TARIFF_TRACK_FILES``; equality checked by tests). These files are
 # never stamped with earnie_data_model; untagged ones are migrated by ``tf1.tariff_format``.
 TARIFF_FORMAT_KEY = "tariff_format"

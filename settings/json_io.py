@@ -2,6 +2,11 @@
 from __future__ import annotations
 
 import json
+import logging
+import os
+import stat
+import tempfile
+import time
 
 
 def read_json_dict(path: str) -> dict:
@@ -63,12 +68,72 @@ def refuse_shadow_config_write(path: str) -> None:
                 )
 
 
+def _read_umask() -> int:
+    # os.umask can only be read by setting it; done once at import (no thread race later).
+    # Probe with the most restrictive mask (0o777) so no file can be created permissively meanwhile.
+    umask = os.umask(0o777)
+    os.umask(umask)
+    return umask
+
+
+_NEW_FILE_MODE = 0o666 & ~_read_umask()
+
+
+def _target_mode(path: str) -> int:
+    """Mode of the existing file, else the default of a new file (0o666 minus umask)."""
+    try:
+        return stat.S_IMODE(os.stat(path).st_mode)
+    except FileNotFoundError:
+        return _NEW_FILE_MODE
+
+
+logger = logging.getLogger(__name__)
+
+# Windows: a reader that has the target open (daemon, second UI session, virus scanner)
+# makes ``os.replace`` fail with PermissionError until it closes the file. Readers hold it
+# for milliseconds, so retry briefly before the error goes up.
+REPLACE_RETRIES = 10
+REPLACE_RETRY_SEC = 0.05
+
+
+def replace_with_retry(tmp_path: str, path: str) -> None:
+    """``os.replace`` that waits briefly for a reader holding ``path`` open (Windows)."""
+    for attempt in range(1, REPLACE_RETRIES + 1):
+        try:
+            os.replace(tmp_path, path)
+            return
+        except PermissionError:
+            if attempt == REPLACE_RETRIES:
+                raise
+            if attempt == 1:
+                logger.info("%s ist gerade geöffnet — Ersetzen wird kurz wiederholt.", path)
+            time.sleep(REPLACE_RETRY_SEC)
+
+
 def write_json_dict(path: str, data: dict) -> None:
     from runtime_store.data_model import stamp_data_model
 
     refuse_shadow_config_write(path)
     if not _is_tariff_track_path(path):
         stamp_data_model(data)
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump(data, f, indent=4, ensure_ascii=False)
-        f.write("\n")
+    # Atomic: write a temp file next to the target and replace it, so a crash or a full
+    # disk never leaves a truncated config file behind.
+    directory = os.path.dirname(os.path.abspath(path))
+    fd, tmp_path = tempfile.mkstemp(
+        prefix=f".{os.path.basename(path)}.", suffix=".tmp", dir=directory
+    )
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=4, ensure_ascii=False)
+            f.write("\n")
+            f.flush()
+            os.fsync(f.fileno())
+        # mkstemp creates 0600; keep the mode an open(path, "w") would have given.
+        os.chmod(tmp_path, _target_mode(path))
+        replace_with_retry(tmp_path, path)
+    except BaseException:
+        try:
+            os.unlink(tmp_path)
+        except FileNotFoundError:
+            pass
+        raise

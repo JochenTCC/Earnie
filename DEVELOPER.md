@@ -9,7 +9,7 @@ Earnie/
 ├── main.py, app.py          # Entry points (stay in the root)
 ├── config.py                # Configuration loader
 ├── docker/                  # Dockerfile, Compose, build scripts (see docker/README.md)
-├── backlog/                 # Roadmap (Backlog.md, Backlog-Bugfixes.md, Backlog-Erledigt.md)
+├── backlog/                 # Backlog of the version in progress (Backlog.md, Backlog-Bugfixes.md, Backlog-Erledigt.md)
 ├── share/config/            # Templates (config.example.json, schema, snippets)
 ├── earnie_env/              # Local persistence (gitignored): config/ + runtime/
 ├── ehal/                    # EHAL field catalog, qualified IDs, roles
@@ -43,9 +43,9 @@ python -m scripts.run_streamlit
 
 `requirements-dev.txt` installs the project from `pyproject.toml` (incl. `python-dotenv`, Streamlit, …) plus pytest. Use `python -m pip` so install always targets the active venv. If you see `No module named 'dotenv'`, the venv is missing deps or you are not using `.\.venv\Scripts\python.exe`.
 
-The tariff library `edibert` is pinned to a git tag of [`JochenTCC/Edibert`](https://github.com/JochenTCC/Edibert) in `pyproject.toml` (decision: `docs/dev/edibert-integration.md`). To develop both side by side, install the sibling checkout editable over the pin: `python -m pip install -e ..\edibert`. A wheel-only install (`--only-binary=:all:`) needs `--no-binary=edibert`, because the tag archive is a source distribution.
+The tariff library `tared` is pinned to a git tag of [`JochenTCC/Earnie-TarEd`](https://github.com/JochenTCC/Earnie-TarEd) in `pyproject.toml` (decision: `docs/dev/tared-integration.md`). To develop both side by side, install the sibling checkout editable over the pin: `python -m pip install -e ..\tared`. A wheel-only install (`--only-binary=:all:`) needs `--no-binary=earnie-tared`, because the tag archive is a source distribution.
 
-Every slot price (live and SE) comes from Edibert through `data/edibert_slot_prices.py` (pricing reference `_edibert_pricing` from the scenario resolution). The fixture `tests/fixtures/edibert_parity/expected_prices.json` is the Edibert golden (`tests/test_edibert_slot_prices.py`).
+Every slot price (live and SE) comes from Earnie-TarEd through `data/tared_slot_prices.py` (pricing reference `_tared_pricing` from the scenario resolution). The fixture `tests/fixtures/tared_parity/expected_prices.json` is the Earnie-TarEd golden (`tests/test_tared_slot_prices.py`).
 
 House-profile timezone is derived from `land` (`AT`/`DE`/`CH` → IANA) in `house_config/geo_timezone.py` — no `timezonefinder`/`h3`. Run tests with `python -m scripts.run_pytest`, not plain `pytest` (the wrapper is also what the pre-commit hook uses). With `pytest-xdist` (dev extra), `run_pytest` defaults to `-n auto` (multi-CPU) for queued runs and `-n 2` in the fast lane (up to three explicit files or node ids); use `-n 0` for sequential debugging. Directory targets and the full suite wait in a machine-wide test queue (`scripts/suite_queue.py`) so parallel runs do not compete for the CPUs; up to three explicit test files run at once without queueing.
 
@@ -54,7 +54,7 @@ House-profile timezone is derived from `land` (`AT`/`DE`/`CH` → IANA) in `hous
 For a Linux-aligned editor/runtime (Docker Desktop required):
 
 1. Command Palette → **Dev Containers: Reopen in Container**
-2. Wait for `post-create` (`pip install --only-binary=:all: --no-binary=edibert -e ".[dev]"`, bootstrap `earnie_env/`; remote user `vscode`)
+2. Wait for `post-create` (`pip install --only-binary=:all: --no-binary=earnie-tared -e ".[dev]"`, bootstrap `earnie_env/`; remote user `vscode`)
 3. Start the UI with `python -m scripts.run_streamlit` (port 8531). The VS Code launch configs live in `earnie-workspace/.vscode/launch.json` and are only available when the multi-root workspace is open, not in a container opened on `Earnie/` alone
 
 Config: `.devcontainer/` (Python 3.14-slim). The Dev Container sets `EARNIE_UI_STREAMLIT_PORT=8531` and forwards ports 8531 and 8541. Outside the container the UI port defaults to `8501` (`ui.streamlit_port` / `EARNIE_UI_STREAMLIT_PORT`), so a plain local run opens `http://localhost:8501`.
@@ -297,4 +297,4 @@ The release image ships only the Shadow core that Prod needs to record the feed:
 
 ## Roadmap
 
-Open features and epics → **[backlog/Backlog.md](backlog/Backlog.md)**
+Open features of the version in progress → **[backlog/Backlog.md](backlog/Backlog.md)**; themes after it → **[ROADMAP.md](ROADMAP.md)**. Ideas and epics without a numbered version are kept in the maintainer's private planning (`.cursor/rules/backlog.mdc` §8).

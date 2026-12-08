@@ -15,6 +15,7 @@ logger = logging.getLogger(__name__)
 
 from data.feed_in_prices import k_push_act_for_matrix_row
 
+from . import battery as bat_mod
 from .battery import effective_p_act
 from .consumer_power import power_limits_kw
 from .milp_control_slot import (  # noqa: F401  (re-exported)
@@ -99,13 +100,17 @@ def _exclusivity_slots(
     - ``delta_import`` when the sell price reaches the buy price, or for every slot when a
       battery runs ``limits_only`` / ``read_only`` (their control constraints use it);
     - ``delta_charge`` when the buy or the sell price is zero or below.
-    ``fallback_k_push`` ``None``: every slot keeps both binaries (callers without prices).
+    ``fallback_k_push`` ``None`` and a row without ``k_push_act``: every slot keeps both
+    binaries (callers without prices); rows that carry their price are analysed as usual.
     Vendor mode keeps them too: its export rules would be dodged by running both at once.
     A plan that still runs both at once is reported after the solve (``simultaneous_flow_slots``).
     """
     from .milp_vendor_mode import plan_vendor_mode_enabled
 
-    if fallback_k_push is None or plan_vendor_mode_enabled():
+    if plan_vendor_mode_enabled() or (
+        fallback_k_push is None
+        and any(row.get("k_push_act") is None for row in matrix[:horizon])
+    ):
         return [True] * horizon, [True] * horizon
     from house_config.battery_control import (
         BATTERY_CONTROL_LIMITS_ONLY,
@@ -386,12 +391,18 @@ def _add_slot_power_balance_and_soc(
         efficiency = float(bat.get("efficiency") or 1.0)
         e_batt = grid_vars.e_batt_by_ess[eid]
         prev_e = e_init_by_ess[eid] if t == 0 else e_batt[t - 1]
-        # The idle drain (Reserve P4) is not in the plan: a few Wh per slot, and the plan is
-        # renewed every cycle from the measured SoC. The simulation keeps it (``apply_soc_change``).
+        # Idle drain (Reserve P4) only where the slot's bounds hold the battery above the drain
+        # floor (reserve floor, device min SoC): there it is certain and a constant. Elsewhere
+        # the plan leaves it out (no binary per slot, decision 2026-11-24); the simulation keeps
+        # it (``apply_soc_change``).
+        start_low = e_init_by_ess[eid] if t == 0 else e_batt[t - 1].lowBound
+        drain_kwh = bat_mod.certain_idle_drain_kwh(
+            bat, start_low, e_batt[t].lowBound, dt_h=dt_h
+        )
         prob += e_batt[t] == prev_e + (
             grid_vars.p_charge_by_ess[eid][t] * efficiency
             - grid_vars.p_discharge_by_ess[eid][t] / efficiency
-        ) * dt_h
+        ) * dt_h - drain_kwh
         _add_control_slot_constraints(
             prob,
             bat,
@@ -541,19 +552,48 @@ def _apply_reserve_price_floor(
     (``reachable_floor_kwh``). A start below the base ``min_soc`` is led back by
     ``add_soc_recovery_constraints`` with these per-slot bounds.
     """
+    from .ess_min_soc import device_bound_kwh
     from .reserve_price_floor import effective_floor_kwh
 
     primary_id = grid_vars.ess_ids[0]
     bat = grid_vars.battery_params_by_id[primary_id]
     e_init = _initial_energy_by_ess(grid_vars, current_soc, current_soc_by_id)[primary_id]
     effective = effective_floor_kwh(bat, matrix, horizon=horizon, e_init=e_init, dt_h=dt_h)
-    if effective is None:
+    # The device's own minimum SoC (set_ess_min_soc): it does not discharge below it, so the
+    # plan must not either; ``min(…, e_init)`` never forces a charge (design ess-min-soc).
+    device_bound = device_bound_kwh(bat, e_init)
+    if effective is None and device_bound is None:
         return None
-    _plan, floors = effective
-    for e_var, floor in zip(grid_vars.e_batt_by_ess[primary_id], floors):
+    e_vars = grid_vars.e_batt_by_ess[primary_id]
+    floors = effective[1] if effective is not None else [float(v.lowBound) for v in e_vars]
+    for e_var, floor in zip(e_vars, floors):
+        if device_bound is not None:
+            floor = max(floor, device_bound)
         if floor > float(e_var.lowBound) + 1e-9:
             e_var.lowBound = min(floor, float(e_var.upBound))
-    return [float(v.lowBound) for v in grid_vars.e_batt_by_ess[primary_id]], e_init
+    if effective is None:
+        # No virtual reserve: the device bound never lies above the start energy, so nothing
+        # has to be built (``reserve_floor_kwh`` stays the reserve's own).
+        return None
+    return [float(v.lowBound) for v in e_vars], e_init
+
+
+def _sink_held_bounds(
+    grid_vars: _GridBatteryVars, e_init_by_ess: dict[str, float], *, dt_h: float
+) -> None:
+    """Let held lower bounds above the drain floor follow the idle drain (Reserve P4).
+
+    The inverter holds the charge only at its minimum SoC; above it the battery drains unless
+    the plan charges. A held bound that did not sink would make the plan top up the drain.
+    """
+    for eid in grid_vars.ess_ids:
+        e_vars = grid_vars.e_batt_by_ess[eid]
+        lows = [float(v.lowBound) for v in e_vars]
+        sunk = bat_mod.sink_bounds_with_idle_drain(
+            grid_vars.battery_params_by_id[eid], lows, start_kwh=e_init_by_ess[eid], dt_h=dt_h
+        )
+        for e_var, low in zip(e_vars, sunk):
+            e_var.lowBound = low
 
 
 def _build_milp_model(
@@ -599,6 +639,14 @@ def _build_milp_model(
     reserve_floor = _apply_reserve_price_floor(
         matrix, horizon, grid_vars, current_soc, current_soc_by_id, dt_h=dt_h
     )
+    _sink_held_bounds(
+        grid_vars,
+        _initial_energy_by_ess(grid_vars, current_soc, current_soc_by_id),
+        dt_h=dt_h,
+    )
+    if reserve_floor is not None:
+        primary = grid_vars.e_batt_by_ess[grid_vars.ess_ids[0]]
+        reserve_floor = ([float(v.lowBound) for v in primary], reserve_floor[1])
     relaxed_soc_bounds = _add_power_balance_and_soc_dynamics(
         prob,
         matrix,

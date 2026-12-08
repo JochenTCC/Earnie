@@ -16,6 +16,7 @@ ESS_FIELD_KINDS: frozenset[str] = frozenset(
         "set_ess_mode",
         "set_ess_source_select",
         "set_ess_target_soc",
+        "set_ess_min_soc",
         "get_ess_soc_min",
         "get_ess_soc_max",
         "get_ess_max_charge_power",

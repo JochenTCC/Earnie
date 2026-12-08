@@ -112,3 +112,29 @@ def test_switched_off_horizon_stays_stored_and_comes_back() -> None:
     fresh = _run(fresh)
     assert fresh.session_state[_BARS]["elevations"][_SOUTH] == 12.0
     assert _raw_profile()["horizon_source"] == "manual"
+
+
+def _write_south_outside_the_form(elevation: float) -> None:
+    """Another writer changes the house file: south bar to ``elevation``, newer mtime."""
+    path = Path(os.environ["EARNIE_HOUSE_PROFILES_PATH"])
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    profile = next(p for p in doc["profiles"] if p["id"] == "test_home")
+    for point in profile["horizon"]:
+        if point["azimuth_deg"] == 0.0:
+            point["elevation_deg"] = elevation
+    path.write_text(json.dumps(doc, ensure_ascii=False, indent=2), encoding="utf-8")
+    stat = path.stat()
+    os.utime(path, (stat.st_atime, stat.st_mtime + 5.0))
+
+
+def test_reseed_from_disk_replaces_the_bars_and_keeps_the_newer_file() -> None:
+    """A file changed outside the form reseeds the profile; the bars follow the file."""
+    at = _run(AppTest.from_file(str(_SCRIPT)))
+    at.checkbox(key=_ENABLED).set_value(True)
+    at = _run(at)
+    at = _set_bars(at, **{f"i{_SOUTH}": 12.0})
+    assert _stored()[0.0] == 12.0
+    _write_south_outside_the_form(20.0)
+    at = _run(at)
+    assert at.session_state[_BARS]["elevations"][_SOUTH] == 20.0
+    assert _stored()[0.0] == 20.0

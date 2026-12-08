@@ -9,8 +9,8 @@ in HA, carrier package loaded, Earnie listening on :8541). Checks:
 2. Every activated read signal (and the heartbeat) is fresh in the Earnie push inbox.
 3. Setpoint round trip: publish in Earnie -> ``status.json`` -> sim ``number`` in HA.
 4. Negative cases: ``reject_writes`` -> ``hub_write_failed``; ``set_unavailable`` -> no
-   crash and recovery; stopped push -> ``0 angenommen (verstummt)`` for power while an
-   energy counter is never invented as 0.
+   crash and recovery; a stopped push is never invented as 0, neither for a power (HA
+   pushes an explicit 0, so silence is a missing value) nor for an energy counter.
 
 Checks that need HA are reported as SKIP without ``--ha-token``. Exit code 1 on any
 FAIL (also on SKIP with ``--require-all``). The round-trip and negative cases change
@@ -477,7 +477,7 @@ def _automation_for(bench: Bench, ehal_id: str) -> str | None:
 
 
 def check_stopped_push(bench: Bench) -> list[Result]:
-    power_name = "stopped power push -> 0 angenommen (verstummt)"
+    power_name = "stopped power push -> never invented as 0"
     energy_name = "stopped energy push -> never invented as 0"
     if (skip := _need_ha(bench, power_name)) is not None:
         return [skip, Result(energy_name, SKIP, "needs --ha-token")]
@@ -511,18 +511,15 @@ def check_stopped_push(bench: Bench) -> list[Result]:
         rows = bench.load_inbox()
         now = bench.now()
         link = link_alive(rows, repeat_s=bench.repeat_s, now=now)
-        for ehal_id, name, want_zero in ((power_id, power_name, True), (energy_id, energy_name, False)):
+        for ehal_id, name in ((power_id, power_name), (energy_id, energy_name)):
             if ehal_id is None:
                 results.append(Result(name, SKIP, "no matching signal activated"))
                 continue
-            state, value = derive_state(ehal_id, rows.get(ehal_id), link=link, repeat_s=bench.repeat_s, now=now)
+            state, value = derive_state(
+                ehal_id, rows.get(ehal_id), link=link, repeat_s=bench.repeat_s, now=now, silent_zero=False
+            )
             if not link:
-                results.append(Result(name, FAIL, "heartbeat link not alive, zero rule not applicable"))
-            elif want_zero and state == STATE_ZERO_HELD:
-                results.append(Result(name, SKIP, f"{ehal_id} last pushed 0, a stopped push is not visible"))
-            elif want_zero:
-                ok = state == STATE_ZERO_ASSUMED_SILENT
-                results.append(Result(name, PASS if ok else FAIL, f"{ehal_id}: {state}"))
+                results.append(Result(name, FAIL, "heartbeat link not alive, stopped push not judged"))
             elif state == STATE_ZERO_HELD:
                 results.append(Result(name, SKIP, f"{ehal_id} last pushed 0, a held 0 is a real value here"))
             else:

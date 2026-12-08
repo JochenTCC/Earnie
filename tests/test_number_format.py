@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import ast
 from pathlib import Path
-from types import SimpleNamespace
 
 import pandas as pd
 import plotly.graph_objects as go
@@ -84,7 +83,6 @@ def test_localized_figure_sets_the_viewers_separators(monkeypatch: pytest.Monkey
 def test_battery_caption_follows_the_viewer(monkeypatch: pytest.MonkeyPatch) -> None:
     def caption() -> str:
         return battery_flow_balance_caption(
-            SimpleNamespace(battery_charge_kwh=1.5, battery_discharge_kwh=0.25),
             BatteryPeriodMetrics(
                 eta_measured=None,
                 eta_nominal=0.9,
@@ -93,6 +91,12 @@ def test_battery_caption_follows_the_viewer(monkeypatch: pytest.MonkeyPatch) -> 
                 standby_nominal_kw=0.02,
                 recommended_standby_kw=None,
                 standby_hint=False,
+                charge_kwh=1.5,
+                discharge_kwh=0.25,
+                stored_delta_kwh=None,
+                soc_start_percent=None,
+                soc_end_percent=None,
+                clipped_discharge_kwh=0.0,
             ),
         )
 

@@ -103,8 +103,9 @@ def _remove_csv_data(
     consumers = st.session_state.get(_SESSION_CONSUMERS_KEY) or []
     if index < len(consumers):
         consumers[index]["use_profile_csv"] = False
-    # The checkbox re-seeds from the consumer.
-    st.session_state.pop(use_key, None)
+    # Set, not popped: a popped key re-creates the checkbox in Python only, while the
+    # browser keeps the tick and sends True again (like ``_keep_heating_system``).
+    st.session_state[use_key] = False
     _accept(accept_key, token)
 
 

@@ -103,6 +103,9 @@ def test_modeled_thermal_annual_archive_requests_collector(monkeypatch):
     class _FakeBundle:
         temperature_c = "temps"
 
+        def temperature_wall_clock(self):
+            return self.temperature_c
+
         def collector_surface_series(self, surface):
             recorded["surface"] = surface
             return "wm2-series"
@@ -214,7 +217,8 @@ def test_slice_bundle_for_iso_week_full_week():
     assert sliced.hour_count() == 168
 
 
-def test_cons_data_bundle_pv_not_in_stack():
+def test_cons_data_bundle_pv_not_in_stack(monkeypatch):
+    _profile_consumers(monkeypatch, ["pool"])
     idx = pd.date_range("2024-01-01", periods=3, freq="h", name="timestamp")
     df = pd.DataFrame(
         {
@@ -275,7 +279,8 @@ def test_build_modeled_hourly_kw_by_consumer_ev_sums_to_profile():
     assert "ev" in by_consumer
 
 
-def test_cons_data_monthly_total_matches_total_kw_column():
+def test_cons_data_monthly_total_matches_total_kw_column(monkeypatch):
+    _profile_consumers(monkeypatch, ["pool"])
     idx = pd.date_range("2024-01-01", periods=24, freq="h", name="timestamp")
     df = pd.DataFrame(
         {
@@ -634,6 +639,9 @@ def test_modeled_temperature_series_passes_collector_irradiance(monkeypatch):
 
     class _FakeBundle:
         temperature_c = ambient
+
+        def temperature_wall_clock(self):
+            return self.temperature_c
 
         def collector_surface_series(self, surface):
             recorded["collector_surface"] = surface
@@ -1019,3 +1027,25 @@ def test_indices_in_iso_week_window_match_hourly_parsing():
         ]
         assert indices_in_window(timestamps, window) == naive
         assert len(naive) == 24 * 7
+
+
+
+def _profile_consumers(monkeypatch, ids: list[str]) -> None:
+    """The house profile's cons_data consumers; the test must not read the machine's profile."""
+    monkeypatch.setattr(
+        "ui.consumption_display.adapters.expected_cons_data_consumer_ids", lambda: list(ids)
+    )
+
+
+def test_cons_data_columns_unknown_to_the_profile_fail_loud(monkeypatch):
+    """Review 2026-11-28 ui 27 (decision 2026-11-30): without a matching profile consumer the
+    display took every ``*_kw`` column and showed consumers the profile does not know."""
+    _profile_consumers(monkeypatch, ["wp"])
+    idx = pd.date_range("2024-01-01", periods=2, freq="h", name="timestamp")
+    df = pd.DataFrame(
+        {"total_kw": [2.0, 2.0], "baseload_kw": [0.5, 0.5], "pv_kw": [0.0, 0.0], "pool_kw": [1.5, 1.5]},
+        index=idx,
+    )
+
+    with pytest.raises(ValueError, match="pool_kw"):
+        bundle_from_cons_data(df)

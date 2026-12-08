@@ -9,6 +9,7 @@ import pytest
 from runtime_store import bootstrap
 
 
+@pytest.mark.usefixtures("relative_default_env_root")
 def test_bootstrap_creates_missing_files_without_overwriting(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("EARNIE_CONFIG_PATH", "config/config.json")
@@ -119,6 +120,7 @@ def test_bootstrap_rejects_directory_instead_of_file(tmp_path, monkeypatch):
         bootstrap.run()
 
 
+@pytest.mark.usefixtures("relative_default_env_root")
 def test_bootstrap_creates_dotenv_from_template(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("EARNIE_CONFIG_PATH", "config/config.json")
@@ -144,6 +146,7 @@ def test_bootstrap_creates_dotenv_from_template(tmp_path, monkeypatch):
     assert "LOXONE_USER=test" in content
 
 
+@pytest.mark.usefixtures("relative_default_env_root")
 def test_bootstrap_does_not_copy_legacy_root_dotenv(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("EARNIE_CONFIG_PATH", "config/config.json")

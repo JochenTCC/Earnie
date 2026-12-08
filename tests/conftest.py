@@ -90,6 +90,48 @@ DEFAULT_TEST_CONFIG_PATH = ROOT / "tests" / "fixtures" / "backtesting" / "config
 _USE_LIVE_CONFIG_ENV = "EARNIE_TEST_USE_LIVE_CONFIG"
 _IMPORT_RUNTIME_DIR = tempfile.mkdtemp(prefix="earnie-runtime-import-")
 atexit.register(shutil.rmtree, _IMPORT_RUNTIME_DIR, ignore_errors=True)
+# Default env root of the tests (empty): without it a test whose config dir lacks a pack file
+# fell back to the developer's ``earnie_env/config`` and wrote into it (a migration replace
+# rewrote ``tariffs.json`` / ``components.json`` of the real site, 2026-11-30). Also the legacy
+# ``config`` / ``runtime`` fallbacks point there instead of the repo.
+_TEST_ENV_ROOT = tempfile.mkdtemp(prefix="earnie-env-root-")
+atexit.register(shutil.rmtree, _TEST_ENV_ROOT, ignore_errors=True)
+
+
+def _isolate_default_env_root() -> None:
+    if os.getenv(_USE_LIVE_CONFIG_ENV) == "1":
+        return
+    import runtime_store.persist_paths as persist_paths
+    import runtime_store.persist_paths_base as persist_paths_base
+
+    for module in (persist_paths_base, persist_paths):
+        module._DEFAULT_ENV_ROOT = _TEST_ENV_ROOT
+        module._LEGACY_CONFIG_DIR = os.path.join(_TEST_ENV_ROOT, "legacy_config")
+        module._LEGACY_RUNTIME_DIR = os.path.join(_TEST_ENV_ROOT, "legacy_runtime")
+
+
+_isolate_default_env_root()
+
+_ORIGINAL_ENV_ROOT_CONSTANTS = {
+    "_DEFAULT_ENV_ROOT": "earnie_env",
+    "_LEGACY_CONFIG_DIR": "config",
+    "_LEGACY_RUNTIME_DIR": "runtime",
+}
+
+
+@pytest.fixture
+def relative_default_env_root(monkeypatch):
+    """The product's relative default env root (``earnie_env``, legacy ``config``/``runtime``),
+    for tests of that default. Use only with ``monkeypatch.chdir(tmp_path)``."""
+    import runtime_store.persist_paths as persist_paths
+    import runtime_store.persist_paths_base as persist_paths_base
+
+    for module in (persist_paths_base, persist_paths):
+        for name, value in _ORIGINAL_ENV_ROOT_CONSTANTS.items():
+            monkeypatch.setattr(module, name, value)
+    persist_paths.clear_sidecar_path_cache()
+    yield
+    persist_paths.clear_sidecar_path_cache()
 
 
 def _apply_default_test_config_env() -> None:
@@ -225,7 +267,7 @@ def _restore_default_test_config_after_test():
 
 
 @pytest.fixture(autouse=True)
-def _isolated_runtime_dir(tmp_path_factory):
+def _isolated_runtime_dir(tmp_path_factory, _restore_default_test_config_after_test):
     """Give every test its own runtime dir and drop process-wide runtime caches.
 
     Without it all tests of a worker (and all xdist workers) share the default runtime
@@ -233,6 +275,10 @@ def _isolated_runtime_dir(tmp_path_factory):
     tests (intermittent failures that depend on the order). Tests that need a specific
     runtime dir still set ``EARNIE_RUNTIME_PATH`` themselves — that overrides this.
     Plain ``os.environ`` (no ``monkeypatch``) for the same teardown-order reason as above.
+
+    Requests ``_restore_default_test_config_after_test`` so it sets up after it: that
+    fixture sets ``EARNIE_RUNTIME_PATH`` to the import-time dir and, running later, made
+    all tests of a worker share that dir again (tests/test_conftest_runtime_isolation.py).
     """
     if os.getenv(_USE_LIVE_CONFIG_ENV) == "1":
         yield

@@ -65,7 +65,7 @@ def test_build_signal_rows_has_read_and_write() -> None:
                 "published_at": "2026-10-09T12:01:00+00:00",
             }
         },
-        fetched_at="2026-10-09T12:01:05+00:00",
+        fetched_at="2026-10-09T12:01:05+00:00", backend="loxone",
     )
     ids = {r.ehal_id for r in rows}
     assert "grid.meter.sens_grid_power_active" in ids
@@ -102,7 +102,7 @@ def test_build_signal_rows_has_read_and_write() -> None:
             }
         },
         published={},
-        fetched_at=None,
+        fetched_at=None, backend="loxone",
     )
     opt_old = next(r for r in old if r.ehal_id == "request_optimize")
     assert opt_old.match_kind == "ok"
@@ -120,12 +120,12 @@ def test_build_signal_rows_has_read_and_write() -> None:
 def test_heartbeat_earnie_counts_as_published_once_status_json_was_fetched() -> None:
     house, components = _minimal_docs()
     fetched = build_signal_rows(
-        house, components, published={}, fetched_at="2026-11-12T10:00:00+00:00"
+        house, components, published={}, fetched_at="2026-11-12T10:00:00+00:00", backend="loxone"
     )
     hb = next(r for r in fetched if r.ehal_id == "heartbeat_earnie")
     assert hb.match_kind == "published"
     assert hb.match_text == "MS-Abruf 2026-11-12T10:00:00+00:00"
-    never = build_signal_rows(house, components, published={}, fetched_at=None)
+    never = build_signal_rows(house, components, published={}, fetched_at=None, backend="loxone")
     hb_never = next(r for r in never if r.ehal_id == "heartbeat_earnie")
     assert hb_never.match_kind == "never"
     assert hb_never.match_text == "status.json noch nicht abgerufen"
@@ -133,7 +133,7 @@ def test_heartbeat_earnie_counts_as_published_once_status_json_was_fetched() -> 
 
 def test_catalog_includes_optional_inactive() -> None:
     house, components = _minimal_docs()
-    rows = build_signal_rows(house, components, inbox={}, published={}, fetched_at=None)
+    rows = build_signal_rows(house, components, inbox={}, published={}, fetched_at=None, backend="loxone")
     # Optional ESS limits are in the role catalog but not activated in fixtures.
     opt = next(
         (r for r in rows if r.ehal_id.endswith("get_ess_soc_max")),
@@ -152,9 +152,23 @@ def test_catalog_includes_optional_inactive() -> None:
     assert soc.is_activated is True
 
 
+def test_ess_mode_is_required_for_a_full_battery_on_loxone_only() -> None:
+    # G6: EHAL-Com must not call a Loxone mapping complete without the Steuerbefehl.
+    house, components = _minimal_docs()
+    components["batteries"][0]["control"] = "full"
+
+    def _mode_row(backend: str):
+        rows = build_signal_rows(house, components, backend=backend)
+        return next(r for r in rows if r.ehal_id == "ess.15_kwh_speicher.set_ess_mode")
+
+    assert _mode_row("loxone").is_required is True
+    assert _mode_row("ha").is_required is False
+    assert _mode_row("openems").is_required is False
+
+
 def test_signal_list_table_has_pflicht_and_units() -> None:
     house, components = _minimal_docs()
-    rows = build_signal_rows(house, components, inbox={}, published={}, fetched_at=None)
+    rows = build_signal_rows(house, components, inbox={}, published={}, fetched_at=None, backend="loxone")
     table = _table_records(rows, backend="loxone")
     ess_power = next(
         (r for r in table if r["EHAL-ID"].endswith("sens_ess_soc")),
@@ -183,8 +197,8 @@ def test_signal_list_table_has_pflicht_and_units() -> None:
 
 def test_export_mode_all_includes_inactive() -> None:
     house, components = _minimal_docs()
-    needed_r, needed_w = signals_for_export(house, components, mode="needed")
-    all_r, all_w = signals_for_export(house, components, mode="all")
+    needed_r, needed_w = signals_for_export(house, components, mode="needed", backend="loxone")
+    all_r, all_w = signals_for_export(house, components, mode="all", backend="loxone")
     needed_ids = {s.ehal_id for s in needed_r + needed_w}
     all_ids = {s.ehal_id for s in all_r + all_w}
     assert "ess.15_kwh_speicher.sens_ess_soc" in needed_ids
@@ -237,7 +251,7 @@ def test_set_binding_activation_rejects_required_off() -> None:
 
 def test_export_zip_contains_vo_and_vi() -> None:
     house, components = _minimal_docs()
-    payload = build_export_zip(house, components, host="192.168.1.10", port=8541)
+    payload = build_export_zip(house, components, host="192.168.1.10", port=8541, backend="loxone")
     with zipfile.ZipFile(BytesIO(payload)) as zf:
         names = set(zf.namelist())
         readme = zf.read("README.txt").decode("utf-8")
@@ -342,7 +356,7 @@ def test_normalize_export_host_rejects_port_or_path(raw: str) -> None:
 def test_export_zip_address_has_one_scheme_after_normalizing() -> None:
     house, components = _minimal_docs()
     payload = build_export_zip(
-        house, components, host=normalize_export_host("http://192.168.1.10"), port=8541
+        house, components, host=normalize_export_host("http://192.168.1.10"), port=8541, backend="loxone"
     )
     with zipfile.ZipFile(BytesIO(payload)) as zf:
         xml = [zf.read(n).decode("utf-8-sig") for n in zf.namelist() if n.endswith(".xml")]
@@ -354,11 +368,11 @@ def test_export_zip_address_has_one_scheme_after_normalizing() -> None:
 def test_export_includes_the_plant_energy_counters_live_read_expects() -> None:
     house, components = _minimal_docs()
     house["plant"]["ehal_bindings"]["sens_pv_energy"] = ""
-    reads, _writes = signals_for_export(house, components, mode="needed")
+    reads, _writes = signals_for_export(house, components, mode="needed", backend="loxone")
     needed = {s.ehal_id for s in reads}
     assert "sens_pv_energy" in needed
     assert "grid.meter.sens_grid_energy_import" not in needed  # optional, not activated
-    reads_all, _ = signals_for_export(house, components, mode="all")
+    reads_all, _ = signals_for_export(house, components, mode="all", backend="loxone")
     assert {
         "sens_pv_energy",
         "grid.meter.sens_grid_energy_import",
@@ -372,7 +386,7 @@ def test_every_plant_live_read_field_is_in_the_export() -> None:
     from integrations.ehal_debug_fields import PLANT_HOUSE_LIVE_READ_FIELDS
 
     house, components = _minimal_docs()
-    reads_all, _ = signals_for_export(house, components, mode="all")
+    reads_all, _ = signals_for_export(house, components, mode="all", backend="loxone")
     exported_kinds = {field_kind(s.ehal_id) for s in reads_all if s.group == "Plant"}
     assert set(PLANT_HOUSE_LIVE_READ_FIELDS) <= exported_kinds
 
@@ -451,7 +465,7 @@ def _setup_docs() -> tuple[dict, dict]:
 
 def test_export_covers_every_live_read_signal_of_a_real_setup() -> None:
     house, components = _setup_docs()
-    reads, _writes = signals_for_export(house, components, mode="all")
+    reads, _writes = signals_for_export(house, components, mode="all", backend="loxone")
     exported = {s.ehal_id for s in reads}
     assert _SETUP_LIVE_READ_IDS <= exported, sorted(_SETUP_LIVE_READ_IDS - exported)
 
@@ -469,7 +483,7 @@ def test_export_reads_match_live_read_fields(monkeypatch) -> None:
         m, "_all_live_consumers", lambda: house["profiles"]["live"]["consumers"]
     )
     live = set(m.expected_live_read_fields()) - {REQUEST_OPTIMIZE_ID}
-    reads, _writes = signals_for_export(house, components, mode="all")
+    reads, _writes = signals_for_export(house, components, mode="all", backend="loxone")
     exported = {s.ehal_id for s in reads} - {HEARTBEAT_ID}
     assert live == _SETUP_LIVE_READ_IDS
     assert exported == live, (sorted(live - exported), sorted(exported - live))
@@ -493,7 +507,7 @@ def _catalog_entry(house: dict, components: dict, kind: str):
 
     return next(
         e
-        for e in iter_catalog_entries(house, components)
+        for e in iter_catalog_entries(house, components, backend="loxone")
         if e.entity_id == "waermepumpe" and e.binding_key.endswith(kind)
     )
 
@@ -572,7 +586,7 @@ def test_two_pools_keep_their_bare_water_temperature_apart() -> None:
     }
     ids = {
         e.ehal_id
-        for e in iter_catalog_entries(house, {})
+        for e in iter_catalog_entries(house, {}, backend="loxone")
         if e.binding_key == "sens_temperature_water"
     }
     assert ids == {"pool.pool_a.sens_temperature_water", "pool.pool_b.sens_temperature_water"}

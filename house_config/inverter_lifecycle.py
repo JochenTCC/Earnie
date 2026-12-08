@@ -7,7 +7,7 @@ from house_config.inverter import (
     DEFAULT_INVERTER_EFFICIENCY,
     INVERTER_TYPE_HYBRID,
 )
-from house_config.powerstation import BACKING_VIRTUAL, BATTERY_TYPE_POWERSTATION
+from house_config.powerstation import is_powerstation, is_virtual_powerstation
 
 
 def owned_island_inverter_id(battery_id: str) -> str:
@@ -18,9 +18,8 @@ def owned_island_inverter_id(battery_id: str) -> str:
 
 
 def is_physical_powerstation(battery: dict) -> bool:
-    bat_type = str(battery.get("type") or "house").strip().lower()
-    backing = str(battery.get("backing") or "").strip().lower()
-    return bat_type == BATTERY_TYPE_POWERSTATION and backing != BACKING_VIRTUAL
+    """Powerstation that is not virtual; missing ``backing`` = virtual (``is_virtual_powerstation``)."""
+    return is_powerstation(battery) and not is_virtual_powerstation(battery)
 
 
 def drop_owned_inverters(
@@ -79,6 +78,16 @@ def ensure_owned_island_inverter(
             }
         )
         return cleaned, inv_id
+    owner = str(existing.get("owned_by") or "").strip()
+    if owner != bat_id:
+        # A user inverter (or another battery's) that happens to carry the id: taking it over
+        # would move everything on it to the island (house battery off the AC bus).
+        held = f"gehört zu Batterie '{owner}'" if owner else "ist ein eigener Wechselrichter"
+        raise ValueError(
+            f"Powerstation '{bat_id}': Wechselrichter-Kennung '{inv_id}' ist schon vergeben "
+            f"({held}). Den Wechselrichter umbenennen oder der Powerstation eine andere "
+            "Kennung geben."
+        )
     updated = dict(existing)
     updated["owned_by"] = bat_id
     updated["ac_connection"] = AC_ISLAND

@@ -115,14 +115,14 @@ def probe_instance(name: str) -> InstanceProbe:
 
     try:
         try:
-            _acquire_file_lock(lock_file)
+            acquire_file_lock(lock_file)
         except OSError:
             pid = _read_pid_from_path(pid_path_for(name))
             if pid is None:
                 pid = _read_pid_from_lock(lock_file)
             return InstanceProbe(name=name, lock_path=path, busy=True, pid=pid)
         try:
-            _release_file_lock(lock_file)
+            release_file_lock(lock_file)
         except OSError:
             logger.debug("probe_instance: Lock-Freigabe fehlgeschlagen", exc_info=True)
         return InstanceProbe(name=name, lock_path=path, busy=False, pid=None)
@@ -133,7 +133,7 @@ def probe_instance(name: str) -> InstanceProbe:
             pass
 
 
-def _acquire_file_lock(lock_file: IO) -> None:
+def acquire_file_lock(lock_file: IO) -> None:
     if sys.platform == "win32":
         import msvcrt
 
@@ -146,7 +146,7 @@ def _acquire_file_lock(lock_file: IO) -> None:
     fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
 
 
-def _release_file_lock(lock_file: IO) -> None:
+def release_file_lock(lock_file: IO) -> None:
     if sys.platform == "win32":
         import msvcrt
 
@@ -199,7 +199,7 @@ class SingleInstanceLock:
         os.makedirs(_runtime_dir(), exist_ok=True)
         lock_file = open(self._lock_path, "a+", encoding="utf-8")
         try:
-            _acquire_file_lock(lock_file)
+            acquire_file_lock(lock_file)
         except OSError as exc:
             other_pid = _read_pid_from_lock(lock_file)
             lock_file.close()
@@ -228,7 +228,7 @@ class SingleInstanceLock:
         self._lock_file = None
         _remove_pid_sidecar(self._name)
         try:
-            _release_file_lock(lock_file)
+            release_file_lock(lock_file)
         except OSError:
             logger.debug("Freigabe der Single-Instance-Sperre fehlgeschlagen", exc_info=True)
         try:

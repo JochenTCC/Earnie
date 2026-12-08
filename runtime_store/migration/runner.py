@@ -113,14 +113,20 @@ def migrate_config_dir_unattended(
     """Migrate a throw-away config dir in place (no backup); returns written file names.
 
     ``model_bump_only``: run only the steps of later data models than the docs carry
-    (recorder snapshots were loadable when recorded, so same-model detect steps are skipped).
+    (recorder snapshots were loadable when recorded, so same-model detect steps are skipped),
+    plus same-model steps marked ``replay_same_model``.
     """
     root = Path(config_dir)
     docs = load_pack_docs(root)
     steps: tuple[MigrationStep, ...] | None = None
     from_model = _from_model(docs)
     if model_bump_only and from_model is not None:
-        steps = tuple(step for step in STEPS if step.data_model > from_model)
+        steps = tuple(
+            step
+            for step in STEPS
+            if step.data_model > from_model
+            or (step.replay_same_model and step.data_model == from_model)
+        )
     # Nothing to migrate: the docs stay as recorded, the real loaders judge them.
     migrated = migrate_docs_unattended(
         docs, label=label, steps=steps, validate_unchanged=False

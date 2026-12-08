@@ -1,6 +1,8 @@
 """Reserve P1 — prompt release of a virtual reserve on appliance start (wait loop)."""
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
+
 import pytest
 
 from integrations import ehal_request_http as http_mod
@@ -167,9 +169,9 @@ def reserve_setup(tmp_path, monkeypatch):
     def fake_signal(appliance_id, *, telemetry, consumers_by_id, on_read_error=None):
         assert telemetry is None
         signal_calls.append(appliance_id)
-        return running.get(appliance_id, False)
+        return powerstation_live.SIGNAL_DIGITAL if running.get(appliance_id, False) else None
 
-    monkeypatch.setattr(powerstation_live, "appliance_run_signal_active", fake_signal)
+    monkeypatch.setattr(powerstation_live, "appliance_run_signal_kind", fake_signal)
 
     def seed(state: str, stored_kwh: float, *, trigger_active: bool = False) -> None:
         states = store.load_reserve_states()
@@ -200,10 +202,11 @@ def test_appliance_start_latches_once(reserve_setup):
     assert entry["trigger_active"] is True
     assert entry["state"] == store.STATE_DISCHARGING
 
-    # Latched: no second wake while the appliance keeps running.
-    calls_before = len(reserve_setup["signal_calls"])
-    assert release() == []
-    assert len(reserve_setup["signal_calls"]) == calls_before
+    # Latched: no second wake while the appliance keeps running; the signal only stamps the
+    # run (pause gap, ``run_continues``).
+    later = datetime.now(timezone.utc) + timedelta(minutes=30)
+    assert release(now=later) == []
+    assert store.load_reserve_states()["vps"]["run_signal_at"] == later.isoformat()
 
 
 def test_partly_filled_reserve_releases(reserve_setup):

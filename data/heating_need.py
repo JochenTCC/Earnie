@@ -19,6 +19,7 @@ from data.heating_need_pwm import (  # noqa: F401  (re-exported)
 )
 from data.heating_need_pwm import (  # noqa: F401  (re-exported)
     hourly_profile_for_year,
+    weekly_sums_from_daily,
 )
 
 _BUILDING_KWH_M2 = {1: 15.0, 2: 45.0, 3: 80.0, 4: 130.0}
@@ -57,13 +58,22 @@ def _daily_hdd_values(
     ]
 
 
+def _require_full_year_of_daily_temps(daily_temps: list[float] | None) -> None:
+    """HDD factors spread the annual heat over the year: they need (almost) all its days."""
+    count = len(daily_temps or [])
+    if count < 364:
+        raise ValueError(
+            "Heizgradtag-Verteilung braucht Tagestemperaturen eines ganzen Jahres "
+            f"(mindestens 364 Tage, vorhanden: {count})."
+        )
+
+
 def daily_heating_factors(
     daily_temps: list[float],
     target_temp_c: float,
     heating_limit_c: float,
 ) -> list[float]:
-    if not daily_temps or len(daily_temps) < 364:
-        return [1.0 / 365] * 365
+    _require_full_year_of_daily_temps(daily_temps)
     hdd = _daily_hdd_values(daily_temps, target_temp_c, heating_limit_c)
     total = sum(hdd)
     if total == 0:
@@ -76,10 +86,9 @@ def weekly_heating_factors(
     target_temp_c: float,
     heating_limit_c: float,
 ) -> list[float]:
-    if not daily_temps or len(daily_temps) < 364:
-        return [1.0 / 52] * 52
+    _require_full_year_of_daily_temps(daily_temps)
     hdd = _daily_hdd_values(daily_temps, target_temp_c, heating_limit_c)
-    weekly = [sum(hdd[i * 7 : (i + 1) * 7]) for i in range(52)]
+    weekly = weekly_sums_from_daily(hdd)
     total = sum(weekly)
     if total == 0:
         return [1.0 / 52] * 52
@@ -568,12 +577,7 @@ def weekly_electric_kwh(
         solar_gains=solar_gains,
         hourly_solar_gain_kw=hourly_solar_gain_kw,
     )
-    weekly: list[float] = []
-    for week_idx in range(52):
-        start = week_idx * 7
-        end = start + 7
-        weekly.append(round(sum(daily[start:end]), 3))
-    return weekly
+    return weekly_sums_from_daily(daily)
 
 
 def _thermal_hwb_value(thermal: dict) -> float | None:

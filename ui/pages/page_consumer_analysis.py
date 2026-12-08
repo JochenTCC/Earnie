@@ -68,14 +68,18 @@ def _render_account_section(window: TimeWindow) -> None:
 
 def _render_heat_content_section(window: TimeWindow) -> None:
     st.markdown("#### Wärmeinhalt")
-    data = live_heat_content_for_window(window.start, window.end)
+    try:
+        data = live_heat_content_for_window(window.start, window.end)
+        forecast_fan = live_heat_content_forecast_fan(window.end) if data is not None else None
+    except (OSError, ValueError) as exc:
+        st.error(f"Wärmeinhalt-Daten nicht lesbar (`optimization_history.jsonl`): {exc}")
+        return
     if data is None:
         st.info(
             f"Keine Wärmeinhalt-Daten (Sim/Ist) in `optimization_history.jsonl` "
             f"für {format_window_label(window)}."
         )
         return
-    forecast_fan = live_heat_content_forecast_fan(window.end)
     fig = live_heat_content_chart(
         data.timestamps,
         q_sim_by_key=data.q_sim_by_key,
@@ -117,8 +121,21 @@ def render() -> None:
         key="consumer_analysis_help",
         page_docs_key="consumer-analysis",
     )
+    from runtime_store.optimization_history import HistoryReadError
+    from ui.history_read_error import show_history_read_error
+
     now = live_now()
-    series = build_cost_analysis_series(now=now)
+    try:
+        series = build_cost_analysis_series(now=now)
+    except HistoryReadError as exc:
+        show_history_read_error(exc, what="Analyse Verbrauch & Kosten")
+        return
+    if series is not None and series.slots_without_ist:
+        st.warning(
+            f"{len(series.slots_without_ist)} Viertelstunde(n) im Produktiv-Log ohne "
+            "Ist-Messwerte sind nicht in der Analyse enthalten (Prognose- und Planwerte "
+            "sind kein Ist-Verbrauch)."
+        )
     if series is None or not series.slots:
         st.info("Noch keine Produktiv-Log-Daten für die Verbrauchs- & Kostenanalyse.")
         return

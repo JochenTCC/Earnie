@@ -61,6 +61,65 @@ def default_progress_file_path() -> str:
     return str(Path(default_backtesting_output_dir()) / ".backtesting_progress")
 
 
+_RUN_LOCK_NAME = ".backtesting_run.lock"
+
+
+class BacktestingRunBusyError(RuntimeError):
+    """Another SE run writes to the same log dir (other browser tab, other session)."""
+
+
+def backtesting_run_lock_path(output_dir: str) -> str:
+    """Machine-wide lock of SE runs into ``output_dir``: progress, cancel marker and logs
+    are shared by every run into that directory, so only one may run at a time."""
+    return str(Path(output_dir) / _RUN_LOCK_NAME)
+
+
+def _lock_holder_pid(lock_path: str) -> int | None:
+    try:
+        text = Path(lock_path).read_text(encoding="utf-8").strip()
+    except FileNotFoundError:
+        return None
+    return int(text) if text.isdigit() else None
+
+
+def _acquire_run_lock(lock_path: str) -> None:
+    """Create the lock with this process's PID; refuse while another live run holds it.
+
+    A lock whose process has ended (UI or run crashed) is stale and taken over.
+    """
+    from runtime_store.single_instance import is_pid_alive
+
+    Path(lock_path).parent.mkdir(parents=True, exist_ok=True)
+    for _attempt in range(2):
+        try:
+            fd = os.open(lock_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        except FileExistsError:
+            holder = _lock_holder_pid(lock_path)
+            if holder is not None and is_pid_alive(holder):
+                raise BacktestingRunBusyError(
+                    f"Ein anderer Szenario-Explorer-Lauf läuft bereits (Prozess {holder}, "
+                    "z. B. in einem anderen Browser-Tab). Erst nach dessen Ende neu starten."
+                ) from None
+            Path(lock_path).unlink(missing_ok=True)
+            continue
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(str(os.getpid()))
+        return
+    raise BacktestingRunBusyError(f"Lauf-Sperre {lock_path} konnte nicht angelegt werden.")
+
+
+def _write_run_lock_pid(lock_path: str, pid: int) -> None:
+    """Hand the lock to the started subprocess: it outlives a crashed UI process."""
+    Path(lock_path).write_text(str(pid), encoding="utf-8")
+
+
+def _release_run_lock(lock_path: str | None, pid: int | None) -> None:
+    if lock_path is None:
+        return
+    if _lock_holder_pid(lock_path) in (pid, os.getpid()):
+        Path(lock_path).unlink(missing_ok=True)
+
+
 def plan_run_references(
     scenarios: dict[str, dict],
     *,
@@ -70,7 +129,7 @@ def plan_run_references(
 ):
     """The references a UI run computes: the boxes, plus L2 with ``rule_reference``."""
     from house_config.entity_resolution import strip_assets_for_reference
-    from scripts.run_backtesting import HISTORICAL_REFERENCE_LABEL
+    from simulation.backtesting_labels import HISTORICAL_REFERENCE_LABEL
     from simulation.reference_selection import plan_references
 
     live_params = scenarios.get(live_scenario_id)
@@ -241,6 +300,7 @@ class BacktestingRun:
     reader: threading.Thread
     progress_file: str | None
     cancel_requested: bool = field(default=False)
+    lock_path: str | None = field(default=None)
 
     def running(self) -> bool:
         return self.proc.poll() is None
@@ -256,11 +316,45 @@ def start_backtesting_subprocess(
     workers: int = 1,
     references: tuple[str, ...],
 ) -> BacktestingRun:
-    """Start the SE subprocess and return at once. Raises ``FileNotFoundError`` without the script."""
+    """Start the SE subprocess and return at once.
+
+    Raises ``FileNotFoundError`` without the script and ``BacktestingRunBusyError`` while
+    another run into the same log dir is going (its progress / cancel files are shared).
+    """
     log_dir = default_backtesting_output_dir() if output_dir is None else output_dir
     script_path = backtesting_script_path()
     if not script_path.is_file():
         raise FileNotFoundError(f"Backtesting-Skript fehlt: {script_path}")
+    lock_path = backtesting_run_lock_path(log_dir)
+    _acquire_run_lock(lock_path)
+    try:
+        run = _start_locked_subprocess(
+            log_dir=log_dir,
+            start_month=start_month,
+            end_month=end_month,
+            progress_file=progress_file,
+            horizon_mode=horizon_mode,
+            workers=workers,
+            references=references,
+        )
+    except BaseException:
+        _release_run_lock(lock_path, None)
+        raise
+    run.lock_path = lock_path
+    _write_run_lock_pid(lock_path, run.proc.pid)
+    return run
+
+
+def _start_locked_subprocess(
+    *,
+    log_dir: str,
+    start_month: int | str | None,
+    end_month: int | str | None,
+    progress_file: str | None,
+    horizon_mode: str,
+    workers: int,
+    references: tuple[str, ...],
+) -> BacktestingRun:
     # A marker left by an earlier cancel must not stop the new run.
     clear_cancel_request(progress_file)
     cmd = build_backtesting_command(
@@ -314,6 +408,7 @@ def finish_backtesting_run(run: BacktestingRun) -> tuple[int, str]:
     exit_code = _normalize_exit_code(run.proc.returncode or 0, output)
     if run.progress_file:
         clear_progress_dir(run.progress_file)
+    _release_run_lock(run.lock_path, run.proc.pid)
     return exit_code, output
 
 
@@ -350,7 +445,7 @@ def run_backtesting_subprocess(
             workers=workers,
             references=references,
         )
-    except FileNotFoundError as exc:
+    except (FileNotFoundError, BacktestingRunBusyError) as exc:
         return 1, str(exc)
     poll_backtesting_progress(run, on_progress)
     return finish_backtesting_run(run)

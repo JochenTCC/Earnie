@@ -17,7 +17,7 @@ Related: [Preise und Marktdaten](../konfiguration/preise.md) (German; configurat
 | **Netznutzung Arbeitspreis** (`netznutzung` in the house profile, incl. SNAP time windows) | **yes** (added to the import price before VAT) | **yes** |
 | **Grid loss and levies per kWh** (grid area: Netzverlustentgelt, Erneuerbaren-Förderbeitrag, Elektrizitätsabgabe Haushalt) | **yes** (added to the import price before VAT) | **yes** |
 | **Fixed grid amounts per year** (grid area: Grundpauschale, Förderbeitrag, Förderpauschale) | **no** | **yes** (after aggregation) |
-| **Netznutzung Leistungspreis** (grid area: `capacity_charges`) | **no** | **yes** (after aggregation, per calendar month) |
+| **Leistungsabhängiges Netzentgelt** (capacity charge, grid area: `capacity_charges`) | **no** | **yes** (after aggregation, per calendar month) |
 | Postcode- or grid-area-specific stacks, Konzessionsabgabe | no | no |
 
 > **Note:** The volumetric **Netznutzung Arbeitspreis** is set in the house profile (site) and does not depend on the supplier tariff. It can be time-dependent (e.g. SNAP). The values come from the runtime catalog `earnie_env/config/grid_fees.json`; its template is `share/config/grid_fees.json`. A custom Arbeitspreis is a user grid area in `user_grid_fees.json` (see [Preise](../konfiguration/preise.md#eigener-arbeitspreis-benutzer-netzbereich) (German)). All four tariff files carry the tariff format `tariff_format: 1`; every tariff needs a `vat_percent`.
@@ -57,9 +57,9 @@ Formula:
 
 For fixed-price tariffs (`fixed_cent`) the energy price is `fix_cent_kwh`; `settlement_fee_cent_kwh` has no effect there (Earnie warns when loading). The grid charges from the house profile are added here as well. The VAT rule applies here too.
 
-### User tariffs from Edibert
+### User tariffs from Earnie-TarEd
 
-Earnie calculates tariffs from `user_tariffs.json` (next to `tariffs.json`, IDs `user_…`) with the same steps as catalog tariffs, through the tariff library Edibert. Time rules (`rules`) and price limits (`price_floor_cent_kwh`, `price_cap_cent_kwh`) apply per slot (see [Preise und Marktdaten](../konfiguration/preise.md#benutzertarife-usertariffsjson) (German)).
+Earnie calculates tariffs from `user_tariffs.json` (next to `tariffs.json`, IDs `user_…`) with the same steps as catalog tariffs, through the tariff library Earnie-TarEd. Time rules (`rules`) and price limits (`price_floor_cent_kwh`, `price_cap_cent_kwh`) apply per slot (see [Preise und Marktdaten](../konfiguration/preise.md#benutzertarife-usertariffsjson) (German)).
 
 ### Custom fixed price (scenario-local)
 
@@ -139,7 +139,7 @@ Grundpauschale, Förderbeitrag on the Grundpauschale and Erneuerbaren-Förderpau
 - **Annual and total value:** sum of all fixed costs over all months plus volumetric energy costs (import minus feed-in revenue).
 - **Live planning:** fixed costs are not included in live planning and in the hourly cost curves.
 - **Netznutzung Arbeitspreis:** the volumetric value comes from the house profile (`netznutzung`) and the grid fee catalog, not from the tariff catalog.
-- **Leistungspreis:** only if the grid area carries `capacity_charges`. Per calendar month, the highest billed quarter hour of grid import counts, at least the minimum power (`min_kw`). Above the band limit, the higher rate applies only to the share above it. The amount comes net from Edibert and gets the VAT of the import tariff. A partial month counts in full. Before the start of the first entry, no Leistungspreis applies. A gap after that aborts the run with an error message. Entries with a status outside `include_status` do not count and appear as a note. Load profiles from hourly values smooth out short peaks; the real peak can be higher. The planning does not know the price itself; it only keeps to an entered import limit. Start per grid area, prices and their status: [Leistungspreis und Bezugsgrenze](../konfiguration/preise.md#leistungspreis-und-bezugsgrenze) (German).
+- **Leistungsabhängiges Netzentgelt (capacity charge):** only if the grid area carries `capacity_charges`. Per calendar month, the highest billed quarter hour of grid import counts, at least the minimum power (`min_kw`). Above the band limit, the higher rate applies only to the share above it. The amount comes net from Earnie-TarEd and gets the VAT of the import tariff. A partial month counts in full. Before the start of the first entry, no capacity charge applies. A gap after that aborts the run with an error message. Entries with a status outside `include_status` do not count and appear as a note. Load profiles from hourly values smooth out short peaks; the real peak can be higher. The planning does not know the price itself; it only keeps to an entered import limit. Start per grid area, prices and their status: [Leistungsabhängiges Netzentgelt und Bezugsgrenze](../konfiguration/preise.md#leistungsabhängiges-netzentgelt-und-bezugsgrenze) (German).
 
 In the interface, the fixed costs appear in the **Szenario-Explorer** under total costs and monthly electricity costs. If fees are present, the page shows the hint „Näherung Fixkosten“ and a note on grid usage fees. For the fake annual invoice, see §1.
 

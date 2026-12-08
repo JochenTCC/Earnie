@@ -539,3 +539,72 @@ def test_broken_json_is_an_error_not_an_empty_setup(tmp_path):
     broken.write_text("{ not json", encoding="utf-8")
     with pytest.raises(ValueError, match="kein gültiges JSON"):
         setup_readiness._read_json_document(str(broken))  # noqa: SLF001
+
+
+# --- G6: Loxone live readiness follows the per-control required ESS signals ---
+
+# The house battery sits on a grid-tied inverter, so sens_ess_power is required too.
+_READ_KINDS = ("sens_ess_soc", "sens_ess_power")
+_LIMITS_KINDS = _READ_KINDS + ("set_ess_charge_power_limit", "set_ess_discharge_power_limit")
+
+
+def _loxone_live_pack(config_dir: Path, *, control: str, kinds: tuple[str, ...]) -> None:
+    _write(config_dir / "config.json", {"ehal": {"backend": "loxone"}})
+    _write(
+        config_dir / "house_profiles.json",
+        {"plant": {"ehal_bindings": {"sens_grid_power_active": "Grid_P"}}, "profiles": []},
+    )
+    _write(
+        config_dir / "components.json",
+        {
+            "batteries": [
+                {
+                    "id": "bat",
+                    "control": control,
+                    "inverter_id": "wr",
+                    "regulates_on": "grid",
+                    "battery_capacity_kwh": 10.0,
+                    "battery_max_charge_power_kw": 5.0,
+                    "battery_max_discharge_power_kw": 5.0,
+                    "battery_efficiency": 0.95,
+                    "ehal_bindings": {f"ess.bat.{kind}": "" for kind in kinds},
+                }
+            ],
+            "inverters": [
+                {
+                    "id": "wr",
+                    "type": "hybrid",
+                    "ac_connection": "grid_tied",
+                    "control": "full",
+                    "efficiency": 0.97,
+                }
+            ],
+            "pv_systems": [],
+        },
+    )
+
+
+@pytest.mark.parametrize(
+    ("control", "kinds"),
+    [
+        ("read_only", _READ_KINDS),
+        ("limits_only", _LIMITS_KINDS),
+    ],
+)
+def test_loxone_battery_below_full_is_ready_without_ess_mode(
+    tmp_path, monkeypatch, control, kinds
+):
+    # The signal list marks set_ess_mode (and below limits_only the setpoints)
+    # optional, so onboarding must not wait for them.
+    config_dir = _bind_config_paths(tmp_path, monkeypatch)
+    _loxone_live_pack(config_dir, control=control, kinds=kinds)
+    assert setup_readiness._required_plant_live_bindings_present() is True  # noqa: SLF001
+
+
+def test_loxone_full_battery_needs_ess_mode_for_readiness(tmp_path, monkeypatch):
+    config_dir = _bind_config_paths(tmp_path, monkeypatch)
+    full = _LIMITS_KINDS + ("set_ess_active_power",)
+    _loxone_live_pack(config_dir, control="full", kinds=full)
+    assert setup_readiness._required_plant_live_bindings_present() is False  # noqa: SLF001
+    _loxone_live_pack(config_dir, control="full", kinds=full + ("set_ess_mode",))
+    assert setup_readiness._required_plant_live_bindings_present() is True  # noqa: SLF001

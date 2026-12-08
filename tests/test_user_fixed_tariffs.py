@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from data.edibert_slot_prices import export_cents, import_cents, pricing_reference
-from house_config.edibert_tariffs import EDIBERT_TARIFF_FORMAT, flat_user_grid_area
+from data.tared_slot_prices import export_cents, import_cents, pricing_reference
+from house_config.tared_tariffs import TARED_TARIFF_FORMAT, flat_user_grid_area
 from house_config.scenario_resolution import _pop_user_fixed_cents, _user_fixed_vat
 from house_config.tariff_plausibility import collect_scenario_tariff_ref_errors
 from house_config.tariffs_store import (
@@ -53,16 +53,16 @@ def _minimal_tariffs() -> dict:
 def _user_fixed_ref(tmp_path, land: str, *, import_cent=None, export_cent=None) -> dict:
     """Pricing reference with Eigener Festpreis and a flat 5 ct user grid area."""
     (tmp_path / "tariffs.json").write_text(
-        json.dumps({"tariff_format": EDIBERT_TARIFF_FORMAT, "import_tariffs": [], "export_tariffs": []}),
+        json.dumps({"tariff_format": TARED_TARIFF_FORMAT, "import_tariffs": [], "export_tariffs": []}),
         encoding="utf-8",
     )
     (tmp_path / "grid_fees.json").write_text(
-        json.dumps({"tariff_format": EDIBERT_TARIFF_FORMAT, "rule_sets": {}, "areas": []}),
+        json.dumps({"tariff_format": TARED_TARIFF_FORMAT, "rule_sets": {}, "areas": []}),
         encoding="utf-8",
     )
     area = flat_user_grid_area("user_home", 5.0, label="Home", land=land)
     (tmp_path / "user_grid_fees.json").write_text(
-        json.dumps({"tariff_format": EDIBERT_TARIFF_FORMAT, "rule_sets": {}, "areas": [area]}),
+        json.dumps({"tariff_format": TARED_TARIFF_FORMAT, "rule_sets": {}, "areas": [area]}),
         encoding="utf-8",
     )
     profile = {"land": land, "netznutzung": {"area_id": "user_home", "quarter_hour_meter": True}}

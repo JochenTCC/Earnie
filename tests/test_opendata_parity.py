@@ -1,4 +1,4 @@
-"""Edibert P6: the weather / power-data access returns the pre-P6 outputs on recorded responses.
+"""Earnie-TarEd P6: the weather / power-data access returns the pre-P6 outputs on recorded responses.
 
 The golden ``tests/fixtures/opendata/`` was recorded with the pre-P6 access code against the real
 services (``scripts.opendata_golden``); the replay answers ``requests.get`` from it, never the network.
@@ -53,6 +53,8 @@ def _approx_floats(value):
 
 @pytest.mark.parametrize("name", sorted(golden.cases()))
 def test_output_matches_pre_p6(name, expected, replayed):
+    # eu_power 2025-10-26T00:00Z was edited after recording: a null quarter hour no longer
+    # counts as 0 MW (review 2026-11-28 data 3, see tests/fixtures/opendata/README.md).
     outputs, _calls = replayed
     assert outputs[name] == _approx_floats(expected["outputs"][name])
 

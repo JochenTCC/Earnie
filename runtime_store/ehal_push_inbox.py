@@ -65,6 +65,10 @@ MAX_IDS = 200
 _EMA_MIN_S = 0.5
 _EMA_MAX_S = 3600.0
 _EMA_WEIGHT = 0.3
+# Gaps between two value changes that count for ``change_ema_s``: longer gaps are pauses of the
+# signal (no import at noon), not the rhythm in which its source reports.
+_CHANGE_EMA_MIN_S = 1.0
+_CHANGE_EMA_MAX_S = 900.0
 
 _lock = threading.Lock()
 # Serializes flushes: a second ``flush_inbox_now`` must wait for a write in flight
@@ -283,6 +287,7 @@ def record_push(
                 return "full"
             row = {"first_ts": stamp.isoformat(), "count": 0, "interval_ema_s": None}
         value = parse_push_value(text)
+        _note_value_change(row, value, stamp)
         previous = _parse_ts(row.get("last_ts"))
         if previous is not None:
             delta = (stamp - previous).total_seconds()
@@ -307,11 +312,41 @@ def record_push(
         if value is not None:
             _last_known[ehal_id] = (float(value), stamp)
         _mark_dirty_unlocked()
-    _record_push_to_shadow_feed(ehal_id, text, parse_ok=value is not None)
+    _record_push_to_shadow_feed(
+        ehal_id,
+        text,
+        parse_ok=value is not None,
+        changed_ts=row.get("changed_ts"),
+        change_ema_s=row.get("change_ema_s"),
+    )
     _record_grid_phase_log(ehal_id, value, text, stamp)
     if is_new:
         logger.info("loxone push inbox: new signal %s (peer %s)", ehal_id, row["peer"])
     return "new" if is_new else "ok"
+
+
+def _note_value_change(row: dict[str, Any], value: float | None, stamp: datetime) -> None:
+    """Remember when the value last changed and how often it changes.
+
+    Carriers repeat unchanged values (HA every 10 s), so ``last_ts`` says when a value arrived,
+    not since when the source holds it. A source that reports every few minutes (an HA
+    integration) changes its value only that often; the sampler needs both to place its
+    counter reads (backlog: read knots of slowly pushed counters).
+    """
+    if value is None or row.get("value") == value:
+        # Unchanged; a row from before the change tracking (value, no ``changed_ts``) waits
+        # for its first real change, since the restart push says nothing about when it held.
+        return
+    previous_changed = _parse_ts(row.get("changed_ts"))
+    if previous_changed is not None:
+        delta = (stamp - previous_changed).total_seconds()
+        if _CHANGE_EMA_MIN_S <= delta <= _CHANGE_EMA_MAX_S:
+            ema = row.get("change_ema_s")
+            row["change_ema_s"] = round(
+                delta if ema is None else (1 - _EMA_WEIGHT) * float(ema) + _EMA_WEIGHT * delta,
+                2,
+            )
+    row["changed_ts"] = stamp.isoformat()
 
 
 def _record_grid_phase_log(ehal_id: str, value: float | None, text: str, stamp: datetime) -> None:
@@ -471,6 +506,19 @@ def link_alive(
     return False
 
 
+def silent_power_is_zero() -> bool:
+    """Whether a silent power signal is taken as 0 W for the configured backend.
+
+    Loxone needs the rule: an analog output without the Off command sends nothing at 0.
+    The HA carrier pushes an explicit 0 and skips the push only for ``unavailable`` /
+    ``unknown``, so on HA a silent power is a missing value (last-known hold, then a
+    read error), never 0 W.
+    """
+    import config
+
+    return str(config.get("EHAL_BACKEND") or "").strip().lower() != "ha"
+
+
 def _is_energy_kind(kind: str) -> bool:
     """Cumulative kWh counters — never invent 0 when silent (Q6)."""
     return "energy" in str(kind or "")
@@ -483,17 +531,19 @@ def derive_state(
     link: bool,
     repeat_s: float | None = None,
     now: datetime | None = None,
+    silent_zero: bool = True,
 ) -> tuple[str, float | None]:
     """(state label, derived value) for one expected signal; ``row`` is ``None`` if never received.
 
     Display counterpart of ``resolve_push_read`` with the same zero rule: only a power (and a
     never-received digital signal) is taken as 0 when silent. Every other kind (SoC, limit,
     temperature, energy) has no value then, as the optimizer read path sees it once its
-    last-known hold has run out.
+    last-known hold has run out. ``silent_zero=False`` (HA, see ``silent_power_is_zero``)
+    drops the rule for a power too.
     """
     kind = field_kind(ehal_id)
     digital = is_digital_id(ehal_id)
-    power = _is_power_kind(kind) and not _is_energy_kind(kind)
+    power = _is_power_kind(kind) and not _is_energy_kind(kind) and silent_zero
     if row is None:
         if not (power or digital):
             return (STATE_UNKNOWN, None)
@@ -541,15 +591,18 @@ def resolve_push_read(
     now: datetime | None = None,
     last_known: tuple[float, datetime] | None = None,
     last_known_max_s: float = LAST_KNOWN_MAX_S,
+    silent_zero: bool = True,
 ) -> tuple[str, float | None]:
     """Resolve a push signal for the optimizer read path (zero rule + 5 min last-known).
 
     Returns ``(state, value)``. ``value is None`` means a read error for the caller.
+    ``silent_zero=False`` (HA, see ``silent_power_is_zero``): a silent power is held and
+    then a read error, never 0 W.
     """
     ref = now if now is not None else datetime.now(timezone.utc)
     kind = field_kind(ehal_id)
     digital = kind in DIGITAL_KINDS
-    power = _is_power_kind(kind)
+    power = _is_power_kind(kind) and silent_zero
     energy = _is_energy_kind(kind)
     held = last_known
 
@@ -644,6 +697,7 @@ def read_push_value(
             repeat_s=repeat_s,
             now=ref,
             last_known=_last_known.get(eid),
+            silent_zero=silent_power_is_zero(),
         )
         if value is not None and state in (
             STATE_ZERO_ASSUMED_SILENT,
@@ -695,6 +749,26 @@ def push_last_ts(ehal_id: str) -> str | None:
     if row is None or row.get("last_ts") is None:
         return None
     return str(row["last_ts"])
+
+
+def push_change_info(ehal_id: str) -> tuple[str | None, float | None]:
+    """Since when the signal holds its value (``changed_ts``) and how often it changes.
+
+    ``(None, None)`` when the signal has no row or the row predates the change tracking (an
+    inbox file from an older version, or a Shadow feed written by an older Prod); the change
+    interval is ``None`` until two changes were seen.
+    """
+    eid = str(ehal_id or "").strip()
+    feed_overlay = _shadow_feed_overlay_if_active(eid)
+    with _lock:
+        signals = dict(_memory) if _memory else load_inbox()
+        if feed_overlay:
+            signals = {**signals, **feed_overlay}
+        row = signals.get(eid)
+    if row is None or row.get("changed_ts") is None:
+        return None, None
+    ema = row.get("change_ema_s")
+    return str(row["changed_ts"]), None if ema is None else float(ema)
 
 
 def _read_push_counter_live(

@@ -179,7 +179,10 @@ def _normalize_schedule(raw: dict | None, *, consumer: dict) -> dict | None:
         derived = derive_duration_h({**consumer, "schedule": schedule_input})
         if derived is not None and derived > 0:
             schedule_input["duration_h"] = derived
-    return normalize_generic_schedule(schedule_input)
+    from house_config.planning_flex_bridge import POOL_FILTER_ID
+
+    is_pool_filter = str(consumer.get("id") or "").strip() == POOL_FILTER_ID
+    return normalize_generic_schedule(schedule_input, may_cross_midnight=is_pool_filter)
 
 
 def _normalize_earnie_role(
@@ -318,6 +321,59 @@ def _normalize_thermal_rc_consumer(
             spec["thermal_control"] = {"loxone": dict(loxone)}
 
 
+# Documented planning defaults when ``nominal_power_kw`` is missing (user docs
+# flexible-verbraucher.md: pool heater 2.8 kW, pool filter 0.18 kW).
+THERMAL_RC_DEFAULT_POWER_KW = 2.8
+POOL_FILTER_DEFAULT_POWER_KW = 0.18
+# Marks a ``nominal_power_kw`` that came from the documented default (the file had none): the
+# save leaves it out while unchanged, so a later default still applies (decision 2026-11-30).
+NOMINAL_POWER_DEFAULT_KEY = "_nominal_power_default_kw"
+
+
+def _type_default_power_kw(consumer_type: str, consumer_id: str) -> float | None:
+    from house_config.planning_flex_bridge import POOL_FILTER_ID
+
+    if consumer_type == "thermal_rc":
+        return THERMAL_RC_DEFAULT_POWER_KW
+    if consumer_id == POOL_FILTER_ID:
+        return POOL_FILTER_DEFAULT_POWER_KW
+    return None
+
+
+def _documented_default_power_kw(raw: dict, consumer_type: str, consumer_id: str) -> float | None:
+    """The documented default when ``nominal_power_kw`` is missing, else ``None``.
+
+    An already normalized consumer (load -> save, form) carries the marker: its value is still
+    the default while unchanged and while the marker is the default of its current type.
+    """
+    type_default = _type_default_power_kw(consumer_type, consumer_id)
+    value = raw.get("nominal_power_kw")
+    if value is None or (isinstance(value, str) and not value.strip()):
+        return type_default
+    if (
+        type_default is not None
+        and nominal_power_is_default(raw)
+        and float(raw[NOMINAL_POWER_DEFAULT_KEY]) == type_default
+    ):
+        return type_default
+    return None
+
+
+def _normalized_nominal_power_kw(raw: dict, consumer_type: str, consumer_id: str) -> float:
+    """``nominal_power_kw`` of a consumer; a missing value takes the documented default.
+
+    Only a missing key (or empty value) takes the default; an explicit 0 stays 0, so the
+    planning refuses it. Other types keep 0.0 for a missing value.
+    """
+    default = _documented_default_power_kw(raw, consumer_type, consumer_id)
+    if default is not None:
+        return default
+    value = raw.get("nominal_power_kw")
+    if value is None or (isinstance(value, str) and not value.strip()):
+        return 0.0
+    return float(value)
+
+
 def _normalize_consumer(
     raw: dict,
     index: int,
@@ -350,7 +406,7 @@ def _normalize_consumer(
         "id": consumer_id,
         "label": label,
         "type": consumer_type,
-        "nominal_power_kw": float(raw.get("nominal_power_kw", 0.0) or 0.0),
+        "nominal_power_kw": _normalized_nominal_power_kw(raw, consumer_type, consumer_id),
         "profile_csv": str(raw.get("profile_csv", "")).strip(),
         "use_profile_csv": bool(raw.get("use_profile_csv", False)),
         "absent_mode_enabled": bool(raw.get("absent_mode_enabled", False)),
@@ -361,6 +417,9 @@ def _normalize_consumer(
             consumer_id=consumer_id,
         ),
     }
+    default_power = _documented_default_power_kw(raw, consumer_type, consumer_id)
+    if default_power is not None:
+        spec[NOMINAL_POWER_DEFAULT_KEY] = default_power
     if "id_locked" in raw:
         spec["id_locked"] = bool(raw.get("id_locked"))
     provisional = str(raw.get("id_provisional_label") or "").strip()
@@ -368,7 +427,8 @@ def _normalize_consumer(
         spec["id_provisional_label"] = provisional
     if consumer_type == "generic":
         spec["schedule"] = _normalize_schedule(raw.get("schedule"), consumer=raw)
-        spec["annual_kwh"] = generic_annual_kwh(spec)
+        # CSV-backed or schedule-less generics keep the configured annual_kwh.
+        spec["annual_kwh"] = generic_annual_kwh({**spec, "annual_kwh": raw.get("annual_kwh")})
         if _is_pool_filter_consumer(spec):
             # MILP Sollstunden path — no earnie_role overlay (dm4.pool_filter).
             _copy_pool_filter_milp_fields(raw, spec)
@@ -513,13 +573,20 @@ def _serialize_thermal_rc_fields(consumer: dict, out: dict) -> None:
         out["thermal_control"] = dict(consumer["thermal_control"])
 
 
+def nominal_power_is_default(consumer: dict) -> bool:
+    """``nominal_power_kw`` is the unchanged documented default of a value the file lacked."""
+    default = consumer.get(NOMINAL_POWER_DEFAULT_KEY)
+    return default is not None and float(consumer.get("nominal_power_kw") or 0.0) == float(default)
+
+
 def _serialize_consumer(consumer: dict) -> dict:
     out: dict = {
         "id": consumer["id"],
         "label": consumer["label"],
         "type": consumer["type"],
-        "nominal_power_kw": consumer["nominal_power_kw"],
     }
+    if not nominal_power_is_default(consumer):
+        out["nominal_power_kw"] = consumer["nominal_power_kw"]
     if "id_locked" in consumer:
         out["id_locked"] = bool(consumer.get("id_locked"))
     provisional = str(consumer.get("id_provisional_label") or "").strip()

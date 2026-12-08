@@ -24,7 +24,7 @@ from ui.tariff_filter_helpers import tariff_parameter_rows
 
 
 def flat_grid_fee_spec(base_cent_kwh: float) -> InvoiceGridFee:
-    """Flat grid fee without time rules, as the invoice receives it from Edibert."""
+    """Flat grid fee without time rules, as the invoice receives it from Earnie-TarEd."""
     return InvoiceGridFee(
         base_cent_kwh=base_cent_kwh,
         rule_labels={},
@@ -400,7 +400,7 @@ def test_write_se_invoices_markdown(tmp_path) -> None:
     assert "aWATTar HOURLY" in text
     assert "SUNNY SPOT" in text
     assert "Netznutzung Arbeitspreis" in text or "netznutzung_arbeitspreis" in text
-    assert "Leistungspreis" in text
+    assert "Leistungsabhängiges Netzentgelt" in text
     # 12*1.0 import - 12*0.5 export + 5.5 fees = 11.50
     assert "11.50 €" in text
     body = render_scenario_invoice_markdown(

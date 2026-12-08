@@ -53,43 +53,77 @@ def derive_duration_h(consumer: dict) -> float | None:
     return annual / denominator
 
 
-def validate_generic_schedule(schedule: dict, *, runs_per_week: int) -> None:
+def validate_generic_schedule(
+    schedule: dict, *, runs_per_week: int, may_cross_midnight: bool = False
+) -> None:
+    """Range checks on the stored values (before any normalization, fail loud).
+
+    A run must end by midnight (``start_hour + duration_h <= 24``): the day profile, the day
+    target and the allowed hours all book one run inside its calendar day. A continuous load
+    (``duration_h >= 24``, see ``is_continuous_schedule``) is the exception, and so is the
+    pool filter (``may_cross_midnight``): it plans through its own window, which handles runs
+    past midnight (``optimizer/filter_context.py``; maintainer decision 2026-11-30).
+    """
     if runs_per_week <= 0:
         return
-    duration = float(schedule.get("duration_h", 0.0) or 0.0)
+    duration = _schedule_number(schedule, "duration_h", default=0.0)
     if duration <= 0:
         raise ValueError("schedule.duration_h muss > 0 sein wenn runs_per_week > 0.")
     if schedule.get("start_hour") is None:
         raise ValueError("schedule.start_hour ist Pflicht wenn runs_per_week > 0.")
-    start_hour = int(schedule["start_hour"])
-    if start_hour < 0 or start_hour > 23:
-        raise ValueError("schedule.start_hour muss zwischen 0 und 23 liegen.")
-    shift = float(schedule.get("start_shift_h", 0.0) or 0.0)
+    start_raw = schedule["start_hour"]
+    start_hour = _schedule_number(schedule, "start_hour", default=0.0)
+    if start_hour != int(start_hour) or start_hour < 0 or start_hour > 23:
+        raise ValueError(
+            f"schedule.start_hour muss eine ganze Stunde zwischen 0 und 23 sein "
+            f"(ist {start_raw!r})."
+        )
+    shift = _schedule_number(schedule, "start_shift_h", default=0.0)
     if shift < 0 or shift > MAX_START_SHIFT_H:
         raise ValueError(
-            f"schedule.start_shift_h muss zwischen 0 und {MAX_START_SHIFT_H:g} liegen."
+            f"schedule.start_shift_h muss zwischen 0 und {MAX_START_SHIFT_H:g} liegen "
+            f"(ist {schedule.get('start_shift_h')!r})."
+        )
+    if not may_cross_midnight and duration < 24.0 - _EPS and start_hour + duration > 24.0 + _EPS:
+        raise ValueError(
+            f"schedule: Lauf ab {int(start_hour):02d}:00 Uhr mit {duration:g} h endet nach "
+            "Mitternacht. Ein Lauf muss am selben Tag enden (start_hour + duration_h <= 24); "
+            "Startzeit früher legen oder Dauer kürzen."
         )
 
 
-def normalize_generic_schedule(raw: dict | None) -> dict | None:
+def _schedule_number(schedule: dict, key: str, *, default: float) -> float:
+    raw = schedule.get(key)
+    if raw is None:
+        return default
+    if isinstance(raw, bool):
+        raise ValueError(f"schedule.{key} muss eine Zahl sein (ist {raw!r}).")
+    try:
+        value = float(raw)
+    except (TypeError, ValueError):
+        raise ValueError(f"schedule.{key} muss eine Zahl sein (ist {raw!r}).") from None
+    if not math.isfinite(value):
+        raise ValueError(f"schedule.{key} muss eine endliche Zahl sein (ist {raw!r}).")
+    return value
+
+
+def normalize_generic_schedule(
+    raw: dict | None, *, may_cross_midnight: bool = False
+) -> dict | None:
     if not isinstance(raw, dict):
         return None
     runs = int(raw.get("runs_per_week", 0) or 0)
     if runs <= 0:
         return None
     reject_legacy_start_flexibility(raw)
-    duration = float(raw.get("duration_h", 0.0) or 0.0)
-    start_hour_raw = raw.get("start_hour")
-    start_hour = DEFAULT_START_HOUR if start_hour_raw is None else int(start_hour_raw) % 24
-    start_shift_h = max(0.0, min(MAX_START_SHIFT_H, float(raw.get("start_shift_h", 0.0) or 0.0)))
-    schedule = {
-        "runs_per_week": max(0, runs),
-        "duration_h": max(0.0, duration),
-        "start_hour": start_hour,
-        "start_shift_h": start_shift_h,
+    # Validate the stored values first: clamping before would hide out-of-range input.
+    validate_generic_schedule(raw, runs_per_week=runs, may_cross_midnight=may_cross_midnight)
+    return {
+        "runs_per_week": runs,
+        "duration_h": _schedule_number(raw, "duration_h", default=0.0),
+        "start_hour": int(_schedule_number(raw, "start_hour", default=0.0)),
+        "start_shift_h": _schedule_number(raw, "start_shift_h", default=0.0),
     }
-    validate_generic_schedule(schedule, runs_per_week=runs)
-    return schedule
 
 
 def is_continuous_schedule(consumer: dict) -> bool:

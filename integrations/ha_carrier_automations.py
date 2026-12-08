@@ -197,6 +197,18 @@ def _setpoint_automation(
         "        then:",
         "          - stop: \"Earnie published no value for this field\"",
     ]
+    # The device minimum SoC sits in the inverter's flash and Earnie counts its writes per
+    # day: write it only when Earnie publishes a new value, never re-assert it on a tick or
+    # an HA start (a device that rounds or refuses the value would be written every tick).
+    reassert = (
+        []
+        if field_kind(sig.ehal_id) == "set_ess_min_soc"
+        else [
+            "      - trigger: homeassistant",
+            "        event: start",
+            *_time_pattern_lines(repeat_s),
+        ]
+    )
     return [
         f"  - id: {auto_id}",
         f"    alias: {_q(f'Earnie setpoint {sig.ehal_id}')}",
@@ -206,9 +218,7 @@ def _setpoint_automation(
         "      - trigger: state",
         f"        entity_id: {STATUS_SENSOR_ENTITY}",
         f"        attribute: {sig.ehal_id}",
-        "      - trigger: homeassistant",
-        "        event: start",
-        *_time_pattern_lines(repeat_s),
+        *reassert,
         "    actions:",
         *_jinja_from_ehal_vars(sig.ehal_id, entity, unit),
         *nothing_published,

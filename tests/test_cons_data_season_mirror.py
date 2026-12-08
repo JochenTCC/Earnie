@@ -86,3 +86,31 @@ def test_season_mirror_missing_month_raises():
             target_start=pd.Timestamp("2026-06-01"),
             target_end=pd.Timestamp("2026-06-30"),
         )
+
+
+def test_season_mirror_accepts_the_spring_dst_gap_of_the_source_year():
+    """Source March without 02:00 on its DST day (2025-03-30) is complete, not an older year."""
+    march_2025 = _hourly_month(2025, 3, 5.0).drop(pd.Timestamp("2025-03-30 02:00:00"))
+    march_2025.loc[pd.Timestamp("2025-03-30 01:00:00"), "total_kw"] = 7.0
+    source = pd.concat([_hourly_month(2024, 3, 1.0), march_2025])
+    mirrored = season_mirror_cons_dataframe(
+        source,
+        target_start=pd.Timestamp("2026-03-01"),
+        target_end=pd.Timestamp("2026-03-31"),
+        timezone="Europe/Vienna",
+    )
+    assert len(mirrored) == 31 * 24
+    assert float(mirrored.loc[pd.Timestamp("2026-03-15 12:00:00"), "total_kw"]) == 5.0
+    # The target hour that maps onto the source gap takes the hour before it.
+    assert float(mirrored.loc[pd.Timestamp("2026-03-30 02:00:00"), "total_kw"]) == 7.0
+
+
+def test_season_mirror_still_rejects_a_missing_hour_outside_the_dst_gap():
+    march_2025 = _hourly_month(2025, 3, 5.0).drop(pd.Timestamp("2025-03-29 02:00:00"))
+    with pytest.raises(ValueError, match="kein Quelljahr deckt Kalendermonat 03"):
+        season_mirror_cons_dataframe(
+            march_2025,
+            target_start=pd.Timestamp("2026-03-01"),
+            target_end=pd.Timestamp("2026-03-31"),
+            timezone="Europe/Vienna",
+        )

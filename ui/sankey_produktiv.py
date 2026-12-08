@@ -62,6 +62,24 @@ def _format_age_text(age_sec: float | None) -> str:
     return f"{int(age_sec // 60)} min"
 
 
+_MISSING = "—"
+
+
+def _mode_text(state: dict) -> str:
+    mode = state.get("mode")
+    return _MISSING if mode is None else mode_label(int(mode))
+
+
+def _target_power_text(state: dict) -> str:
+    power = state.get("target_power_kw")
+    return _MISSING if power is None else format_decimal(float(power))
+
+
+def _target_soc_text(state: dict) -> str:
+    soc = state.get("target_soc_percent")
+    return _MISSING if soc is None else f"{float(soc):.0f}"
+
+
 def produktiv_caption(state: dict | None) -> str:
     if not has_produktiv_run(state):
         label = backend_label(active_ehal_backend())
@@ -71,12 +89,11 @@ def produktiv_caption(state: dict | None) -> str:
         )
     completed = state.get("completed_at", "?")
     age_txt = _format_age_text(run_state.age_seconds(state))
-    target_power = float(state.get("target_power_kw", 0.0) or 0.0)
-    target_soc = float(state.get("target_soc_percent", 0.0) or 0.0)
+    # A value the run did not report shows as "—", not as 0 / Normal.
     caption = (
         f"Letzter Produktiv-Durchlauf: **{completed}** · vor **{age_txt}** · "
-        f"Modus: **{mode_label(int(state.get('mode', 0)))}** · "
-        f"Ziel: **{format_decimal(target_power)} kW** / **{target_soc:.0f} % SoC**"
+        f"Modus: **{_mode_text(state)}** · "
+        f"Ziel: **{_target_power_text(state)} kW** / **{_target_soc_text(state)} % SoC**"
     )
     if not produktiv_run_fresh(state):
         caption += " · _Soll-Werte aus diesem Lauf, Live kann abweichen._"
@@ -94,14 +111,19 @@ def battery_node_label(
         live_txt = f"live Entladen {format_decimal(battery_kw)} kW"
     else:
         live_txt = f"live Laden {format_decimal(abs(battery_kw))} kW"
-    mode = int(state.get("mode", 0))
-    target_power = float(state.get("target_power_kw", 0.0) or 0.0)
-    target_soc = float(state.get("target_soc_percent", 0.0) or 0.0)
-    cmd = steuerbefehl_for_mode(mode, target_power)
+    mode = state.get("mode")
+    target_power = state.get("target_power_kw")
+    if mode is None:
+        cmd = _MISSING
+    else:
+        # A forced mode without reported power names it as "—", not as 0 kW.
+        cmd = steuerbefehl_for_mode(
+            int(mode), float(target_power) if target_power is not None else _MISSING
+        )
     soc_txt = f"{format_decimal(float(current_soc), 1)} %" if current_soc is not None else "SoC —"
     return (
         f"🔋 Batterie ({soc_txt} · {live_txt} · "
-        f"Soll: {cmd} → {target_soc:.0f} % SoC)"
+        f"Soll: {cmd} → {_target_soc_text(state)} % SoC)"
     )
 
 

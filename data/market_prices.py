@@ -8,22 +8,22 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 import pandas as pd
-from edibert import api
+from tared import api
 
 import config
-from data.ols_forecaster import METHOD_OLS, OlsForecaster
+from data.ols_forecaster import METHOD_OLS, OlsForecaster, SeamAnchor
 
 logger = logging.getLogger(__name__)
 
 PRICE_SOURCE_DAY_AHEAD = "day_ahead"
 PRICE_SOURCE_MIRRORED = "mirrored"
 PRICE_SOURCE_PREDICTED = "predicted"
-MAX_MIRROR_LOOKBACK_DAYS = 7  # as far back as Edibert's MirrorForecaster looks
+MAX_MIRROR_LOOKBACK_DAYS = 7  # as far back as Earnie-TarEd's MirrorForecaster looks
 # Longest hole inside the price data that epex_prices_for_slots fills with the previous price
 # (spring DST hour, a single missing archive value); a longer one raises.
 MAX_PRICE_GAP = timedelta(minutes=60)
 _HOUR = pd.Timedelta(hours=1)
-MAX_FORECAST_HOURS = 72  # as Edibert's publisher; edibert.api does not export it
+MAX_FORECAST_HOURS = 72  # as Earnie-TarEd's publisher; tared.api does not export it
 _SLOT = timedelta(minutes=15)
 MISSING_PRICE_STRATEGY_MIRROR = "mirror"
 MISSING_PRICE_STRATEGY_FORECAST = "forecast"
@@ -76,7 +76,7 @@ def index_market_data_by_slot(market_data: list[dict[str, Any]]) -> dict[datetim
 
 
 def price_source_for_method(method: str) -> str:
-    """Slot label (``price_source``) for an Edibert price method; an unknown method is an error."""
+    """Slot label (``price_source``) for an Earnie-TarEd price method; an unknown method is an error."""
     try:
         return _PRICE_SOURCE_BY_METHOD[method]
     except KeyError:
@@ -146,30 +146,121 @@ def _day_ahead_epex_by_slot(
     return {slot: float(row["price_buy"]) for slot, row in by_slot.items()}
 
 
-def _resolve_live_bias_cent(
+def _missing_blocks(missing: list[datetime]) -> list[list[datetime]]:
+    """Contiguous runs of missing UTC quarter-hours (sorted input)."""
+    blocks: list[list[datetime]] = []
+    for slot in missing:
+        if blocks and slot - blocks[-1][-1] == _SLOT:
+            blocks[-1].append(slot)
+        else:
+            blocks.append([slot])
+    return blocks
+
+
+def _resolve_live_corrections(
     by_slot: dict[datetime, dict[str, Any]],
-    target_hours: list[datetime],
+    blocks: list[list[datetime]],
     *,
+    planning_start: datetime,
     forecast_model: Any,
+    forecast_feature_frame: pd.DataFrame | None,
     live_bias_enabled: bool,
     live_bias_lookback_hours: int,
     live_bias_cap_cent_kwh: float,
+    live_bias_seam_hours: int,
+    live_bias_seam_decay_hours: float,
     live_bias_feature_frame: pd.DataFrame | None,
-) -> float | None:
-    if not live_bias_enabled or forecast_model is None or not target_hours:
-        return None
-    from data.price_forecast_live import compute_rolling_epex_bias_cent
+) -> list[tuple[float | None, SeamAnchor | None]]:
+    """Bias and seam anchor per contiguous block of missing slots.
 
-    ref = min(normalize_price_slot(dt) for dt in target_hours)
+    Each block gets its own window ending at its first slot, so a gap earlier in the horizon
+    (one missing hour today) does not move the seam of tomorrow's block. The features of all
+    windows are fetched once.
+    """
+    if not live_bias_enabled or forecast_model is None or not blocks:
+        return [(None, None)] * len(blocks)
+    from data.price_forecast_live import live_lookback_feature_frame, lookback_hour_slots
+
+    feature_frame = live_bias_feature_frame
+    if feature_frame is None:
+        hours = max(live_bias_lookback_hours, live_bias_seam_hours)
+        lookback = sorted(
+            {slot for block in blocks for slot in lookback_hour_slots(normalize_price_slot(block[0]), hours)}
+        )
+        feature_frame = live_lookback_feature_frame(
+            lookback,
+            planning_start=planning_start,
+            forecast_feature_frame=forecast_feature_frame,
+        )
+    if feature_frame is None or feature_frame.empty:
+        logger.warning("Preisprognose: live bias — keine Features für Lookback.")
+        return [(None, None)] * len(blocks)
+    day_ahead = _day_ahead_epex_by_slot(by_slot)
+    return [
+        _resolve_block_correction(
+            day_ahead,
+            normalize_price_slot(block[0]),
+            forecast_model=forecast_model,
+            feature_frame=feature_frame,
+            live_bias_lookback_hours=live_bias_lookback_hours,
+            live_bias_cap_cent_kwh=live_bias_cap_cent_kwh,
+            live_bias_seam_hours=live_bias_seam_hours,
+            live_bias_seam_decay_hours=live_bias_seam_decay_hours,
+        )
+        for block in blocks
+    ]
+
+
+def _resolve_block_correction(
+    day_ahead: dict[datetime, float],
+    seam_slot: datetime,
+    *,
+    forecast_model: Any,
+    feature_frame: pd.DataFrame,
+    live_bias_lookback_hours: int,
+    live_bias_cap_cent_kwh: float,
+    live_bias_seam_hours: int,
+    live_bias_seam_decay_hours: float,
+) -> tuple[float | None, SeamAnchor | None]:
+    """Rolling bias over the hours before ``seam_slot``, and the seam anchor there.
+
+    The window ends at the block's first predicted slot, so it includes the known prices of the
+    horizon itself (e.g. the rest of today before tomorrow's Day-Ahead is published).
+    """
+    from data.price_forecast_live import compute_rolling_epex_bias_cent, compute_seam_anchor_cent
+
     bias, _n = compute_rolling_epex_bias_cent(
-        _day_ahead_epex_by_slot(by_slot),
+        day_ahead,
         forecast_model=forecast_model,
-        reference_slot=ref,
+        reference_slot=seam_slot,
         lookback_hours=live_bias_lookback_hours,
         cap_cent_kwh=live_bias_cap_cent_kwh,
-        feature_frame=live_bias_feature_frame,
+        feature_frame=feature_frame,
     )
-    return bias
+    if bias is None or live_bias_seam_decay_hours <= 0:
+        return bias, None
+    anchor = compute_seam_anchor_cent(
+        day_ahead,
+        forecast_model=forecast_model,
+        seam_slot=seam_slot,
+        seam_hours=live_bias_seam_hours,
+        cap_cent_kwh=live_bias_cap_cent_kwh,
+        feature_frame=feature_frame,
+    )
+    if anchor is None:
+        return bias, None
+    logger.info(
+        "Preisprognose: Anschluss ab %s mit %.3f Cent/kWh, nach %.1f h live bias %.3f.",
+        seam_slot,
+        anchor,
+        live_bias_seam_decay_hours,
+        bias,
+    )
+    return bias, SeamAnchor(
+        start=seam_slot.astimezone(UTC),
+        anchor_cent=anchor,
+        decay_hours=live_bias_seam_decay_hours,
+    )
 
 
 def _check_forecast_span(start: datetime, end: datetime) -> None:
@@ -185,17 +276,21 @@ def _forecast_missing_slots(
     known: dict[datetime, float],
     tz: ZoneInfo,
     *,
-    ols: OlsForecaster | None,
+    ols_blocks: list[tuple[list[datetime], OlsForecaster]],
 ) -> dict[datetime, tuple[float, str]]:
-    """Price and method per missing UTC slot: OLS where it has features, else Edibert's mirror."""
+    """Price and method per missing UTC slot: OLS where it has features, else Earnie-TarEd's mirror.
+
+    ``ols_blocks`` pairs each contiguous block of missing slots with its forecaster (own bias
+    and seam); empty without OLS.
+    """
     if not missing:
         return {}
     start, end = min(missing), max(missing) + _SLOT
     _check_forecast_span(start, end)
     filled: dict[datetime, tuple[float, str]] = {}
-    if ols is not None:
-        predicted = ols.forecast(known, start, end)
-        filled = {slot: (predicted[slot], METHOD_OLS) for slot in missing if slot in predicted}
+    for block, ols in ols_blocks:
+        predicted = ols.forecast(known, block[0], block[-1] + _SLOT)
+        filled.update({slot: (predicted[slot], METHOD_OLS) for slot in block if slot in predicted})
     rest = [slot for slot in missing if slot not in filled]
     if not rest:
         return filled
@@ -226,24 +321,29 @@ def resolve_market_slots(
     live_bias_enabled: bool = False,
     live_bias_lookback_hours: int = 48,
     live_bias_cap_cent_kwh: float = 12.0,
+    live_bias_seam_hours: int = 2,
+    live_bias_seam_decay_hours: float = 8.0,
     live_bias_feature_frame: pd.DataFrame | None = None,
 ) -> list[dict[str, Any]]:
     """
     Liefert Börsenpreis-Slots (``price_buy``) für target_hours (beliebige Länge >= 1).
 
     Endkundenpreise (``k_act``) kommen danach für die ganze Liste aus dem Tarif
-    (``data.backtesting_prices.enrich_slots_import_prices``, Edibert).
+    (``data.backtesting_prices.enrich_slots_import_prices``, Earnie-TarEd).
 
-    Fehlende Day-Ahead-Stunden: Spiegelung (Standard, Edibert ``MirrorForecaster``) oder
-    OLS-Prognose bei missing_price_strategy='forecast' (``OlsForecaster``, ein Edibert-Forecaster;
+    Fehlende Day-Ahead-Stunden: Spiegelung (Standard, Earnie-TarEd ``MirrorForecaster``) oder
+    OLS-Prognose bei missing_price_strategy='forecast' (``OlsForecaster``, ein Earnie-TarEd-Forecaster;
     Slots ohne Features: Spiegelung). Stündliche Werte gelten für alle vier Viertelstunden ihrer
     Stunde. Der Prognosezeitraum (erster bis letzter fehlender Slot) ist höchstens
     ``MAX_FORECAST_HOURS`` lang, sonst ``ValueError``.
 
-    Live bias (only with ``live_bias_enabled``): rolling Day-Ahead−OLS residual on predicted
-    slots, capped by ``live_bias_cap_cent_kwh`` (default ±12 Cent/kWh). Its lookback features
-    come from ``live_bias_feature_frame`` (SE: the training CSV), else from the live
-    Energy-Charts / Open-Meteo fetch.
+    Live bias (only with ``live_bias_enabled``), per contiguous block of missing slots: rolling
+    Day-Ahead−OLS residual over the ``live_bias_lookback_hours`` before the block, capped by
+    ``live_bias_cap_cent_kwh`` (default ±12 Cent/kWh). Seam: the first predicted slot starts at
+    the residual of the last ``live_bias_seam_hours`` known hours, which decays linearly into the
+    bias over ``live_bias_seam_decay_hours`` (0 = no seam). The lookback features come from
+    ``live_bias_feature_frame`` (SE: the training CSV), else from the live Energy-Charts /
+    Open-Meteo fetch (hours before the planning start) and ``forecast_feature_frame``.
     """
     if not target_hours:
         raise ValueError("resolve_market_slots erfordert mindestens eine Zielstunde.")
@@ -256,27 +356,35 @@ def resolve_market_slots(
         )
 
     by_slot = index_market_data_by_slot(market_data)
-    live_bias = _resolve_live_bias_cent(
+    known = _known_quarter_hours(by_slot)
+    tz = ZoneInfo(config.get_planning_timezone())
+    slots = [normalize_price_slot(target_dt) for target_dt in target_hours]
+    missing = sorted({slot.astimezone(UTC) for slot in slots} - known.keys())
+    use_ols = (
+        missing_price_strategy == MISSING_PRICE_STRATEGY_FORECAST
+        and forecast_model is not None
+        and forecast_feature_frame is not None
+    )
+    blocks = _missing_blocks(missing) if use_ols else []
+    corrections = _resolve_live_corrections(
         by_slot,
-        target_hours,
+        blocks,
+        planning_start=min(slots),
         forecast_model=forecast_model,
+        forecast_feature_frame=forecast_feature_frame,
         live_bias_enabled=live_bias_enabled,
         live_bias_lookback_hours=live_bias_lookback_hours,
         live_bias_cap_cent_kwh=live_bias_cap_cent_kwh,
+        live_bias_seam_hours=live_bias_seam_hours,
+        live_bias_seam_decay_hours=live_bias_seam_decay_hours,
         live_bias_feature_frame=live_bias_feature_frame,
     )
-    known = _known_quarter_hours(by_slot)
-    tz = ZoneInfo(config.get_planning_timezone())
-    ols = (
-        OlsForecaster(forecast_model, forecast_feature_frame, tz=tz, bias_cent=live_bias)
-        if missing_price_strategy == MISSING_PRICE_STRATEGY_FORECAST
-        and forecast_model is not None
-        and forecast_feature_frame is not None
-        else None
-    )
-    slots = [normalize_price_slot(target_dt) for target_dt in target_hours]
-    missing = sorted({slot.astimezone(UTC) for slot in slots} - known.keys())
-    forecast = _forecast_missing_slots(missing, known, tz, ols=ols)
+    ols_blocks = [
+        (block, OlsForecaster(forecast_model, forecast_feature_frame, tz=tz, bias_cent=bias, seam=seam))
+        for block, (bias, seam) in zip(blocks, corrections, strict=True)
+    ]
+    ols_by_slot = {slot: ols for block, ols in ols_blocks for slot in block}
+    forecast = _forecast_missing_slots(missing, known, tz, ols_blocks=ols_blocks)
     resolved: list[dict[str, Any]] = []
 
     for slot in slots:
@@ -301,7 +409,7 @@ def resolve_market_slots(
                 forecast_model_path=forecast_model_path,
                 eu_power_live_source=eu_power_live_source,
                 eu_power_stand_in=eu_power_stand_in,
-                live_bias_cent_kwh=live_bias,
+                live_bias_cent_kwh=ols_by_slot[slot_utc].offset_cent(slot_utc),
             )
         else:
             _append_mirrored_slot(resolved, slot, epex)

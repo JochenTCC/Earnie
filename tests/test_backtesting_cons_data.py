@@ -245,3 +245,19 @@ def test_cons_data_ready_requires_match(monkeypatch):
         lambda: None,
     )
     assert cons_data_ready() is True
+
+def test_cons_data_duplicate_stamps_keep_the_later_row():
+    """Review of 69434f5d: an unstable sort before ``duplicated(keep="last")`` kept the
+    earlier of two rows with one stamp in some positions (e.g. rows appended by hand)."""
+    import pandas as pd
+
+    from data.cons_data_store import _normalize_cons_dataframe
+
+    stamps = pd.date_range("2025-01-01", periods=60, freq="h")
+    early = pd.DataFrame({"timestamp": stamps[::-1], "total_kw": 1.0, "baseload_kw": 1.0,
+                          "pv_kw": 0.0})
+    late = pd.DataFrame({"timestamp": stamps, "total_kw": 2.0, "baseload_kw": 2.0,
+                         "pv_kw": 0.0})
+    out = _normalize_cons_dataframe(pd.concat([early, late], ignore_index=True))
+    assert len(out) == 60
+    assert (out["total_kw"] == 2.0).all()

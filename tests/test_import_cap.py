@@ -8,7 +8,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from edibert.capacity import parse_capacity_charges
+from tared.capacity import parse_capacity_charges
 
 import config
 from house_config.entity_resolution import strip_assets_for_reference
@@ -93,7 +93,7 @@ def test_note_names_an_entry_that_is_not_released():
 
 def test_note_names_the_start_month():
     check = check_import_cap(CAP, _fee(_charge(valid_from="2027-12-01")), TODAY)
-    assert check.notes == ("Die Grenze bleibt inaktiv bis 12/2027: Dann beginnt der Leistungspreis.",)
+    assert check.notes == ("Die Grenze bleibt inaktiv bis 12/2027: Dann beginnt das leistungsabhängige Netzentgelt.",)
 
 
 def test_running_charge_needs_no_note():

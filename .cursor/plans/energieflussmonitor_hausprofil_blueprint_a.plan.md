@@ -162,4 +162,4 @@ Document the convention in the user’s own Loxone notes; optional later: German
 | **B** Shareable Loxone library / naming | Partial | Naming section above; library work stays under `2.4.c` |
 | **C** Auto-create consumers + CSV attach | Not officially feasible now | Deferred under Version 2.4 MCP bullet |
 
-**MCP doc note:** Dedicated file `Entwicklungsplan\MCP-Interfacing-für-Earnie.md` was **not** found in Energy-Optimizer or Earnie-Projekt. Scope lives in `Earnie-Projekt/Entwicklungsplan/Entwicklungs-Plan-Earnie-cons.md` §3.1 (Structure Scan → LLM mapping → config write) — natural home for **C**.
+**MCP doc note:** Dedicated file `Entwicklungsplan\MCP-Interfacing-für-Earnie.md` was **not** found. Scope lives in the maintainer's development plan (private) §3.1 (Structure Scan → LLM mapping → config write) — natural home for **C**.

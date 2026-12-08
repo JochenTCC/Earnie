@@ -46,6 +46,7 @@ def render_ehal_signal_list_section() -> None:
         inbox=inbox,
         published=published,
         fetched_at=fetched_at,
+        backend=backend,
     )
     st.caption(
         "Earnie definiert die Signale (qualifizierte EHAL-IDs). "
@@ -223,6 +224,7 @@ def _render_export(house: dict, components: dict, *, backend: str) -> None:
             host=export_host,
             port=int(port),
             mode=mode,  # type: ignore[arg-type]
+            backend=backend,
         )
     except Exception as exc:  # noqa: BLE001 — show in UI
         st.error(f"Export fehlgeschlagen: {exc}")

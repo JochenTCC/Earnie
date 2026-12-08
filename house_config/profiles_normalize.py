@@ -4,6 +4,8 @@ Split from ``house_config.profiles_store`` (KPI refactor); that module re-export
 """
 from __future__ import annotations
 
+import logging
+
 from ehal.flex_fields import flex_ehal_slug
 from ehal.qualified_ids import consumer_namespace
 from house_config.wallboxes import reject_shared_fixed_wallboxes
@@ -135,11 +137,11 @@ def _float_field_or_default(raw: dict, key: str, default: float) -> float:
 
 
 def _normalize_region(raw: dict, land: str) -> str:
-    """Optional holiday region (Bundesland/Kanton) for Edibert; empty = none. Unknown = error."""
+    """Optional holiday region (Bundesland/Kanton) for Earnie-TarEd; empty = none. Unknown = error."""
     region = str(raw.get("region", "") or "").strip()
     if not region:
         return ""
-    from house_config.edibert_tariffs import holiday_regions
+    from house_config.tared_tariffs import holiday_regions
 
     if region not in holiday_regions(land):
         raise ValueError(
@@ -248,6 +250,16 @@ def _normalize_profile(
         consumers, inactive, annual_kwh=fields["annual_kwh"], factor=house[BASELOAD_GAIN_FACTOR_KEY]
     )
     _require_cooling_consumer(house[COOLING_ENABLED_KEY], normalized_consumers, where)
+    if house[COOLING_ENABLED_KEY]:
+        from house_config.house_cooling import require_heat_pump_for_cooling
+
+        for consumer in normalized_consumers:
+            if consumer["type"] == "thermal_annual" and consumer.get(COOLING_KEY):
+                require_heat_pump_for_cooling(
+                    consumer[COOLING_KEY],
+                    label=f"{where} consumers '{consumer['id']}'",
+                    heat_source=(consumer.get("thermal") or {}).get("heat_source"),
+                )
     spec = _profile_spec(raw, profile_id, label, fields, consumers, house)
     if inactive:
         spec[INACTIVE_CONSUMERS_KEY] = inactive
@@ -354,7 +366,7 @@ def _profile_spec(
         "grid_profile_csv": fields["grid_profile_csv"],
         "historical_csv_source": fields["historical_csv_source"],
         "baseload_distribution": normalize_baseload_distribution(
-            raw.get("baseload_distribution")
+            raw.get("baseload_distribution"), label=f"Hausprofil '{profile_id}'"
         ),
         "consumers": consumers,
         HEATING_ENABLED_KEY: house[HEATING_ENABLED_KEY],
@@ -371,7 +383,11 @@ def _profile_spec(
 BALANCE_SIGN_INVERTS_KEY = "balance_sign_inverts"
 
 
-_BALANCE_SIGN_PARTS = ("pv", "battery", "grid")
+_BALANCE_SIGN_PARTS = ("battery", "grid")
+# Written by 2.8.0-beta.1: PV is always positive since 2026-11-30; the flag has no effect.
+_LEGACY_PV_SIGN_PART = "pv"
+_LEGACY_PV_SIGN_WARNED: set[str] = set()
+logger = logging.getLogger(__name__)
 
 
 def _normalize_balance_sign_inverts(raw: dict, where: str) -> dict[str, bool] | None:
@@ -381,7 +397,21 @@ def _normalize_balance_sign_inverts(raw: dict, where: str) -> dict[str, bool] | 
         return None
     if not isinstance(value, dict):
         raise ValueError(f"{where}: {BALANCE_SIGN_INVERTS_KEY} muss ein Objekt sein.")
-    unknown = sorted(set(value) - set(_BALANCE_SIGN_PARTS))
+    legacy_pv = value.get(_LEGACY_PV_SIGN_PART, False)
+    if not isinstance(legacy_pv, bool):
+        raise ValueError(
+            f"{where}: {BALANCE_SIGN_INVERTS_KEY}.{_LEGACY_PV_SIGN_PART} muss true oder false sein."
+        )
+    if legacy_pv and where not in _LEGACY_PV_SIGN_WARNED:
+        _LEGACY_PV_SIGN_WARNED.add(where)
+        logger.warning(
+            "%s: %s.pv=true wird ignoriert — PV zählt in der Bilanz immer positiv. Das "
+            "gespeicherte Lastprofil wurde mit umgedrehter PV abgeleitet: im Hauskonfigurator "
+            "(Bilanz) neu ableiten.",
+            where,
+            BALANCE_SIGN_INVERTS_KEY,
+        )
+    unknown = sorted(set(value) - set(_BALANCE_SIGN_PARTS) - {_LEGACY_PV_SIGN_PART})
     if unknown:
         raise ValueError(
             f"{where}: {BALANCE_SIGN_INVERTS_KEY} hat unbekannte Felder {unknown} "

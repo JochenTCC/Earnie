@@ -1,6 +1,6 @@
 """Step tf1.grid_area_levies — grid loss, levies and fixed amounts into a site's ``grid_fees.json``.
 
-A correction of data, not a format change: ``tariff_format`` stays 1 and Edibert reads both
+A correction of data, not a format change: ``tariff_format`` stays 1 and Earnie-TarEd reads both
 states. ``runtime_store/bootstrap.py`` copies the catalog only when the site has none, so
 without this step existing installs would keep the bare work prices and price lower than new
 ones. It changes import prices, so it runs in the wizard only (``attended_only``): a recorder

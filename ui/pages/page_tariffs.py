@@ -1,9 +1,9 @@
-"""Tarife: Benutzertarife mit dem eingebetteten Edibert-Editor (epic Edibert P7).
+"""Tarife: Benutzertarife mit dem eingebetteten Earnie-TarEd-Editor (epic Earnie-TarEd P7).
 
 The editor writes ``user_tariffs.json`` next to ``tariffs.json``; the house context (land,
 region, time zone, grid area) comes from a house profile and is shown read-only. Deleting a
 user tariff that a scenario uses asks first and names the scenarios; after every write the
-tariff plausibility check runs once (P7 D7). Sharing with the Edibert tariff database needs
+tariff plausibility check runs once (P7 D7). Sharing with the Earnie-TarEd tariff database needs
 Earnie's own consent (``runtime_store.tariff_share_consent``); without it the editor gets no
 exchange client and no contribution transport.
 """
@@ -38,8 +38,8 @@ _SIDE_LABELS = {"import": "Bezugstarif", "export": "Einspeisetarif"}
 SHARE_CONSENT_KEY = "tariffs_page_share_consent"
 
 _SHARE_TEXT = (
-    "Benutzertarife können freiwillig an die kostenlose Edibert-Tarifdatenbank gesendet "
-    "werden, damit andere Earnie- und Edibert-Nutzer sie als Vorlage verwenden können. "
+    "Benutzertarife können freiwillig an die kostenlose Earnie-TarEd-Tarifdatenbank gesendet "
+    "werden, damit andere Earnie- und Earnie-TarEd-Nutzer sie als Vorlage verwenden können. "
     "Gesendet wird nur der Tarif selbst (Typ, Produktname, Anbieter, Land, Preise, Gebühren, "
     "Regeln) — **keine** Installations-ID, keine Adresse, keine Verbrauchsdaten und keine "
     "Notizen. Welche Tarife gesendet werden, wählst du danach einzeln im Abschnitt *Teilen* "
@@ -50,8 +50,8 @@ _SHARE_TEXT = (
 )
 _SHARE_OFF_TEXT = {
     "earnie_offline": "`EARNIE_OFFLINE=1` ist gesetzt — trotz Zustimmung wird nichts gesendet.",
-    "edibert_exchange_off": (
-        "`EDIBERT_EXCHANGE_OFF=1` ist gesetzt — trotz Zustimmung wird nichts gesendet."
+    "tared_exchange_off": (
+        "`TARED_EXCHANGE_OFF=1` ist gesetzt — trotz Zustimmung wird nichts gesendet."
     ),
 }
 
@@ -63,10 +63,10 @@ def request_tariff_page(profile_id: str, open_tariff: tuple[str, str] | None = N
 
 def _reset_opened_tariff() -> None:
     """Forget which tariff the editor opened last, so a new request for it opens it again."""
-    from edibert.ui import state as edibert_state
+    from tared.ui import state as tared_state
 
-    with edibert_state.scope(KEY_PREFIX):
-        edibert_state.set_opened(None)
+    with tared_state.scope(KEY_PREFIX):
+        tared_state.set_opened(None)
 
 
 def _select_profile(profiles: dict[str, dict], request: dict | None) -> str:
@@ -78,8 +78,8 @@ def _select_profile(profiles: dict[str, dict], request: dict | None) -> str:
     live_id = resolve_live_profile_id({"profiles": profiles})
     if not live_id:
         st.warning(
-            "Das Live-Szenario verweist auf ein Hausprofil, das es nicht gibt — "
-            "bitte im Szenarienkonfigurator korrigieren. Bis dahin zeigt die "
+            "Das Live-Szenario fehlt oder verweist auf ein Hausprofil, das es nicht "
+            "gibt — bitte im Szenarienkonfigurator korrigieren. Bis dahin zeigt die "
             "Auswahl das erste Hausprofil."
         )
     wanted = (request or {}).get("profile_id")
@@ -119,7 +119,7 @@ def _on_change(_action: str, _direction: str, _tariff_id: str) -> None:
 
 
 def _render_pending_check() -> None:
-    """Tariff plausibility (with Edibert) once after the editor wrote ``user_tariffs.json``."""
+    """Tariff plausibility (with Earnie-TarEd) once after the editor wrote ``user_tariffs.json``."""
     from house_config.tariff_plausibility import (
         collect_tariff_plausibility_errors,
         format_tariff_plausibility_errors,
@@ -136,7 +136,7 @@ def _render_pending_check() -> None:
     errors = collect_tariff_plausibility_errors(
         tariffs_path=resolve_tariffs_json_path(),
         scenarios_path=resolve_backtesting_scenarios_json_path(),
-        with_edibert=True,
+        with_tared=True,
         grid_fees_path=resolve_grid_fees_json_path(),
         house_profiles_path=resolve_house_profiles_json_path(),
     )
@@ -157,7 +157,7 @@ def _render_share_consent():
     with st.expander("Teilen mit der Tarifdatenbank", expanded=consent == "unset"):
         st.markdown(_SHARE_TEXT)
         agreed = st.toggle(
-            "Teilen mit der Edibert-Tarifdatenbank erlauben",
+            "Teilen mit der Earnie-TarEd-Tarifdatenbank erlauben",
             value=consent == "on",
             key=SHARE_CONSENT_KEY,
         )
@@ -173,11 +173,11 @@ def _render_share_consent():
 
 
 def render() -> None:
-    from edibert.contribution import ShareDefault
-    from edibert.ui.config import UiConfig
-    from edibert.ui.embed import render_editor
+    from tared.contribution import ShareDefault
+    from tared.ui.config import UiConfig
+    from tared.ui.embed import render_editor
 
-    from house_config.edibert_tariffs import host_house_for_profile
+    from house_config.tared_tariffs import host_house_for_profile
     from runtime_store.persist_paths import (
         resolve_grid_fees_json_path,
         resolve_tariffs_json_path,
@@ -201,7 +201,7 @@ def render() -> None:
     request = st.session_state.get(REQUEST_KEY)
     profile_id = _select_profile(profiles, request)
     if request is not None and request.get("fresh"):
-        # Edibert adopts a request only when it differs from the last one; a new click on
+        # Earnie-TarEd adopts a request only when it differs from the last one; a new click on
         # "Benutzertarif bearbeiten" for the same tariff must open it again.
         _reset_opened_tariff()
     if request is not None and (request.get("profile_id") is not None or request.get("fresh")):

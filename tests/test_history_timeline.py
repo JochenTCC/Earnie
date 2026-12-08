@@ -61,10 +61,10 @@ def test_entry_to_chart_row_strompreis_uses_logged_market_price_cent():
 
 
 def test_entry_to_chart_row_converts_legacy_epex_market_price(monkeypatch):
-    """Legacy logs stored EPEX in market_price_cent — chart must show retail k_act (Edibert)."""
+    """Legacy logs stored EPEX in market_price_cent — chart must show retail k_act (Earnie-TarEd)."""
     from pathlib import Path
 
-    from data.edibert_slot_prices import EDIBERT_PRICING_KEY, price_points, pricing_reference
+    from data.tared_slot_prices import TARED_PRICING_KEY, price_points, pricing_reference
 
     catalog = Path(__file__).resolve().parents[1] / "share" / "config" / "tariffs.json"
     ref = pricing_reference(
@@ -80,7 +80,7 @@ def test_entry_to_chart_row_converts_legacy_epex_market_price(monkeypatch):
     k_act = price_points("import", [slot], [epex], ref)[0].cent
     k_push = price_points("export", [slot], [epex], ref)[0].cent
     monkeypatch.setattr(
-        config, "get_resolved_runtime_settings", lambda: {EDIBERT_PRICING_KEY: ref}
+        config, "get_resolved_runtime_settings", lambda: {TARED_PRICING_KEY: ref}
     )
     entry = _entry(slot, market_price_cent=epex, k_push_act=k_push)
     row = history_timeline.entry_to_chart_row(entry, slot)

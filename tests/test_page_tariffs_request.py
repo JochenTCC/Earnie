@@ -2,17 +2,17 @@
 from __future__ import annotations
 
 import streamlit as st
-from edibert.ui import state as edibert_state
+from tared.ui import state as tared_state
 
 from ui.pages import page_tariffs
 
 
 def test_reset_forgets_the_tariff_opened_last():
-    with edibert_state.scope(page_tariffs.KEY_PREFIX):
-        edibert_state.set_opened(("import", "user_a"))
+    with tared_state.scope(page_tariffs.KEY_PREFIX):
+        tared_state.set_opened(("import", "user_a"))
     page_tariffs._reset_opened_tariff()
-    with edibert_state.scope(page_tariffs.KEY_PREFIX):
-        assert edibert_state.opened() is None
+    with tared_state.scope(page_tariffs.KEY_PREFIX):
+        assert tared_state.opened() is None
 
 
 def test_request_is_marked_fresh():

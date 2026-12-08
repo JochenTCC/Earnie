@@ -4,6 +4,7 @@ from __future__ import annotations
 import copy
 import json
 import os
+import re
 
 from house_config.entity_resolution import normalize_battery, normalize_pv_system
 from house_config.wallboxes import WALLBOXES_KEY, normalize_wallboxes, serialize_wallbox
@@ -20,6 +21,33 @@ from house_config.inverter import (
 )
 from house_config.migrate_topology import reject_if_needs_topology_migration
 from house_config.powerstation import apply_virtual_powerstation_inheritance
+
+
+_EHAL_SLUG_RE = re.compile(r"[a-z0-9_]{1,64}")
+_EHAL_ID_SECTIONS: tuple[str, ...] = ("inverters", "batteries", "pv_systems", WALLBOXES_KEY)
+
+
+def reject_ids_outside_ehal_slug(doc: dict, *, path: str | None = None) -> None:
+    """Raise when an inverter, battery, PV or wallbox id is no EHAL Kennung.
+
+    The id is the Kennung of the qualified EHAL IDs (``ess.<id>.…``); the inbox refuses
+    every push of an ID outside ``[a-z0-9_]{1,64}``, so such a signal would never arrive.
+    """
+    where = f" in '{path}'" if path else ""
+    for section in _EHAL_ID_SECTIONS:
+        items = doc.get(section)
+        if not isinstance(items, list):
+            continue
+        for index, item in enumerate(items):
+            if not isinstance(item, dict) or "id" not in item:
+                continue
+            item_id = str(item.get("id") or "").strip()
+            if item_id and not _EHAL_SLUG_RE.fullmatch(item_id):
+                raise ValueError(
+                    f"components.json{where}: {section}[{index}] id '{item_id}' ist als "
+                    "EHAL-Kennung nicht erlaubt (nur a–z, 0–9 und _, höchstens 64 Zeichen). "
+                    "Die ID im Hauskonfigurator oder in der Datei umbenennen."
+                )
 
 
 def _read_json(path: str) -> dict:
@@ -40,6 +68,7 @@ def normalize_components_document(doc: dict) -> dict:
     reject_if_needs_inverter_migration(doc)
     reject_if_needs_conversion_efficiency_migration(doc)
     reject_if_needs_topology_migration(doc)
+    reject_ids_outside_ehal_slug(doc)
     inverters_raw = doc.get("inverters", [])
     batteries_raw = doc.get("batteries", [])
     pv_raw = doc.get("pv_systems", [])
@@ -142,6 +171,7 @@ def _load_components_document_cached(path: str) -> dict:
     reject_if_needs_inverter_migration(doc, path=path)
     reject_if_needs_conversion_efficiency_migration(doc, path=path)
     reject_if_needs_topology_migration(doc, path=path)
+    reject_ids_outside_ehal_slug(doc, path=path)
     inverters = doc.get("inverters", [])
     batteries = doc.get("batteries", [])
     pv_systems = doc.get("pv_systems", [])
@@ -327,7 +357,9 @@ def save_components_document(path: str, doc: dict) -> None:
     with open(tmp, "w", encoding="utf-8") as handle:
         json.dump(serializable, handle, indent=4, ensure_ascii=False)
         handle.write("\n")
-    os.replace(tmp, target)
+    from settings.json_io import replace_with_retry
+
+    replace_with_retry(tmp, target)
     clear_components_doc_cache()
 
 

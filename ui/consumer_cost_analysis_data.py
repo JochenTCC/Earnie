@@ -14,6 +14,7 @@ from runtime_store.history_timeline import (
     _consumer_kw_from_entry,
     _import_price_cent_from_entry,
     _parse_completed_at,
+    log_entry_slot,
     _power_kw_from_entry,
 )
 from ui.flow_balance_allocate import allocate_slot_flows
@@ -62,6 +63,8 @@ class CostAnalysisSlot:
     slot_start: datetime
     price_cent: float
     pv_kw: float
+    # PV energy of the slot (pv_kw × slot length): the unit of the consumer bars.
+    pv_kwh: float
     load_kw: float
     shares: tuple[ConsumerSlotShare, ...]
     battery_charge_kwh: float
@@ -72,6 +75,12 @@ class CostAnalysisSlot:
     export_from_battery_kwh: float
     export_from_pv_kwh: float
     house_grid_cost_euro: float
+    # Battery power of the slot before flow allocation: the allocation drops discharge
+    # the load does not need (e.g. PV metered at the inverter output), these keep it.
+    battery_power_charge_kwh: float
+    battery_power_discharge_kwh: float
+    soc_start_percent: float | None
+    soc_end_percent: float | None
 
 
 @dataclass(frozen=True)
@@ -91,6 +100,11 @@ class PeriodTotals:
     discharge_to_load_kwh: float
     export_from_battery_kwh: float
     slot_count: int
+    battery_power_charge_kwh: float
+    battery_power_discharge_kwh: float
+    # SoC at the start of the first and the end of the last slot that logged one.
+    soc_start_percent: float | None
+    soc_end_percent: float | None
 
 
 @dataclass(frozen=True)
@@ -101,6 +115,9 @@ class CostAnalysisSeries:
     consumer_labels: Mapping[str, str]
     data_start: datetime | None
     data_end: datetime | None
+    # Logged slots without any Ist measurement (no usable closed interval, no decision
+    # snapshot): left out of ``slots`` — their forecast / plan powers are no actual use.
+    slots_without_ist: tuple[datetime, ...] = ()
 
 
 def attribute_load_shares(
@@ -157,6 +174,8 @@ def build_slot_from_powers(
     grid_import_kw: float,
     grid_export_kw: float,
     dt_hours: float = SLOT_DURATION_HOURS,
+    soc_start_percent: float | None = None,
+    soc_end_percent: float | None = None,
 ) -> CostAnalysisSlot:
     """Allocate house flows and attribute load shares for one slot."""
     load_kw = sum(max(float(v), 0.0) for v in load_by_id.values())
@@ -181,6 +200,7 @@ def build_slot_from_powers(
         slot_start=slot_start,
         price_cent=float(price_cent),
         pv_kw=max(float(pv_kw), 0.0),
+        pv_kwh=round(max(float(pv_kw), 0.0) * dt_hours, 6),
         load_kw=load_kw,
         shares=shares,
         battery_charge_kwh=round(flows.charge_kw * dt_hours, 6),
@@ -191,6 +211,12 @@ def build_slot_from_powers(
         export_from_battery_kwh=round(flows.export_from_battery * dt_hours, 6),
         export_from_pv_kwh=round(flows.export_from_pv * dt_hours, 6),
         house_grid_cost_euro=round(house_grid_cost, 6),
+        battery_power_charge_kwh=round(max(float(battery_charge_kw), 0.0) * dt_hours, 6),
+        battery_power_discharge_kwh=round(
+            max(float(battery_discharge_kw), 0.0) * dt_hours, 6
+        ),
+        soc_start_percent=soc_start_percent,
+        soc_end_percent=soc_end_percent,
     )
 
 
@@ -381,6 +407,7 @@ def slot_from_replay_entry(
     price = _import_price_cent_from_entry(
         entry, slot_start=slot_start
     )
+    soc_start, soc_end = _closed_interval_soc(slot_start, closed_by_interval)
     return build_slot_from_powers(
         slot_start=slot_start,
         price_cent=price,
@@ -390,7 +417,27 @@ def slot_from_replay_entry(
         battery_discharge_kw=discharge_kw,
         grid_import_kw=grid_import,
         grid_export_kw=grid_export,
+        soc_start_percent=soc_start,
+        soc_end_percent=soc_end,
     )
+
+
+def _closed_interval_soc(
+    slot_start: datetime,
+    closed_by_interval: dict | None,
+) -> tuple[float | None, float | None]:
+    """SoC at the slot's edges from its closed interval; None where it was not logged."""
+    from runtime_store.slot_ist_powers import closed_interval_for_slot, closed_interval_usable
+
+    closed = closed_interval_for_slot(closed_by_interval, slot_start)
+    if not closed_interval_usable(closed):
+        return None, None
+
+    def _soc(key: str) -> float | None:
+        raw = closed.get(key)
+        return None if raw is None else float(raw)
+
+    return _soc("soc_start_percent"), _soc("soc_end_percent")
 
 
 def _entries_by_slot(entries: Sequence[dict[str, Any]]) -> dict[datetime, dict[str, Any]]:
@@ -399,7 +446,7 @@ def _entries_by_slot(entries: Sequence[dict[str, Any]]) -> dict[datetime, dict[s
         completed = _parse_completed_at(entry)
         if completed is None:
             continue
-        slot = quarter_hour_slot_start(completed)
+        slot = log_entry_slot(entry)
         existing = by_slot.get(slot)
         if existing is None:
             by_slot[slot] = entry
@@ -426,7 +473,11 @@ def build_cost_analysis_series(
     """Load all present history slots and attribute costs (live log only)."""
     from datetime import timedelta
 
-    from runtime_store.slot_ist_powers import index_closed_intervals_by_start
+    from runtime_store.slot_ist_powers import (
+        IST_SOURCE_EMPTY,
+        index_closed_intervals_by_start,
+        resolve_ist_snapshot,
+    )
 
     earliest = optimization_history.earliest_replay_completed_at()
     if earliest is None:
@@ -449,6 +500,13 @@ def build_cost_analysis_series(
     plan_slots = sorted(s for s in by_slot if s < end)
     if not plan_slots:
         return None
+    without_ist = tuple(
+        slot_start
+        for slot_start in plan_slots
+        if resolve_ist_snapshot(slot_start, by_slot[slot_start], closed_by)[1]
+        == IST_SOURCE_EMPTY
+    )
+    skipped = set(without_ist)
     slots = tuple(
         slot_from_replay_entry(
             by_slot[slot_start],
@@ -458,12 +516,14 @@ def build_cost_analysis_series(
             closed_by_interval=closed_by,
         )
         for slot_start in plan_slots
+        if slot_start not in skipped
     )
     return CostAnalysisSeries(
         slots=slots,
         consumer_labels=_consumer_labels(flex),
-        data_start=slots[0].slot_start,
-        data_end=slots[-1].slot_start,
+        data_start=slots[0].slot_start if slots else None,
+        data_end=slots[-1].slot_start if slots else None,
+        slots_without_ist=without_ist,
     )
 
 
@@ -533,7 +593,14 @@ def aggregate_slots(slots: Sequence[CostAnalysisSlot]) -> PeriodTotals:
     energy = pv = batt = grid = cost = 0.0
     charge = discharge = charge_pv = charge_grid = 0.0
     discharge_load = export_batt = 0.0
+    power_charge = power_discharge = 0.0
+    # SoC only at the window edges: a later first SoC would cover a shorter span
+    # than the summed energies.
+    soc_start = slots[0].soc_start_percent if slots else None
+    soc_end = slots[-1].soc_end_percent if slots else None
     for slot in slots:
+        power_charge += slot.battery_power_charge_kwh
+        power_discharge += slot.battery_power_discharge_kwh
         charge += slot.battery_charge_kwh
         discharge += slot.battery_discharge_kwh
         charge_pv += slot.charge_from_pv_kwh
@@ -577,4 +644,8 @@ def aggregate_slots(slots: Sequence[CostAnalysisSlot]) -> PeriodTotals:
         discharge_to_load_kwh=round(discharge_load, 4),
         export_from_battery_kwh=round(export_batt, 4),
         slot_count=len(slots),
+        battery_power_charge_kwh=round(power_charge, 4),
+        battery_power_discharge_kwh=round(power_discharge, 4),
+        soc_start_percent=soc_start,
+        soc_end_percent=soc_end,
     )

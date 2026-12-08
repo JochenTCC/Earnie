@@ -21,19 +21,31 @@ from data.price_forecast_model import (
 )
 
 
+def _wall_clock_keys(index: pd.Index) -> list[pd.Timestamp]:
+    """Naive local wall-clock stamps of an hourly index (aware: in its own zone)."""
+    stamps = pd.DatetimeIndex(index)
+    if stamps.tz is not None:
+        stamps = stamps.tz_localize(None)
+    return list(stamps)
+
+
 def mirror_baseline_prices(
     frame: pd.DataFrame,
     *,
     price_lookup: pd.Series | None = None,
 ) -> pd.Series:
-    """Spiegel-Baseline: gleiche Uhrzeit an vorherigen Tagen (wie Live)."""
+    """Spiegel-Baseline: gleiche Uhrzeit an vorherigen Tagen (wie Live).
+
+    Days back are counted on the local wall clock of the index (an aware index: its own
+    zone), so across a clock change the mirror keeps the clock hour, not the instant.
+    """
     lookup = price_lookup if price_lookup is not None else frame[TARGET_COLUMN]
-    by_slot = lookup.to_dict()
+    by_slot = dict(zip(_wall_clock_keys(lookup.index), lookup.to_numpy()))
     mirrored: list[float | None] = []
-    for slot in frame.index:
+    for slot, wall in zip(frame.index, _wall_clock_keys(frame.index)):
         price = None
         for days_back in range(1, MAX_MIRROR_LOOKBACK_DAYS + 1):
-            candidate = slot - timedelta(days=days_back)
+            candidate = wall - timedelta(days=days_back)
             if candidate in by_slot:
                 price = float(by_slot[candidate])
                 break

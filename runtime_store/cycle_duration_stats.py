@@ -292,26 +292,66 @@ def append_record(record: dict, *, path: Path | None = None) -> None:
 
 
 def load_records(path: Path | None = None) -> list[dict]:
+    """Return the readable records; unreadable lines are skipped with a WARNING.
+
+    A line is unreadable when it is not JSON, not an object or has no parseable
+    ``tick`` (e.g. a write cut off by a power loss, with the next append glued
+    onto it). Decided 2026-11-28: skip and name count + line numbers, so one bad
+    line can't stop every cycle; the next prune rewrites the file without it.
+    """
     source = path or stats_path()
     if not source.is_file():
         return []
     rows: list[dict] = []
-    for line in source.read_text(encoding="utf-8").splitlines():
+    bad_lines: list[int] = []
+    for number, line in enumerate(source.read_text(encoding="utf-8").splitlines(), 1):
         line = line.strip()
-        if line:
-            rows.append(json.loads(line))
+        if not line:
+            continue
+        row = _parse_record(line)
+        if row is None:
+            bad_lines.append(number)
+        else:
+            rows.append(row)
+    if bad_lines:
+        logger.warning(
+            "cycle_stats: %d unreadable line(s) in %s skipped (line %s)",
+            len(bad_lines),
+            source,
+            ", ".join(str(n) for n in bad_lines[:20])
+            + (" ..." if len(bad_lines) > 20 else ""),
+        )
     return rows
 
 
+def _parse_record(line: str) -> dict | None:
+    try:
+        row = json.loads(line)
+    except ValueError:
+        return None
+    if not isinstance(row, dict):
+        return None
+    try:
+        datetime.fromisoformat(row["tick"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    return row
+
+
 def _prune_if_due(path: Path, *, now: datetime) -> None:
-    """Drop records older than ``RETENTION_DAYS``; rewrite at most once per day."""
+    """Drop records older than ``RETENTION_DAYS``; rewrite at most once per day.
+
+    Unreadable lines are dropped by the rewrite (``load_records`` logs them).
+    """
     with path.open("r", encoding="utf-8") as fh:
         first = fh.readline().strip()
     if not first:
         return
-    oldest = datetime.fromisoformat(json.loads(first)["tick"])
-    if now - oldest <= timedelta(days=RETENTION_DAYS + 1):
-        return
+    first_row = _parse_record(first)
+    if first_row is not None:
+        oldest = datetime.fromisoformat(first_row["tick"])
+        if now - oldest <= timedelta(days=RETENTION_DAYS + 1):
+            return
     cutoff = now - timedelta(days=RETENTION_DAYS)
     kept = [
         row for row in load_records(path)

@@ -2,7 +2,7 @@
 """Tests für Open-Meteo Solar Archive PV in cons_data-Synthese."""
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 import pandas as pd
 import pytest
@@ -32,9 +32,10 @@ def test_last_full_archive_year():
 def test_climate_bundle_pv_and_thermal_at_slot():
     surface = archive.TiltedSurface(tilt_deg=20.0, azimuth_deg=0.0)
     index = pd.DatetimeIndex([datetime(2024, 7, 13, 13, 0)])
+    # GTI is the mean of the preceding hour: slot 13:00 reads the 14:00 stamp.
     bundle = archive.OpenMeteoClimateBundle(
         temperature_c=pd.Series([22.0], index=index),
-        tilted_wm2={surface: pd.Series([500.0], index=index)},
+        tilted_wm2={surface: pd.Series([500.0], index=pd.DatetimeIndex([datetime(2024, 7, 13, 14, 0)]))},
     )
     assert bundle.pv_kw_at(surface, 10.0, datetime(2024, 7, 13, 13, 0)) == pytest.approx(5.0)
     assert bundle.thermal_kwh_at(surface, 8.0, datetime(2024, 7, 13, 13, 0)) == pytest.approx(1.6)
@@ -118,7 +119,9 @@ def test_build_open_meteo_climate_bundle_parses_payload(monkeypatch):
     dates, temps = bundle.daily_mean_temperatures()
     assert dates == [date(2024, 7, 13)]
     assert temps[0] == pytest.approx(21.0)
-    assert bundle.pv_kw_at(surface, 10.0, datetime(2024, 7, 13, 13, 0)) == pytest.approx(8.0)
+    # 800 W/m² stamped 13:00 local (11:00 UTC) is the mean of 12:00-13:00: slot 12:00.
+    assert bundle.pv_kw_at(surface, 10.0, datetime(2024, 7, 13, 12, 0)) == pytest.approx(8.0)
+    assert bundle.pv_kw_at(surface, 10.0, datetime(2024, 7, 13, 13, 0)) == 0.0
 
 
 def test_archive_payload_is_requested_in_utc_and_converted_per_date():
@@ -186,7 +189,7 @@ def test_build_open_meteo_climate_bundle_raises_on_api_error(monkeypatch):
 
     monkeypatch.setattr(requests, "get", _fake_get)
     monkeypatch.setattr("opendata.http.time.sleep", lambda *_args, **_kwargs: None)
-    # A connection error is not retried (opendata, Edibert P6 D3).
+    # A connection error is not retried (opendata, Earnie-TarEd P6 D3).
     with pytest.raises(ApiUnreachableError, match="nicht erreichbar"):
         archive.build_open_meteo_climate_bundle(
             date(2024, 7, 13),
@@ -441,3 +444,35 @@ def test_ev_reference_year_follows_the_pinned_climate_year(monkeypatch):
 
     monkeypatch.setenv("EARNIE_CLIMATE_REFERENCE_YEAR", "2024")
     assert _reference_year_start() == date(2024, 1, 1)
+
+
+def test_archive_and_forecast_read_the_same_gti_stamp_per_slot(monkeypatch):
+    """Regression (review 2026-11-28 data 1): Open-Meteo GTI is the mean of the preceding
+    hour. The forecast path gives slot h the value stamped h+1; the archive read stamp h,
+    so backtest/SE PV was one hour late against Live."""
+    from data import outdoor_forecast
+    from data import pv_forecast as pf
+
+    surface = archive.TiltedSurface(tilt_deg=30.0, azimuth_deg=0.0)
+    first_stamp = datetime(2024, 7, 13, 5, 0)
+    stamps = [first_stamp + timedelta(hours=i) for i in range(16)]
+    gti = pd.Series([float(100 * i) for i in range(16)], index=pd.DatetimeIndex(stamps))
+
+    def fake_forecast(*, horizon, start, **_kwargs):
+        offset = int((start - first_stamp).total_seconds() // 3600)
+        return [float(v) for v in gti.iloc[offset : offset + horizon]]
+
+    monkeypatch.setattr(outdoor_forecast, "get_hourly_tilted_irradiance_forecast_wm2", fake_forecast)
+    slots = [datetime(2024, 7, 13, h, 0) for h in range(6, 19)]
+
+    forecast = pf._open_meteo_pv_vector(
+        lat=47.0, lon=9.7, tilt=30.0, azimuth=0.0, kwp=10.0, target_hours=slots, shading=None
+    )
+    bundle = archive.OpenMeteoClimateBundle(
+        temperature_c=pd.Series(20.0, index=gti.index), tilted_wm2={surface: gti}
+    )
+    archived = [bundle.pv_kw_at(surface, 10.0, slot) for slot in slots]
+
+    assert archived == pytest.approx(forecast)
+    # slot 12:00 = mean 12:00-13:00 = value stamped 13:00 (index 8 -> 800 W/m² -> 8 kW)
+    assert archived[slots.index(datetime(2024, 7, 13, 12, 0))] == pytest.approx(8.0)

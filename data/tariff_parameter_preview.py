@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-# Wording follows the Edibert editor (price kind, then direction).
+# Wording follows the Earnie-TarEd editor (price kind, then direction).
 _PRICE_KIND_LABELS = {
     "fixed_cent": "Festpreis",
     "fixed": "Festpreis",

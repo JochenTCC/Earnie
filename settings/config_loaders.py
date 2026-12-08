@@ -316,7 +316,10 @@ def load_full_runtime_params(
     config_path: str,
 ) -> dict[str, Any]:
     attrs: dict[str, Any] = {
-        "K_PUSH_CENT": float(lookup_runtime_value(resolved, "k_push_cent", config_path)),
+        # Only a fixed export tariff has one; ``None`` otherwise (rows carry ``k_push_act``).
+        "K_PUSH_CENT": (
+            None if resolved.get("k_push_cent") is None else float(resolved["k_push_cent"])
+        ),
         "PV_TILT": float(resolved.get("pv_tilt", 0.0) or 0.0),
         "PV_AZIMUTH": float(resolved.get("pv_azimuth", 0.0) or 0.0),
         "PV_KWP": float(resolved.get("pv_kwp", 0.0) or 0.0),

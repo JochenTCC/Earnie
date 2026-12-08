@@ -31,6 +31,7 @@ from studies.viability.derive import DerivedHouse, derive_house
 STUDY_DIR = Path(__file__).resolve().parent
 REPO_ROOT = STUDY_DIR.parents[1]
 SHARE = REPO_ROOT / "share" / "config"
+_TARIFFS_FILE = "tariffs.json"
 POC_PACK_CONFIG = REPO_ROOT / "studies" / "poc_cloud" / "pack" / "config"
 PRICE_DIR = "studies/poc_cloud/cache"
 PRICE_LEAD_DAYS = 7
@@ -295,9 +296,9 @@ def scenario_market_zone(scenario_ids: list[str], params: dict, user_dir: Path |
 
     A pack has one price file, so scenarios of two zones (an AT and a DE tariff) fail loud.
     """
-    from house_config.edibert_tariffs import market_zone
+    from house_config.tared_tariffs import market_zone
 
-    tariffs = list(_load(SHARE / "tariffs.json")["import_tariffs"])
+    tariffs = list(_load(SHARE / _TARIFFS_FILE)["import_tariffs"])
     if user_dir is not None:
         tariffs += _load(user_dir / "user_tariffs.json")["import_tariffs"]
     by_id = {t["id"]: t for t in tariffs}
@@ -342,7 +343,7 @@ def write_pack(house: DerivedHouse, params: dict, root: Path, *, annual_kwh: flo
         shutil.rmtree(root)
     config_dir.mkdir(parents=True)
     (root / "pack" / "runtime").mkdir()
-    shutil.copy2(SHARE / "tariffs.json", config_dir / "tariffs.json")
+    shutil.copy2(SHARE / _TARIFFS_FILE, config_dir / _TARIFFS_FILE)
     user_dir = user_tariff_dir(params)
     user_areas: list[dict] = []
     if user_dir is not None:

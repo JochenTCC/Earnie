@@ -12,7 +12,7 @@ from optimizer import battery as bat
 from optimizer import deviation_facts as facts_mod
 from optimizer.deviation_eval import evaluate_entry_deviations
 from optimizer.deviation_rules import load_deviation_rules
-from runtime_store.slot_ist_powers import slot_key
+from runtime_store.slot_ist_powers import closed_interval_key, slot_key
 
 RULES_PATH = "share/config/deviation_rules.example.json"
 
@@ -196,7 +196,7 @@ def test_scenario_catalog(
             entry,
             rules_doc=rules_doc,
             slot_start=slot,
-            closed_by_interval={slot: closed},
+            closed_by_interval={closed_interval_key(slot): closed},
         )
     if expected_category is None:
         assert events == [], f"{scenario_id}: erwartet kein Icon"

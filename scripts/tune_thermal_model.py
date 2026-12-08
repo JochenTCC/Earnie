@@ -91,12 +91,15 @@ def main(argv: list[str] | None = None) -> int:
     )
     if filter_consumer is not None:
         filter_nominal = float(filter_consumer.get("nominal_power_kw", filter_nominal) or filter_nominal)
+    # The Loxone logs are on the site's wall clock = planning timezone.
+    timezone_name = config.get_planning_timezone()
     try:
         u_calibrated, cal_detail = estimate_heat_loss_kw_per_k(
             history_logs,
             water_volume_liters=thermal["water_volume_liters"],
             heating_power_threshold_kw=thermal["heating_power_threshold_kw"],
             filter_nominal_kw=filter_nominal,
+            timezone_name=timezone_name,
         )
     except (OSError, ValueError) as exc:
         print(f"Kalibrierung fehlgeschlagen: {exc}", file=sys.stderr)
@@ -120,6 +123,7 @@ def main(argv: list[str] | None = None) -> int:
             history_logs,
             heating_threshold_kw=thermal["heating_power_threshold_kw"],
             filter_nominal_kw=filter_nominal,
+            timezone_name=timezone_name,
         )
         report["backtest_configured"] = backtest_heat_loss_kw_per_k(
             merged,

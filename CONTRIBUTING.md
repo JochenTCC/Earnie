@@ -99,7 +99,7 @@ Neue Profile bitte als JSON gegen die jeweiligen Schemas validieren (siehe Tests
 
 ### 5. Tarifbeiträge
 
-Der Basis-Tarifkatalog `share/config/tariffs.json` (und `share/config/grid_fees.json`) bekommt **keine neuen Einträge** mehr; Pull Requests dafür werden nicht angenommen. Korrekturen bestehender Einträge und die monatlichen Referenzkurven werden weiter gepflegt. Neue Tarife entstehen als eigene Tarife auf der Seite *Tarife* und kommen über den Beitragsweg von [Edibert](https://github.com/JochenTCC/Edibert/blob/main/CONTRIBUTING.md) in den Community-Katalog. Für Beiträge aus Earnie heraus regelt `LICENSE.md` § 3 Abs. 4–8 Umfang, Nutzungsrecht und Aufnahme (Entwurf, Rechtsprüfung offen); die geprüften Beitragsbedingungen von Edibert gehen nach ihrer Veröffentlichung vor. Tarifbeiträge werden erst angenommen, wenn die geprüften Bedingungen veröffentlicht sind.
+Der Basis-Tarifkatalog `share/config/tariffs.json` (und `share/config/grid_fees.json`) bekommt **keine neuen Einträge** mehr; Pull Requests dafür werden nicht angenommen. Korrekturen bestehender Einträge und die monatlichen Referenzkurven werden weiter gepflegt. Neue Tarife entstehen als eigene Tarife auf der Seite *Tarife* und kommen über den Beitragsweg von [Earnie-TarEd](https://github.com/JochenTCC/Earnie-TarEd/blob/main/CONTRIBUTING.md) in den Community-Katalog. Für Beiträge aus Earnie heraus regelt `LICENSE.md` § 3 Abs. 4–8 Umfang, Nutzungsrecht und Aufnahme (Entwurf, Rechtsprüfung offen); die geprüften Beitragsbedingungen von Earnie-TarEd gehen nach ihrer Veröffentlichung vor. Tarifbeiträge werden erst angenommen, wenn die geprüften Bedingungen veröffentlicht sind.
 
 Profile und Hinweise zu neuen Geräten gern über Info / About (GitHub-Issue) oder direkt als Issue einreichen.
 
@@ -120,7 +120,7 @@ Profile und Hinweise zu neuen Geräten gern über Info / About (GitHub-Issue) od
 | [GitHub Issues](https://github.com/JochenTCC/Earnie/issues) | Öffentlicher Intake: Bugs, Änderungswünsche, Verbesserungen, Fragen (Vorlagen + Labels). App **Info / About** öffnet ein vorbefülltes Issue. |
 | App **Info / About** — ZIP lokal | Config-/Kontakt-ZIP nur herunterladen; nicht automatisch hochladen. Sichere Ausschnitte dürfen in Issues; vollständige Dumps nur privat. |
 | `support@earnie-hems.com` | Privater Ausnahmekanal: Registry-Fingerprint, Secrets, sensible Dumps (ZIP manuell anhängen). |
-| Roadmap | [backlog/Backlog.md](backlog/Backlog.md) — Scheduling-Quelle; Maintainer übernimmt Issues bei Einplanung mit `#NN`. |
+| Roadmap | [ROADMAP.md](ROADMAP.md) — Themen ohne Termine; [backlog/Backlog.md](backlog/Backlog.md) — laufende Version, Scheduling-Quelle; Maintainer übernimmt Issues bei Einplanung mit `#NN`. |
 
 **Triage (kurz):** neue Issues mit `needs-triage` → antworten/schließen oder labeln → bei Einplanung Markdown-Backlog-Eintrag mit Issue-Link. Bugfixes weiter über [backlog/Backlog-Bugfixes.md](backlog/Backlog-Bugfixes.md).
 

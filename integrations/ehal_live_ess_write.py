@@ -161,12 +161,15 @@ def write_ess_setpoints_from_control(
     telemetry: dict[str, Any] | None = None,
     automatik_discharge_cap_kw: float | None = None,
     target_soc: float | None = None,
+    min_soc_pct: float | None = None,
 ) -> tuple[EhalWriteError | None, list[dict[str, Any]]]:
     """Map optimizer mode/power to EHAL Design C1 ESS setpoints.
 
     ``automatik_discharge_cap_kw`` caps the discharge limit in Automatik (virtual reserve floor).
     ``target_soc`` (optimizer target SoC in %) adds ``set_ess_target_soc``; the adapter
-    writes it only where the battery activates that field.
+    writes it only where the battery activates that field. ``min_soc_pct`` adds
+    ``set_ess_min_soc`` (device minimum SoC, %): only in the cycle that decided to write it
+    (``integrations.ehal_live_ess_min_soc``), never as a per-cycle value.
 
     When ``export_cap_kw`` is passed (including ``None`` = unconstrained), also write
     ``set_grid_export_power_limit`` (W magnitude; plant export maximum = PV kWp + force
@@ -219,5 +222,8 @@ def write_ess_setpoints_from_control(
         )
         setpoint["set_ess_target_soc"] = target_soc_pct
         record_fields["set_ess_target_soc"] = target_soc_pct
+    if min_soc_pct is not None:
+        setpoint["set_ess_min_soc"] = float(min_soc_pct)
+        record_fields["set_ess_min_soc"] = float(min_soc_pct)
     error = adapter.write_setpoints(setpoint)
     return error, _ess_write_records(adapter, record_fields, ts, error)

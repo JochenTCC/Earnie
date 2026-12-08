@@ -17,7 +17,7 @@ from simulation.se_invoice_format import (
 
 @dataclass(frozen=True)
 class InvoiceGridFee:
-    """Grid fee of a scenario as the invoice needs it, resolved by Edibert (since P3b)."""
+    """Grid fee of a scenario as the invoice needs it, resolved by Earnie-TarEd (since P3b)."""
 
     base_cent_kwh: float
     rule_labels: dict[str, str]  # rule ID → label, in catalog order
@@ -34,12 +34,12 @@ def _skipped_reason(skipped) -> str:
 
 
 def _grid_fee_from_params(params: dict | None) -> InvoiceGridFee | None:
-    """Grid fee of the scenario's Edibert pricing reference (``None`` without ``netznutzung``)."""
-    from data.edibert_slot_prices import EDIBERT_PRICING_KEY, grid_fee, pricing_context
+    """Grid fee of the scenario's Earnie-TarEd pricing reference (``None`` without ``netznutzung``)."""
+    from data.tared_slot_prices import TARED_PRICING_KEY, grid_fee, pricing_context
 
     if not isinstance(params, dict):
         return None
-    ref = params.get(EDIBERT_PRICING_KEY)
+    ref = params.get(TARED_PRICING_KEY)
     if not isinstance(ref, dict):
         return None
     fee = grid_fee(ref)
@@ -220,10 +220,10 @@ def _netznutzung_section_lines(
             "Feste Netzbeträge zählen je Kalendermonat mit einem Zwölftel des "
             "Jahresbetrags, mit USt laut Bezugstarif. "
             + (
-                "Der Leistungspreis zählt je Kalendermonat mit der höchsten gebuchten "
-                "Viertelstunde, mit USt laut Bezugstarif."
+                "Das leistungsabhängige Netzentgelt zählt je Kalendermonat mit der höchsten "
+                "gebuchten Viertelstunde, mit USt laut Bezugstarif."
                 if capacity.months
-                else "Für diesen Zeitraum gilt im Netzbereich kein Leistungspreis."
+                else "Für diesen Zeitraum gilt im Netzbereich kein leistungsabhängiges Netzentgelt."
             ),
             "",
         ]
@@ -237,7 +237,7 @@ def _capacity_lines(capacity: CapacityResult) -> list[str]:
     if capacity.months:
         lines.extend(
             [
-                "| Leistungspreis | Höchste Viertelstunde | Abgerechnet | Netto | Betrag |",
+                "| Leistungsentgelt | Höchste Viertelstunde | Abgerechnet | Netto | Betrag |",
                 "| --- | ---: | ---: | ---: | ---: |",
             ]
         )
@@ -249,11 +249,11 @@ def _capacity_lines(capacity: CapacityResult) -> list[str]:
         lines.append("")
     if capacity.skipped:
         text = ", ".join(f"{cid} (status={status})" for cid, status in capacity.skipped.items())
-        lines.extend([f"Nicht berücksichtigter Leistungspreis: {text}.", ""])
+        lines.extend([f"Nicht berücksichtigtes leistungsabhängiges Netzentgelt: {text}.", ""])
     if capacity.not_convex:
         lines.extend(
             [
-                "Leistungspreis mit fallendem Satz im oberen Band: "
+                "Leistungsabhängiges Netzentgelt mit fallendem Satz im oberen Band: "
                 f"{', '.join(capacity.not_convex)}.",
                 "",
             ]

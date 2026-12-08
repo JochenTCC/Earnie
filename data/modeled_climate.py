@@ -1,6 +1,7 @@
 """Open-Meteo-Klimakontext für modellierte Verbraucher und Backtesting-PV."""
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 
@@ -12,10 +13,9 @@ from data.heating_need import (
     daily_fuel_kwh,
     daily_heat_kwh,
     heating_params_from_thermal,
-    hourly_profile_for_year,
     thermal_daily_pwm_hourly_profile,
-    weekly_electric_kwh,
 )
+from data.heating_need_pwm import weekly_flat_hourly_profile_from_daily
 from data.open_meteo_solar_archive import (
     OpenMeteoClimateBundle,
     TiltedSurface,
@@ -24,6 +24,8 @@ from data.open_meteo_solar_archive import (
     last_full_archive_year,
 )
 from data.solar_horizon import HorizonProfile, horizon_from_profile
+
+logger = logging.getLogger(__name__)
 
 
 def collector_surface_from_thermal(thermal: dict, profile: dict) -> TiltedSurface:
@@ -108,13 +110,26 @@ class ModeledPvSystem:
     kwp: float
 
 
+def _planning_pv_field(item: dict, pv_id: str, key: str) -> float:
+    value = item.get(key)
+    if value is None or value == "":
+        raise ValueError(
+            f"PV-Anlage '{pv_id}': Feld '{key}' fehlt in _planning_pv_systems "
+            "(Komponente der PV-Anlage prüfen)."
+        )
+    return float(value)
+
+
 def _planning_systems_from_scenario(scenario_params: dict) -> list[ModeledPvSystem]:
     planning = scenario_params.get("_planning_pv_systems")
     if isinstance(planning, list) and planning:
         systems: list[ModeledPvSystem] = []
         for index, item in enumerate(planning):
             if not isinstance(item, dict):
-                continue
+                raise ValueError(
+                    f"PV-Anlage Nr. {index + 1} in _planning_pv_systems ist kein Objekt "
+                    f"({item!r})."
+                )
             pv_id = str(item.get("id") or f"pv_{index}").strip() or f"pv_{index}"
             label = str(item.get("label") or pv_id).strip() or pv_id
             systems.append(
@@ -122,10 +137,10 @@ def _planning_systems_from_scenario(scenario_params: dict) -> list[ModeledPvSyst
                     id=pv_id,
                     label=label,
                     surface=TiltedSurface(
-                        tilt_deg=float(item.get("pv_tilt", 0.0) or 0.0),
-                        azimuth_deg=float(item.get("pv_azimuth", 0.0) or 0.0),
+                        tilt_deg=_planning_pv_field(item, pv_id, "pv_tilt"),
+                        azimuth_deg=_planning_pv_field(item, pv_id, "pv_azimuth"),
                     ),
-                    kwp=float(item.get("pv_kwp", 0.0) or 0.0),
+                    kwp=_planning_pv_field(item, pv_id, "pv_kwp"),
                 )
             )
         if systems:
@@ -185,11 +200,37 @@ def _single_system(
     ]
 
 
+def _hours_in_year(year: int) -> int:
+    return (date(year + 1, 1, 1) - date(year, 1, 1)).days * 24
+
+
 def _slot_hour_index_in_year(slot_dt: datetime) -> int:
+    """Wall-clock hours since 1 January of the slot's year (8784 positions in a leap year)."""
     year_start = datetime(slot_dt.year, 1, 1)
     naive = slot_dt.replace(tzinfo=None) if slot_dt.tzinfo else slot_dt
-    index = int((naive - year_start).total_seconds() // 3600)
-    return max(0, min(index, 8759))
+    return int((naive - year_start).total_seconds() // 3600)
+
+
+def _profile_kw_at(profile: list[float], index: int, *, what: str, year: int) -> float:
+    if not 0 <= index < len(profile):
+        raise ValueError(
+            f"{what}: Jahresprofil {year} hat {len(profile)} Stunden, Stunde {index} fehlt "
+            "(Archiv deckt den Slot nicht ab)."
+        )
+    return float(profile[index])
+
+
+def _reference_year_slot(slot_dt: datetime, reference_year: int) -> datetime:
+    """Same calendar day and hour in ``reference_year``; 29 February becomes 28 February."""
+    try:
+        return slot_dt.replace(year=reference_year)
+    except ValueError:
+        return slot_dt.replace(year=reference_year, day=28)
+
+
+def _last_full_archive_year(archive_end: date) -> int:
+    """Last calendar year the Open-Meteo archive covers completely."""
+    return archive_end.year if archive_end >= date(archive_end.year, 12, 31) else archive_end.year - 1
 
 
 @dataclass
@@ -223,6 +264,7 @@ class ModeledClimateContext:
         default_factory=dict,
         repr=False,
     )
+    _reference_year_logged: set = field(default_factory=set, repr=False)
 
     @property
     def pv_kwp(self) -> float:
@@ -324,7 +366,35 @@ class ModeledClimateContext:
             )
         return self._range_bundles[key]
 
+    def _archive_slot(self, slot_dt: datetime, *, what: str) -> datetime:
+        """``slot_dt`` itself inside the Open-Meteo archive, else the same day and hour of the
+        last full archive year (reference-year rule as the thermal RC profiles; logged once
+        per kind and year). Maintainer decision 2026-11-29 (review data 12)."""
+        from data.open_meteo_solar_archive import archive_latest_complete_date
+
+        from data.open_meteo_climate_series import local_wall_clock_slot
+
+        archive_end = archive_latest_complete_date()
+        # The archive bundles are indexed by local wall clock without zone.
+        slot_dt = local_wall_clock_slot(slot_dt, self.timezone)
+        wall = slot_dt
+        if wall.date() <= archive_end:
+            return slot_dt
+        reference_year = _last_full_archive_year(archive_end)
+        log_key = (what, reference_year, archive_end)
+        if log_key not in self._reference_year_logged:
+            self._reference_year_logged.add(log_key)
+            logger.info(
+                "Klima (%s): Slots nach dem Archivende %s nutzen das Referenzjahr %d "
+                "(gleicher Tag, gleiche Stunde).",
+                what,
+                archive_end.isoformat(),
+                reference_year,
+            )
+        return _reference_year_slot(slot_dt, reference_year)
+
     def pv_kw_at(self, slot_dt: datetime) -> float:
+        slot_dt = self._archive_slot(slot_dt, what="PV")
         bundle = self._bundle_for_calendar_year(slot_dt.year)
         total = 0.0
         for system in self.pv_systems:
@@ -346,6 +416,7 @@ class ModeledClimateContext:
             system.id: [] for system in self.pv_systems
         }
         for slot_dt in slot_datetimes:
+            slot_dt = self._archive_slot(slot_dt, what="PV")
             year = slot_dt.year
             if year not in by_year:
                 by_year[year] = self._bundle_for_calendar_year(year)
@@ -402,21 +473,24 @@ class ModeledClimateContext:
             params["house_heat_loss_kw_per_k"] = house_h
         daily = daily_electric_kwh(**params, **climate)
         nominal = float(consumer.get("nominal_power_kw", 0.0) or 0.0)
+        hours = _hours_in_year(year)
         if nominal > 0.0:
             profile = thermal_daily_pwm_hourly_profile(
                 daily,
                 nominal_power_kw=nominal,
-                hours_per_year=8760,
+                hours_per_year=hours,
             )
         else:
-            weekly = weekly_electric_kwh(**params, **climate)
-            profile = hourly_profile_for_year(weekly, hours_per_year=8760)
+            profile = weekly_flat_hourly_profile_from_daily(daily, hours_per_year=hours)
         self._thermal_year_profiles[key] = profile
         return profile
 
     def thermal_consumer_kw_at(self, consumer: dict, slot_dt: datetime) -> float:
+        slot_dt = self._archive_slot(slot_dt, what="Heizung")
         profile = self._thermal_hourly_profile_for_year(consumer, slot_dt.year)
-        return float(profile[_slot_hour_index_in_year(slot_dt)])
+        return _profile_kw_at(
+            profile, _slot_hour_index_in_year(slot_dt), what="Heizung", year=slot_dt.year
+        )
 
     def cooling_kw_at(self, consumer: dict, profile: dict, slot_dt: datetime) -> float:
         """Air-conditioning kW at ``slot_dt`` with the weather of the slot's year.
@@ -425,6 +499,7 @@ class ModeledClimateContext:
         """
         from optimizer.house_cooling import cooling_year_hourly_kw
 
+        slot_dt = self._archive_slot(slot_dt, what="Kühlung")
         year = slot_dt.year
         key = (
             str(consumer.get("id") or ""),
@@ -444,8 +519,9 @@ class ModeledClimateContext:
                 house_heat_loss_kw_per_k=self._reference_house_heat_loss(consumer, thermal),
             )
             self._cooling_year_profiles[key] = profile_kw
-        index = _slot_hour_index_in_year(slot_dt)
-        return float(profile_kw[index]) if index < len(profile_kw) else 0.0
+        return _profile_kw_at(
+            profile_kw, _slot_hour_index_in_year(slot_dt), what="Kühlung", year=year
+        )
 
     def _thermal_rc_archive_year(self, year: int) -> int:
         from data.open_meteo_solar_archive import archive_latest_complete_date
@@ -464,7 +540,7 @@ class ModeledClimateContext:
 
         archive_year = self._thermal_rc_archive_year(year)
         bundle = self._bundle_for_calendar_year(archive_year)
-        profile = thermal_rc_hourly_kw_from_ambient(consumer, bundle.temperature_c)
+        profile = thermal_rc_hourly_kw_from_ambient(consumer, bundle.temperature_wall_clock())
         if len(profile) < 8760:
             pad = profile[-1] if profile else 0.0
             profile = profile + [pad] * (8760 - len(profile))
@@ -473,7 +549,14 @@ class ModeledClimateContext:
 
     def thermal_rc_consumer_kw_at(self, consumer: dict, slot_dt: datetime) -> float:
         profile = self._thermal_rc_hourly_profile_for_year(consumer, slot_dt.year)
-        return float(profile[_slot_hour_index_in_year(slot_dt)])
+        archive_year = self._thermal_rc_archive_year(slot_dt.year)
+        # The profile carries the archive year's weather: index that year's day and hour.
+        lookup = (
+            slot_dt if archive_year == slot_dt.year else _reference_year_slot(slot_dt, archive_year)
+        )
+        return _profile_kw_at(
+            profile, _slot_hour_index_in_year(lookup), what="Thermik RC", year=archive_year
+        )
 
     def seed_year_bundle(self, year: int, bundle: OpenMeteoClimateBundle) -> None:
         """Test-Hilfe: vorgefertigtes Bundle für ein Kalenderjahr."""

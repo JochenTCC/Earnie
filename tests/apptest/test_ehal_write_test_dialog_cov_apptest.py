@@ -1,12 +1,18 @@
 """AppTest: EHAL-Com Schreibtest confirmation dialog (restore / force / execute).
 
-Every function that would reach a hub is patched inside the script: ``writes_allowed``,
-``restore_safe_setpoints``, ``write_probes``, ``roundtrip_batch`` and
-``published_fetched_at``. Calls are recorded in ``session_state["cov_calls"]`` so the tests
-assert what *would* have been written. Nothing talks to Loxone / HA / OpenEMS.
+Every function that would reach a hub is patched for the whole test by the autouse fixture
+``_no_hub``: ``writes_allowed``, ``restore_safe_setpoints``, ``write_probes``,
+``roundtrip_batch`` and ``published_fetched_at``. Calls are recorded in
+``session_state["cov_calls"]`` so the tests assert what *would* have been written. Nothing
+talks to Loxone / HA / OpenEMS.
+
+The patches must not live inside the AppTest script: since Streamlit 1.68 a button click
+inside ``st.dialog`` reruns only the dialog fragment, so a ``with patch(...)`` around the
+script body is no longer active when the confirm button's handler runs.
 """
 from __future__ import annotations
 
+import pytest
 from streamlit.testing.v1 import AppTest
 
 from tests.apptest.helpers import assert_clean
@@ -14,54 +20,72 @@ from tests.apptest.helpers import assert_clean
 _TIMEOUT = 30
 _FORCE_FIELD = "ess.house.set_ess_active_power"
 _LIMIT_FIELD = "ess.house.set_ess_charge_power_limit"
+_FIELDS = [_LIMIT_FIELD, _FORCE_FIELD]
 
 
-def _script() -> None:
-    from unittest.mock import patch
-
+def _record(call: tuple) -> None:
     import streamlit as st
 
+    st.session_state.setdefault("cov_calls", []).append(call)
+
+
+def _fake_writes_allowed(*_args, **_kwargs) -> bool:
+    import streamlit as st
+
+    return bool(st.session_state.get("cov_writes_allowed", True))
+
+
+def _fake_restore(*_args, **_kwargs) -> None:
+    import streamlit as st
+
+    _record(("restore",))
+    failure = st.session_state.get("cov_restore_raises")
+    if failure:
+        raise RuntimeError(failure)
+
+
+def _fake_write_probes(values, **kwargs):
+    _record(("write_probes", dict(values), kwargs["force_ess_active"]))
+    return None, dict(values)
+
+
+def _fake_roundtrip(values, **kwargs):
+    from integrations.ehal_write_test import RoundtripStatus
+
+    _record(("roundtrip", dict(values), kwargs["wait_s"], kwargs["restore"]))
+
+    class _Result:
+        status = RoundtripStatus.PASS
+        written = dict(values)
+        echoes = {"set_ess_charge_power_limit": 1000.0}
+        message = "Roundtrip OK"
+
+    return _Result()
+
+
+@pytest.fixture(autouse=True)
+def _no_hub(monkeypatch) -> None:
     from integrations import ehal_write
     from ui import ehal_write_test as ui
 
-    calls = st.session_state.setdefault("cov_calls", [])
-    fields = ["ess.house.set_ess_charge_power_limit", "ess.house.set_ess_active_power"]
+    monkeypatch.setattr(ui, "writes_allowed", _fake_writes_allowed)
+    monkeypatch.setattr(ui, "allowed_probe_fields", lambda *_a, **_k: list(_FIELDS))
+    monkeypatch.setattr(ui, "mapped_write_targets", lambda *_a, **_k: {f: f for f in _FIELDS})
+    monkeypatch.setattr(ui, "default_ev_nominal_a", lambda *_a, **_k: None)
+    monkeypatch.setattr(ui.config, "get_battery_params", lambda *_a, **_k: {"max_power_kw": 5.0})
+    monkeypatch.setattr(ui, "restore_safe_setpoints", _fake_restore)
+    monkeypatch.setattr(ui, "write_probes", _fake_write_probes)
+    monkeypatch.setattr(ui, "roundtrip_batch", _fake_roundtrip)
+    monkeypatch.setattr(ehal_write, "published_fetched_at", lambda *_a, **_k: None)
 
-    def _restore():
-        calls.append(("restore",))
-        failure = st.session_state.get("cov_restore_raises")
-        if failure:
-            raise RuntimeError(failure)
 
-    def _write_probes(values, **kwargs):
-        calls.append(("write_probes", dict(values), kwargs["force_ess_active"]))
-        return None, dict(values)
+def _script() -> None:
+    import streamlit as st
 
-    def _roundtrip(values, **kwargs):
-        from integrations.ehal_write_test import RoundtripStatus
+    from ui import ehal_write_test as ui
 
-        calls.append(("roundtrip", dict(values), kwargs["wait_s"], kwargs["restore"]))
-
-        class _Result:
-            status = RoundtripStatus.PASS
-            written = dict(values)
-            echoes = {"set_ess_charge_power_limit": 1000.0}
-            message = "Roundtrip OK"
-
-        return _Result()
-
-    with patch.object(
-        ui, "writes_allowed", return_value=bool(st.session_state.get("cov_writes_allowed", True))
-    ), patch.object(ui, "allowed_probe_fields", return_value=fields), patch.object(
-        ui, "mapped_write_targets", return_value={f: f for f in fields}
-    ), patch.object(ui, "default_ev_nominal_a", return_value=None), patch.object(
-        ui.config, "get_battery_params", return_value={"max_power_kw": 5.0}
-    ), patch.object(ui, "restore_safe_setpoints", side_effect=_restore), patch.object(
-        ui, "write_probes", side_effect=_write_probes
-    ), patch.object(ui, "roundtrip_batch", side_effect=_roundtrip), patch.object(
-        ehal_write, "published_fetched_at", return_value=None
-    ):
-        ui.render_write_test_section()
+    st.session_state.setdefault("cov_calls", [])
+    ui.render_write_test_section()
 
 
 def _app(pending: dict | None = None, **state) -> AppTest:

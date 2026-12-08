@@ -2,7 +2,7 @@
 """Tests für ModeledClimateContext (Step 2)."""
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 import pandas as pd
 import pytest
@@ -38,7 +38,8 @@ def test_pv_kw_at_uses_seeded_bundle():
     slot = datetime(2024, 7, 13, 13, 0)
     bundle = OpenMeteoClimateBundle(
         temperature_c=pd.Series([22.0], index=pd.DatetimeIndex([slot])),
-        tilted_wm2={surface: pd.Series([800.0], index=pd.DatetimeIndex([slot]))},
+        # GTI is the mean of the preceding hour: slot 13:00 reads the 14:00 stamp.
+        tilted_wm2={surface: pd.Series([800.0], index=pd.DatetimeIndex([slot + timedelta(hours=1)]))},
     )
     climate = ModeledClimateContext.for_house_profile(_profile(), kwp=10.0)
     climate.seed_year_bundle(2024, bundle)
@@ -70,8 +71,8 @@ def test_from_scenario_sums_multiple_pv_systems():
     bundle = OpenMeteoClimateBundle(
         temperature_c=pd.Series([22.0], index=pd.DatetimeIndex([slot])),
         tilted_wm2={
-            surface_a: pd.Series([800.0], index=pd.DatetimeIndex([slot])),
-            surface_b: pd.Series([400.0], index=pd.DatetimeIndex([slot])),
+            surface_a: pd.Series([800.0], index=pd.DatetimeIndex([slot + timedelta(hours=1)])),
+            surface_b: pd.Series([400.0], index=pd.DatetimeIndex([slot + timedelta(hours=1)])),
         },
     )
     scenario = {

@@ -9,7 +9,6 @@ from ehal.required_signals import (
     inverter_has_attached_pv,
     missing_required_keys,
     required_binding_keys,
-    strip_empty_pv_production_keys,
     strip_plant_pv_binding,
 )
 from house_config.battery_control import control_from_battery_params
@@ -28,9 +27,13 @@ def activate_plant_required(plant: dict[str, Any]) -> dict[str, Any]:
 def activate_battery_required(
     battery: dict[str, Any],
     *,
+    backend: str,
     grid_tied_house: bool = False,
 ) -> dict[str, Any]:
-    """``grid_tied_house``: battery is on the grid-tied bus → ``sens_ess_power`` required."""
+    """``grid_tied_house``: battery is on the grid-tied bus → ``sens_ess_power`` required.
+
+    ``backend``: active EHAL hub (Loxone + ``control: full`` also needs ``set_ess_mode``).
+    """
     out = dict(battery) if isinstance(battery, dict) else {}
     bid = str(out.get("id") or "").strip()
     if not bid:
@@ -41,6 +44,7 @@ def activate_battery_required(
         entity_id=bid,
         control=control,
         grid_tied_house=grid_tied_house,
+        backend=backend,
     )
     out["ehal_bindings"] = activate_required_keys(out.get("ehal_bindings"), keys)
     return out
@@ -68,14 +72,16 @@ def activate_inverter_required(
 
 
 def activate_pv_system_required(pv: dict[str, Any]) -> dict[str, Any]:
-    """PV systems have no required kinds; strip empty optional production keys."""
+    """PV systems have no required kinds; bindings stay as they are.
+
+    An empty ``pv.{id}.sens_pv_production_active`` is the push-only activation of the
+    optional per-plane power (signal list toggle) and must survive every save.
+    """
     out = dict(pv) if isinstance(pv, dict) else {}
-    pid = str(out.get("id") or "").strip()
-    if not pid:
+    if not str(out.get("id") or "").strip():
         return out
-    out["ehal_bindings"] = strip_empty_pv_production_keys(
-        out.get("ehal_bindings"), pv_system_id=pid
-    )
+    bindings = out.get("ehal_bindings")
+    out["ehal_bindings"] = dict(bindings) if isinstance(bindings, dict) else {}
     return out
 
 
@@ -138,6 +144,8 @@ def activate_consumer_required(consumer: dict[str, Any]) -> dict[str, Any]:
 def activate_batteries_required(
     batteries: list[Any] | tuple[Any, ...] | None,
     inverters: list[Any] | tuple[Any, ...] | None,
+    *,
+    backend: str,
 ) -> list[Any]:
     """Required keys on every battery; grid-tied house batteries also need ``sens_ess_power``.
 
@@ -147,7 +155,9 @@ def activate_batteries_required(
     grid_tied = grid_tied_house_battery_ids(batteries, inverters)
     return [
         activate_battery_required(
-            b, grid_tied_house=str(b.get("id") or "").strip() in grid_tied
+            b,
+            backend=backend,
+            grid_tied_house=str(b.get("id") or "").strip() in grid_tied,
         )
         if isinstance(b, dict)
         else b
@@ -155,12 +165,16 @@ def activate_batteries_required(
     ]
 
 
-def activate_required_in_components(components: dict[str, Any]) -> dict[str, Any]:
+def activate_required_in_components(
+    components: dict[str, Any],
+    *,
+    backend: str,
+) -> dict[str, Any]:
     """Activate required keys on all batteries / inverters / PV systems."""
     out = dict(components) if isinstance(components, dict) else {}
     pv_systems = list(out.get("pv_systems") or [])
     out["batteries"] = activate_batteries_required(
-        out.get("batteries"), out.get("inverters")
+        out.get("batteries"), out.get("inverters"), backend=backend
     )
     out["inverters"] = [
         activate_inverter_required(i, pv_systems=pv_systems)
@@ -217,12 +231,14 @@ def activate_required_in_house(house: dict[str, Any]) -> dict[str, Any]:
 def pack_missing_required(
     house: dict[str, Any] | None,
     components: dict[str, Any] | None,
+    *,
+    backend: str,
 ) -> bool:
     """True when any configured component still lacks a required activation key."""
     if isinstance(house, dict) and _house_missing_required(house):
         return True
     if isinstance(components, dict):
-        return _components_missing_required(components)
+        return _components_missing_required(components, backend=backend)
     return False
 
 
@@ -260,7 +276,7 @@ def _consumer_missing_required(consumer: dict[str, Any]) -> bool:
     return bool(keys and missing_required_keys(consumer.get("ehal_bindings"), keys))
 
 
-def _components_missing_required(components: dict[str, Any]) -> bool:
+def _components_missing_required(components: dict[str, Any], *, backend: str) -> bool:
     for wallbox in components.get("wallboxes") or []:
         wid = str(wallbox.get("id") or "").strip() if isinstance(wallbox, dict) else ""
         if wid and _wallbox_missing_required(wallbox.get("ehal_bindings"), wid):
@@ -270,15 +286,19 @@ def _components_missing_required(components: dict[str, Any]) -> bool:
         components.get("batteries"), components.get("inverters")
     )
     for battery in components.get("batteries") or []:
-        if isinstance(battery, dict) and _battery_missing_required(battery, grid_tied):
+        if isinstance(battery, dict) and _battery_missing_required(
+            battery, grid_tied, backend=backend
+        ):
             return True
     for inverter in components.get("inverters") or []:
         if isinstance(inverter, dict) and _inverter_missing_required(inverter, pv_systems):
             return True
-    return any(isinstance(pv, dict) and _pv_has_empty_production_key(pv) for pv in pv_systems)
+    return False
 
 
-def _battery_missing_required(battery: dict[str, Any], grid_tied: Any) -> bool:
+def _battery_missing_required(
+    battery: dict[str, Any], grid_tied: Any, *, backend: str
+) -> bool:
     bid = str(battery.get("id") or "").strip()
     if not bid:
         return False
@@ -288,6 +308,7 @@ def _battery_missing_required(battery: dict[str, Any], grid_tied: Any) -> bool:
         entity_id=bid,
         control=control,
         grid_tied_house=bid in grid_tied,
+        backend=backend,
     )
     return bool(missing_required_keys(battery.get("ehal_bindings"), keys))
 
@@ -307,17 +328,3 @@ def _inverter_missing_required(inverter: dict[str, Any], pv_systems: list[Any]) 
         has_attached_pv=has_pv,
     )
     return bool(missing_required_keys(inverter.get("ehal_bindings"), keys))
-
-
-def _pv_has_empty_production_key(pv: dict[str, Any]) -> bool:
-    """Empty optional per-PV production leftovers need stripping."""
-    pid = str(pv.get("id") or "").strip()
-    if not pid:
-        return False
-    bindings = pv.get("ehal_bindings")
-    if not isinstance(bindings, dict):
-        return False
-    from ehal.pv_fields import pv_field
-
-    key = pv_field(pid, "sens_pv_production_active")
-    return bool(key in bindings and not str(bindings.get(key) or "").strip())

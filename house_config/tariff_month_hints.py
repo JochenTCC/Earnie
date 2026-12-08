@@ -1,6 +1,6 @@
 """Hints for ``monthly_table`` tariffs whose next month has no rate yet (UI only).
 
-Pricing itself (including the prior-year / prior-month fallback) is Edibert's; these helpers
+Pricing itself (including the prior-year / prior-month fallback) is Earnie-TarEd's; these helpers
 only tell the user, near the month end, that the catalog copy needs the next month's rate.
 """
 from __future__ import annotations

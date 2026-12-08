@@ -106,3 +106,25 @@ def test_saving_an_ac_connection_change_activates_it_on_the_existing_battery(com
     upsert_inverter(_inverter("grid_tied"), stable_id="wr_main")
 
     assert ess_field(battery_id, _POWER) in _bindings(components_path, battery_id)
+
+
+def _set_backend(components, backend: str) -> None:
+    config = components.parent / "config.json"
+    doc = json.loads(config.read_text(encoding="utf-8"))
+    doc["ehal"] = {"backend": backend}
+    config.write_text(json.dumps(doc), encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    ("backend", "expected"),
+    [("loxone", True), ("", True), ("ha", False), ("openems", False)],
+)
+def test_saving_a_full_battery_activates_ess_mode_on_loxone_only(
+    components_path, backend, expected
+):
+    # G6: the Loxone Steuerbefehl is required with control: full, so the
+    # Hauskonfigurator pre-activates it (the VI template then carries it).
+    _set_backend(components_path, backend)
+    battery_id = upsert_battery({**_battery_spec(), "control": "full"}, stable_id="")
+    key = ess_field(battery_id, "set_ess_mode")
+    assert (key in _bindings(components_path, battery_id)) is expected

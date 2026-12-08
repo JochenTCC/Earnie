@@ -16,7 +16,7 @@ Status: investigation, 2026-11-03. Probe changes live on branch `claude/focused-
   `generic` appliances, heating on, no CSV). The example is the realistic one.
 - Scenarios per profile: cold open (process caches empty), warm rerun (no change), three field
   edits (Jahresverbrauch twice, Personen once), the four other tabs.
-- Machine: cloud sandbox, single core, no Edibert wheel (installed from the public tag). Absolute
+- Machine: cloud sandbox, single core, no Earnie-TarEd wheel (installed from the public tag). Absolute
   numbers are indicative; the ratios are what matter. Local desktop numbers should be 1.5–3× lower.
 
 ## 2. Baseline (before any change)
@@ -45,7 +45,7 @@ Fixture profile: cold 1.5 s, edit 0.75–0.9 s (two runs each).
 | F6 | 0.14 + 0.06 s | monthly stacked chart (`monthly_kwh_from_series` parses 8760 timestamps per consumer with `parse_timestamp`), week chart | aggregation per consumer in Python |
 | F7 | 0.33 s (cold only) | `upsert_house_profile` on **open without any edit** | the auto-persist fingerprint is not seeded from disk, so the first run writes the file and reruns |
 
-Not found: Open-Meteo bundle loading (52 ms from the JSON cache, memoised in-process), Edibert
+Not found: Open-Meteo bundle loading (52 ms from the JSON cache, memoised in-process), Earnie-TarEd
 grid-area lookups, EHAL absent-mode read, `load_house_profiles` — all < 20 ms.
 
 ## 3. Probe changes on the branch (measured)

@@ -38,7 +38,7 @@ def select_table_rows(at: AppTest, key_prefix: str, row_keys: list[str], *, time
 
     AppTest kann keine Tabellenzeile anklicken; die Auswahl wird als Widget-State
     (``{"selection": {"rows": [...], "columns": []}}``) gesetzt. Die Tabelle wird über
-    die Zeilen-Keys im DataFrame-Index gefunden (Edibert-Übersicht: ``own:user_x``).
+    die Zeilen-Keys im DataFrame-Index gefunden (Earnie-TarEd-Übersicht: ``own:user_x``).
     """
     (key,) = [k for k in at.session_state.keys() if k.startswith(key_prefix)]  # noqa: SIM118 (kein __iter__)
     (frame,) = [f.value for f in at.dataframe if set(row_keys) <= set(f.value.index)]

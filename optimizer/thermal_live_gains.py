@@ -88,7 +88,11 @@ def _flat_baseload_kw(thermal: dict[str, Any], consumer: dict, house_profile: di
 def _window_wm2_forecast(
     profile: dict, direction: str, start: datetime, horizon: int
 ) -> tuple[list[float], str]:
-    from data.outdoor_forecast import get_hourly_tilted_irradiance_forecast_wm2
+    from data.outdoor_forecast import (
+        IrradianceNotRecorded,
+        RecordedIrradianceMissing,
+        get_hourly_tilted_irradiance_forecast_wm2,
+    )
     from data.solar_horizon import horizon_from_profile
     from optimizer.house_gains import window_surface
 
@@ -104,6 +108,15 @@ def _window_wm2_forecast(
             shading=horizon_from_profile(profile),
         )
         return [max(0.0, float(v or 0.0)) for v in values], SOLAR_SOURCE_FORECAST
+    except RecordedIrradianceMissing:
+        raise
+    except IrradianceNotRecorded:
+        logger.info(
+            "Replay ohne aufgezeichnete Fenster-Einstrahlung (%s) – Vorjahreswerte "
+            "(Open-Meteo-Archiv) für die solaren Gewinne.",
+            direction,
+        )
+        return _archive_window_wm2(profile, surface, start, horizon), SOLAR_SOURCE_ARCHIVE_FALLBACK
     except Exception as exc:  # noqa: BLE001 — same documented fallback as the collector
         logger.warning(
             "Fenster-Einstrahlungsprognose (%s) fehlgeschlagen (%s) – nutze Vorjahreswerte "
@@ -135,9 +148,11 @@ def _archive_window_wm2(profile: dict, surface, start: datetime, horizon: int) -
             surfaces=[surface],
             horizon=horizon_from_profile(profile),
         )
+    from data.open_meteo_climate_series import local_wall_clock_slot
+
     out: list[float] = []
     for offset in range(horizon):
-        slot = start + timedelta(hours=offset)
+        slot = local_wall_clock_slot(start + timedelta(hours=offset), climate.timezone)
         try:
             archive_slot = slot.replace(year=year)
         except ValueError:

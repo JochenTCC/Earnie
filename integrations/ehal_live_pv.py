@@ -97,13 +97,13 @@ def with_live_pv_attribution(telemetry: dict[str, Any]) -> dict[str, Any]:
     # Prefer values already on telemetry (tests / adapters) over fresh reads.
     for key, value in telemetry.items():
         key_s = str(key)
-        if (
+        is_pv_power = (
             key_s.startswith("inv.") and key_s.endswith(".sens_inv_power_pv")
         ) or (
             key_s.startswith("pv.") and key_s.endswith(".sens_pv_production_active")
-        ):
-            if value is not None:
-                scoped[key_s] = max(0.0, float(value))
+        )
+        if is_pv_power and value is not None:
+            scoped[key_s] = max(0.0, float(value))
     return with_attributed_plant_pv(
         telemetry,
         scoped_live=scoped,
@@ -141,7 +141,12 @@ def plant_pv_ac_w_live(telemetry: dict[str, Any]) -> float:
 
 
 def _openems_production_ac_w() -> float:
-    """OpenEMS ``_sum/ProductionActivePower`` as plant AC PV (already AC)."""
+    """OpenEMS ``_sum/ProductionActivePower`` as plant AC PV (already AC).
+
+    Converted with the pv role ``openems`` block, like the adapter's house balance.
+    """
+    from integrations.openems_adapter import openems_read_to_ehal
+
     adapter = live.get_openems_adapter()
     raw = adapter.read_channel("_sum", "ProductionActivePower")
     if raw is None:
@@ -149,7 +154,7 @@ def _openems_production_ac_w() -> float:
             "OpenEMS ProductionActivePower missing; map inv.*.sens_inv_power_pv "
             "or ensure _sum/ProductionActivePower is available."
         )
-    return max(0.0, float(raw))
+    return openems_read_to_ehal("sens_pv_production_active", raw)
 
 
 def prepare_live_telemetry(telemetry: dict[str, Any]) -> dict[str, Any]:

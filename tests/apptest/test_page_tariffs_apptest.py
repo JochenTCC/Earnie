@@ -1,4 +1,4 @@
-"""AppTest-Smoketests für die Seite Tarife (eingebetteter Edibert-Editor, Edibert P7)."""
+"""AppTest-Smoketests für die Seite Tarife (eingebetteter Earnie-TarEd-Editor, Earnie-TarEd P7)."""
 from __future__ import annotations
 
 import json
@@ -161,8 +161,8 @@ def test_share_section_is_off_and_opt_in_without_consent():
 
 def test_consent_turns_the_transport_on_and_revoking_turns_it_off(monkeypatch):
     # A closed local port: nothing in this test may reach the real tariff database.
-    monkeypatch.setenv("EDIBERT_EXCHANGE_URL", "http://127.0.0.1:9")
-    monkeypatch.delenv("EDIBERT_EXCHANGE_OFF", raising=False)
+    monkeypatch.setenv("TARED_EXCHANGE_URL", "http://127.0.0.1:9")
+    monkeypatch.delenv("TARED_EXCHANGE_OFF", raising=False)
     monkeypatch.delenv("EARNIE_OFFLINE", raising=False)
     _write_user_tariff()
     at = _start()
@@ -183,16 +183,16 @@ def test_consent_turns_the_transport_on_and_revoking_turns_it_off(monkeypatch):
     assert at.button(key=_PREFIX + "share.send").disabled
 
 
-def test_edibert_off_switch_wins_over_consent(monkeypatch):
+def test_tared_off_switch_wins_over_consent(monkeypatch):
     from runtime_store.tariff_share_consent import set_consent
 
-    monkeypatch.setenv("EDIBERT_EXCHANGE_OFF", "1")
+    monkeypatch.setenv("TARED_EXCHANGE_OFF", "1")
     set_consent("on")
     _write_user_tariff()
     at = _start()
     assert at.toggle(key="tariffs_page_share_consent").value is True
     captions = " ".join(c.value for c in at.caption)
-    assert "EDIBERT_EXCHANGE_OFF=1" in captions
+    assert "TARED_EXCHANGE_OFF=1" in captions
     assert "Teilen ist aus:" in captions
 
 

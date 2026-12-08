@@ -337,6 +337,14 @@ def _overlay_flex_counters(
         if _channel_jump_implausible(open_read, end_read, dt_h=dt_h):
             _note_implausible_counter(out, f"flex:{fid}", open_read, end_read)
             continue
+        if _counter_disagrees(
+            out,
+            f"flex:{fid}",
+            counter_kw=delta / dt_h,
+            mean_kw=flex_kw.get(fid),
+            judge=mean_judges_counter(out),
+        ):
+            continue
         flex_kw[fid] = round(delta / dt_h, 3)
         flex_energy[fid] = round(delta, 4)
         flex_sources[fid] = "counter"
@@ -444,6 +452,60 @@ def _channel_jump_implausible(
     )
 
 
+# A counter whose quarter-hour power differs from the sample mean by more than both
+# limits counts something else (production 2026-12-02: Huawei register 32106 is the
+# inverter's AC yield, battery discharge included, not PV). Backtest on 14 days of the
+# maintainer's house: correct counters stay inside, the wrong PV register is caught.
+COUNTER_MISMATCH_MIN_KW = 0.5
+COUNTER_MISMATCH_FRACTION = 0.5
+# Fewer samples than this (restart in the slot) make the mean too weak to judge a counter.
+COUNTER_MISMATCH_MIN_SAMPLES = 10
+_warned_mismatch_channels: set[str] = set()
+
+
+def counter_mean_mismatch(counter_kw: float, mean_kw: float) -> bool:
+    """True when counter and sample mean differ by more than 0.5 kW and half the larger."""
+    diff = abs(float(counter_kw) - float(mean_kw))
+    larger = max(abs(float(counter_kw)), abs(float(mean_kw)))
+    return diff > max(COUNTER_MISMATCH_MIN_KW, COUNTER_MISMATCH_FRACTION * larger)
+
+
+def mean_judges_counter(closed: dict[str, Any]) -> bool:
+    """Only a mean of known, sufficient sample count judges a counter (sampler sets it)."""
+    count = closed.get("sample_count")
+    return isinstance(count, int) and count >= COUNTER_MISMATCH_MIN_SAMPLES
+
+
+def _counter_disagrees(
+    out: dict[str, Any],
+    channel: str,
+    *,
+    counter_kw: float,
+    mean_kw: Any,
+    judge: bool,
+) -> bool:
+    """Note and warn when the counter does not match the sample mean; True → keep mean."""
+    if not judge or not isinstance(mean_kw, (int, float)):
+        return False
+    if not counter_mean_mismatch(counter_kw, float(mean_kw)):
+        return False
+    out.setdefault("mismatched_counters", {})[channel] = {
+        "counter_kw": round(float(counter_kw), 3),
+        "mean_kw": round(float(mean_kw), 3),
+    }
+    if channel not in _warned_mismatch_channels:
+        _warned_mismatch_channels.add(channel)
+        logger.warning(
+            "Zählerenergie %s: Zähler ergibt %.2f kW, die Leistung im Mittel %.2f kW — "
+            "zählt der Zähler etwas anderes (falsches Register, Batterie mitgezählt)? "
+            "Slot-Ist bleibt beim Leistungs-Mittelwert, solange beide nicht zusammenpassen.",
+            channel,
+            counter_kw,
+            float(mean_kw),
+        )
+    return True
+
+
 def _note_implausible_counter(
     out: dict[str, Any],
     channel: str,
@@ -509,7 +571,9 @@ def overlay_counter_on_closed(
 
     A counter too coarse for a quarter hour (``counter_readings_too_coarse``) keeps the
     sample mean; its channel is listed in ``coarse_counters``. So does a counter that
-    jumps by more than ``COUNTER_MAX_POWER_KW`` allows (``implausible_counters``).
+    jumps by more than ``COUNTER_MAX_POWER_KW`` allows (``implausible_counters``), and
+    a PV or flex counter whose power does not match the sample mean
+    (``mismatched_counters``, with both values).
     """
     out = dict(closed)
     sources: dict[str, Any] = {
@@ -535,6 +599,11 @@ def overlay_counter_on_closed(
     ):
         _note_implausible_counter(out, CHANNEL_PV, open_r.get(CHANNEL_PV), end_r.get(CHANNEL_PV))
         pv_delta = None
+    judge = mean_judges_counter(closed)
+    if pv_delta is not None and _counter_disagrees(
+        out, CHANNEL_PV, counter_kw=pv_delta / dt_h, mean_kw=closed.get("pv_kw"), judge=judge
+    ):
+        pv_delta = None
     if pv_delta is not None:
         out["pv_energy_kwh"] = round(pv_delta, 4)
         out["pv_kw"] = round(pv_delta / dt_h, 3)
@@ -554,6 +623,8 @@ def overlay_counter_on_closed(
             out, CHANNEL_GRID, open_r.get(CHANNEL_GRID), end_r.get(CHANNEL_GRID)
         )
         grid_delta = None
+    # No mean check for the grid: its mean misses the minutes the cycle pauses the sampler,
+    # and the grid counter is what corrects that (field test 2026-11-23, import boundaries).
     if grid_delta is not None:
         out["grid_energy_kwh"] = round(grid_delta, 4)
         out["grid_kw"] = round(grid_delta / dt_h, 3)

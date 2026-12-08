@@ -133,7 +133,7 @@ def normalize_pv_system(raw: dict, index: int) -> dict:
     pv_id = str(raw.get("id", "")).strip()
     if not pv_id:
         raise ValueError(f"pv_systems[{index}]: id fehlt.")
-    label = str(raw.get("label", pv_id)).strip() or pv_id
+    label = str(raw.get("label") or pv_id).strip() or pv_id
     kwp = float(raw["kwp"])
     if kwp <= 0.0:
         raise ValueError(f"pv_systems[{index}] ('{pv_id}'): kwp muss > 0 sein.")
@@ -155,7 +155,7 @@ def normalize_pv_system(raw: dict, index: int) -> dict:
         "pv_azimuth": float(raw.get("pv_azimuth", raw.get("azimuth", 0.0))),
         "inverter_id": inverter_id,
         "ehal_bindings": {
-            str(k): str(v).strip()
+            str(k): "" if v is None else str(v).strip()
             for k, v in ehal_bindings.items()
             if str(k or "").strip()
         },

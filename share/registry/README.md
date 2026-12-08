@@ -7,8 +7,8 @@ JSON Schema: [`entitlement.schema.json`](entitlement.schema.json).
 
 **Issue (operator only):** PKCS8 private key via
 `EARNIE_REGISTRY_PRIVATE_KEY_PATH` — never commit the private key; store it
-offline / in a password manager. See Earnie-Projekt
-`Entwicklungsplan/Hardware-Registry-Ausstellung.md`.
+offline / in a password manager. The issuing procedure is in the maintainer's
+private operations notes (not published).
 
 **Local/test fallback:** HMAC with `EARNIE_REGISTRY_DEV_SECRET` and
 `--hmac` on the issuer script. Example file

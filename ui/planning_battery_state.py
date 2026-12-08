@@ -305,15 +305,24 @@ def _battery_widget_state_missing(session_scope: str) -> bool:
     return _scoped_key(session_scope, "planning_battery_label") not in st.session_state
 
 
-def _sync_battery_session(session_scope: str, existing: dict, *, file_stamp: str) -> None:
+NEW_BATTERY_DRAFT_KEY = "planning_battery::__new__"
+
+
+def _sync_battery_session(session_scope: str, existing: dict, *, file_stamp: str) -> bool:
+    """Reseed the widgets from ``existing`` when needed; True when this run reseeded."""
+    from ui.auto_persist import forget_new_draft_baseline
+
     scope_changed = st.session_state.get(_SESSION_SYNC_KEY) != session_scope
     file_changed = st.session_state.get(_SESSION_FILE_STAMP_KEY) != file_stamp
     widget_state_missing = _battery_widget_state_missing(session_scope)
     if scope_changed or file_changed or widget_state_missing:
         _clear_scoped_widget_keys(session_scope)
         _seed_battery_widget_state(session_scope, existing)
+        forget_new_draft_baseline(NEW_BATTERY_DRAFT_KEY)
         st.session_state[_SESSION_SYNC_KEY] = session_scope
         st.session_state[_SESSION_FILE_STAMP_KEY] = file_stamp
+        return True
+    return False
 
 
 def _apply_pending_battery_select() -> None:

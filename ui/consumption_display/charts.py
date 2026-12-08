@@ -5,8 +5,10 @@ import plotly.graph_objects as go
 
 from ui.chart_colors import COLOR_BASELOAD, CONSUMER_PALETTE, PV_YELLOW_PALETTE
 from ui.consumption_display.aggregation import (
+    MonthlyCoverage,
     monthly_kwh_by_consumer,
     monthly_kwh_from_series,
+    monthly_kwh_with_coverage,
     monthly_pv_kwh,
     monthly_total_kwh,
     parse_timestamp,
@@ -17,6 +19,7 @@ from ui.consumption_display.types import (
     ScenarioConsumerOverlayBundle,
 )
 from ui.consumption_validation_charts import format_iso_week_label
+from ui.number_format import format_decimal
 from ui.consumption_display.charts_heat_content import (  # noqa: F401  (re-exported)
     _HC_FAN_ALPHA_MAX,
     _HC_FAN_ALPHA_MIN,
@@ -130,16 +133,48 @@ def _add_monthly_imported_pv(
 ) -> None:
     if bundle.pv_imported is None:
         return
-    imported_monthly = monthly_kwh_from_series(bundle.pv_imported, bundle.timestamps)
-    if not imported_monthly:
+    coverage = monthly_kwh_with_coverage(bundle.pv_imported, bundle.timestamps)
+    if not coverage:
         return
-    x_months = months or sorted(imported_monthly.keys())
+    _add_imported_pv_monthly_scatter(fig, coverage, months or sorted(coverage.keys()))
+
+
+def _add_imported_pv_monthly_scatter(
+    fig: go.Figure,
+    coverage: dict[str, MonthlyCoverage],
+    x_months: list[str],
+) -> None:
+    """Monthly "PV importiert": gap for uncovered months, hollow marker for partial ones."""
+    y_values: list[float | None] = []
+    symbols: list[str] = []
+    hover: list[str] = []
+    for month in x_months:
+        entry = coverage.get(month)
+        if entry is None or entry.covered_hours == 0:
+            y_values.append(None)
+            symbols.append("circle")
+            hover.append(f"{month}: keine Daten in der PV-CSV")
+            continue
+        y_values.append(entry.kwh)
+        text = f"{month}: {format_decimal(entry.kwh, 0)} kWh"
+        if entry.is_partial:
+            symbols.append("circle-open")
+            text += (
+                f"<br>Teilmonat: {entry.covered_hours} von {entry.total_hours}"
+                " Stunden aus der CSV"
+            )
+        else:
+            symbols.append("circle")
+        hover.append(text)
     fig.add_scatter(
         name="PV importiert",
         x=x_months,
-        y=[imported_monthly.get(month, 0.0) for month in x_months],
+        y=y_values,
         mode="lines+markers",
-        line=dict(color=_PV_COLOR, width=2, dash="dot"),
+        line={"color": _PV_COLOR, "width": 2, "dash": "dot"},
+        marker={"symbol": symbols, "size": 8},
+        text=hover,
+        hovertemplate="%{text}<extra>PV importiert</extra>",
         yaxis="y",
     )
 
@@ -202,16 +237,9 @@ def csv_validation_monthly_chart(
             offsetgroup="model",
         )
     if bundle.pv_imported is not None:
-        imported_monthly = monthly_kwh_from_series(bundle.pv_imported, bundle.timestamps)
-        if imported_monthly:
-            fig.add_scatter(
-                name="PV importiert",
-                x=months,
-                y=[imported_monthly.get(month, 0.0) for month in months],
-                mode="lines+markers",
-                line=dict(color=_PV_COLOR, width=2, dash="dot"),
-                yaxis="y",
-            )
+        coverage = monthly_kwh_with_coverage(bundle.pv_imported, bundle.timestamps)
+        if coverage:
+            _add_imported_pv_monthly_scatter(fig, coverage, months)
     fig.update_layout(
         barmode="stack",
         title="Monatsverbrauch: Ist vs. Modell (kWh)",

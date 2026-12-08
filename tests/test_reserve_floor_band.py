@@ -21,6 +21,7 @@ from optimizer.powerstation_reserve import (
 from optimizer.reserve_price_floor import (
     BAND_HOLD_SLOTS,
     BAND_MIN_READING_STEPS,
+    FLOOR_SOC_KEY,
     SOC_READING_RESOLUTION_PCT,
     banded_floor_kwh,
     reserve_floor_band_soc_pct,
@@ -108,7 +109,7 @@ def _charge_kw(battery: dict, soc: float, prices: list[float]) -> list[float]:
 
 
 def test_band_without_drain_is_two_reading_steps() -> None:
-    assert reserve_floor_band_soc_pct(_battery(), dt_h=_DT_H) == pytest.approx(
+    assert reserve_floor_band_soc_pct(_battery(**{FLOOR_SOC_KEY: 12.33}), dt_h=_DT_H) == pytest.approx(
         BAND_MIN_READING_STEPS * SOC_READING_RESOLUTION_PCT
     )
     assert BAND_MIN_READING_STEPS >= 2
@@ -116,9 +117,9 @@ def test_band_without_drain_is_two_reading_steps() -> None:
 
 def test_band_follows_the_drain_over_the_hold_slots() -> None:
     # 1 %/h over 8 quarter hours = 2 %: the minimum still rules
-    assert reserve_floor_band_soc_pct(_battery(idle_drain_kw=_DRAIN_KW), dt_h=_DT_H) == pytest.approx(2.0)
+    assert reserve_floor_band_soc_pct(_battery(idle_drain_kw=_DRAIN_KW, **{FLOOR_SOC_KEY: 12.33}), dt_h=_DT_H) == pytest.approx(2.0)
     # 4 %/h: the drain of BAND_HOLD_SLOTS slots
-    strong = _battery(idle_drain_kw=0.6)
+    strong = _battery(idle_drain_kw=0.6, **{FLOOR_SOC_KEY: 12.33})
     expected = 0.6 * BAND_HOLD_SLOTS * _DT_H / _CAP_KWH * 100.0
     assert reserve_floor_band_soc_pct(strong, dt_h=_DT_H) == pytest.approx(expected)
     assert expected > 2.0
@@ -219,10 +220,10 @@ def test_gap_beyond_the_band_is_refilled_in_one_block_up_to_the_floor() -> None:
     charge = _charge_kw(battery, 10.0, [_HIGH] * 16)
     assert charge[0] > 0.0
     assert all(c <= _KW_TOL for c in charge[1:]), "refill spread over several slots"
-    # The MILP has no idle drain (2026-11-24): the block is the gap alone; the next cycles
-    # refill the drain through the band.
+    # The block is the gap plus the drain of slot 0 (the MILP drains above the floor); the
+    # bound sinks with the drain afterwards, so nothing is topped up.
     gap = _FLOOR_KWH - 10.0 / 100.0 * _CAP_KWH
-    assert charge[0] * _DT_H * _ETA == pytest.approx(gap, abs=1e-3)
+    assert charge[0] * _DT_H * _ETA == pytest.approx(gap + _DRAIN_KW * _DT_H, abs=1e-3)
 
 
 # --- replay of the live day 2026-11-21 -----------------------------------------------------------

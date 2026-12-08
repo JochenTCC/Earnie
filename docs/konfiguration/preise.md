@@ -6,7 +6,7 @@ Diese Seite beschreibt die Konfiguration: Tariftypen, JSON-Felder und Datenquell
 
 ## Überblick: Woher kommen die Preise?
 
-Live-Bezugspreise entstehen aus Spot-Tarifen (`spot_hourly` u. a.) und dem Day-Ahead-Marktpreis. Den Marktpreis holt Earnie über die Edibert-Bibliothek, in dieser Reihenfolge:
+Live-Bezugspreise entstehen aus Spot-Tarifen (`spot_hourly` u. a.) und dem Day-Ahead-Marktpreis. Den Marktpreis holt Earnie über die Earnie-TarEd-Bibliothek, in dieser Reihenfolge:
 
 1. Cache, solange er das erwartete Fenster abdeckt,
 2. **ENTSO-E**, wenn `ENTSOE_API_TOKEN` in `config/.env` gesetzt ist,
@@ -35,7 +35,7 @@ Der Arbeitspreis für die Netznutzung steht am Hausprofil unter **Netzanschluss 
 - Earnie addiert ihn **vor** der USt zum Bezugspreis. Das gilt für Live-MILP und SE und für alle Import-Typen.
 - In Fake-Jahresrechnungen erscheint er als eigene Position. Earnie rechnet ihn dafür aus dem Energiebezug heraus; bei Zeitfenstern ist er je Fenster aufgeschlüsselt.
 - Der Arbeitspreis kann **zeitabhängig** sein (SNAP/WiNAP, siehe unten).
-- **Leistungspreis:** Ab 2027 kommt je Monat ein Betrag für die höchste Viertelstunde des Netzbezugs dazu. Wie Earnie ihn rechnet und eine Bezugsgrenze einplant, steht unter [Leistungspreis und Bezugsgrenze](#leistungspreis-und-bezugsgrenze).
+- **Leistungsabhängiges Netzentgelt:** In Österreich kommt ab 2027 je Monat ein Betrag für die höchste Viertelstunde des Netzbezugs dazu. Wie Earnie es rechnet und eine Bezugsgrenze einplant, steht unter [Leistungsabhängiges Netzentgelt und Bezugsgrenze](#leistungsabhängiges-netzentgelt-und-bezugsgrenze).
 - **Netzverlust und Abgaben je kWh:** Der Katalog führt je Netzbereich auch das Netzverlustentgelt und die bundesweiten Abgaben (Erneuerbaren-Förderbeitrag, Elektrizitätsabgabe für Haushalte). Earnie addiert sie wie den Arbeitspreis vor der USt zum Bezugspreis. In Live-MILP und SE zählen sie also mit. Zeitregeln wie SNAP ändern sie nicht.
 - **Feste Beträge je Jahr:** Grundpauschale, Förderbeitrag auf die Grundpauschale und Erneuerbaren-Förderpauschale stehen ebenfalls im Katalog, in Österreich zusammen 76,82 € netto je Jahr. Der Szenario-Explorer zählt je Kalendermonat ein Zwölftel davon, mit der USt des Bezugstarifs; bei 20 % USt sind das 7,68 € je Monat. Die Fake-Jahresrechnung zeigt jeden Betrag einzeln. Live-MILP und Slotpreise enthalten sie nicht.
 - **Anzeige im Hauskonfigurator:** Unter dem gewählten Netzbereich steht, was er neben dem Arbeitspreis je kWh und je Jahr kostet.
@@ -75,6 +75,7 @@ Im Hauskonfigurator (**Netzanschluss & Netzentgelt** → **Netzbereich (Netznutz
 - Das Formular ändert nur den Arbeitspreis. Steht im eigenen Netzbereich in `user_grid_fees.json` mehr, zum Beispiel Zeitregeln oder eine vom Migrations-Assistenten verschobene Grundgebühr, bleibt das beim Speichern erhalten. Eine Zeile unter dem Eingabefeld zeigt es an.
 - Zeitregeln bearbeitet das Formular nicht. Dafür trägt man sie in `user_grid_fees.json` ein. Jeder Netzbereich aus dieser Datei steht auch in der Auswahl.
 - `0` Cent/kWh heißt bewusst „kein Netzentgelt“.
+- Verweist das Hausprofil auf seinen eigenen Netzbereich, der in `user_grid_fees.json` aber fehlt, bleibt das Feld **Netznutzung Arbeitspreis (Cent/kWh)** leer und Earnie zeigt einen Fehler. Das Hausprofil wird erst gespeichert, wenn ein Arbeitspreis eingetragen ist; Earnie setzt dafür nicht still 0 ein.
 - IDs in `user_grid_fees.json` beginnen mit `user_`. Dieselbe ID in `grid_fees.json` und `user_grid_fees.json` ist ein Ladefehler.
 - Ein neues Hausprofil hat keinen vorausgewählten Netzbereich; ohne Auswahl speichert der Hauskonfigurator das Profil nicht.
 
@@ -84,13 +85,17 @@ Beide Netzentgelt-Dateien gehören wie die Tarifdateien zum **Tarif-Track** (Fel
 
 Das noch ältere Feld `netznutzung_arbeitspreis_cent_kwh` stellt derselbe Wizard-Lauf zuerst auf das Objekt `netznutzung` um.
 
-### Leistungspreis und Bezugsgrenze
+### Leistungsabhängiges Netzentgelt und Bezugsgrenze
 
-Ab 2027 rechnen die österreichischen Netzbetreiber einen Teil des Netzentgelts als **Leistungspreis** ab (Systemnutzungsentgelte-Verordnung SNE-G-V, BGBl. II Nr. 299/2026). Maßgeblich ist je Kalendermonat die höchste Viertelstunde des Netzbezugs, gemittelt über die Viertelstunde. Für Haushalte (Netzebene 7) gibt es zwei Sätze in Cent je kW und Monat: einen bis 10 kW und einen höheren für den Anteil darüber. Abgerechnet werden mindestens 2 kW. Ein angebrochener Monat zählt voll.
+Ab 2027 rechnen die österreichischen Netzbetreiber einen Teil des Netzentgelts leistungsabhängig ab (**leistungsabhängiges Netzentgelt**, Systemnutzungsentgelte-Verordnung SNE-G-V, BGBl. II Nr. 299/2026). Maßgeblich ist je Kalendermonat die höchste Viertelstunde des Netzbezugs, gemittelt über die Viertelstunde. Für Haushalte (Netzebene 7) gibt es zwei Sätze in Cent je kW und Monat: einen bis 10 kW und einen höheren für den Anteil darüber. Abgerechnet werden mindestens 2 kW. Ein angebrochener Monat zählt voll.
 
-**Start je Netzbereich.** Die Verordnung gilt ab 1.1.2027, der Netzbetreiber kann den Start für seinen Netzbereich aber bis 30.6.2028 hinausschieben. Earnie rechnet den Leistungspreis deshalb nur für Monate, die ein Eintrag des Netzbereichs abdeckt. Vor dem ersten Eintrag fällt keiner an, und eine Bezugsgrenze bleibt inaktiv; Monitor und Szenario-Formular sagen dann „Die Grenze bleibt inaktiv bis …“. Fehlt nach dem Start ein Monat, meldet Earnie einen Fehler, statt mit 0 zu rechnen.
+**Start je Netzbereich.** Die Verordnung gilt ab 1.1.2027, das gestufte leistungsabhängige Netzentgelt regulär ab 1.12.2027. Eine weitere Verordnung kann den Start je Netzbereich auf einen Termin zwischen 1.1.2027 und 30.6.2028 legen (§ 6 Abs. 3a und 3b SNE-G-V).
 
-**Preise und ihr Status.** Die Sätze je Netzbereich legt erst die Tarifverordnung (SNE-T-V) fest. Bis dahin enthält der Katalog **keine** Leistungspreise. Wer schon jetzt rechnen will, trägt sie in einen eigenen Netzbereich in `user_grid_fees.json` ein (siehe [Eigener Arbeitspreis](#eigener-arbeitspreis-benutzer-netzbereich)), zum Beispiel:
+**Übergangszeit.** Bis zum Start im Netzbereich gilt eine Übergangsregel (§ 6 Abs. 3a SNE-G-V): Kunden ohne Leistungsmessung zahlen einen festen Betrag je Zählpunkt statt eines leistungsabhängigen Netzentgelts, die Monatsspitze kostet dann nichts. „Ohne Leistungsmessung“ heißt, dass der Netzbetreiber die Leistung nicht misst und verrechnet; ein Viertelstunden-Smart-Meter allein ändert das nicht. Das betrifft in der Regel Haushalte, und Earnie rechnet immer mit nicht gemessener Leistung (`power_metering`, siehe [Netznutzung am Hausprofil](#netznutzung-am-hausprofil-netznutzung)). Kunden mit Leistungsmessung zahlen in der Übergangszeit einen einheitlichen Satz je kW, ohne 10-kW-Stufe. Ein eigener Eintrag (siehe unten) beginnt deshalb mit dem Start des gestuften leistungsabhängigen Netzentgelts im eigenen Netzbereich.
+
+Earnie rechnet das leistungsabhängige Netzentgelt deshalb nur für Monate, die ein Eintrag des Netzbereichs abdeckt. Vor dem ersten Eintrag fällt keines an, und eine Bezugsgrenze bleibt inaktiv; Monitor und Szenario-Formular sagen dann „Die Grenze bleibt inaktiv bis …“. Fehlt nach dem Start ein Monat, meldet Earnie einen Fehler, statt mit 0 zu rechnen.
+
+**Preise und ihr Status.** Die Sätze je Netzbereich legt erst die Tarifverordnung (SNE-T-V) fest. Bis dahin enthält der Katalog **keine** Sätze für das leistungsabhängige Netzentgelt. Wer schon jetzt rechnen will, trägt sie in einen eigenen Netzbereich in `user_grid_fees.json` ein (siehe [Eigener Arbeitspreis](#eigener-arbeitspreis-benutzer-netzbereich)), zum Beispiel:
 
 ```json
 "capacity_charges": [
@@ -102,8 +107,8 @@ Ab 2027 rechnen die österreichischen Netzbetreiber einen Teil des Netzentgelts 
       { "up_to_kw": 10, "cent_per_kw_month": 150 },
       { "up_to_kw": null, "cent_per_kw_month": 300 }
     ],
-    "valid_from": "2027-01-01",
-    "valid_to": "2027-12-31"
+    "valid_from": "2027-12-01",
+    "valid_to": null
   }
 ]
 ```
@@ -115,14 +120,14 @@ Die Zahlen sind Platzhalter. Die Sätze sind netto; Earnie rechnet die USt des B
 - **Szenario-Explorer:** Er weist den Betrag je Kalendermonat aus, für jede Vergleichsstufe und für die Optimierung ([Tarife und Preise nachrechnen](../referenz/tarife-quellen.md) (auf Englisch)).
 - **Monitor:** Er zeigt im laufenden Monat die gemessene Spitze, die abgerechnete Leistung und den Betrag bisher ([Betriebsmodi](../ui/betriebsmodi.md#sunset-2-sunset-seite-monitor)).
 - **Bezugsgrenze:** Am Szenario lässt sich eine Grenze für den Netzbezug je Viertelstunde eintragen, dazu eine Sicherheitsmarge ([Konfiguration](overview.md), [Handbuch](../user-manual/Benutzer-Handbuch-Earnie.md)). Der Plan hält den Bezug dann unter Grenze minus Sicherheitsmarge. Den Preis selbst kennt die Planung nicht: Earnie wägt nicht ab, ob sich ein Überschreiten in diesem Monat lohnen würde. Die Grenze wählt der Nutzer.
-- **Vorgehen:** Zuerst im Szenario-Explorer Varianten mit verschiedenen Grenzen vergleichen, denn eine enge Grenze kann mehr Strom kosten, als sie beim Leistungspreis spart. Dann die Grenze im Live-Betrieb auf **Beobachten** stellen: Earnie steuert wie ohne Grenze und zeigt auf dem Monitor, wo er eingegriffen hätte und was das gespart hätte. Erst danach auf **Danach planen** umstellen.
+- **Vorgehen:** Zuerst im Szenario-Explorer Varianten mit verschiedenen Grenzen vergleichen, denn eine enge Grenze kann mehr Strom kosten, als sie beim leistungsabhängigen Netzentgelt spart. Dann die Grenze im Live-Betrieb auf **Beobachten** stellen: Earnie steuert wie ohne Grenze und zeigt auf dem Monitor, wo er eingegriffen hätte und was das gespart hätte. Erst danach auf **Danach planen** umstellen.
 
 **Batterie nach Plan.** Mit **Danach planen** verteilt der Plan die Batterie oft über mehrere teure Viertelstunden und entlädt in jeder nur einen Teil des Verbrauchs. Im Automatikbetrieb würde der Wechselrichter den ganzen Verbrauch decken und die Batterie zu früh leeren. Earnie setzt deshalb in Viertelstunden mit Grenze die Entladegrenze des Wechselrichters auf die geplante Leistung. Liegt der Verbrauch über der Prognose, hebt Earnie die Grenze so weit an, dass der Bezug auf dem geplanten Wert bleibt. Zwangsladen holt einen Rückstand zum geplanten SoC höchstens bis zur Grenze auf. Der Szenario-Explorer bucht genauso.
 
 **Ein zuverlässiger Plan, keine Garantie.** Earnie plant jede Viertelstunde so, dass der Bezug unter der Grenze bleibt. Die gemessene Spitze kann trotzdem höher liegen:
 
 - **Keine Regelung innerhalb der Viertelstunde.** Earnie plant einmal je Viertelstunde. Schaltet jemand Herd, Wasserkocher oder Waschmaschine ein, steigt der Bezug, und Earnie reagiert erst mit dem nächsten Plan.
-- **Lastprognose und Messung.** Der Plan rechnet mit einer geschätzten Grundlast, und Earnie misst den Bezug selbst, nicht mit dem Zähler des Netzbetreibers. Die Sicherheitsmarge, vorbelegt mit 0,7 kW, fängt den üblichen Fehler beider ab, nicht jeden. Der Wert stammt aus einem Vergleich mit den Viertelstundenwerten des Netzbetreibers über knapp zwei Wochen an einer Anlage. Wer schon eine Grenze mit 0,3 kW gespeichert hat, behält diesen Wert und sollte ihn anheben.
+- **Lastprognose und Messung.** Der Plan rechnet mit einer geschätzten Grundlast, und Earnie misst den Bezug selbst, nicht mit dem Zähler des Netzbetreibers. Die Sicherheitsmarge, vorbelegt mit 0,5 kW, fängt den üblichen Fehler beider ab, nicht jeden. Der Wert stammt aus einem Vergleich mit den Viertelstundenwerten des Netzbetreibers über knapp zwei Wochen an einer Anlage. Wer schon eine Grenze mit 0,3 kW gespeichert hat, behält diesen Wert und sollte ihn anheben.
 - **Plan hält die Grenze nicht.** Reichen Batterie und Verschieben nicht, etwa bei hoher Grundlast, leerer Batterie oder einem Verbraucher, der sein Ziel erreichen muss, nennt der Monitor die Viertelstunden und die Ursache.
 - **Ohne Plan keine Grenze.** Im Automatikbetrieb und in Fenstern ohne Optimierung gilt die Grenze nicht; Protokoll und Monitor vermerken das.
 - **Einmal überschritten.** Liegt die Spitze des Monats schon über der Grenze, plant Earnie bis zu dieser Spitze, weil sie ohnehin bezahlt wird.
@@ -130,9 +135,9 @@ Die Zahlen sind Platzhalter. Die Sätze sind netto; Earnie rechnet die USt des B
 
 ### Land am Hausprofil
 
-Der Hauskonfigurator speichert unter Standort das Feld `land` (`AT`/`DE`/`CH`). Im Szenarienkonfigurator ist der Filter **Land** Pflicht (kein „Alle“); er wird aus dem gewählten Hausprofil vorbelegt.
+Der Hauskonfigurator speichert unter Standort das Feld `land` (`AT`/`DE`/`CH`). Steht in `house_profiles.json` ein anderer Wert, ist das ein Ladefehler des Hausprofils mit Hinweis auf die erlaubten Werte. Fehlt das Feld, gilt `AT`. Im Szenarienkonfigurator ist der Filter **Land** Pflicht (kein „Alle“); er wird aus dem gewählten Hausprofil vorbelegt.
 
-Optional speichert er daneben die **Region (Feiertage)** als Feld `region`: Bundesland bzw. Kanton für den Feiertagskalender (AT `1` Burgenland … `9` Wien, DE z. B. `BY`, CH z. B. `ZH`). Tarife mit Zeitregeln nach Wochentag oder Feiertag (z. B. Benutzertarife aus Edibert, siehe unten) brauchen sie zum Rechnen. Ohne Region gibt es keinen Feiertagskalender. Eine unbekannte Region lehnt Earnie beim Speichern ab.
+Optional speichert er daneben die **Region (Feiertage)** als Feld `region`: Bundesland bzw. Kanton für den Feiertagskalender (AT `1` Burgenland … `9` Wien, DE z. B. `BY`, CH z. B. `ZH`). Tarife mit Zeitregeln nach Wochentag oder Feiertag (z. B. Benutzertarife aus Earnie-TarEd, siehe unten) brauchen sie zum Rechnen. Ohne Region gibt es keinen Feiertagskalender. Eine unbekannte Region lehnt Earnie beim Speichern ab.
 
 Die Region schlägt auch den **Netzbereich** vor. Jeder österreichische Katalog-Netzbereich nennt in `grid_fees.json` sein Bundesland (Feld `regions`). Liegt in der gewählten Region genau ein Netzbereich, setzt der Hauskonfigurator ihn beim Wählen der Region; eine Zeile unter dem Netzbereich sagt das. In Österreich gilt das für Burgenland, Niederösterreich, Salzburg und Wien. In Kärnten, Oberösterreich, Steiermark, Tirol und Vorarlberg gibt es zusätzlich ein Stadt- bzw. Talnetz (Klagenfurt, Linz, Graz, Innsbruck, Kleinwalsertal); dort wählt der Benutzer selbst.
 
@@ -145,7 +150,7 @@ Die Region schlägt auch den **Netzbereich** vor. Jeder österreichische Katalog
 
 Die Live-Optimierung löst die `import_tariff_id` des Live-Szenarios gegen `earnie_env/config/tariffs.json` auf (Seed aus öffentlichem [`share/config/tariffs.json`](../../share/config/tariffs.json)). Aufschläge stehen **am Tarif-Eintrag** (`settlement_fee_cent_kwh`, `markup_percent`, `vat_percent` / `prices_include_vat`).
 
-Die Preise je Slot berechnet die Tarif-Bibliothek [Edibert](https://github.com/JochenTCC/Edibert) – für Live und für den Szenario-Explorer dieselbe Rechnung. Jedes Szenario braucht dafür einen **Bezugs- und einen Einspeisetarif** (Katalog, Benutzertarif oder **Eigener Festpreis**). Ohne Tarif bricht die Berechnung mit einer Meldung ab; Earnie nimmt weder den Tarif des Live-Szenarios noch einen festen Ersatzwert. Ältere Szenarien mit `k_push_cent` / `feed_in_mode` ohne Einspeisetarif stellt der **Migrations-Wizard** um (Frage je Szenario).
+Die Preise je Slot berechnet die Tarif-Bibliothek [Earnie-TarEd](https://github.com/JochenTCC/Earnie-TarEd) – für Live und für den Szenario-Explorer dieselbe Rechnung. Jedes Szenario braucht dafür einen **Bezugs- und einen Einspeisetarif** (Katalog, Benutzertarif oder **Eigener Festpreis**). Ohne Tarif bricht die Berechnung mit einer Meldung ab; Earnie nimmt weder den Tarif des Live-Szenarios noch einen festen Ersatzwert. Ältere Szenarien mit `k_push_cent` / `feed_in_mode` ohne Einspeisetarif stellt der **Migrations-Wizard** um (Frage je Szenario).
 
 ### Marktpreise abrufen
 
@@ -155,7 +160,7 @@ Die Marktpreise (Live) kommen aus der Gebotszone des Hausprofil-`land` (AT / DE-
 - **ENTSO-E:** Mit `ENTSOE_API_TOKEN` in `config/.env` fragt Earnie zuerst die **ENTSO-E Transparency Platform** ab (A44 Day-Ahead). AT/DE-LU liefern meist PT15M, CH derzeit PT60M; stündliche Werte gelten für alle vier Viertelstunden.
 - **Energy-Charts:** Ohne Token oder wenn ENTSO-E nicht das ganze Fenster liefert, folgt **Energy-Charts** (Fraunhofer).
 - **aWATTar:** Danach **aWATTar** (stündlich, auf 15-Min-Slots aufgeteilt), nur für AT (`api.awattar.at`) und DE (`api.awattar.de`). **CH hat keine dritte Quelle.**
-- **Cache:** Der letzte Abruf liegt unter `runtime/edibert_market/market_<zone>.json`. Deckt er das Fenster ab, fragt Earnie keine Quelle. Fehlt etwas, fragt Earnie höchstens alle 10 Minuten erneut nach.
+- **Cache:** Der letzte Abruf liegt unter `runtime/tared_market/market_<zone>.json`. Deckt er das Fenster ab, fragt Earnie keine Quelle. Fehlt etwas, fragt Earnie höchstens alle 10 Minuten erneut nach.
 - **Ausfall aller Quellen:** Earnie nimmt die beste Teilantwort (auch aus dem Cache) und meldet die fehlenden Viertelstunden im Log; die Lücke füllt die Strategie für fehlende Preise. Ohne jeden Preis bricht der Lauf mit „Keine Day-Ahead-Preise“ ab.
 - **Land:** Fehlt `land` im Hausprofil oder ist es unbekannt, bricht der Abruf mit einer Fehlermeldung ab.
 
@@ -194,23 +199,23 @@ Die Live-Optimierung löst die `export_tariff_id` des Live-Szenarios auf. Bei Ty
 
 ### Benutzertarife (`user_tariffs.json`)
 
-Eigene Tarife entstehen auf der Seite **Konfiguration → Tarife** (Tarif-Editor von [Edibert](https://github.com/JochenTCC/Edibert), eingebettet in Earnie; Beschreibung im [Benutzer-Handbuch](../user-manual/Benutzer-Handbuch-Earnie.md#tarife-benutzertarife)). Sie liegen in `user_tariffs.json` **neben** `tariffs.json` (gleiches Verzeichnis, gleiche Struktur, IDs beginnen mit `user_`). Earnie liest die Datei, wenn sie existiert; fehlt sie, gibt es einfach keine Benutzertarife. Die Datei gehört zum Config-Paket (Export/Import).
+Eigene Tarife entstehen auf der Seite **Konfiguration → Tarife** (Tarif-Editor von [Earnie-TarEd](https://github.com/JochenTCC/Earnie-TarEd), eingebettet in Earnie; Beschreibung im [Benutzer-Handbuch](../user-manual/Benutzer-Handbuch-Earnie.md#tarife-benutzertarife)). Sie liegen in `user_tariffs.json` **neben** `tariffs.json` (gleiches Verzeichnis, gleiche Struktur, IDs beginnen mit `user_`). Earnie liest die Datei, wenn sie existiert; fehlt sie, gibt es einfach keine Benutzertarife. Die Datei gehört zum Config-Paket (Export/Import).
 
 - Nach jedem Speichern oder Löschen auf der Seite Tarife prüft Earnie die Tarife einmal (Katalog, Benutzertarife, Netzbereiche, Hausprofile und die Tarif-Verweise der Szenarien) und zeigt Befunde als Fehlermeldung.
 - Nutzt ein Szenario einen Benutzertarif, fragt der Editor vor dem Löschen nach und nennt die Szenarien. Nach dem Löschen meldet die Prüfung diese Szenarien, bis dort ein anderer Tarif gewählt ist; Earnie setzt die Auswahl nicht von sich aus zurück.
 
 - Im Szenarienkonfigurator erscheinen Benutzertarife mit dem Zusatz **· Benutzertarif** in den Dropdowns Bezug und Einspeise.
-- Benutzertarife mit Zeitregeln (`rules`), Preisunter- oder -obergrenze (`price_floor_cent_kwh` / `price_cap_cent_kwh`) berechnet Earnie über Edibert wie jeden anderen Tarif.
-- Edibert prüft die Datei streng: ein falsches ID-Präfix, ein unbekanntes Feld oder eine doppelte ID ist ein Ladefehler mit Hinweis auf `user_tariffs.json`. Jeder Benutzertarif braucht wie Katalog-Tarife ein `land` und einen `vat_percent` (`0` erlaubt).
+- Benutzertarife mit Zeitregeln (`rules`), Preisunter- oder -obergrenze (`price_floor_cent_kwh` / `price_cap_cent_kwh`) berechnet Earnie über Earnie-TarEd wie jeden anderen Tarif.
+- Earnie-TarEd prüft die Datei streng: ein falsches ID-Präfix, ein unbekanntes Feld oder eine doppelte ID ist ein Ladefehler mit Hinweis auf `user_tariffs.json`. Jeder Benutzertarif braucht wie Katalog-Tarife ein `land` und einen `vat_percent` (`0` erlaubt).
 - **Migration (Tarifformat 1):** Für Benutzertarife ohne `vat_percent` fragt der Migrations-Wizard den USt-Satz ab. Er schlägt den Standardsatz des Landes vor (AT 20 %, DE 19 %, CH 8,1 %), übernimmt ihn aber nur nach Bestätigung (Schaltfläche **Vorschlag übernehmen** oder eigener Wert).
-- **Netz-Grundgebühr (`grid_monthly_fee_eur`):** Seit Edibert 0.1.12 gehört die monatliche Netz-Grundgebühr zum Netzbereich, nicht mehr zum Tarif. Ein Benutzertarif mit `grid_monthly_fee_eur` ist ein Ladefehler mit Hinweis auf die Migration. Der Migrations-Wizard verschiebt den Betrag als feste Jahresgebühr (`grid_base_fee`) in den eigenen Netzbereich, wenn alle Hausprofile denselben Benutzer-Netzbereich verwenden. Nutzen die Hausprofile verschiedene Netzbereiche oder einen Katalog-Netzbereich, oder haben mehrere Tarife verschiedene Werte, blockiert der Wizard und nennt die Tarife; das Feld ist dann von Hand zu entfernen. Im Szenario-Explorer zählt sie dann wie die übrigen festen Beträge des Netzbereichs (siehe [Netznutzungsentgelte](#netznutzungsentgelte-arbeitspreis)).
+- **Netz-Grundgebühr (`grid_monthly_fee_eur`):** Seit Earnie-TarEd 0.1.12 gehört die monatliche Netz-Grundgebühr zum Netzbereich, nicht mehr zum Tarif. Ein Benutzertarif mit `grid_monthly_fee_eur` ist ein Ladefehler mit Hinweis auf die Migration. Der Migrations-Wizard verschiebt den Betrag als feste Jahresgebühr (`grid_base_fee`) in den eigenen Netzbereich, wenn alle Hausprofile denselben Benutzer-Netzbereich verwenden. Nutzen die Hausprofile verschiedene Netzbereiche oder einen Katalog-Netzbereich, oder haben mehrere Tarife verschiedene Werte, blockiert der Wizard und nennt die Tarife; das Feld ist dann von Hand zu entfernen. Im Szenario-Explorer zählt sie dann wie die übrigen festen Beträge des Netzbereichs (siehe [Netznutzungsentgelte](#netznutzungsentgelte-arbeitspreis)).
 - **Teilen mit der Tarifdatenbank:** nur mit eigener Zustimmung auf der Seite *Tarife* (siehe [Benutzer-Handbuch](../user-manual/Benutzer-Handbuch-Earnie.md#tarife-benutzertarife)). Die Antwort steht in `runtime/tariff_share.json`; ohne Zustimmung bekommt der Editor weder Sendeweg noch Serververbindung.
 
 ## Planung & Backtesting
 
 Der veröffentlichte Katalog liegt in [`share/config/tariffs.json`](../../share/config/tariffs.json) mit dem Root-Feld `catalog_as_of`. Zur Laufzeit nutzt Earnie `earnie_env/config/tariffs.json`; beim Bootstrap kopiert Earnie den Katalog bei Bedarf aus `share`. Szenarien in `backtesting_scenarios.json` verweisen auf `import_tariff_id` und `export_tariff_id` (oder auf `__user_fixed__` mit szenario-lokalen Cent-Feldern, siehe oben).
 
-**Basiskatalog ohne neue Einträge (ab 2.8):** `share/config/tariffs.json` und `share/config/grid_fees.json` bekommen nur noch Korrekturen bestehender Einträge und die neuen Monatswerte der Referenzkurven, aber keine neuen Tarife oder Netzbereiche. Ein Tarif, der im Katalog fehlt, wird als Benutzertarif auf der Seite *Tarife* angelegt (siehe [Benutzertarife](#benutzertarife-usertariffsjson)). Neue Katalogtarife kommen künftig über den Community-Katalog von Edibert.
+**Basiskatalog ohne neue Einträge (ab 2.8):** `share/config/tariffs.json` und `share/config/grid_fees.json` bekommen nur noch Korrekturen bestehender Einträge und die neuen Monatswerte der Referenzkurven, aber keine neuen Tarife oder Netzbereiche. Ein Tarif, der im Katalog fehlt, wird als Benutzertarif auf der Seite *Tarife* angelegt (siehe [Benutzertarife](#benutzertarife-usertariffsjson)). Neue Katalogtarife kommen künftig über den Community-Katalog von Earnie-TarEd.
 
 ### Import-Typen
 
@@ -230,7 +235,7 @@ Der veröffentlichte Katalog liegt in [`share/config/tariffs.json`](../../share/
 
 Beispiel mit Prozentabschlag: Katalog-id `dynamic_epex` (aWATTar SUNNY SPOT) als `spot_hourly` mit `feed_in_fee_factor: 0.19`.
 
-Die Berechnung macht Edibert (Anbindung in [`data/edibert_slot_prices.py`](../../data/edibert_slot_prices.py)). Die MILP-Matrix nutzt `k_act` (Bezug) und `k_push_act` (Einspeisung) je **15-Min-Slot** (`dt_h = 0.25`).
+Die Berechnung macht Earnie-TarEd (Anbindung in [`data/tared_slot_prices.py`](../../data/tared_slot_prices.py)). Die MILP-Matrix nutzt `k_act` (Bezug) und `k_push_act` (Einspeisung) je **15-Min-Slot** (`dt_h = 0.25`).
 
 **Abrechnung vs. Plan:** Earnie plant alle Lieferanten auf derselben QH-Matrix, sowohl solche mit Viertelstunden-EPEX (z. B. VKW, Tibber) als auch solche mit Stundenprodukt (z. B. aWATTar HOURLY). Stündliche Marktdaten (CH auf Energy-Charts, aWATTar-Fallback, Historie vor ~2025-10) expandiert Earnie auf vier gleiche QH-Preise. Tarife mit `settlement_mtu: 60min` rechnen mit dem Mittel der vier Viertelstunden **der echten Stunde**. Beginnt oder endet der Planungshorizont mitten in einer Stunde, holt Earnie die fehlenden Viertelstunden-Börsenpreise dieser Stunde dazu (Day-Ahead, sonst Spiegelung bzw. Prognose wie im Horizont), statt nur die vorhandenen zu mitteln. In der Herbst-Zeitumstellung zählen die beiden 02:00-Stunden getrennt.
 
@@ -289,12 +294,14 @@ Block `market_prices` in `config.json`:
 | `missing_price_strategy` | `forecast` (Standard) oder `mirror` |
 | `forecast_model_path` | Pfad zu `price_model_coefficients.json` (Default: `share/data/price_model_coefficients.json`; Fallback `data/cache/…`; für Strategie `forecast`) |
 | `live_bias_enabled` | Rollierende EPEX-Bias-Korrektur auf prognostizierte Slots (Standard: `true`) |
-| `live_bias_lookback_hours` | Lookback-Fenster in Stunden (Standard: `48`) |
-| `live_bias_cap_cent_kwh` | Absolute Kappe ±Cent/kWh (Standard: `12.0`) |
+| `live_bias_lookback_hours` | Lookback-Fenster in Stunden vor dem ersten prognostizierten Slot (Standard: `48`) |
+| `live_bias_cap_cent_kwh` | Absolute Kappe ±Cent/kWh, für Bias und Anschluss (Standard: `12.0`) |
+| `live_bias_seam_hours` | Bekannte Stunden vor dem ersten prognostizierten Slot, deren Abweichung den Anschluss bestimmt (Standard: `2`) |
+| `live_bias_seam_decay_hours` | Stunden, in denen der Anschluss in Stundenstufen in den Bias übergeht; `0` schaltet den Anschluss ab (Standard: `8`) |
 
 Wenn keine Preisquelle der Kaskade (Cache, ENTSO-E, Energy-Charts, aWATTar) für späte Stunden des Horizonts schon Preise liefert, gilt die gewählte Strategie:
 
-- **`forecast` (Standard):** Ein OLS-Korrelationsmodell extrapoliert die fehlenden Stunden. Als Live-Features dienen die Open-Meteo-Wetterprognose und ein stündlicher EU-Leistungs-Stand-in aus dem letzten Archivtag. Charts zeigen diese Stunden als grünen Bereich (siehe [Charts](../ui/charts.md)). Mit dem Standard `live_bias_enabled` korrigiert Earnie die prognostizierten EPEX-Werte rollierend (Day-Ahead − OLS), begrenzt durch `live_bias_cap_cent_kwh`.
+- **`forecast` (Standard):** Ein OLS-Korrelationsmodell extrapoliert die fehlenden Stunden. Als Live-Features dienen die Open-Meteo-Wetterprognose und ein stündlicher EU-Leistungs-Stand-in aus dem letzten vollständigen Archivtag mit allen 24 Stunden. Ist der letzte Archivtag der Tag der Umstellung auf Sommerzeit (23 Stunden), nimmt Earnie den Tag davor und schreibt das ins Log. Charts zeigen diese Stunden als grünen Bereich (siehe [Charts](../ui/charts.md)). Mit dem Standard `live_bias_enabled` korrigiert Earnie die prognostizierten EPEX-Werte rollierend (Day-Ahead − OLS), begrenzt durch `live_bias_cap_cent_kwh`. Der Bias ist die mittlere Abweichung der `live_bias_lookback_hours` Stunden vor dem ersten prognostizierten Slot; bekannte Preise des Horizonts zählen also mit. Damit die Prognose an die letzten bekannten Preise anschließt, beginnt sie mit der mittleren Abweichung der letzten `live_bias_seam_hours` bekannten Stunden und geht über `live_bias_seam_decay_hours` in gleichmäßigen Stundenstufen in den Bias über; alle Viertelstunden einer Stunde haben dieselbe Korrektur. Der erste prognostizierte Slot liegt damit auf dem Niveau dieser Stunden, nicht exakt auf dem letzten Viertelstundenpreis. Fehlen mehrere getrennte Abschnitte, erhält jeder Abschnitt seinen eigenen Bias und Anschluss. Fehlt für eine dieser Stunden ein Preis oder ein Feature, gilt ab dem ersten Slot der Bias; das Log meldet das als Warnung. Lassen sich die Features der Stunden vor dem Planungsstart nicht laden, prognostiziert Earnie ohne Korrektur und meldet das ebenfalls als Warnung. Jeder prognostizierte Slot trägt seine Korrektur im Feld `live_bias_cent_kwh`.
 - **`mirror`:** gleiche Uhrzeit am nächsten früheren Tag mit Preis (bis 7 Tage zurück; über die Zeitumstellung hinweg gilt die Uhrzeit, nicht der Abstand in Stunden). Ein Stundenwert gilt für alle vier Viertelstunden seiner Stunde. Earnie nutzt diese Strategie auch automatisch, wenn Modell oder Features nicht geladen werden können, und für einzelne Stunden ohne Features.
   Ist ein Datendienst (z. B. Energy-Charts) nicht erreichbar, bricht Earnie den Abruf beim ersten Verbindungsfehler ab und versucht es erst nach einer Stunde wieder, damit ein Lauf nicht minutenlang wartet. Wer die EU-Abrufe ganz abschalten möchte, setzt `missing_price_strategy` auf `mirror`.
   Liefert Energy-Charts für ein Land keine EU-Leistungsdaten („no content available“, z.B. für Dänemark seit dem 04.11.2026), rechnet Earnie die Summe der übrigen Länder mit dem typischen Anteil dieses Landes hoch (je Monat und Stunde, aus einem Jahr Archivdaten in `share/data/eu_power_country_shares.json`). Dasselbe gilt für einzelne Stunden, in denen ein Land keine Werte hat, z.B. wenn die Daten mitten am Tag enden. Die Prognose läuft dann weiter, das Log nennt das Land höchstens einmal pro Stunde, und die prognostizierten Slots tragen das Feld `eu_power_stand_in`. Kommen die Daten des Landes später doch noch, nutzt Earnie sie beim nächsten Abruf (spätestens nach einer Stunde). Machen die fehlenden Länder zusammen mehr als 15 % einer EU-Summe aus, nutzt Earnie die Spiegelung, weil das Modell mit allen zwölf Ländern trainiert ist.
@@ -310,8 +317,8 @@ Spec: [Preis-Prognose](../dev/done/price-forecast-renewables.md) (Entwickler-Dok
 
 Für das **Backtesting** (Szenario-Explorer) legt `scenario_explorer_conf.price_source` die Quelle fest: `api` oder CSV über `path_price`.
 
-- Die API lädt **Energy-Charts** (natives EPEX-Viertelstundenraster) über Edibert. Antwortet Energy-Charts nicht und liegt nichts im Cache, bricht der Lauf mit einer Fehlermeldung ab.
-- **Cache:** ein Monat pro Datei unter `runtime/edibert_market/market_archive/<Zone>/JJJJ-MM.json`. Ein abgeschlossener Monat wird nicht erneut abgefragt; wiederholte Backtests laufen damit ohne Netz. Fehlende Viertelstunden meldet das Log als Warnung.
+- Die API lädt **Energy-Charts** (natives EPEX-Viertelstundenraster) über Earnie-TarEd. Antwortet Energy-Charts nicht und liegt nichts im Cache, bricht der Lauf mit einer Fehlermeldung ab.
+- **Cache:** ein Monat pro Datei unter `runtime/tared_market/market_archive/<Zone>/JJJJ-MM.json`. Ein abgeschlossener Monat wird nicht erneut abgefragt; wiederholte Backtests laufen damit ohne Netz. Fehlende Viertelstunden meldet das Log als Warnung.
 - **CSV** (`price_source` ≠ `api`): eine Energy-Charts-CSV unter `path_price`, Spalte `Day Ahead Auktion (<Zone>)`.
 - `price_provider` ist ein Legacy-Feld und steuert die Reihenfolge nicht mehr.
 - Die Bidding-Zone kommt aus dem Live-Importtarif (`market_zone` / `land`), sonst aus `energy_charts_bzn`. Fehlen beide, bricht der Lauf ab.

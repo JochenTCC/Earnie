@@ -36,6 +36,7 @@ _EXTRA_CONSUMERS = [
         "battery_capacity_kwh": 50.0, **ev_fields("ev1", phases=3, max_current_a=16.0),
         "charging_schedule": {
             "weekday": {"car_available_from_hour": 15, "ready_by_hour": 7, "daily_rest_soc": 20.0},
+            "weekend": {"car_available_from_hour": 20, "ready_by_hour": 8, "daily_rest_soc": 30.0},
         },
     },
     {
@@ -129,6 +130,15 @@ def test_t2_boundary_values_roundtrip(spec: Field, value) -> None:
     assert not at.exception
     assert _stored(spec) == value
     assert _widget(_new_session(), spec).value == value
+
+
+def test_t2_run_past_midnight_is_refused() -> None:
+    """Start 23:00 with the pack's 2 h run would cross midnight: shown as an error, not saved."""
+    spec = next(s for s in CONSUMER_FIELDS if _ids(s) == "wasch-start_1")
+    at = _set(_new_session(), spec, 23)
+    assert not at.exception
+    assert any("Mitternacht" in str(e.value) for e in at.error), [e.value for e in at.error]
+    assert _stored(spec) == 10
 
 
 def test_t5_changes_across_consumer_types_are_all_persisted() -> None:

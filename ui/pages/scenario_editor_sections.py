@@ -297,8 +297,8 @@ def _render_scenario_entity_picks(ctx: dict) -> dict:
 
 
 def _import_cap_grid_fee(picks: dict):
-    """Edibert grid fee of the picked house profile; ``None`` without profile or area."""
-    from house_config import edibert_tariffs as eb
+    """Earnie-TarEd grid fee of the picked house profile; ``None`` without profile or area."""
+    from house_config import tared_tariffs as eb
     from runtime_store.persist_paths import resolve_grid_fees_json_path
 
     profile = picks.get("selected_profile") or {}
@@ -310,7 +310,7 @@ def _import_cap_grid_fee(picks: dict):
 
 def _render_scenario_import_cap(ctx: dict, picks: dict) -> tuple[str, ...]:
     """Cap and margin for the capacity charge; returns the errors that stop saving."""
-    from house_config.edibert_tariffs import EdibertLoadError
+    from house_config.tared_tariffs import TaredLoadError
     from house_config.import_cap import (
         IMPORT_CAP_KEY,
         IMPORT_CAP_MARGIN_KEY,
@@ -331,8 +331,9 @@ def _render_scenario_import_cap(ctx: dict, picks: dict) -> tuple[str, ...]:
         placeholder="∞ (keine Grenze)",
         key=scoped_widget_key(session_scope, "scenario_import_cap"),
         help=(
-            "Für den Leistungspreis: Der Plan hält den Netzbezug je Viertelstunde unter dieser "
-            "Grenze. Leer = keine Grenze. Wirkt nur in Monaten mit Leistungspreis im Netzbereich. "
+            "Für das leistungsabhängige Netzentgelt: Der Plan hält den Netzbezug je "
+            "Viertelstunde unter dieser Grenze. Leer = keine Grenze. Wirkt nur in Monaten mit "
+            "leistungsabhängigem Netzentgelt im Netzbereich. "
             "Eine enge Grenze kann mehr kosten, als sie spart. "
             "Änderungen machen vorhandene SE-Ergebnisse ungültig."
         ),
@@ -365,7 +366,7 @@ def _render_scenario_import_cap(ctx: dict, picks: dict) -> tuple[str, ...]:
     try:
         cap = parse_import_cap({IMPORT_CAP_KEY: cap_kw, IMPORT_CAP_MARGIN_KEY: margin_kw})
         check = check_import_cap(cap, _import_cap_grid_fee(picks), planning_now().date())
-    except (ValueError, EdibertLoadError) as exc:
+    except (ValueError, TaredLoadError) as exc:
         st.error(str(exc))
         return (str(exc),)
     for error in check.errors:
@@ -517,11 +518,13 @@ def _render_missing_refs_notice(ctx: dict) -> None:
     existing = dict(ctx["existing"])
     existing["settings"] = drop_missing_refs(stored_settings, missing)
     try:
-        upsert_scenario(existing)
+        links_warning = upsert_scenario(existing)
     except ValueError as exc:
         st.error(str(exc))
         return
     flash("success", "Fehlende Verweise entfernt.")
+    if links_warning:
+        flash("warning", links_warning)
     st.rerun()
 
 
@@ -556,10 +559,15 @@ def _auto_persist_scenario(
 
     def _save_scenario() -> None:
         try:
-            upsert_scenario(payload)
+            links_warning = upsert_scenario(payload)
         except ValueError as exc:
             st.error(str(exc))
             raise PersistRejected() from exc
+        if links_warning:
+            if ctx["is_new"]:
+                flash("warning", links_warning)
+            else:
+                st.warning(links_warning)
         if ctx["is_new"]:
             st.session_state[_SESSION_SELECT_PENDING_KEY] = save_id
             st.rerun()

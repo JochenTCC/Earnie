@@ -25,7 +25,7 @@ sys.path.insert(0, str(ROOT))
 
 import pandas as pd
 
-from data.edibert_market_range import load_market_prices
+from data.tared_market_range import load_market_prices
 from optimizer.simulation import delivered_flex_kwh_from_rows, simulate_horizon
 from runtime_store.config_load import load_config_or_exit
 from scripts.run_backtesting import resolve_backtesting_window

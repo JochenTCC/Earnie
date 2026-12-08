@@ -4,7 +4,10 @@ from __future__ import annotations
 import pandas as pd
 
 from data.consumption_profiles import _consumer_id, modeled_consumer_kw_at_datetime
-from data.cons_data_house_profile import hourly_kw_by_consumer_for_timestamps
+from data.cons_data_house_profile import (
+    _cooling_column_id,
+    hourly_kw_by_consumer_for_timestamps,
+)
 from ui.consumption_display.types import (
     BaselineOptimizedOverlay,
     ScenarioConsumerOverlayBundle,
@@ -16,11 +19,24 @@ _TIMING_SHIFT_ENERGY_TOLERANCE_KWH = 1.0
 _TIMING_SHIFT_HOURLY_L1_KWH = 5.0
 
 
+def _profile_consumer_ids(profile: dict) -> list[str]:
+    """Series ids of a profile: its consumers plus the air conditioning (``<heating>_cooling``),
+    which is no consumer of the profile but a column of the synthesis (review data 18)."""
+    ids = [
+        _consumer_id(consumer, index) for index, consumer in enumerate(profile.get("consumers", []))
+    ]
+    cooling = _cooling_column_id(profile)
+    return ids if cooling is None else [*ids, cooling]
+
+
 def _consumer_labels_from_profile(profile: dict) -> dict[str, str]:
     labels = {_BASELOAD_KEY: "Basislast"}
     for index, consumer in enumerate(profile.get("consumers", [])):
         cid = _consumer_id(consumer, index)
         labels[cid] = str(consumer.get("label") or cid)
+    cooling = _cooling_column_id(profile)
+    if cooling is not None:
+        labels[cooling] = "Klimaanlage"
     return labels
 
 
@@ -28,8 +44,7 @@ def _ordered_consumer_ids(profiles: list[dict]) -> list[str]:
     ordered: list[str] = []
     seen: set[str] = set()
     for profile in profiles:
-        for index, consumer in enumerate(profile.get("consumers", [])):
-            cid = _consumer_id(consumer, index)
+        for cid in _profile_consumer_ids(profile):
             if cid not in seen:
                 seen.add(cid)
                 ordered.append(cid)

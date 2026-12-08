@@ -20,14 +20,14 @@ import pandas as pd
 import config
 from data import feed_in_prices
 from data.backtesting_prices import market_for_prices
-from data.edibert_slot_prices import EDIBERT_PRICING_KEY
+from data.tared_slot_prices import TARED_PRICING_KEY
 from data.market_prices import epex_prices_for_slots
 
 # Resolved scenario keys that only price energy. Everything else counts as physical setup;
 # a key missing here only costs a shared run, it never shares two different setups.
 PRICE_PARAM_KEYS = frozenset(
     {
-        EDIBERT_PRICING_KEY,
+        TARED_PRICING_KEY,
         "_import_tariff_spec",
         "_export_tariff_spec",
         "k_push_cent",

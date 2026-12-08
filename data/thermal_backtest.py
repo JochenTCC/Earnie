@@ -5,6 +5,7 @@ import math
 
 import pandas as pd
 
+from data.thermal_calibration import _mark_stuck_hours
 from data.thermal_power import load_thermal_history_merged
 
 
@@ -13,12 +14,14 @@ def load_merged_history(
     *,
     heating_threshold_kw: float = 2.0,
     filter_nominal_kw: float = 0.18,
+    timezone_name: str,
 ) -> pd.DataFrame:
     """Stündliche Ist-, Außen- und Leistungsdaten aus thermal_control.history_logs."""
     return load_thermal_history_merged(
         history_logs,
         heating_threshold_kw=heating_threshold_kw,
         filter_nominal_kw=filter_nominal_kw,
+        timezone_name=timezone_name,
     )
 
 
@@ -90,8 +93,3 @@ def backtest_heat_loss_kw_per_k(
     if merged.attrs.get("heating_attribution"):
         result["heating_attribution"] = merged.attrs["heating_attribution"]
     return result
-
-
-def _mark_stuck_hours(ist: pd.Series, min_flat_hours: int) -> pd.Series:
-    flat = ist.rolling(min_flat_hours).apply(lambda x: 1 if len(set(x)) == 1 else 0, raw=True)
-    return flat == 1

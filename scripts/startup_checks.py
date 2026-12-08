@@ -248,7 +248,7 @@ def run_tariff_plausibility_on_startup() -> None:
         tariffs_path=resolve_tariffs_json_path(),
         scenarios_path=resolve_backtesting_scenarios_json_path(),
         schema_path=resolve_tariffs_schema_template_path(),
-        with_edibert=True,
+        with_tared=True,
         grid_fees_path=resolve_grid_fees_json_path(),
         house_profiles_path=resolve_house_profiles_json_path(),
     )

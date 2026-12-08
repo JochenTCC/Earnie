@@ -1,6 +1,7 @@
 """Hausprofil consumers → MILP flex shapes (generic / EV / thermal / pool)."""
 from __future__ import annotations
 
+import math
 from datetime import datetime
 from typing import TYPE_CHECKING
 
@@ -280,6 +281,40 @@ def _thermal_rc_params(consumer: dict) -> dict:
     return consumer
 
 
+def _flex_nominal_power_kw(consumer: dict, *, default: float) -> float:
+    """MILP power of a flex consumer: missing → documented default, an explicit value must be > 0.
+
+    A normalized profile already carries the documented default for a missing value
+    (``profiles_consumers._normalized_nominal_power_kw``); the default here covers raw dicts.
+    A stored 0 raises instead of turning into the default.
+    """
+    raw = consumer.get("nominal_power_kw")
+    if raw is None:
+        return float(default)
+    value = float(raw)
+    if math.isnan(value) or value <= 0.0:
+        raise ValueError(
+            f"Verbraucher '{consumer.get('id') or '?'}': nominal_power_kw muss > 0 sein "
+            f"(ist {raw!r})."
+        )
+    return value
+
+
+def _optional_number(
+    consumer: dict, key: str, *, default: float, minimum: float, exclusive: bool = False
+) -> float:
+    raw = consumer.get(key)
+    if raw is None:
+        return float(default)
+    value = float(raw)
+    if value < minimum or (exclusive and value == minimum) or math.isnan(value):
+        bound = f"> {minimum:g}" if exclusive else f">= {minimum:g}"
+        raise ValueError(
+            f"Verbraucher '{consumer.get('id') or '?'}': {key} muss {bound} sein (ist {raw!r})."
+        )
+    return value
+
+
 def planning_thermal_rc_to_milp(consumer: dict) -> dict:
     """Hausprofil thermal_rc → MILP-flex mit thermal_control (Loxone via legacy overlay)."""
     rc = _thermal_rc_params(consumer)
@@ -290,7 +325,7 @@ def planning_thermal_rc_to_milp(consumer: dict) -> dict:
         "id": str(consumer["id"]),
         "name": str(consumer.get("label", consumer["id"])),
         "type": "thermal_rc",
-        "nominal_power_kw": float(consumer.get("nominal_power_kw", 2.8) or 2.8),
+        "nominal_power_kw": _flex_nominal_power_kw(consumer, default=2.8),
         "min_on_quarterhours": min_on,
         "daily_target_kwh": 0.0,
         "daily_target_source": "thermal",
@@ -308,10 +343,12 @@ def planning_thermal_rc_to_milp(consumer: dict) -> dict:
             "water_volume_liters": float(rc["water_volume_liters"]),
             "heat_loss_kw_per_k": float(rc["heat_loss_kw_per_k"]),
             "heating_efficiency": float(rc["heating_efficiency"]),
-            "heating_power_threshold_kw": float(
-                consumer.get("heating_power_threshold_kw", 2.0) or 2.0
+            "heating_power_threshold_kw": _optional_number(
+                consumer, "heating_power_threshold_kw", default=2.0, minimum=0.0
             ),
-            "actual_temp_step_c": float(consumer.get("actual_temp_step_c", 0.5) or 0.5),
+            "actual_temp_step_c": _optional_number(
+                consumer, "actual_temp_step_c", default=0.5, minimum=0.0, exclusive=True
+            ),
             "loxone": {},
             "history_logs": {},
         },
@@ -348,8 +385,11 @@ def _pool_filter_schedule_from_stored(consumer: dict, stored: dict) -> dict:
 
 def _pool_filter_schedule_default(consumer: dict) -> dict:
     sched = consumer.get("schedule") if isinstance(consumer.get("schedule"), dict) else {}
-    start = int(sched.get("start_hour", 10) or 10) % 24
-    duration = float(sched.get("duration_h", 4.0) or 4.0)
+    # Defaults only for missing values: start 0 (midnight) is a valid start hour.
+    start_raw = sched.get("start_hour")
+    duration_raw = sched.get("duration_h")
+    start = (10 if start_raw is None else int(start_raw)) % 24
+    duration = 4.0 if duration_raw is None else float(duration_raw)
     return {
         "enabled": True,
         "config_fallback": {
@@ -373,7 +413,10 @@ def _pool_filter_daily_target_kwh(consumer: dict, nominal: float) -> float:
         try:
             return round(float(raw), 3)
         except (TypeError, ValueError):
-            pass
+            raise ValueError(
+                f"Verbraucher '{consumer.get('id') or POOL_FILTER_ID}': daily_target_kwh "
+                f"muss eine Zahl sein (ist {raw!r})."
+            ) from None
     sched = consumer.get("schedule") if isinstance(consumer.get("schedule"), dict) else {}
     duration = float(sched.get("duration_h", 0.0) or 0.0)
     if duration > 0 and nominal > 0:
@@ -385,7 +428,7 @@ def planning_pool_filter_to_milp(consumer: dict) -> dict:
     """House-profile ``pool_filter`` → MILP flex (Sollstunden / native window)."""
     from settings.ehal_marker_resolve import marker_get_filter_remaining_hours
 
-    nominal = float(consumer.get("nominal_power_kw", 0.18) or 0.18)
+    nominal = _flex_nominal_power_kw(consumer, default=0.18)
     min_on = max(1, int(consumer.get("min_on_quarterhours", 2) or 2))
     entry = {
         "id": POOL_FILTER_ID,

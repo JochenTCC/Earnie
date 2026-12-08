@@ -51,7 +51,7 @@
         "unmetered_power": 7.57,
         "metered_power": 7.57
       },
-      "source": "Netze BW GmbH, Preisblatt Netzentgelte Strom 2026 (endgueltig, Stand 12.12.2025): https://assets.cdn.netze-bw.de/xytfb1vrn7of/7eQvxehZzn3ECbR9rALmyD/ecc795b9dcd666ce1f53d9d04362a321/netzentgelte-strom-netze-bw-gmbh-2026.pdf. Standard-Arbeitspreis ganztags (Par. 14a Modul 1). Par. 14a Modul 1 (pauschale Gutschrift 124 EUR/a netto, 2026) ist NICHT enthalten: Edibert erlaubt keine negativen Jahresbetraege. Fuer ein Haus mit Waermepumpe/Wallbox in der Auswertung abziehen. 2027 vorlaeufig (Stand 26.10.2026): AP 7,17 ct, GP 84 EUR/a, Modul 1 121 EUR/a, Modul 3 HT 10,47 / NT 2,87 ct; KWKG 0,451, Offshore 1,143, Par. 19 2,027 ct; Stromsteuer 2027 auf 0,1 ct geplant (nicht beschlossen). Keine 2025-Werte: Monate vor 2026 rechnen mit 2026-Preisen.",
+      "source": "Netze BW GmbH, Preisblatt Netzentgelte Strom 2026 (endgueltig, Stand 12.12.2025): https://assets.cdn.netze-bw.de/xytfb1vrn7of/7eQvxehZzn3ECbR9rALmyD/ecc795b9dcd666ce1f53d9d04362a321/netzentgelte-strom-netze-bw-gmbh-2026.pdf. Standard-Arbeitspreis ganztags (Par. 14a Modul 1). Par. 14a Modul 1 (pauschale Gutschrift 124 EUR/a netto, 2026) ist NICHT enthalten: Earnie-TarEd erlaubt keine negativen Jahresbetraege. Fuer ein Haus mit Waermepumpe/Wallbox in der Auswertung abziehen. 2027 vorlaeufig (Stand 26.10.2026): AP 7,17 ct, GP 84 EUR/a, Modul 1 121 EUR/a, Modul 3 HT 10,47 / NT 2,87 ct; KWKG 0,451, Offshore 1,143, Par. 19 2,027 ct; Stromsteuer 2027 auf 0,1 ct geplant (nicht beschlossen). Keine 2025-Werte: Monate vor 2026 rechnen mit 2026-Preisen.",
       "components": [
         {
           "id": "concession_fee",
@@ -86,7 +86,7 @@
         "unmetered_power": 7.57,
         "metered_power": 7.57
       },
-      "source": "Netze BW GmbH, Preisblatt Netzentgelte Strom 2026 (endgueltig, Stand 12.12.2025): https://assets.cdn.netze-bw.de/xytfb1vrn7of/7eQvxehZzn3ECbR9rALmyD/ecc795b9dcd666ce1f53d9d04362a321/netzentgelte-strom-netze-bw-gmbh-2026.pdf. Zeitvariabler Arbeitspreis Modul 3 (nur zusammen mit Modul 1). Par. 14a Modul 1 (pauschale Gutschrift 124 EUR/a netto, 2026) ist NICHT enthalten: Edibert erlaubt keine negativen Jahresbetraege. Fuer ein Haus mit Waermepumpe/Wallbox in der Auswertung abziehen. 2027 vorlaeufig (Stand 26.10.2026): AP 7,17 ct, GP 84 EUR/a, Modul 1 121 EUR/a, Modul 3 HT 10,47 / NT 2,87 ct; KWKG 0,451, Offshore 1,143, Par. 19 2,027 ct; Stromsteuer 2027 auf 0,1 ct geplant (nicht beschlossen). Keine 2025-Werte: Monate vor 2026 rechnen mit 2026-Preisen.",
+      "source": "Netze BW GmbH, Preisblatt Netzentgelte Strom 2026 (endgueltig, Stand 12.12.2025): https://assets.cdn.netze-bw.de/xytfb1vrn7of/7eQvxehZzn3ECbR9rALmyD/ecc795b9dcd666ce1f53d9d04362a321/netzentgelte-strom-netze-bw-gmbh-2026.pdf. Zeitvariabler Arbeitspreis Modul 3 (nur zusammen mit Modul 1). Par. 14a Modul 1 (pauschale Gutschrift 124 EUR/a netto, 2026) ist NICHT enthalten: Earnie-TarEd erlaubt keine negativen Jahresbetraege. Fuer ein Haus mit Waermepumpe/Wallbox in der Auswertung abziehen. 2027 vorlaeufig (Stand 26.10.2026): AP 7,17 ct, GP 84 EUR/a, Modul 1 121 EUR/a, Modul 3 HT 10,47 / NT 2,87 ct; KWKG 0,451, Offshore 1,143, Par. 19 2,027 ct; Stromsteuer 2027 auf 0,1 ct geplant (nicht beschlossen). Keine 2025-Werte: Monate vor 2026 rechnen mit 2026-Preisen.",
       "components": [
         {
           "id": "concession_fee",

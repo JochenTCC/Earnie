@@ -10,14 +10,16 @@ import logging
 import os
 import time
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import pandas as pd
 
 import config
 from data.planning_window import align_to_planning_timezone
 from .file_metadata import OPTIMIZATION_HISTORY_SCHEMA, stamp_payload, strip_metadata
+from .log_slot_time import log_entry_instant
 from .month_file_rotation import (
     DEFAULT_BACKUP_COUNT,
     compute_next_month_rollover,
@@ -82,6 +84,13 @@ def history_file_path() -> str:
 def history_archive_paths() -> list[str]:
     """Rotated history archives next to the active file (oldest first)."""
     return list_rotated_siblings(history_file_path())
+
+
+class HistoryReadError(OSError):
+    """``optimization_history.jsonl`` (or an archive) exists but cannot be read.
+
+    The pages show it with its cause (``ui.history_read_error``); the daemon logs it.
+    """
 
 
 def _clear_jsonl_history_cache() -> None:
@@ -172,12 +181,22 @@ def _row_from_json_entry(entry: dict[str, Any]) -> dict[str, Any] | None:
     completed = _entry_completed_at(entry)
     if completed is None:
         return None
+    # The instant (``written_at_utc``, else the naive host clock): ``strip_metadata`` drops
+    # ``written_at_utc``, so the replay entry carries it as an aware ``completed_at``.
+    # ``None`` for an old naive time inside the repeated autumn hour (no slot).
+    instant = log_entry_instant(entry)
     clean = strip_metadata(entry)
     mode = int(clean.get("mode", 0))
     raw = dict(clean)
-    raw["completed_at"] = completed.isoformat(timespec="seconds")
+    if instant is not None:
+        local = instant.astimezone(_planning_zone())
+        completed = local.replace(tzinfo=None)
+        raw["completed_at"] = local.isoformat(timespec="seconds")
+    else:
+        raw["completed_at"] = completed.isoformat(timespec="seconds")
     return {
         "completed_at": completed,
+        "_instant": instant,
         "run_trigger_label": _format_run_trigger_label(clean.get("run_trigger")),
         "soc_percent": float(clean.get("soc_percent", 0.0) or 0.0),
         "mode_label": MODE_LABELS.get(mode, str(mode)),
@@ -236,8 +255,12 @@ def _rows_from_jsonl_file(path: str) -> list[dict[str, Any]]:
                 row = _row_from_json_entry(entry)
                 if row is not None:
                     rows.append(row)
+    except FileNotFoundError:
+        # Rotated away between listing and reading: the file is gone, not unreadable.
+        logger.info("optimization_history: %s beim Lesen nicht mehr vorhanden.", path)
     except OSError as exc:
-        logger.warning("optimization_history: %s konnte nicht gelesen werden: %s", path, exc)
+        # Fail loud: the pages show the cause instead of "no data" (review 2026-11-30).
+        raise HistoryReadError(f"Produktiv-Log {path} konnte nicht gelesen werden: {exc}") from exc
     return rows
 
 
@@ -262,17 +285,27 @@ def _load_jsonl_history() -> list[dict[str, Any]]:
     return rows
 
 
+def _row_sort_instant(row: dict[str, Any]) -> datetime:
+    """The row's instant; an old naive time in the repeated hour sorts as its first pass."""
+    instant = row.get("_instant")
+    if instant is not None:
+        return instant
+    from runtime_store import capacity_peak_store
+
+    return capacity_peak_store.host_aware(row["completed_at"]).astimezone(timezone.utc)
+
+
 def _sorted_history_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Sort JSONL rows by completed_at ascending."""
-    return sorted(rows, key=lambda item: item["completed_at"])
+    """Sort JSONL rows by their instant, ascending (both passes of the repeated hour in order)."""
+    return sorted(rows, key=_row_sort_instant)
 
 
 def load_optimization_history(days_back: int | None = 7) -> pd.DataFrame:
     """Lädt die Produktiv-Historie als DataFrame (neueste zuerst)."""
     rows = _sorted_history_rows(_load_jsonl_history())
     if days_back is not None:
-        cutoff = datetime.now() - timedelta(days=int(days_back))
-        rows = [row for row in rows if row["completed_at"] >= cutoff]
+        cutoff = datetime.now(timezone.utc) - timedelta(days=int(days_back))
+        rows = [row for row in rows if _row_sort_instant(row) >= cutoff]
     if not rows:
         return pd.DataFrame(columns=_HISTORY_COLUMNS)
     display_rows = [{key: row.get(key) for key in _HISTORY_COLUMNS} for row in reversed(rows)]
@@ -295,30 +328,31 @@ def _replay_entry_from_row(row: dict[str, Any]) -> dict[str, Any] | None:
     return None
 
 
-def _align_replay_timestamp(moment: datetime) -> datetime:
-    """Naive JSONL-Zeitstempel in die Planungszeitzone bringen."""
+def _planning_zone() -> ZoneInfo:
+    return ZoneInfo(config.get_planning_timezone())
+
+
+def _window_bound(moment: datetime) -> datetime:
+    """A window bound as aware time; a naive bound is a planning-local slot time."""
     return align_to_planning_timezone(moment, config.get_planning_timezone())
-
-
-def _completed_in_window(completed: datetime, start: datetime, end: datetime) -> bool:
-    completed_aligned = _align_replay_timestamp(completed)
-    start_aligned = _align_replay_timestamp(start)
-    end_aligned = _align_replay_timestamp(end)
-    return start_aligned <= completed_aligned < end_aligned
 
 
 def load_replay_entries_between(
     window_start: datetime,
     window_end: datetime,
 ) -> list[dict[str, Any]]:
-    """Produktiv-Einträge mit completed_at in [window_start, window_end) (JSONL only)."""
+    """Produktiv-Einträge mit completed_at in [window_start, window_end) (JSONL only).
+
+    Compared by instant (``_instant``); an old naive entry inside the repeated autumn hour has
+    none and is left out (it gets no slot either).
+    """
+    start = _window_bound(window_start)
+    end = _window_bound(window_end)
     merged = _sorted_history_rows(_load_jsonl_history())
     entries: list[dict[str, Any]] = []
     for row in merged:
-        completed = row.get("completed_at")
-        if not isinstance(completed, datetime):
-            continue
-        if not _completed_in_window(completed, window_start, window_end):
+        instant = row.get("_instant")
+        if instant is None or not (start <= instant < end):
             continue
         entry = _replay_entry_from_row(row)
         if entry is not None:
@@ -327,11 +361,11 @@ def load_replay_entries_between(
 
 
 def earliest_replay_completed_at() -> datetime | None:
-    """Frühester bekanntes completed_at aus JSONL."""
+    """Frühester bekanntes completed_at aus JSONL (aware, Planungszeitzone)."""
     merged = _sorted_history_rows(_load_jsonl_history())
     if not merged:
         return None
-    return merged[0]["completed_at"]
+    return _row_sort_instant(merged[0]).astimezone(_planning_zone())
 
 
 def latest_logged_soc_percent() -> float | None:

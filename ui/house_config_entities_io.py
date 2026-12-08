@@ -74,12 +74,23 @@ def _pv_bindings_src(
 
 
 def _replace_entity_in_list(items: list, save_spec: dict, ids: set[str]) -> list:
-    """``items`` without the entries matching ``ids``, plus ``save_spec``."""
-    kept = [
-        item for item in items if str(item.get("id", "")).strip() not in ids
-    ]
-    kept.append(save_spec)
-    return kept
+    """``items`` with ``save_spec`` in place of the first entry matching ``ids``.
+
+    The saved entity keeps its position (PV / inverter order must not jump on every
+    save); further matches are dropped; a new entity is appended.
+    """
+    out: list = []
+    placed = False
+    for item in items:
+        if str(item.get("id", "")).strip() in ids:
+            if not placed:
+                out.append(save_spec)
+                placed = True
+            continue
+        out.append(item)
+    if not placed:
+        out.append(save_spec)
+    return out
 
 
 def upsert_pv_system(
@@ -118,7 +129,7 @@ def upsert_pv_system(
         provisional_from_ui=str(raw_spec.get(ID_PROVISIONAL_LABEL_KEY) or "").strip(),
         force_from_label=force_id_from_label,
     )
-    assert_unique_label(label or entity_id, systems, exclude_id=entity_id)
+    assert_unique_label(label or entity_id, systems, exclude_id=old_id or entity_id)
     inverter_id = str(raw_spec.get("inverter_id") or "").strip()
     if not inverter_id and isinstance(existing, dict):
         inverter_id = str(existing.get("inverter_id") or "").strip()
@@ -271,7 +282,7 @@ def upsert_inverter(
         provisional_from_ui=str(raw_spec.get(ID_PROVISIONAL_LABEL_KEY) or "").strip(),
         force_from_label=force_id_from_label,
     )
-    assert_unique_label(label or entity_id, inverters, exclude_id=entity_id)
+    assert_unique_label(label or entity_id, inverters, exclude_id=old_id or entity_id)
     bindings_src = _inverter_bindings_src(
         raw_spec, existing, old_id=old_id, entity_id=entity_id
     )
@@ -285,19 +296,22 @@ def upsert_inverter(
     normalize_inverter(save_spec, 0)
     from house_config.required_signal_activation import activate_inverter_required
 
+    # Rewrite the PV / battery refs first: on an id change the PV systems still point at
+    # ``old_id`` and the attached-PV key of the new id would not be activated.
+    if old_id and old_id != entity_id:
+        _rewrite_inverter_refs_in_doc(data, old_id, entity_id)
     save_spec = activate_inverter_required(
         save_spec, pv_systems=data.get("pv_systems") or []
     )
-    if old_id and old_id != entity_id:
-        _rewrite_inverter_refs_in_doc(data, old_id, entity_id)
     data["inverters"] = _replace_entity_in_list(
         inverters, save_spec, {entity_id, old_id}
     )
     # ``ac_connection`` decides which batteries are grid-tied (→ sens_ess_power required).
     from house_config.required_signal_activation import activate_batteries_required
+    from runtime_store.ehal_setup import active_ehal_backend
 
     data["batteries"] = activate_batteries_required(
-        data.get("batteries"), data["inverters"]
+        data.get("batteries"), data["inverters"], backend=active_ehal_backend()
     )
     _save_components_document(data)
     return entity_id
@@ -422,7 +436,13 @@ def _rewrite_id_list_in_scenarios(key: str, old_id: str, new_id: str) -> bool:
     return changed
 
 
-def _live_scenario_settings() -> dict:
+def _live_scenario_settings_or_none() -> dict | None:
+    """Settings of the Live-Szenario; ``None`` when it does not exist (yet).
+
+    A missing live scenario is a real state (onboarding: no scenario file or no
+    ``live`` entry yet; the setup checklist names it). Callers that need a scenario
+    reference must treat ``None`` as "missing", not as an empty scenario.
+    """
     from house_config.scenario_resolution import (
         find_scenario_settings,
         get_live_scenario_id,
@@ -434,7 +454,13 @@ def _live_scenario_settings() -> dict:
     try:
         return find_scenario_settings(scenarios_path, live_id)
     except ValueError:
-        return {}
+        return None
+
+
+def _live_scenario_settings() -> dict:
+    """Settings of the Live-Szenario; ``{}`` (no references) when it does not exist."""
+    settings = _live_scenario_settings_or_none()
+    return {} if settings is None else settings
 
 def get_planning_tariff_selection() -> tuple[str, str]:
     settings = _live_scenario_settings()
@@ -458,7 +484,8 @@ def get_live_scenario_refs() -> dict:
         normalize_pv_system_ids,
     )
 
-    settings = dict(_live_scenario_settings())
+    found = _live_scenario_settings_or_none()
+    settings = dict(found or {})
     if "battery_id" in settings and "battery_ids" not in settings:
         bid = str(settings.pop("battery_id") or "").strip()
         settings["battery_ids"] = [bid] if bid else []
@@ -473,6 +500,8 @@ def get_live_scenario_refs() -> dict:
         "import_tariff_id": str(settings.get("import_tariff_id", "") or "").strip(),
         "export_tariff_id": str(settings.get("export_tariff_id", "") or "").strip(),
         "house_profile_id": str(settings.get("house_profile_id", "") or "").strip(),
+        # True: there is no Live-Szenario; the empty references above mean "missing".
+        "live_scenario_missing": found is None,
     }
 
 
@@ -483,9 +512,13 @@ def resolve_live_profile_id(house_doc: dict) -> str:
     daemon uses (``house_config.scenario_resolution._prepare_live_scenario_settings``).
     A ``house_profile_id`` that names no profile in ``house_doc`` returns ``""``:
     the optimizer rejects such a scenario, so callers must report it instead of
-    working on another profile.
+    working on another profile. A missing Live-Szenario returns ``""`` as well
+    (there is no reference to default from).
     """
-    profile_id = str(get_live_scenario_refs().get("house_profile_id") or "").strip()
+    refs = get_live_scenario_refs()
+    if refs.get("live_scenario_missing"):
+        return ""
+    profile_id = str(refs.get("house_profile_id") or "").strip()
     profiles = house_doc.get("profiles") or {}
     if isinstance(profiles, dict):
         ids = [str(key) for key in profiles if str(key or "").strip()]
@@ -502,7 +535,12 @@ def resolve_live_profile_id(house_doc: dict) -> str:
     return ids[0] if ids else ""
 
 
-def upsert_scenario(scenario: dict) -> None:
+def upsert_scenario(scenario: dict) -> str | None:
+    """Save ``scenario``; return a German warning for the UI or ``None``.
+
+    When the Live-Szenario now points at another house profile, the Powerstation
+    links are rebuilt from that profile (they belong to the live profile).
+    """
     from ui import house_config_io as _io
     from house_config.import_cap import parse_import_cap
     from house_config.label_uniqueness import assert_unique_label
@@ -533,8 +571,17 @@ def upsert_scenario(scenario: dict) -> None:
             updated.append(item)
     if not replaced:
         updated.append(payload)
+    is_live = bool(live_id and scenario_id == live_id)
+    live_profile_before = (
+        resolve_live_profile_id(_io.load_house_profiles()) if is_live else ""
+    )
     doc["scenarios"] = updated
     _io.save_backtesting_scenarios(doc)
+    if is_live and resolve_live_profile_id(_io.load_house_profiles()) != (
+        live_profile_before
+    ):
+        return _io.resync_powerstation_links_from_live_profile()
+    return None
 
 def reorder_scenarios(ordered_non_live_ids: list[str]) -> None:
     """Rewrite scenarios[] as Live (if any) then non-Live in the given order."""

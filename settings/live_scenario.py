@@ -104,7 +104,7 @@ def get_backtesting_feed_in_settings(
     load_scenarios_document: Callable[[], dict],
     load_tariffs_document: Callable[[], dict],
 ):
-    """Einspeise-Settings für Backtesting (Preise aus dem Einspeisetarif über Edibert)."""
+    """Einspeise-Settings für Backtesting (Preise aus dem Einspeisetarif über Earnie-TarEd)."""
     from data.feed_in_prices import feed_in_settings_from_dict
 
     _ = (load_scenarios_document, load_tariffs_document)

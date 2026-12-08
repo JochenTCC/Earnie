@@ -13,7 +13,7 @@ description: >-
 
 # Bugfix Regression Test
 
-**Hard gate** (decided 2026-11-22, same rule in Edibert and earnie-server,
+**Hard gate** (decided 2026-11-22, same rule in Earnie-TarEd and earnie-server,
 `earnie-workspace/ai/ECOSYSTEM.md` § Hard rules): a bug found outside the
 automated tests (by hand, in the UI, in a log or dump, by a user or a review) is
 fixed **only together with** at least one new automated regression that fails on

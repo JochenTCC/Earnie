@@ -61,6 +61,12 @@
             }
           }
         },
+        "ess_min_soc_max_writes_per_day": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 6,
+          "description": "Daily cap of set_ess_min_soc writes (device minimum SoC, stored in the inverter's flash). Missing = default. Counted per local day; at the cap Earnie keeps the last value and warns."
+        },
         "ha_fail_safe_values": {
           "type": "object",
           "description": "Optional values the generated HA package writes while status.json is unreachable: qualified set_* ID with a unit → value in EHAL units (W, A). A signal without a value is left alone.",
@@ -961,7 +967,7 @@
         "region": {
           "type": "string",
           "minLength": 1,
-          "description": "Optional: Bundesland/Kanton für den Feiertagskalender (Edibert, Paket holidays): AT 1–9 (1 Burgenland … 9 Wien), DE z. B. BY, CH z. B. ZH. Fehlt = kein Feiertagskalender; Tarife mit Wochentag-/Feiertagsregeln brauchen sie."
+          "description": "Optional: Bundesland/Kanton für den Feiertagskalender (Earnie-TarEd, Paket holidays): AT 1–9 (1 Burgenland … 9 Wien), DE z. B. BY, CH z. B. ZH. Fehlt = kein Feiertagskalender; Tarife mit Wochentag-/Feiertagsregeln brauchen sie."
         },
         "netznutzung": {
           "type": "object",

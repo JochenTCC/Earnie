@@ -155,34 +155,40 @@ def _rod_entries(profile: dict) -> list[tuple[str, str, str, str, str]]:
     ]
 
 
-def _binding_entries(house: dict, components: dict) -> list[tuple[str, str, str, str, str]]:
-    """kind, id, type, field, name for plant, consumers, batteries, inverters."""
+def _name(name: object) -> str:
+    """Bound hub address as text; an unset (``None``) address is empty."""
+    return "" if name is None else str(name)
+
+
+def binding_entries(house: dict, components: dict) -> list[tuple[str, str, str, str, str]]:
+    """``(kind, id, type, field, name)`` of every EHAL binding in the saved docs.
+
+    Plant, consumers (incl. heating rods), dynamic wallboxes, batteries, inverters and
+    PV systems; one list for the Signal list and the push binding index
+    (``ehal.loxone_push_source.binding_sources_from_docs``).
+    """
     entries: list[tuple[str, str, str, str, str]] = []
     for field, name in ((house.get("plant") or {}).get("ehal_bindings") or {}).items():
-        entries.append(("plant", "plant", "", field, name))
+        entries.append(("plant", "plant", "", str(field), _name(name)))
     profiles = house.get("profiles") or {}
     for profile in profiles.values() if isinstance(profiles, dict) else profiles:
         for consumer in profile.get("consumers", []):
+            cid = str(consumer.get("id") or "")
+            ctype = str(consumer.get("type") or "")
             for field, name in (consumer.get("ehal_bindings") or {}).items():
-                entries.append(
-                    ("consumer", str(consumer.get("id")), str(consumer.get("type") or ""), field, name)
-                )
+                entries.append(("consumer", cid, ctype, str(field), _name(name)))
         entries.extend(_rod_entries(profile))
     # Wallboxes open to dynamic EVs: ``evcs.<Wallbox>.*`` (multi-EV M3).
     from house_config.wallboxes import dynamic_charger_consumers
 
     for charger in dynamic_charger_consumers(house, components):
         for field, name in charger["ehal_bindings"].items():
-            entries.append(("consumer", charger["id"], "ev", field, name))
-    for battery in components.get("batteries", []):
-        for field, name in (battery.get("ehal_bindings") or {}).items():
-            entries.append(("battery", str(battery.get("id")), "", field, name))
-    for inverter in components.get("inverters", []):
-        for field, name in (inverter.get("ehal_bindings") or {}).items():
-            entries.append(("inverter", str(inverter.get("id")), "", field, name))
-    for pv in components.get("pv_systems", []):
-        for field, name in (pv.get("ehal_bindings") or {}).items():
-            entries.append(("pv_system", str(pv.get("id")), "", field, name))
+            entries.append(("consumer", charger["id"], "ev", str(field), _name(name)))
+    for kind, key in (("battery", "batteries"), ("inverter", "inverters"), ("pv_system", "pv_systems")):
+        for component in components.get(key, []):
+            cid = str(component.get("id") or "")
+            for field, name in (component.get("ehal_bindings") or {}).items():
+                entries.append((kind, cid, "", str(field), _name(name)))
     return entries
 
 
@@ -237,7 +243,7 @@ def read_signals_from_docs(house: dict, components: dict) -> list[Signal]:
     from runtime_store.loxone_push_inbox import is_valid_ehal_id
 
     return _signals_from_entries(
-        _binding_entries(house, components),
+        binding_entries(house, components),
         accept_field=_is_read,
         title_fn=title_from_qualified_id,
         validate_id=is_valid_ehal_id,
@@ -248,7 +254,7 @@ def read_signals_from_docs(house: dict, components: dict) -> list[Signal]:
 def write_signals_from_docs(house: dict, components: dict) -> list[Signal]:
     """Signals for every bound ``set_*`` field of plant, consumers, batteries."""
     return _signals_from_entries(
-        _binding_entries(house, components),
+        binding_entries(house, components),
         accept_field=_is_write,
         title_fn=vi_title_from_qualified_id,
         validate_id=is_valid_write_ehal_id,

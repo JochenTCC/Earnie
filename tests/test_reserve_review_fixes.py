@@ -102,6 +102,7 @@ def test_basis_hold_counts_from_slot_0_not_from_the_fill_time() -> None:
 def test_milp_holds_the_reserve_hours_after_filling_with_drain() -> None:
     reserve = _reserve(basis=(25.0, _START - timedelta(hours=3)))
     schedule = _schedule(_matrix([35.0] * 4), 20.0, _prepared(reserve, **_DRAIN))
+    # The start lies far above the floor: the drain takes free energy, the floor stays.
     assert min(_soc(schedule)) >= _FLOOR_SOC - _SOC_TOL
 
 

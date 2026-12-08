@@ -111,7 +111,11 @@ def normalize_thermal_annual_consumer(
     if "max_pulses_per_day" in raw:
         spec["max_pulses_per_day"] = max(1, int(raw.get("max_pulses_per_day", 4) or 4))
     if raw.get(COOLING_KEY) is not None:
+        # The heat-source check runs in profiles_normalize, only while cooling is on.
         spec[COOLING_KEY] = normalize_cooling(
-            raw[COOLING_KEY], label=_label(raw), heat_source=spec["thermal"].get("heat_source")
+            raw[COOLING_KEY],
+            label=_label(raw),
+            heat_source=spec["thermal"].get("heat_source"),
+            check_heat_source=False,
         )
     copy_loxone_binding(raw, spec)

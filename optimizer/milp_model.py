@@ -180,6 +180,21 @@ def _build_milp_model_with_objective(
     return model
 
 
+def _thermal_schedule_indices(matrix: list[dict[str, Any]], inputs: _MilpInputs) -> list[int]:
+    """Slots of the thermal consumers: the SE book, or in Live the whole horizon.
+
+    Without a book ``schedule_indices`` are the slots of the current calendar day; a store
+    level, day targets and rod caps cut there dropped every later day of the Live horizon.
+    A book-less solve outside Live (diagnosis scripts) keeps them, like the pool's Live store
+    (``is_live_thermal_rc_store``).
+    """
+    from optimizer.live_cycle_scope import is_live_thermal_planning
+
+    if inputs.book_indices is not None or not is_live_thermal_planning(matrix):
+        return list(inputs.schedule_indices)
+    return list(range(inputs.horizon))
+
+
 def _add_flex_side_constraints(
     model: MilpHorizonModel,
     matrix: list[dict[str, Any]],
@@ -189,7 +204,11 @@ def _add_flex_side_constraints(
     thermal_flex_contexts: dict[str, dict] | None,
 ) -> None:
     """Liefermengen, generische Flex-Rollfenster und thermische Randbedingungen."""
+    from optimizer.live_thermal_binaries import relax_far_live_thermal_binaries
+
     block_flex_outside_book(model, inputs.book_indices)
+    # Before the thermal constraints: their pulse start variables copy the on-variable type.
+    relax_far_live_thermal_binaries(model, matrix, inputs.book_indices)
     _add_consumer_delivery_constraints(
         model,
         matrix,
@@ -199,6 +218,11 @@ def _add_flex_side_constraints(
         verbose,
         filter_contexts=inputs.filters,
         book_indices=inputs.book_indices,
+    )
+    from optimizer.thermal_rc_live import add_thermal_rc_live_stores
+
+    add_thermal_rc_live_stores(
+        model, matrix, inputs.contexts, inputs.filters, inputs.book_indices
     )
     add_generic_flex_rolling_constraints(
         model,
@@ -216,7 +240,7 @@ def _add_flex_side_constraints(
     add_thermal_flex_constraints(
         model,
         window,
-        inputs.schedule_indices,
+        _thermal_schedule_indices(matrix, inputs),
         thermal_contexts,
         consumer_continue_on=consumer_continue_on,
     )
@@ -241,14 +265,22 @@ def _reserve_build_before(model: MilpHorizonModel, sunrise_index: int) -> float:
     last = min(int(sunrise_index), len(floors) - 1)
     if last < 0:
         return 0.0
-    # The plan has no idle drain (Reserve P4): the start energy holds without charging.
-    params = model.battery_params_by_id[model.ess_ids[0]]
-    base_kwh = bat.idle_drain_floor_soc(params) / 100.0 * float(params["battery_capacity_kwh"])
-    start = float(model.reserve_start_kwh)
-    return max(
-        (floors[k] - start for k in range(last + 1) if floors[k] > base_kwh + 1e-9),
-        default=0.0,
-    )
+    from .ess_min_soc import base_min_soc
+
+    primary = model.ess_ids[0]
+    params = model.battery_params_by_id[primary]
+    base_kwh = base_min_soc(params) / 100.0 * float(params["battery_capacity_kwh"])
+    # Energy without charge or discharge: the start minus the idle drain the plan takes in the
+    # slots its bounds hold above the drain floor (as ``_add_slot_power_balance_and_soc``).
+    e_vars = model.e_batt_by_ess[primary]
+    energy = float(model.reserve_start_kwh)
+    need = 0.0
+    for k in range(last + 1):
+        start_low = float(model.reserve_start_kwh) if k == 0 else e_vars[k - 1].lowBound
+        energy -= bat.certain_idle_drain_kwh(params, start_low, e_vars[k].lowBound, dt_h=model.dt_h)
+        if floors[k] > base_kwh + 1e-9:
+            need = max(need, floors[k] - energy)
+    return need
 
 
 def _add_soc_anchor_constraints(

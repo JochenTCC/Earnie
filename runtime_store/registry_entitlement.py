@@ -11,6 +11,7 @@ import json
 import os
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any, Literal
 
 from cryptography.exceptions import InvalidSignature
@@ -36,6 +37,8 @@ SIG_ALG = SIG_ALG_HMAC  # legacy alias for tests / HMAC helpers
 DEV_ISSUER = "earnie-dev"
 OFFICIAL_ISSUER = "earnie"
 BUNDLED_PUBKEY_REL = os.path.join("share", "registry", "earnie_registry_pubkey.pem")
+# Repo / image root (parent of ``runtime_store/``): the key is found from any CWD.
+_PACKAGE_ROOT = Path(__file__).resolve().parents[1]
 
 
 @dataclass(frozen=True)
@@ -61,7 +64,7 @@ def bundled_registry_pubkey_path() -> str:
     override = read_env("REGISTRY_PUBLIC_KEY_PATH")
     if override:
         return override
-    return BUNDLED_PUBKEY_REL
+    return str(_PACKAGE_ROOT / BUNDLED_PUBKEY_REL)
 
 
 def _expires_canonical(expires_at: Any) -> str:

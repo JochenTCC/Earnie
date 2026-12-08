@@ -115,7 +115,9 @@ There is no function between Loxone and the third input: the jump between the hi
 low store setpoint is made **in Loxone**, the controller only receives one analog value.
 
 **`HZ_ANF`:** request sensor **S5** (store bottom), not S4 as in the print. No switch-off
-sensor. Setpoint from `MAX(An)2`. Switch-on difference 2.0 K, switch-off difference 2.5 K,
+sensor. Setpoint from `MAX(An)2`. Switch-on difference −2.0 K, switch-off difference +2.0 K
+(changed 2026-12-03 from +2.0 / +2.5 K: the old switch-on difference started a charge at
+setpoint + 2 K, and the 10 min minimum run time then carried S5 from 34.9 to 39.4 °C),
 minimum run time 10 min, base temperature 10 °C. **The enable input is in use:** NOT
 (changeover valve hot water, A10), so there is no heating request during a hot-water charge.
 
@@ -179,8 +181,11 @@ at about 565 / 985 / 1445 mm of 2040 mm, that is 28 % / 48 % / 71 % of the heigh
    disabled. Earnie predicts this, it does not command it.
 3. **The charge sensors are known:** S3 ends a hot-water charge, S5 a heating charge (the
    request sensor of `HZ_ANF`; no switch-off sensor is set). A heating charge therefore
-   ends when the lowest sensor is 2.5 K above the setpoint, so the measured part of the
-   store is at or above the target at the end of a charge.
+   starts when the lowest sensor is 2 K below and ends when it is 2 K above the setpoint
+   (since 2026-12-03), so the measured part of the store is at or above the target at the
+   end of a charge. Live plans on S5 too: floor, MILP store level and charge target start
+   at T_low, the measured stratification `T_eq − T_low` is held over the horizon and only
+   added back for the heat content (`stratification_k`, `plan_start` in the observability).
 4. **The heating request already is a maximum function, and its third input already comes
    from Loxone** (network analog input 5). A store target from outside enters there and
    wins over the heating curves when it is higher. The controller needs no new path for it.
@@ -369,7 +374,8 @@ morning window.
   Loxone is lowered to the configured band instead of raising the configuration, because
   the plan still counts with a constant efficiency and would charge hot too often. With
   the switch-off difference of 2.5 K at S5 the high value is `setpoint_c` minus 2.5 K, so
-  that a charge ends at the configured setpoint. Hot water is not affected (own request,
+  that a charge ends at the configured setpoint. Since 2026-12-03 the switch-off difference
+  is 2.0 K, so the high value has to be `setpoint_c` minus 2.0 K. Hot water is not affected (own request,
   sensor S3). Set in Loxone on 2026-11-15; the values of section 3.4 show the state before. With a floor heating
   setpoint of 31.5 °C at 1 °C outside, the low value lies above the floor heating curve on
   most days: it acts as the permanent boost that section 5 advises against, and is to be

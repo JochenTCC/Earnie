@@ -92,12 +92,10 @@ def _load_entries_by_hour(
 
     start = _as_naive(window_start)
     end = _as_naive(window_end_inclusive)
-    try:
-        entries = optimization_history.load_replay_entries_between(
-            start, end + timedelta(microseconds=1)
-        )
-    except Exception:
-        return {}
+    # A read error is no "no data": it propagates; the page shows it.
+    entries = optimization_history.load_replay_entries_between(
+        start, end + timedelta(microseconds=1)
+    )
 
     by_hour: dict[datetime, dict[str, dict[str, float]]] = {}
     for entry in entries:
@@ -254,12 +252,10 @@ def _load_horizons_by_hour(
 
     start = _as_naive(window_start)
     end = _as_naive(window_end_inclusive)
-    try:
-        entries = optimization_history.load_replay_entries_between(
-            start, end + timedelta(microseconds=1)
-        )
-    except Exception:
-        return {}
+    # A read error is no "no data": it propagates; the page shows it.
+    entries = optimization_history.load_replay_entries_between(
+        start, end + timedelta(microseconds=1)
+    )
 
     by_hour: dict[datetime, dict[str, list[float]]] = {}
     for entry in entries:

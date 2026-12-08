@@ -48,19 +48,31 @@ def _push_safe_setpoints_network() -> None:
         "Startup: sende sichere EHAL-Sollwerte (ESS Automatik, EVCS 0 A) an %s...",
         backend,
     )
+    from integrations.ehal_live_ess_min_soc import (
+        finish_from_ha_records,
+        plan_startup_cycle_logged,
+    )
+
     err_ess: Any = None
+    # Device minimum SoC: written once at startup when it differs (design ess-min-soc).
+    min_soc_cycle = plan_startup_cycle_logged()
+    min_soc_pct = min_soc_cycle.write_pct if min_soc_cycle else None
+    extra: dict[str, Any] = {} if min_soc_pct is None else {"min_soc_pct": min_soc_pct}
     try:
         telemetry = live._startup_ess_limit_telemetry(live.config.get_battery_params())
     except StartupEssLimitsMissing as exc:
         logger.error("Startup: ESS-Sollwerte an %s nicht gesendet: %s", backend, exc)
         err_ess = {"message": str(exc)}
+        min_soc_cycle = None
     else:
         if telemetry is None:
-            err_ess, _ess_records = live.write_ess_setpoints_from_control(0, 0.0)
+            err_ess, ess_records = live.write_ess_setpoints_from_control(0, 0.0, **extra)
         else:
-            err_ess, _ess_records = live.write_ess_setpoints_from_control(
-                0, 0.0, telemetry=telemetry
+            err_ess, ess_records = live.write_ess_setpoints_from_control(
+                0, 0.0, telemetry=telemetry, **extra
             )
+        if min_soc_cycle is not None:
+            finish_from_ha_records(min_soc_cycle, ess_records)
     err_evcs, _evcs_records = live.write_evcs_max_current_from_consumers({})
     err_inv, _inv_records = live.write_inv_ac_limits_from_plan(plant_curtail_kw=0.0)
     if err_ess is None and err_evcs is None and err_inv is None:
@@ -110,6 +122,14 @@ def _push_safe_setpoints_loxone() -> None:
                     battery_params, telemetry=telemetry
                 ),
             )
+    from integrations.ehal_live_ess_min_soc import plan_startup_cycle_logged, publish_loxone
+
+    # Device minimum SoC: written once at startup when it differs (design ess-min-soc).
+    min_soc_cycle = plan_startup_cycle_logged()
+    if min_soc_cycle is not None:
+        for row in publish_loxone(min_soc_cycle):
+            if not row.get("success"):
+                ess_failed += 1
     # Startup: no plan yet, so the store charge target is 0 (no target, HeatControl P3).
     flex = live.write_flexible_consumer_states({}, None, None, heat_storage_targets={})
     _inv_err, inv_rows = live.write_inv_ac_limits_from_plan(plant_curtail_kw=0.0)

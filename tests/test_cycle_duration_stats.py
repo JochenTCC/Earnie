@@ -227,3 +227,51 @@ def test_early_start_punctuality_line_shows_lead_and_ready(runtime, caplog):
     line = next(r.getMessage() for r in caplog.records if "Pünktlichkeit" in r.getMessage())
     assert "Vorlauf 60 s" in line
     assert "Plan fertig" in line
+
+
+def test_load_records_skips_unreadable_lines_with_warning(runtime, caplog):
+    """Regression (review 2026-11-28 runtime_store 1): a truncated line glued to the
+    next append must not make load_records raise after every cycle."""
+    path = stats_path()
+    good = {"tick": "2026-11-28T09:00:00", "on_time": True}
+    path.write_text(
+        json.dumps(good) + "\n"
+        + '{"tick": "2026-11-28T09:15:00", "on_ti{"tick": "x"}\n'
+        + "[1, 2]\n"
+        + json.dumps({"on_time": True}) + "\n"
+        + json.dumps(good) + "\n",
+        encoding="utf-8",
+    )
+    with caplog.at_level(logging.WARNING, logger="cycle_stats"):
+        rows = load_records()
+    assert rows == [good, good]
+    assert "3 unreadable line(s)" in caplog.text
+    assert "line 2, 3, 4" in caplog.text
+
+
+def test_prune_with_unreadable_first_line_rewrites_without_it(runtime, caplog):
+    """Regression (review 2026-11-28 runtime_store 1): _prune_if_due ran in the
+    finally of cycle_stats_session and raised on an unreadable first line."""
+    path = stats_path()
+    now = datetime(2026, 10, 15, 9, 0)
+    old = {"tick": (now - timedelta(days=9)).isoformat()}
+    keep = {"tick": (now - timedelta(days=1)).isoformat()}
+    path.write_text(
+        '{"tick": "2026-10-0\n' + json.dumps(old) + "\n" + json.dumps(keep) + "\n",
+        encoding="utf-8",
+    )
+    with caplog.at_level(logging.WARNING, logger="cycle_stats"):
+        stats_mod.append_record({"tick": now.isoformat()})
+    assert "1 unreadable line(s)" in caplog.text
+    assert [json.loads(line)["tick"] for line in path.read_text(encoding="utf-8").splitlines()] == [
+        keep["tick"],
+        now.isoformat(),
+    ]
+
+
+def test_session_with_unreadable_old_line_does_not_raise(runtime):
+    path = stats_path()
+    path.write_text('{"tick": "2020-01-01T00:00:00", "on_t\n', encoding="utf-8")
+    with cycle_stats_session(trigger=TRIGGER_QH, version="test") as stats:
+        mark_writes_done()
+    assert [row["outcome"] for row in load_records()] == [OUTCOME_OK]

@@ -372,14 +372,8 @@ def is_betrieb_unlocked() -> bool:
     return _loxone_markers_complete()
 
 # Plant PV is retired — live PV is ``inv.*.sens_inv_power_pv`` (activation keys).
-_REQUIRED_PLANT_LIVE_FIELDS = (
-    "sens_grid_power_active",
-    "sens_ess_soc",
-    "set_ess_active_power",
-    "set_ess_charge_power_limit",
-    "set_ess_discharge_power_limit",
-    "set_ess_mode",
-)
+# ESS kinds of the primary battery follow ``required_kinds_for_battery`` (its ``control``).
+_REQUIRED_PLANT_LIVE_FIELDS = ("sens_grid_power_active",)
 
 
 def _resolve_required_live_binding(
@@ -388,14 +382,36 @@ def _resolve_required_live_binding(
     house: dict,
     raw: dict,
 ) -> str:
-    """Plant fields via plant bindings; ESS kinds via primary battery (2.7.m)."""
-    from ehal.ess_fields import is_plant_flat_ess_field
+    """Plant field via plant bindings."""
     from house_config.ehal_bindings import resolve_plant_binding
-    from house_config.ess_bindings import resolve_primary_ess_binding
 
-    if is_plant_flat_ess_field(field):
-        return str(resolve_primary_ess_binding(field) or "").strip()
     return str(resolve_plant_binding(house, field, raw) or "").strip()
+
+
+def _required_primary_battery_bindings_present(components: dict) -> bool:
+    """True when the primary house battery resolves every Loxone-required ESS kind.
+
+    Same rule as the signal list (``required_kinds_for_battery``): the kinds depend on
+    ``batteries[].control`` and the grid-tied bus, e.g. ``set_ess_mode`` only with
+    ``control: full`` (2.7.m: entity-scoped ``ess.{id}.*`` of the primary battery).
+    """
+    from ehal.required_signals import grid_tied_house_battery_ids, required_kinds_for_battery
+    from house_config.battery_control import control_from_battery_params
+    from house_config.ess_bindings import primary_battery, resolve_battery_ess_binding
+    from runtime_store.ehal_setup import BACKEND_LOXONE
+
+    batteries = [b for b in components.get("batteries") or [] if isinstance(b, dict)]
+    battery = primary_battery(batteries)
+    if not battery:
+        return False
+    bid = str(battery.get("id") or "").strip()
+    grid_tied = bid in grid_tied_house_battery_ids(batteries, components.get("inverters"))
+    kinds = required_kinds_for_battery(
+        control_from_battery_params(battery),
+        backend=BACKEND_LOXONE,
+        grid_tied_house=grid_tied,
+    )
+    return all(str(resolve_battery_ess_binding(battery, kind) or "").strip() for kind in kinds)
 
 
 def _required_inv_pv_activations_present(components: dict) -> bool:
@@ -440,6 +456,8 @@ def _required_plant_live_bindings_present() -> bool:
     for field in _REQUIRED_PLANT_LIVE_FIELDS:
         if not _resolve_required_live_binding(field, house=house, raw=raw):
             return False
+    if not _required_primary_battery_bindings_present(components):
+        return False
     return _required_inv_pv_activations_present(components)
 
 

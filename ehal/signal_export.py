@@ -54,9 +54,12 @@ def build_export_zip(
     port: int,
     mode: ExportMode = "needed",
     token: str = TOKEN_PLACEHOLDER,
+    backend: str | None = None,
 ) -> bytes:
     """Return ZIP bytes with VO/VI XML, CSV lists, and a short README."""
-    reads, writes = signals_for_export(house, components, mode=mode)
+    reads, writes = signals_for_export(
+        house, components, mode=mode, backend=backend
+    )
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
         _write_vo_group(zf, reads, host=host, port=port, token=token)

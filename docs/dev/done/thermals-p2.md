@@ -114,7 +114,7 @@ German step-by-step (formula Merker, default equal weights, identifying `w_i` fr
 
 [`docs/konfiguration/waermespeicher-schichtung-teq.md`](../../konfiguration/waermespeicher-schichtung-teq.md)
 
-Concept anchor (Earnie-Projekt): Entwicklungsplan §3.5.
+Concept anchor: the maintainer's development plan §3.5 (private, not published).
 
 ## Out of scope (still on 2.7.b / later)
 

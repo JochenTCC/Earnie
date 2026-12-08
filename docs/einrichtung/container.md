@@ -163,6 +163,84 @@ python -m scripts.verify_loxone_setup
 
 `docker/compose/synology_productive.yml` referenziert `ghcr.io/jochentcc/earnie-energy:latest`.
 
+### Fernzugriff mit Passwort (Synology)
+
+Die Earnie-Oberfläche hat keine eigene Anmeldung. Wer die Adresse kennt, kann sie öffnen und Einstellungen ändern. Für den Zugriff von unterwegs Earnie deshalb nie direkt freigeben, sondern einen Login vorschalten. Am einfachsten geht das mit **Caddy** als kleinem Zusatz-Container mit Passwortabfrage (HTTP Basic Auth):
+
+```text
+Internet → DSM-Reverse-Proxy (HTTPS, eigene Domain) → Caddy 127.0.0.1:8590 (Passwort) → Earnie :8501
+```
+
+Caddy läuft als eigenes Projekt neben Earnie. Image-Updates von Earnie berühren es nicht. Im Heimnetz bleibt `http://<nas-ip>:8501` ohne Passwort erreichbar.
+
+Voraussetzung: Ein DSM-Reverse-Proxy (Systemsteuerung → **Anmeldeportal → Erweitert → Reverse Proxy**) leitet die Domain per HTTPS auf Earnie weiter, und in der Fritzbox ist nur Port 443 freigegeben, nicht 8501.
+
+**1. Ordner und Dateien anlegen**
+
+Ordner `docker/earnie-auth` anlegen (z. B. mit der File Station) und darin zwei Dateien.
+
+`compose.yaml`:
+
+```yaml
+name: earnie-auth
+
+services:
+  earnie-auth:
+    image: caddy:2.10.2-alpine
+    container_name: earnie-auth
+    network_mode: host
+    restart: unless-stopped
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+```
+
+`Caddyfile`:
+
+```text
+{
+	admin off
+	auto_https off
+}
+
+http://:8590 {
+	bind 127.0.0.1
+
+	basic_auth {
+		earnie HASH_HIER_EINTRAGEN
+	}
+
+	reverse_proxy 127.0.0.1:8501
+}
+```
+
+Mit `network_mode: host` erreicht Caddy Earnie direkt auf `127.0.0.1:8501`. Durch `bind 127.0.0.1` ist Caddy selbst nur auf der NAS erreichbar, also nur über den Reverse Proxy. Die Adresse `http://:8590` enthält absichtlich keinen Hostnamen, denn der Reverse Proxy reicht den Domainnamen weiter. `earnie` ist der Benutzername für den Login und frei wählbar.
+
+**2. Passwort-Hash erzeugen**
+
+Caddy speichert nicht das Passwort, sondern einen Hash davon. So geht es im **Container Manager**:
+
+1. **Registrierung:** `caddy` suchen, Tag `2.10.2-alpine` herunterladen.
+2. **Image:** `caddy:2.10.2-alpine` → **Ausführen**, Name z. B. `caddy-hash`, als Befehl `sleep 600`, keine Ports und keine Volumes.
+3. Den laufenden Container anklicken → **Aktion → Terminal öffnen** → **Erstellen** mit dem Befehl `sh`.
+4. `caddy hash-password` eingeben und das gewünschte Passwort zweimal tippen. Ein langes Passwort wählen, das sonst nirgends verwendet wird: Basic Auth bremst wiederholte Rateversuche nicht.
+5. Die ausgegebene Zeile (beginnt mit `$2a$`) kopieren, dann den Container `caddy-hash` stoppen und löschen.
+
+Mit SSH-Zugang geht es auch in einem Schritt: `sudo docker run --rm -it caddy:2.10.2-alpine caddy hash-password`. Die erste Passwortabfrage kommt dabei von `sudo` und erwartet das NAS-Passwort, erst danach fragt Caddy nach dem neuen Passwort.
+
+Im `Caddyfile` `HASH_HIER_EINTRAGEN` durch den kopierten Hash ersetzen (z. B. mit dem Paket **Texteditor**). Beim Login im Browser gibt man das Passwort ein, nicht den Hash.
+
+**3. Projekt starten und Reverse Proxy umstellen**
+
+1. Container Manager → **Projekt → Erstellen**: Name `earnie-auth`, Pfad `docker/earnie-auth`, vorhandene `compose.yaml` verwenden. Den Schritt Web-Portal überspringen. Im Protokoll des Containers darf kein Fehler stehen.
+2. Im DSM-Reverse-Proxy die Regel für die Earnie-Domain bearbeiten: Ziel `localhost` bzw. `127.0.0.1`, Protokoll HTTP, Port **8590** statt 8501. Die WebSocket-Header der Regel bleiben gesetzt.
+
+**4. Prüfen**
+
+- Die Domain im Browser öffnen: Der Browser fragt nach Benutzer und Passwort. Ohne Login oder mit falschem Passwort antwortet sie mit `401`.
+- Am Handy mit ausgeschaltetem WLAN (über Mobilfunk) anmelden: Die Oberfläche lädt vollständig und die Werte aktualisieren sich.
+
+**Passwort ändern:** neuen Hash wie in Schritt 2 erzeugen, im `Caddyfile` ersetzen und das Projekt `earnie-auth` neu starten.
+
 ## LoxBerry (RPi 4B, arm64)
 
 **Empfohlen für die meisten Installationen:** das [LoxBerry-Plugin](loxberry-plugin.md) (ZIP in der Plugin-Verwaltung). Die folgenden Abschnitte beschreiben die **manuelle** Compose-Installation, z. B. unter `/opt/earnie-energy/`.
@@ -202,7 +280,7 @@ docker compose --project-directory . -f docker/compose/loxberry_productive.yml u
 
 Im Hausnetz: `http://<loxberry-ip>:8501`
 
-Anders als Synology DSM bringt LoxBerry keinen eingebauten Reverse Proxy mit. Externer Zugriff ist nur über einen eigenen Reverse Proxy, ein VPN oder ein vergleichbares Setup möglich. Port 8501 nicht ungeschützt in der Fritzbox freigeben.
+Anders als Synology DSM bringt LoxBerry keinen eingebauten Reverse Proxy mit. Externer Zugriff ist nur über einen eigenen Reverse Proxy, ein VPN oder ein vergleichbares Setup möglich. Port 8501 nicht ungeschützt in der Fritzbox freigeben; die Oberfläche hat keine eigene Anmeldung (Passwortschutz mit Caddy siehe [Fernzugriff mit Passwort](#fernzugriff-mit-passwort-synology)).
 
 ### Go/No-Go (LoxBerry)
 

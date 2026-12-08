@@ -26,16 +26,16 @@ def _json_safe(value: Any) -> Any:
 
 
 def _canonical_scenario_settings(settings: dict) -> dict:
-    from data.edibert_slot_prices import EDIBERT_PRICING_KEY, pricing_digest
+    from data.tared_slot_prices import TARED_PRICING_KEY, pricing_digest
 
     canonical = {
         key: value
         for key, value in settings.items()
         if not str(key).startswith("_") or key in _FINGERPRINT_TARIFF_KEYS
     }
-    ref = settings.get(EDIBERT_PRICING_KEY)
+    ref = settings.get(TARED_PRICING_KEY)
     if isinstance(ref, dict):
-        # Tariff and grid-fee file content (Edibert P3b, D4): a catalog edit changes prices.
+        # Tariff and grid-fee file content (Earnie-TarEd P3b, D4): a catalog edit changes prices.
         canonical["_pricing_digest"] = pricing_digest(ref)
     return _json_safe(canonical)
 

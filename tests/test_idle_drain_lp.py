@@ -1,4 +1,7 @@
-"""Reserve P4: the idle drain is not in the MILP plan; the simulation still drains.
+"""Reserve P4: no idle-drain variables in the MILP; free energy above the floor keeps its SoC.
+
+Where a held bound lies above the drain floor the plan does drain, without variables
+(``tests/test_idle_drain_held_floor.py``).
 
 Regression: a learned drain of 0.012 kW added one binary per slot (big-M on the capacity); on a slow
 CPU the strict solver stage found no good incumbent within its time limit and the plan fell into the

@@ -8,6 +8,9 @@ import pytest
 
 from tests.test_entity_id_lock import profiles_env  # noqa: F401 — fixture
 
+# Wall-clock zone of the test CSVs (hourly ZOH drops its spring DST gap).
+TZ = "Europe/Vienna"
+
 
 # --- 2c-3: W/kW from the high end, not the median ---------------------------------------
 
@@ -22,14 +25,16 @@ def test_pv_in_watt_with_night_zeros_is_divided():
     from house_config.consumption_csv import normalize_hourly_power_kw
 
     day = [0.0] * 14 + [5000.0] * 10
-    rows = normalize_hourly_power_kw(_hourly(day * 2), source="pv.csv")
+    rows = normalize_hourly_power_kw(_hourly(day * 2), source="pv.csv", timezone_name=TZ)
     assert max(kw for _, kw in rows) == pytest.approx(5.0)
 
 
 def test_kw_series_stays_kw():
     from house_config.consumption_csv import normalize_hourly_power_kw
 
-    rows = normalize_hourly_power_kw(_hourly([0.4, 3.2, 11.0, 0.0] * 12), source="load.csv")
+    rows = normalize_hourly_power_kw(
+        _hourly([0.4, 3.2, 11.0, 0.0] * 12), source="load.csv", timezone_name=TZ
+    )
     assert max(kw for _, kw in rows) == pytest.approx(11.0)
 
 
@@ -37,7 +42,7 @@ def test_unclear_unit_fails_loud():
     from house_config.consumption_csv import normalize_hourly_power_kw
 
     with pytest.raises(ValueError, match="Einheit unklar"):
-        normalize_hourly_power_kw(_hourly([70.0] * 48), source="odd.csv")
+        normalize_hourly_power_kw(_hourly([70.0] * 48), source="odd.csv", timezone_name=TZ)
 
 
 # --- 2c-6: timestamps with an offset are rejected, not cut ------------------------------
@@ -93,12 +98,11 @@ def test_sign_flags_come_from_the_profile_and_block_a_rederive(session, monkeypa
 
     existing = {
         **_BALANCE_PROFILE,
-        "balance_sign_inverts": {"pv": False, "battery": False, "grid": True},
+        "balance_sign_inverts": {"battery": False, "grid": True},
     }
     init_historical_csv_session("home", existing)
     keys = session_keys("home")
     assert session[keys["invert_grid"]] is True
-    assert session[keys["invert_pv"]] is False
 
     def _no_write(*_a, **_k):
         raise AssertionError("unchanged Bilanz inputs must not re-derive the load")
@@ -110,12 +114,11 @@ def test_sign_flags_come_from_the_profile_and_block_a_rederive(session, monkeypa
         pv_path=existing["pv_profile_csv"],
         battery_path="",
         grid_path=existing["grid_profile_csv"],
-        invert_pv=False,
         invert_battery=False,
         invert_grid=True,
     )
     fields = historical_csv_save_fields("home", existing)
-    assert fields["balance_sign_inverts"] == {"pv": False, "battery": False, "grid": True}
+    assert fields["balance_sign_inverts"] == {"battery": False, "grid": True}
 
 
 def test_older_profile_without_flags_keeps_its_load_until_a_change(session, monkeypatch):
@@ -145,7 +148,6 @@ def test_older_profile_without_flags_keeps_its_load_until_a_change(session, monk
         "pv_path": _BALANCE_PROFILE["pv_profile_csv"],
         "battery_path": "",
         "grid_path": _BALANCE_PROFILE["grid_profile_csv"],
-        "invert_pv": False,
         "invert_battery": False,
     }
     modes._maybe_persist_balance_total(**common, invert_grid=False)
@@ -155,7 +157,6 @@ def test_older_profile_without_flags_keeps_its_load_until_a_change(session, monk
     assert len(calls) == 1 and calls[0]["invert_grid"] is True
     assert session[keys["balance_flags_unknown"]] is False
     assert historical_csv_save_fields("home", _BALANCE_PROFILE)["balance_sign_inverts"] == {
-        "pv": False,
         "battery": False,
         "grid": True,
     }
@@ -217,10 +218,24 @@ def test_balance_sign_inverts_round_trip(profiles_env):
     from house_config.profiles_store import load_house_profiles_document
     from ui.house_config_io import upsert_house_profile
 
-    signs = {"pv": False, "battery": True, "grid": False}
+    signs = {"battery": True, "grid": False}
     upsert_house_profile(_profile(historical_csv_source="balance", balance_sign_inverts=signs))
     stored = load_house_profiles_document(str(profiles_env["profiles"]))["profiles"]["home"]
     assert stored["balance_sign_inverts"] == signs
+
+
+@pytest.mark.parametrize("pv_flag", [False, True])
+def test_beta_pv_sign_flag_is_read_and_dropped(profiles_env, pv_flag, caplog):
+    """Decision 2026-11-30 (review C2): PV is always positive; a profile saved by
+    2.8.0-beta.1 with ``pv`` in the flags still loads, the flag is dropped (``true`` warns)."""
+    from house_config.profiles_store import load_house_profiles_document
+    from ui.house_config_io import upsert_house_profile
+
+    signs = {"pv": pv_flag, "battery": True, "grid": False}
+    upsert_house_profile(_profile(historical_csv_source="balance", balance_sign_inverts=signs))
+    stored = load_house_profiles_document(str(profiles_env["profiles"]))["profiles"]["home"]
+    assert stored["balance_sign_inverts"] == {"battery": True, "grid": False}
+    assert ("pv=true wird ignoriert" in caplog.text) is pv_flag
 
 
 def test_profile_without_flags_keeps_its_shape(profiles_env):
@@ -240,3 +255,19 @@ def test_invalid_balance_sign_inverts_fail_loud(profiles_env, value):
 
     with pytest.raises(ValueError, match="balance_sign_inverts"):
         upsert_house_profile(_profile(balance_sign_inverts=value))
+
+
+
+def test_balance_counts_pv_as_generation_with_inverted_grid():
+    """Review 2026-11-28 house_config C2 (decision 2026-11-30): the PV rows are already
+    sign-normalized (positive); ``invert_pv`` flipped them a second time and the load lost
+    twice the PV. PV now always counts positive; only battery and grid can be inverted."""
+    from house_config.consumption_csv import derive_total_from_balance
+
+    pv = [("2026-06-01T12:00:00", 4.0)]
+    grid = [("2026-06-01T12:00:00", 1.5)]  # export as positive in this source
+    total, clipped = derive_total_from_balance(pv, None, grid, invert_grid=True)
+
+    assert (total, clipped) == ([("2026-06-01T12:00:00", 2.5)], 0)
+    with pytest.raises(TypeError):
+        derive_total_from_balance(pv, None, grid, invert_pv=True)  # no PV flip any more

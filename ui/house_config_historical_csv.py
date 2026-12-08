@@ -5,6 +5,8 @@ from pathlib import Path
 
 import streamlit as st
 
+import config
+
 from ui.form_layout import labeled_text_input
 from ui.house_config_io import (
     apply_csv_path_pending,
@@ -96,14 +98,12 @@ def _init_balance_sign_session(keys: dict[str, str], existing: dict) -> None:
         and existing.get("historical_csv_source") == _SOURCE_BALANCE
     )
     signs = signs or {part: False for part in _BALANCE_SIGN_PARTS}
-    st.session_state[keys["invert_pv"]] = signs["pv"]
     st.session_state[keys["invert_battery"]] = signs["battery"]
     st.session_state[keys["invert_grid"]] = signs["grid"]
     st.session_state[keys["balance_fp"]] = balance_fingerprint(
         str(existing.get("pv_profile_csv", "") or "").strip(),
         str(existing.get("battery_profile_csv", "") or "").strip(),
         str(existing.get("grid_profile_csv", "") or "").strip(),
-        invert_pv=signs["pv"],
         invert_battery=signs["battery"],
         invert_grid=signs["grid"],
     )
@@ -161,7 +161,6 @@ def _historical_csv_state(keys: dict[str, str]) -> dict:
         "pv": str(st.session_state.get(keys["pv"], "") or "").strip(),
         "battery": str(st.session_state.get(keys["battery"], "") or "").strip(),
         "grid": str(st.session_state.get(keys["grid"], "") or "").strip(),
-        "invert_pv": bool(st.session_state.get(keys["invert_pv"], False)),
         "invert_battery": bool(st.session_state.get(keys["invert_battery"], False)),
         "invert_grid": bool(st.session_state.get(keys["invert_grid"], False)),
     }
@@ -227,7 +226,6 @@ def _render_csv_import_expander(preview_id: str, keys: dict[str, str]) -> None:
                 pv_path=state["pv"],
                 battery_path=state["battery"],
                 grid_path=state["grid"],
-                invert_pv=state["invert_pv"],
                 invert_battery=state["invert_battery"],
                 invert_grid=state["invert_grid"],
             )
@@ -247,7 +245,6 @@ def _load_balance_series(state: dict, source: str) -> list[tuple[str, float]] | 
         state["pv"],
         state["battery"],
         state["grid"],
-        invert_pv=state["invert_pv"],
         invert_battery=state["invert_battery"],
         invert_grid=state["invert_grid"],
     )
@@ -256,7 +253,7 @@ def _load_balance_series(state: dict, source: str) -> list[tuple[str, float]] | 
 
 def _balance_reset_extra(state: dict) -> str:
     return (
-        f"{state['invert_pv']:d}{state['invert_battery']:d}{state['invert_grid']:d}:"
+        f"{state['invert_battery']:d}{state['invert_grid']:d}:"
         f"{state['pv']}:{state['battery']}:{state['grid']}"
     )
 
@@ -333,7 +330,7 @@ def _load_ist_series(
     try:
         return load_hourly_profile_csv(active_path)
     except ValueError:
-        return normalize_profile_csv_file(active_path)
+        return normalize_profile_csv_file(active_path, timezone_name=config.get_planning_timezone())
 
 
 def _render_baseload_dist_radio(key: str) -> str:

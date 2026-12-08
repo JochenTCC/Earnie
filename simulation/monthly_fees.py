@@ -6,7 +6,7 @@ from dataclasses import asdict, dataclass, replace
 
 @dataclass(frozen=True)
 class GridFixedPart:
-    """One fixed yearly amount of the grid area, billed as in Edibert's invoice check."""
+    """One fixed yearly amount of the grid area, billed as in Earnie-TarEd's invoice check."""
 
     label: str
     net_eur_year: float
@@ -44,7 +44,7 @@ _HOUSEHOLD_FEE_KEYS = (
 
 
 def _fee_from_spec(spec: dict | None, key: str = "monthly_fee_eur") -> float:
-    """Fee as on the invoice: gross, like the work price (Edibert's ``monthly_fees_eur``)."""
+    """Fee as on the invoice: gross, like the work price (Earnie-TarEd's ``monthly_fees_eur``)."""
     if not isinstance(spec, dict):
         return 0.0
     raw = spec.get(key)
@@ -125,10 +125,10 @@ def monthly_fee_eur_from_params(params: dict | None) -> float:
 
 def grid_fixed_parts(params: dict | None) -> tuple[GridFixedPart, ...]:
     """Fixed amounts of the scenario's grid area; empty without a pricing reference or ``netznutzung``."""
-    from data.edibert_slot_prices import EDIBERT_PRICING_KEY, grid_fee, tariff
-    from house_config.edibert_tariffs import IMPORT
+    from data.tared_slot_prices import TARED_PRICING_KEY, grid_fee, tariff
+    from house_config.tared_tariffs import IMPORT
 
-    ref = params.get(EDIBERT_PRICING_KEY) if isinstance(params, dict) else None
+    ref = params.get(TARED_PRICING_KEY) if isinstance(params, dict) else None
     if not isinstance(ref, dict):
         return ()
     fee = grid_fee(ref)

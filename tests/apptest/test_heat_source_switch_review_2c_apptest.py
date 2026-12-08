@@ -68,5 +68,5 @@ def test_balance_mode_renders_with_scoped_sign_checkboxes() -> None:
     at = _ok(AppTest.from_file(str(_SCRIPT)).run(timeout=_TIMEOUT_S))
     at.radio(key="test_home__house_hist_source").set_value("balance").run(timeout=_TIMEOUT_S)
     _ok(at)
-    for part in ("pv", "batt", "grid"):
+    for part in ("batt", "grid"):
         assert at.checkbox(key=f"test_home__house_hist_balance_invert_{part}").value is False

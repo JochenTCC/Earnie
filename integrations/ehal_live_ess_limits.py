@@ -11,6 +11,7 @@ from typing import Any
 from integrations.ehal_live_ref import live
 from integrations.loxone_adapter import LoxoneAdapterError
 from integrations.ha_adapter import HaHttpError
+from integrations.ha_adapter_core import _NONNEG_TELEMETRY
 from integrations.openems_adapter import OpenemsHttpError
 
 logger = logging.getLogger("integrations.ehal_live")
@@ -76,9 +77,10 @@ def _read_limit_from_address(address: str, kind: str) -> float | None:
             try:
                 adapter = live.get_ha_adapter()
                 sign = dict(getattr(adapter.cfg, "sign", {}) or {})
-                return float(
-                    read_push_ehal_value(addr, sign=sign, adapter_field=addr)
-                )
+                value = float(read_push_ehal_value(addr, sign=sign, adapter_field=addr))
+                # Same lower bound as the plant path (``_NONNEG_TELEMETRY``): a negative
+                # device max charge / discharge power is 0 W.
+                return max(0.0, value) if kind in _NONNEG_TELEMETRY else value
             except PushReadError:
                 return None
         if live.is_loxone_backend() or not live.is_ehal_network_backend():

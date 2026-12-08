@@ -363,7 +363,7 @@ def test_stopped_push_fails_when_power_stays_ok(archetype):
     # Automations "off" but the signal keeps arriving (stale detection broken).
     world._automation_of = lambda ehal_id: "automation.never"
     results = _by_name(chk.check_stopped_push(world.bench()))
-    assert results["stopped power push -> 0 angenommen (verstummt)"].status == chk.FAIL
+    assert results["stopped power push -> never invented as 0"].status == chk.FAIL
 
 
 def test_stopped_push_skips_when_last_value_was_zero(archetype):
@@ -377,7 +377,7 @@ def test_stopped_push_skips_when_last_value_was_zero(archetype):
         if field_kind(other).startswith("sens_") and "power" in field_kind(other) and "energy" not in field_kind(other):
             world.rows[other]["value"] = 0.0
     results = _by_name(chk.check_stopped_push(world.bench()))
-    assert results["stopped power push -> 0 angenommen (verstummt)"].status == chk.SKIP
+    assert results["stopped power push -> never invented as 0"].status == chk.SKIP
     assert not world.automations_off  # re-enabled
 
 
@@ -393,7 +393,7 @@ def test_stopped_push_prefers_a_power_signal_that_was_not_zero(archetype):
     assert len(powers) > 1
     world.rows[powers[0]]["value"] = 0.0
     results = _by_name(chk.check_stopped_push(world.bench()))
-    result = results["stopped power push -> 0 angenommen (verstummt)"]
+    result = results["stopped power push -> never invented as 0"]
     assert result.status == chk.PASS and powers[0] not in result.detail
 
 

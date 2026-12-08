@@ -281,13 +281,20 @@ def test_render_window_analysis_draws_four_charts_and_battery_caption(monkeypatc
     monkeypatch.setattr(charts, "st", fake)
     monkeypatch.setattr(charts, "_consumers_by_id", lambda: {})
     monkeypatch.setattr(
-        charts.config, "get_battery_params", lambda: {"efficiency": 0.9, "standby_power_kw": 0.0}
+        charts.config, "get_battery_params", lambda: {"efficiency": 0.9, "standby_power_kw": 0.0, "battery_capacity_kwh": 10.0},
     )
     series = CostAnalysisSeries(
         slots=(_slot(10), _slot(11)),
         consumer_labels=_LABELS,
         data_start=datetime(2026, 9, 19, 10),
         data_end=datetime(2026, 9, 19, 11),
+    )
+    from runtime_store import idle_drain_learner
+
+    monkeypatch.setattr(
+        idle_drain_learner,
+        "learned_idle_drain",
+        lambda: {"drain_kw": None, "episodes": 0, "range_kw": None, "recent_kw": [], "uncounted": 0},
     )
     charts.render_window_analysis(series, window=_WINDOW, now=datetime(2026, 9, 20))
     figs = [c[1][0] for c in fake.calls if c[0] == "plotly_chart"]
@@ -301,7 +308,8 @@ def test_render_window_analysis_draws_four_charts_and_battery_caption(monkeypatc
     assert all(t.endswith(_WINDOW_LABEL) for t in titles[1:])
     captions = [c[1][0] for c in fake.calls if c[0] == "caption"]
     assert any(c.startswith("Datengrundlage") for c in captions)
-    assert captions[-1].startswith("Laden ")
+    assert captions[-2].startswith("Batterie gemessen: Laden ")
+    assert captions[-1].startswith("Selbstentladung (gelernt oberhalb Min-SoC): noch zu wenige")
 
 
 # --- consumption_display.period --------------------------------------------------------
@@ -341,11 +349,13 @@ def test_list_rolling_windows_for_kind_steps_back_from_latest():
         list_rolling_windows_for_kind(stamps, PeriodKind.ISO_WEEK)
 
 
-def test_window_containing_date_first_match_or_none():
+def test_window_containing_date_most_of_the_day_or_none():
     w1 = TimeWindow(datetime(2026, 9, 1), datetime(2026, 9, 8), PeriodKind.ROLLING_7)
     w2 = TimeWindow(datetime(2026, 9, 8), datetime(2026, 9, 15), PeriodKind.ROLLING_7)
     assert window_containing_date([w1, w2], date(2026, 9, 3)) is w1
-    assert window_containing_date([w1, w2], date(2026, 9, 8)) is w1  # shared boundary day
+    # Shared boundary day: w1 ends at its first instant, w2 holds the whole day
+    # (review 2026-11-28 #25: the first match was the window with almost none of it).
+    assert window_containing_date([w1, w2], date(2026, 9, 8)) is w2
     assert window_containing_date([w1, w2], date(2026, 9, 15)) is w2
     assert window_containing_date([w1, w2], date(2026, 9, 16)) is None
     assert window_containing_date([], date(2026, 9, 3)) is None

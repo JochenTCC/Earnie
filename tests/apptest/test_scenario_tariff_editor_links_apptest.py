@@ -1,4 +1,4 @@
-"""Szenarienkonfigurator → Tarife-Seite (Edibert P7 S3): Vorschau über Edibert, Editor-Links."""
+"""Szenarienkonfigurator → Tarife-Seite (Earnie-TarEd P7 S3): Vorschau über Earnie-TarEd, Editor-Links."""
 from __future__ import annotations
 
 import json
@@ -43,7 +43,7 @@ def _button(at: AppTest, label: str):
     return next(b for b in at.button if b.label == label)
 
 
-def test_selected_tariffs_are_previewed_by_edibert():
+def test_selected_tariffs_are_previewed_by_tared():
     at = _start()
     captions = [c.value for c in at.caption]
     assert "Bezugstarif-Vorschau" in captions

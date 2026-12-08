@@ -140,11 +140,16 @@ def test_dogfooding_fixture_migrates_and_loads(tmp_path):
     # The loader reads data model 6: the EV of the fixture needs its wallbox (dm6.wallboxes).
     from runtime_store.migration.steps.wallboxes import apply as apply_wallboxes
 
+    from runtime_store.migration.steps.wallbox_charger_keys import apply as apply_charger_keys
+
     walled = apply_wallboxes(powered.docs, {})
     assert not walled.blockers
+    # The loader refuses two keys of one charger kind; the chain merges them next.
+    merged = apply_charger_keys(walled.docs, {})
+    assert not merged.blockers
     changed = {*result.changed_files, *hoisted.changed_files, *powered.changed_files}
-    for name in {*changed, *walled.changed_files}:
-        (config_dir / name).write_text(json.dumps(walled.docs[name]), encoding="utf-8")
+    for name in {*changed, *walled.changed_files, *merged.changed_files}:
+        (config_dir / name).write_text(json.dumps(merged.docs[name]), encoding="utf-8")
     catalog = {e["id"]: e for e in result.docs["components.json"]["heating_systems"]}
     assert set(catalog) == {"heating_profile_a", "heating_profile_b", "heating_profile_b_2",
                             "heating_profile_c"}

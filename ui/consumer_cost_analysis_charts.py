@@ -7,7 +7,7 @@ from typing import Any
 
 import plotly.graph_objects as go
 import streamlit as st
-from edibert.ui.number_columns import localized_number_column
+from tared.ui.number_columns import localized_number_column
 
 import config
 from ui.chart_colors import (
@@ -81,7 +81,7 @@ def window_usage_vs_price_pv_chart(
     labels: Mapping[str, str],
     window: TimeWindow,
 ) -> go.Figure:
-    """Stacked consumer kWh bars, export below zero, PV (kW) and price overlays.
+    """Stacked consumer kWh bars, export below zero, PV (kWh per slot) and price overlays.
 
     Colors follow Monitor Chart 1 (history zone).
     """
@@ -135,10 +135,11 @@ def window_usage_vs_price_pv_chart(
             yaxis="y",
         )
 
+    # PV as kWh per slot: same unit as the consumer bars on the shared axis.
     fig.add_scatter(
-        name="PV (kW)",
+        name="PV (kWh)",
         x=x_values,
-        y=[slot.pv_kw for slot in slots],
+        y=[slot.pv_kwh for slot in slots],
         mode="lines",
         line=dict(color=CHART_PV_LINE_COLOR, width=2),
         fill="tozeroy",
@@ -157,16 +158,16 @@ def window_usage_vs_price_pv_chart(
         title=f"Verbrauch vs. Preis & PV — {format_window_label(window)}",
         barmode="relative",
         height=380,
-        margin=dict(l=40, r=50, t=50, b=40),
-        yaxis=dict(title="kWh / kW", side="left"),
-        yaxis2=dict(
-            title="Cent/kWh",
-            overlaying="y",
-            side="right",
-            showgrid=False,
-        ),
-        legend=dict(orientation="h", yanchor="bottom", y=1.02),
-        xaxis=dict(type="date", tickformat="%a %d.%m. %H:%M"),
+        margin={"l": 40, "r": 50, "t": 50, "b": 40},
+        yaxis={"title": "kWh je Viertelstunde", "side": "left"},
+        yaxis2={
+            "title": "Cent/kWh",
+            "overlaying": "y",
+            "side": "right",
+            "showgrid": False,
+        },
+        legend={"orientation": "h", "yanchor": "bottom", "y": 1.02},
+        xaxis={"type": "date", "tickformat": "%a %d.%m. %H:%M"},
     )
     return fig
 
@@ -295,17 +296,32 @@ def battery_flow_chart(
     return fig
 
 
-def battery_flow_balance_caption(
-    totals: PeriodTotals,
-    metrics: BatteryPeriodMetrics,
-) -> str:
-    """German note: balance, measured η vs nominal, standby A vs residual B."""
-    charge = float(totals.battery_charge_kwh)
-    discharge = float(totals.battery_discharge_kwh)
+def battery_flow_balance_caption(metrics: BatteryPeriodMetrics) -> str:
+    """German note: measured balance, SoC correction, η vs nominal, standby A vs B."""
+    charge = float(metrics.charge_kwh)
+    discharge = float(metrics.discharge_kwh)
     delta = charge - discharge
     parts = [
-        f"Laden {format_decimal(charge)} kWh · Entladen {format_decimal(discharge)} kWh · Δ {format_decimal(delta, signed=True)} kWh."
+        f"Batterie gemessen: Laden {format_decimal(charge)} kWh · "
+        f"Entladen {format_decimal(discharge)} kWh · Δ {format_decimal(delta, signed=True)} kWh."
     ]
+    if metrics.stored_delta_kwh is not None:
+        parts.append(
+            f"SoC {format_decimal(metrics.soc_start_percent, 0)} % → "
+            f"{format_decimal(metrics.soc_end_percent, 0)} % "
+            f"(Speicherinhalt {format_decimal(metrics.stored_delta_kwh, signed=True)} kWh, "
+            "für Wirkungsgrad und Standby herausgerechnet)."
+        )
+    elif metrics.soc_start_percent is not None and metrics.soc_end_percent is not None:
+        parts.append(
+            "Wirkungsgrad und Standby ohne SoC-Korrektur "
+            "(Batteriekapazität fehlt im Hauskonfigurator)."
+        )
+    else:
+        parts.append(
+            "Wirkungsgrad und Standby ohne SoC-Korrektur "
+            "(kein SoC an beiden Fenstergrenzen im Log)."
+        )
     if metrics.eta_measured is not None:
         parts.append(
             f"Gemessener Wirkungsgrad ≈ {format_decimal(metrics.eta_measured, 3)} "
@@ -338,7 +354,55 @@ def battery_flow_balance_caption(
                 "Standby-Leistung im Hauskonfigurator prüfen "
                 f"(nominal {format_decimal(metrics.standby_nominal_kw, 3)} kW)."
             )
+    if _clipped_discharge_significant(metrics):
+        parts.append(
+            f"Hinweis: {format_decimal(metrics.clipped_discharge_kwh)} kWh gemessene Entladung "
+            "fehlen in den Balken, weil PV und Netz die Last laut Messung schon decken — "
+            "PV-Messung prüfen (zählt sie die Batterieentladung mit?)."
+        )
     return " ".join(parts)
+
+
+_CLIPPED_DISCHARGE_MIN_KWH = 0.1
+_CLIPPED_DISCHARGE_MIN_SHARE = 0.05
+
+
+def idle_drain_learner_caption(learned: Mapping[str, Any], configured_kw: float) -> str:
+    """German note: learned idle drain (above the minimum SoC) next to the configured value."""
+    from runtime_store.idle_drain_learner import MIN_EPISODES_FOR_VALUE
+
+    configured = (
+        f"Eingetragen: {format_decimal(configured_kw, 3)} kW (Hauskonfigurator → Selbstentladung)."
+    )
+    if learned.get("unsupported"):
+        return f"Selbstentladung: kein Lernwert ({learned['unsupported']}). {configured}"
+    count = int(learned.get("episodes") or 0)
+    uncounted = int(learned.get("uncounted") or 0)
+    older = (
+        f" {uncounted} ältere Messung(en) ohne Min-SoC-Prüfung nicht gezählt."
+        if uncounted
+        else ""
+    )
+    drain = learned.get("drain_kw")
+    if drain is None:
+        return (
+            f"Selbstentladung (gelernt oberhalb Min-SoC): noch zu wenige Messungen "
+            f"({count} von {MIN_EPISODES_FOR_VALUE}).{older} {configured}"
+        )
+    low, high = learned["range_kw"]
+    recent = " · ".join(format_decimal(v, 3) for v in learned.get("recent_kw") or [])
+    return (
+        f"Selbstentladung (gelernt oberhalb Min-SoC): {format_decimal(drain, 3)} kW — Median aus "
+        f"{count} Messungen ({format_decimal(low, 3)}–{format_decimal(high, 3)} kW), "
+        f"letzte: {recent} kW.{older} {configured}"
+    )
+
+
+def _clipped_discharge_significant(metrics: BatteryPeriodMetrics) -> bool:
+    clipped = float(metrics.clipped_discharge_kwh)
+    if clipped <= _CLIPPED_DISCHARGE_MIN_KWH:
+        return False
+    return clipped > _CLIPPED_DISCHARGE_MIN_SHARE * float(metrics.discharge_kwh)
 
 
 def _format_coverage(series: CostAnalysisSeries) -> str:
@@ -448,6 +512,7 @@ def render_window_analysis(
         window_totals,
         eta_nominal=float(battery_params.get("efficiency") or 0.0),
         standby_power_kw=float(battery_params.get("standby_power_kw") or 0.0),
+        capacity_kwh=battery_params.get("battery_capacity_kwh"),
     )
     st.plotly_chart(
         localized_figure(battery_flow_chart(
@@ -457,4 +522,8 @@ def render_window_analysis(
         )),
         width="stretch",
     )
-    st.caption(battery_flow_balance_caption(window_totals, metrics))
+    st.caption(battery_flow_balance_caption(metrics))
+    from optimizer.battery import idle_drain_kw
+    from runtime_store.idle_drain_learner import learned_idle_drain
+
+    st.caption(idle_drain_learner_caption(learned_idle_drain(), idle_drain_kw(battery_params)))

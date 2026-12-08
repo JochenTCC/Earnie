@@ -30,10 +30,10 @@ def rules_doc() -> dict:
 
 
 def _closed_battery_mean(slot: datetime, battery_kw: float) -> dict:
-    from optimizer.schedule import quarter_hour_slot_start
+    from runtime_store.slot_ist_powers import closed_interval_key
 
     return {
-        quarter_hour_slot_start(slot): {
+        closed_interval_key(slot): {
             "sample_count": 10,
             "battery_kw": battery_kw,
         }
@@ -285,7 +285,7 @@ class TestScenarioCatalog:
 
     @staticmethod
     def _wp_events(rules_doc, mean_kw, *, soll_kw=1.5, mean_flex=None):
-        from optimizer.schedule import quarter_hour_slot_start
+        from runtime_store.slot_ist_powers import closed_interval_key
 
         slot = datetime(2026, 10, 30, 1, 15)
         entry = _entry(
@@ -295,7 +295,7 @@ class TestScenarioCatalog:
         )
         flex = {"wp_heating": mean_kw} if mean_flex is None else mean_flex
         closed = {
-            quarter_hour_slot_start(slot): {
+            closed_interval_key(slot): {
                 "sample_count": 10,
                 "battery_kw": 0.0,
                 "flex_kw": flex,
@@ -514,3 +514,30 @@ class TestPredicateErrors:
         facts = build_slot_deviation_facts(entry)
         with pytest.raises(ValueError, match="Unbekanntes Prädikat"):
             evaluate_slot_deviations(facts, rules_doc)
+
+
+class TestDisabledRule:
+    def test_disabled_rule_does_not_fire(self, rules_doc):
+        rules_doc = dict(rules_doc)
+        rule = {
+            "id": "eauto_custom_tol",
+            "enabled": True,
+            "category": "error",
+            "priority": 50,
+            "scope": "eauto",
+            "when": ["power_mismatch_positive", "plugged_in"],
+            "params": {"power_kw": 0.1},
+            "message": "E-Auto: Soll {soll_kw:.2f} kW, Ist {ist_kw:.2f} kW",
+        }
+        rules_doc["rules"] = [rule]
+        entry = _entry(
+            consumer_powers_kw={"eauto": 2.5},
+            consumption_snapshot={"flex_kw": {"eauto": 2.0}, "battery_kw": 0.0},
+            charging_contexts={"eauto": {"plugged_in": True}},
+        )
+        facts = build_slot_deviation_facts(entry)
+        assert [event.rule_id for event in evaluate_slot_deviations(facts, rules_doc)] == [
+            "eauto_custom_tol"
+        ]
+        rules_doc["rules"] = [dict(rule, enabled=False)]
+        assert evaluate_slot_deviations(facts, rules_doc) == []

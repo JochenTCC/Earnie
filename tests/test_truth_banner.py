@@ -48,7 +48,7 @@ def test_is_unofficial_origin_accepts_org_repo_https_and_ssh() -> None:
 
 
 def test_is_unofficial_origin_rejects_other_repos_of_org() -> None:
-    assert is_unofficial_origin("https://github.com/Earnie-HEMS/Edibert") is True
+    assert is_unofficial_origin("https://github.com/Earnie-HEMS/Earnie-TarEd") is True
     assert is_unofficial_origin("https://github.com/Earnie-HEMS/Earnie-fork") is True
 
 

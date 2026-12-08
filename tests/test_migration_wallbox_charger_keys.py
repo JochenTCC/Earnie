@@ -76,4 +76,4 @@ def test_activation_adds_no_second_key_for_a_kind_the_wallbox_holds():
     new = activate_wallbox_required({"id": "wb_a", "ehal_bindings": {}})
     assert new["ehal_bindings"] == {_Q: ""}
     components = {"wallboxes": [{"id": "wb_a", "ehal_bindings": {"set_evcs_max_current": ""}}]}
-    assert not pack_missing_required(None, components)
+    assert not pack_missing_required(None, components, backend="loxone")

@@ -56,6 +56,7 @@ def _clear_sidecar_path_overrides(monkeypatch) -> None:
         monkeypatch.delenv(key, raising=False)
 
 
+@pytest.mark.usefixtures("relative_default_env_root")
 def test_defaults_resolve_under_earnie_env(monkeypatch, tmp_path: Path) -> None:
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("EARNIE_ENV_PATH", raising=False)
@@ -192,6 +193,7 @@ def test_ensure_compatible_rejects_unknown_version() -> None:
         ensure_compatible({DATA_MODEL_KEY: 99}, label="x.json")
 
 
+@pytest.mark.usefixtures("relative_default_env_root")
 def test_config_pack_round_trip(monkeypatch, tmp_path: Path) -> None:
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("EARNIE_ENV_PATH", raising=False)

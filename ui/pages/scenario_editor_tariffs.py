@@ -1,7 +1,7 @@
 """Scenario editor tariff filters, picks, previews, and next-month rates.
 
-Since Edibert P7 the preview of a selected tariff is Edibert's (``render_preview``) and user
-tariffs are edited on the Tarife page (embedded Edibert editor), linked from here.
+Since Earnie-TarEd P7 the preview of a selected tariff is Earnie-TarEd's (``render_preview``) and user
+tariffs are edited on the Tarife page (embedded Earnie-TarEd editor), linked from here.
 """
 from __future__ import annotations
 
@@ -306,7 +306,7 @@ def _render_scenario_tariff_picks(
     return imp_pick, exp_pick
 
 
-def _render_edibert_preview(
+def _render_tared_preview(
     ctx: dict,
     picks: dict,
     tariff: dict,
@@ -314,10 +314,10 @@ def _render_edibert_preview(
     direction: str,
     title: str,
 ) -> None:
-    """Edibert's hints and price curves of the selected tariff for the scenario's house profile."""
-    from edibert.ui.embed import render_preview
+    """Earnie-TarEd's hints and price curves of the selected tariff for the scenario's house profile."""
+    from tared.ui.embed import render_preview
 
-    from house_config.edibert_tariffs import (
+    from house_config.tared_tariffs import (
         cached_tariff_set,
         host_house_for_profile,
         tariff_by_id,
@@ -336,14 +336,14 @@ def _render_edibert_preview(
         house = host_house_for_profile(
             profile_id, picks["selected_profile"], resolve_grid_fees_json_path()
         )
-        edibert_tariff = tariff_by_id(
+        tared_tariff = tariff_by_id(
             cached_tariff_set(resolve_tariffs_json_path()), direction, str(tariff["id"])
         )
     except ValueError as exc:
         st.error(str(exc))
         return
     prefix = scoped_widget_key(ctx["session_scope"], f"tariff_preview_{direction}") + "."
-    render_preview(edibert_tariff, house, language="de", key_prefix=prefix)
+    render_preview(tared_tariff, house, language="de", key_prefix=prefix)
 
 
 def _render_scenario_tariff_previews(
@@ -360,13 +360,13 @@ def _render_scenario_tariff_previews(
     if selected_import and not is_user_fixed_tariff_id(selected_import):
         import_tariff = next(t for t in ctx["import_tariffs"] if t["id"] == selected_import)
         with import_param_col:
-            _render_edibert_preview(
+            _render_tared_preview(
                 ctx, picks, import_tariff, direction="import", title="Bezugstarif-Vorschau"
             )
     if selected_export and not is_user_fixed_tariff_id(selected_export):
         export_tariff = next(t for t in ctx["export_tariffs"] if t["id"] == selected_export)
         with export_param_col:
-            _render_edibert_preview(
+            _render_tared_preview(
                 ctx, picks, export_tariff, direction="export", title="Einspeisetarif-Vorschau"
             )
     return import_tariff, export_tariff

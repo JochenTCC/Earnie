@@ -145,18 +145,19 @@ The telemetry VOs (`VO_Earnie_*`) also target the daemon port **8541**. The tele
 
 ### Push cadence (Loxone and Home Assistant)
 
-The same inbox rule applies to **Loxone** (VO repetition) and **Home Assistant** (YAML `time_pattern`):
+The same inbox rule applies to **Loxone** (VO repetition) and **Home Assistant** (YAML `time_pattern`), except the zero assumption for power, which applies to Loxone only:
 
 | Rule | Behaviour |
 | --- | --- |
 | Minimum cadence | Push every read signal at least every `EARNIE_PUSH_REPEAT_S` seconds (alias `EARNIE_PILOT_PUSH_REPEAT_S`) (default **10**). Freshness limit in the inbox: typically 3 × the repeat interval. |
 | Link / heartbeat | While the link is fresh (heartbeat or another non-zero analog value arrived recently), the zero assumption below applies. |
-| Silent (power only) | If a **power signal** stays away longer than the freshness limit and the link is fresh, Earnie assumes **0**. Status in Live Read: `0 angenommen (verstummt)`. Never sent while the link is fresh: `0 angenommen (nie gesendet)`. |
+| Silent (power only, Loxone) | If a **power signal** stays away longer than the freshness limit and the link is fresh, Earnie assumes **0**. Status in Live Read: `0 angenommen (verstummt)`. Never sent while the link is fresh: `0 angenommen (nie gesendet)`. |
+| Silent power (Home Assistant) | The carrier pushes an explicit `0` and skips the push only while the entity is `unavailable` / `unknown`. A silent power is therefore a **missing** value, as in the next row: last value for 5 minutes, then `Lesefehler`; never sent: `Unbekannt (keine Verbindung)`. |
 | Silent (everything else) | Charge level, limits (`get_*`) and temperatures are **never** assumed to be 0. Earnie holds the last value for 5 minutes (`Zuletzt bekannt (gehalten)`), after that `Lesefehler` applies. Live Read and the Signalliste show the same as the optimizer's read path. |
 | Energy meters | Cumulative kWh fields (`*energy*`) are **never** assumed to be 0. Stale or never received → no value (no slot actual from an invented zero). |
 | Explicit 0 | A pushed value `0` counts as a held off (`0 (gehalten)`), not as "silent". For this, the Loxone templates send a **command off** with the value `0` for analog outputs (`/ehal/telemetry/<EHAL-ID>/0`). Without it, nothing arrives at value 0: an export limit of 0 kW, a maximum charge power of 0 or an outside temperature of 0.0 °C would then be unreadable. |
 
-> **Note:** A HA automation that pushes only on state change reports a constant non-zero value as 0 after the cadence. Therefore push periodically – not only with a `state` trigger.
+> **Note:** A HA automation that pushes only on state change lets a constant value go stale after the cadence (held for 5 minutes, then `Lesefehler`). Therefore push periodically – not only with a `state` trigger.
 
 Adapt the polling or the Cmd check pattern to the JSON keys (plant: `set_ess_*` / `heartbeat_earnie`; flexible consumers: `consumer.{hk_id}.…` (heat pump `heatpump.…`, pool `pool.…`); EV: `evcs.{ev_id}.…`). Stable **names** remain the contract for Earnie and the Default import.
 
@@ -292,8 +293,9 @@ Default names. Grid and battery **power** preferably via the EFM meter name. PV 
 | `set_ess_active_power`            | Write     | `Earnie_Batterie_Sollleistung`                   | Forced power, kW; `+` discharge, `−` charge                                                 |
 | `set_ess_charge_power_limit`      | Write     | `Earnie_LadeLeistungs-Limit`                     | Max. charge power (real limit)                                                              |
 | `set_ess_discharge_power_limit`   | Write     | `Earnie_EntladeLeistungs-Limit`                  | Max. discharge power (real limit)                                                           |
-| `set_ess_mode`                    | Write     | `Earnie_Steuerbefehl`                            | Sticky: always written; `0` = automatic; battery only; ignored by OpenEMS                   |
+| `set_ess_mode`                    | Write     | `Earnie_Steuerbefehl`                            | Sticky: always written; `0` = automatic; battery only; required with `control = full`; ignored by OpenEMS |
 | `set_ess_target_soc`              | Write     | `Earnie_Ziel_SOC`                                | Optional, % (0–100): discharge block = actual SoC; force charge/discharge = planned SoC at slot end, plus the buffer when force charging, minus the buffer when force discharging (1 % + ¼ of the slot's planned SoC change); automatic = 99; only if mapped |
+| `set_ess_min_soc`                 | Write     | `Earnie_Min_SOC`                                 | Optional, % (0–100, one decimal): device minimum SoC (Huawei discharge cutoff SOC 47082) that holds the virtual reserve floor; changes only a few times per day (daily cap, default 6); the Modbus actuator must write on change only; only if mapped |
 | `ess.<id>.set_ess_source_select`  | Write     | `Earnie_Speicher_Quellenwahl` (assign manually to the standby battery) | physical `standby_backup` only; `0` = grid pass-through, `1` = pure battery island operation (capability `supports_ess_source_select`); not at plant level |
 | `set_grid_export_power_limit`     | Write     | `Earnie_EinspeiseLeistungs-Limit`                | Max. export kW (magnitude ≥ 0); `0` = no export; unlimited = PV kWp + max. battery discharge kW |
 | *(Watchdog)*                       | Read      | `Earnie_Heartbeat`                               | Per entity; no EHAL field                                                                   |

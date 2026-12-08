@@ -25,6 +25,7 @@ from ui.form_layout import (
     labeled_selectbox,
     labeled_text_input,
 )
+from ui.house_config_battery_io import NO_LIVE_PROFILE_FOR_POWERSTATION
 from ui.house_config_io import list_batteries
 from ui.planning_battery_inverter import (
     default_inverter_id_for_new_house,
@@ -41,14 +42,19 @@ from ui.planning_battery_state import (
 
 
 def _manual_consumer_options() -> tuple[list[str], dict[str, str]]:
-    """Manual consumer ids from house profiles for Powerstation attachment."""
+    """Manual consumer ids of the live house profile for Powerstation attachment.
+
+    The links belong to the live profile (``sync_consumers_from_powerstation_attached``).
+    """
+    from ui.house_config_entities_io import resolve_live_profile_id
     from ui.house_config_io import load_house_profiles
 
     options: list[str] = [""]
     labels: dict[str, str] = {"": "— Verbraucher wählen —"}
     try:
         doc = load_house_profiles()
-    except Exception:
+    except (OSError, ValueError) as exc:
+        st.error(f"Hausprofile nicht lesbar — Verbraucher-Auswahl leer: {exc}")
         return options, labels
     # load_house_profiles_document normalizes profiles to dict[id → profile].
     raw_profiles = doc.get("profiles") or {}
@@ -58,8 +64,12 @@ def _manual_consumer_options() -> tuple[list[str], dict[str, str]]:
         profile_iter = raw_profiles
     else:
         profile_iter = []
+    live_id = resolve_live_profile_id(doc)
+    if not live_id:
+        st.caption(NO_LIVE_PROFILE_FOR_POWERSTATION)
+        return options, labels
     for profile in profile_iter:
-        if not isinstance(profile, dict):
+        if not isinstance(profile, dict) or str(profile.get("id") or "") != live_id:
             continue
         for consumer in profile.get("consumers") or []:
             if not isinstance(consumer, dict):
@@ -212,7 +222,8 @@ def _render_battery_power_efficiency(
     )
     efficiency = labeled_number_input(
         "Wirkungsgrad Chemie (η_batt)",
-        min_value=0.5,
+        # Same range as the validation (0, 1]: a narrower bound clamps a stored value.
+        min_value=0.0,
         max_value=1.0,
         step=0.01,
         key=_scoped_key(session_scope, "planning_battery_efficiency"),
@@ -360,7 +371,8 @@ def _render_battery_limit_fields(
     )
     threshold_percent = labeled_number_input(
         "Leistungs-Schwelle (%)",
-        min_value=1.0,
+        # Same range as the validation (0, 100] %: a narrower bound clamps a stored value.
+        min_value=0.0,
         max_value=100.0,
         help="Anteil der größeren von Max. Lade-/Entladeleistung.",
         key=_scoped_key(session_scope, "planning_battery_threshold"),

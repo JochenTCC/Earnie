@@ -14,7 +14,7 @@ from integrations import ehal_live
 from integrations import ev_assignment_live
 from integrations.loxone_comm_trace import serialize_write_records
 from data import profile_manager, consumer_targets, pv_tuner, cons_data_store, live_consumption, pv_forecast
-from data.edibert_live_market import fetch_live_day_ahead_prices
+from data.tared_live_market import fetch_live_day_ahead_prices
 from data.feed_in_prices import k_push_act_for_matrix_row
 from runtime_store import run_state, optimization_history
 from runtime_store import cycle_recorder
@@ -37,6 +37,7 @@ from optimizer import schedule as optimization_schedule
 from optimizer.thermal_targets import (
     collect_thermal_observability,
     thermal_horizon_hours_from_slots,
+    thermal_rc_horizon_hours,
 )
 from optimizer.thermal_live_store import collect_heat_storage_observability
 from optimizer.start_scheduler import (
@@ -196,10 +197,13 @@ def _daemon_wait_poll() -> None:
 
 def _observe_idle_drain() -> None:
     """Feed the new sample to the idle-drain learner (Reserve P4; suggestion only)."""
+    from integrations.ehal_live_ess_min_soc import held_device_min_soc_pct
     from runtime_store import idle_drain_learner
 
     try:
-        idle_drain_learner.observe_latest_live_sample(config.get_battery_params_list())
+        idle_drain_learner.observe_latest_live_sample(
+            config.get_battery_params_list(), device_min_soc_pct=held_device_min_soc_pct()
+        )
     except Exception as exc:  # noqa: BLE001 — never break the wait loop (as the sampler tick)
         logger.warning("idle_drain_learner: observe failed: %s", exc)
 
@@ -385,6 +389,34 @@ def _save_import_cap_report(report: dict | None) -> None:
         )
 
 
+def _plan_device_min_soc(
+    battery_params: dict | list[dict],
+    active_reserves: list[dict],
+    current_soc: float,
+    telemetry: dict | None,
+):
+    """``set_ess_min_soc`` decision of this cycle and the battery params marked with it.
+
+    Not in silent / shadow mode (``plan_cycle`` returns ``None`` there: nothing is written,
+    the old reserve hold applies). A failure here is logged as an error and the cycle runs with
+    the old reserve hold (Entladesperre / discharge cap) — the device keeps its last value.
+    """
+    from integrations.ehal_live_ess_min_soc import plan_cycle
+    from optimizer.ess_min_soc import apply_device_min_soc
+
+    try:
+        cycle = plan_cycle(battery_params, active_reserves, current_soc, telemetry=telemetry)
+    except Exception:
+        logger.exception(
+            "set_ess_min_soc: Entscheidung fehlgeschlagen — dieser Zyklus hält die Reserve "
+            "per Entladesperre / Entladegrenze, das Gerät behält seinen letzten Wert."
+        )
+        return None, battery_params
+    if cycle is None:
+        return None, battery_params
+    return cycle, apply_device_min_soc(battery_params, cycle.held_pct)
+
+
 def _main_cycle(
     run_trigger: str, timing: CycleTimer, *, tick: datetime | None = None
 ) -> bool:
@@ -543,14 +575,27 @@ def _main_cycle(
                     reject_reason,
                 )
 
+    from data import pv_snow
+
+    pv_snow_log = pv_snow.run_daemon_check(optimization_matrix)
 
     reported_soc = float(current_soc)
-    prev_logged_soc = optimization_history.latest_logged_soc_percent()
+    history_rows: list = []
+    try:
+        prev_logged_soc = optimization_history.latest_logged_soc_percent()
+        if prev_logged_soc is not None:
+            history_rows = optimization_history._sorted_history_rows(
+                optimization_history._load_jsonl_history()
+            )
+    except OSError as exc:
+        # The cycle still plans with the reported SoC; only the plausibility check is lost.
+        logger.warning(
+            "SoC-Plausibilität entfällt in diesem Zyklus: %s",
+            exc,
+        )
+        prev_logged_soc = None
     if prev_logged_soc is not None:
         battery_kw = float(live_power["battery"]) if live_power else 0.0
-        history_rows = optimization_history._sorted_history_rows(
-            optimization_history._load_jsonl_history()
-        )
         history_raw = [
             (row.get("_raw") or row)
             for row in history_rows
@@ -629,7 +674,8 @@ def _main_cycle(
         live_consumers,
         active_targets_kwh=targets,
         baseline_targets_kwh=baseline_targets,
-        horizon=thermal_horizon,
+        # Same hours as the pool's RC target and Live store: one memoized plan per cycle.
+        horizon=thermal_rc_horizon_hours(optimization_matrix),
     )
     thermal_observability.extend(
         collect_heat_storage_observability(
@@ -655,7 +701,7 @@ def _main_cycle(
         _band_max = _rc.get("band_max")
         logger.info(
             "Thermisch %s (mode=%s): aktiv %.2f kWh, thermisch %.2f kWh, Delta %+.2f kWh, "
-            "Heizstunden %s, Ist %s °C, Band %s–%s °C%s",
+            "Heizstunden %s, Ist %s °C, Band %s–%s °C%s%s",
             item["consumer_id"],
             item.get("mode"),
             item.get("active_target_kwh", 0.0),
@@ -665,6 +711,12 @@ def _main_cycle(
             "n/a" if _ist_c is None else f"{float(_ist_c):.1f}",
             "n/a" if _band_min is None else f"{float(_band_min):.1f}",
             "n/a" if _band_max is None else f"{float(_band_max):.1f}",
+            (
+                f", T_low {float(_rc['temp_low']):.1f} °C (Schichtung "
+                f"{float(_rc.get('stratification_k') or 0.0):.1f} K)"
+                if _rc.get("temp_low") is not None
+                else ""
+            ),
             (
                 f", historical {item['baseline_target_kwh']:.2f} kWh"
                 if item.get("baseline_target_kwh") is not None
@@ -756,11 +808,10 @@ def _main_cycle(
             apply_reserves_to_battery_params,
             cycle_powerstation_charge_kw,
             cycle_standby_source_selects,
-            load_active_reserves,
+            load_cycle_reserves,
             load_standby_packs,
             physical_charge_setpoints_kw,
             planned_powerstation_loxone_sent,
-            sync_triggers_from_telemetry,
             update_reserve_fill_basis,
             write_cycle_powerstation_setpoints,
         )
@@ -771,14 +822,18 @@ def _main_cycle(
         )
         from optimizer.slot_duration import DEFAULT_DT_H
 
-        active_reserves = load_active_reserves()
-        sync_triggers_from_telemetry(telemetry_for_export, active_reserves)
-        # Re-load after trigger updates so MILP sees discharging state.
-        active_reserves = load_active_reserves()
+        active_reserves = load_cycle_reserves(
+            telemetry_for_export, absent_active=bool(absent_status["effective"])
+        )
         cycle_recorder.record_active_reserves(recorder_token, active_reserves)
         battery_params = apply_reserves_to_battery_params(battery_params, active_reserves)
         battery_params = ehal_live.filter_planning_batteries_with_soc(
             battery_params, current_soc_by_id
+        )
+        # Device minimum SoC (set_ess_min_soc): decided before the solve, so the plan knows
+        # which floor the device holds (design ess-min-soc-reserve-hold).
+        min_soc_cycle, battery_params = _plan_device_min_soc(
+            battery_params, active_reserves, float(current_soc), telemetry_for_export
         )
         standby_packs = load_standby_packs(telemetry=telemetry_for_export)
         standby_plans = plan_standby_horizon(
@@ -875,6 +930,20 @@ def _main_cycle(
             dt_h=DEFAULT_DT_H,
             reserves=active_reserves,
         )
+        from optimizer.ess_min_soc import hold_mode_with_device_floor
+
+        # A hold at the device's own minimum SoC goes out as Automatik: the inverter sleeps there.
+        (mode, target_power, target_soc), hold_converted = hold_mode_with_device_floor(
+            (mode, target_power, target_soc),
+            soc_reading=float(current_soc),
+            battery_params=battery_params,
+            matrix=optimization_matrix,
+            dt_h=DEFAULT_DT_H,
+        )
+        if hold_converted:
+            logger.info(
+                "Entladesperre am Geräte-Min-SoC → Automatik (set_ess_min_soc hält die Reserve)"
+            )
         from optimizer.powerstation_reserve import reserve_floor_discharge_cap_kw
 
         # Automatik must not drain the virtual reserve within the slot (refill ping-pong).
@@ -961,7 +1030,12 @@ def _main_cycle(
                 telemetry=telemetry_for_export,
                 automatik_discharge_cap_kw=automatik_discharge_cap,
                 target_soc=target_soc,
+                min_soc_pct=min_soc_cycle.write_pct if min_soc_cycle else None,
             )
+            if min_soc_cycle is not None:
+                from integrations.ehal_live_ess_min_soc import finish_from_ha_records
+
+                finish_from_ha_records(min_soc_cycle, ess_records)
             logger.info("Sende EHAL EVCS-Maxstrom an %s...", backend)
             err_evcs, evcs_records = ehal_live.write_evcs_max_current_from_consumers(
                 consumer_powers, charging_contexts, consumer_pv_follow
@@ -1008,6 +1082,12 @@ def _main_cycle(
                     config.get_battery_params(), telemetry=telemetry_for_export
                 ),
             )
+            if min_soc_cycle is not None:
+                from integrations.ehal_live_ess_min_soc import publish_loxone
+
+                min_soc_rows = publish_loxone(min_soc_cycle)
+            else:
+                min_soc_rows = []
             logger.info("📤 Sende flexible Verbraucher-Sollwerte an Loxone...")
             flex_writes = ehal_live.write_flexible_consumer_states(
                 consumer_powers,
@@ -1025,7 +1105,7 @@ def _main_cycle(
             _err_unassigned, unassigned_rows = ev_assignment_live.write_unassigned_wallboxes()
             loxone_writes = serialize_write_records(
                 list(huawei_writes) + list(flex_writes) + list(powerstation_writes)
-            ) + list(inv_rows) + list(unassigned_rows)
+            ) + list(inv_rows) + list(unassigned_rows) + list(min_soc_rows)
 
         # Reserve P2: keep the fill price of a held reserve for the next re-plan. After the
         # setpoint writes: a failure here must not leave the slot without control.
@@ -1227,6 +1307,7 @@ def _main_cycle(
                 "forecast_pv_kw": round(pv_forecast_kw_for_log, 3),
                 "pv_forecast_sources": pv_forecast_sources,
                 "pv_forecast_primary": pv_forecast_primary,
+                **({"pv_snow": pv_snow_log} if pv_snow_log else {}),
                 "forecast_consumption_kw": round(
                     float(optimization_matrix[0]["expected_p_act"]), 3
                 ),
@@ -1267,8 +1348,16 @@ def _main_cycle(
                     soc_percent=float(current_soc),
                     soc_percent_by_ess=current_soc_by_id or None,
                 )
-            run_state.save_run_state(run_payload)
-            if run_payload.get("success"):
+            # A failed save must not skip the display snapshot below: without it Chart 1
+            # would keep the previous cycle's plan as the current one.
+            run_state_saved = False
+            try:
+                run_state.save_run_state(run_payload)
+                run_state_saved = True
+                logger.info("run_state: Durchlauf in optimizer_run_state.json gespeichert.")
+            except Exception as exc:
+                logger.warning("run_state: Zustand konnte nicht gespeichert werden: %s", exc)
+            if run_state_saved and run_payload.get("success"):
                 from runtime_store.usage_ping import note_live_cycle_success
 
                 note_live_cycle_success()
@@ -1335,9 +1424,8 @@ def _main_cycle(
                 logger.warning("optimization_history: Anhängen fehlgeschlagen: %s", exc)
             # Savings ledger (Ledger P5): books the slot closed by this cycle; never raises.
             savings_ledger_daemon.on_cycle(closed_interval, run_payload)
-            logger.info("run_state: Durchlauf in optimizer_run_state.json gespeichert.")
         except Exception as e:
-            logger.warning("run_state: Zustand konnte nicht gespeichert werden: %s", e)
+            logger.warning("Durchlauf konnte nicht vollständig gespeichert werden: %s", e)
 
         cap_report = milp_plan.get("import_cap_report") if isinstance(milp_plan, dict) else None
         _save_import_cap_report(cap_report)

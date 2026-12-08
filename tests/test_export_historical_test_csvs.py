@@ -19,6 +19,9 @@ from scripts.export_historical_test_csvs import (
     export_historical_test_csvs,
 )
 
+# Wall-clock zone of the test CSVs (hourly ZOH drops its spring DST gap).
+TZ = "Europe/Vienna"
+
 
 def _write_cons_data(path: Path, hours: int) -> None:
     start = datetime(2023, 1, 1)
@@ -55,8 +58,9 @@ def test_export_round_trip_energiemonitor_and_pv(tmp_path: Path) -> None:
     assert paths["pv_ertrag"].is_file()
     assert paths["energiemonitor"].is_file()
 
-    pv_rows = load_and_normalize_profile_csv(str(paths["pv_ertrag"]))
-    assert len(pv_rows) >= MIN_HOURS_FULL_YEAR
+    pv_rows = load_and_normalize_profile_csv(str(paths["pv_ertrag"]), timezone_name=TZ)
+    # 2023-03-26 02:00 does not exist in TZ: one row less than the naive hours.
+    assert len(pv_rows) >= MIN_HOURS_FULL_YEAR - 1
     assert pv_rows[12][1] == pytest.approx(2.0, abs=0.01)
 
     verbrauch_dest = tmp_path / "verbrauch.csv"
@@ -65,13 +69,14 @@ def test_export_round_trip_energiemonitor_and_pv(tmp_path: Path) -> None:
         str(paths["energiemonitor"]),
         verbrauch_dest=str(verbrauch_dest),
         produktion_dest=str(produktion_dest),
+        timezone_name=TZ,
     )
     assert result["total_profile_csv"] == str(verbrauch_dest)
     assert result["pv_profile_csv"] == str(produktion_dest)
     verbrauch = load_hourly_profile_csv(str(verbrauch_dest))
     produktion = load_hourly_profile_csv(str(produktion_dest))
-    assert len(verbrauch) >= MIN_HOURS_FULL_YEAR
-    assert len(produktion) >= MIN_HOURS_FULL_YEAR
+    assert len(verbrauch) >= MIN_HOURS_FULL_YEAR - 1
+    assert len(produktion) >= MIN_HOURS_FULL_YEAR - 1
     assert verbrauch[0][1] == pytest.approx(0.5, abs=0.01)
     assert produktion[12][1] == pytest.approx(2.0, abs=0.01)
 

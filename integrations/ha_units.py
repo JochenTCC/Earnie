@@ -84,6 +84,7 @@ FIELD_QUANTITY: dict[str, str] = {
     "get_evcs_soc_min_immediate": "percent",
     "get_ess_soc_min": "percent",
     "get_ess_soc_max": "percent",
+    "set_ess_min_soc": "percent",
     "set_ess_active_power": "power",
     "set_ess_charge_power_limit": "power",
     "set_ess_discharge_power_limit": "power",

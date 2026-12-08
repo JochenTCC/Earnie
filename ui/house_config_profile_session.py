@@ -206,11 +206,17 @@ def write_house_file_outside_profile_form(write: Callable[[], None]) -> None:
     if st.session_state.get(_SESSION_FILE_STAMP_KEY) == before:
         st.session_state[_SESSION_FILE_STAMP_KEY] = _house_profiles_file_stamp()
 
+def horizon_bars_key(session_scope: str) -> str:
+    """Key of the horizon bar editor. Streamlit forbids ``__`` in a component key, so the
+    key is not ``_scoped_key`` and ``_clear_scoped_widget_keys`` clears it by name."""
+    return f"house-horizon-bars-{session_scope}".replace("__", "_-")
+
 def _clear_scoped_widget_keys(session_scope: str) -> None:
     prefix = f"{session_scope}__"
     for key in list(st.session_state.keys()):
         if isinstance(key, str) and key.startswith(prefix):
             del st.session_state[key]
+    st.session_state.pop(horizon_bars_key(session_scope), None)
 
 def _clear_consumer_widget_keys(session_scope: str) -> None:
     """Drop index-scoped consumer widgets so remove does not leave stale labels."""
@@ -280,13 +286,15 @@ def _seed_nne_session(session_scope: str, netznutzung: dict, profile_id: str) ->
     )
 
     area_value = form_area_value(netznutzung, profile_id)
-    own_base = 0.0
+    own_base: float | None = 0.0
     if area_value == OWN_AREA:
-        from house_config.edibert_tariffs import grid_area_view
+        from house_config.tared_tariffs import grid_area_view
         from runtime_store.persist_paths import resolve_grid_fees_json_path
 
         catalog = grid_area_view(resolve_grid_fees_json_path())
-        own_base = own_base_cent_kwh(catalog, profile_id) or 0.0
+        # ``None`` (own area missing in the catalog) stays empty: the form shows an
+        # error and blocks the save instead of showing and saving 0 ct.
+        own_base = own_base_cent_kwh(catalog, profile_id)
     st.session_state[_scoped_key(session_scope, "house_profile_nne_own_id")] = (
         own_area_id(profile_id) if profile_id else ""
     )

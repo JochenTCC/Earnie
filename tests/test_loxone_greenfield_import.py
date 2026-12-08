@@ -1,7 +1,7 @@
 """Tests for greenfield Loxone Merker + EFM import (2.4.n P2)."""
 from __future__ import annotations
 
-from tests.fixtures.heating_catalog import normalize_inline_house, save_inline_house
+from tests.fixtures.heating_catalog import normalize_inline_house
 import json
 from pathlib import Path
 
@@ -459,25 +459,37 @@ def test_normalize_and_save_round_trip(tmp_path, monkeypatch):
     result = run_greenfield_import(_doc(), _empty_house(), grid_area_id=_AREA)
     house = result["house_doc"]
     path = tmp_path / "house_profiles.json"
-    save_inline_house(
-        str(path),
-        {
-            "plant": house.get("plant"),
-            "profiles": list(house["profiles"].values()),
-        },
+    # Same routing as the UI save (ui.house_config_io.route_ev_wallboxes_for_save): the
+    # imported EV carries its currents, the save creates its wallbox from them.
+    from house_config.wallboxes import WALLBOXES_KEY, route_evs_to_wallboxes
+
+    from house_config.profiles_store import save_house_profiles_document
+    from tests.fixtures.heating_catalog import split_inline_heating
+
+    profiles, wallboxes = route_evs_to_wallboxes(list(house["profiles"].values()), [])
+    out, heating = split_inline_heating({"plant": house.get("plant"), "profiles": profiles})
+    (tmp_path / "components.json").write_text(
+        json.dumps({"heating_systems": heating, WALLBOXES_KEY: wallboxes}), encoding="utf-8"
     )
+    save_house_profiles_document(str(path), out)
     assert path.is_file()
+    saved_wallboxes = json.loads((tmp_path / "components.json").read_text(encoding="utf-8"))
+    assert [w["max_current_a"] for w in saved_wallboxes[WALLBOXES_KEY]] == [16.0]
     reloaded = json.loads(path.read_text(encoding="utf-8"))
     assert reloaded["profiles"]
     assert any(
         c.get("type") == "ev" for p in reloaded["profiles"] for c in p.get("consumers", [])
     )
-    # In-memory normalize also accepts the list form
-    normalized = normalize_inline_house(
-        {
-            "plant": house.get("plant"),
-            "profiles": list(house["profiles"].values()),
-        }
+    # In-memory normalize also accepts the list form (routed EVs, their wallbox catalog)
+    from house_config.profiles_store import normalize_house_profiles_document
+    from house_config.wallboxes import wallboxes_by_id
+    from tests.fixtures.heating_catalog import inline_heating_catalog
+
+    listed, catalog = inline_heating_catalog({"plant": house.get("plant"), "profiles": profiles})
+    normalized = normalize_house_profiles_document(
+        listed,
+        heating_systems=catalog,
+        wallboxes=wallboxes_by_id({WALLBOXES_KEY: wallboxes}),
     )
     assert "waermepumpe" in {
         c["id"] for c in normalized["profiles"]["live"]["consumers"]

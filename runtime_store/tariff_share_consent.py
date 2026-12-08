@@ -1,10 +1,10 @@
-"""Earnie's own consent for the Edibert tariff database (Edibert share consent).
+"""Earnie's own consent for the Earnie-TarEd tariff database (Earnie-TarEd share consent).
 
 State lives in ``runtime/tariff_share.json`` (``consent``: ``unset`` / ``on`` / ``off``, plus the
 date of the last answer). Separate from the UsagePing consent: sharing a tariff carries no
-installation ID. Only with consent ``on`` does Earnie build the Edibert exchange client and the
-contribution transport for the embedded editor; ``EARNIE_OFFLINE=1`` and Edibert's own switch
-``EDIBERT_EXCHANGE_OFF=1`` keep both off even then.
+installation ID. Only with consent ``on`` does Earnie build the Earnie-TarEd exchange client and the
+contribution transport for the embedded editor; ``EARNIE_OFFLINE=1`` and Earnie-TarEd's own switch
+``TARED_EXCHANGE_OFF=1`` keep both off even then.
 """
 from __future__ import annotations
 
@@ -25,7 +25,7 @@ _CONSENTS = ("unset", "on", "off")
 # Why the exchange is off although the user agreed (shown on the Tarife page).
 OFF_NO_CONSENT = "no_consent"
 OFF_EARNIE_OFFLINE = "earnie_offline"
-OFF_EDIBERT_SWITCH = "edibert_exchange_off"
+OFF_TARED_SWITCH = "tared_exchange_off"
 
 
 def load_consent() -> Consent:
@@ -62,8 +62,8 @@ class Exchange:
 
 
 def exchange_for_editor() -> Exchange:
-    """Edibert exchange client and share transport, only with consent and no off switch."""
-    from edibert.exchange import ExchangeClient, ServerTransport, exchange_config_from_env
+    """Earnie-TarEd exchange client and share transport, only with consent and no off switch."""
+    from tared.exchange import ExchangeClient, ServerTransport, exchange_config_from_env
 
     if load_consent() != "on":
         return Exchange(None, None, OFF_NO_CONSENT)
@@ -71,6 +71,6 @@ def exchange_for_editor() -> Exchange:
         return Exchange(None, None, OFF_EARNIE_OFFLINE)
     config = exchange_config_from_env()
     if config is None:
-        return Exchange(None, None, OFF_EDIBERT_SWITCH)
+        return Exchange(None, None, OFF_TARED_SWITCH)
     client = ExchangeClient(config)
     return Exchange(client, ServerTransport(client), None)

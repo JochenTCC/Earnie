@@ -252,6 +252,16 @@ def _gap_label(
     )
 
 
+def _so_far_xanchor(times: list[datetime], view: AccountView) -> str:
+    """Side of *Jetzt* the "Bisher" label runs to: into the wider part of the window.
+
+    Right-anchored early in the window, the label would run left past the plot area over
+    the y-axis title and be cut off.
+    """
+    start, end = times[0], times[view.slot_count]
+    return "left" if times[view.anchor] < start + (end - start) / 2 else "right"
+
+
 def _add_gap_labels(
     fig: go.Figure, view: AccountView, times: list[datetime], *, so_far_name: str = "Bisher"
 ) -> None:
@@ -261,19 +271,20 @@ def _add_gap_labels(
                    view.saving_after_eur, xanchor="right")
         return
     so_far = f"{so_far_name}: {saving_text(view.saving_so_far_eur)}"
+    so_far_xanchor = _so_far_xanchor(times, view)
     if view.mode == ANCHOR_NOW:
         # The lines meet at Jetzt, so the saving so far has no gap of its own colour to sit on:
         # the gap at the window start is red when Earnie saved. It stands at Jetzt, above the lines.
         fig.add_annotation(
-            x=times[view.anchor], y=1.0, xref="x", yref="paper", yanchor="top", xanchor="right",
-            text=so_far, showarrow=False,
+            x=times[view.anchor], y=1.0, xref="x", yref="paper", yanchor="top",
+            xanchor=so_far_xanchor, text=so_far, showarrow=False,
             font=dict(**_LABEL_FONT, color=saving_color(view.saving_so_far_eur)),
         )
         if view.has_future:
             _gap_label(fig, times, view, n, f"Erwartet: {saving_text(view.saving_after_eur)}",
                        view.saving_after_eur, xanchor="right")
         return
-    _gap_label(fig, times, view, view.anchor, so_far, view.saving_so_far_eur, xanchor="right")
+    _gap_label(fig, times, view, view.anchor, so_far, view.saving_so_far_eur, xanchor=so_far_xanchor)
     if view.has_future:
         _gap_label(fig, times, view, n, f"Gesamt: {saving_text(view.saving_total_eur)}",
                    view.saving_total_eur, xanchor="right")

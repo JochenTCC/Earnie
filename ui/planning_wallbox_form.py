@@ -13,8 +13,12 @@ from house_config.wallboxes import (
     pair_limits,
 )
 from runtime_store.persist_paths import resolve_components_json_path
+from runtime_store.shadow.errors import ConfigReadOnlyError
 from ui.auto_persist import (
+    SHADOW_READONLY_CAPTION,
     auto_persist,
+    forget_new_draft_baseline,
+    new_draft_unchanged,
     persisted_state_known,
     require_saved,
     seed_persisted,
@@ -36,6 +40,7 @@ _SESSION_FILE_STAMP_KEY = "planning_wb_file_stamp"
 _SESSION_SELECT_PENDING_KEY = "planning_wb_select_pending"
 _SESSION_SELECTED_ID_KEY = "planning_wb_selected_id"
 _SESSION_SUPPRESS_AUTOPERSIST_KEY = "planning_wb_suppress_autopersist"
+_NEW_DRAFT_KEY = "planning_wb::__new__"
 
 # Defaults of a new wallbox: 3 phases, 6–16 A at 230 V (11 kW).
 DEFAULT_WALLBOX = {
@@ -98,6 +103,7 @@ def _sync_session(session_scope: str, existing: dict, wallboxes: dict[str, dict]
     ):
         _clear_scoped_widget_keys(session_scope)
         _seed_widgets(session_scope, existing, wallboxes)
+        forget_new_draft_baseline(_NEW_DRAFT_KEY)
         st.session_state[_SESSION_SYNC_KEY] = session_scope
         st.session_state[_SESSION_FILE_STAMP_KEY] = stamp
 
@@ -212,6 +218,9 @@ def _render_delete(stable_id: str, wallboxes: dict[str, dict]) -> None:
         return
     try:
         delete_wallbox(stable_id)
+    except ConfigReadOnlyError:
+        st.caption(SHADOW_READONLY_CAPTION)
+        return
     except ValueError as exc:
         st.error(str(exc))
         return
@@ -285,6 +294,10 @@ def render_wallbox_planning_tab() -> None:
     if st.session_state.pop(_SESSION_SUPPRESS_AUTOPERSIST_KEY, False) and not blockers:
         # Mark the draft clean without writing so delete-of-last is not undone.
         seed_persisted(persist_key, payload)
+    if is_new and new_draft_unchanged(_NEW_DRAFT_KEY, payload):
+        # "— neu —" shows editable defaults: create a wallbox only after a real edit
+        # (opening the tab with no wallbox must not write one, like the PV draft).
+        return
     wrote = auto_persist(
         state_key=persist_key,
         payload=payload,

@@ -60,8 +60,8 @@ Details: [Betrieb](docs/einrichtung/betrieb.md)
 - Earnie optimiert Speicher und Verbraucher gemeinsam im 15-Minuten-Takt. Ob Earnie oder die Nutzer:innen die Verbraucher aktivieren, ist wählbar.
 - Dynamische Strompreise (z. B. [aWATTar](https://www.awattar.at/)) und eine Preis-Prognose über die veröffentlichten Preise hinaus fließen in den Plan ein.
 - Die PV-Erzeugungsprognose kommt von [forecast.solar](https://forecast.solar/) oder aus der Einstrahlungsprognose von [Open-Meteo](https://open-meteo.com/), wahlweise als Hauptquelle, die andere springt bei Ausfall ein; Verschattung durch Berge und Gebäude rechnet Earnie mit ein. Außen- und Klimadaten von Open-Meteo dienen den thermischen Modellen und der temperaturabhängigen Grundlast.
-- **Leistungspreis:** Eine optionale Bezugsgrenze je Viertelstunde lässt sich erst beobachten und dann einplanen ([Leistungspreis und Bezugsgrenze](docs/konfiguration/preise.md#leistungspreis-und-bezugsgrenze)).
-- **Eigene Tarife:** Tarife, die nicht im Katalog stehen, entstehen im eingebetteten Tarif-Editor [Edibert](https://github.com/JochenTCC/Edibert).
+- **Leistungsabhängiges Netzentgelt:** Eine optionale Bezugsgrenze je Viertelstunde lässt sich erst beobachten und dann einplanen ([Leistungsabhängiges Netzentgelt und Bezugsgrenze](docs/konfiguration/preise.md#leistungsabhängiges-netzentgelt-und-bezugsgrenze)).
+- **Eigene Tarife:** Tarife, die nicht im Katalog stehen, entstehen im eingebetteten Tarif-Editor [Earnie-TarEd](https://github.com/JochenTCC/Earnie-TarEd).
 
 
 
@@ -137,7 +137,7 @@ Details: [Betrieb](docs/einrichtung/betrieb.md)
 
 ## Roadmap
 
-Was als Nächstes kommt, steht im [Backlog](backlog/Backlog.md).
+Die Themen der weiteren Entwicklung stehen in der [Roadmap](ROADMAP.md), die Arbeit an der laufenden Version im [Backlog](backlog/Backlog.md).
 
 ## Lizenz
 

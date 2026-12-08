@@ -1,6 +1,6 @@
-"""Step dm5.scenario_feed_in — flat feed-in settings → tariffs (Edibert P3b, decision D2).
+"""Step dm5.scenario_feed_in — flat feed-in settings → tariffs (Earnie-TarEd P3b, decision D2).
 
-Before Edibert P3b a scenario could price feed-in without an export tariff (``k_push_cent`` with
+Before Earnie-TarEd P3b a scenario could price feed-in without an export tariff (``k_push_cent`` with
 ``feed_in_mode`` ``fixed`` / ``dynamic_epex``, optionally ``monthly_fixed_feed_in_rates``) and
 import without an import tariff (the live scenario's tariff was used). Since P3b only tariffs
 price slots, so these keys are rejected on load. This step removes them:
@@ -103,7 +103,7 @@ def questions_for(docs: Docs) -> tuple[Question, ...]:
                     prompt_de=(
                         f"Szenario „{label}“ legt die Einspeisevergütung ohne Einspeisetarif "
                         f"fest (feed_in_mode={mode}, k_push_cent={cent}). Seit der "
-                        "Edibert-Umstellung bepreist nur noch ein Einspeisetarif. "
+                        "Earnie-TarEd-Umstellung bepreist nur noch ein Einspeisetarif. "
                         f"„{USER_FIXED}“ = Eigener Festpreis mit {cent} ct/kWh, oder einen "
                         "Tarif aus dem Katalog wählen."
                     ),
@@ -203,7 +203,7 @@ def apply(docs: Docs, answers: Answers) -> StepResult:
 STEP = MigrationStep(
     id=STEP_ID,
     data_model=5,
-    title_de="Datenmodell 5: Einspeise-Einstellungen ohne Tarif → Einspeise-/Bezugstarif (Edibert)",
+    title_de="Datenmodell 5: Einspeise-Einstellungen ohne Tarif → Einspeise-/Bezugstarif (Earnie-TarEd)",
     files=(SCENARIOS_FILE,),
     detect=detect,
     apply=apply,

@@ -83,18 +83,30 @@ def render_inverter_select(
     )
     key = f"{session_scope}__{widget_base}"
     current = str(current_id or "").strip()
-    if current and current in inv_map:
-        display_seed = str(inv_map[current].get("label") or current)
-        if key not in st.session_state:
-            st.session_state[key] = display_seed
-    elif key not in st.session_state and options:
-        st.session_state[key] = options[0]
+    # A stored inverter that is not offered (removed or owned by another battery) is not
+    # silently replaced by the first option: the select stays empty until the user picks.
+    missing = bool(current) and current not in inv_map
+    if key not in st.session_state:
+        if current in inv_map:
+            st.session_state[key] = str(inv_map[current].get("label") or current)
+        elif not missing:
+            st.session_state[key] = options[0]
+    if missing and st.session_state.get(key) is None:
+        st.warning(
+            f"Der gespeicherte Wechselrichter `{current}` steht nicht zur Auswahl "
+            "(gelöscht oder schon vergeben). Bitte einen Wechselrichter wählen — bis dahin "
+            "wird die Batterie nicht gespeichert."
+        )
     picked_display = labeled_selectbox(
         "Wechselrichter",
         options=options,
+        index=None,
+        placeholder="Wechselrichter wählen …",
         key=key,
         help="PV und Batterie teilen sich denselben Wechselrichter über inverter_id.",
     )
+    if picked_display is None:
+        return ""
     return resolve_label_select(picked_display, id_by_display)
 
 
@@ -249,16 +261,31 @@ def render_ecoflow_preset_button(*, is_new: bool) -> bool:
         help="Legt physische Powerstation + integrierten Powerstation-Hybrid-WR an.",
     ):
         return False
+    from house_config.inverter_lifecycle import owned_island_inverter_id
+    from runtime_store.shadow.errors import ConfigReadOnlyError
+    from ui.auto_persist import SHADOW_READONLY_CAPTION
+    from ui.house_config_io import delete_battery
+
     battery, inverter = ecoflow_delta_3_seeds()
     try:
-        # Battery first so owned_by topology validates; then enrich WR limits.
+        # Battery first so owned_by topology validates; it creates the owned inverter.
         bat_id = upsert_battery(battery, stable_id="")
-        inv_id = str(battery.get("inverter_id") or "").strip()
-        inv_payload = dict(inverter)
-        inv_payload["owned_by"] = bat_id
-        upsert_inverter(inv_payload, stable_id=inv_id)
+    except ConfigReadOnlyError:
+        st.caption(SHADOW_READONLY_CAPTION)
+        return False
     except ValueError as exc:
         st.error(str(exc))
+        return False
+    # The battery id may differ from the preset's (id taken): enrich the inverter the
+    # battery owns, never the preset's fixed id (that one may belong to another battery).
+    inv_id = owned_island_inverter_id(bat_id)
+    inv_payload = {**inverter, "id": inv_id, "owned_by": bat_id}
+    try:
+        upsert_inverter(inv_payload, stable_id=inv_id)
+    except ValueError as exc:
+        # No half-created preset: remove the battery (and its owned inverter) again.
+        delete_battery(bat_id)
+        st.error(f"EcoFlow-Vorlage nicht angelegt: {exc}")
         return False
     st.session_state["planning_battery_select_pending"] = bat_id
     st.session_state["planning_battery_sync_id"] = None

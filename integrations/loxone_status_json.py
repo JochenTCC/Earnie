@@ -17,6 +17,7 @@ from settings.ehal_marker_resolve import (
 POOL_HEAT_ENABLE_KEY = "Earnie_Pool_Freigabe"
 POOL_FILTER_ENABLE_KEY = "Earnie_Pool_Filter_Freigabe"
 POOL_ENABLE_KEYS = (POOL_HEAT_ENABLE_KEY, POOL_FILTER_ENABLE_KEY)
+ESS_MODE_KIND = "set_ess_mode"
 
 
 def _as_float_map(raw: Any) -> dict[str, float]:
@@ -110,9 +111,18 @@ def _plant_status_keys(
     loxone_sent: Mapping[str, float],
     io_to_field: Mapping[str, str],
 ) -> dict[str, float]:
-    from ehal.qualified_ids import qualified_plant_id
+    from ehal.qualified_ids import field_kind, qualified_plant_id
 
-    payload = {qualified_plant_id(field): 0.0 for field in PLANT_LIVE_WRITE_FIELDS}
+    # ``set_ess_mode`` is the battery's Steuerbefehl: an unbound ``0.0`` would look like
+    # a real Automatik command, so the flat key exists only when a battery binds it.
+    mode_bound = any(
+        field_kind(str(field or "")) == ESS_MODE_KIND for field in io_to_field.values()
+    )
+    payload = {
+        qualified_plant_id(field): 0.0
+        for field in PLANT_LIVE_WRITE_FIELDS
+        if field != ESS_MODE_KIND or mode_bound
+    }
     export_qid = qualified_plant_id("set_grid_export_power_limit")
     payload[export_qid] = _unconstrained_export_limit_kw()
     for io_name, value in loxone_sent.items():

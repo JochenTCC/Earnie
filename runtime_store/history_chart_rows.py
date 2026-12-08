@@ -4,6 +4,7 @@ from __future__ import annotations
 import math
 from datetime import datetime, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import config
 from data.live_consumption import is_dead_telemetry_snapshot
@@ -20,6 +21,7 @@ from optimizer.targets import (
 from settings.flexible_consumers import charging_context_lookup, flex_kw_lookup
 
 from . import optimization_history
+from .log_slot_time import instant_slot_key, log_entry_instant
 from .slot_ist_powers import (
     IST_SOURCE_MEAN,
     index_closed_intervals_by_start,
@@ -50,33 +52,34 @@ def _align_log_timestamp(moment: datetime) -> datetime:
 
 
 def _parse_completed_at(entry: dict[str, Any]) -> datetime | None:
-    text = entry.get("completed_at")
-    parsed: datetime | None
-    if isinstance(text, datetime):
-        parsed = text
-    elif text:
-        try:
-            parsed = datetime.fromisoformat(str(text))
-        except ValueError:
-            parsed = None
-    else:
-        parsed = None
-    if parsed is None:
-        written = entry.get("written_at")
-        if not written:
-            return None
-        try:
-            parsed = datetime.fromisoformat(str(written))
-        except ValueError:
-            return None
-    return _align_log_timestamp(parsed)
+    """Time of a log entry in the planning zone (``log_slot_time.log_entry_instant``).
+
+    ``written_at_utc`` first; naive times are the host clock. A naive time inside the host's
+    repeated autumn hour is ambiguous: ``None`` (no slot).
+    """
+    instant = log_entry_instant(entry)
+    if instant is None:
+        return None
+    return instant.astimezone(_planning_zone())
+
+
+def _planning_zone() -> ZoneInfo:
+    return ZoneInfo(config.get_planning_timezone())
+
+
+def log_entry_slot(entry: dict[str, Any]) -> datetime | None:
+    """Quarter-hour slot of a log entry (fixed-offset local), ``None`` without a clear time."""
+    completed = _parse_completed_at(entry)
+    if completed is None:
+        return None
+    return instant_slot_key(completed, _planning_zone())
 
 
 def _coerce_slot_start(slot_start: datetime) -> datetime:
-    """Slot-Schlüssel für Log-Lookup (aware, Planungs-TZ)."""
+    """Slot-Schlüssel für Log-Lookup (aware, Planungs-TZ, fester Offset)."""
     if slot_start.tzinfo is None:
-        return quarter_hour_slot_start(_align_log_timestamp(slot_start))
-    return quarter_hour_slot_start(slot_start)
+        slot_start = _align_log_timestamp(slot_start)
+    return instant_slot_key(slot_start, _planning_zone())
 
 
 def _index_entries_by_slot(
@@ -87,7 +90,7 @@ def _index_entries_by_slot(
         completed = _parse_completed_at(entry)
         if completed is None:
             continue
-        slot = quarter_hour_slot_start(completed)
+        slot = instant_slot_key(completed, _planning_zone())
         existing = by_slot.get(slot)
         if existing is None:
             by_slot[slot] = entry
@@ -251,10 +254,16 @@ def _immediate_charge_flags_from_entry(entry: dict[str, Any] | None) -> dict[str
 
 
 def _feed_in_price_cent_from_entry(entry: dict[str, Any] | None) -> float:
-    """Einspeisevergütung aus k_push_act im Log, sonst fixer Config-Fallback."""
+    """Einspeisevergütung aus k_push_act im Log, sonst der feste Preis des Einspeisetarifs."""
     if entry is not None and entry.get("k_push_act") is not None:
         return round(float(entry["k_push_act"]), 4)
-    return round(config.get_push_price_cent(), 4)
+    fixed = config.get_push_price_cent()
+    if fixed is None:
+        raise ValueError(
+            "Einspeisepreis fehlt: Log-Eintrag ohne k_push_act, und der Einspeisetarif hat "
+            "keinen festen Preis."
+        )
+    return round(fixed, 4)
 
 
 def _import_price_cent_from_entry(
@@ -276,8 +285,8 @@ def _import_price_cent_from_entry(
     if k_push is None:
         return round(raw, 4)
 
-    from data.edibert_slot_prices import require_pricing_reference, single_slot_cent
-    from house_config.edibert_tariffs import EXPORT, IMPORT
+    from data.tared_slot_prices import require_pricing_reference, single_slot_cent
+    from house_config.tared_tariffs import EXPORT, IMPORT
 
     if slot_start is None:
         raise ValueError("Legacy-Logeintrag ohne epex_price_cent erfordert slot_start.")

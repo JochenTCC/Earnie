@@ -25,8 +25,18 @@ def normalize_ha_ess_force(raw: object) -> dict[str, Any] | None:
         )
     if not device_id:
         raise ValueError("plant.ha_ess_force.device_id fehlt.")
-    duration = int(raw.get("duration_min", DEFAULT_FORCE_DURATION_MIN) or DEFAULT_FORCE_DURATION_MIN)
-    if duration < 1 or duration > MAX_FORCE_DURATION_MIN:
+    duration_raw = raw.get("duration_min")
+    if duration_raw is None:
+        duration = DEFAULT_FORCE_DURATION_MIN
+    else:
+        try:
+            duration = int(duration_raw)
+        except (TypeError, ValueError):
+            raise ValueError(
+                f"plant.ha_ess_force.duration_min muss eine ganze Zahl sein "
+                f"(got {duration_raw!r})."
+            ) from None
+    if isinstance(duration_raw, bool) or duration < 1 or duration > MAX_FORCE_DURATION_MIN:
         raise ValueError(
             f"plant.ha_ess_force.duration_min muss in 1..{MAX_FORCE_DURATION_MIN} liegen."
         )

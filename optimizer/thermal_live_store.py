@@ -12,9 +12,11 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, field, replace
+from datetime import datetime
 
 from ehal.heat_fields import KIND_STORE_MAX
 from optimizer.thermal_coupled import (
+    HEAT_STORAGE_ABS_MAX_C,
     heat_storage_enabled,
     normalize_heat_storage,
 )
@@ -88,6 +90,8 @@ class LiveStorePlan:
     forced_hour_flags: list[bool]
     floor_electric_kwh: float
     opp_cap_electric_kwh: float
+    # Plan temperature at the start: the bottom sensor where it is measured (the controller
+    # switches on it), otherwise T_eq. ``store_temp_c`` and the level model use the same space.
     start_temp_c: float
     temp_low_c: float | None
     used_measured_eq: bool
@@ -118,6 +122,14 @@ class LiveStorePlan:
     efficiency: LiveEfficiency = field(default_factory=LiveEfficiency)
     # The store target signal (level 2) is mapped: Earnie doses the charge itself.
     target_mapped: bool = False
+    # T_eq − T_low at the start (K, ≥ 0), held over the horizon: plan temperature + this offset
+    # is T_eq (heat content, ``q_sim_kwh``). 0 without a measured T_low or T_eq.
+    stratification_k: float = 0.0
+
+    @property
+    def temp_eq_c(self) -> float:
+        """T_eq at the start (measured, or the setpoint when it has no value)."""
+        return float(self.start_temp_c) + float(self.stratification_k)
 
     @property
     def charge_max_c(self) -> float:
@@ -218,6 +230,16 @@ def resolve_heat_storage_readings(
     measured = fetch_heat_storage_temps(consumer, house_doc=house_doc)
     eq = measured.get("temp_eq_c")
     low = measured.get("temp_low_c")
+    if low is not None and not 0.0 <= float(low) <= HEAT_STORAGE_ABS_MAX_C:
+        # A broken bottom sensor must not shift the whole plan; visible per cycle.
+        logger.warning(
+            "Wärmespeicher '%s': T_low (sens_temperature_heat_storage_low) %.1f °C ist "
+            "unplausibel (0–%.0f °C) – Speicherplan rechnet ohne unteren Fühler mit T_eq.",
+            consumer.get("id") or "?",
+            float(low),
+            HEAT_STORAGE_ABS_MAX_C,
+        )
+        low = None
     used_eq = eq is not None
     if not used_eq:
         logger.warning(
@@ -259,11 +281,15 @@ def plan_live_store_horizon(
     boost_k: float = 0.0,
     store_max_c: float | None = None,
 ) -> LiveStorePlan:
-    """Bang-bang floor on T_eq plus optional T_low near-term force; opp headroom.
+    """Bang-bang floor on the bottom sensor plus T_low near-term force; opp headroom.
 
-    The floor simulates normal operation (charge ends at the setpoint). The opportunistic
-    headroom reaches setpoint + ``boost_k``: an Earnie charge (enable 1 / SG-Ready state 3)
-    ends there on levels 0 and 1 (HeatControl P2).
+    ``start_temp_c`` is the measured T_eq. The controller switches on the bottom sensor, so
+    with T_eq and T_low measured the whole plan (floor, headroom, level model, charge target)
+    runs on T_low: the start is T_low and the stratification ``T_eq − T_low`` is held over the
+    horizon; only the heat content (``q_sim_kwh``) adds it back. Without a measured T_low (or
+    T_eq) the plan runs on T_eq. The floor simulates normal operation (charge ends at the
+    setpoint). The opportunistic headroom reaches setpoint + ``boost_k``: an Earnie charge
+    (enable 1 / SG-Ready state 3) ends there on levels 0 and 1 (HeatControl P2).
     """
     horizon = len(ambient_forecast_c)
     if horizon < 1:
@@ -283,8 +309,12 @@ def plan_live_store_horizon(
         start_house_temp_c=start_house_temp_c,
         max_heat=wp_kw * jaz_f,
     )
+    stratification_k = 0.0
+    if used_measured_eq and temp_low_c is not None:
+        stratification_k = max(0.0, float(start_temp_c) - float(temp_low_c))
+    plan_start_c = float(start_temp_c) - stratification_k
     forced, electric_by_hour, floor_electric, store_temps, draw_kw = _simulate_store_floor_hours(
-        start_temp_c=start_temp_c,
+        start_temp_c=plan_start_c,
         ambient_forecast_c=ambient_forecast_c,
         solar=solar,
         band=band,
@@ -309,16 +339,16 @@ def plan_live_store_horizon(
     charge_max = band.setpoint_c + float(boost_k)
     if store_max_c is not None:
         charge_max = max(band.setpoint_c, min(charge_max, float(store_max_c)))
-    fill_thermal = max(0.0, (charge_max - float(start_temp_c)) * capacity_kwh_per_k)
+    fill_thermal = max(0.0, (charge_max - plan_start_c) * capacity_kwh_per_k)
     opp_cap = max(0.0, fill_thermal / jaz_f - floor_electric)
     q_sim = [
-        heat_content_kwh(temp_c, capacity_kwh_per_k) for temp_c in store_temps
+        heat_content_kwh(temp_c + stratification_k, capacity_kwh_per_k) for temp_c in store_temps
     ]
     return LiveStorePlan(
         forced_hour_flags=forced,
         floor_electric_kwh=round(floor_electric, 3),
         opp_cap_electric_kwh=round(opp_cap, 3),
-        start_temp_c=round(float(start_temp_c), 3),
+        start_temp_c=round(plan_start_c, 3),
         temp_low_c=None if temp_low_c is None else round(float(temp_low_c), 3),
         used_measured_eq=bool(used_measured_eq),
         used_measured_low=bool(used_measured_low) or low_forced,
@@ -334,6 +364,7 @@ def plan_live_store_horizon(
         ambient_c=[float(v) for v in ambient_forecast_c],
         draw_kw_by_hour=draw_kw,
         collector_kw_by_hour=[float(v) for v in solar[:horizon]],
+        stratification_k=round(stratification_k, 3),
     )
 
 
@@ -345,12 +376,20 @@ def plan_live_store_for_thermal_consumer(
     solar_forecast_kw: list[float] | None = None,
     house_doc: dict | None = None,
     baseload_kw_by_hour: list[float] | None = None,
+    start: datetime | None = None,
 ) -> LiveStorePlan | None:
     """Build Live store plan from a thermal_annual house consumer; None if no store.
 
     House gains (SUSI P2): Grundlast from ``baseload_kw_by_hour`` (matrix forecast) or, without
     it, the flat Grundlast of the year model; windows from the forecast.
+
+    ``start``: first hour of the horizon (the matrix's slot 0). Without it the planning clock at
+    read time, which can be an hour later than the matrix when the plan is built after an hour
+    boundary (and then the replay asks for hours the cycle did not record).
     """
+    from runtime_store.planning_clock import planning_now
+
+    start_dt = start or planning_now()
     from house_config.heat_source import consumer_heat_source, heat_source_efficiency
 
     thermal = consumer.get("thermal") or consumer
@@ -364,7 +403,7 @@ def plan_live_store_for_thermal_consumer(
     solar_source = "provided"
     if resolved_solar is None:
         resolved_solar, solar_source = resolve_live_collector_solar_kw(
-            thermal, house_profile, len(ambient_forecast_c)
+            thermal, house_profile, len(ambient_forecast_c), start=start_dt
         )
     from integrations.ehal_live import fetch_heat_feedback
 
@@ -389,7 +428,6 @@ def plan_live_store_for_thermal_consumer(
     if living > 0.0:
         from optimizer.thermal_live_gains import live_gain_kw_by_hour
         from optimizer.thermal_parameters import house_thermal_parameters
-        from runtime_store.planning_clock import planning_now
 
         house_h = house_thermal_parameters(
             _thermal_with_nominal(thermal, consumer), house_profile=house_profile
@@ -397,7 +435,7 @@ def plan_live_store_for_thermal_consumer(
         gains, _gain_source = live_gain_kw_by_hour(
             consumer,
             house_profile,
-            start=planning_now(),
+            start=start_dt,
             horizon=len(ambient_forecast_c),
             baseload_kw_by_hour=baseload_kw_by_hour,
         )
@@ -464,16 +502,25 @@ def live_store_plan_for_matrix(
     from optimizer.thermal_live_gains import matrix_hourly_kw
 
     baseload = matrix_hourly_kw(matrix, "expected_p_act", horizon_h)
+    start = matrix_slot_datetime(matrix, 0)
     return cycle_memo(
-        key, lambda: _build_live_store_plan(source, house_profile, horizon_h, baseload)
+        key, lambda: _build_live_store_plan(source, house_profile, horizon_h, baseload, start)
     )
 
 
 def _read_live_outdoor_temp_c(house_doc: dict | None) -> float | None:
-    """Live outdoor temperature (plant ``sens_temperature_outside``); None when unmapped/empty."""
+    """Live outdoor temperature (plant ``sens_temperature_outside``); None when unmapped/empty.
+
+    Without ``house_doc`` the configured house profile provides the binding: the plant
+    binding lives there, and an empty document would never resolve an address.
+    """
     from integrations.ehal_live import read_optional_temp_c
     from settings.ehal_marker_resolve import marker_sens_temperature_outside
 
+    if house_doc is None:
+        from house_config.profiles_store import load_default_house_profiles_doc
+
+        house_doc = load_default_house_profiles_doc()
     return read_optional_temp_c(marker_sens_temperature_outside(house_doc=house_doc))
 
 
@@ -496,6 +543,7 @@ def _build_live_store_plan(
     house_profile: dict,
     horizon_h: int,
     baseload_kw_by_hour: list[float],
+    start: datetime,
 ) -> LiveStorePlan | None:
     return plan_live_store_for_thermal_consumer(
         source,
@@ -503,6 +551,7 @@ def _build_live_store_plan(
         ambient_forecast_c=_live_ambient_forecast(horizon_h),
         house_doc=None,
         baseload_kw_by_hour=baseload_kw_by_hour,
+        start=start,
     )
 
 
@@ -555,6 +604,7 @@ def _build_live_house_plan(
         source,
         house_profile=house_profile,
         ambient_forecast_c=_live_ambient_forecast(horizon_h),
+        start=start,
         gain_kw_by_hour=gains,
         gain_source=source_label,
     )

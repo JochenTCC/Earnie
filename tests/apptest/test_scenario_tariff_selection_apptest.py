@@ -1,6 +1,6 @@
-"""Tarifauswahl im Szenarienkonfigurator (Edibert P7 S5, Fälle TE1–TE3, TE6 und D6).
+"""Tarifauswahl im Szenarienkonfigurator (Earnie-TarEd P7 S5, Fälle TE1–TE3, TE6 und D6).
 
-Die Auswahl bleibt in Earnie (P7 D1); der Editor-Teil (TE4, Speicherpfad) ist in Edibert getestet.
+Die Auswahl bleibt in Earnie (P7 D1); der Editor-Teil (TE4, Speicherpfad) ist in Earnie-TarEd getestet.
 Szenario ``entity_test`` (Hausprofil ``test_home``, AT): Bezug ``fixed_25ct``, Einspeisung
 ``monthly_test``.
 """

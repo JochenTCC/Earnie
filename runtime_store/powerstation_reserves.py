@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import logging
 import os
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from runtime_store.persist_paths import runtime_path
@@ -21,6 +21,20 @@ STATE_DISCHARGING = "discharging"
 _VALID_STATES = frozenset(
     {STATE_EMPTY, STATE_CHARGING, STATE_STANDBY, STATE_DISCHARGING}
 )
+
+# An appliance run ends only after this long without a run signal. Washing machines, dryers
+# and dishwashers run in intervals (soak, heat, dry); a pause must not split one program into
+# several runs (decision 2026-11-30, maintainer: at least 90 min; learned per appliance later).
+RESERVE_RUN_GAP_MIN = 90.0
+
+# Power alone releases a reserve only when a second reading above the threshold comes at least
+# ``POWER_TRIGGER_CONFIRM_MIN`` after the first, within ``POWER_TRIGGER_WINDOW_MIN``. Some
+# appliances show single power readings while off (production 2026-11-30: a dishwasher with
+# 0.09 kW about once a day). Decision 2026-11-30, maintainer: 10 min. The window spans two
+# quarter-hour cycles, so a reserve seen only by the cycle (no energy, no 30 s wait loop)
+# confirms although one reading falls into a quiet pump phase.
+POWER_TRIGGER_CONFIRM_MIN = 10.0
+POWER_TRIGGER_WINDOW_MIN = 35.0
 
 
 def _path() -> str:
@@ -128,6 +142,25 @@ def clear_refill_opened(entry: dict[str, Any]) -> None:
     entry["refill_opened_at"] = None
 
 
+def stamp_run_signal(entry: dict[str, Any], *, now: datetime | None = None) -> None:
+    """Remember when the appliance of a released reserve last showed a run signal."""
+    stamp = now or _utc_now()
+    entry["run_signal_at"] = stamp.astimezone(timezone.utc).isoformat()
+
+
+def run_continues(entry: dict[str, Any], *, now: datetime | None = None) -> bool:
+    """The appliance run of a released reserve still counts as running.
+
+    True until ``RESERVE_RUN_GAP_MIN`` after the last run signal; an entry without a stamp
+    counts as ended (``advance_reserve_after_slot`` stamps a released one first).
+    """
+    last = _parse_iso(entry.get("run_signal_at"))
+    if last is None:
+        return False
+    moment = now or _utc_now()
+    return moment - last < timedelta(minutes=RESERVE_RUN_GAP_MIN)
+
+
 def set_fill_basis(entry: dict[str, Any], *, price: float, at: datetime) -> None:
     """Fill basis of the stored reserve (Reserve P2): import price and time it was bought.
 
@@ -178,10 +211,13 @@ def get_or_init_state(
     return entry
 
 
-def set_trigger(powerstation_id: str, *, active: bool) -> dict[str, Any]:
+def set_trigger(
+    powerstation_id: str, *, active: bool, now: datetime | None = None
+) -> dict[str, Any]:
     """Manual / live release latch.
 
-    ``active=True`` moves to discharging (floor released).
+    ``active=True`` moves to discharging (floor released) and stamps the run signal
+    (``run_continues``).
     ``active=False`` is an explicit UI reset: wipe storage and reopen refill
     (auto inactive must **not** call this — leftover drain stays in discharging).
     """
@@ -190,6 +226,9 @@ def set_trigger(powerstation_id: str, *, active: bool) -> dict[str, Any]:
         states, powerstation_id, target_kwh=0.0, update_target=False
     )
     entry["trigger_active"] = bool(active)
+    if active:
+        stamp_run_signal(entry, now=now)
+        entry["power_seen_at"] = None
     if active and entry["state"] in (STATE_STANDBY, STATE_CHARGING, STATE_EMPTY):
         entry["state"] = STATE_DISCHARGING
         clear_refill_opened(entry)
@@ -198,7 +237,94 @@ def set_trigger(powerstation_id: str, *, active: bool) -> dict[str, Any]:
         entry["state"] = STATE_EMPTY
         entry["stored_kwh"] = 0.0
         entry["refill_opened_at"] = None
+        entry["run_signal_at"] = None
+        entry["power_seen_at"] = None
         clear_fill_basis(entry)
         ensure_refill_opened(entry)
     save_reserve_states(states)
     return entry
+
+
+def suspend_reserve(powerstation_id: str) -> bool:
+    """Empty a virtual reserve while the absent mode is effective.
+
+    Without its floor the house may use the energy, so a kept ``stored_kwh`` would claim a
+    reserve that is no longer in the battery. The reserve is booked empty (no release latch,
+    no run, no fill basis); after the absence it is refilled like any empty reserve. True
+    when the stored state changed (and was written).
+    """
+    states = load_reserve_states()
+    entry = states.get(powerstation_id)
+    if entry is None:
+        return False
+    suspended = {
+        "state": STATE_EMPTY,
+        "stored_kwh": 0.0,
+        "trigger_active": False,
+        # ``refill_opened_at`` stays: every load stamps it for an empty reserve
+        # (``ensure_refill_opened``), clearing it here would rewrite the file each cycle.
+        "run_signal_at": None,
+        "power_seen_at": None,
+        "fill_basis_price": None,
+        "fill_basis_at": None,
+    }
+    if all(entry.get(key) == value for key, value in suspended.items()):
+        return False
+    entry.update(suspended)
+    save_reserve_states(states)
+    return True
+
+
+def confirm_power_signal(powerstation_id: str, *, now: datetime | None = None) -> bool:
+    """A power reading above the threshold; True once it is confirmed (``POWER_TRIGGER_*``).
+
+    The first reading stamps ``power_seen_at``; a reading ``POWER_TRIGGER_CONFIRM_MIN`` later
+    (and within ``POWER_TRIGGER_WINDOW_MIN``) confirms. A stamp older than the window starts
+    over, so a single reading never releases.
+    """
+    states = load_reserve_states()
+    entry = states.get(powerstation_id)
+    if entry is None:
+        return False
+    moment = now or _utc_now()
+    first = _parse_iso(entry.get("power_seen_at"))
+    if first is not None:
+        age = moment - first
+        confirm = timedelta(minutes=POWER_TRIGGER_CONFIRM_MIN)
+        if confirm <= age <= timedelta(minutes=POWER_TRIGGER_WINDOW_MIN):
+            entry["power_seen_at"] = None
+            save_reserve_states(states)
+            return True
+        if age < confirm:
+            return False
+    entry["power_seen_at"] = moment.astimezone(timezone.utc).isoformat()
+    save_reserve_states(states)
+    return False
+
+
+# The wait loop polls every 30 s; a stamp this fresh is not written again.
+_RUN_SIGNAL_RESTAMP_S = 60.0
+
+
+def note_run_signal(powerstation_id: str, *, now: datetime | None = None) -> bool:
+    """Stamp a run signal of a released reserve whose run continues (wait loop).
+
+    False when the reserve is not released, or its run is over (gap passed, the slot advance
+    has not booked it empty yet): a signal then belongs to a new run, which the cycle starts.
+    A stamp younger than ``_RUN_SIGNAL_RESTAMP_S`` is kept without writing the file.
+    """
+    states = load_reserve_states()
+    entry = states.get(powerstation_id)
+    if entry is None:
+        return False
+    if str(entry.get("state") or "") != STATE_DISCHARGING and not entry.get("trigger_active"):
+        return False
+    moment = now or _utc_now()
+    if not run_continues(entry, now=moment):
+        return False
+    last = _parse_iso(entry.get("run_signal_at"))
+    if last is not None and (moment - last).total_seconds() < _RUN_SIGNAL_RESTAMP_S:
+        return True
+    stamp_run_signal(entry, now=moment)
+    save_reserve_states(states)
+    return True

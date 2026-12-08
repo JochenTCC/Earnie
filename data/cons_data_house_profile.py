@@ -51,13 +51,17 @@ def hourly_kw_by_consumer_for_timestamps(
     *,
     climate: ModeledClimateContext | None = None,
 ) -> dict[str, list[float]]:
-    """Stündlicher kW je Verbraucher + Basislast (metric flat, wie HK Modell / MILP)."""
+    """Stündlicher kW je Verbraucher + Basislast (metric flat, wie HK Modell / MILP).
+
+    With „Kühlung betrachten“ the air conditioning is its own series ``<heating id>_cooling``
+    as in the cons_data synthesis (the Grundlast has it taken out).
+    """
     consumers = list(profile.get("consumers", []))
     consumer_ids = [_consumer_id(consumer, index) for index, consumer in enumerate(consumers)]
     series: dict[str, list[float]] = {cid: [] for cid in consumer_ids}
     baseload_kw = profile_baseload_kwh(profile) / 8760.0
-    for ts_raw in timestamps:
-        slot_dt = _parse_hourly_timestamp(ts_raw)
+    slot_datetimes = [_parse_hourly_timestamp(ts_raw) for ts_raw in timestamps]
+    for slot_dt in slot_datetimes:
         for index, cid in enumerate(consumer_ids):
             kw = modeled_consumer_kw_at_datetime(
                 consumers[index],
@@ -65,6 +69,11 @@ def hourly_kw_by_consumer_for_timestamps(
                 climate=climate,
             )
             series[cid].append(kw)
+    cooling_id = _cooling_column_id(profile)
+    if cooling_id is not None:
+        from optimizer.house_cooling import cooling_kw_for_slots
+
+        series[cooling_id] = list(cooling_kw_for_slots(profile, slot_datetimes, climate=climate))
     series["baseload"] = [baseload_kw] * len(timestamps)
     return series
 

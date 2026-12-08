@@ -13,6 +13,7 @@ from house_config.entity_id_lock import (
 from house_config.id_slug import slug_id
 from house_config.label_uniqueness import allocate_unique_label
 from runtime_store.persist_paths import resolve_components_json_path
+from runtime_store.shadow.errors import ConfigReadOnlyError
 from house_config.inverter import INVERTER_TYPE_BATTERY
 from ui.flash import flash
 from ui.house_config_io import (
@@ -24,6 +25,7 @@ from ui.house_config_io import (
     upsert_pv_system,
 )
 from ui.auto_persist import (
+    SHADOW_READONLY_CAPTION,
     auto_persist,
     payload_fingerprint,
     require_saved,
@@ -366,16 +368,30 @@ def _render_pv_inverter_select(session_scope: str, *, current_id: str) -> str:
     )
     key = _scoped_key(session_scope, "planning_pv_inverter_select")
     current = str(current_id or "").strip()
-    if current and current in inv_map and key not in st.session_state:
-        st.session_state[key] = str(inv_map[current].get("label") or current)
-    elif key not in st.session_state and options:
-        st.session_state[key] = options[0]
+    # A stored inverter that is not offered (removed or no longer PV-capable) is not
+    # silently replaced by the first option: the select stays empty until the user picks.
+    missing = bool(current) and current not in inv_map
+    if key not in st.session_state:
+        if current in inv_map:
+            st.session_state[key] = str(inv_map[current].get("label") or current)
+        elif not missing:
+            st.session_state[key] = options[0]
+    if missing and st.session_state.get(key) is None:
+        st.warning(
+            f"Der gespeicherte Wechselrichter `{current}` steht nicht zur Auswahl "
+            "(gelöscht oder nicht PV-fähig). Bitte einen Wechselrichter wählen — bis dahin "
+            "wird das PV-Feld nicht gespeichert."
+        )
     picked = labeled_selectbox(
         "Wechselrichter",
         options=options,
+        index=None,
+        placeholder="Wechselrichter wählen …",
         key=key,
         help="PV-String hängt am Wechselrichter (`inverter_id`).",
     )
+    if picked is None:
+        return ""
     return resolve_label_select(picked, id_by_display)
 
 
@@ -519,12 +535,16 @@ def _render_pv_id_from_label(stable_id: str, fields: dict) -> None:
         key="planning_pv_id_from_label",
         help=help_txt,
     ):
-        persisted = _save_pv(
-            fields,
-            stable_id=stable_id,
-            is_new=False,
-            force_id_from_label=True,
-        )
+        try:
+            persisted = _save_pv(
+                fields,
+                stable_id=stable_id,
+                is_new=False,
+                force_id_from_label=True,
+            )
+        except ConfigReadOnlyError:
+            st.caption(SHADOW_READONLY_CAPTION)
+            return
         if persisted:
             flash("success", f"ID gesetzt: `{persisted}`")
             st.rerun()
@@ -535,6 +555,9 @@ def _render_pv_delete(stable_id: str) -> None:
         return
     try:
         delete_pv_system(stable_id)
+    except ConfigReadOnlyError:
+        st.caption(SHADOW_READONLY_CAPTION)
+        return
     except ValueError as exc:
         st.error(str(exc))
         return

@@ -53,7 +53,7 @@ from ui.backtesting_runner import (
 from ui.backtesting_time_ranges import render_time_range_help
 from ui.doc_links import DocLink, get_page_docs, markdown_doc_link
 from ui.scenario_form_helpers import ordered_user_scenario_ids
-from scripts.run_backtesting import BACKTESTING_YEAR, HISTORICAL_REFERENCE_LABEL
+from simulation.backtesting_labels import BACKTESTING_YEAR, HISTORICAL_REFERENCE_LABEL
 _LEGACY_STALE_WARNING = (
     "Älterer Szenario-Explorer-Lauf ohne Konfigurations-Fingerabdruck — "
     "bitte einmal neu berechnen."
@@ -216,7 +216,7 @@ def render_capacity_table(meta: dict) -> None:
     rows = build_capacity_rows(meta)
     skipped = capacity_skipped_text(meta)
     if rows:
-        st.subheader("Leistungspreis")
+        st.subheader("Leistungsabhängiges Netzentgelt")
         st.dataframe(pd.DataFrame(rows), width="stretch", hide_index=True)
         st.caption(
             "Je Kalendermonat zählt die höchste gebuchte Viertelstunde, mindestens die "
@@ -229,7 +229,7 @@ def render_capacity_table(meta: dict) -> None:
         )
     if skipped:
         st.info(
-            f"Leistungspreis nicht berücksichtigt: {skipped}. Der Status ist in "
+            f"Leistungsabhängiges Netzentgelt nicht berücksichtigt: {skipped}. Der Status ist in "
             "`include_status` am Hausprofil nicht freigegeben."
         )
 

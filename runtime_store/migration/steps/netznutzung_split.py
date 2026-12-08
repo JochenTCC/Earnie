@@ -1,18 +1,18 @@
-"""Step dm5.netznutzung_split — data model 4 → 5, house-profile ``netznutzung`` split (Edibert P2).
+"""Step dm5.netznutzung_split — data model 4 → 5, house-profile ``netznutzung`` split (Earnie-TarEd P2).
 
 After this step ``netznutzung`` keeps only the grid selection (``area_id``, required) and the
 house-side metering facts. An own base price (``area_id: null`` + ``base_cent_kwh`` > 0) becomes
 the user grid area ``user_<profile_id>``; the area is handed to ``tf1.tariff_format``, which writes
-it into ``user_grid_fees.json`` through Edibert. A profile without a grid fee (no ``netznutzung``,
+it into ``user_grid_fees.json`` through Earnie-TarEd. A profile without a grid fee (no ``netznutzung``,
 or ``area_id: null`` with base missing / 0) gets a required question — never a silent default
-(decision 3, ``docs/dev/edibert-integration.md`` § P2). Stamps every Earnie-track file to 5.
+(decision 3, ``docs/dev/tared-integration.md`` § P2). Stamps every Earnie-track file to 5.
 """
 from __future__ import annotations
 
 import copy
 from typing import Any, Iterator
 
-from house_config.edibert_tariffs import flat_user_grid_area, user_grid_area_id
+from house_config.tared_tariffs import flat_user_grid_area, user_grid_area_id
 from runtime_store.data_model import (
     CURRENT_DATA_MODEL,
     read_data_model,
@@ -32,7 +32,7 @@ from runtime_store.migration.types import (
 STEP_ID = "dm5.netznutzung_split"
 Q_AREA_PREFIX = f"{STEP_ID}.area_id:"
 HOUSE_FILE = "house_profiles.json"
-# Fields that stay in the house profile (Edibert ``CONFIG_FIELDS``).
+# Fields that stay in the house profile (Earnie-TarEd ``CONFIG_FIELDS``).
 KEPT_FIELDS = ("area_id", "power_metering", "quarter_hour_meter", "include_status")
 MOVED_FIELD = "base_cent_kwh"
 # Values Earnie's loader used for a profile without ``netznutzung`` (unchanged meaning).

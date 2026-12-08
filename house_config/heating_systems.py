@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import copy
 import json
+import math
 import os
 from typing import Any, Iterable
 
@@ -93,10 +94,7 @@ def normalize_heating_system(raw: Any, index: int) -> dict[str, Any]:
         HEATING_POWER_KEY: _heating_power(raw.get(HEATING_POWER_KEY), label=label),
     }
     if heat_source_is_electric(heat_source):
-        min_on_default = _min_on_default()
-        spec["min_on_quarterhours"] = max(
-            1, int(raw.get("min_on_quarterhours", min_on_default) or min_on_default)
-        )
+        spec["min_on_quarterhours"] = _min_on_quarterhours(raw, label=label)
     elif "min_on_quarterhours" in raw:
         raise ValueError(
             f"{label}: min_on_quarterhours gilt nur für elektrische Wärmequellen "
@@ -111,6 +109,19 @@ def normalize_heating_system(raw: Any, index: int) -> dict[str, Any]:
     return spec
 
 
+def _min_on_quarterhours(raw: dict, *, label: str) -> int:
+    value = raw.get("min_on_quarterhours")
+    if value is None:
+        return _min_on_default()
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or value != int(value):
+        raise ValueError(
+            f"{label}: min_on_quarterhours muss eine ganze Zahl sein (ist {value!r})."
+        )
+    if value < 1:
+        raise ValueError(f"{label}: min_on_quarterhours muss >= 1 sein (ist {value!r}).")
+    return int(value)
+
+
 def _heating_power(value: Any, *, label: str) -> float:
     if value in (None, ""):
         raise ValueError(
@@ -118,7 +129,7 @@ def _heating_power(value: Any, *, label: str) -> float:
             "components.json (heating_systems) beim Eintrag ergänzen."
         )
     power = float(value)
-    if power <= 0.0:
+    if not math.isfinite(power) or power <= 0.0:
         raise ValueError(
             f"{label}: heating_power_kw (Heizleistung, kW thermisch) muss > 0 sein "
             f"(ist {power}). Im Hauskonfigurator (Abschnitt Heizsystem), im Bereich "
@@ -676,6 +687,12 @@ def apply_scenario_heating_systems(
     if not effective:
         return profile
     out = copy.deepcopy(profile)
+    from house_config.house_cooling import (
+        COOLING_ENABLED_KEY,
+        COOLING_KEY,
+        require_heat_pump_for_cooling,
+    )
+
     out[BASELOAD_REFERENCE_CONSUMERS_KEY] = copy.deepcopy(profile["consumers"])
     variants: list[dict[str, Any]] = []
     for consumer in out["consumers"]:
@@ -685,6 +702,14 @@ def apply_scenario_heating_systems(
         reference_id = consumer[HEATING_SYSTEM_ID_KEY]
         reference_heating = _reference_heating_params(consumer)
         apply_heating_system(consumer, heating_systems[effective[consumer_id]])
+        if consumer.get(COOLING_KEY) and profile.get(COOLING_ENABLED_KEY):
+            # Heat-pump cooling needs a heat pump: re-check against the variant's source
+            # (only while cooling is on; a switched-off block is not used).
+            require_heat_pump_for_cooling(
+                consumer[COOLING_KEY],
+                label=f"{label}: Heizsystem '{effective[consumer_id]}' für '{consumer_id}'",
+                heat_source=consumer["thermal"]["heat_source"],
+            )
         _pin_baseload_to_reference(consumer, reference_heating)
         consumer[HEATING_SYSTEM_ID_KEY] = effective[consumer_id]
         # A heat-pump meter CSV measures the reference system: the variant is modeled.

@@ -2,7 +2,7 @@
 
 The charge bills the highest quarter hour of each calendar month, so it differs per month and per
 result. It never enters ``sim_cost``: like the fixed fees it is added to the summary and the invoice.
-Prices, minimum and start date come from the grid area through Edibert.
+Prices, minimum and start date come from the grid area through Earnie-TarEd.
 
 For a result planned with a cap, each booked slot over the cap gets a cause (P6c): the plan's own
 (``optimizer.import_cap_report``) when the plan went over its limit there, ``not_planned`` for a
@@ -79,16 +79,16 @@ class CapacityResult:
 
 
 def _pricing_reference(params: dict | None) -> dict | None:
-    from data.edibert_slot_prices import EDIBERT_PRICING_KEY
+    from data.tared_slot_prices import TARED_PRICING_KEY
 
-    ref = params.get(EDIBERT_PRICING_KEY) if isinstance(params, dict) else None
+    ref = params.get(TARED_PRICING_KEY) if isinstance(params, dict) else None
     return ref if isinstance(ref, dict) else None
 
 
 def _booked_import_kw(unique: pd.DataFrame) -> pd.Series:
     """Booked import power per slot of rows that hold every slot once."""
     if "import_kwh" not in unique.columns:
-        raise ValueError("Leistungspreis: Ergebnisreihe ohne Spalte import_kwh.")
+        raise ValueError("Leistungsabhängiges Netzentgelt: Ergebnisreihe ohne Spalte import_kwh.")
     return unique["import_kwh"].fillna(0.0).clip(lower=0.0) / validate_dt_h(DEFAULT_DT_H)
 
 
@@ -155,8 +155,8 @@ def capacity_for_result(
     ``planned_cap_kw``: the cap this result was planned with. L0 to L2 carry the scenario's params
     but plan without it, so the params alone cannot tell.
     """
-    from data.edibert_slot_prices import grid_fee, tariff
-    from house_config.edibert_tariffs import (
+    from data.tared_slot_prices import grid_fee, tariff
+    from house_config.tared_tariffs import (
         IMPORT,
         capacity_charge_for_month,
         capacity_charge_net_eur,
@@ -222,8 +222,8 @@ def capacity_by_result(
 
 def check_capacity_coverage(params: dict | None, start: pd.Timestamp, end: pd.Timestamp) -> None:
     """Fail before a long run when the grid area has a gap in the period (``CAPACITY_CHARGE_MISSING``)."""
-    from data.edibert_slot_prices import grid_fee
-    from house_config.edibert_tariffs import capacity_charge_for_month
+    from data.tared_slot_prices import grid_fee
+    from house_config.tared_tariffs import capacity_charge_for_month
 
     ref = _pricing_reference(params)
     fee = grid_fee(ref) if ref is not None else None

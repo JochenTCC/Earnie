@@ -131,9 +131,16 @@ def test_power_threshold_trigger_from_telemetry(tmp_path, monkeypatch):
     store.clear_refill_opened(entry)
     store.save_reserve_states(states)
 
+    from datetime import datetime, timedelta, timezone
+
+    t0 = datetime(2026, 11, 30, 12, 0, tzinfo=timezone.utc)
+    telemetry = {"flex.trockner.sens_power_act": 0.2}
+    reserves = collect_active_reserves(appliances=appliances, powerstations=powerstations)
+    # Power alone releases only once confirmed (second reading 10 min after the first).
+    sync_triggers_from_telemetry(telemetry, reserves, now=t0)
+    assert store.load_reserve_states()["vps"]["state"] == store.STATE_STANDBY
     sync_triggers_from_telemetry(
-        {"flex.trockner.sens_power_act": 0.2},
-        collect_active_reserves(appliances=appliances, powerstations=powerstations),
+        telemetry, reserves, now=t0 + timedelta(minutes=store.POWER_TRIGGER_CONFIRM_MIN)
     )
     assert store.load_reserve_states()["vps"]["state"] == store.STATE_DISCHARGING
 
@@ -182,7 +189,14 @@ def test_inactive_keeps_draining_then_opens_refill(tmp_path, monkeypatch):
     assert entry["state"] == store.STATE_DISCHARGING
     assert entry["stored_kwh"] == pytest.approx(1.0)
 
-    advance_reserve_after_slot(powerstation_id="vps", discharged_kwh=1.0)
+    # Drained during the run: still released (pause gap), empty once the run is over.
+    from datetime import datetime, timedelta, timezone
+
+    t0 = datetime(2026, 11, 30, 12, 0, tzinfo=timezone.utc)
+    advance_reserve_after_slot(powerstation_id="vps", discharged_kwh=1.0, now=t0)
+    assert store.load_reserve_states()["vps"]["state"] == store.STATE_DISCHARGING
+    after_run = t0 + timedelta(minutes=store.RESERVE_RUN_GAP_MIN + 1)
+    advance_reserve_after_slot(powerstation_id="vps", now=after_run)
     entry = store.load_reserve_states()["vps"]
     assert entry["state"] == store.STATE_EMPTY
     assert entry["stored_kwh"] == pytest.approx(0.0)

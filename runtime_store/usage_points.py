@@ -147,13 +147,19 @@ def refresh_points() -> bool:
     except Exception as exc:  # noqa: BLE001 — ping must never affect the cycle; no stale value
         logger.warning("usage_points: Earnie-Points nicht berechenbar, sende keine Punkte: %s", exc)
         breakdown = None
-    changed = _apply_points(state, breakdown)
-    state["points_stamp"] = stamp
-    resend = changed and breakdown is not None
-    if resend:
-        state.pop("last_sent_date", None)
-        state.pop("last_attempt_at", None)
-    up.save_state(state)
+    # The computation reads several files; another process (UI opt-out) may have written
+    # the state meanwhile. Re-load under the cross-process lock and apply only our fields.
+    with up.state_update_lock():
+        state = up.load_state()
+        if str(state.get("consent") or "unset") != "on":
+            return False
+        changed = _apply_points(state, breakdown)
+        state["points_stamp"] = stamp
+        resend = changed and breakdown is not None
+        if resend:
+            state.pop("last_sent_date", None)
+            state.pop("last_attempt_at", None)
+        up.save_state(state)
     if resend and not up.is_kill_switch_off():
         up.spawn_maybe_send_ping()
     return changed

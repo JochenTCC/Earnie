@@ -224,14 +224,14 @@ def with_modeled_pv_from_all_scenarios(
             prefer_scenario_id=live_scenario_id,
         )
         if settings is None:
-            continue
+            raise ValueError(f"PV-Feld '{pv_id}': in keinem Szenario aufgelöst.")
         single = dict(settings)
         single["_planning_pv_systems"] = [pv]
         climate = ModeledClimateContext.from_scenario(single)
         series_map = climate.pv_kw_by_system_for_slots(slots)
         values = series_map.get(pv_id)
         if values is None:
-            continue
+            raise ValueError(f"PV-Feld '{pv_id}': keine modellierte PV-Leistung berechnet.")
         by_system[pv_id] = values
         labels[pv_id] = str(pv.get("label") or pv_id)
 
@@ -283,7 +283,11 @@ def with_imported_pv_overlay(
     profile: dict | None = None,
     scenarios: dict[str, dict] | None = None,
 ) -> ConsumptionSeriesBundle:
-    """Attach house-profile ``pv_profile_csv`` as dotted overlay (plot only)."""
+    """Attach house-profile ``pv_profile_csv`` as dotted overlay (plot only).
+
+    Hours the CSV does not cover are NaN, so the charts draw a gap there instead of
+    a zero line, and monthly sums can tell partial months apart.
+    """
     if not bundle.timestamps:
         return bundle
     path = _resolve_pv_profile_csv_path(profile, scenarios)
@@ -292,14 +296,14 @@ def with_imported_pv_overlay(
     from datetime import datetime
     from pathlib import Path
 
-    from data.consumption_profiles import csv_kw_at_datetime
+    from data.consumption_profiles import csv_kw_at_datetime_or_none
 
     if not Path(path).is_file():
-        return bundle
-    values = [
-        float(csv_kw_at_datetime(path, datetime.strptime(ts, "%Y-%m-%d %H:%M:%S")))
-        for ts in bundle.timestamps
-    ]
+        raise FileNotFoundError(f"PV-Import-CSV (pv_profile_csv) nicht gefunden: {path}")
+    values = []
+    for ts in bundle.timestamps:
+        kw = csv_kw_at_datetime_or_none(path, datetime.strptime(ts, "%Y-%m-%d %H:%M:%S"))
+        values.append(float("nan") if kw is None else kw)
     return replace(bundle, pv_imported=values)
 
 
@@ -315,11 +319,18 @@ def _cons_data_consumer_ids(df: pd.DataFrame) -> list[str]:
         if col.endswith("_kw") and col[: -len("_kw")] not in skip
     ]
     configured = expected_cons_data_consumer_ids()
-    if configured:
-        matched = [cid for cid in configured if f"{cid}_kw" in df.columns]
-        if matched:
-            return matched
-    return present
+    matched = [cid for cid in configured if f"{cid}_kw" in df.columns]
+    if matched or not present:
+        return matched
+    # No consumer of the house profile in the file: taking every ``*_kw`` column would show
+    # consumers the profile does not know (review ui 27; decision 2026-11-30: fail loud).
+    raise ValueError(
+        "cons_data.csv passt nicht zum Hausprofil: Spalten "
+        + ", ".join(f"{cid}_kw" for cid in present)
+        + " gehören zu keinem Verbraucher des Hausprofils"
+        + (f" ({', '.join(configured)})" if configured else " (keine Verbraucher)")
+        + ". cons_data.csv im Hauskonfigurator neu erzeugen."
+    )
 
 
 def _consumer_labels_from_profile(profile: dict) -> dict[str, str]:

@@ -312,13 +312,17 @@ def test_trigger_and_empty_reserve_clear_the_fill_basis(store) -> None:
     states = store.load_reserve_states()
     store.set_fill_basis(states["vps"], price=20.0, at=_START)
     store.save_reserve_states(states)
-    store.set_trigger("vps", active=True)
+    store.set_trigger("vps", active=True, now=_START)
     assert store.load_reserve_states()["vps"]["fill_basis_price"] is None
 
     states = store.load_reserve_states()
     store.set_fill_basis(states["vps"], price=20.0, at=_START)
     store.save_reserve_states(states)
-    advance_reserve_after_slot(powerstation_id="vps", discharged_kwh=_RESERVE_KWH)
+    # The run ends RESERVE_RUN_GAP_MIN after the last signal; then the reserve is empty.
+    after_run = _START + timedelta(minutes=store.RESERVE_RUN_GAP_MIN + 1)
+    advance_reserve_after_slot(
+        powerstation_id="vps", discharged_kwh=_RESERVE_KWH, now=after_run
+    )
     entry = store.load_reserve_states()["vps"]
     assert entry["state"] == store.STATE_EMPTY
     assert entry["fill_basis_price"] is None

@@ -51,7 +51,6 @@ from runtime_store.recorder_replay_inputs import (  # noqa: F401
     _recorded_planning_moment,
     _recorded_sunrise_soc_min_index,
     _recorded_thermal_readings,
-    _require_push_price_cent,
 )
 
 logger = logging.getLogger(__name__)
@@ -142,8 +141,16 @@ def replay_recorded_cycle(
         )
     finally:
         _restore_env(previous_env)
-        if cleanup_env:
-            _best_effort_rmtree(env_root)
+        try:
+            # CONFIG and the consumer state path pointed into the replay env (deleted
+            # below): point them back at the caller's.
+            import config
+
+            config.reinit_config()
+            _rebind_consumer_state_path()
+        finally:
+            if cleanup_env:
+                _best_effort_rmtree(env_root)
 
 
 def _solve_prepared_entry(
@@ -168,7 +175,7 @@ def _solve_prepared_entry(
 
     from contextlib import ExitStack
 
-    from data.outdoor_forecast import replay_outdoor_forecast
+    from data.outdoor_forecast import replay_outdoor_forecast, replay_tilted_irradiance
     from optimizer.live_cycle_scope import live_cycle_scope
     from runtime_store.planning_clock import planning_freeze
     from runtime_store.push_read_replay import replay_push_reads
@@ -181,6 +188,8 @@ def _solve_prepared_entry(
     recorded_forecast = start_state.get("outdoor_forecast") if has_outdoor_forecast else None
     if recorded_forecast is not None and not isinstance(recorded_forecast, dict):
         raise TypeError("start_state.outdoor_forecast must be a dict when present")
+    if "tilted_irradiance" in start_state and start_state["tilted_irradiance"] is None:
+        raise TypeError("start_state.tilted_irradiance must be a dict when present")
     moment = _recorded_planning_moment(entry)
     _rebind_consumer_state_path()
     with ExitStack() as stack:
@@ -191,6 +200,9 @@ def _solve_prepared_entry(
         stack.enter_context(planning_freeze(moment))
         if has_outdoor_forecast:
             stack.enter_context(replay_outdoor_forecast(recorded_forecast))
+        # Tilted irradiance is never fetched live on replay: recorded series, or (older
+        # entries without the key) IrradianceNotRecorded, on which callers take the archive.
+        stack.enter_context(replay_tilted_irradiance(start_state.get("tilted_irradiance")))
         # Cycles recorded before push_reads existed read the local inbox as before.
         if "push_reads" in start_state:
             stack.enter_context(replay_push_reads(start_state["push_reads"]))
@@ -296,7 +308,9 @@ def _prepare_replay_inputs(entry: dict[str, Any], config_module: Any) -> _Prepar
         continue_on=get_generic_flex_continue_on(contexts, consumers),
         inverter_params=_inverter_params_from_config(config_module),
         pv_systems=_pv_systems_from_config(config_module),
-        k_push=_require_push_price_cent(config_module),
+        # Like the live cycle: the fixed export price, ``None`` for other tariffs (rows
+        # carry k_push_act).
+        k_push=config_module.get_push_price_cent(),
         **_recorded_export_limits(start_state),
         import_caps=_recorded_import_caps(start_state),
         import_cap_observe=_recorded_import_cap_observe(start_state),

@@ -314,6 +314,49 @@ button to take it over, and an editor field for `idle_drain_kw` in the house con
 drops `idle_drain_kw` today (`ui/house_config_battery_io._battery_save_spec` builds the
 saved entry field by field); it must pass the key through before the value is set live.
 
+### 5. Run end after a pause gap (2026-11-30)
+
+Washing machines, dryers and dishwashers run in intervals (soak, heat, dry) with no run signal
+in between. Until 2026-11-30 a released reserve ended when it was booked empty: by the share of
+the house discharge, or without one by a fallback that booked the target over one hour. An
+interval program then counted as several runs; production 2026-11-30: the dishwasher signalled at
+14:03, drew nothing until 15:38, the reserve was booked empty and held again (device minimum SoC
+5.7 → 12.4 %) and released at 15:38 again, two extra flash writes.
+
+- **Decision (maintainer, 2026-11-30):** a run ends `RESERVE_RUN_GAP_MIN` = 90 min after the
+  last run signal (at least 90 min; learned per appliance in a later version).
+- Every run signal stamps `run_signal_at` in `powerstation_reserves.json`: the cycle's trigger
+  sync (`set_trigger`) and the 30 s wait loop for a released reserve (`note_run_signal`, no
+  extra cycle).
+- `advance_reserve_after_slot`: while the run continues the reserve stays `discharging`, also
+  at `stored_kwh` 0 (no refill, no hold latch); the house discharge still drains `stored_kwh`.
+  After the gap (or without a stamp) the reserve is `empty`, refill opens, and the `set_ess_min_soc`
+  latch holds what the reading shows. The one-hour fallback drain without house discharge is gone.
+- Not changed: the chart forward simulation (`powerstation_soc_chart._apply_slot_to_entry`) still
+  mirrors the old drain, which only shapes the projected virtual SoC line.
+- Tests `tests/test_reserve_run_gap.py`.
+- Later the same day: the 14:03 signal was most likely a single power spike of the switched-off
+  dishwasher (§ 6), not a pause of a program; the gap still covers real interval programs.
+
+### 6. Power trigger needs 10 minutes (2026-11-30)
+
+The power trigger (`TRIGGER_POWER_KW` = 0.05 kW on `sens_power_act`) released on a single reading.
+Production: the dishwasher showed one reading of 0.09 kW about once a day while switched off
+(2026-11-22 to 2026-11-30, ten times), and each released the reserve (2026-11-30: 14:03 and 21:52).
+A higher threshold does not separate them: the pump phases of a real program read 0.06–0.16 kW.
+
+- **Decision (maintainer, 2026-11-30):** power alone releases only after 10 min above the
+  threshold: a second reading at least `POWER_TRIGGER_CONFIRM_MIN` (10 min) and at most
+  `POWER_TRIGGER_WINDOW_MIN` (35 min, two quarter-hour cycles: a reserve without energy is seen
+  only by the cycle) after the first (`power_seen_at` in
+  `powerstation_reserves.json`, `confirm_power_signal`). The cycle (every 15 min) and the 30 s
+  wait loop both feed it. The threshold stays 0.05 kW.
+- A digital "läuft" signal, the UI button and the physical pack's output power release at once.
+  A reserve that is released already keeps its run with any signal (§ 5).
+- Tests `tests/test_reserve_power_confirm.py`. Review fixes (same day): the physical pack's output
+  releases at once also beside an appliance power spike; the run end and the UI reset clear
+  `power_seen_at`; two appliances of one reserve share the candidate (accepted).
+
 ## Field tests before the build (Reserve P0)
 
 On the maintainer's plant, Earnie in silent mode during each test, evaluation from the

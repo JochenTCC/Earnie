@@ -41,7 +41,7 @@ from simulation.capacity_charge import capacity_by_result, check_capacity_covera
 from simulation.monthly_fees import fee_breakdowns_by_result_id
 from simulation.se_invoice_markdown import write_se_invoices
 from data.data_loader import resolve_simulation_window
-from data.edibert_market_range import load_market_prices
+from data.tared_market_range import load_market_prices
 from data.backtesting_prices import (
     MISSING_PRICE_STRATEGY_FORECAST,
     PRICE_STRATEGY_PERFECT,
@@ -95,9 +95,7 @@ from simulation.horizon_mode import (
     parse_horizon_mode,
 )
 
-HISTORICAL_REFERENCE_LABEL = "Historisch (ohne Optimierung, ohne PV/Batterie)"
-# Fallback when cons_data has no bounds yet (tests / empty site).
-BACKTESTING_YEAR = 2026
+from simulation.backtesting_labels import BACKTESTING_YEAR, HISTORICAL_REFERENCE_LABEL
 
 
 def backtesting_base_year() -> int:

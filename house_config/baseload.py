@@ -18,9 +18,17 @@ BASELOAD_DIST_MONTHLY = "monthly"
 BASELOAD_DIST_VALUES = frozenset({BASELOAD_DIST_EQUAL, BASELOAD_DIST_MONTHLY})
 
 
-def normalize_baseload_distribution(raw: object) -> str:
-    value = str(raw or BASELOAD_DIST_EQUAL).strip().lower()
-    return value if value in BASELOAD_DIST_VALUES else BASELOAD_DIST_EQUAL
+def normalize_baseload_distribution(raw: object, *, label: str = "Hausprofil") -> str:
+    """``equal`` when missing; an unknown value raises (no silent switch to ``equal``)."""
+    if raw is None or raw == "":
+        return BASELOAD_DIST_EQUAL
+    value = str(raw).strip().lower()
+    if value not in BASELOAD_DIST_VALUES:
+        raise ValueError(
+            f"{label}: baseload_distribution {raw!r} unbekannt (erlaubt: "
+            f"{', '.join(sorted(BASELOAD_DIST_VALUES))})."
+        )
+    return value
 
 
 def baseload_month_key(ts_raw: str | datetime) -> str:

@@ -1,4 +1,4 @@
-"""Earnie's sessions for the ``opendata`` package (Edibert P6).
+"""Earnie's sessions for the ``opendata`` package (Earnie-TarEd P6).
 
 The package has no Earnie imports; this module hands it the global timeout, the pause between
 Energy-Charts requests and the disk cache for settled archive days.

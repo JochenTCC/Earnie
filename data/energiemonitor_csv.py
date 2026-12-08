@@ -60,11 +60,13 @@ def _optional_hourly_column(
     df: pd.DataFrame,
     timestamps: pd.Series,
     aliases: frozenset[str],
+    *,
+    timezone_name: str,
 ) -> pd.Series | None:
     col = _find_column_index(df, aliases)
     if col is None:
         return None
-    series = _series_to_hourly(df, timestamps, col).astype(float)
+    series = _series_to_hourly(df, timestamps, col, timezone_name=timezone_name).astype(float)
     return series if not series.empty else None
 
 
@@ -73,8 +75,14 @@ def load_energiemonitor_hourly(
     *,
     encoding: str = "latin-1",
     require_verbrauch: bool = True,
+    timezone_name: str,
+    source_label: str | None = None,
 ) -> dict[str, pd.Series]:
     """Load Energiemonitor CSV; return hourly series by role key.
+
+    ``timezone_name``: zone of the export's wall clock (hourly ZOH drops the spring gap).
+    ``source_label``: name of the file in error messages (default: ``filepath``), e.g. the
+    upload's name when ``filepath`` is a staging copy.
 
     Keys: ``verbrauch`` (required unless ``require_verbrauch=False``),
     optional ``produktion``, ``batterie``, ``energieversorger``.
@@ -86,36 +94,45 @@ def load_energiemonitor_hourly(
     if not path.is_file():
         raise FileNotFoundError(f"Energiemonitor-CSV nicht gefunden: {filepath}")
 
+    label = source_label or filepath
     df = _read_loxone_frame(path, encoding=encoding)
-    ts_width = _resolve_timestamp_width(df, filepath)
+    ts_width = _resolve_timestamp_width(df, label)
     if ts_width == 2:
         timestamps = _parse_split_timestamps(df)
     else:
         timestamps = _parse_combined_timestamps(df)
 
     result: dict[str, pd.Series] = {}
-    verbrauch = _optional_hourly_column(df, timestamps, _VERBRAUCH_ALIASES)
+    verbrauch = _optional_hourly_column(
+        df, timestamps, _VERBRAUCH_ALIASES, timezone_name=timezone_name
+    )
     if verbrauch is not None:
         result["verbrauch"] = verbrauch
     elif require_verbrauch:
         raise ValueError(
-            f"Energiemonitor-CSV '{filepath}': Spalte "
+            f"Energiemonitor-CSV '{label}': Spalte "
             "'Leistung Verbrauch [kW]' fehlt."
         )
 
-    produktion = _optional_hourly_column(df, timestamps, _PRODUKTION_ALIASES)
+    produktion = _optional_hourly_column(
+        df, timestamps, _PRODUKTION_ALIASES, timezone_name=timezone_name
+    )
     if produktion is not None:
         result["produktion"] = produktion
-    batterie = _optional_hourly_column(df, timestamps, _BATTERY_ALIASES)
+    batterie = _optional_hourly_column(
+        df, timestamps, _BATTERY_ALIASES, timezone_name=timezone_name
+    )
     if batterie is not None:
         result["batterie"] = batterie
-    grid = _optional_hourly_column(df, timestamps, _GRID_ALIASES)
+    grid = _optional_hourly_column(
+        df, timestamps, _GRID_ALIASES, timezone_name=timezone_name
+    )
     if grid is not None:
         result["energieversorger"] = grid
 
     if not result:
         raise ValueError(
-            f"Energiemonitor-CSV '{filepath}': keine Leistungsspalten gefunden."
+            f"Energiemonitor-CSV '{label}': keine Leistungsspalten gefunden."
         )
     return result
 

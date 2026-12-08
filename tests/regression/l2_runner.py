@@ -79,7 +79,7 @@ def activate_backtesting_fixture_env(
 _CASE_GRID_AREA = "user_regression_case"
 
 
-def _edibert_case_pricing(
+def _tared_case_pricing(
     out: dict,
     tariff: dict | None,
     fee: float | None,
@@ -87,24 +87,24 @@ def _edibert_case_pricing(
     capacity_charges: list[dict] | None = None,
 ) -> None:
     """The case's inline tariff and flat grid fee as tariff-track files plus a pricing
-    reference, so Edibert prices exactly these inputs."""
-    from data.edibert_slot_prices import EDIBERT_PRICING_KEY, pricing_reference
-    from house_config.edibert_tariffs import EDIBERT_TARIFF_FORMAT, flat_user_grid_area
+    reference, so Earnie-TarEd prices exactly these inputs."""
+    from data.tared_slot_prices import TARED_PRICING_KEY, pricing_reference
+    from house_config.tared_tariffs import TARED_TARIFF_FORMAT, flat_user_grid_area
 
-    ref = dict(out.get(EDIBERT_PRICING_KEY) or {})
+    ref = dict(out.get(TARED_PRICING_KEY) or {})
     tariffs_path = work_dir / "tariffs.json"
     grid_path = work_dir / "grid_fees.json"
     import_id = ref.get("import_tariff_id")
     if tariff is not None:
         entry = {"supplier_id": "regression", "land": "AT", **tariff}
         tariffs_path.write_text(
-            json.dumps({"tariff_format": EDIBERT_TARIFF_FORMAT, "import_tariffs": [entry],
+            json.dumps({"tariff_format": TARED_TARIFF_FORMAT, "import_tariffs": [entry],
                         "export_tariffs": []}),
             encoding="utf-8",
         )
         import_id = entry["id"]
     grid_path.write_text(
-        json.dumps({"tariff_format": EDIBERT_TARIFF_FORMAT, "rule_sets": {}, "areas": []}),
+        json.dumps({"tariff_format": TARED_TARIFF_FORMAT, "rule_sets": {}, "areas": []}),
         encoding="utf-8",
     )
     profile: dict[str, Any] = {"land": "AT"}
@@ -113,7 +113,7 @@ def _edibert_case_pricing(
         if capacity_charges:
             area["capacity_charges"] = [dict(charge) for charge in capacity_charges]
         (work_dir / "user_grid_fees.json").write_text(
-            json.dumps({"tariff_format": EDIBERT_TARIFF_FORMAT, "rule_sets": {}, "areas": [area]}),
+            json.dumps({"tariff_format": TARED_TARIFF_FORMAT, "rule_sets": {}, "areas": [area]}),
             encoding="utf-8",
         )
         profile["netznutzung"] = {"area_id": _CASE_GRID_AREA, "quarter_hour_meter": True}
@@ -127,7 +127,7 @@ def _edibert_case_pricing(
                 t for t in source.get("export_tariffs", []) if t.get("id") == export_id
             ]
             tariffs_path.write_text(json.dumps(doc), encoding="utf-8")
-    out[EDIBERT_PRICING_KEY] = pricing_reference(
+    out[TARED_PRICING_KEY] = pricing_reference(
         tariffs_path=str(tariffs_path) if tariff is not None else ref["tariffs_path"],
         grid_fees_path=str(grid_path),
         import_tariff_id=import_id,
@@ -151,7 +151,7 @@ def _apply_case_pricing(scenario: dict, case_inputs: dict[str, Any], work_dir: P
     out = dict(scenario)
     if tariff is not None:
         out["_import_tariff_spec"] = dict(tariff)
-    _edibert_case_pricing(out, tariff, fee, work_dir, case_inputs.get("grid_capacity_charges"))
+    _tared_case_pricing(out, tariff, fee, work_dir, case_inputs.get("grid_capacity_charges"))
     return out
 
 

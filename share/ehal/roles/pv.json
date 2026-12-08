@@ -8,7 +8,7 @@
       "field": "sens_pv_production_active",
       "required": false,
       "kind": "telemetry",
-      "notes": "Optional per-PV-system DC power in W (≥ 0) as pv.{id}.sens_pv_production_active. Not required when inv.{id}.sens_inv_power_pv is mapped for the attached inverter.",
+      "notes": "Optional per-PV-system DC power in W (≥ 0) as pv.{id}.sens_pv_production_active. Not required when inv.{id}.sens_inv_power_pv is mapped for the attached inverter. OpenEMS: the block converts the plant AC PV of _sum/ProductionActivePower (used for the house balance, not a telemetry field).",
       "loxone": {
         "unit": "kW",
         "ehal_unit": "W",
@@ -16,6 +16,13 @@
         "sign": 1,
         "clamp_min": 0,
         "read_required": false
+      },
+      "openems": {
+        "unit": "W",
+        "ehal_unit": "W",
+        "factor": 1,
+        "sign": 1,
+        "clamp_min": 0
       }
     }
   ],

@@ -140,7 +140,7 @@ def _write_one_charger(
     # Same rule as the Loxone path (``flex_consumer_power_setpoint_kw``): inactive, or
     # anticipated but not plugged in → 0 kW; otherwise 0 or [min_power_kw, nominal], and
     # with PV follow P_max so the hub follows the surplus instead of the plan average.
-    planned_kw = _effective_consumer_power_kw(consumer, consumer_powers, contexts, cid)
+    planned_kw = _effective_consumer_power_kw(consumer_powers, contexts, cid)
     plan_pv = int((consumer_pv_follow or {}).get(cid, 0) or 0)
     setpoint_kw, pv_out = loxone_control_outputs(consumer, planned_kw, plan_pv)
     # The pair view carries the wallbox voltage and the pair's phases.

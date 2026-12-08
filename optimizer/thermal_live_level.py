@@ -70,7 +70,8 @@ def _slot_hours(matrix: list, n_hours: int) -> list[int]:
 def live_store_level_model(matrix: list, plan: LiveStorePlan, dt_h: float) -> StoreLevelModel:
     """Store level of the Live MILP (HeatControl P4): kWh above the band minimum.
 
-    Capacity up to ``charge_max_c``; start from the measured ``T_eq``; drain = net draw plus the
+    Capacity up to ``charge_max_c``; start from the plan start (bottom sensor, else ``T_eq``);
+    drain = net draw plus the
     loss at the band minimum; collector surplus may be spilled; leak ``Δt · H / C``.
     """
     if plan.capacity_kwh_per_k <= 0 or plan.jaz <= 0:

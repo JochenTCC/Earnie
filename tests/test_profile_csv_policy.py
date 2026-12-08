@@ -24,6 +24,9 @@ from house_config.profile_csv_policy import (
     se_uses_monthly_baseload,
 )
 
+# Wall-clock zone of the test CSVs (hourly ZOH drops its spring DST gap).
+TZ = "Europe/Vienna"
+
 
 def _hourly_csv(path: Path, start: datetime, hours: int, power: float) -> None:
     rows = [
@@ -265,6 +268,7 @@ def test_energiemonitor_balance_without_verbrauch(tmp_path: Path) -> None:
         pv_dest=str(tmp_path / "p.csv"),
         battery_dest=str(tmp_path / "b.csv"),
         grid_dest=str(tmp_path / "g.csv"),
+        timezone_name=TZ,
     )
     rows = load_hourly_profile_csv(str(result["total_profile_csv"]))
     assert rows[0][1] == pytest.approx(1.75)

@@ -5,6 +5,7 @@ and flushes outputs after the cycle. Failures never affect the live run.
 """
 from __future__ import annotations
 
+import copy
 import gzip
 import hashlib
 import json
@@ -406,14 +407,21 @@ def begin_cycle(
 def _attach_recorded_outdoor_forecast(token: CycleToken) -> None:
     """Copy the series fetched after begin_cycle into the entry, then stop capture.
 
+    Also copies the tilted irradiance per surface (``start_state.tilted_irradiance``: hours
+    and the reads in call order).
+
     The key is always written. ``None`` means no forecast was read during the
     cycle, so replay fails loud if it reads one. A missing key marks cycles
     recorded before this field existed (replay may fetch live).
     """
-    from data.outdoor_forecast import close_forecast_capture
+    from data.outdoor_forecast import CAPTURE_TILTED_KEY, close_forecast_capture
 
     bucket = close_forecast_capture()
     token.start_state["outdoor_forecast"] = None
+    # Always written: ``{}`` means no tilted irradiance was read, so a replay read fails loud.
+    # A missing key marks cycles recorded before this field (replay takes the archive path).
+    tilted = (bucket or {}).get(CAPTURE_TILTED_KEY) or {}
+    token.start_state[CAPTURE_TILTED_KEY] = copy.deepcopy(tilted)
     if not bucket:
         return
     values = bucket.get("values_c")

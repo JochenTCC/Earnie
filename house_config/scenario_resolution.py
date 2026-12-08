@@ -150,13 +150,13 @@ def resolve_scenario_settings(
 
 def _check_import_cap(out: dict) -> None:
     """A cap needs a grid area: only there is it known in which months it counts (plan D3)."""
-    from data.edibert_slot_prices import EDIBERT_PRICING_KEY
+    from data.tared_slot_prices import TARED_PRICING_KEY
     from house_config.import_cap import parse_import_cap, parse_import_cap_mode
 
     parse_import_cap_mode(out, required=False)
     if parse_import_cap(out) is None:
         return
-    if (out.get(EDIBERT_PRICING_KEY) or {}).get("netznutzung") is None:
+    if (out.get(TARED_PRICING_KEY) or {}).get("netznutzung") is None:
         raise ValueError(
             "Szenario: import_cap_kw braucht ein Hausprofil mit Netzbereich (netznutzung)."
         )
@@ -167,7 +167,7 @@ def _pop_tariff_id(out: dict, key: str) -> str | None:
     return tariff_id or None
 
 
-# Flat feed-in keys of the pre-tariff era; the export tariff prices every slot (Edibert P3b).
+# Flat feed-in keys of the pre-tariff era; the export tariff prices every slot (Earnie-TarEd P3b).
 _LEGACY_FEED_IN_KEYS = ("k_push_cent", "feed_in_mode", "monthly_fixed_feed_in_rates")
 
 
@@ -201,7 +201,7 @@ def _user_fixed_vat(profile: dict | None) -> float:
 
     Without a house profile there is no grid fee, so the gross price needs no rate.
     """
-    from house_config.edibert_tariffs import STANDARD_VAT_PERCENT
+    from house_config.tared_tariffs import STANDARD_VAT_PERCENT
 
     if profile is None:
         return 0.0
@@ -221,14 +221,14 @@ def _attach_tariffs(
     user_cents: dict[str, float],
     profile: dict | None,
 ) -> None:
-    """Pricing reference (``_edibert_pricing``) plus the tariff parameters for display.
+    """Pricing reference (``_tared_pricing``) plus the tariff parameters for display.
 
-    Prices come only from Edibert through the reference (Edibert P3b). A scenario without a
+    Prices come only from Earnie-TarEd through the reference (Earnie-TarEd P3b). A scenario without a
     tariff keeps no price source: pricing it fails with ``import_tariff_id fehlt`` /
     ``export_tariff_id fehlt`` (decision D2, no live-tariff or constant fallback).
     """
-    from data.edibert_slot_prices import EDIBERT_PRICING_KEY, pricing_reference, tariff
-    from house_config.edibert_tariffs import EXPORT, IMPORT, market_zone, tariff_info
+    from data.tared_slot_prices import TARED_PRICING_KEY, pricing_reference, tariff
+    from house_config.tared_tariffs import EXPORT, IMPORT, market_zone, tariff_info
     from runtime_store.persist_paths import resolve_grid_fees_json_path
 
     user_fixed: dict[str, dict[str, float]] = {}
@@ -245,7 +245,7 @@ def _attach_tariffs(
         profile=profile,
         user_fixed=user_fixed,
     )
-    out[EDIBERT_PRICING_KEY] = ref
+    out[TARED_PRICING_KEY] = ref
     if import_tariff_id:
         info = tariff_info(tariff(ref, IMPORT))
         out["_import_tariff_spec"] = info
@@ -254,9 +254,11 @@ def _attach_tariffs(
     if export_tariff_id:
         info = tariff_info(tariff(ref, EXPORT))
         out["_export_tariff_spec"] = info
-        # Constant of a fixed export tariff for history fallbacks (``K_PUSH_CENT``);
-        # slot prices always come from the tariff.
-        out["k_push_cent"] = float(info.get("k_push_cent", 0.0) or 0.0)
+        # Constant of a fixed export tariff for history fallbacks (``K_PUSH_CENT``); slot
+        # prices always come from the tariff. Other export tariffs have none: a 0.0 here
+        # priced rows without ``k_push_act`` at 0 ct (review 2026-11-28 D5).
+        if info.get("k_push_cent") is not None:
+            out["k_push_cent"] = float(info["k_push_cent"])
 
 
 def _ensure_geo_defaults(out: dict) -> None:

@@ -56,6 +56,7 @@ from ui.backtesting_results_helpers import (
 )
 from ui.backtesting_runner import (
     BacktestingRun,
+    BacktestingRunBusyError,
     auto_backtesting_workers,
     cancel_backtesting_run,
     count_backtesting_parallel_tasks,
@@ -69,7 +70,7 @@ from ui.backtesting_runner import (
 from ui.backtesting_time_ranges import render_time_range_help
 from ui.doc_links import DocLink, get_page_docs, markdown_doc_link
 from ui.scenario_form_helpers import ordered_user_scenario_ids
-from scripts.run_backtesting import HISTORICAL_REFERENCE_LABEL
+from simulation.backtesting_labels import HISTORICAL_REFERENCE_LABEL
 _LEGACY_STALE_WARNING = (
     "Älterer Szenario-Explorer-Lauf ohne Konfigurations-Fingerabdruck — "
     "bitte einmal neu berechnen."
@@ -260,7 +261,7 @@ def _execute_backtesting_run(
             workers=ctx["workers"],
             references=ctx["references"],
         )
-    except FileNotFoundError as exc:
+    except (FileNotFoundError, BacktestingRunBusyError) as exc:
         st.error(str(exc))
         return
     st.session_state[_ACTIVE_RUN_KEY] = {

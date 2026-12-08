@@ -2,6 +2,8 @@
 """Tests für Sidecar-Pfad-Auflösung neben EARNIE_CONFIG_PATH."""
 from __future__ import annotations
 
+import pytest
+
 from pathlib import Path
 
 import runtime_store.persist_paths as persist_paths
@@ -87,6 +89,7 @@ def test_explicit_sidecar_env_overrides_co_located(tmp_path, monkeypatch):
     assert resolve_tariffs_json_path() == str(custom_tariffs)
 
 
+@pytest.mark.usefixtures("relative_default_env_root")
 def test_sidecar_falls_back_to_default_config_when_missing_beside_config(
     tmp_path, monkeypatch
 ):

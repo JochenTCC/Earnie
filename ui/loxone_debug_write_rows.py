@@ -93,6 +93,19 @@ def _write_row(
     )
 
 
+def not_in_last_run_message(field: str, mapping: str) -> str:
+    """Message for a mapped write field without a record in the last run."""
+    if not mapping:
+        return ""
+    if str(field).rsplit(".", 1)[-1] == "set_ess_min_soc":
+        from integrations.ehal_live_ess_min_soc import min_soc_hold_note
+
+        note = min_soc_hold_note()
+        if note:
+            return note
+    return "Nicht im letzten Lauf"
+
+
 def build_write_rows_from_trace(
     writes: list[dict[str, Any]],
     *,
@@ -127,7 +140,7 @@ def build_write_rows_from_trace(
                     value="",
                     success="",
                     written_at="",
-                    message="" if not configured else "Nicht im letzten Lauf",
+                    message=not_in_last_run_message(field, configured),
                     backend="loxone",
                     value_space="hub",
                 )
@@ -200,7 +213,7 @@ def build_ehal_write_rows(
                     value="",
                     success="",
                     written_at="",
-                    message="" if not mapped else "Nicht im letzten Lauf",
+                    message=not_in_last_run_message(field, mapped),
                     backend=hub,
                     value_space="ehal",
                 )
@@ -255,7 +268,7 @@ def build_intended_write_rows(
                     value="",
                     success="",
                     written_at="",
-                    message="" if not configured else "Nicht im letzten Lauf",
+                    message=not_in_last_run_message(field, configured),
                     backend="loxone",
                     value_space="hub",
                 )

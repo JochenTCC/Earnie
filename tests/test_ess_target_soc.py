@@ -243,3 +243,18 @@ def test_startup_safe_push_sends_the_automatik_target_soc(monkeypatch) -> None:
     monkeypatch.setattr(ehal_live, "write_inv_ac_limits_from_plan", lambda **kw: (None, []))
     ehal_live._push_safe_setpoints_loxone()
     assert calls == [(0, 0.0, 99.0)]
+
+
+# --- Reserve P5 (review 2026-11-30): the buffer is not clamped at the device minimum SoC ---
+
+
+def test_discharge_buffer_reaches_below_the_device_minimum_soc() -> None:
+    """The inverter stops a forced discharge when its whole-percent reading reaches the
+    target; a target clamped at the device minimum SoC (12.3 %) stopped it up to one step
+    early. The device stops at its own minimum anyway, so the buffer stays as without it."""
+    from optimizer.ess_min_soc import apply_device_min_soc
+
+    held = apply_device_min_soc(dict(BATTERY), 59.0)
+    assert lw.ess_target_soc_percent(
+        60.5, mode=3, target_power_kw=5.0, battery_params=held
+    ) == pytest.approx(57.4)

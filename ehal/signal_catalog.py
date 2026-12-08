@@ -263,7 +263,7 @@ def _add_plant_entries(house: dict, add) -> None:
     )
 
 
-def _add_battery_entries(components: dict, add) -> None:
+def _add_battery_entries(components: dict, add, *, backend: str | None) -> None:
     from ehal.required_signals import grid_tied_house_battery_ids
 
     grid_tied = grid_tied_house_battery_ids(
@@ -279,6 +279,7 @@ def _add_battery_entries(components: dict, add) -> None:
                 entity_id=bid,
                 control=control_from_battery_params(battery),
                 grid_tied_house=bid in grid_tied,
+                backend=backend,
             )
         )
         _add_kind_entries(
@@ -377,8 +378,17 @@ def _add_consumer_entries(house: dict, components: dict, add) -> None:
         _add_rod_entries(profile, components, add)
 
 
-def iter_catalog_entries(house: dict, components: dict) -> list[CatalogEntry]:
-    """All role signals for configured plant / batteries / inverters / PV / consumers."""
+def iter_catalog_entries(
+    house: dict,
+    components: dict,
+    *,
+    backend: str | None = None,
+) -> list[CatalogEntry]:
+    """All role signals for configured plant / batteries / inverters / PV / consumers.
+
+    ``backend`` (EHAL hub) decides the required battery signals; a pack with
+    batteries fails loud without it (``required_binding_keys``).
+    """
     out: list[CatalogEntry] = []
     # Bare consumer keys (heat / pool kinds) repeat across consumers: key by entity too.
     seen: set[tuple[str, str, str]] = set()
@@ -393,7 +403,7 @@ def iter_catalog_entries(house: dict, components: dict) -> list[CatalogEntry]:
         out.append(entry)
 
     _add_plant_entries(house, _add)
-    _add_battery_entries(components, _add)
+    _add_battery_entries(components, _add, backend=backend)
     _add_inverter_entries(components, _add)
     _add_pv_entries(components, _add)
     _add_consumer_entries(house, components, _add)

@@ -16,13 +16,14 @@ from __future__ import annotations
 
 import logging
 from dataclasses import replace
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any
 
 import config
 from optimizer.schedule import quarter_hour_slot_start
 from runtime_store import savings_ledger as sl
 from runtime_store import savings_ledger_store as store
+from runtime_store.log_slot_time import parse_utc_instant
 from version import __version__
 
 logger = logging.getLogger(__name__)
@@ -64,7 +65,10 @@ def _ensure_loaded() -> None:
 
 
 def _closed_slot_start(closed: dict[str, Any], timezone_name: str) -> datetime:
-    moment = datetime.fromisoformat(str(closed["interval_start"]))
+    """The closed slot by its instant (``interval_start_utc``), else the naive host clock."""
+    moment = parse_utc_instant(closed.get("interval_start_utc"))
+    if moment is None:
+        moment = datetime.fromisoformat(str(closed["interval_start"]))
     return quarter_hour_slot_start(store.host_planning_moment(moment, timezone_name))
 
 
@@ -255,7 +259,9 @@ def _on_cycle(
                     row["coverage"],
                 )
             _state = advanced
-    moment = store.host_planning_moment(now or datetime.now(), timezone_name)
+    # The instant, not ``datetime.now()``: a naive now cannot tell the two passes of the
+    # repeated autumn hour apart, so the pending prices would miss the second pass's slot.
+    moment = store.host_planning_moment(now or datetime.now(timezone.utc), timezone_name)
     new_pending = store.pending_slot_from_entry(quarter_hour_slot_start(moment), run_payload)
     if _state is None:
         _pending_without_chain = new_pending

@@ -163,3 +163,18 @@ def test_apply_idempotent():
 
 def test_step_id_stable():
     assert STEP_ID == "dm4.forced_charge_hint"
+
+
+def test_disabled_warning_rule_stays_disabled():
+    """Turning the rule off (``enabled: false``) is the way to drop it: the step keeps it."""
+    warning = _warning_rule(
+        when=_ENERGY_WHEN,
+        message="x",
+        params={"max_ratio": 0.8, "min_shortfall_kwh": 0.1},
+    )
+    warning["enabled"] = False
+    docs = _docs(_error_rule(when=_ENERGY_WHEN), warning)
+    assert detect(docs) is False
+    result = apply(docs, {})
+    assert result.changed_files == ()
+    assert _by_id(result)[RULE_ID]["enabled"] is False

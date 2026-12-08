@@ -12,7 +12,7 @@ os.environ.setdefault("EARNIE_OFFLINE", "1")
 from runtime_store.config_load import load_config_or_exit
 
 config = load_config_or_exit()
-from data.edibert_market_range import load_market_prices
+from data.tared_market_range import load_market_prices
 from optimizer.charging_context import (
     consumer_charging_eligible_indices,
     resolve_charging_context,

@@ -11,7 +11,7 @@ import logging
 import os
 from dataclasses import dataclass
 
-from ehal.push_signals import pilot_id
+from ehal.push_signals import binding_entries, pilot_id
 from ehal.qualified_ids import field_kind
 
 logger = logging.getLogger(__name__)
@@ -70,39 +70,7 @@ def binding_sources_from_docs(house: dict, components: dict) -> list[BindingSour
     Hub address may be empty (push-only read via qualified EHAL ID).
     """
     out: list[BindingSource] = []
-    entries: list[tuple[str, str, str, str, str]] = []
-    for field, name in ((house.get("plant") or {}).get("ehal_bindings") or {}).items():
-        entries.append(("plant", "plant", "", str(field), str(name)))
-    profiles = house.get("profiles") or {}
-    for profile in profiles.values() if isinstance(profiles, dict) else profiles:
-        for consumer in profile.get("consumers", []):
-            cid = str(consumer.get("id") or "")
-            ctype = str(consumer.get("type") or "")
-            for field, name in (consumer.get("ehal_bindings") or {}).items():
-                entries.append(("consumer", cid, ctype, str(field), str(name)))
-        from ehal.push_signals import _rod_entries
-
-        entries.extend(_rod_entries(profile))
-    # Wallboxes open to dynamic EVs: ``evcs.<Wallbox>.*`` (multi-EV M3).
-    from house_config.wallboxes import dynamic_charger_consumers
-
-    for charger in dynamic_charger_consumers(house, components):
-        for field, name in charger["ehal_bindings"].items():
-            entries.append(("consumer", charger["id"], "ev", str(field), str(name)))
-    for battery in components.get("batteries", []):
-        bid = str(battery.get("id") or "")
-        for field, name in (battery.get("ehal_bindings") or {}).items():
-            entries.append(("battery", bid, "", str(field), str(name)))
-    for inverter in components.get("inverters", []):
-        iid = str(inverter.get("id") or "")
-        for field, name in (inverter.get("ehal_bindings") or {}).items():
-            entries.append(("inverter", iid, "", str(field), str(name)))
-    for pv in components.get("pv_systems", []):
-        pid = str(pv.get("id") or "")
-        for field, name in (pv.get("ehal_bindings") or {}).items():
-            entries.append(("pv_system", pid, "", str(field), str(name)))
-
-    for kind, eid, ctype, field, name in entries:
+    for kind, eid, ctype, field, name in binding_entries(house, components):
         if not is_pushable_kind(field):
             continue
         ehal_id = pilot_id(kind, eid, field, ctype)

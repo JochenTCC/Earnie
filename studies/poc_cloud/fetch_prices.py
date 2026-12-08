@@ -18,7 +18,7 @@ from pathlib import Path
 import pandas as pd
 import requests
 
-from data.edibert_market_range import energy_charts_price_column
+from data.tared_market_range import energy_charts_price_column
 
 STUDY_DIR = Path(__file__).resolve().parent
 CACHE_DIR = STUDY_DIR / "cache"

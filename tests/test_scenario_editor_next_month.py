@@ -1,4 +1,4 @@
-"""TE5 (Edibert P7 S5): the next month near a month boundary is taken in the planning time zone."""
+"""TE5 (Earnie-TarEd P7 S5): the next month near a month boundary is taken in the planning time zone."""
 from __future__ import annotations
 
 from datetime import datetime, timezone

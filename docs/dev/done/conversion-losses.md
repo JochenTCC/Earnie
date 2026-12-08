@@ -132,5 +132,5 @@ flowchart TB
 ## Pointers
 
 - EHAL plant PV sum and optional Σ derive: [`ehal.md`](../../referenz/ehal.md) § PV / out of scope
-- Inverter entity draft (historical): [`backlog/EHAL-Inverter-Draft.md`](../../../backlog/EHAL-Inverter-Draft.md)
+- Inverter entity draft (historical): [`docs/dev/done/EHAL-Inverter-Draft.md`](EHAL-Inverter-Draft.md)
 - Backlog: Inverter follow-ups in [`backlog/Backlog.md`](../../../backlog/Backlog.md)

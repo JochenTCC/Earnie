@@ -27,7 +27,7 @@ from data.price_forecast_model import (
 )
 
 if TYPE_CHECKING:
-    from data.edibert_slot_prices import MarketFor
+    from data.tared_slot_prices import MarketFor
 
 EPEX_DAY_AHEAD_PUBLISH_HOUR = 12
 PRICE_STRATEGY_PERFECT = "perfect"
@@ -256,30 +256,30 @@ def resolve_backtesting_slot_prices(
 
 
 def pricing_kwargs_from_resolved(resolved: dict | None) -> dict:
-    """Pricing kwargs (Edibert reference) of a resolved runtime scenario (live + backtesting)."""
-    from data.edibert_slot_prices import EDIBERT_PRICING_KEY
+    """Pricing kwargs (Earnie-TarEd reference) of a resolved runtime scenario (live + backtesting)."""
+    from data.tared_slot_prices import TARED_PRICING_KEY
 
-    if not resolved or resolved.get(EDIBERT_PRICING_KEY) is None:
+    if not resolved or resolved.get(TARED_PRICING_KEY) is None:
         return {}
-    return {"edibert_pricing": resolved[EDIBERT_PRICING_KEY]}
+    return {"tared_pricing": resolved[TARED_PRICING_KEY]}
 
 
 def import_brutto_cent_for_slots(
     epex_values: list[float],
     slot_datetimes: list[datetime],
     *,
-    edibert_pricing: dict | None = None,
+    tared_pricing: dict | None = None,
     market_for: MarketFor | None = None,
 ) -> list[float]:
-    """EPEX Cent/kWh → Bezugspreis je Slot aus dem Bezugstarif (Edibert).
+    """EPEX Cent/kWh → Bezugspreis je Slot aus dem Bezugstarif (Earnie-TarEd).
 
     ``market_for`` liefert Börsenpreise für Viertelstunden außerhalb der Liste, die ein
-    stündlich abgerechneter Tarif für das Stundenmittel braucht (Edibert P3b, D1).
+    stündlich abgerechneter Tarif für das Stundenmittel braucht (Earnie-TarEd P3b, D1).
     """
-    from data.edibert_slot_prices import EDIBERT_PRICING_KEY, import_cents, require_pricing_reference
+    from data.tared_slot_prices import TARED_PRICING_KEY, import_cents, require_pricing_reference
 
     ref = require_pricing_reference(
-        {EDIBERT_PRICING_KEY: edibert_pricing}, where="Bezugspreis je Slot"
+        {TARED_PRICING_KEY: tared_pricing}, where="Bezugspreis je Slot"
     )
     return import_cents(slot_datetimes, epex_values, ref, market_for=market_for)
 
@@ -288,7 +288,7 @@ def enrich_slots_import_prices(
     slots: list[dict[str, Any]],
     slot_datetimes: list[datetime],
     *,
-    edibert_pricing: dict | None = None,
+    tared_pricing: dict | None = None,
     market_for: MarketFor | None = None,
 ) -> None:
     """Setzt k_act in resolve_market_slots-Ergebnissen aus dem Bezugstarif."""
@@ -296,7 +296,7 @@ def enrich_slots_import_prices(
     brutto = import_brutto_cent_for_slots(
         epex_values,
         slot_datetimes,
-        edibert_pricing=edibert_pricing,
+        tared_pricing=tared_pricing,
         market_for=market_for,
     )
     for slot, price in zip(slots, brutto):
@@ -336,7 +336,7 @@ def matrix_prices_from_context(
     ctx: BacktestingPriceContext | None,
     *,
     planning_moment: datetime | None = None,
-    edibert_pricing: dict | None = None,
+    tared_pricing: dict | None = None,
 ) -> tuple[list[float], list[float], list[str]]:
     """EPEX- und Brutto-Preise je Slot; bei ctx=None Perfect-Foresight aus CSV."""
     market_for = market_for_prices(prices_df, ctx, planning_moment=planning_moment)
@@ -345,7 +345,7 @@ def matrix_prices_from_context(
         return import_brutto_cent_for_slots(
             epex_values,
             slot_datetimes,
-            edibert_pricing=edibert_pricing,
+            tared_pricing=tared_pricing,
             market_for=market_for,
         )
 

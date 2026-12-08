@@ -41,7 +41,11 @@ def resolve_live_collector_solar_kw(
         return [0.0] * horizon, SOLAR_SOURCE_NONE
     from data.modeled_climate import collector_surface_from_thermal
     from data.open_meteo_solar_archive import irradiance_wm2_to_thermal_kwh
-    from data.outdoor_forecast import get_hourly_tilted_irradiance_forecast_wm2
+    from data.outdoor_forecast import (
+        IrradianceNotRecorded,
+        RecordedIrradianceMissing,
+        get_hourly_tilted_irradiance_forecast_wm2,
+    )
     from data.solar_horizon import horizon_from_profile
 
     profile = _profile_with_geo(house_profile)
@@ -56,6 +60,17 @@ def resolve_live_collector_solar_kw(
             longitude=float(profile["longitude"]),
             start=start_dt,
             shading=horizon_from_profile(profile),
+        )
+    except RecordedIrradianceMissing:
+        raise
+    except IrradianceNotRecorded:
+        logger.info(
+            "Replay ohne aufgezeichnete Kollektor-Einstrahlung – Vorjahreswerte "
+            "(Open-Meteo-Archiv) für den Speicherplan."
+        )
+        return (
+            live._archive_year_collector_solar_kw(profile, surface, area_m2, start_dt, horizon),
+            SOLAR_SOURCE_ARCHIVE_FALLBACK,
         )
     except Exception as exc:
         logger.warning(
@@ -103,9 +118,11 @@ def _archive_year_collector_solar_kw(
     climate = ModeledClimateContext.for_house_profile(profile, kwp=0.0)
     archive_year = last_full_archive_year()
     bundle = climate._bundle_for_calendar_year(archive_year)
+    from data.open_meteo_climate_series import local_wall_clock_slot
+
     solar: list[float] = []
     for offset in range(horizon):
-        slot = start_dt + timedelta(hours=offset)
+        slot = local_wall_clock_slot(start_dt + timedelta(hours=offset), climate.timezone)
         try:
             archive_slot = slot.replace(year=archive_year)
         except ValueError:

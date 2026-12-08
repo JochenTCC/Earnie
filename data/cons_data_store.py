@@ -122,6 +122,27 @@ def trim_retention(df: pd.DataFrame, months: int | None = None) -> pd.DataFrame:
     return trimmed
 
 
+def _numeric_column(series: pd.Series, col: str) -> pd.Series:
+    """``series`` as numbers; a non-empty cell that is no number is a load error.
+
+    Empty cells stay empty here (the caller turns them into 0.0: a consumer column that
+    was added later has no values for the older hours).
+    """
+    numeric = pd.to_numeric(series, errors="coerce")
+    text = series.astype(str).str.strip()
+    bad = numeric.isna() & series.notna() & (text != "") & (text.str.lower() != "nan")
+    if bad.any():
+        sample = ", ".join(
+            f"{ts} = {series.loc[ts]!r}" for ts in list(series.index[bad])[:3]
+        )
+        raise ValueError(
+            f"cons_data: Spalte {col} enthält {int(bad.sum())} Wert(e), die keine Zahl sind "
+            f"(z. B. {sample}). Die Zeilen in der Datei korrigieren oder die Verbrauchsdaten "
+            "neu erzeugen."
+        )
+    return numeric
+
+
 def _normalize_cons_dataframe(df: pd.DataFrame) -> pd.DataFrame:
     if df.empty:
         return df
@@ -133,7 +154,7 @@ def _normalize_cons_dataframe(df: pd.DataFrame) -> pd.DataFrame:
     elif not isinstance(df.index, pd.DatetimeIndex):
         raise ValueError("DataFrame braucht Spalte 'timestamp' oder DatetimeIndex.")
 
-    df = df.sort_index()
+    df = df.sort_index(kind="stable")
     df = df[~df.index.duplicated(keep="last")]
 
     for col in ("total_kw", "baseload_kw", "pv_kw"):
@@ -148,7 +169,7 @@ def _normalize_cons_dataframe(df: pd.DataFrame) -> pd.DataFrame:
     flex_cols = [f"{cid}_kw" for cid in _consumer_column_ids()]
     numeric_cols = ["total_kw", "baseload_kw", "pv_kw", *flex_cols]
     for col in numeric_cols:
-        df[col] = pd.to_numeric(df[col], errors="coerce").fillna(0.0).round(3)
+        df[col] = _numeric_column(df[col], col).fillna(0.0).round(3)
 
     if "source" not in df.columns:
         df["source"] = SOURCE_SYNTHETIC

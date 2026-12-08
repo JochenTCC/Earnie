@@ -63,12 +63,48 @@ def openems_grid_to_ehal_w(openems_grid_w: float) -> float:
 
     EHAL uses the same convention (+ = import), so the role ``openems`` block keeps the sign.
     """
+    return openems_read_to_ehal("sens_grid_power_active", openems_grid_w)
+
+
+def openems_read_to_ehal(field: str, raw: float) -> float:
+    """Convert a read OpenEMS channel value with the role ``openems`` block of ``field``.
+
+    Sign and lower bound live in ``share/ehal/roles/*.json``, never in the adapter; a field
+    without a block is a programming error and raises.
+    """
     from ehal.field_registry import apply_openems_read, openems_spec
 
-    spec = openems_spec("sens_grid_power_active")
+    spec = openems_spec(field)
     if spec is None:
-        raise KeyError("no openems conversion for sens_grid_power_active")
-    return apply_openems_read(openems_grid_w, spec)
+        raise KeyError(f"no openems conversion for {field}")
+    return apply_openems_read(raw, spec)
+
+
+def _check_plant_ess_power(value_w: float, batteries: list[dict]) -> None:
+    """Bound the plant ESS power by the batteries behind it (same rule as the HA push).
+
+    OpenEMS reports one ESS component for the plant, so the reference is the sum of the
+    grid-tied house batteries. Without a configured power for every battery nothing is
+    checked (no reference to bound by).
+    """
+    from integrations.power_plausibility import (
+        ImplausiblePowerError,
+        battery_reference_kw,
+        check_power_w,
+    )
+
+    references = [battery_reference_kw(b) for b in batteries]
+    if not references or any(r is None for r in references):
+        return
+    try:
+        check_power_w(
+            "sens_ess_power",
+            value_w,
+            sum(r for r in references if r is not None),
+            what="the batteries' max charge / discharge power",
+        )
+    except ImplausiblePowerError as exc:
+        raise OpenemsHttpError(str(exc)) from exc
 
 
 def ehal_charge_limit_to_openems(charge_limit_w: float) -> float:
@@ -133,7 +169,7 @@ def _openems_inv_limit_channels() -> dict[str, tuple[str, str]]:
 
 # ESS setpoint fields without an OpenEMS channel (see ``_report_unwired_ess_fields``).
 _OPENEMS_SKIPPED_ESS_FIELDS = ("set_grid_export_power_limit",)
-_OPENEMS_UNCONFIGURED_ESS_FIELDS = ("set_ess_target_soc",)
+_OPENEMS_UNCONFIGURED_ESS_FIELDS = ("set_ess_target_soc", "set_ess_min_soc")
 # Live-trace reason for skipped ESS fields (German: shown in the UI).
 _OPENEMS_SKIPPED_ESS_MESSAGES = {
     "set_grid_export_power_limit": (
@@ -270,8 +306,9 @@ class OpenemsAdapter:
             raise OpenemsHttpError("OpenEMS telemetry missing required channel value(s)")
 
         grid_w = openems_grid_to_ehal_w(grid_raw)
-        # Plant AC PV from _sum (already AC); not a telemetry document field.
-        plant_pv_w = max(0.0, float(pv_raw))
+        # Plant AC PV from _sum (already AC); not a telemetry document field. Converted with
+        # the pv role block (lower bound 0: a standby draw is no negative production).
+        plant_pv_w = openems_read_to_ehal("sens_pv_production_active", pv_raw)
         doc: dict[str, Any] = {
             "schema_version": EHAL_SCHEMA_VERSION,
             "ts": _utc_ts(),
@@ -282,14 +319,27 @@ class OpenemsAdapter:
         if ess_power is None:
             ess_power = self._optional_channel("_sum", "EssActivePower")
         if ess_power is not None:
-            doc["sens_ess_power"] = float(ess_power)
+            doc["sens_ess_power"] = openems_read_to_ehal("sens_ess_power", ess_power)
 
-        evcs_powers = [
-            self._evcs_power_w(component) for component, _channel in self._evcs_channels.values()
-        ]
-        if any(power is not None for power in evcs_powers):
+        evcs_powers = {
+            component: self._evcs_power_w(component)
+            for component, _channel in self._evcs_channels.values()
+        }
+        silent = sorted(c for c, power in evcs_powers.items() if power is None)
+        if evcs_powers and not silent:
             # Plant total of all chargers (one component per wallbox).
-            doc["sens_evcs_active_power"] = sum(max(0.0, p or 0.0) for p in evcs_powers)
+            doc["sens_evcs_active_power"] = sum(
+                openems_read_to_ehal("sens_evcs_active_power", power)
+                for power in evcs_powers.values()
+            )
+        elif len(silent) < len(evcs_powers):
+            # A silent charger is no 0 W charger: leave the plant total missing.
+            logger.warning(
+                "OpenEMS charger power missing adapter_id=%s components=%s: "
+                "sens_evcs_active_power not reported",
+                self.cfg.adapter_id,
+                ",".join(silent),
+            )
 
         from integrations.plant_balance import (
             balance_tolerances_from_plant,
@@ -318,6 +368,8 @@ class OpenemsAdapter:
                 "Cannot derive plant sens_ess_power: OpenEMS channel missing "
                 "while a grid-tied house battery is configured."
             )
+        if eligible:
+            _check_plant_ess_power(doc["sens_ess_power"], eligible)
         if doc.get("sens_ess_power") is None:
             doc["sens_ess_power"] = 0.0
         pct, watts = balance_tolerances_from_plant(plant)

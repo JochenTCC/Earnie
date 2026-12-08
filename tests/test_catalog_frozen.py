@@ -1,8 +1,8 @@
-"""The public catalog is a frozen seed (Edibert P8, D1 and D4).
+"""The public catalog is a frozen seed (Earnie-TarEd P8, D1 and D4).
 
 ``share/config/tariffs.json`` and ``share/config/grid_fees.json`` get corrections and the
 monthly rows of the reference curves, but no new entries: new tariffs and grid areas reach
-users only through Edibert's catalog channel (``docs/dev/edibert-integration.md`` § P8).
+users only through Earnie-TarEd's catalog channel (``docs/dev/tared-integration.md`` § P8).
 Removing an entry (an ended product) is allowed; adding one is not.
 """
 from __future__ import annotations
@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from house_config.edibert_tariffs import load_grid_fees, profile_grid_fee
+from house_config.tared_tariffs import load_grid_fees, profile_grid_fee
 from house_config.netznutzung import default_netznutzung_config
 
 SHARE = Path(__file__).resolve().parents[1] / "share" / "config"
@@ -120,7 +120,7 @@ RENEWABLES_AND_LEVY_CENT_KWH = 0.583 + 0.037 + 0.1  # BGBl. II Nr. 301/2025 § 2
 FIXED_EUR_YEAR = 54.0 + 3.796 + 19.02  # BGBl. II Nr. 305/2025, Nr. 301/2025 § 2 Abs. 1, Nr. 416/2024 § 1 Z 5
 
 _HINT = (
-    "The public catalog is a frozen seed (Edibert P8): new entries go through Edibert's "
+    "The public catalog is a frozen seed (Earnie-TarEd P8): new entries go through Earnie-TarEd's "
     "catalog channel, not into share/config/."
 )
 

@@ -10,8 +10,13 @@ from optimizer.thermal_model import capacity_kwh_per_k_from_volume
 
 
 def _mark_stuck_hours(ist: pd.Series, min_flat_hours: int) -> pd.Series:
-    flat = ist.rolling(min_flat_hours).apply(lambda x: 1 if len(set(x)) == 1 else 0, raw=True)
-    return flat == 1
+    """True for every hour of a run of at least ``min_flat_hours`` equal readings (stuck sensor).
+
+    The whole run is marked, not only the hours where a rolling window is full.
+    """
+    run_id = ist.ne(ist.shift()).cumsum()
+    run_length = ist.groupby(run_id).transform("size")
+    return (run_length >= int(min_flat_hours)) & ist.notna()
 
 
 def estimate_heat_loss_kw_per_k(
@@ -22,6 +27,7 @@ def estimate_heat_loss_kw_per_k(
     filter_nominal_kw: float = 0.18,
     min_flat_hours: int = 12,
     min_samples: int = 20,
+    timezone_name: str,
 ) -> tuple[float, dict]:
     """
     Schätzt U (kW/K) aus Abkühlphasen ohne Heizung.
@@ -31,6 +37,7 @@ def estimate_heat_loss_kw_per_k(
         history_logs,
         heating_threshold_kw=heating_power_threshold_kw,
         filter_nominal_kw=filter_nominal_kw,
+        timezone_name=timezone_name,
     )
     attribution = merged.attrs.get("heating_attribution", "threshold")
 

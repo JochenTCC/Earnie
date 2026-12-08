@@ -52,11 +52,31 @@ def _positive(raw: dict, key: str, default: float, *, label: str) -> float:
     return number
 
 
-def normalize_cooling(raw: Any, *, label: str, heat_source: dict | None) -> dict[str, Any]:
+def require_heat_pump_for_cooling(
+    cooling: dict[str, Any], *, label: str, heat_source: dict | None
+) -> None:
+    """``heat_pump`` cooling needs a heat pump as heat source (the reversible device of the
+    heating system); any other heat source fails loud. Checked only while cooling is on
+    (``cooling_enabled``): a switched-off block is kept for the file and not used
+    (maintainer decision 2026-11-30)."""
+    if str(cooling.get("type") or "") != COOLING_TYPE_HEAT_PUMP:
+        return
+    source_type = str((heat_source or {}).get("type") or "")
+    if source_type != "heat_pump":
+        raise ValueError(
+            f"{label}: cooling.type heat_pump kühlt mit der Wärmepumpe des Heizsystems, "
+            f"die Wärmequelle ist aber '{source_type or '—'}'. Klimaanlage als eigenes "
+            "Gerät (split) eintragen."
+        )
+
+
+def normalize_cooling(
+    raw: Any, *, label: str, heat_source: dict | None, check_heat_source: bool = True
+) -> dict[str, Any]:
     """Validated ``cooling`` block of a thermal_annual consumer.
 
-    ``heat_pump`` needs a heat pump as heat source (the reversible device of the heating
-    system); any other heat source fails loud.
+    ``check_heat_source``: run :func:`require_heat_pump_for_cooling` here (form, defaults);
+    the profile load passes ``False`` and checks it only while cooling is on.
     """
     if not isinstance(raw, dict):
         raise ValueError(f"{label}: cooling muss ein Objekt sein.")
@@ -69,14 +89,10 @@ def normalize_cooling(raw: Any, *, label: str, heat_source: dict | None) -> dict
             f"{label}: cooling.type '{raw.get('type')}' unbekannt "
             f"(erlaubt: {', '.join(COOLING_TYPES)})."
         )
-    if cooling_type == COOLING_TYPE_HEAT_PUMP:
-        source_type = str((heat_source or {}).get("type") or "")
-        if source_type != "heat_pump":
-            raise ValueError(
-                f"{label}: cooling.type heat_pump kühlt mit der Wärmepumpe des Heizsystems, "
-                f"die Wärmequelle ist aber '{source_type or '—'}'. Klimaanlage als eigenes "
-                "Gerät (split) eintragen."
-            )
+    if check_heat_source:
+        require_heat_pump_for_cooling(
+            {"type": cooling_type}, label=label, heat_source=heat_source
+        )
     setpoint = raw.get("setpoint_c")
     return {
         "type": cooling_type,

@@ -46,3 +46,27 @@ def test_enrich_skips_when_limits_from_live_off():
     ):
         out = enrich_telemetry_with_ess_live_limits({"get_ess_soc_max": 80.0})
     assert out == {"get_ess_soc_max": 80.0}
+
+
+def test_ha_negative_max_charge_power_reads_as_zero_like_the_plant_path(monkeypatch):
+    """Per-battery HA read uses the plant path's lower bound for device max powers."""
+    from types import SimpleNamespace
+
+    from integrations import ehal_live_ess_limits as limits
+    from integrations import ha_push_read
+
+    fake_live = SimpleNamespace(
+        is_openems_backend=lambda: False,
+        is_ha_backend=lambda: True,
+        get_ha_adapter=lambda: SimpleNamespace(cfg=SimpleNamespace(sign={})),
+    )
+    monkeypatch.setattr(limits, "live", fake_live)
+    monkeypatch.setattr(ha_push_read, "read_push_ehal_value", lambda addr, **_: -1500.0)
+    qid = "ess.ecoflow_delta_3.get_ess_max_charge_power"
+    assert limits._read_limit_from_address(qid, "get_ess_max_charge_power") == 0.0
+    assert limits._read_limit_from_address(
+        "ess.ecoflow_delta_3.get_ess_max_discharge_power", "get_ess_max_discharge_power"
+    ) == 0.0
+    assert limits._read_limit_from_address(
+        "ess.ecoflow_delta_3.get_ess_soc_min", "get_ess_soc_min"
+    ) == -1500.0

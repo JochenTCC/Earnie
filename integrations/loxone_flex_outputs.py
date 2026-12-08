@@ -30,12 +30,11 @@ def flex_consumer_enable_value(
         return None
 
     cid = consumer["id"]
-    power_kw = _effective_consumer_power_kw(consumer, consumer_powers, charging_contexts, cid)
+    power_kw = _effective_consumer_power_kw(consumer_powers, charging_contexts, cid)
     return 1 if power_kw > 1e-3 else 0
 
 
 def _effective_consumer_power_kw(
-    consumer: dict,
     consumer_powers: dict[str, float],
     charging_contexts: dict[str, dict],
     cid: str,
@@ -62,7 +61,7 @@ def flex_consumer_power_setpoint_kw(
         return None
 
     cid = consumer["id"]
-    planned_kw = _effective_consumer_power_kw(consumer, consumer_powers, charging_contexts, cid)
+    planned_kw = _effective_consumer_power_kw(consumer_powers, charging_contexts, cid)
     pv_follow = int((consumer_pv_follow or {}).get(cid, 0) or 0)
     setpoint_kw, _ = loxone_control_outputs(consumer, planned_kw, pv_follow)
     return setpoint_kw
@@ -141,9 +140,7 @@ def _evcs_current_output_values(
         return {}
     values = {str(current_name): float(amps)}
     cid = consumer["id"]
-    planned_kw = _effective_consumer_power_kw(
-        consumer, consumer_powers, charging_contexts, cid
-    )
+    planned_kw = _effective_consumer_power_kw(consumer_powers, charging_contexts, cid)
     plan_pv = int((consumer_pv_follow or {}).get(cid, 0) or 0)
     _, pv_out = loxone_control_outputs(consumer, planned_kw, plan_pv)
     mode = set_evcs_mode_for_plan(
@@ -207,7 +204,7 @@ def _sg_ready_state_output_values(
     if not state_name:
         return {}
     power_kw = _effective_consumer_power_kw(
-        consumer, consumer_powers, charging_contexts, consumer["id"]
+        consumer_powers, charging_contexts, consumer["id"]
     )
     state = sg_ready_state_for_plan(power_kw > 1e-3, forced=forced)
     logger.info(

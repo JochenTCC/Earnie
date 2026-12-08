@@ -7,7 +7,7 @@ from datetime import datetime
 import pandas as pd
 
 import config
-from data.edibert_market_range import load_market_prices
+from data.tared_market_range import load_market_prices
 from simulation.backtesting_snapshots import build_window_snapshot, normalize_window_anchor_key
 from simulation.engine import (
     HistoricalDataCache,

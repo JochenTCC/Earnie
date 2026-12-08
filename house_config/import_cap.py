@@ -2,7 +2,7 @@
 
 Two optional settings on a scenario. Both absent means no cap, so existing files stay valid. The
 cap counts only in months with a capacity charge (plan decision D3); which months those are comes
-from the grid area through Edibert.
+from the grid area through Earnie-TarEd.
 
 A third setting, ``import_cap_mode``, says what Live does with the cap (plan P6d, decision O1):
 ``optimize`` plans under it, ``observe`` plans without it and only reports what a plan with it
@@ -16,10 +16,10 @@ from typing import Any
 
 IMPORT_CAP_KEY = "import_cap_kw"
 IMPORT_CAP_MARGIN_KEY = "import_cap_margin_kw"
-# From the field test (P5c, 2026-11-23): forecast error ~0.4 kW and measurement error ~0.5 kW at P95
-# where the cap binds, combined as independent (~0.65 kW), rounded up. Lower to ~0.5 kW once the
-# grid import is interpolated on the quarter-hour boundaries (backlog: boundary interpolation).
-MARGIN_PROPOSAL_KW = 0.7
+# From the field test (P5c, 2026-11-23): forecast error ~0.4 kW and, with the grid import interpolated
+# on the quarter-hour boundaries, measurement error ~0.2 kW at P95 where the cap binds; combined as
+# independent ~0.45 kW, rounded up (0.7 kW before the boundary interpolation, decided 2026-11-30).
+MARGIN_PROPOSAL_KW = 0.5
 IMPORT_CAP_MODE_KEY = "import_cap_mode"
 MODE_OBSERVE = "observe"
 MODE_OPTIMIZE = "optimize"
@@ -99,7 +99,7 @@ def parse_import_cap_mode(settings: dict | None, *, required: bool) -> str | Non
 
 
 def check_import_cap(cap: ImportCap, fee: Any | None, today: date) -> ImportCapCheck:
-    """What the grid area ``fee`` (Edibert ``GridFee``, ``None`` without area) means for the cap."""
+    """What the grid area ``fee`` (Earnie-TarEd ``GridFee``, ``None`` without area) means for the cap."""
     if fee is None:
         return ImportCapCheck(
             errors=("Eine Bezugsgrenze braucht ein Hausprofil mit Netzbereich (Netznutzung).",)
@@ -110,7 +110,8 @@ def check_import_cap(cap: ImportCap, fee: Any | None, today: date) -> ImportCapC
         skipped = ", ".join(f"{cid} (Status {status})" for cid, status in fee.capacity_skipped.items())
         return ImportCapCheck(
             notes=(
-                f"Der Netzbereich hat keinen freigegebenen Leistungspreis{f': {skipped}' if skipped else ''}. "
+                f"Der Netzbereich hat kein freigegebenes leistungsabhängiges Netzentgelt"
+                f"{f': {skipped}' if skipped else ''}. "
                 "Die Grenze bleibt inaktiv.",
             )
         )
@@ -125,5 +126,8 @@ def check_import_cap(cap: ImportCap, fee: Any | None, today: date) -> ImportCapC
     if not any(charge.covers(month) for charge in open_charges):
         starts = [c.valid_from for c in open_charges if c.valid_from is not None]
         if starts:
-            notes.append(f"Die Grenze bleibt inaktiv bis {min(starts):%m/%Y}: Dann beginnt der Leistungspreis.")
+            notes.append(
+                f"Die Grenze bleibt inaktiv bis {min(starts):%m/%Y}: "
+                "Dann beginnt das leistungsabhängige Netzentgelt."
+            )
     return ImportCapCheck(errors=tuple(errors), notes=tuple(notes))

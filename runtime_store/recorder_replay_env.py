@@ -202,8 +202,21 @@ def _rebind_consumer_state_path() -> None:
     optimizer.CONSUMER_STATE_FILE = consumer_state_file()
 
 
+def _solver_env_keys() -> tuple[str, ...]:
+    """Env the replay sets itself (offline mode, CBC options, MILP solver); restored after."""
+    from optimizer.cbc_solver import _CBC_ENV_SUFFIXES
+
+    return (
+        "EARNIE_OFFLINE",
+        "EARNIE_MILP_SOLVER",
+        *(f"EARNIE_{suffix}" for suffix in _CBC_ENV_SUFFIXES),
+    )
+
+
 def _activate_env(env_root: Path) -> dict[str, str | None]:
     previous = {"EARNIE_ENV_PATH": os.environ.get("EARNIE_ENV_PATH")}
+    for key in _solver_env_keys():
+        previous[key] = os.environ.get(key)
     for suffix in _ENV_CLEAR_SUFFIXES:
         key = f"EARNIE_{suffix}"
         previous[key] = os.environ.get(key)
