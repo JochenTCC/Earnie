@@ -29,7 +29,8 @@ A second test, `test_house_config_stays_open_when_planning_becomes_ready`, is a 
 for a known bug: once planning is ready the Szenario-Explorer replaces the house configurator as
 start page `/`, so the next click in the configurator jumps to the explorer. The journey reacts
 like a user: when the click on the Wechselrichter tab lands on the explorer, it goes back to the
-configurator through the sidebar. When the bug is fixed the xfail turns
+configurator through the sidebar. Backlog: `backlog/Backlog-Bugfixes.md`, „house configurator
+jumps to the Szenario-Explorer once planning is ready“. When the bug is fixed the xfail turns
 into XPASS and fails the run; then drop the marker.
 
 ## Targets
