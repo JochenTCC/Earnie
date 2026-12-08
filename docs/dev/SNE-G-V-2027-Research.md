@@ -62,6 +62,15 @@ Purpose: record what is **final** in the ordinance text, what is still **open**,
 - **Consequence:** catalog values (plan D1) are now available as **draft** values; enter them only once the final SNE-T-V is out, or mark them `draft`. The MILP model (two segments, 2 kW floor, monthly reset) still matches; the segment-2 slope is 1.5 × in the draft.
 - **Next check:** final SNE-T-V on RIS (expected December 2026), and the per-Netzbereich start dates.
 
+### Update 2026-12-08
+
+- **Final SNE-T-V 2027 still not published:** no RIS / BGBl. II entry and no E-Control press release on a decision found on 2026-12-08. An operator press release of 2026-12-03 says the ordinance will be issued "noch im Dezember" and that its own figures are based on the consultation draft [S28]. The values in the 2026-12-02 table stay **draft** values.
+- **First operator start date (secondary, operator statement):** Wiener Netze (Netzbereich Wien) switches NE 7 to the capacity price **"Anfang 2028"** [S28], i.e. later than the default 2027-12-01 of SNE-G-V § 6 Abs. 3a (movable per § 6 Abs. 3b up to 2028-06-30). No exact day given, and no follow-up ordinance under § 135 Abs. 1 ElWG found that sets it. The same release says most operators have reported their date to E-Control, without naming them. Press coverage of the draft (2026-10-29) already said most operators plan the switch for 2028 [S30]. Not read in a primary legal text.
+- **Default start confirmed by a second source:** an operator-group timetable (2026-10-21) gives 2027-12-01 as the NE 7 default, operator reports due 2026-11-11, and 2028-07-01 as the latest start [S29]; consistent with [S1].
+- **Vorarlberg:** no start date and no 2027 price sheet from the operator found; the operator's site lists only 2026 price sheets.
+- **Household example in [S28] (Wien, draft values):** 2,000 kWh/year, 3 kW peak: about 234 EUR/year in 2026, about 221 EUR in 2027 (old system), about 207.50 EUR with the capacity price. Not usable as tariff data.
+- **Next check:** final SNE-T-V on RIS (still expected December 2026); exact start dates per Netzbereich, especially Vorarlberg.
+
 ## 3a. Does the meter count on whole quarter hours? (research 2026-11-07)
 
 Question: can Earnie measure in step with the official meter, without reading it?
@@ -126,5 +135,11 @@ Added 2026-12-02:
 - [S25] E-Control, SNE-T-V 2027 Begutachtungsentwurf (26 pages, text extracted from the PDF): <https://www.e-control.at/documents/d/guest/snt-v-2027-begutachtungsentwurf-pdf>
 - [S26] Haslinger / Nagele, "E-Control erlässt Netzentgelte-Verordnung", 2026-10-14 (final SNE-G-V vs. draft: WiNAP 23–5 h, seasonal storage > 10 h): <https://www.haslinger-nagele.com/e-control-erlaesst-netzentgelte-verordnung/>
 - [S27] RIS, Systemnutzungsentgelte-Verordnung 2018 (SNE-V 2018), consolidated version of 2026-05-08, as a PDF copy from an operator site (text extracted): <https://www.bg-energie.at/media/pages/downloads/b24faa1df2-1784710478/sne-v2018-fassung-vom-08.05.2026.pdf>
+
+Added 2026-12-08:
+
+- [S28] Wiener Netze via APA-OTS, "Was bedeuten die neuen Stromnetzentgelte konkret?", 2026-12-03 (switch "Anfang 2028", SNE-T-V expected in December): <https://www.ots.at/presseaussendung/OTS_20261203_OTS0101/was-bedeuten-die-neuen-stromnetzentgelte-konkret>
+- [S29] Wiener Stadtwerke, "Zeitplan Umsetzung neues Tarifsystem", 2026-10-21: <https://positionen.wienerstadtwerke.at/wissenshub/grafiken/zeitplan-tarifsystem-stromnetzentgelte>
+- [S30] ORF, "Netzentgelte für Strom sinken 2027 im Großteil des Landes", 2026-10-29: <https://orf.at/stories/3446525/>
 
 Verification level: [S1] read in full; [S2] read as summary only; [S3]–[S6] located, key figures taken from search excerpts; secondary sources not independently verified. Re-check [S2] and the SNE-T-V when the consultation draft is published.
