@@ -61,7 +61,7 @@ Die wärmetechnischen Eigenschaften gehören zum Haus, nicht zur Heizung. Im Hau
 **Schalter „Heizung betrachten“** (`heating_enabled`):
 
 - **Aus** (Standard für ein neues Haus): Gebäudefelder und Verbraucher „Haus Wärme“ sind ausgeblendet, die Heizung wird nicht geplant. Ihr Verbrauch bleibt in der Grundlast. Wer die Heizung nicht betrachten will, gibt hier nichts ein.
-- **An:** Earnie plant die Heizung mit den Gebäudedaten dieser Gruppe. Den Verbraucher „Haus Wärme“ legt man unter **Verbraucher** an; der Typ ist nur bei eingeschaltetem Schalter wählbar.
+- **An:** Earnie plant die Heizung mit den Gebäudedaten dieser Gruppe. Sie gelten für jedes Heizsystem und werden nur einmal eingegeben. Das Heizsystem selbst ist der Verbraucher „Haus Wärme“ unter **Verbraucher**; bei eingeschalteter Heizung muss es ihn geben, der Typ ist nur dann wählbar. Die Gruppe **Heizung** weist darauf hin: Der Button **„Haus Wärme“ anlegen** legt den Verbraucher an, wenn er fehlt, und öffnet sein Formular; gibt es ihn schon, springt **Zu „Haus Wärme“** dorthin.
 - Ausschalten löscht nichts: Gebäudedaten und Haus-Wärme bleiben gespeichert und sind beim Wiedereinschalten unverändert da. Ein Szenario, das für dieses Haus ein Heizsystem wählt, meldet bei ausgeschaltetem Schalter einen Fehler.
 
 | Feld | Bedeutung |
