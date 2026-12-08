@@ -2,6 +2,18 @@
 
 Same image family as `earnie/`. Pre-releases and official releases both bump this tree (`version:` = newest including alpha/rc on pre-release tags; matches stable on official tags).
 
+## 2.8.0-rc.1
+
+- Release-Kandidat für Earnie 2.8: mehrere E-Autos und Wallboxen, Brennstoff-Heizungen mit Heizstab, ein genaueres, thermisches Hausmodell, ein Tarif-Editor, Vorbereitung auf die leistungsabhängigen Netzentgelte in Österreich ab 2027 und die Ersparnis aus echten Messwerten.
+  - Nach dem Update: Konfigurationsmigration per Assistent, mit Backup
+  - Loxone-Vorlagen und Home-Assistant-Paket neu erzeugen und importieren
+  - Mehrere E-Autos und Wallboxen, auch dynamisch zugeordnet
+  - Öl, Gas, Pellets und Fernwärme mit optionalem Heizstab
+  - Genaueres thermisches Hausmodell und Editor für die Verschattung
+  - Neu: Tarif-Editor für eigene Tarife
+  - Chart „Mit Earnie gespart“ aus gemessenen Werten
+- Earnie release: [2.8.0-rc.1](https://github.com/JochenTCC/Earnie/releases/tag/v2.8.0-rc.1)
+
 ## 2.8.0-beta.1
 
 - Erste Beta der Linie 2.8: mehrere E-Autos und Wallboxen, Brennstoff-Heizungen mit Heizstab und Heizsystem-Vergleich, ein genaueres Hausmodell, ein Tarif-Editor, Leistungspreis und Bezugsgrenze sowie eine Ersparnis-Kachel mit echten Messwerten.
