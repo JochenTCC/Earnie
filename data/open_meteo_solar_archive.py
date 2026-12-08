@@ -126,6 +126,24 @@ def _cap_inclusive_end(end: date) -> date:
     return min(end, latest)
 
 
+def _request_ranges(start: date, end: date) -> list[tuple[date, date]]:
+    """Calendar-year pieces of ``[start, end)``: one archive request per year and series.
+
+    Open-Meteo answers a year in about the time of one month, so a year bundle with a
+    collector and four window surfaces takes 6 requests instead of 72 (sequential month
+    requests ran past the 30 s budget of the house configurator on Streamlit Cloud).
+    """
+    if end <= start:
+        raise ValueError("end muss nach start liegen.")
+    ranges: list[tuple[date, date]] = []
+    cursor = start
+    while cursor < end:
+        next_year = date(cursor.year + 1, 1, 1)
+        ranges.append((cursor, min(next_year, end)))
+        cursor = next_year
+    return ranges
+
+
 def _fetch_hourly_archive_chunk(
     *,
     lat: float,
@@ -170,7 +188,7 @@ def fetch_hourly_temperature_c_series(
     if end < start:
         raise ValueError("Open-Meteo Temperatur: end muss nicht vor start liegen.")
     chunks: list[pd.Series] = []
-    for chunk_start, chunk_end in month_ranges(start, end + timedelta(days=1)):
+    for chunk_start, chunk_end in _request_ranges(start, end + timedelta(days=1)):
         payload = _fetch_hourly_archive_chunk(
             lat=lat,
             lon=lon,
@@ -205,7 +223,7 @@ def fetch_hourly_tilted_irradiance_wm2_series(
         HOURLY_VAR, DNI_VAR, lat=lat, lon=lon, tilt=tilt, azimuth=azimuth, horizon=horizon
     )
     chunks: list[pd.Series] = []
-    for chunk_start, chunk_end in month_ranges(start, end + timedelta(days=1)):
+    for chunk_start, chunk_end in _request_ranges(start, end + timedelta(days=1)):
         payload = _fetch_hourly_archive_chunk(
             lat=lat,
             lon=lon,
@@ -460,11 +478,29 @@ def _fetch_archive_payload(
     )
 
 
+def _split_raw_payload(payload: dict[str, Any], first: date, stop: date) -> dict[str, Any]:
+    """The part of a UTC archive payload a request for the chunk ``[first, stop)`` returns.
+
+    Such a request asks for the UTC days ``first - 1`` … ``stop - 1`` (see
+    :func:`_fetch_archive_payload`); the cache keeps one entry per month chunk.
+    """
+    hourly = payload.get("hourly") or {}
+    times = hourly.get("time") or []
+    low = (first - timedelta(days=1)).isoformat()
+    high = (stop - timedelta(days=1)).isoformat()
+    keep = [i for i, stamp in enumerate(times) if low <= stamp[:10] <= high]
+    return {"hourly": {name: [values[i] for i in keep] for name, values in hourly.items()}}
+
+
 def _fetch_raw_payloads(
     start: date, end: date, *, lat: float, lon: float, surfaces: list[TiltedSurface]
 ) -> dict[str, dict]:
-    payloads: dict[str, dict] = {}
+    """Unshaded payloads per month chunk, fetched with one request per year and series."""
+    by_request: dict[tuple[str, TiltedSurface | None, int], list[tuple[date, date]]] = {}
     for hourly_vars, first, stop, surface in _raw_requests(start, end, surfaces):
+        by_request.setdefault((hourly_vars, surface, first.year), []).append((first, stop))
+    payloads: dict[str, dict] = {}
+    for (hourly_vars, surface, _year), chunks in by_request.items():
         extra = None
         if surface is not None:
             extra = {
@@ -472,9 +508,17 @@ def _fetch_raw_payloads(
                 "azimuth": int(round(surface.azimuth_deg)),
             }
         payload = _fetch_archive_payload(
-            lat=lat, lon=lon, start=first, end=stop, hourly_vars=hourly_vars, extra_params=extra
+            lat=lat,
+            lon=lon,
+            start=chunks[0][0],
+            end=chunks[-1][1],
+            hourly_vars=hourly_vars,
+            extra_params=extra,
         )
-        payloads[_raw_key(hourly_vars, first, stop, surface)] = {"hourly": payload.get("hourly")}
+        for first, stop in chunks:
+            payloads[_raw_key(hourly_vars, first, stop, surface)] = _split_raw_payload(
+                payload, first, stop
+            )
     return payloads
 
 

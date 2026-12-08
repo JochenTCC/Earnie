@@ -476,3 +476,118 @@ def test_archive_and_forecast_read_the_same_gti_stamp_per_slot(monkeypatch):
     assert archived == pytest.approx(forecast)
     # slot 12:00 = mean 12:00-13:00 = value stamped 13:00 (index 8 -> 800 W/m² -> 8 kW)
     assert archived[slots.index(datetime(2024, 7, 13, 12, 0))] == pytest.approx(8.0)
+
+
+class _SlowArchive:
+    """Fake Open-Meteo archive: full UTC payload of the requested days, each request costs
+    ``latency_s`` on a fake clock that the fetch budget of ``opendata.http`` reads."""
+
+    def __init__(self, latency_s: float) -> None:
+        self.latency_s = latency_s
+        self.now = 0.0
+        self.requests: list[dict] = []
+
+    def monotonic(self) -> float:
+        return self.now
+
+    def get(self, url, params=None, timeout=None):
+        self.requests.append(dict(params))
+        self.now += self.latency_s
+        first = date.fromisoformat(params["start_date"])
+        last = date.fromisoformat(params["end_date"])
+        stamps = pd.date_range(f"{first}T00:00", f"{last}T23:00", freq="h")
+        hourly = {"time": [stamp.strftime("%Y-%m-%dT%H:%M") for stamp in stamps]}
+        for name in params["hourly"].split(","):
+            # Value encodes the UTC hour: a wrong slice or a shift shows up in the bundle.
+            hourly[name] = [float(stamp.dayofyear * 24 + stamp.hour) for stamp in stamps]
+        payload = {"hourly": hourly}
+
+        class Resp:
+            status_code = 200
+            headers: dict = {}
+
+            def raise_for_status(self):
+                return None
+
+            def json(self):
+                return payload
+
+        return Resp()
+
+
+def _install_slow_archive(monkeypatch, latency_s: float) -> _SlowArchive:
+    import types
+
+    from opendata import http
+
+    fake = _SlowArchive(latency_s)
+    monkeypatch.setattr(requests, "get", fake.get)
+    monkeypatch.setattr(http, "time", types.SimpleNamespace(monotonic=fake.monotonic, sleep=lambda _s: None))
+    return fake
+
+
+# Collector plus four window directions: the heating system of the house configurator.
+_HEATING_SURFACES = [archive.TiltedSurface(tilt_deg=45.0, azimuth_deg=0.0)] + [
+    archive.TiltedSurface(tilt_deg=90.0, azimuth_deg=azimuth) for azimuth in (-90.0, 0.0, 90.0, 180.0)
+]
+
+
+@pytest.mark.parametrize("with_horizon", [False, True], ids=["plain", "horizon"])
+def test_year_bundle_of_a_heating_system_fits_the_configurator_budget(
+    monkeypatch, tmp_path, with_horizon
+):
+    """Streamlit Cloud, rc.1: 72 sequential month requests ran past the 30 s budget of the
+    house configurator, so a heating system could not be created. One request per series
+    and year fits easily (0.45 s per request as measured from Austria)."""
+    from data.solar_horizon import HorizonProfile
+
+    archive.clear_open_meteo_bundle_mem_cache()
+    fake = _install_slow_archive(monkeypatch, latency_s=0.45)
+    horizon = HorizonProfile(points=((-180.0, 0.0), (0.0, 0.0))) if with_horizon else None
+    with archive.climate_fetch_budget(30.0):
+        bundle = archive.build_open_meteo_climate_bundle_for_year(
+            2024,
+            lat=47.07,
+            lon=15.44,
+            timezone="Europe/Vienna",
+            surfaces=_HEATING_SURFACES,
+            cache_dir=tmp_path,
+            horizon=horizon,
+        )
+    assert len(fake.requests) == 1 + len(_HEATING_SURFACES)
+    # Every local hour of the year is there exactly once (2024: leap year, one DST hour missing).
+    temperature = bundle.temperature_c
+    assert temperature.index.min() == pd.Timestamp("2024-01-01 00:00")
+    assert temperature.index.max() == pd.Timestamp("2024-12-31 23:00")
+    assert len(temperature) == 366 * 24 - 1
+    # 1 Jan 00:00 local is 31 Dec 23:00 UTC (day 366 of 2023 is absent: 2023 has 365 days).
+    assert temperature.iloc[0] == pytest.approx(365 * 24 + 23)
+
+
+def test_raw_cache_keeps_one_entry_per_month_with_the_month_request_days(monkeypatch):
+    """The horizon cache keys stay per month: entries match what a month request returns."""
+    fake = _install_slow_archive(monkeypatch, latency_s=0.0)
+    payloads = archive._fetch_raw_payloads(
+        date(2024, 11, 15),
+        date(2025, 2, 10),
+        lat=47.07,
+        lon=15.44,
+        surfaces=_HEATING_SURFACES[:1],
+    )
+    # Temperature and one surface, each split at the year boundary.
+    assert len(fake.requests) == 4
+    keys = [
+        (first, stop)
+        for _vars, first, stop, surface in archive._raw_requests(
+            date(2024, 11, 15), date(2025, 2, 10), _HEATING_SURFACES[:1]
+        )
+    ]
+    assert len(payloads) == len(keys) == 8
+    for hourly_vars, first, stop, surface in archive._raw_requests(
+        date(2024, 11, 15), date(2025, 2, 10), _HEATING_SURFACES[:1]
+    ):
+        hourly = payloads[archive._raw_key(hourly_vars, first, stop, surface)]["hourly"]
+        assert hourly["time"][0] == f"{first - timedelta(days=1)}T00:00"
+        assert hourly["time"][-1] == f"{stop - timedelta(days=1)}T23:00"
+        for name in hourly_vars.split(","):
+            assert len(hourly[name]) == len(hourly["time"])
