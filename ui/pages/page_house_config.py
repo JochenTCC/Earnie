@@ -34,8 +34,8 @@ def _help_text() -> str:
 
 _CLIMATE_FETCH_BUDGET_S = 30.0
 _OPEN_METEO_UNREACHABLE = (
-    "Open-Meteo ist gerade nicht erreichbar, die Klimadaten für Heizung und PV konnten "
-    "nicht geladen werden ({reason}). Bitte die Seite in einer Minute neu laden."
+    "Das Open-Meteo-Archiv ist gerade nicht nutzbar, die Klimadaten für Heizung und PV "
+    "konnten nicht geladen werden ({reason}). Bitte die Seite in einer Minute neu laden."
 )
 
 
@@ -44,6 +44,8 @@ def render() -> None:
         ClimateFetchBudgetExceeded,
         climate_fetch_budget,
     )
+    import requests
+
     from opendata import ApiUnreachableError
 
     try:
@@ -53,8 +55,9 @@ def render() -> None:
             _render_body()
     except ClimateFetchBudgetExceeded as exc:
         st.error(str(exc))
-    except ApiUnreachableError as exc:
-        # No retry here: one timeout already cost the full request timeout; reloading asks again.
+    except (ApiUnreachableError, requests.RequestException) as exc:
+        # Timeout / no connection, or an HTTP error answer (also 429/5xx once the retries are
+        # used up). No retry here: reloading the page asks again.
         st.error(_OPEN_METEO_UNREACHABLE.format(reason=exc))
 
 
