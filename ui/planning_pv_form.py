@@ -14,7 +14,13 @@ from house_config.id_slug import slug_id
 from house_config.label_uniqueness import allocate_unique_label
 from runtime_store.persist_paths import resolve_components_json_path
 from runtime_store.shadow.errors import ConfigReadOnlyError
-from house_config.inverter import INVERTER_TYPE_BATTERY
+from house_config.battery_control import DEFAULT_BATTERY_CONTROL
+from house_config.inverter import (
+    AC_GRID_TIED,
+    DEFAULT_INVERTER_EFFICIENCY,
+    INVERTER_TYPE_BATTERY,
+    INVERTER_TYPE_HYBRID,
+)
 from ui.flash import flash
 from ui.house_config_io import (
     delete_pv_system,
@@ -22,6 +28,7 @@ from ui.house_config_io import (
     list_inverters,
     list_pv_systems,
     load_house_profiles,
+    upsert_inverter,
     upsert_pv_system,
 )
 from ui.auto_persist import (
@@ -354,19 +361,64 @@ def _render_pv_profile_defaults(session_scope: str, profiles: dict[str, dict]) -
     )
 
 
+def _create_inverter_for_pv(select_key: str) -> None:
+    """Button: a new hybrid inverter with default values, chosen for this PV field."""
+    try:
+        inverter_id = upsert_inverter(
+            {
+                "label": allocate_unique_label("Haupt-Wechselrichter", list_inverters()),
+                "type": INVERTER_TYPE_HYBRID,
+                "ac_connection": AC_GRID_TIED,
+                "control": DEFAULT_BATTERY_CONTROL,
+                "efficiency": DEFAULT_INVERTER_EFFICIENCY,
+                "ehal_bindings": {},
+            }
+        )
+    except ConfigReadOnlyError:
+        st.caption(SHADOW_READONLY_CAPTION)
+        return
+    except ValueError as exc:
+        st.error(str(exc))
+        return
+    # The inverter write changes components.json: take over the new stamp so the PV draft
+    # (label, kWp, ... the user already entered) is not reseeded from the file.
+    st.session_state[_SESSION_FILE_STAMP_KEY] = _config_file_stamp()
+    st.session_state[f"{select_key}__pending"] = inverter_id
+    st.rerun()
+
+
 def _render_pv_inverter_select(session_scope: str, *, current_id: str) -> str:
     inv_map = _pv_capable_inverters()
     inv_ids = sorted(inv_map.keys())
+    key = _scoped_key(session_scope, "planning_pv_inverter_select")
+    picked_id = _render_pv_inverter_choice(key, inv_map, inv_ids, current_id=current_id)
+    if st.button(
+        "Neuen Wechselrichter für dieses PV-Feld anlegen",
+        key=_scoped_key(session_scope, "planning_pv_new_inverter"),
+        help="Hybrid-WR mit Standardwerten; im Tab „Wechselrichter“ anpassen.",
+    ):
+        _create_inverter_for_pv(key)
+    return picked_id
+
+
+def _render_pv_inverter_choice(
+    key: str, inv_map: dict[str, dict], inv_ids: list[str], *, current_id: str
+) -> str:
     if not inv_ids:
         st.warning(
-            "Kein PV-fähiger Wechselrichter vorhanden. Bitte zuerst unter "
-            "Hauskonfigurator → Wechselrichter einen Hybrid- oder PV-String-WR anlegen."
+            "Kein PV-fähiger Wechselrichter vorhanden — das PV-Feld wird erst mit einem "
+            "Wechselrichter gespeichert."
         )
         return ""
     options, id_by_display = label_select_choices(
         inv_map, inv_ids, new_option=None
     )
-    key = _scoped_key(session_scope, "planning_pv_inverter_select")
+    pending = st.session_state.pop(f"{key}__pending", None)
+    if pending is not None:
+        display_by_id = {inv_id: display for display, inv_id in id_by_display.items()}
+        if pending not in display_by_id:
+            raise ValueError(f"Neu angelegter Wechselrichter `{pending}` fehlt in der Auswahl.")
+        st.session_state[key] = display_by_id[pending]
     current = str(current_id or "").strip()
     # A stored inverter that is not offered (removed or no longer PV-capable) is not
     # silently replaced by the first option: the select stays empty until the user picks.
@@ -591,7 +643,7 @@ def render_pv_planning_tab() -> None:
     if float(fields["kwp"] or 0) <= 0:
         blockers.append("kWp > 0")
     if not str(fields.get("inverter_id") or "").strip():
-        blockers.append("Wechselrichter wählen (Tab Wechselrichter zuerst anlegen)")
+        blockers.append("Wechselrichter wählen oder neu anlegen")
     ready = not blockers
     if not ready:
         warn_not_saved("PV-Feld", blockers)
