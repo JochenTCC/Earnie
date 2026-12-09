@@ -15,7 +15,7 @@ Live-Cockpit erst nach vollständiger Loxone-Merker-Konfiguration und wenn
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Callable
 
 from ui.setup_readiness import (
@@ -318,6 +318,25 @@ def build_page_specs(enabled_mode_keys: list[str]) -> list[PageSpec]:
 # session: sessions with other enabled pages must not see each other's map.
 _NAV_PAGES_SESSION_KEY = "_nav_pages_by_url"
 
+# ``url_path`` of the session's start page. Streamlit addresses the start page by the empty
+# URL path (and derives the page hash from it), so moving the start page to another page
+# would swap the page under every session that is on either of the two.
+_NAV_SESSION_DEFAULT_KEY = "_nav_session_default_url"
+
+
+def keep_session_default(specs: list[PageSpec], session_default: str | None) -> list[PageSpec]:
+    """Keep the session's start page while it is still registered.
+
+    Readiness can change the start page between two runs (house configurator while setup is
+    incomplete, Szenario-Explorer once planning is ready). Without this the next rerun of a
+    user editing on ``/`` would show the new start page, and a user who then opened the new
+    start page from the sidebar would see its URL path change under them. A new session
+    (``session_default`` None) gets the start page of ``build_page_specs``.
+    """
+    if not session_default or session_default not in {s.url_path for s in specs}:
+        return specs
+    return [replace(s, default=s.url_path == session_default) for s in specs]
+
 
 def _nav_pages_by_url() -> dict[str, object]:
     import streamlit as st
@@ -346,7 +365,11 @@ def build_navigation(enabled_mode_keys: list[str]):
 
     sections: dict[str, list] = {}
     pages_by_url: dict[str, object] = {}
-    for spec in build_page_specs(enabled_mode_keys):
+    specs = keep_session_default(
+        build_page_specs(enabled_mode_keys),
+        st.session_state.get(_NAV_SESSION_DEFAULT_KEY),
+    )
+    for spec in specs:
         page = st.Page(
             spec.render,
             title=spec.title,
@@ -357,4 +380,5 @@ def build_navigation(enabled_mode_keys: list[str]):
         sections.setdefault(spec.section, []).append(page)
         pages_by_url[spec.url_path] = page
     st.session_state[_NAV_PAGES_SESSION_KEY] = pages_by_url
+    st.session_state[_NAV_SESSION_DEFAULT_KEY] = next(s.url_path for s in specs if s.default)
     return st.navigation(sections)
