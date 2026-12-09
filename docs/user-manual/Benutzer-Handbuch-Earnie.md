@@ -218,7 +218,7 @@ Im Komponenten-Katalog unter PV-Felder:
 
 - **Leistung:** installierte Leistung in **kWp**.
 - **Ausrichtung:** Dachneigung und Azimut (Süd ≈ 0°, Ost negativ, West positiv).
-- **Wechselrichter:** der zugeordnete Wechselrichter (`inverter_id`).
+- **Wechselrichter:** der zugeordnete Wechselrichter (`inverter_id`). **Neuen Wechselrichter für dieses PV-Feld anlegen** legt einen Hybrid-Wechselrichter mit Vorschlagswerten an, speichert ihn sofort und wählt ihn aus; er steht danach im Tab **Wechselrichter** und lässt sich dort anpassen.
 
 Es können mehrere PV-Felder angelegt werden. Szenarien können sie einzeln auswählen und kombinieren – so lässt sich z. B. eine geplante Erweiterung vorab durchrechnen.
 
