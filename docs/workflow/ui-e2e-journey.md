@@ -25,13 +25,11 @@ release candidate on the Streamlit Community Cloud demo (`https://earnie.streaml
 Selectors are widget keys (`.st-key-<key>`), labels and roles, never pixel positions. A renamed
 widget key in the house configurator needs the matching change in this test.
 
-A second test, `test_house_config_stays_open_when_planning_becomes_ready`, is a strict `xfail`
-for a known bug: once planning is ready the Szenario-Explorer replaces the house configurator as
-start page `/`, so the next click in the configurator jumps to the explorer. The journey reacts
-like a user: when the click on the Wechselrichter tab lands on the explorer, it goes back to the
-configurator through the sidebar. Backlog: `backlog/Backlog-Bugfixes.md`, „house configurator
-jumps to the Szenario-Explorer once planning is ready“. When the bug is fixed the xfail turns
-into XPASS and fails the run; then drop the marker.
+A second test, `test_house_config_stays_open_when_planning_becomes_ready`, guards a regression:
+once planning is ready the Szenario-Explorer becomes the start page of new sessions, and the
+next click in the house configurator on `/` showed the explorer. A session now keeps its start
+page while it is registered (`keep_session_default` in `ui/navigation.py`); the fast variant is
+`tests/apptest/test_nav_default_switch_apptest.py`.
 
 ## Targets
 

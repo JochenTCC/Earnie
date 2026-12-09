@@ -259,11 +259,6 @@ def _add_heating(page: Ui) -> None:
 
 def _add_inverter_and_pv(page: Ui) -> None:
     _house_config_tab(page, "Wechselrichter")
-    if not _widget(page, "house_config_active_tab").is_visible():
-        # Known bug (xfail below): the click landed on the Szenario-Explorer. A user goes back
-        # through the sidebar, which now shows the full navigation.
-        _go_to(page, "Hauskonfigurator")
-        _house_config_tab(page, "Wechselrichter")
     _type(page, "__new____planning_inv_label", _INVERTER_LABEL)
     expect(_widget(page, f"{_INVERTER_ID}__planning_inv_label").locator("input")).to_have_value(
         _INVERTER_LABEL, timeout=_STEP_TIMEOUT_MS
@@ -369,30 +364,14 @@ def test_new_house_journey_ends_in_a_saved_configuration(page: Page, journey_url
     _assert_saved(_export_configuration(ui))
 
 
-class _LeftHouseConfigurator(AssertionError):
-    """The known bug, kept apart from step failures so the xfail cannot hide those."""
-
-
-@pytest.mark.xfail(
-    strict=True,
-    raises=_LeftHouseConfigurator,
-    reason=(
-        "Bug: when planning becomes ready the Szenario-Explorer replaces the house configurator "
-        "as start page '/', so the next click in the house configurator jumps to the explorer"
-    ),
-)
 def test_house_config_stays_open_when_planning_becomes_ready(page: Page, journey_url: str) -> None:
+    """Regression: creating „Haus Wärme“ makes planning ready and the Szenario-Explorer the
+    start page for new sessions; the next click in the house configurator stayed on ``/`` and
+    showed the explorer (fast variant: ``tests/apptest/test_nav_default_switch_apptest.py``).
+    """
     ui = _open_empty_demo(page, journey_url)
     _create_profile(ui)
     _add_heating(ui)
-    tabs = _widget(ui, "house_config_active_tab")
-    tab = tabs.get_by_role("radio", name="Wechselrichter")
-    tab.evaluate("e => e.scrollIntoView({block: 'center'})")
-    tab.click()
-    _wait_until_idle(ui)
-    if not tabs.is_visible():
-        heading = ui.locator("main h1").first.inner_text()
-        if "Szenario-Explorer" not in heading:  # anything else is a real failure, not the bug
-            pytest.fail(f"Hauskonfigurator verlassen, unerwartete Seite: {heading!r}")
-        raise _LeftHouseConfigurator(f"Hauskonfigurator verlassen, jetzt auf: {heading!r}")
+    _house_config_tab(ui, "Wechselrichter")
+    expect(ui.locator("main h1").first).to_contain_text("Hauskonfigurator", timeout=_STEP_TIMEOUT_MS)
     expect(_widget(ui, "__new____planning_inv_label")).to_be_visible(timeout=_STEP_TIMEOUT_MS)
