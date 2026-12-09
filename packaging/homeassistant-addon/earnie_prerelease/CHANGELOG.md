@@ -2,6 +2,11 @@
 
 Same image family as `earnie/`. Pre-releases and official releases both bump this tree (`version:` = newest including alpha/rc on pre-release tags; matches stable on official tags).
 
+## 2.8.0-rc.5
+
+- Pins Earnie `2.8.0-rc.5` (`ghcr.io/jochentcc/earnie-energy:2.8.0-rc.5`).
+- Earnie release: [2.8.0-rc.5](https://github.com/JochenTCC/Earnie/releases/tag/v2.8.0-rc.5)
+
 ## 2.8.0-rc.1
 
 - Release-Kandidat für Earnie 2.8: mehrere E-Autos und Wallboxen, Brennstoff-Heizungen mit Heizstab, ein genaueres, thermisches Hausmodell, ein Tarif-Editor, Vorbereitung auf die leistungsabhängigen Netzentgelte in Österreich ab 2027 und die Ersparnis aus echten Messwerten.
