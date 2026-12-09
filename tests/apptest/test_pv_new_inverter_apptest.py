@@ -45,7 +45,7 @@ def _no_component_refs(doc: dict) -> None:
         scenario["settings"]["pv_system_ids"] = []
 
 
-@pytest.fixture(autouse=True)
+@pytest.fixture
 def _house_without_inverter(_isolated_backtesting_config):
     _rewrite_json("EARNIE_COMPONENTS_PATH", _empty_components)
     _rewrite_json("EARNIE_BACKTESTING_SCENARIOS_PATH", _no_component_refs)
@@ -64,6 +64,7 @@ def _open_tab(at: AppTest, tab: str) -> AppTest:
     return at
 
 
+@pytest.mark.usefixtures("_house_without_inverter")
 def test_pv_form_creates_inverter_that_is_listed_immediately() -> None:
     at = _open_tab(AppTest.from_file(str(_SCRIPT)).run(timeout=_TIMEOUT_S), "PV-Felder")
     at.number_input(key="__new____planning_pv_kwp").set_value(8.0).run(timeout=_TIMEOUT_S)
@@ -84,3 +85,20 @@ def test_pv_form_creates_inverter_that_is_listed_immediately() -> None:
     assert "Haupt-Wechselrichter" in inv_select.options
     assert inv_select.value == "Haupt-Wechselrichter"
     assert at.text_input(key=f"{inv_id}__planning_inv_label").value == "Haupt-Wechselrichter"
+
+
+@pytest.mark.usefixtures("_isolated_backtesting_config")
+def test_new_inverter_replaces_the_one_chosen_for_an_existing_pv_field() -> None:
+    # Fixture house: PV field "test_pv" on inverter "wr_main" (Haupt-Wechselrichter).
+    at = _open_tab(AppTest.from_file(str(_SCRIPT)).run(timeout=_TIMEOUT_S), "PV-Felder")
+    select_key = "test_pv__planning_pv_inverter_select"
+    assert at.selectbox(key=select_key).value == "Haupt-Wechselrichter"
+
+    at.button(key="test_pv__planning_pv_new_inverter").click().run(timeout=_TIMEOUT_S)
+    assert not at.exception
+
+    new = [i for i in _components()["inverters"] if i["id"] != "wr_main"]
+    assert len(new) == 1
+    pv = next(p for p in _components()["pv_systems"] if p["id"] == "test_pv")
+    assert pv["inverter_id"] == new[0]["id"]
+    assert at.selectbox(key=select_key).value == new[0]["label"]
