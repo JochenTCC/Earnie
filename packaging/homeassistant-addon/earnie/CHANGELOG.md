@@ -2,6 +2,18 @@
 
 Add-on `version:` mirrors the Earnie app release. Official tags bump `earnie` + `earnie_prerelease`; pre-releases bump only `earnie_prerelease`. Prebuilt: `ghcr.io/jochentcc/earnie-addon-{arch}`.
 
+## 2.8.0
+
+- Earnie 2.8 plant mehrere E-Autos und Wallboxen, kennt Brennstoff-Heizungen mit Heizstab, rechnet mit einem genaueren, thermischen Hausmodell, bringt einen Tarif-Editor, berücksichtigt die leistungsabhängigen Netzentgelte in Österreich ab 2027 und zeigt die Ersparnis aus echten Messwerten.
+  - Loxone-Vorlagen und Home-Assistant-Paket neu erzeugen und importieren
+  - Mehrere E-Autos und Wallboxen, auch dynamisch zugeordnet
+  - Öl, Gas, Pellets und Fernwärme mit optionalem Heizstab. Verschiedene Heizsysteme können verglichen werden
+  - Genaueres thermisches Hausmodell und Editor für Verschattung von PV und Fenster
+  - Neu: Tarif-Editor für eigene Tarife
+  - Optimierung für leistungsabhängige Netzentgelte (Österreich ab 2027) vorbereitet
+  - Chart „Mit Earnie gespart“ aus gemessenen Werten
+- Earnie release: [2.8.0](https://github.com/JochenTCC/Earnie/releases/tag/v2.8.0)
+
 ## 2.7.2
 
 - Pins Earnie `2.7.2` (`ghcr.io/jochentcc/earnie-energy:2.7.2`).
