@@ -618,6 +618,33 @@ def test_import_only_grid_counter_is_not_a_mismatch_while_exporting(tmp_path: Pa
     assert closed["grid_import_kw"] == pytest.approx(0.0)
 
 
+def test_import_only_grid_counter_keeps_the_net_mean_in_a_slot_with_export(tmp_path: Path):
+    """Bug (found in the review of c870fd33): an import counter without an export counter
+    replaced the net grid of the slot, so Chart 1 showed 0 kW instead of 3 kW export."""
+    state = tmp_path / "sampler.json"
+    start = datetime(2026, 12, 2, 12, 0, 0)
+    closed = _close_judged_slot(
+        state, start, {"grid": {"total": 2528.43}}, {"grid": {"total": 2528.43}}, pv=0.0, grid=-3.0
+    )
+    assert closed["ist_power_source"]["grid"] == "mean"
+    assert closed["grid_kw"] == pytest.approx(-3.0)
+    assert closed["grid_energy_kwh"] == pytest.approx(-0.75)
+    assert closed["grid_export_kw"] == pytest.approx(3.0)
+    # The import for the capacity charge still comes from the counter.
+    assert closed["grid_import_source"] == sampler.GRID_IMPORT_SOURCE_COUNTER
+
+
+def test_import_only_grid_counter_is_the_net_grid_in_a_slot_without_export(tmp_path: Path):
+    state = tmp_path / "sampler.json"
+    start = datetime(2026, 12, 2, 12, 0, 0)
+    closed = _close_judged_slot(
+        state, start, {"grid": {"total": 2528.43}}, {"grid": {"total": 2528.93}}, pv=0.0, grid=1.8
+    )
+    assert closed["grid_export_kw"] == pytest.approx(0.0)
+    assert closed["ist_power_source"]["grid"] == "counter"
+    assert closed["grid_kw"] == pytest.approx(2.0)
+
+
 def test_import_only_grid_counter_far_from_the_import_mean_is_a_mismatch(tmp_path: Path):
     state = tmp_path / "sampler.json"
     start = datetime(2026, 12, 2, 12, 0, 0)

@@ -586,6 +586,10 @@ def _build_closed_interval(
         closed["soc_start_percent_by_ess"] = {k: round(float(v), 2) for k, v in soc_maps[0].items()}
         closed["soc_end_percent_by_ess"] = {k: round(float(v), 2) for k, v in soc_maps[-1].items()}
     closed.update(_grid_import_from_samples(samples))
+    exports = [max(-float(s.get("grid_kw") or 0.0), 0.0) for s in samples]
+    # Export mean of the samples: an import-only grid counter stands for the net grid only
+    # in a slot without export (overlay_counter_on_closed).
+    closed["grid_export_kw"] = round(sum(exports) / len(exports), 3)
     return closed
 
 

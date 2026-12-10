@@ -578,7 +578,9 @@ def overlay_counter_on_closed(
     sample mean; its channel is listed in ``coarse_counters``. So does a counter that
     jumps by more than ``COUNTER_MAX_POWER_KW`` allows (``implausible_counters``), and
     a PV, grid or flex counter whose power does not match the sample mean
-    (``mismatched_counters``, with both values).
+    (``mismatched_counters``, with both values). A grid import counter without an
+    export counter keeps the grid mean in a slot whose samples show export
+    (``grid_export_kw`` > 0).
     """
     out = dict(closed)
     sources: dict[str, Any] = {
@@ -634,15 +636,18 @@ def overlay_counter_on_closed(
     # (scripts/evaluate_grid_counter_mean.py, docs/dev/signal-thread.md).
     # Without an export register the delta is import only: it is judged against the mean
     # of the positive samples, not the net mean (export would look like a mismatch).
+    import_only = not _has_export_register(open_r.get(CHANNEL_GRID), end_r.get(CHANNEL_GRID))
     if grid_delta is not None and _counter_disagrees(
         out,
         CHANNEL_GRID,
         counter_kw=grid_delta / dt_h,
-        mean_kw=closed.get("grid_kw")
-        if _has_export_register(open_r.get(CHANNEL_GRID), end_r.get(CHANNEL_GRID))
-        else closed.get("grid_import_kw"),
+        mean_kw=closed.get("grid_import_kw") if import_only else closed.get("grid_kw"),
         judge=judge,
     ):
+        grid_delta = None
+    # An import-only counter is the net grid only in a slot without export; with export the
+    # counter would drop it (Chart 1 lost the export), so the grid keeps the net mean.
+    if grid_delta is not None and import_only and float(closed["grid_export_kw"]) > 0.0:
         grid_delta = None
     if grid_delta is not None:
         out["grid_energy_kwh"] = round(grid_delta, 4)
