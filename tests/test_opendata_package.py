@@ -194,7 +194,10 @@ def test_earnie_tests_never_use_the_repo_cache():
 
 
 # Product packages (pyproject ``packages.find``) plus the entry points in the repo root.
-PRODUCT_DIRS = ("optimizer", "data", "integrations", "runtime_store", "ui", "simulation", "scripts", "ehal")
+PRODUCT_DIRS = (
+    "optimizer", "data", "integrations", "runtime_store", "ui", "simulation", "scripts", "ehal",
+    "live_cycle",
+)
 # Day-Ahead prices come from Earnie-TarEd's market module (Earnie-TarEd P4a); the host only names the shadow feed.
 HOST_NAMED_OUTSIDE_OPENDATA = {
     "data/tared_live_market.py",

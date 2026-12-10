@@ -22,6 +22,7 @@ SCAN_DIRS = (
     "settings",
     "house_config",
     "simulation",
+    "live_cycle",
 )
 SCAN_FILES = ("main.py",)
 

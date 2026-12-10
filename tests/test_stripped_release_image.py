@@ -41,6 +41,7 @@ IMAGE_DIRS = (
     "settings",
     "ehal",
     "opendata",
+    "live_cycle",
 )
 IMAGE_TOP_FILES = ("logger_config.py", "app.py", "main.py", "config.py", "version.py")
 
