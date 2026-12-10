@@ -1698,132 +1698,42 @@ def _sent_snapshot(
 
 
 
-def _main_cycle(
-    run_trigger: str, timing: CycleTimer, *, tick: datetime | None = None
-) -> bool:
-    run = _begin_cycle_run(run_trigger, timing, tick)
-    out_of_band = run.out_of_band
-    early_start = run.early_start
-    closed_interval, plausibility_interval = _closed_interval_for_run(run)
-    _log_cycle_banner(run)
-    inputs = _read_cycle_inputs(run)
-    if inputs is None:
-        return False
-    current_soc = inputs.reported_soc
-    current_soc_by_id = inputs.soc_by_id
-    planning_window = inputs.planning_window
-    optimization_matrix = inputs.optimization_matrix
-    pv_forecast_sources = inputs.pv_forecast_sources
-    pv_forecast_primary = inputs.pv_forecast_primary
-    pv_forecast_kw_for_log = inputs.pv_forecast_kw_for_log
-    sunrise_soc_min_index = inputs.sunrise_soc_min_index
-    live_power = inputs.live_power
-    flex_kw_for_matrix = inputs.flex_kw_for_matrix
-    pv_snow_log = inputs.pv_snow_log
+@dataclass(frozen=True)
+class SavingsForecast:
+    """Savings forecast of the sent plan (P15); ``None`` values when there is none."""
 
-    reported_soc = float(current_soc)
-    current_soc = _plausible_soc(inputs, plausibility_interval)
-    consumers = _resolve_consumers(inputs)
-    current_hour = consumers.current_hour
-    targets = consumers.targets
-    live_consumers = consumers.live_consumers
-    absent_status = consumers.absent_status
-    thermal_observability = consumers.thermal_observability
-    recorder_token = _begin_recording(inputs, current_soc, targets)
-    with timing.phase("prepare"):
-        prepared = _prepare_plan_inputs(inputs, consumers, current_soc, recorder_token)
-    optimization_matrix = prepared.optimization_matrix
-    targets = prepared.targets
-    charging_contexts = prepared.charging_contexts
-    filter_contexts = prepared.filter_contexts
-    consumer_remaining = prepared.consumer_remaining
-    delivery_plausibility = prepared.delivery_plausibility
-    telemetry_for_export = prepared.telemetry
-    battery_params = prepared.battery_params
-    active_reserves = prepared.active_reserves
-    min_soc_cycle = prepared.min_soc_cycle
-    standby_packs = prepared.standby_packs
-    standby_plans = prepared.standby_plans
-    export_ctx = prepared.export_ctx
-    import_ctx = prepared.import_ctx
-    from optimizer.powerstation_live import (
-        advance_virtual_reserves_from_plan,
-        cycle_powerstation_charge_kw,
-        cycle_standby_source_selects,
-        physical_charge_setpoints_kw,
-        planned_powerstation_loxone_sent,
-        update_reserve_fill_basis,
-        write_cycle_powerstation_setpoints,
-    )
-    from optimizer.powerstation_standby import live_source_and_charge
-    from optimizer.slot_duration import DEFAULT_DT_H
-    from settings.ess_limits_resolve import apply_effective_ess_limits
-    solved = _solve(timing, inputs, consumers, prepared, current_soc)
-    mode = solved.mode
-    target_power = solved.target_power
-    target_soc = solved.target_soc
-    consumer_powers = solved.consumer_powers
-    consumer_pv_follow = solved.consumer_pv_follow
+    horizon_schedule: Any
+    savings_info: dict | None
+    savings_snapshot: dict | None
+
+
+@dataclass(frozen=True)
+class CycleOutputs:
+    """What persistence needs besides the phase results.
+
+    The orchestrator's own values (SoC to plan with, closed interval, PV delta, recorder
+    token) and the sent snapshot and delivery registration of the writes (P14g–h).
+    """
+
+    current_soc: Any
+    closed_interval: dict | None
+    pv_delta: float
+    recorder_token: Any
+    loxone_sent: dict
+    delivery_compliance: Any
+
+
+def _forecast_savings(
+    timing: CycleTimer,
+    inputs: CycleInputs,
+    consumers: ConsumerSetup,
+    prepared: PreparedPlan,
+    solved: SolveResult,
+    current_soc,
+    closed_interval: dict | None,
+) -> SavingsForecast:
+    """P15: savings of the sent plan against the baselines (no own solve)."""
     milp_plan = solved.milp_plan
-    urgent_obs = solved.urgent_obs
-    solve_log = solved.solve_log
-    if early_start:
-        closed_interval = _hold_and_close_interval(run)
-    pv_delta = _read_pv_delta(out_of_band)
-
-    with timing.phase("writes"):
-        control = _derive_control(solved, prepared, thermal_observability, current_soc)
-        mode = control.mode
-        target_power = control.target_power
-        target_soc = control.target_soc
-        plant_curtail_kw = control.plant_curtail_kw
-        heat_storage_targets = control.heat_storage_targets
-        heat_forced_charge = control.heat_forced_charge
-        export_cap = control.export_cap
-        battery_plan_kw = control.battery_plan_kw
-        automatik_discharge_cap = control.automatik_discharge_cap
-        powerstation = _write_powerstation_setpoints(prepared)
-        phys_charge = powerstation.phys_charge
-        standby_sources = powerstation.standby_sources
-
-        logger.info(
-            "Berechnete Werte für Loxone -> MODE: %s | TARGET_POWER: %s kW | "
-            "TARGET_SOC: %s | Verbraucher: %s | pv_follow: %s",
-            mode, target_power, target_soc, consumer_powers, consumer_pv_follow,
-        )
-
-        current_market_item = optimization_matrix[0]
-
-        writes = _dispatch_setpoints(control, solved, prepared, powerstation.writes)
-        ehal_writes = writes.ehal_writes
-        loxone_writes = writes.loxone_writes
-
-        # Reserve P2: keep the fill price of a held reserve for the next re-plan. After the
-        # setpoint writes: a failure here must not leave the slot without control.
-        update_reserve_fill_basis(
-            battery_params, optimization_matrix, active_reserves, dt_h=DEFAULT_DT_H
-        )
-
-        measured = _measure_live_flex(live_power, consumers, solved, prepared)
-        live_power = measured.live_power
-        total_kw = measured.total_kw
-        flex_kw = measured.flex_kw
-        flex_chart_kw = measured.flex_chart_kw
-        live_flex_measured = measured.measured_ids
-        loxone_sent, sent_flex_kw = _sent_snapshot(
-            control, solved, prepared, live_consumers, powerstation
-        )
-
-        delivery_compliance = optimizer.register_consumer_delivery(
-            consumer_powers,
-            charging_contexts=charging_contexts,
-            consumers=live_consumers,
-            live_flex_kw=flex_kw,
-            sent_flex_kw=sent_flex_kw,
-            book_planned=not out_of_band,
-        )
-    cycle_duration_stats.mark_writes_done()
-
     savings_snapshot = None
     savings_info = None
     # Chart 1 and the forecast show the plan that was sent (no own solve). The Automatik
@@ -1840,21 +1750,21 @@ def _main_cycle(
         else:
             try:
                 savings_info = optimizer.calculate_optimization_savings(
-                    optimization_matrix,
+                    prepared.optimization_matrix,
                     float(current_soc),
-                    consumer_daily_targets_kwh=targets,
-                    sunrise_soc_min_index=sunrise_soc_min_index,
-                    filter_contexts=filter_contexts,
-                    consumers=live_consumers,
-                    current_soc_by_id=current_soc_by_id or None,
+                    consumer_daily_targets_kwh=prepared.targets,
+                    sunrise_soc_min_index=inputs.sunrise_soc_min_index,
+                    filter_contexts=prepared.filter_contexts,
+                    consumers=consumers.live_consumers,
+                    current_soc_by_id=inputs.soc_by_id or None,
                     baseline_initial_soc=savings_ledger_daemon.planning_shadow_soc(
                         closed_interval
                     ),
                     horizon_schedule=horizon_schedule,
-                    horizon_targets_kwh=consumer_remaining,
-                    charging_contexts=charging_contexts,
+                    horizon_targets_kwh=prepared.consumer_remaining,
+                    charging_contexts=prepared.charging_contexts,
                     # The plan's batteries: live limits and reserves bind the baselines too.
-                    battery_params=battery_params,
+                    battery_params=prepared.battery_params,
                     # Store-planned heat pumps: BL Ziel delivers the plan's energy.
                     plan_energy_ids=milp_plan.get(HEAT_STORE_PLANNED_KEY, ()),
                 )
@@ -1862,244 +1772,475 @@ def _main_cycle(
                 logger.info(
                     "Prognostizierte Ersparnis (%d h): %.3f € vs BL Ziel "
                     "(%.3f € optimiert / %.3f € BL Ziel)",
-                    len(optimization_matrix),
+                    len(prepared.optimization_matrix),
                     savings_snapshot["savings_matched_euro"],
                     savings_snapshot["optimized_cost_euro"],
                     savings_snapshot["matched_baseline_cost_euro"],
                 )
             except Exception as exc:
                 logger.warning("Einsparungs-Prognose konnte nicht berechnet werden: %s", exc)
+    return SavingsForecast(
+        horizon_schedule=horizon_schedule,
+        savings_info=savings_info,
+        savings_snapshot=savings_snapshot,
+    )
 
+
+def _persist_cycle(
+    run: CycleRun,
+    inputs: CycleInputs,
+    consumers: ConsumerSetup,
+    prepared: PreparedPlan,
+    solved: SolveResult,
+    control: ControlDecision,
+    writes: SetpointWrites,
+    measured: LiveMeasurement,
+    savings: SavingsForecast,
+    outputs: CycleOutputs,
+) -> None:
+    """P16: cons_data, run state, display snapshot, history, ledger, cap report, recorder."""
+    if not run.out_of_band:
+        _record_cons_data(measured, outputs.pv_delta)
+    consumption_snapshot = _consumption_snapshot(measured)
+    _save_cycle_outputs(
+        run,
+        inputs,
+        consumers,
+        prepared,
+        solved,
+        control,
+        writes,
+        measured,
+        savings,
+        outputs,
+        consumption_snapshot,
+    )
+    milp_plan = solved.milp_plan
+    cap_report = milp_plan.get("import_cap_report") if isinstance(milp_plan, dict) else None
+    _save_import_cap_report(cap_report)
+    _finish_recording(run, prepared, solved, control, outputs.recorder_token, cap_report)
+
+
+def _record_cons_data(measured: LiveMeasurement, pv_delta: float) -> None:
+    """Measured loads into cons_data (regular runs only); a failure is logged."""
+    try:
+        written = cons_data_store.record_and_maybe_flush(
+            total_kw=measured.total_kw,
+            pv_kwh_interval=pv_delta,
+            flex_kw=measured.flex_kw,
+        )
+        if written:
+            logger.info(
+                "cons_data: %s Stunde(n) in cons_data.csv geschrieben.", written
+            )
+    except Exception as e:
+        logger.warning(
+            "cons_data: Messwerte konnten nicht gespeichert werden: %s", e
+        )
+
+
+def _consumption_snapshot(measured: LiveMeasurement) -> dict | None:
+    """Consumption snapshot for the production log; ``None`` without (or with dead) telemetry."""
+    consumption_snapshot = None
+    if measured.live_power:
+        consumption_snapshot = live_consumption.build_consumption_snapshot(
+            measured.live_power, measured.flex_chart_kw
+        )
+        if live_consumption.is_dead_telemetry_snapshot(consumption_snapshot):
+            logger.warning(
+                "Live-Telemetrie liefert Nullwerte (PV/Haus/Netz/Batterie) — "
+                "consumption_snapshot wird nicht ins Produktiv-Log geschrieben."
+            )
+            consumption_snapshot = None
+    return consumption_snapshot
+
+
+def _save_cycle_outputs(
+    run: CycleRun,
+    inputs: CycleInputs,
+    consumers: ConsumerSetup,
+    prepared: PreparedPlan,
+    solved: SolveResult,
+    control: ControlDecision,
+    writes: SetpointWrites,
+    measured: LiveMeasurement,
+    savings: SavingsForecast,
+    outputs: CycleOutputs,
+    consumption_snapshot: dict | None,
+) -> None:
+    """Run payload, decision sample, run state, display snapshot, history and ledger.
+
+    One ``try``: a failure skips everything after it (e.g. no ``k_act`` in row 0).
+    """
+    try:
+        run_payload = _run_payload(
+            run,
+            inputs,
+            consumers,
+            prepared,
+            solved,
+            control,
+            writes,
+            measured,
+            savings,
+            outputs,
+            consumption_snapshot,
+        )
+        if consumption_snapshot is not None:
+            power_interval_sampler.note_decision_sample(
+                consumption_snapshot,
+                soc_percent=float(outputs.current_soc),
+                soc_percent_by_ess=inputs.soc_by_id or None,
+            )
+        # A failed save must not skip the display snapshot below: without it Chart 1
+        # would keep the previous cycle's plan as the current one.
+        _save_run_state(run_payload)
+        _save_display_snapshot(
+            run_payload,
+            savings,
+            outputs.current_soc,
+            prepared.optimization_matrix,
+            inputs.planning_window,
+        )
+        try:
+            optimization_history.append_production_run(run_payload)
+        except OSError as exc:
+            logger.warning("optimization_history: Anhängen fehlgeschlagen: %s", exc)
+        # Savings ledger (Ledger P5): books the slot closed by this cycle; never raises.
+        savings_ledger_daemon.on_cycle(outputs.closed_interval, run_payload)
+    except Exception as e:
+        logger.warning("Durchlauf konnte nicht vollständig gespeichert werden: %s", e)
+
+
+def _run_payload(
+    run: CycleRun,
+    inputs: CycleInputs,
+    consumers: ConsumerSetup,
+    prepared: PreparedPlan,
+    solved: SolveResult,
+    control: ControlDecision,
+    writes: SetpointWrites,
+    measured: LiveMeasurement,
+    savings: SavingsForecast,
+    outputs: CycleOutputs,
+    consumption_snapshot: dict | None,
+) -> dict:
+    """Production log entry of this cycle (run state, history, display snapshot, ledger)."""
+    current_market_item = prepared.optimization_matrix[0]
+    if "k_act" not in current_market_item:
+        raise KeyError(
+            "optimization_matrix[0] fehlt 'k_act' (Bezugspreis Cent/kWh) "
+            "für market_price_cent im Produktiv-Log."
+        )
+    market_price_cent = round(float(current_market_item["k_act"]), 4)
+    epex_price_cent = round(float(current_market_item["price_buy"]), 4)
+    from integrations.ehal_write import load_published_records
+    from optimizer.powerstation_soc_chart import load_virtual_soc_by_id
+
+    soc_percent_by_ess = {
+        str(ess_id): round(float(soc), 2)
+        for ess_id, soc in (inputs.soc_by_id or {}).items()
+    }
+    soc_percent_by_ess.update(load_virtual_soc_by_id())
+    shadow_battery_limits = _shadow_battery_limits(prepared.battery_params)
+    run_payload = {
+        "source": "main.py",
+        "success": True,
+        "run_trigger": run.run_trigger,
+        "silent_mode": config.is_silent_mode(),
+        "optimization_interval_sec": optimization_schedule.optimization_interval_seconds(),
+        "event_trigger_snapshot": {},
+        "loxone_sent": outputs.loxone_sent,
+        "loxone_writes": writes.loxone_writes,
+        "ehal_writes": writes.ehal_writes,
+        "ehal_published": load_published_records(),
+        "soc_percent": round(float(outputs.current_soc), 2),
+        "soc_percent_by_ess": soc_percent_by_ess,
+        "reported_soc_percent": round(float(inputs.reported_soc), 2),
+        "pv_delta_kwh": round(float(outputs.pv_delta), 4),
+        "market_price_cent": market_price_cent,
+        "epex_price_cent": epex_price_cent,
+        "k_push_act": round(
+            k_push_act_for_matrix_row(
+                current_market_item,
+                config.get_push_price_cent(),
+            ),
+            4,
+        ),
+        "forecast_pv_kw": round(inputs.pv_forecast_kw_for_log, 3),
+        "pv_forecast_sources": inputs.pv_forecast_sources,
+        "pv_forecast_primary": inputs.pv_forecast_primary,
+        **({"pv_snow": inputs.pv_snow_log} if inputs.pv_snow_log else {}),
+        **_run_payload_plan(
+            consumers, prepared, solved, control, measured, savings, outputs, consumption_snapshot
+        ),
+    }
+    if shadow_battery_limits is not None:
+        run_payload["shadow_battery_limits"] = shadow_battery_limits
+    return run_payload
+
+
+def _shadow_battery_limits(battery_params) -> dict | None:
+    """Savings ledger v4: the plan battery's limits for the shadow plant; ``None`` without one.
+
+    Without a plant battery (house batteries with different control modes) the entry carries
+    no limits; the cycle is still saved and logged.
+    """
+    shadow_battery_limits = None
+    try:
+        shadow_battery_limits = plan_battery_limits(battery_params)
+    except ValueError as exc:
+        logger.warning(
+            "run_state: shadow_battery_limits nicht berechenbar, Eintrag ohne Limits: %s",
+            exc,
+        )
+    return shadow_battery_limits
+
+
+def _run_payload_plan(
+    consumers: ConsumerSetup,
+    prepared: PreparedPlan,
+    solved: SolveResult,
+    control: ControlDecision,
+    measured: LiveMeasurement,
+    savings: SavingsForecast,
+    outputs: CycleOutputs,
+    consumption_snapshot: dict | None,
+) -> dict:
+    """Plan, consumer and measurement part of the run payload (after the price / PV part)."""
+    return {
+        "forecast_consumption_kw": round(
+            float(prepared.optimization_matrix[0]["expected_p_act"]), 3
+        ),
+        "mode": int(control.mode),
+        "target_power_kw": round(float(control.target_power), 3),
+        "target_soc_percent": round(float(control.target_soc), 1),
+        "battery_plan_kw": control.battery_plan_kw,
+        "consumer_powers_kw": {
+            k: round(float(v), 3) for k, v in solved.consumer_powers.items()
+        },
+        "consumer_remaining_kwh": {
+            k: round(float(v), 3) for k, v in prepared.consumer_remaining.items()
+        },
+        "charging_contexts": optimizer.serialize_charging_contexts(
+            prepared.charging_contexts
+        ),
+        "filter_contexts": optimizer.serialize_filter_contexts(prepared.filter_contexts),
+        "ev_assignments": ev_assignment_live.snapshot(),
+        "urgent_rule_observability": solved.urgent_obs,
+        "consumer_pv_follow": {
+            k: int(v) for k, v in solved.consumer_pv_follow.items()
+        },
+        "flex_live_kw": measured.flex_chart_kw,
+        "flex_measured_ids": sorted(measured.measured_ids),
+        "delivery_compliance": outputs.delivery_compliance,
+        "delivery_plausibility": prepared.delivery_plausibility,
+        "thermal_observability": consumers.thermal_observability,
+        "savings_snapshot": savings.savings_snapshot,
+        "consumption_snapshot": consumption_snapshot,
+        "closed_interval": outputs.closed_interval,
+        "current_hour": int(consumers.current_hour),
+    }
+
+
+def _save_run_state(run_payload: dict) -> None:
+    """Run state file; a failure is logged. A saved successful run counts for the usage ping."""
+    run_state_saved = False
+    try:
+        run_state.save_run_state(run_payload)
+        run_state_saved = True
+        logger.info("run_state: Durchlauf in optimizer_run_state.json gespeichert.")
+    except Exception as exc:
+        logger.warning("run_state: Zustand konnte nicht gespeichert werden: %s", exc)
+    if run_state_saved and run_payload.get("success"):
+        from runtime_store.usage_ping import note_live_cycle_success
+
+        note_live_cycle_success()
+
+
+def _save_display_snapshot(
+    run_payload: dict,
+    savings: SavingsForecast,
+    current_soc,
+    optimization_matrix: list,
+    planning_window,
+) -> None:
+    """Chart 1 snapshot: the sent plan, or "kein Plan" (no solve / failed forecast)."""
+    savings_info = savings.savings_info
+    if savings_info:
+        try:
+            overlaid_rows = optimizer.overlay_main_run_on_rows(
+                savings_info["optimized_rows"],
+                run_payload,
+            )
+            debug_payload = live_optimization_debug.build_debug_payload(
+                savings_info,
+                overlaid_rows,
+                savings_info["baseline_rows"],
+                kind="live",
+                initial_soc=float(current_soc),
+                main_state=run_payload,
+                quarter_hour_slot=optimization_schedule.quarter_hour_slot_key(),
+                sync_reason="main_synced",
+                optimized_rows_raw=savings_info["optimized_rows"],
+                matched_baseline_rows=savings_info.get("matched_baseline_rows"),
+                baseline_same_flex_rows=savings_info.get(
+                    "baseline_same_flex_rows"
+                ),
+                source="main.py",
+                planning_matrix=optimization_matrix,
+                planning_window=serialize_planning_window(planning_window),
+            )
+            live_optimization_debug.save_debug_snapshot(debug_payload)
+            logger.info(
+                "live_optimization_debug: Anzeige-Snapshot gespeichert (%d Sim-Zeilen).",
+                len(overlaid_rows),
+            )
+        except Exception as exc:
+            logger.warning(
+                "live_optimization_debug: Snapshot konnte nicht gespeichert werden: %s",
+                exc,
+            )
+            # Same as a failed forecast: the previous cycle's plan must not stay
+            # in Chart 1 as the current one.
+            _save_no_plan_snapshot(
+                run_payload,
+                current_soc,
+                optimization_matrix,
+                planning_window,
+                reason=live_optimization_debug.NO_PLAN_FORECAST_FAILED,
+            )
+    elif savings.horizon_schedule is None:
+        _save_no_plan_snapshot(
+            run_payload, current_soc, optimization_matrix, planning_window
+        )
+    else:
+        # The plan was sent but its chart / forecast simulation failed: without a
+        # snapshot Chart 1 would keep showing the previous cycle's plan as current.
+        _save_no_plan_snapshot(
+            run_payload,
+            current_soc,
+            optimization_matrix,
+            planning_window,
+            reason=live_optimization_debug.NO_PLAN_FORECAST_FAILED,
+        )
+
+
+def _finish_recording(
+    run: CycleRun,
+    prepared: PreparedPlan,
+    solved: SolveResult,
+    control: ControlDecision,
+    recorder_token,
+    cap_report: dict | None,
+) -> None:
+    """Recorder line with the converted mode, flags and solve log; a failure is logged."""
+    try:
+        immediate = any(
+            bool((ctx or {}).get("immediate_charge"))
+            for ctx in (prepared.charging_contexts or {}).values()
+        )
+        cycle_recorder.finish_cycle(
+            recorder_token,
+            mode=int(control.mode),
+            target_power_kw=round(float(control.target_power), 3),
+            battery_plan_kw=control.battery_plan_kw,
+            consumer_powers_kw={
+                k: round(float(v), 3) for k, v in solved.consumer_powers.items()
+            },
+            flags={
+                "override": bool(config.is_silent_mode()),
+                "immediate_charging": immediate,
+                "out_of_band": bool(run.out_of_band),
+                "manual_intervention": False,
+            },
+            solver=solved.solve_log,
+            import_cap_report=cap_report,
+        )
+    except Exception as exc:  # noqa: BLE001 — never abort live run
+        logger.warning("cycle_recorder: finish_cycle failed: %s", exc)
+
+
+
+def _main_cycle(
+    run_trigger: str, timing: CycleTimer, *, tick: datetime | None = None
+) -> bool:
+    """One optimization cycle: inputs, plan, setpoint writes, persistence.
+
+    Phases P0–P16 (``docs/dev/main-cycle-split.md`` §2); each returns its result, the data
+    flow between them stays here. ``False``: aborted before planning (no SoC, no prices).
+    """
+    run = _begin_cycle_run(run_trigger, timing, tick)
+    closed_interval, plausibility_interval = _closed_interval_for_run(run)
+    _log_cycle_banner(run)
+    inputs = _read_cycle_inputs(run)
+    if inputs is None:
+        return False
+    current_soc = _plausible_soc(inputs, plausibility_interval)
+    consumers = _resolve_consumers(inputs)
+    recorder_token = _begin_recording(inputs, current_soc, consumers.targets)
+    with timing.phase("prepare"):
+        prepared = _prepare_plan_inputs(inputs, consumers, current_soc, recorder_token)
+    solved = _solve(timing, inputs, consumers, prepared, current_soc)
+    if run.early_start:
+        closed_interval = _hold_and_close_interval(run)
+    pv_delta = _read_pv_delta(run.out_of_band)
+
+    with timing.phase("writes"):
+        control = _derive_control(
+            solved, prepared, consumers.thermal_observability, current_soc
+        )
+        powerstation = _write_powerstation_setpoints(prepared)
+        logger.info(
+            "Berechnete Werte für Loxone -> MODE: %s | TARGET_POWER: %s kW | "
+            "TARGET_SOC: %s | Verbraucher: %s | pv_follow: %s",
+            control.mode,
+            control.target_power,
+            control.target_soc,
+            solved.consumer_powers,
+            solved.consumer_pv_follow,
+        )
+        writes = _dispatch_setpoints(control, solved, prepared, powerstation.writes)
+        from optimizer.powerstation_live import update_reserve_fill_basis
+        from optimizer.slot_duration import DEFAULT_DT_H
+
+        # Reserve P2: keep the fill price of a held reserve for the next re-plan. After the
+        # setpoint writes: a failure here must not leave the slot without control.
+        update_reserve_fill_basis(
+            prepared.battery_params,
+            prepared.optimization_matrix,
+            prepared.active_reserves,
+            dt_h=DEFAULT_DT_H,
+        )
+        measured = _measure_live_flex(inputs.live_power, consumers, solved, prepared)
+        loxone_sent, sent_flex_kw = _sent_snapshot(
+            control, solved, prepared, consumers.live_consumers, powerstation
+        )
+        delivery_compliance = optimizer.register_consumer_delivery(
+            solved.consumer_powers,
+            charging_contexts=prepared.charging_contexts,
+            consumers=consumers.live_consumers,
+            live_flex_kw=measured.flex_kw,
+            sent_flex_kw=sent_flex_kw,
+            book_planned=not run.out_of_band,
+        )
+    cycle_duration_stats.mark_writes_done()
+
+    savings = _forecast_savings(
+        timing, inputs, consumers, prepared, solved, current_soc, closed_interval
+    )
+    outputs = CycleOutputs(
+        current_soc=current_soc,
+        closed_interval=closed_interval,
+        pv_delta=pv_delta,
+        recorder_token=recorder_token,
+        loxone_sent=loxone_sent,
+        delivery_compliance=delivery_compliance,
+    )
     with timing.phase("persist"):
-        if not out_of_band:
-            try:
-                written = cons_data_store.record_and_maybe_flush(
-                    total_kw=total_kw,
-                    pv_kwh_interval=pv_delta,
-                    flex_kw=flex_kw,
-                )
-                if written:
-                    logger.info(
-                        "cons_data: %s Stunde(n) in cons_data.csv geschrieben.", written
-                    )
-            except Exception as e:
-                logger.warning(
-                    "cons_data: Messwerte konnten nicht gespeichert werden: %s", e
-                )
-
-        consumption_snapshot = None
-        if live_power:
-            consumption_snapshot = live_consumption.build_consumption_snapshot(
-                live_power, flex_chart_kw
-            )
-            if live_consumption.is_dead_telemetry_snapshot(consumption_snapshot):
-                logger.warning(
-                    "Live-Telemetrie liefert Nullwerte (PV/Haus/Netz/Batterie) — "
-                    "consumption_snapshot wird nicht ins Produktiv-Log geschrieben."
-                )
-                consumption_snapshot = None
-
-        try:
-            if "k_act" not in current_market_item:
-                raise KeyError(
-                    "optimization_matrix[0] fehlt 'k_act' (Bezugspreis Cent/kWh) "
-                    "für market_price_cent im Produktiv-Log."
-                )
-            market_price_cent = round(float(current_market_item["k_act"]), 4)
-            epex_price_cent = round(float(current_market_item["price_buy"]), 4)
-            from integrations.ehal_write import load_published_records
-            from optimizer.powerstation_soc_chart import load_virtual_soc_by_id
-
-            soc_percent_by_ess = {
-                str(ess_id): round(float(soc), 2)
-                for ess_id, soc in (current_soc_by_id or {}).items()
-            }
-            soc_percent_by_ess.update(load_virtual_soc_by_id())
-            # Savings ledger v4: the shadow plant books this slot under the plan battery's
-            # limits. Without a plant battery (house batteries with different control modes)
-            # the entry carries no limits; the cycle is still saved and logged.
-            shadow_battery_limits = None
-            try:
-                shadow_battery_limits = plan_battery_limits(battery_params)
-            except ValueError as exc:
-                logger.warning(
-                    "run_state: shadow_battery_limits nicht berechenbar, Eintrag ohne Limits: %s",
-                    exc,
-                )
-
-            run_payload = {
-                "source": "main.py",
-                "success": True,
-                "run_trigger": run_trigger,
-                "silent_mode": config.is_silent_mode(),
-                "optimization_interval_sec": optimization_schedule.optimization_interval_seconds(),
-                "event_trigger_snapshot": {},
-                "loxone_sent": loxone_sent,
-                "loxone_writes": loxone_writes,
-                "ehal_writes": ehal_writes,
-                "ehal_published": load_published_records(),
-                "soc_percent": round(float(current_soc), 2),
-                "soc_percent_by_ess": soc_percent_by_ess,
-                "reported_soc_percent": round(float(reported_soc), 2),
-                "pv_delta_kwh": round(float(pv_delta), 4),
-                "market_price_cent": market_price_cent,
-                "epex_price_cent": epex_price_cent,
-                "k_push_act": round(
-                    k_push_act_for_matrix_row(
-                        current_market_item,
-                        config.get_push_price_cent(),
-                    ),
-                    4,
-                ),
-                "forecast_pv_kw": round(pv_forecast_kw_for_log, 3),
-                "pv_forecast_sources": pv_forecast_sources,
-                "pv_forecast_primary": pv_forecast_primary,
-                **({"pv_snow": pv_snow_log} if pv_snow_log else {}),
-                "forecast_consumption_kw": round(
-                    float(optimization_matrix[0]["expected_p_act"]), 3
-                ),
-                "mode": int(mode),
-                "target_power_kw": round(float(target_power), 3),
-                "target_soc_percent": round(float(target_soc), 1),
-                "battery_plan_kw": battery_plan_kw,
-                "consumer_powers_kw": {
-                    k: round(float(v), 3) for k, v in consumer_powers.items()
-                },
-                "consumer_remaining_kwh": {
-                    k: round(float(v), 3) for k, v in consumer_remaining.items()
-                },
-                "charging_contexts": optimizer.serialize_charging_contexts(
-                    charging_contexts
-                ),
-                "filter_contexts": optimizer.serialize_filter_contexts(filter_contexts),
-                "ev_assignments": ev_assignment_live.snapshot(),
-                "urgent_rule_observability": urgent_obs,
-                "consumer_pv_follow": {
-                    k: int(v) for k, v in consumer_pv_follow.items()
-                },
-                "flex_live_kw": flex_chart_kw,
-                "flex_measured_ids": sorted(live_flex_measured),
-                "delivery_compliance": delivery_compliance,
-                "delivery_plausibility": delivery_plausibility,
-                "thermal_observability": thermal_observability,
-                "savings_snapshot": savings_snapshot,
-                "consumption_snapshot": consumption_snapshot,
-                "closed_interval": closed_interval,
-                "current_hour": int(current_hour),
-            }
-            if shadow_battery_limits is not None:
-                run_payload["shadow_battery_limits"] = shadow_battery_limits
-            if consumption_snapshot is not None:
-                power_interval_sampler.note_decision_sample(
-                    consumption_snapshot,
-                    soc_percent=float(current_soc),
-                    soc_percent_by_ess=current_soc_by_id or None,
-                )
-            # A failed save must not skip the display snapshot below: without it Chart 1
-            # would keep the previous cycle's plan as the current one.
-            run_state_saved = False
-            try:
-                run_state.save_run_state(run_payload)
-                run_state_saved = True
-                logger.info("run_state: Durchlauf in optimizer_run_state.json gespeichert.")
-            except Exception as exc:
-                logger.warning("run_state: Zustand konnte nicht gespeichert werden: %s", exc)
-            if run_state_saved and run_payload.get("success"):
-                from runtime_store.usage_ping import note_live_cycle_success
-
-                note_live_cycle_success()
-            if savings_info:
-                try:
-                    overlaid_rows = optimizer.overlay_main_run_on_rows(
-                        savings_info["optimized_rows"],
-                        run_payload,
-                    )
-                    debug_payload = live_optimization_debug.build_debug_payload(
-                        savings_info,
-                        overlaid_rows,
-                        savings_info["baseline_rows"],
-                        kind="live",
-                        initial_soc=float(current_soc),
-                        main_state=run_payload,
-                        quarter_hour_slot=optimization_schedule.quarter_hour_slot_key(),
-                        sync_reason="main_synced",
-                        optimized_rows_raw=savings_info["optimized_rows"],
-                        matched_baseline_rows=savings_info.get("matched_baseline_rows"),
-                        baseline_same_flex_rows=savings_info.get(
-                            "baseline_same_flex_rows"
-                        ),
-                        source="main.py",
-                        planning_matrix=optimization_matrix,
-                        planning_window=serialize_planning_window(planning_window),
-                    )
-                    live_optimization_debug.save_debug_snapshot(debug_payload)
-                    logger.info(
-                        "live_optimization_debug: Anzeige-Snapshot gespeichert (%d Sim-Zeilen).",
-                        len(overlaid_rows),
-                    )
-                except Exception as exc:
-                    logger.warning(
-                        "live_optimization_debug: Snapshot konnte nicht gespeichert werden: %s",
-                        exc,
-                    )
-                    # Same as a failed forecast: the previous cycle's plan must not stay
-                    # in Chart 1 as the current one.
-                    _save_no_plan_snapshot(
-                        run_payload,
-                        current_soc,
-                        optimization_matrix,
-                        planning_window,
-                        reason=live_optimization_debug.NO_PLAN_FORECAST_FAILED,
-                    )
-            elif horizon_schedule is None:
-                _save_no_plan_snapshot(
-                    run_payload, current_soc, optimization_matrix, planning_window
-                )
-            else:
-                # The plan was sent but its chart / forecast simulation failed: without a
-                # snapshot Chart 1 would keep showing the previous cycle's plan as current.
-                _save_no_plan_snapshot(
-                    run_payload,
-                    current_soc,
-                    optimization_matrix,
-                    planning_window,
-                    reason=live_optimization_debug.NO_PLAN_FORECAST_FAILED,
-                )
-            try:
-                optimization_history.append_production_run(run_payload)
-            except OSError as exc:
-                logger.warning("optimization_history: Anhängen fehlgeschlagen: %s", exc)
-            # Savings ledger (Ledger P5): books the slot closed by this cycle; never raises.
-            savings_ledger_daemon.on_cycle(closed_interval, run_payload)
-        except Exception as e:
-            logger.warning("Durchlauf konnte nicht vollständig gespeichert werden: %s", e)
-
-        cap_report = milp_plan.get("import_cap_report") if isinstance(milp_plan, dict) else None
-        _save_import_cap_report(cap_report)
-        try:
-            immediate = any(
-                bool((ctx or {}).get("immediate_charge"))
-                for ctx in (charging_contexts or {}).values()
-            )
-            cycle_recorder.finish_cycle(
-                recorder_token,
-                mode=int(mode),
-                target_power_kw=round(float(target_power), 3),
-                battery_plan_kw=battery_plan_kw,
-                consumer_powers_kw={
-                    k: round(float(v), 3) for k, v in consumer_powers.items()
-                },
-                flags={
-                    "override": bool(config.is_silent_mode()),
-                    "immediate_charging": immediate,
-                    "out_of_band": bool(out_of_band),
-                    "manual_intervention": False,
-                },
-                solver=solve_log,
-                import_cap_report=cap_report,
-            )
-        except Exception as exc:  # noqa: BLE001 — never abort live run
-            logger.warning("cycle_recorder: finish_cycle failed: %s", exc)
+        _persist_cycle(
+            run, inputs, consumers, prepared, solved, control, writes, measured, savings, outputs
+        )
     return True
 
 
