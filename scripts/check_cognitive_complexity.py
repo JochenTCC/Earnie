@@ -203,11 +203,17 @@ def ratchet_violations(current: dict[str, int], baseline: dict[str, int]) -> lis
 
 
 def _move_source(key: str, value: int, dropped: dict[str, int]) -> str | None:
-    """A dropped entry the function ``key`` may have moved from: same name, no lower value."""
-    for old_key, old_value in sorted(dropped.items()):
-        if _key_name(old_key) == _key_name(key) and old_value >= value:
-            return old_key
-    return None
+    """The dropped entry ``key`` may have moved from: same name, the lowest value not below ``value``.
+
+    Callers take the new functions in descending value, so taking the tightest entry
+    finds a pairing whenever one exists.
+    """
+    candidates = [
+        (old_value, old_key)
+        for old_key, old_value in dropped.items()
+        if _key_name(old_key) == _key_name(key) and old_value >= value
+    ]
+    return min(candidates)[1] if candidates else None
 
 
 def baseline_refusals(current: dict[str, int], baseline: dict[str, int], *, allow_moves: bool) -> list[str]:
@@ -222,15 +228,15 @@ def baseline_refusals(current: dict[str, int], baseline: dict[str, int], *, allo
         if key in baseline and value > baseline[key]
     ]
     dropped = {k: v for k, v in baseline.items() if k not in current}
-    for key, value in sorted(current.items()):
-        if key in baseline:
-            continue
+    new = sorted(((v, k) for k, v in current.items() if k not in baseline), key=lambda e: (-e[0], e[1]))
+    refused_new = []
+    for value, key in new:
         source = _move_source(key, value, dropped) if allow_moves else None
         if source is None:
-            refusals.append(f"new over {DEFAULT_MAX}: {key} = {value}")
+            refused_new.append(f"new over {DEFAULT_MAX}: {key} = {value}")
         else:
             del dropped[source]
-    return refusals
+    return refusals + sorted(refused_new)
 
 
 def _run_ratchet(update: bool, allow_moves: bool) -> int:

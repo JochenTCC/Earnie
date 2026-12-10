@@ -198,3 +198,12 @@ def test_ratchet_refuses_paths_and_max():
         cc.main(["--ratchet", "ui"])
     with pytest.raises(SystemExit):
         cc.main(["--allow-moves"])
+    with pytest.raises(SystemExit):
+        cc.main(["--update-baseline", "--max", "20"])
+
+
+def test_baseline_refusals_moves_find_a_pairing_regardless_of_order():
+    # Greedy first-fit would give x.py::f the 25 and leave y.py::f (25) only the 20.
+    baseline = {"a.py::f": 25, "b.py::f": 20}
+    current = {"x.py::f": 20, "y.py::f": 25}
+    assert cc.baseline_refusals(current, baseline, allow_moves=True) == []
