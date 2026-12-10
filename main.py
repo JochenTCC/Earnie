@@ -4,7 +4,6 @@ import sys
 import time
 from datetime import datetime, timedelta
 import logging
-from typing import Any
 
 from runtime_store.config_load import load_config_or_exit, reinit_config_or_exit
 from runtime_store import power_interval_sampler
@@ -23,7 +22,6 @@ from runtime_store import live_optimization_debug
 from runtime_store import cycle_duration_stats
 from runtime_store.cycle_timing import CycleTimer
 from optimizer.live_cycle_scope import live_cycle_scope
-from optimizer.cbc_solver import begin_solve_log, take_solve_log
 from optimizer.milp import HEAT_STORE_PLANNED_KEY, HORIZON_SCHEDULE_KEY
 from optimizer.sim_baseline import plan_battery_limits
 from runtime_store.live_display_loader import serialize_planning_window
@@ -68,6 +66,9 @@ from live_cycle.inputs import (
     read_cycle_inputs,
     resolve_consumers,
 )
+from live_cycle.prepare import plan_device_min_soc as _plan_device_min_soc  # tests call it on main
+from live_cycle.prepare import prepare_plan_inputs
+from live_cycle.control import derive_control, solve_cycle
 from runtime_store.planning_clock import planning_anchor
 
 logger = logging.getLogger("main")
@@ -415,34 +416,6 @@ def _save_import_cap_report(report: dict | None) -> None:
         )
 
 
-def _plan_device_min_soc(
-    battery_params: dict | list[dict],
-    active_reserves: list[dict],
-    current_soc: float,
-    telemetry: dict | None,
-):
-    """``set_ess_min_soc`` decision of this cycle and the battery params marked with it.
-
-    Not in silent / shadow mode (``plan_cycle`` returns ``None`` there: nothing is written,
-    the old reserve hold applies). A failure here is logged as an error and the cycle runs with
-    the old reserve hold (Entladesperre / discharge cap) — the device keeps its last value.
-    """
-    from integrations.ehal_live_ess_min_soc import plan_cycle
-    from optimizer.ess_min_soc import apply_device_min_soc
-
-    try:
-        cycle = plan_cycle(battery_params, active_reserves, current_soc, telemetry=telemetry)
-    except Exception:
-        logger.exception(
-            "set_ess_min_soc: Entscheidung fehlgeschlagen — dieser Zyklus hält die Reserve "
-            "per Entladesperre / Entladegrenze, das Gerät behält seinen letzten Wert."
-        )
-        return None, battery_params
-    if cycle is None:
-        return None, battery_params
-    return cycle, apply_device_min_soc(battery_params, cycle.held_pct)
-
-
 def _closed_interval_for_run(run: CycleRun) -> tuple[dict | None, dict | None]:
     """``(closed_interval, plausibility_interval)`` of the cycle start.
 
@@ -458,404 +431,11 @@ def _closed_interval_for_run(run: CycleRun) -> tuple[dict | None, dict | None]:
     return None, None
 
 
-def _prepare_plan_inputs(
-    inputs: CycleInputs, consumers: ConsumerSetup, current_soc, recorder_token
-) -> PreparedPlan:
-    """P10: prepared matrix, consumer contexts, telemetry, batteries, reserves, grid caps."""
-    live_consumers = consumers.live_consumers
-    optimization_matrix, charging_contexts, targets = optimizer.prepare_optimization_matrix(
-        inputs.optimization_matrix,
-        consumers.targets,
-        consumers=live_consumers,
-    )
-    filter_contexts, consumer_remaining, delivery_plausibility = _prepare_consumer_contexts(
-        optimization_matrix,
-        targets,
-        charging_contexts,
-        live_consumers,
-        inputs.flex_kw_for_matrix,
-    )
-    _log_live_nominal_power(live_consumers)
-    from optimizer.live_export_limit import resolve_live_export_context
-
-    telemetry_for_export = _read_export_telemetry()
-    battery_params = _effective_battery_params(telemetry_for_export)
-    cycle_recorder.record_ess_limits(recorder_token, battery_params)
-    reserves = _apply_reserves_and_standby(
-        optimization_matrix,
-        battery_params,
-        telemetry_for_export,
-        current_soc,
-        inputs.soc_by_id,
-        absent_active=bool(consumers.absent_status["effective"]),
-        recorder_token=recorder_token,
-    )
-    battery_params, active_reserves, min_soc_cycle = reserves[:3]
-    standby_packs, standby_plans, optimization_matrix = reserves[3:]
-    export_ctx = resolve_live_export_context(
-        matrix_row=optimization_matrix[0] if optimization_matrix else None,
-        telemetry=telemetry_for_export,
-    )
-    cycle_recorder.record_export_limits(recorder_token, export_ctx)
-    from optimizer.live_import_cap import resolve_live_import_caps
-
-    import_ctx = resolve_live_import_caps(optimization_matrix)
-    cycle_recorder.record_import_caps(recorder_token, import_ctx)
-    return PreparedPlan(
-        optimization_matrix=optimization_matrix,
-        targets=targets,
-        charging_contexts=charging_contexts,
-        filter_contexts=filter_contexts,
-        consumer_remaining=consumer_remaining,
-        delivery_plausibility=delivery_plausibility,
-        telemetry=telemetry_for_export,
-        battery_params=battery_params,
-        active_reserves=active_reserves,
-        min_soc_cycle=min_soc_cycle,
-        standby_packs=standby_packs,
-        standby_plans=standby_plans,
-        export_ctx=export_ctx,
-        import_ctx=import_ctx,
-    )
-
-
-def _prepare_consumer_contexts(
-    optimization_matrix: list,
-    targets: dict,
-    charging_contexts: dict,
-    live_consumers: list,
-    flex_kw_for_matrix: dict[str, float],
-) -> tuple[Any, dict, dict]:
-    """``(filter_contexts, consumer_remaining, delivery_plausibility)`` of the prepared matrix."""
-    delivery_plausibility: dict = {}
-    filter_contexts = optimizer.resolve_filter_contexts(optimization_matrix, live_consumers)
-    consumer_remaining = optimizer.get_consumer_remaining_kwh(
-        consumer_daily_targets_kwh=targets,
-        optimization_matrix=optimization_matrix,
-        charging_contexts=charging_contexts,
-        filter_contexts=filter_contexts,
-        live_flex_kw=flex_kw_for_matrix,
-        trigger_snapshot=None,
-        delivery_plausibility=delivery_plausibility,
-    )
-    return filter_contexts, consumer_remaining, delivery_plausibility
-
-
-def _log_live_nominal_power(live_consumers: list) -> None:
-    for consumer in live_consumers:
-        lox = (consumer.get("charging_schedule") or {}).get("loxone") or {}
-        if lox.get("get_evcs_nominal_current") or lox.get(
-            "sens_evcs_nominal_current"
-        ) or lox.get("nominal_power_kw_name"):
-            marker = (
-                lox.get("get_evcs_nominal_current")
-                or lox.get("sens_evcs_nominal_current")
-                or lox.get("nominal_power_kw_name")
-            )
-            logger.info(
-                "Verbraucher %s: Nennleistung live = %.2f kW (Loxone: %s)",
-                consumer["name"],
-                consumer["nominal_power_kw"],
-                marker,
-            )
-
-
-def _read_export_telemetry() -> dict | None:
-    """Adapter telemetry enriched with the ESS live limits; failures are logged."""
-    telemetry_for_export = None
-    try:
-        telemetry_for_export = ehal_live.get_adapter().read_telemetry()
-    except Exception as exc:  # noqa: BLE001 — Live continues without inbound cap
-        logger.warning("Export-Limit Telemetrie nicht lesbar: %s", exc)
-    try:
-        from integrations.ehal_live_ess_limits import (
-            enrich_telemetry_with_ess_live_limits,
-        )
-
-        telemetry_for_export = enrich_telemetry_with_ess_live_limits(
-            telemetry_for_export
-        )
-    except Exception as exc:  # noqa: BLE001 — limits stay HK when enrich fails
-        logger.warning("ESS live-limit Telemetrie-Anreicherung fehlgeschlagen: %s", exc)
-    return telemetry_for_export
-
-
-def _effective_battery_params(telemetry_for_export: dict | None):
-    """Battery params with the effective (HK ∩ live) ESS limits; a list for several ESS."""
-    from settings.ess_limits_resolve import apply_effective_ess_limits
-
-    get_battery_list = getattr(config, "get_battery_params_list", None)
-    listed_batteries = get_battery_list() if callable(get_battery_list) else None
-    if listed_batteries and len(listed_batteries) > 1:
-        return [
-            apply_effective_ess_limits(bat, telemetry=telemetry_for_export)
-            for bat in listed_batteries
-            if isinstance(bat, dict)
-        ]
-    return apply_effective_ess_limits(
-        config.get_battery_params(), telemetry=telemetry_for_export
-    )
-
-
-def _apply_reserves_and_standby(
-    optimization_matrix: list,
-    battery_params,
-    telemetry_for_export: dict | None,
-    current_soc,
-    current_soc_by_id: dict | None,
-    *,
-    absent_active: bool,
-    recorder_token,
-) -> tuple:
-    """Reserves, device min SoC and standby packs of this cycle.
-
-    ``(battery_params, active_reserves, min_soc_cycle, standby_packs, standby_plans,
-    optimization_matrix)``; the matrix carries the standby load relief.
-    """
-    from optimizer.powerstation_live import (
-        apply_reserves_to_battery_params,
-        load_cycle_reserves,
-        load_standby_packs,
-    )
-    from optimizer.powerstation_standby import (
-        apply_standby_load_relief,
-        plan_standby_horizon,
-    )
-    from optimizer.slot_duration import DEFAULT_DT_H
-
-    active_reserves = load_cycle_reserves(
-        telemetry_for_export, absent_active=absent_active
-    )
-    cycle_recorder.record_active_reserves(recorder_token, active_reserves)
-    battery_params = apply_reserves_to_battery_params(battery_params, active_reserves)
-    battery_params = ehal_live.filter_planning_batteries_with_soc(
-        battery_params, current_soc_by_id
-    )
-    # Device minimum SoC (set_ess_min_soc): decided before the solve, so the plan knows
-    # which floor the device holds (design ess-min-soc-reserve-hold).
-    min_soc_cycle, battery_params = _plan_device_min_soc(
-        battery_params, active_reserves, float(current_soc), telemetry_for_export
-    )
-    standby_packs = load_standby_packs(telemetry=telemetry_for_export)
-    standby_plans = plan_standby_horizon(
-        optimization_matrix,
-        standby_packs,
-        current_soc_by_id=current_soc_by_id or None,
-        dt_h=DEFAULT_DT_H,
-    )
-    if standby_plans:
-        optimization_matrix = apply_standby_load_relief(
-            optimization_matrix, standby_plans
-        )
-        logger.info(
-            "standby_backup plans: %s",
-            {
-                ps: {
-                    "slot0_source": (plan.get("source_select") or [None])[0],
-                    "load_kw": plan.get("load_kw"),
-                    "slot0_charge_kw": (plan.get("charge_kw") or [None])[0],
-                }
-                for ps, plan in standby_plans.items()
-            },
-        )
-    return (
-        battery_params,
-        active_reserves,
-        min_soc_cycle,
-        standby_packs,
-        standby_plans,
-        optimization_matrix,
-    )
-
-
-
-def _solve(
-    timing: CycleTimer,
-    inputs: CycleInputs,
-    consumers: ConsumerSetup,
-    prepared: PreparedPlan,
-    current_soc,
-) -> SolveResult:
-    """P11: MILP solve with its solve log; marks the plan ready for the lead estimate."""
-    begin_solve_log()
-    with timing.phase("milp_live"):
-        mode, target_power, target_soc, consumer_powers, consumer_pv_follow, milp_plan, urgent_obs = optimizer.milp_optimizer(
-            prepared.optimization_matrix,
-            consumers.current_hour,
-            current_soc,
-            battery_params=prepared.battery_params,
-            consumers=consumers.live_consumers,
-            consumer_remaining_kwh=prepared.consumer_remaining,
-            charging_contexts=prepared.charging_contexts,
-            filter_contexts=prepared.filter_contexts,
-            sunrise_soc_min_index=inputs.sunrise_soc_min_index,
-            consumer_continue_on=optimizer.get_generic_flex_continue_on(
-                prepared.charging_contexts, consumers.live_consumers
-            ),
-            hk_max_export_kw=prepared.export_ctx["hk_max_export_kw"],
-            inbound_export_limit_kw=prepared.export_ctx["inbound_export_limit_kw"],
-            current_soc_by_id=inputs.soc_by_id or None,
-            import_caps=prepared.import_ctx["import_caps"],
-            import_cap_observe=prepared.import_ctx["mode"] == "observe",
-        )
-    solve_log = take_solve_log()
-    cycle_duration_stats.mark_ready()
-    return SolveResult(
-        mode=mode,
-        target_power=target_power,
-        target_soc=target_soc,
-        consumer_powers=consumer_powers,
-        consumer_pv_follow=consumer_pv_follow,
-        milp_plan=milp_plan,
-        urgent_obs=urgent_obs,
-        solve_log=solve_log,
-    )
-
-
 def _hold_and_close_interval(run: CycleRun) -> dict | None:
     """P12 (early start only): wait for the tick, then close ``[T-15, T)``."""
     with run.timing.phase("hold"):
         _hold_until_tick(run.tick)
     return _finalize_previous_interval()
-
-
-def _derive_control(
-    solved: SolveResult, prepared: PreparedPlan, thermal_observability: list, current_soc
-) -> ControlDecision:
-    """P14a: control values from the plan (heat storage, battery plan, device floor, caps)."""
-    milp_plan = solved.milp_plan
-    optimization_matrix = prepared.optimization_matrix
-    battery_params = prepared.battery_params
-    plant_curtail_kw = float((milp_plan or {}).get("p_pv_curtail") or 0.0)
-    heat_storage_targets, heat_forced_charge = _heat_storage_plan(
-        milp_plan, thermal_observability, solved.consumer_powers
-    )
-    # Export cap travels only on set_grid_export_power_limit; set_ess_mode stays battery-only.
-    export_cap = prepared.export_ctx["effective_export_cap_kw"]
-    if isinstance(battery_params, list):
-        from optimizer.milp_horizon import primary_battery_with_plant_power
-
-        primary_battery = primary_battery_with_plant_power(battery_params)
-    else:
-        primary_battery = battery_params
-    battery_plan_kw = _battery_plan_kw(solved, prepared, primary_battery)
-    mode, target_power, target_soc = _apply_device_floor(solved, prepared, current_soc)
-    automatik_discharge_cap = _automatik_discharge_cap(
-        solved, prepared, primary_battery, current_soc, mode
-    )
-    return ControlDecision(
-        mode=mode,
-        target_power=target_power,
-        target_soc=target_soc,
-        plant_curtail_kw=plant_curtail_kw,
-        heat_storage_targets=heat_storage_targets,
-        heat_forced_charge=heat_forced_charge,
-        export_cap=export_cap,
-        primary_battery=primary_battery,
-        battery_plan_kw=battery_plan_kw,
-        automatik_discharge_cap=automatik_discharge_cap,
-    )
-
-
-def _heat_storage_plan(
-    milp_plan, thermal_observability: list, consumer_powers: dict
-) -> tuple[dict, frozenset]:
-    """Store charge targets and forced charges of the plan; attached to the thermal state."""
-    # HeatControl P3: store charge target per heat pump; none planned → 0 (no target).
-    heat_storage_targets = dict((milp_plan or {}).get("heat_storage_targets") or {})
-    # HeatControl P5: heat pumps in a forced charge now (SG-Ready state 4).
-    heat_forced_charge = frozenset((milp_plan or {}).get("heat_forced_charge") or ())
-    from optimizer.heat_storage_target import attach_targets_to_observability
-
-    attach_targets_to_observability(
-        thermal_observability,
-        heat_storage_targets,
-        consumer_powers,
-        dict((milp_plan or {}).get("heat_storage_levels") or {}),
-    )
-    return heat_storage_targets, heat_forced_charge
-
-
-def _battery_plan_kw(solved: SolveResult, prepared: PreparedPlan, primary_battery: dict):
-    """Battery power of slot 0 from the plan's (unconverted) mode; advances the reserves."""
-    from optimizer.powerstation_live import advance_virtual_reserves_from_plan
-    from optimizer.slot_duration import DEFAULT_DT_H
-
-    optimization_matrix = prepared.optimization_matrix
-    battery_plan_kw = optimizer.battery_plan_kw_from_control(
-        solved.mode,
-        solved.target_power,
-        optimization_matrix[0]["expected_p_pv"],
-        optimization_matrix[0]["expected_p_act"],
-        sum(solved.consumer_powers.values()),
-        primary_battery["max_power_kw"],
-    )
-    advance_virtual_reserves_from_plan(
-        battery_plan_kw=float(battery_plan_kw),
-        dt_h=DEFAULT_DT_H,
-        reserves=prepared.active_reserves,
-    )
-    return battery_plan_kw
-
-
-def _apply_device_floor(solved: SolveResult, prepared: PreparedPlan, current_soc) -> tuple:
-    """``(mode, target_power, target_soc)`` to send: a hold at the device floor → Automatik."""
-    from optimizer.ess_min_soc import hold_mode_with_device_floor
-    from optimizer.slot_duration import DEFAULT_DT_H
-
-    # A hold at the device's own minimum SoC goes out as Automatik: the inverter sleeps there.
-    (mode, target_power, target_soc), hold_converted = hold_mode_with_device_floor(
-        (solved.mode, solved.target_power, solved.target_soc),
-        soc_reading=float(current_soc),
-        battery_params=prepared.battery_params,
-        matrix=prepared.optimization_matrix,
-        dt_h=DEFAULT_DT_H,
-    )
-    if hold_converted:
-        logger.info(
-            "Entladesperre am Geräte-Min-SoC → Automatik (set_ess_min_soc hält die Reserve)"
-        )
-    return mode, target_power, target_soc
-
-
-def _automatik_discharge_cap(
-    solved: SolveResult, prepared: PreparedPlan, primary_battery: dict, current_soc, mode
-) -> float | None:
-    """Discharge limit of Automatik: virtual reserve floor and the import cap plan."""
-    from optimizer.powerstation_reserve import reserve_floor_discharge_cap_kw
-    from optimizer.slot_duration import DEFAULT_DT_H
-
-    # Automatik must not drain the virtual reserve within the slot (refill ping-pong).
-    automatik_discharge_cap = reserve_floor_discharge_cap_kw(
-        prepared.battery_params,
-        float(current_soc),
-        dt_h=DEFAULT_DT_H,
-        matrix=prepared.optimization_matrix,
-    )
-    if automatik_discharge_cap is not None and mode == 0:
-        logger.info(
-            "Automatik discharge limit capped at %.2f kW (virtual reserve floor)",
-            automatik_discharge_cap,
-        )
-    # Import cap: Automatik follows the plan's partial discharge instead of the whole deficit.
-    import_cap_discharge = optimizer.import_cap_discharge_cap_kw(
-        solved.milp_plan or {},
-        prepared.optimization_matrix[0],
-        sum(solved.consumer_powers.values()),
-        primary_battery,
-    )
-    if import_cap_discharge is not None and mode == 0:
-        logger.info(
-            "Automatik discharge limit capped at %.2f kW (import cap plan)",
-            import_cap_discharge,
-        )
-        automatik_discharge_cap = (
-            import_cap_discharge
-            if automatik_discharge_cap is None
-            else min(automatik_discharge_cap, import_cap_discharge)
-        )
-    return automatik_discharge_cap
-
 
 
 def _write_powerstation_setpoints(prepared: PreparedPlan) -> PowerstationSetpoints:
@@ -1578,14 +1158,14 @@ def _main_cycle(
     consumers = resolve_consumers(inputs)
     recorder_token = begin_recording(inputs, current_soc, consumers.targets)
     with timing.phase("prepare"):
-        prepared = _prepare_plan_inputs(inputs, consumers, current_soc, recorder_token)
-    solved = _solve(timing, inputs, consumers, prepared, current_soc)
+        prepared = prepare_plan_inputs(inputs, consumers, current_soc, recorder_token)
+    solved = solve_cycle(timing, inputs, consumers, prepared, current_soc)
     if run.early_start:
         closed_interval = _hold_and_close_interval(run)
     pv_delta = _read_pv_delta(run.out_of_band)
 
     with timing.phase("writes"):
-        control = _derive_control(
+        control = derive_control(
             solved, prepared, consumers.thermal_observability, current_soc
         )
         powerstation = _write_powerstation_setpoints(prepared)
