@@ -15,13 +15,23 @@ Suppressions in code are not supported: mark a false positive in SonarCloud inst
   python -m scripts.check_cognitive_complexity                # list everything over 15
   python -m scripts.check_cognitive_complexity --max 25       # gate: nothing over 25
   python -m scripts.check_cognitive_complexity optimizer ui   # only these paths
+  python -m scripts.check_cognitive_complexity --ratchet      # no new / grown function over 15
+  python -m scripts.check_cognitive_complexity --update-baseline [--allow-moves]
 
-Exit code 1 when a function is over ``--max``.
+Ratchet (``docs/dev/complexity-gate-15.md`` § 3.1): ``cognitive_complexity_baseline.json``
+lists the functions still over 15. A function over 15 that is not in it, or is higher
+than its entry, fails; so does an entry that is no longer over 15. ``--update-baseline``
+only shrinks the file; ``--allow-moves`` accepts a function that moved to another file
+with the same name and no higher value. ``tests/test_cognitive_complexity_ratchet.py``
+runs the ratchet in the normal suite.
+
+Exit code 1 when a function is over ``--max`` or the ratchet fails.
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import subprocess
 import sys
@@ -34,6 +44,12 @@ RULE_KEY = "python:S3776"
 DEFAULT_MAX = 15
 # Sonar excludes these from analysis; the quality gate still measures them.
 MEASURED_DESPITE_SONAR = ("**/runtime_store/**", "**/data/**")
+# Ratchet (docs/dev/complexity-gate-15.md § 3.1): the functions still over 15.
+BASELINE_FILE = Path(__file__).with_name("cognitive_complexity_baseline.json")
+BASELINE_COMMENT = (
+    "Functions still over cognitive complexity 15 (docs/dev/complexity-gate-15.md). "
+    "Only shrinks: python -m scripts.check_cognitive_complexity --update-baseline [--allow-moves]."
+)
 
 
 @dataclass(frozen=True)
@@ -132,14 +148,128 @@ def measure(files: list[str], root: Path = REPO_ROOT) -> list[Finding]:
     return findings
 
 
+def scope_files(paths: list[str]) -> list[str]:
+    patterns = excluded_patterns(read_properties(SONAR_PROPERTIES.read_text(encoding="utf-8")))
+    return [f for f in tracked_python_files(paths) if in_scope(f, patterns)]
+
+
+def baseline_key(finding: Finding) -> str:
+    return f"{finding.path}::{finding.name}"
+
+
+def _key_name(key: str) -> str:
+    return key.split("::", 1)[1]
+
+
+def over_limit_map(findings: list[Finding], limit: int = DEFAULT_MAX) -> dict[str, int]:
+    """``{path::name: complexity}`` of the functions over ``limit``; a key must be unique."""
+    result: dict[str, int] = {}
+    for f in findings:
+        if f.complexity <= limit:
+            continue
+        key = baseline_key(f)
+        if key in result:
+            raise ValueError(f"{key} is defined twice over {limit}: rename one, the ratchet keys by name")
+        result[key] = f.complexity
+    return result
+
+
+def read_baseline(path: Path | None = None) -> dict[str, int]:
+    path = path or BASELINE_FILE
+    data = json.loads(path.read_text(encoding="utf-8"))
+    functions = data["functions"]
+    if not all(isinstance(v, int) and v > DEFAULT_MAX for v in functions.values()):
+        raise ValueError(f"{path.name}: every entry must be an int over {DEFAULT_MAX}")
+    return functions
+
+
+def write_baseline(functions: dict[str, int], path: Path | None = None) -> None:
+    path = path or BASELINE_FILE
+    data = {"_comment": BASELINE_COMMENT, "functions": dict(sorted(functions.items()))}
+    path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
+
+
+def ratchet_violations(current: dict[str, int], baseline: dict[str, int]) -> list[str]:
+    """What breaks the ratchet: new or grown functions over 15, and stale baseline entries."""
+    problems = []
+    for key, value in sorted(current.items()):
+        if key not in baseline:
+            problems.append(f"new over {DEFAULT_MAX}: {key} = {value} (split it to <= {DEFAULT_MAX})")
+        elif value > baseline[key]:
+            problems.append(f"grown: {key} = {value}, baseline {baseline[key]} (split it, do not raise the baseline)")
+    for key in sorted(set(baseline) - set(current)):
+        problems.append(f"stale baseline entry: {key} (now <= {DEFAULT_MAX}, renamed or gone): run --update-baseline")
+    return problems
+
+
+def _move_source(key: str, value: int, dropped: dict[str, int]) -> str | None:
+    """A dropped entry the function ``key`` may have moved from: same name, no lower value."""
+    for old_key, old_value in sorted(dropped.items()):
+        if _key_name(old_key) == _key_name(key) and old_value >= value:
+            return old_key
+    return None
+
+
+def baseline_refusals(current: dict[str, int], baseline: dict[str, int], *, allow_moves: bool) -> list[str]:
+    """Why ``current`` may not become the new baseline (empty: it may).
+
+    Grown entries are refused; so are new keys, unless ``allow_moves`` and a dropped
+    entry is left that the function moved from (``_move_source``), each used once.
+    """
+    refusals = [
+        f"grown: {key} = {value}, baseline {baseline[key]}"
+        for key, value in sorted(current.items())
+        if key in baseline and value > baseline[key]
+    ]
+    dropped = {k: v for k, v in baseline.items() if k not in current}
+    for key, value in sorted(current.items()):
+        if key in baseline:
+            continue
+        source = _move_source(key, value, dropped) if allow_moves else None
+        if source is None:
+            refusals.append(f"new over {DEFAULT_MAX}: {key} = {value}")
+        else:
+            del dropped[source]
+    return refusals
+
+
+def _run_ratchet(update: bool, allow_moves: bool) -> int:
+    current = over_limit_map(measure(scope_files([])))
+    baseline = read_baseline()
+    if not update:
+        problems = ratchet_violations(current, baseline)
+        for p in problems:
+            print(p)
+        print(f"ratchet: {len(current)} function(s) over {DEFAULT_MAX}, baseline {len(baseline)}, {len(problems)} problem(s)")
+        return 1 if problems else 0
+    refusals = baseline_refusals(current, baseline, allow_moves=allow_moves)
+    if refusals:
+        for r in refusals:
+            print(f"refused: {r}")
+        print(f"baseline not written: split these functions to <= {DEFAULT_MAX} first")
+        return 1
+    write_baseline(current)
+    print(f"baseline written: {len(baseline)} -> {len(current)} function(s) over {DEFAULT_MAX}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("paths", nargs="*", help="limit to these files or folders")
     parser.add_argument("--max", type=int, default=DEFAULT_MAX, help="allowed complexity")
+    parser.add_argument("--ratchet", action="store_true", help="compare the whole scope with the baseline")
+    parser.add_argument("--update-baseline", action="store_true", help="shrink the baseline to the measurement")
+    parser.add_argument("--allow-moves", action="store_true", help="with --update-baseline: accept moved functions")
     args = parser.parse_args(argv)
 
-    patterns = excluded_patterns(read_properties(SONAR_PROPERTIES.read_text(encoding="utf-8")))
-    files = [f for f in tracked_python_files(args.paths) if in_scope(f, patterns)]
+    if args.ratchet or args.update_baseline:
+        if args.paths or args.max != DEFAULT_MAX:
+            parser.error("--ratchet / --update-baseline always measure the whole scope at 15")
+        return _run_ratchet(args.update_baseline, args.allow_moves)
+    if args.allow_moves:
+        parser.error("--allow-moves needs --update-baseline")
+
+    files = scope_files(args.paths)
     over = sorted(
         (f for f in measure(files) if f.complexity > args.max),
         key=lambda f: (-f.complexity, f.path, f.line),

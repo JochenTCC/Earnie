@@ -52,22 +52,28 @@ when it is touched anyway". Two weaknesses:
 
 ### 3.1 Ratchet guard first (one small commit)
 
-A test that keeps the count from growing, run by the normal suite (pre-commit and CI `ui-tests`, both have the
-dev extra):
+A test that keeps the count from growing, run by the normal suite (pre-commit and the CI SonarCloud workflow,
+both have the dev extra):
 
-- `scripts/check_cognitive_complexity.py` gets a baseline file, e.g.
+- `scripts/check_cognitive_complexity.py` gets a baseline file
   `scripts/cognitive_complexity_baseline.json`: `{"<path>::<qualified name>": <complexity>}` for every function
   over 15 today (261 entries).
 - `tests/test_cognitive_complexity_ratchet.py` fails when
   - a function over 15 is **not** in the baseline (new function, or an existing one that grew past 15),
   - a baseline function is **higher** than its baseline value,
-  - a function is over the current gate value (read from one constant, `GATE_MAX`, next to the baseline),
   - a baseline entry is **stale** (function now ≤ 15, renamed or gone): the message names the entry to delete,
     so the baseline only shrinks and stays exact.
 - `--update-baseline` rewrites the file from the current measurement but **refuses** to add an entry or raise a
   value. A move of a function to another file (mega-file split) shows as "new + stale"; the move is allowed by
   `--update-baseline --allow-moves`, which matches by qualified name and value, so it still cannot grow.
+- No separate gate value constant: the baseline cannot grow, so its highest entry is the effective gate value
+  (30 on 2026-12-10, 25 after wave 1). `--max 25` stays the quality-gate check until wave 1 is done.
 - No suppression comments, as today.
+- **Implemented 2026-12-11:** `scripts/check_cognitive_complexity.py` (`--ratchet`, `--update-baseline`,
+  `--allow-moves`), baseline `scripts/cognitive_complexity_baseline.json` (261 entries),
+  `tests/test_cognitive_complexity_ratchet.py`. Keys are `<path>::<name>` as `complexipy` names the function
+  (`Class::method`); two functions over 15 with the same key in one file fail loudly. Like the other complexipy
+  test it skips where Windows Smart App Control blocks the native extension; CI runs it in the SonarCloud workflow (full suite with the dev extra).
 
 Effect: from the guard on, every touched function that grows is caught at commit time, and "split when
 touched" becomes "may not get worse when touched". The remaining work is a closed list.
@@ -143,7 +149,7 @@ No new framework, no base classes for this; prefer guard clauses and named helpe
 ### 3.6 After wave 3
 
 - Remove the transition paragraph from the skill `quality-gate` § 4; the rule is then only "≤ 15, no exceptions".
-- Delete the baseline file and `--update-baseline`; the ratchet test reduces to "nothing over 15".
+- Delete the baseline file, `--ratchet` and `--update-baseline`; the ratchet test reduces to "nothing over 15".
 - Check SonarCloud's `S3776` list: `complexipy` matched Sonar on 250 of 252 functions, the rest were +1. A
   function at 15 locally may show 16 on Sonar; split those few as well.
 - Close the backlog item with the measured numbers ([Erledigt](../../backlog/Backlog-Erledigt.md)).
