@@ -29,7 +29,7 @@ Research date: 2026-12-10. Backlog context: **Grid catalog upkeep → Levy set 2
 - Add a levy set `AT_NE7_LEVIES_2027` only when the two ordinances are published in BGBl. II; then take the values from the ordinance text (zero or not) and cite them per component, like the 2026 set.
 - `electricity_levy` 1.5 ct/kWh can go into that set after the RIS check of § 2.
 - The earnie-server grid file item (renewables contribution on the flat fee) applies only to 2026 if the 2027 Förderbeitrag is zero.
-- Without the 2027 set the catalog keeps the 2026 values after 2027-01-01, which overstates the renewables levies by about 0.62 ct/kWh plus 22.82 EUR/year and understates the Elektrizitätsabgabe by 1.4 ct/kWh (net, unmetered NE 7).
+- Without the 2027 set the catalog keeps the 2026 values after 2027-01-01. If both ordinances set 0, that overstates the renewables levies by about 0.62 ct/kWh plus 22.82 EUR/year and understates the Elektrizitätsabgabe by 1.4 ct/kWh (net, unmetered NE 7).
 
 ## 5. Sources
 
