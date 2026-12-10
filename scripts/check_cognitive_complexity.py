@@ -13,7 +13,7 @@ so both cannot drift apart:
 Suppressions in code are not supported: mark a false positive in SonarCloud instead.
 
   python -m scripts.check_cognitive_complexity                # list everything over 15
-  python -m scripts.check_cognitive_complexity --max 30       # gate: nothing over 30
+  python -m scripts.check_cognitive_complexity --max 25       # gate: nothing over 25
   python -m scripts.check_cognitive_complexity optimizer ui   # only these paths
 
 Exit code 1 when a function is over ``--max``.
