@@ -1,6 +1,6 @@
 # PV snow switch — design note
 
-Status: implemented 2026-11-29; open questions Q1–Q6 approved as proposed (§ 8), deviations in § 9.
+Status: implemented 2026-11-29; open questions Q1–Q6 approved as proposed (§ 8), deviations in § 9; panel layout and visibility § 12 (2026-12-10).
 Backlog: **PV snow switch** in `backlog/Backlog.md` (Version 2.+1 block).
 
 ## 1. Problem
@@ -244,3 +244,23 @@ without frost"; checkboxes instead of buttons. Rules approved as proposed.
 - The panel hint about planes without their own PV signal reads components.json itself and
   shows nothing when the file cannot be read.
 
+## 12. Panel layout and visibility (2026-12-10)
+
+Backlog **Snow switch: checkboxes side by side, shown only when relevant**. Maintainer decision
+2026-12-10: the backlog's "winter season or (snowfall and no PV today)" is replaced by one rule.
+
+- **Visibility:** with no plane marked, the panel renders only when
+  `pv_snow.frost_today_or_tomorrow` is true: the Open-Meteo forecast (`fetch_day_forecasts`,
+  whole local days, `PANEL_FROST_DAYS = 2`) has an hour below 0 °C today or tomorrow. Reason:
+  snow without frost hardly stays on the modules, and the switch itself ends on the first
+  frost-free day, so a snowfall fetch and a "no PV today" measurement are not needed. A marked
+  plane keeps the panel visible in any case (it must stay endable by hand). A forecast that
+  fails or lacks a day shows the panel with the caption "Temperaturprognose nicht verfügbar
+  (…)" — the switch stays usable. Hidden panel = nothing rendered, also no last-release caption.
+- **Layout:** one `st.columns` row per up to `_COLUMNS_PER_ROW = 3` planes, columns =
+  `min(planes, 3)` so two planes get half the width each (labels were cut in three columns);
+  the status caption sits in the plane's column below its checkbox.
+- Tests: `tests/test_pv_snow_switch.py` (`test_panel_*side_by_side*`, `*two_planes*`,
+  `*hidden_without_frost*`, `*frost_tomorrow*`, `*frost_earlier_today*`,
+  `*stays_visible_while_a_plane_is_marked*`, `*hint_when_forecast_fails*`,
+  `test_frost_today_or_tomorrow_rejects_incomplete_forecast`).

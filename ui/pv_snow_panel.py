@@ -1,6 +1,8 @@
 """Monitor panel of the PV snow switch (``docs/dev/pv-snow-switch.md``).
 
-One checkbox per markable plane: tick = mark as snow-covered, untick = end. The state
+One checkbox per markable plane, side by side (``_COLUMNS_PER_ROW`` per row): tick =
+mark as snow-covered, untick = end. Without a marked plane the panel shows only when the
+forecast has frost today or tomorrow (:func:`data.pv_snow.frost_today_or_tomorrow`). The state
 file is the truth: each run sets the checkbox values from it before the widgets render,
 so an automatic release shows up unticked on the next rerun; writes run only in the
 ``on_change`` callback (rule ``streamlit-ui-state.mdc``).
@@ -31,6 +33,7 @@ _END_REASON_DE = {
     pv_snow.END_NO_FROST_FREE_DAY: "kein frostfreier Tag in der Prognose, Sicherheitsgrenze",
     pv_snow.END_NO_FORECAST: "Temperaturprognose nicht verfügbar, Sicherheitsgrenze",
 }
+_COLUMNS_PER_ROW = 3
 _WEEKDAYS = ("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")
 
 
@@ -155,6 +158,51 @@ def _render_recent(state: dict, names: dict[str, str], now: datetime) -> None:
     )
 
 
+def _visible_without_marked_plane(now: datetime) -> tuple[bool, str | None]:
+    """(show, hint) when no plane is marked: only with frost today or tomorrow.
+
+    A forecast that cannot be fetched shows the panel with a hint, so the switch stays
+    usable (decided 2026-12-10).
+    """
+    try:
+        return pv_snow.frost_today_or_tomorrow(now), None
+    except Exception as exc:  # noqa: BLE001 — visibility only; the switch stays usable
+        return True, (
+            f"Temperaturprognose nicht verfügbar ({exc}): Der Schnee-Schalter wird "
+            "deshalb auch ohne Frost angezeigt."
+        )
+
+
+def _render_plane(
+    plane: str,
+    label: str,
+    state: dict,
+    active: set[str],
+    ends: dict[str, tuple[datetime, str]],
+    now: datetime,
+) -> None:
+    key = _checkbox_key(plane)
+    # The file is the truth (automatic release, other browser tab, daemon).
+    st.session_state[key] = plane in active
+    st.checkbox(
+        f"❄️ {label} verschneit",
+        key=key,
+        on_change=_on_toggle,
+        args=(plane,),
+        help=(
+            "Earnie plant dieses PV-Feld ohne Ertrag, bis die PV wieder liefert, ein "
+            "Tag ohne Frost war oder spätestens 14 Tage."
+        ),
+    )
+    if plane in active:
+        since = datetime.fromisoformat(state["planes"][plane]["since"])
+        end, reason = ends[plane]
+        st.caption(
+            f"seit {fmt_moment(since, now)} · Planung ohne PV bis "
+            f"{fmt_moment(end, now, is_end=True)} – {_END_REASON_DE.get(reason, reason)}"
+        )
+
+
 def render_pv_snow_panel() -> None:
     pv_systems = list(config.get_planning_pv_systems())
     options = plane_options(pv_systems)
@@ -179,29 +227,20 @@ def render_pv_snow_panel() -> None:
         )
         return
     active = set(pv_snow_state.active_factors(state, now=now))
+    if not active:
+        visible, hint = _visible_without_marked_plane(now)
+        if not visible:
+            return
+        if hint:
+            st.caption(hint)
     ends = _planned_ends(state, now) if active else {}
-    for plane, label in options.items():
-        key = _checkbox_key(plane)
-        # The file is the truth (automatic release, other browser tab, daemon).
-        st.session_state[key] = plane in active
-        st.checkbox(
-            f"❄️ {label} verschneit",
-            key=key,
-            on_change=_on_toggle,
-            args=(plane,),
-            help=(
-                "Earnie plant dieses PV-Feld ohne Ertrag, bis die PV wieder liefert, ein "
-                "Tag ohne Frost war oder spätestens 14 Tage."
-            ),
-        )
-        if plane in active:
-            entry = state["planes"][plane]
-            since = datetime.fromisoformat(entry["since"])
-            end, reason = ends[plane]
-            st.caption(
-                f"seit {fmt_moment(since, now)} · Planung ohne PV bis "
-                f"{fmt_moment(end, now, is_end=True)} – {_END_REASON_DE.get(reason, reason)}"
-            )
+    items = list(options.items())
+    per_row = min(len(items), _COLUMNS_PER_ROW)
+    for row_start in range(0, len(items), per_row):
+        row = items[row_start : row_start + per_row]
+        for column, (plane, label) in zip(st.columns(per_row), row):
+            with column:
+                _render_plane(plane, label, state, active, ends, now)
     unmeasured = _planes_without_own_measurement(sorted(active))
     if unmeasured:
         st.caption(

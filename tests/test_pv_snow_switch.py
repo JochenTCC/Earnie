@@ -738,6 +738,81 @@ def test_panel_hint_skipped_when_components_unreadable(panel):
     assert "Summe des Wechselrichters" not in " ".join(c.value for c in at.caption)
 
 
+def test_panel_checkboxes_side_by_side_and_wrap(panel, monkeypatch):
+    many = [
+        {"id": f"p{i}", "label": f"Feld {i}", "pv_kwp": 2.0, "inverter_id": "inv_a"}
+        for i in range(4)
+    ]
+    monkeypatch.setattr("config.get_planning_pv_systems", lambda: list(many))
+    pv_snow_state.save_state(_active(planes=["p1"]))
+    at = panel().run()
+    assert not at.exception
+    # Three per row: row 1 = columns 0..2, row 2 = columns 3..5 (only 3 used).
+    assert len(at.columns) == 6
+    assert [c.checkbox[0].label for c in at.columns[:4]] == [
+        f"❄️ Feld {i} verschneit" for i in range(4)
+    ]
+    assert not any(len(c.checkbox) for c in at.columns[4:])
+    assert "Planung ohne PV bis" in at.columns[1].caption[0].value  # status below its box
+    assert not at.columns[0].caption
+
+
+def test_panel_two_planes_use_two_columns(panel):
+    """No empty third column: with two planes each label gets half the width."""
+    at = panel().run()
+    assert len(at.columns) == 2
+    assert [c.checkbox[0].label for c in at.columns] == [
+        "❄️ Ost verschneit", "❄️ West verschneit"
+    ]
+
+
+def test_panel_hidden_without_frost_today_or_tomorrow(panel, forecast):
+    forecast["days"] = _days(MILD, MILD, FROST)
+    at = panel().run()
+    assert not at.exception
+    assert not at.checkbox
+    assert not at.caption
+
+
+def test_panel_shown_with_frost_tomorrow(panel, forecast):
+    forecast["days"] = _days(MILD, [3.0] * 23 + [-0.5], MILD)
+    at = panel().run()
+    assert [c.label for c in at.checkbox] == ["❄️ Ost verschneit", "❄️ West verschneit"]
+
+
+def test_panel_shown_with_frost_earlier_today(panel, forecast):
+    """A frosty night that has passed still counts: snow may lie since then."""
+    forecast["days"] = _days([-1.0] + [3.0] * 23, MILD)
+    at = panel().run()
+    assert len(at.checkbox) == 2
+
+
+def test_panel_stays_visible_while_a_plane_is_marked(panel, forecast):
+    forecast["days"] = _days(*([MILD] * 15))
+    pv_snow_state.save_state(_active(planes=["roof_west"]))
+    at = panel().run()
+    assert at.checkbox(key="pv_snow_cb::roof_west").value is True
+    at.checkbox(key="pv_snow_cb::roof_west").uncheck().run()
+    assert pv_snow_state.load_state()["planes"] == {}
+    assert not at.checkbox  # ended by hand, no frost → panel gone
+
+
+def test_panel_shown_with_hint_when_forecast_fails(panel, forecast):
+    forecast["error"] = OSError("Open-Meteo weg")
+    at = panel().run()
+    assert not at.exception
+    assert len(at.checkbox) == 2
+    assert "Temperaturprognose nicht verfügbar (Open-Meteo weg)" in at.caption[0].value
+
+
+def test_frost_today_or_tomorrow_rejects_incomplete_forecast(forecast):
+    forecast["days"] = _days(MILD)
+    with pytest.raises(ValueError, match="ohne 2026-11-29"):
+        pv_snow.frost_today_or_tomorrow(NOW)
+    forecast["days"] = _days(MILD, MILD)
+    assert pv_snow.frost_today_or_tomorrow(NOW) is False
+
+
 def test_invalid_frost_day_date_is_a_load_error(state_file):
     """Review 4.2: a broken date failed every daemon cycle; now it is a load error."""
     entry = _active(planes=["roof_west"])["planes"]["roof_west"]

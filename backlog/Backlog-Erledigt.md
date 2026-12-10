@@ -2,6 +2,13 @@
 
 Archive of completed work. Open todos → [Backlog.md](Backlog.md) · Bugfixes → [Backlog-Bugfixes.md](Backlog-Bugfixes.md).
 
+### Snow switch panel: side by side, shown only with frost (2026-12-10)
+
+- [x] **Snow switch: checkboxes side by side, shown only when relevant** `[feat]` *(2026-11-30, maintainer)*: the Cockpit panel `ui/pv_snow_panel.py` showed one checkbox per plane below each other and always. Design: [`docs/dev/pv-snow-switch.md`](../docs/dev/pv-snow-switch.md) § 12.
+  - [x] **Layout:** `st.columns`, at most 3 per row (wrapping), `min(planes, 3)` columns so two planes get half the width each; the status caption sits below its checkbox.
+  - [x] **Visibility (maintainer decision 2026-12-10, replaces "winter season or snowfall and no PV"):** shown when the Open-Meteo temperature forecast has an hour below 0 °C today or tomorrow (`pv_snow.frost_today_or_tomorrow`), or while a plane is marked. Forecast not available → shown with a hint. No snowfall fetch and no "no PV today" measurement: snow without frost hardly stays, and the switch ends on the first frost-free day anyway.
+  - **Tests:** `tests/test_pv_snow_switch.py`, one per visibility case plus layout; user docs `docs/konfiguration/batterie-pv.md`, `docs/ui/betriebsmodi.md`, user manual.
+
 ### Split of the daemon cycle `main.py` `_main_cycle` (2026-12-10)
 
 - [x] **Split `main.py` `_main_cycle` (cognitive complexity 193)** `[qual]` *(from **SonarCloud code smells — the daemon cycle and the gate value**)*: the last function over the gate value. Implemented as designed in [`docs/dev/done/main-cycle-split.md`](../docs/dev/done/main-cycle-split.md) (`5eb075a0`, decisions in its § 8), pure refactor without behaviour change; the three oddities of § 8 stay verbatim.

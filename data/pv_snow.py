@@ -451,6 +451,24 @@ def planned_ends(
     }
 
 
+PANEL_FROST_DAYS = 2  # today and tomorrow (decided 2026-12-10)
+
+
+def frost_today_or_tomorrow(now: datetime) -> bool:
+    """True when the Open-Meteo forecast has an hour below 0 °C today or tomorrow.
+
+    Decides whether the Monitor panel shows the switch (whole days, so a frosty night
+    that has already passed still counts today). Raises when the forecast cannot be
+    fetched or lacks one of the days; the panel then shows itself with a hint.
+    """
+    days = fetch_day_forecasts(now, days=PANEL_FROST_DAYS)
+    wanted = [now.date() + timedelta(days=i) for i in range(PANEL_FROST_DAYS)]
+    missing = [d.isoformat() for d in wanted if d not in days]
+    if missing:
+        raise ValueError(f"Temperaturprognose ohne {', '.join(missing)}")
+    return any(t < FREEZING_C for d in wanted for t in days[d])
+
+
 def run_log_entry(state: dict[str, Any], *, now: datetime) -> dict[str, Any] | None:
     """``pv_snow`` field of the optimization history row (None when inactive)."""
     factors = pv_snow_state.active_factors(state, now=now)
