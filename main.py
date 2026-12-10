@@ -704,30 +704,49 @@ def _apply_live_snapshot(optimization_matrix: list) -> tuple[dict | None, dict[s
 
 
 
-def _main_cycle(
-    run_trigger: str, timing: CycleTimer, *, tick: datetime | None = None
-) -> bool:
-    run = _begin_cycle_run(run_trigger, timing, tick)
-    out_of_band = run.out_of_band
-    early_start = run.early_start
-    closed_interval, plausibility_interval = _closed_interval_for_run(run)
-    _log_cycle_banner(run)
-    inputs = _read_cycle_inputs(run)
-    if inputs is None:
-        return False
-    current_soc = inputs.reported_soc
-    current_soc_by_id = inputs.soc_by_id
-    planning_window = inputs.planning_window
-    optimization_matrix = inputs.optimization_matrix
-    pv_forecast_sources = inputs.pv_forecast_sources
-    pv_forecast_primary = inputs.pv_forecast_primary
-    pv_forecast_kw_for_log = inputs.pv_forecast_kw_for_log
-    sunrise_soc_min_index = inputs.sunrise_soc_min_index
-    live_power = inputs.live_power
-    flex_kw_for_matrix = inputs.flex_kw_for_matrix
-    pv_snow_log = inputs.pv_snow_log
+@dataclass(frozen=True)
+class ConsumerSetup:
+    """Consumers of this cycle with their targets and thermal state (P8)."""
 
+    current_hour: int
+    targets: dict
+    live_consumers: list
+    absent_status: dict
+    thermal_observability: list
+
+
+def _plausible_soc(inputs: CycleInputs, plausibility_interval: dict | None):
+    """P7: SoC to plan with — the reported one, unless the history shows a bad reading."""
+    current_soc = inputs.reported_soc
     reported_soc = float(current_soc)
+    prev_logged_soc, history_rows = _load_soc_history()
+    if prev_logged_soc is None:
+        return current_soc
+    live_power = inputs.live_power
+    battery_kw = float(live_power["battery"]) if live_power else 0.0
+    consecutive_reported, closed_confirms = _consecutive_reported(
+        history_rows, reported_soc, plausibility_interval, prev_logged_soc
+    )
+    current_soc, soc_corrected = sanitize_soc_reading(
+        prev_logged_soc,
+        reported_soc,
+        battery_kw,
+        consecutive_same_reported=consecutive_reported,
+    )
+    _log_soc_check(
+        current_soc,
+        reported_soc,
+        prev_logged_soc,
+        battery_kw,
+        soc_corrected=soc_corrected,
+        closed_confirms=closed_confirms,
+        plausibility_interval=plausibility_interval,
+    )
+    return current_soc
+
+
+def _load_soc_history() -> tuple[Any, list]:
+    """Last logged SoC and the sorted history rows; ``(None, [])`` skips the check."""
     history_rows: list = []
     try:
         prev_logged_soc = optimization_history.latest_logged_soc_percent()
@@ -742,46 +761,65 @@ def _main_cycle(
             exc,
         )
         prev_logged_soc = None
-    if prev_logged_soc is not None:
-        battery_kw = float(live_power["battery"]) if live_power else 0.0
-        history_raw = [
-            (row.get("_raw") or row)
-            for row in history_rows
-            if isinstance(row.get("_raw") or row, dict)
-        ]
-        consecutive_reported = count_consecutive_reported_soc(
-            history_raw, reported_soc
-        )
-        closed_confirms = closed_interval_confirms_reported(
-            plausibility_interval, reported_soc, prev_logged_soc
-        )
-        if closed_confirms:
-            consecutive_reported = max(consecutive_reported, 2)
-        current_soc, soc_corrected = sanitize_soc_reading(
-            prev_logged_soc,
-            reported_soc,
-            battery_kw,
-            consecutive_same_reported=consecutive_reported,
-        )
-        if soc_corrected and abs(float(current_soc) - reported_soc) > 0.05:
-            logger.warning(
-                "SoC-Lesung korrigiert: Miniserver %.1f%% → %.1f%% "
-                "(Integration aus %.1f%%, Batterie %.2f kW).",
-                reported_soc,
-                current_soc,
-                prev_logged_soc,
-                battery_kw,
-            )
-        elif closed_confirms and abs(reported_soc - float(prev_logged_soc)) > 1.0:
-            logger.info(
-                "SoC-Kette verworfen: Miniserver %.1f%% bestätigt durch "
-                "Intervall-Sampler (Start %.1f%% → Ende %.1f%%), Historie war %.1f%%.",
-                reported_soc,
-                float((plausibility_interval or {}).get("soc_start_percent") or reported_soc),
-                float((plausibility_interval or {}).get("soc_end_percent") or reported_soc),
-                float(prev_logged_soc),
-            )
+    return prev_logged_soc, history_rows
 
+
+def _consecutive_reported(
+    history_rows: list,
+    reported_soc: float,
+    plausibility_interval: dict | None,
+    prev_logged_soc,
+) -> tuple[int, bool]:
+    """Cycles in a row that reported this SoC, and whether the closed interval confirms it."""
+    history_raw = [
+        (row.get("_raw") or row)
+        for row in history_rows
+        if isinstance(row.get("_raw") or row, dict)
+    ]
+    consecutive_reported = count_consecutive_reported_soc(
+        history_raw, reported_soc
+    )
+    closed_confirms = closed_interval_confirms_reported(
+        plausibility_interval, reported_soc, prev_logged_soc
+    )
+    if closed_confirms:
+        consecutive_reported = max(consecutive_reported, 2)
+    return consecutive_reported, closed_confirms
+
+
+def _log_soc_check(
+    current_soc,
+    reported_soc: float,
+    prev_logged_soc,
+    battery_kw: float,
+    *,
+    soc_corrected: bool,
+    closed_confirms: bool,
+    plausibility_interval: dict | None,
+) -> None:
+    if soc_corrected and abs(float(current_soc) - reported_soc) > 0.05:
+        logger.warning(
+            "SoC-Lesung korrigiert: Miniserver %.1f%% → %.1f%% "
+            "(Integration aus %.1f%%, Batterie %.2f kW).",
+            reported_soc,
+            current_soc,
+            prev_logged_soc,
+            battery_kw,
+        )
+    elif closed_confirms and abs(reported_soc - float(prev_logged_soc)) > 1.0:
+        logger.info(
+            "SoC-Kette verworfen: Miniserver %.1f%% bestätigt durch "
+            "Intervall-Sampler (Start %.1f%% → Ende %.1f%%), Historie war %.1f%%.",
+            reported_soc,
+            float((plausibility_interval or {}).get("soc_start_percent") or reported_soc),
+            float((plausibility_interval or {}).get("soc_end_percent") or reported_soc),
+            float(prev_logged_soc),
+        )
+
+
+def _resolve_consumers(inputs: CycleInputs) -> ConsumerSetup:
+    """P8: EV assignment, live consumers, absent mode, daily targets, thermal state (logged)."""
+    optimization_matrix = inputs.optimization_matrix
     current_hour = planning_now().hour
     # Dynamic EV assignment before any consumer is read: assigned cars are planned with
     # their wallbox, unassigned ones are not planned (multi-EV M3).
@@ -814,6 +852,23 @@ def _main_cycle(
     targets = {
         cid: value for cid, value in (targets or {}).items() if cid in live_ids
     }
+    thermal_observability = _collect_thermal_state(
+        optimization_matrix, live_consumers, targets, house_profile
+    )
+    _log_thermal_observability(thermal_observability)
+    return ConsumerSetup(
+        current_hour=current_hour,
+        targets=targets,
+        live_consumers=live_consumers,
+        absent_status=absent_status,
+        thermal_observability=thermal_observability,
+    )
+
+
+def _collect_thermal_state(
+    optimization_matrix: list, live_consumers: list, targets: dict, house_profile: dict
+) -> list:
+    """Thermal observability of the live consumers plus the heat storages."""
     baseline_targets = consumer_targets.resolve_historical_baseline_targets_kwh(
         matrix=optimization_matrix,
     )
@@ -832,6 +887,10 @@ def _main_cycle(
             horizon=thermal_horizon,
         )
     )
+    return thermal_observability
+
+
+def _log_thermal_observability(thermal_observability: list) -> None:
     for item in thermal_observability:
         if item.get("error"):
             logger.warning(
@@ -840,37 +899,75 @@ def _main_cycle(
                 item["error"],
             )
             continue
-        _rc = item.get("readings_c") or {}
-        # Optional °C may be None (missing live Ist / heat_storage uses temp_eq).
-        _ist_c = _rc.get("actual")
-        if _ist_c is None:
-            _ist_c = _rc.get("temp_eq")
-        _band_min = _rc.get("band_min")
-        _band_max = _rc.get("band_max")
-        logger.info(
-            "Thermisch %s (mode=%s): aktiv %.2f kWh, thermisch %.2f kWh, Delta %+.2f kWh, "
-            "Heizstunden %s, Ist %s °C, Band %s–%s °C%s%s",
-            item["consumer_id"],
-            item.get("mode"),
-            item.get("active_target_kwh", 0.0),
-            item.get("thermal_target_kwh", 0.0),
-            item.get("delta_kwh", 0.0),
-            item.get("heating_hours", 0),
-            "n/a" if _ist_c is None else f"{float(_ist_c):.1f}",
-            "n/a" if _band_min is None else f"{float(_band_min):.1f}",
-            "n/a" if _band_max is None else f"{float(_band_max):.1f}",
-            (
-                f", T_low {float(_rc['temp_low']):.1f} °C (Schichtung "
-                f"{float(_rc.get('stratification_k') or 0.0):.1f} K)"
-                if _rc.get("temp_low") is not None
-                else ""
-            ),
-            (
-                f", historical {item['baseline_target_kwh']:.2f} kWh"
-                if item.get("baseline_target_kwh") is not None
-                else ""
-            ),
-        )
+        _log_thermal_item(item)
+
+
+def _log_thermal_item(item: dict) -> None:
+    _rc = item.get("readings_c") or {}
+    # Optional °C may be None (missing live Ist / heat_storage uses temp_eq).
+    _ist_c = _rc.get("actual")
+    if _ist_c is None:
+        _ist_c = _rc.get("temp_eq")
+    _band_min = _rc.get("band_min")
+    _band_max = _rc.get("band_max")
+    logger.info(
+        "Thermisch %s (mode=%s): aktiv %.2f kWh, thermisch %.2f kWh, Delta %+.2f kWh, "
+        "Heizstunden %s, Ist %s °C, Band %s–%s °C%s%s",
+        item["consumer_id"],
+        item.get("mode"),
+        item.get("active_target_kwh", 0.0),
+        item.get("thermal_target_kwh", 0.0),
+        item.get("delta_kwh", 0.0),
+        item.get("heating_hours", 0),
+        "n/a" if _ist_c is None else f"{float(_ist_c):.1f}",
+        "n/a" if _band_min is None else f"{float(_band_min):.1f}",
+        "n/a" if _band_max is None else f"{float(_band_max):.1f}",
+        (
+            f", T_low {float(_rc['temp_low']):.1f} °C (Schichtung "
+            f"{float(_rc.get('stratification_k') or 0.0):.1f} K)"
+            if _rc.get("temp_low") is not None
+            else ""
+        ),
+        (
+            f", historical {item['baseline_target_kwh']:.2f} kWh"
+            if item.get("baseline_target_kwh") is not None
+            else ""
+        ),
+    )
+
+
+
+def _main_cycle(
+    run_trigger: str, timing: CycleTimer, *, tick: datetime | None = None
+) -> bool:
+    run = _begin_cycle_run(run_trigger, timing, tick)
+    out_of_band = run.out_of_band
+    early_start = run.early_start
+    closed_interval, plausibility_interval = _closed_interval_for_run(run)
+    _log_cycle_banner(run)
+    inputs = _read_cycle_inputs(run)
+    if inputs is None:
+        return False
+    current_soc = inputs.reported_soc
+    current_soc_by_id = inputs.soc_by_id
+    planning_window = inputs.planning_window
+    optimization_matrix = inputs.optimization_matrix
+    pv_forecast_sources = inputs.pv_forecast_sources
+    pv_forecast_primary = inputs.pv_forecast_primary
+    pv_forecast_kw_for_log = inputs.pv_forecast_kw_for_log
+    sunrise_soc_min_index = inputs.sunrise_soc_min_index
+    live_power = inputs.live_power
+    flex_kw_for_matrix = inputs.flex_kw_for_matrix
+    pv_snow_log = inputs.pv_snow_log
+
+    reported_soc = float(current_soc)
+    current_soc = _plausible_soc(inputs, plausibility_interval)
+    consumers = _resolve_consumers(inputs)
+    current_hour = consumers.current_hour
+    targets = consumers.targets
+    live_consumers = consumers.live_consumers
+    absent_status = consumers.absent_status
+    thermal_observability = consumers.thermal_observability
     recorder_token = None
     try:
         recorder_token = cycle_recorder.begin_cycle(
