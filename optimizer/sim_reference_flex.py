@@ -53,6 +53,25 @@ def _spread_with_power_cap(
     return out, carry
 
 
+def _desired_shape_kw(
+    target: float,
+    eligible: list[int],
+    shape_kw: list[float] | None,
+    dt_h: float,
+) -> tuple[dict[int, float], bool]:
+    """Desired kW per eligible slot from the shape scaled to ``target``; True = no shape energy.
+
+    Without shape energy the target starts at nominal at the first eligible slot.
+    """
+    shape_sum = sum(max(0.0, float(shape_kw[t])) for t in eligible) if shape_kw else 0.0
+    if target <= 0.0:
+        return {}, False
+    if shape_sum > 1e-6:
+        scale = target / (shape_sum * dt_h)
+        return {t: max(0.0, float(shape_kw[t])) * scale for t in eligible}, False
+    return ({eligible[0]: target / dt_h} if eligible else {}), True
+
+
 def build_shaped_flex_kw_per_slot(
     slot_count: int,
     consumers: list[dict],
@@ -74,16 +93,9 @@ def build_shaped_flex_kw_per_slot(
         target = float(targets_kwh.get(cid, 0.0) or 0.0)
         eligible = eligible_by_consumer.get(cid, [])
         _, max_kw = power_limits_kw(consumer)
-        shape_kw = shapes_kw.get(cid)
-        shape_sum = sum(max(0.0, float(shape_kw[t])) for t in eligible) if shape_kw else 0.0
-        if target <= 0.0:
-            desired: dict[int, float] = {}
-        elif shape_sum > 1e-6:
-            scale = target / (shape_sum * dt_h)
-            desired = {t: max(0.0, float(shape_kw[t])) * scale for t in eligible}
-        else:
+        desired, no_shape = _desired_shape_kw(target, eligible, shapes_kw.get(cid), dt_h)
+        if no_shape:
             no_shape_ids.append(str(cid))
-            desired = {eligible[0]: target / dt_h} if eligible else {}
         delivered, undelivered_kw = _spread_with_power_cap(desired, eligible, max_kw)
         missing_kwh = undelivered_kw * dt_h if desired else target
         if missing_kwh > _ENERGY_EPSILON_KWH:
@@ -327,6 +339,51 @@ def _contiguous_runs(indices: list[int]) -> list[list[int]]:
     return runs
 
 
+def _block_slot_price(slot_dt: datetime, price_series: dict[datetime, float]) -> float:
+    """Price of one slot of a candidate block; inside the spring DST gap the price before it."""
+    price = price_series.get(slot_dt)
+    if price is None and _is_nonexistent_local_slot(slot_dt):
+        price = _price_before_spring_gap(slot_dt, price_series)
+    if price is None:
+        raise ValueError(
+            f"Referenz-Regeln: Kein Endkundenpreis für {slot_dt:%Y-%m-%d %H:%M} "
+            "(nötig für den günstigsten Block)."
+        )
+    return price
+
+
+def _block_cost(
+    cycle: list[float],
+    first: int,
+    matrix: list[dict],
+    price_series: dict[datetime, float],
+) -> float:
+    total = 0.0
+    for offset, power_kw in enumerate(cycle):
+        slot_dt = matrix[first + offset]["slot_datetime"]
+        price = _block_slot_price(slot_dt, price_series)
+        total += power_kw * float(price)
+    return total
+
+
+def _published_block_costs(
+    cycle: list[float],
+    eligible: list[int],
+    matrix: list[dict],
+    price_series: dict[datetime, float],
+) -> dict[int, float]:
+    """Cost per block start whose prices were all published when its window opened."""
+    from data.backtesting_prices import last_day_ahead_calendar_date
+
+    costs: dict[int, float] = {}
+    for run in _contiguous_runs(eligible):
+        published_until = last_day_ahead_calendar_date(matrix[run[0]]["slot_datetime"])
+        for first in run[: max(0, len(run) - len(cycle) + 1)]:
+            if matrix[first + len(cycle) - 1]["slot_datetime"].date() <= published_until:
+                costs[first] = _block_cost(cycle, first, matrix, price_series)
+    return costs
+
+
 def _move_to_cheapest_block(
     planned_kw: list[float],
     eligible: list[int],
@@ -337,35 +394,12 @@ def _move_to_cheapest_block(
 
     Keeps the real start on a tie. Returns False when no start had all prices published.
     """
-    from data.backtesting_prices import last_day_ahead_calendar_date
-
     active = [t for t in eligible if planned_kw[t] > 0.0]
     if not active:
         return True
     start, end = active[0], active[-1]
     cycle = planned_kw[start : end + 1]
-
-    def block_cost(first: int) -> float:
-        total = 0.0
-        for offset, power_kw in enumerate(cycle):
-            slot_dt = matrix[first + offset]["slot_datetime"]
-            price = price_series.get(slot_dt)
-            if price is None and _is_nonexistent_local_slot(slot_dt):
-                price = _price_before_spring_gap(slot_dt, price_series)
-            if price is None:
-                raise ValueError(
-                    f"Referenz-Regeln: Kein Endkundenpreis für {slot_dt:%Y-%m-%d %H:%M} "
-                    "(nötig für den günstigsten Block)."
-                )
-            total += power_kw * float(price)
-        return total
-
-    costs: dict[int, float] = {}
-    for run in _contiguous_runs(eligible):
-        published_until = last_day_ahead_calendar_date(matrix[run[0]]["slot_datetime"])
-        for first in run[: max(0, len(run) - len(cycle) + 1)]:
-            if matrix[first + len(cycle) - 1]["slot_datetime"].date() <= published_until:
-                costs[first] = block_cost(first)
+    costs = _published_block_costs(cycle, eligible, matrix, price_series)
     if not costs:
         return False
     best = min(costs, key=lambda first: (costs[first], first))
@@ -423,6 +457,88 @@ def _available_surplus_kw(
     return slot_kw[consumer_id] + _export_left_kw(net_kw, soc, battery_params)
 
 
+def _rule_states(
+    matrix: list[dict],
+    eligible_by_consumer: dict[str, list[int]],
+    consumers: list[dict],
+    shaped: ShapedFlex,
+    price_series: dict[datetime, float],
+) -> tuple[list[_RuleConsumer], list[str]]:
+    """Deferral queue per consumer (cheapest block moved first) and the ids without a block."""
+    no_published_block_ids: list[str] = []
+    states: list[_RuleConsumer] = []
+    for consumer in consumers:
+        cid = consumer["id"]
+        eligible = eligible_by_consumer.get(cid, [])
+        planned_kw = [slot[cid] for slot in shaped.per_slot]
+        if (
+            consumer.get("generic_flex_window")
+            and not consumer.get("continuous_load")
+            and not _move_to_cheapest_block(planned_kw, eligible, matrix, price_series)
+        ):
+            no_published_block_ids.append(str(cid))
+        states.append(_rule_consumer(consumer, planned_kw, eligible))
+    return states, no_published_block_ids
+
+
+def _base_powers_for_slot(
+    states: list[_RuleConsumer],
+    t: int,
+    slot_dt: datetime,
+    slot_kw: dict[str, float],
+    price_series: dict[datetime, float],
+    quantile: float,
+) -> tuple[list[_RuleConsumer], int]:
+    """Base power of every consumer eligible in slot ``t``; (running, truncated lock slots)."""
+    locked: bool | None = None
+    truncated_lock_slots = 0
+    running: list[_RuleConsumer] = []
+    for state in states:
+        if t not in state.eligible:
+            state.hold_slots = 0
+            continue
+        running.append(state)
+        if state.price_lock and locked is None:
+            locked = _price_locked(slot_dt, price_series, quantile)
+            truncated_lock_slots += _lock_horizon_truncated(slot_dt, price_series)
+        holds = state.waits_for_surplus or bool(state.price_lock and locked)
+        slot_kw[state.cid] = state.base_power_kw(t, holds)
+    return running, truncated_lock_slots
+
+
+def _add_surplus_powers(
+    running: list[_RuleConsumer],
+    t: int,
+    net_before_flex_kw: float,
+    slot_kw: dict[str, float],
+    priority: str,
+    soc: float,
+    battery_params: dict,
+) -> None:
+    for state in running:
+        if state.surplus:
+            available_kw = _available_surplus_kw(
+                state.cid, net_before_flex_kw, slot_kw, priority, soc, battery_params
+            )
+            slot_kw[state.cid] += state.surplus_extra_kw(t, slot_kw[state.cid], available_kw)
+
+
+def _check_rule_targets(
+    states: list[_RuleConsumer],
+    targets_kwh: dict[str, float],
+    per_slot: list[dict[str, float]],
+    dt_h: float,
+) -> None:
+    for state in states:
+        target = float(targets_kwh.get(state.cid, 0.0) or 0.0)
+        delivered = sum(slot[state.cid] for slot in per_slot) * dt_h
+        if abs(target - delivered) > _ENERGY_EPSILON_KWH:
+            raise ValueError(
+                f"Referenz-Regeln: Verbraucher '{state.cid}' erreicht sein Ziel von "
+                f"{target:.3f} kWh nicht, es fehlen {target - delivered:.3f} kWh."
+            )
+
+
 def build_rule_based_flex_kw_per_hour(
     matrix: list[dict],
     targets_kwh: dict[str, float],
@@ -450,19 +566,9 @@ def build_rule_based_flex_kw_per_hour(
     shaped = build_shaped_flex_kw_per_slot(
         len(matrix), consumers, targets_kwh, shapes_kw, eligible_by_consumer
     )
-    no_published_block_ids: list[str] = []
-    states: list[_RuleConsumer] = []
-    for consumer in consumers:
-        cid = consumer["id"]
-        eligible = eligible_by_consumer.get(cid, [])
-        planned_kw = [slot[cid] for slot in shaped.per_slot]
-        if (
-            consumer.get("generic_flex_window")
-            and not consumer.get("continuous_load")
-            and not _move_to_cheapest_block(planned_kw, eligible, matrix, price_series)
-        ):
-            no_published_block_ids.append(str(cid))
-        states.append(_rule_consumer(consumer, planned_kw, eligible))
+    states, no_published_block_ids = _rule_states(
+        matrix, eligible_by_consumer, consumers, shaped, price_series
+    )
 
     dt_h = float(DEFAULT_DT_H)
     per_slot: list[dict[str, float]] = [
@@ -474,25 +580,14 @@ def build_rule_based_flex_kw_per_hour(
     for t in book_indices:
         row = matrix[t]
         slot_kw = per_slot[t]
-        locked: bool | None = None
-        running: list[_RuleConsumer] = []
-        for state in states:
-            if t not in state.eligible:
-                state.hold_slots = 0
-                continue
-            running.append(state)
-            if state.price_lock and locked is None:
-                locked = _price_locked(row["slot_datetime"], price_series, quantile)
-                truncated_lock_slots += _lock_horizon_truncated(row["slot_datetime"], price_series)
-            holds = state.waits_for_surplus or bool(state.price_lock and locked)
-            slot_kw[state.cid] = state.base_power_kw(t, holds)
+        running, truncated = _base_powers_for_slot(
+            states, t, row["slot_datetime"], slot_kw, price_series, quantile
+        )
+        truncated_lock_slots += truncated
         net_before_flex_kw = float(row["expected_p_pv"]) - bat.effective_p_act(row, battery_params)
-        for state in running:
-            if state.surplus:
-                available_kw = _available_surplus_kw(
-                    state.cid, net_before_flex_kw, slot_kw, priority, soc, battery_params
-                )
-                slot_kw[state.cid] += state.surplus_extra_kw(t, slot_kw[state.cid], available_kw)
+        _add_surplus_powers(
+            running, t, net_before_flex_kw, slot_kw, priority, soc, battery_params
+        )
         for rod in surplus_rods:
             net_kw = net_before_flex_kw - sum(slot_kw.values())
             slot_kw[rod.cid] = rod.run_kw(t, _export_left_kw(net_kw, soc, battery_params))
@@ -500,14 +595,7 @@ def build_rule_based_flex_kw_per_hour(
             soc, net_before_flex_kw - sum(slot_kw.values()), battery_params, dt_h=DEFAULT_DT_H
         )
 
-    for state in states:
-        target = float(targets_kwh.get(state.cid, 0.0) or 0.0)
-        delivered = sum(slot[state.cid] for slot in per_slot) * dt_h
-        if abs(target - delivered) > _ENERGY_EPSILON_KWH:
-            raise ValueError(
-                f"Referenz-Regeln: Verbraucher '{state.cid}' erreicht sein Ziel von "
-                f"{target:.3f} kWh nicht, es fehlen {target - delivered:.3f} kWh."
-            )
+    _check_rule_targets(states, targets_kwh, per_slot, dt_h)
     return RuleBasedFlex(
         per_slot, shaped.no_shape_ids, no_published_block_ids, truncated_lock_slots
     )

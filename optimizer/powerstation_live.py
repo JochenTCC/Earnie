@@ -332,6 +332,29 @@ def _release_now(ps_id: str, kind: str | None, *, running: bool, now: datetime |
     return confirm_power_signal(ps_id, now=now)
 
 
+def _reserve_appliance_ids(reserve: dict[str, Any]) -> list[str]:
+    """Attached appliance ids of ``reserve`` (list field first, then the singular field)."""
+    appliance_ids = [
+        str(cid).strip()
+        for cid in (reserve.get("appliance_ids") or [])
+        if str(cid or "").strip()
+    ]
+    if not appliance_ids:
+        singular = str(reserve.get("appliance_id") or "").strip()
+        if singular:
+            appliance_ids = [singular]
+    return appliance_ids
+
+
+def _strongest_signal_kind(kinds: set[str | None]) -> str | None:
+    """Digital before power; ``None`` when no appliance shows a run signal."""
+    if SIGNAL_DIGITAL in kinds:
+        return SIGNAL_DIGITAL
+    if SIGNAL_POWER in kinds:
+        return SIGNAL_POWER
+    return None
+
+
 def sync_triggers_from_telemetry(
     telemetry: dict[str, Any] | None,
     reserves: list[dict[str, Any]],
@@ -349,27 +372,13 @@ def sync_triggers_from_telemetry(
         ps_id = str(reserve.get("powerstation_id") or "")
         if not ps_id:
             continue
-        appliance_ids = [
-            str(cid).strip()
-            for cid in (reserve.get("appliance_ids") or [])
-            if str(cid or "").strip()
-        ]
-        if not appliance_ids:
-            singular = str(reserve.get("appliance_id") or "").strip()
-            if singular:
-                appliance_ids = [singular]
         kinds = {
             appliance_run_signal_kind(
                 appliance_id, telemetry=telemetry, consumers_by_id=consumers
             )
-            for appliance_id in appliance_ids
+            for appliance_id in _reserve_appliance_ids(reserve)
         }
-        if SIGNAL_DIGITAL in kinds:
-            kind: str | None = SIGNAL_DIGITAL
-        elif SIGNAL_POWER in kinds:
-            kind = SIGNAL_POWER
-        else:
-            kind = None
+        kind = _strongest_signal_kind(kinds)
         running = bool(reserve.get("trigger_active")) or reserve.get("state") == "discharging"
         triggered = _release_now(ps_id, kind, running=running, now=now)
         if not triggered:
@@ -378,6 +387,61 @@ def sync_triggers_from_telemetry(
             triggered = detect_trigger_from_power(power)
         if triggered:
             set_trigger(ps_id, active=True, now=now)
+
+
+def _reserve_running_if_checked(
+    ps: dict[str, Any], entry: dict[str, Any] | None
+) -> bool | None:
+    """``trigger_active`` of a virtual reserve worth checking; ``None`` = skip this reserve.
+
+    Skipped: non-virtual backing, no state entry, or not latched and empty.
+    """
+    if str(ps.get("backing") or BACKING_VIRTUAL) != BACKING_VIRTUAL:
+        return None
+    if entry is None:
+        return None
+    running = bool(entry.get("trigger_active"))
+    if not running and protected_kwh_from_state(entry) <= 1e-9:
+        return None
+    return running
+
+
+def _release_group_on_signal(
+    ps_id: str,
+    group: list[dict[str, Any]],
+    *,
+    running: bool,
+    consumers: dict[str, dict],
+    report: ReadErrorReporter,
+    now: datetime | None,
+) -> bool:
+    """Check the appliances of one reserve; True when the reserve was latched now."""
+    for appliance in group:
+        appliance_id = str(appliance.get("id") or "").strip()
+        kind = (
+            appliance_run_signal_kind(
+                appliance_id,
+                telemetry=None,
+                consumers_by_id=consumers,
+                on_read_error=report,
+            )
+            if appliance_id
+            else None
+        )
+        if not _release_now(ps_id, kind, running=running, now=now):
+            continue
+        if running:
+            # Released already: the signal only keeps the run going (pause gap).
+            note_run_signal(ps_id, now=now)
+            return False
+        set_trigger(ps_id, active=True, now=now)
+        logger.info(
+            "Reserve %s freigegeben: Gerät %s läuft — Plan wird neu berechnet.",
+            ps_id,
+            appliance_id,
+        )
+        return True
+    return False
 
 
 def release_virtual_reserves_on_appliance_start(
@@ -408,41 +472,15 @@ def release_virtual_reserves_on_appliance_start(
     consumers: dict[str, dict] | None = None
     latched: list[str] = []
     for ps_id, group in groups.items():
-        if str(ps_by_id[ps_id].get("backing") or BACKING_VIRTUAL) != BACKING_VIRTUAL:
-            continue
-        entry = states.get(ps_id)
-        if entry is None:
-            continue
-        running = bool(entry.get("trigger_active"))
-        if not running and protected_kwh_from_state(entry) <= 1e-9:
+        running = _reserve_running_if_checked(ps_by_id[ps_id], states.get(ps_id))
+        if running is None:
             continue
         if consumers is None:
             consumers = _consumers_by_id(report)
-        for appliance in group:
-            appliance_id = str(appliance.get("id") or "").strip()
-            kind = (
-                appliance_run_signal_kind(
-                    appliance_id,
-                    telemetry=None,
-                    consumers_by_id=consumers,
-                    on_read_error=report,
-                )
-                if appliance_id
-                else None
-            )
-            if _release_now(ps_id, kind, running=running, now=now):
-                if running:
-                    # Released already: the signal only keeps the run going (pause gap).
-                    note_run_signal(ps_id, now=now)
-                    break
-                set_trigger(ps_id, active=True, now=now)
-                logger.info(
-                    "Reserve %s freigegeben: Gerät %s läuft — Plan wird neu berechnet.",
-                    ps_id,
-                    appliance_id,
-                )
-                latched.append(ps_id)
-                break
+        if _release_group_on_signal(
+            ps_id, group, running=running, consumers=consumers, report=report, now=now
+        ):
+            latched.append(ps_id)
     return latched
 
 
@@ -539,6 +577,32 @@ def load_standby_packs(
     )
 
 
+def _live_fill_basis(
+    primary: dict | None, matrix: list[dict[str, Any]], *, dt_h: float
+) -> tuple[float, datetime] | None:
+    """Fill price and time of the first paying slot when its fill source is not in the future."""
+    from optimizer.reserve_price_floor import reserve_price_floor, slot_start
+
+    plan = reserve_price_floor(primary, matrix, horizon=len(matrix), dt_h=dt_h) if primary else None
+    if plan is None:
+        return None
+    first = plan.first_paying_slot()
+    if first is None:
+        return None
+    price, at = plan.fill_price[first], plan.fill_at[first]
+    if price is None or at is None:
+        raise ValueError(
+            f"Virtuelle Reserve: Slot {first} lohnt sich ohne Füllpreis/-zeitpunkt."
+        )
+    # Keep the basis while any slot of the horizon pays, not only while the floor is held
+    # at the end of slot 0: slot 0 pays only through the basis, so with prices that rise
+    # gradually slot 1 never pays from slot 0 and a held-now rule never sets it. A fill
+    # source in the future is energy not bought yet: no basis from it.
+    if at <= slot_start(matrix, 0):
+        return (float(price), at)
+    return None
+
+
 def update_reserve_fill_basis(
     battery_params: dict | list[dict],
     matrix: list[dict[str, Any]],
@@ -553,7 +617,6 @@ def update_reserve_fill_basis(
     reserve as cheaply filled. No slot pays (cheap phase, released or no reserve) or the fill
     source lies ahead: the basis is cleared.
     """
-    from optimizer.reserve_price_floor import reserve_price_floor, slot_start
     from runtime_store.powerstation_reserves import (
         clear_fill_basis,
         save_reserve_states,
@@ -566,21 +629,7 @@ def update_reserve_fill_basis(
     if not virtual_ids:
         return
     primary = battery_params[0] if isinstance(battery_params, list) else battery_params
-    plan = reserve_price_floor(primary, matrix, horizon=len(matrix), dt_h=dt_h) if primary else None
-    basis: tuple[float, datetime] | None = None
-    first = plan.first_paying_slot() if plan is not None else None
-    if plan is not None and first is not None:
-        price, at = plan.fill_price[first], plan.fill_at[first]
-        if price is None or at is None:
-            raise ValueError(
-                f"Virtuelle Reserve: Slot {first} lohnt sich ohne Füllpreis/-zeitpunkt."
-            )
-        # Keep the basis while any slot of the horizon pays, not only while the floor is held
-        # at the end of slot 0: slot 0 pays only through the basis, so with prices that rise
-        # gradually slot 1 never pays from slot 0 and a held-now rule never sets it. A fill
-        # source in the future is energy not bought yet: no basis from it.
-        if at <= slot_start(matrix, 0):
-            basis = (float(price), at)
+    basis = _live_fill_basis(primary, matrix, dt_h=dt_h)
     states = load_reserve_states()
     for ps_id in virtual_ids:
         entry = states.get(ps_id)

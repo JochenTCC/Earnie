@@ -669,6 +669,43 @@ def list_segment_paths_in(root: Path) -> list[Path]:
     return sorted(paths)
 
 
+def _segments_since(segments: list[Path], cutoff: date) -> list[Path]:
+    """Segments whose day (from the file name) is ``cutoff`` or later."""
+    selected: list[Path] = []
+    for path in segments:
+        match = _SEGMENT_RE.match(path.name)
+        if not match:
+            continue
+        try:
+            day = date.fromisoformat(match.group(1))
+        except ValueError:
+            continue
+        if day >= cutoff:
+            selected.append(path)
+    return selected
+
+
+def _scan_dump_segments(
+    selected: list[Path],
+) -> tuple[list[tuple[str, str]], set[str], list[str], int]:
+    """Dump files of the segments plus their config hashes, timestamps and cycle count."""
+    files: list[tuple[str, str]] = []
+    config_hashes: set[str] = set()
+    timestamps: list[str] = []
+    cycle_count = 0
+    for path in selected:
+        files.append((str(path), f"recorder/{path.name}"))
+        for entry in read_segment_cycles(path):
+            cycle_count += 1
+            ts = entry.get("timestamp")
+            if isinstance(ts, str):
+                timestamps.append(ts)
+            ch = entry.get("config_hash")
+            if isinstance(ch, str) and ch:
+                config_hashes.add(ch)
+    return files, config_hashes, timestamps, cycle_count
+
+
 def collect_recorder_dump_payload(
     *,
     retention: int | None = None,
@@ -687,35 +724,11 @@ def collect_recorder_dump_payload(
 
     keep = int(retention if retention is not None else retention_days())
     cutoff = date.today() - timedelta(days=max(keep, 1) - 1)
-    selected: list[Path] = []
-    for path in segments:
-        match = _SEGMENT_RE.match(path.name)
-        if not match:
-            continue
-        try:
-            day = date.fromisoformat(match.group(1))
-        except ValueError:
-            continue
-        if day >= cutoff:
-            selected.append(path)
-
+    selected = _segments_since(segments, cutoff)
     if not selected:
         return {"files": [], "manifest": None}
 
-    files: list[tuple[str, str]] = []
-    config_hashes: set[str] = set()
-    timestamps: list[str] = []
-    cycle_count = 0
-    for path in selected:
-        files.append((str(path), f"recorder/{path.name}"))
-        for entry in read_segment_cycles(path):
-            cycle_count += 1
-            ts = entry.get("timestamp")
-            if isinstance(ts, str):
-                timestamps.append(ts)
-            ch = entry.get("config_hash")
-            if isinstance(ch, str) and ch:
-                config_hashes.add(ch)
+    files, config_hashes, timestamps, cycle_count = _scan_dump_segments(selected)
 
     cfg_root = root / "configs"
     for config_hash in sorted(config_hashes):

@@ -92,6 +92,51 @@ def _upgrade_legacy_entry(entry: dict[str, Any], plane: str) -> None:
             entry.setdefault(key, None)
 
 
+def _validate_frost_day(frost_day: Any, plane: str) -> None:
+    """``frost_day`` is ``None`` or ``{date: ISO date str, frost: bool, samples: int}``."""
+    if frost_day is None:
+        return
+    if not (
+        isinstance(frost_day, dict)
+        and isinstance(frost_day.get("date"), str)
+        and isinstance(frost_day.get("frost"), bool)
+        and isinstance(frost_day.get("samples"), int)
+    ):
+        raise ValueError(
+            f"{FILENAME}: 'frost_day' von '{plane}' braucht date, frost, samples."
+        )
+    try:
+        date.fromisoformat(frost_day["date"])
+    except ValueError as exc:
+        raise ValueError(
+            f"{FILENAME}: 'frost_day.date' von '{plane}' ist kein ISO-Datum "
+            f"({frost_day['date']!r})."
+        ) from exc
+
+
+def _validate_entry(plane: str, entry: Any) -> dict[str, Any]:
+    """Checked copy of one plane entry, legacy fields filled (module docstring)."""
+    if not isinstance(entry, dict):
+        raise ValueError(f"{FILENAME}: Eintrag '{plane}' muss ein Objekt sein.")
+    entry = dict(entry)
+    factor = entry.get("factor")
+    if not isinstance(factor, (int, float)) or not 0.0 <= float(factor) <= 1.0:
+        raise ValueError(f"{FILENAME}: Faktor von '{plane}' muss in [0, 1] liegen.")
+    _parse_ts(entry.get("since"), field="since", plane=plane)
+    _parse_ts(entry.get("until"), field="until", plane=plane)
+    if not isinstance(entry.get("good_cycles"), int):
+        raise ValueError(f"{FILENAME}: 'good_cycles' von '{plane}' fehlt.")
+    _upgrade_legacy_entry(entry, plane)
+    for key in _NEW_FIELDS:
+        if key not in entry:
+            raise ValueError(f"{FILENAME}: '{key}' von '{plane}' fehlt.")
+    for key in ("last_counted_slot", "last_temp_slot", "planned_end"):
+        if entry[key] is not None:
+            _parse_ts(entry[key], field=key, plane=plane)
+    _validate_frost_day(entry["frost_day"], plane)
+    return entry
+
+
 def _validate(raw: Any) -> dict[str, Any]:
     if not isinstance(raw, dict):
         raise ValueError(f"{FILENAME}: muss ein Objekt sein.")
@@ -101,42 +146,7 @@ def _validate(raw: Any) -> dict[str, Any]:
         raise ValueError(f"{FILENAME}: 'planes' (Objekt) und 'history' (Liste) fehlen.")
     out: dict[str, Any] = {}
     for plane, entry in planes.items():
-        if not isinstance(entry, dict):
-            raise ValueError(f"{FILENAME}: Eintrag '{plane}' muss ein Objekt sein.")
-        entry = dict(entry)
-        factor = entry.get("factor")
-        if not isinstance(factor, (int, float)) or not 0.0 <= float(factor) <= 1.0:
-            raise ValueError(f"{FILENAME}: Faktor von '{plane}' muss in [0, 1] liegen.")
-        _parse_ts(entry.get("since"), field="since", plane=plane)
-        _parse_ts(entry.get("until"), field="until", plane=plane)
-        if not isinstance(entry.get("good_cycles"), int):
-            raise ValueError(f"{FILENAME}: 'good_cycles' von '{plane}' fehlt.")
-        _upgrade_legacy_entry(entry, plane)
-        for key in _NEW_FIELDS:
-            if key not in entry:
-                raise ValueError(f"{FILENAME}: '{key}' von '{plane}' fehlt.")
-        for key in ("last_counted_slot", "last_temp_slot", "planned_end"):
-            if entry[key] is not None:
-                _parse_ts(entry[key], field=key, plane=plane)
-        frost_day = entry["frost_day"]
-        if frost_day is not None and not (
-            isinstance(frost_day, dict)
-            and isinstance(frost_day.get("date"), str)
-            and isinstance(frost_day.get("frost"), bool)
-            and isinstance(frost_day.get("samples"), int)
-        ):
-            raise ValueError(
-                f"{FILENAME}: 'frost_day' von '{plane}' braucht date, frost, samples."
-            )
-        if frost_day is not None:
-            try:
-                date.fromisoformat(frost_day["date"])
-            except ValueError as exc:
-                raise ValueError(
-                    f"{FILENAME}: 'frost_day.date' von '{plane}' ist kein ISO-Datum "
-                    f"({frost_day['date']!r})."
-                ) from exc
-        out[plane] = entry
+        out[plane] = _validate_entry(plane, entry)
     return {"planes": out, "history": list(history)}
 
 

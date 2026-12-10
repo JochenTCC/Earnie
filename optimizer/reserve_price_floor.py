@@ -30,8 +30,10 @@ in one block up to the floor.
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
+from functools import partial
 from typing import Any
 
 from .battery import idle_drain_hold_kwh, idle_drain_kw
@@ -103,6 +105,83 @@ def _parse_basis_at(raw: object) -> datetime:
     return value
 
 
+def _validated_efficiency(bat: dict, dt_h: float) -> float:
+    """``efficiency`` of ``bat`` in (0, 1]; fails loud on a bad ``dt_h`` or efficiency."""
+    if dt_h <= 0.0:
+        raise ValueError(f"reserve_price_floor: dt_h must be > 0, got {dt_h}")
+    if "efficiency" not in bat:
+        raise ValueError("Virtuelle Reserve: Batterieparameter ohne efficiency.")
+    eff = float(bat["efficiency"])
+    if not 0.0 < eff <= 1.0:
+        raise ValueError(f"Virtuelle Reserve: efficiency {eff!r} außerhalb (0, 1].")
+    return eff
+
+
+def _fill_cost(
+    bat: dict,
+    price: float,
+    hold_h: float,
+    *,
+    eff: float,
+    eta_rt: float,
+    drain: bool,
+    reserve_kwh: float,
+    floor_soc: float,
+) -> float:
+    """Cost per reserve kWh of energy bought at ``price`` and held ``hold_h`` hours."""
+    hold = 0.0
+    if drain and price > 0.0:
+        hold = (
+            price / eff
+            * idle_drain_hold_kwh(bat, max(0.0, hold_h), held_soc=floor_soc)
+            / reserve_kwh
+        )
+    return price / eta_rt + hold
+
+
+def _cheapest_fill(
+    cost: Callable[[float, float], float],
+    prices: list[float],
+    t: int,
+    *,
+    dt_h: float,
+    basis_price: object,
+) -> tuple[float | None, float | None, int | None]:
+    """(cost, raw price, source slot) of the cheapest fill for slot ``t``.
+
+    Source slot ``None`` with a cost means the persisted basis.
+    """
+    best_cost: float | None = None
+    best_price: float | None = None
+    # Fill source: index of the horizon slot, or None for the persisted basis.
+    best_slot: int | None = None
+    if basis_price is not None:
+        # Energy already stored: fill price and past hold time are sunk, the hold
+        # from the start of slot 0 on is what keeping it costs from now.
+        best_cost = cost(float(basis_price), t * dt_h)
+        best_price = float(basis_price)
+    for s in range(t):
+        c = cost(prices[s], (t - s) * dt_h)
+        if best_cost is None or c < best_cost - _EPS:
+            best_cost, best_price, best_slot = c, prices[s], s
+    return best_cost, best_price, best_slot
+
+
+def _fill_time(
+    matrix: list[dict[str, Any]],
+    ok: bool,
+    best_slot: int | None,
+    basis_at: datetime | None,
+) -> datetime | None:
+    if not ok:
+        return None
+    if best_slot is None:
+        return basis_at
+    # The fill time becomes the persisted basis (update_reserve_fill_basis):
+    # validated here, before the model is built, not after the plan.
+    return slot_start(matrix, best_slot)
+
+
 def reserve_price_floor(
     bat: dict,
     matrix: list[dict[str, Any]],
@@ -114,13 +193,7 @@ def reserve_price_floor(
     reserve_kwh = float(bat.get(RESERVE_KWH_KEY) or 0.0)
     if reserve_kwh <= _EPS or FLOOR_SOC_KEY not in bat:
         return None
-    if dt_h <= 0.0:
-        raise ValueError(f"reserve_price_floor: dt_h must be > 0, got {dt_h}")
-    if "efficiency" not in bat:
-        raise ValueError("Virtuelle Reserve: Batterieparameter ohne efficiency.")
-    eff = float(bat["efficiency"])
-    if not 0.0 < eff <= 1.0:
-        raise ValueError(f"Virtuelle Reserve: efficiency {eff!r} außerhalb (0, 1].")
+    eff = _validated_efficiency(bat, dt_h)
     eta_rt = eff * eff
     capacity = float(bat["battery_capacity_kwh"])
     base_kwh = float(bat[BASE_MIN_SOC_KEY]) / 100.0 * capacity
@@ -129,16 +202,15 @@ def reserve_price_floor(
     prices = [float(matrix[t]["k_act"]) for t in range(horizon)]
     drain = idle_drain_kw(bat) > 0.0
     floor_soc = float(bat[FLOOR_SOC_KEY])
-
-    def cost(price: float, hold_h: float) -> float:
-        hold = 0.0
-        if drain and price > 0.0:
-            hold = (
-                price / eff
-                * idle_drain_hold_kwh(bat, max(0.0, hold_h), held_soc=floor_soc)
-                / reserve_kwh
-            )
-        return price / eta_rt + hold
+    cost = partial(
+        _fill_cost,
+        bat,
+        eff=eff,
+        eta_rt=eta_rt,
+        drain=drain,
+        reserve_kwh=reserve_kwh,
+        floor_soc=floor_soc,
+    )
 
     basis_price = bat.get(BASIS_PRICE_KEY)
     basis_at: datetime | None = None
@@ -149,30 +221,13 @@ def reserve_price_floor(
     fill_price: list[float | None] = []
     fill_at: list[datetime | None] = []
     for t in range(horizon):
-        best_cost: float | None = None
-        best_price: float | None = None
-        # Fill source: index of the horizon slot, or None for the persisted basis.
-        best_slot: int | None = None
-        if basis_price is not None:
-            # Energy already stored: fill price and past hold time are sunk, the hold
-            # from the start of slot 0 on is what keeping it costs from now.
-            best_cost = cost(float(basis_price), t * dt_h)
-            best_price = float(basis_price)
-        for s in range(t):
-            c = cost(prices[s], (t - s) * dt_h)
-            if best_cost is None or c < best_cost - _EPS:
-                best_cost, best_price, best_slot = c, prices[s], s
+        best_cost, best_price, best_slot = _cheapest_fill(
+            cost, prices, t, dt_h=dt_h, basis_price=basis_price
+        )
         ok = best_cost is not None and prices[t] > best_cost + _EPS
         pays.append(ok)
         fill_price.append(best_price if ok else None)
-        if not ok:
-            fill_at.append(None)
-        elif best_slot is None:
-            fill_at.append(basis_at)
-        else:
-            # The fill time becomes the persisted basis (update_reserve_fill_basis):
-            # validated here, before the model is built, not after the plan.
-            fill_at.append(slot_start(matrix, best_slot))
+        fill_at.append(_fill_time(matrix, ok, best_slot, basis_at))
 
     floor_kwh = [
         reserve_floor_kwh if (pays[k] or (k + 1 < horizon and pays[k + 1])) else base_kwh

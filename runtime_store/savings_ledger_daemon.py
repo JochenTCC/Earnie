@@ -174,13 +174,111 @@ def _write_day_slots(closing: sl.LedgerState) -> None:
         )
 
 
+def _end_chain_on_battery_change(battery: dict | None) -> None:
+    """Drop the chain when the house gained or lost its battery (spec § 4)."""
+    global _state, _restart_reason
+    if _state is None or not _battery_presence_changed(_state, with_battery=battery is not None):
+        return
+    # The shadow plant of the chain no longer matches the house (spec § 4): the open day
+    # cannot be closed with either plant, so it is dropped and a new chain starts.
+    logger.warning(
+        "savings ledger: house battery %s; chain from %s ends, the open day %s (%d slots) "
+        "is not booked, a new chain starts.",
+        "added" if battery is not None else "removed",
+        _state.chain_start.isoformat(),
+        _state.day_start.isoformat(),
+        len(_state.slots),
+    )
+    _state = None
+    _restart_reason = sl.CHAIN_BATTERY_CHANGED
+
+
+def _start_chain_if_missing(inp: Any, day_bounds: Any, battery: dict | None) -> None:
+    """Start the chain at the first booked slot (no-op while a chain exists)."""
+    global _state
+    if _state is not None:
+        return
+    _state = sl.start_chain(
+        inp,
+        day_bounds,
+        reason=_restart_reason or sl.CHAIN_FIRST_RUN,
+        with_battery=battery is not None,
+    )
+    if _state is not None:
+        logger.info(
+            "savings ledger: chain started %s (%s, %s).",
+            _state.chain_start.isoformat(),
+            _state.chain_start_reason,
+            f"shadow SoC {_state.shadow_soc:.1f} %" if battery is not None else "no house battery",
+        )
+
+
+def _write_closed_day(closed_day: Any) -> dict[str, Any]:
+    """Append the closed day's row (unless already there) and its slots; returns the row."""
+    row = closed_day.row
+    # Append before taking the new state: if the write fails, the next
+    # slot closes the same day again instead of losing the row.
+    # A daemon that stopped between this append and the state save closes the
+    # same day again after its restart: the row is then already there.
+    if store.last_line_has_day(
+        store.savings_ledger_file(), row["day_start"], row["chain_start"]
+    ):
+        logger.warning(
+            "savings ledger: day %s is already in the ledger (stop before the "
+            "state was saved); not appended again.",
+            row["day_start"],
+        )
+    else:
+        store.append_row(row)
+    _write_day_slots(closed_day.closing)
+    logger.info(
+        "savings ledger: day %s closed, saving %.2f EUR (adjusted %.2f EUR, coverage %.2f).",
+        row["day_start"],
+        row["saving_eur"],
+        row["saving_adjusted_eur"],
+        row["coverage"],
+    )
+    return row
+
+
+def _book_closed_slot(
+    closed_interval: dict[str, Any],
+    pending: dict[str, Any] | None,
+    *,
+    batteries: list[dict],
+    battery: dict | None,
+    day_bounds: Any,
+    timezone_name: str,
+) -> dict[str, Any] | None:
+    """Book the closed slot into the chain (starting it if needed); the closed-day row, if any."""
+    global _state
+    slot_start = _closed_slot_start(closed_interval, timezone_name)
+    inp = store.ledger_input_from_pending(
+        slot_start, closed_interval, pending, batteries=batteries
+    )
+    _start_chain_if_missing(inp, day_bounds, battery)
+    if _state is None:
+        return None
+    advanced, closed_day = sl.advance_with_slots(
+        _state,
+        inp,
+        battery,
+        day_bounds,
+        app_version=__version__,
+        day_flex=store.flex_day_provider(timezone_name),
+    )
+    row = _write_closed_day(closed_day) if closed_day is not None else None
+    _state = advanced
+    return row
+
+
 def _on_cycle(
     closed_interval: dict[str, Any] | None,
     run_payload: dict[str, Any],
     *,
     now: datetime | None,
 ) -> dict[str, Any] | None:
-    global _state, _pending_without_chain, _restart_reason
+    global _state, _pending_without_chain
     batteries = _house_batteries()
     _ensure_loaded()
     timezone_name = config.get_planning_timezone()
@@ -192,73 +290,17 @@ def _on_cycle(
     # Without a house battery the shadow plant has none either (v2, spec § 7): grid = load − pv.
     battery = sl.shadow_battery_params(batteries) if batteries else None
     pending = _state.pending_slot if _state is not None else _pending_without_chain
-    if _state is not None and _battery_presence_changed(_state, with_battery=battery is not None):
-        # The shadow plant of the chain no longer matches the house (spec § 4): the open day
-        # cannot be closed with either plant, so it is dropped and a new chain starts.
-        logger.warning(
-            "savings ledger: house battery %s; chain from %s ends, the open day %s (%d slots) "
-            "is not booked, a new chain starts.",
-            "added" if battery is not None else "removed",
-            _state.chain_start.isoformat(),
-            _state.day_start.isoformat(),
-            len(_state.slots),
-        )
-        _state = None
-        _restart_reason = sl.CHAIN_BATTERY_CHANGED
+    _end_chain_on_battery_change(battery)
     row = None
     if isinstance(closed_interval, dict) and closed_interval.get("interval_start"):
-        slot_start = _closed_slot_start(closed_interval, timezone_name)
-        inp = store.ledger_input_from_pending(
-            slot_start, closed_interval, pending, batteries=batteries
+        row = _book_closed_slot(
+            closed_interval,
+            pending,
+            batteries=batteries,
+            battery=battery,
+            day_bounds=day_bounds,
+            timezone_name=timezone_name,
         )
-        if _state is None:
-            _state = sl.start_chain(
-                inp,
-                day_bounds,
-                reason=_restart_reason or sl.CHAIN_FIRST_RUN,
-                with_battery=battery is not None,
-            )
-            if _state is not None:
-                logger.info(
-                    "savings ledger: chain started %s (%s, %s).",
-                    _state.chain_start.isoformat(),
-                    _state.chain_start_reason,
-                    f"shadow SoC {_state.shadow_soc:.1f} %" if battery is not None else "no house battery",
-                )
-        if _state is not None:
-            advanced, closed_day = sl.advance_with_slots(
-                _state,
-                inp,
-                battery,
-                day_bounds,
-                app_version=__version__,
-                day_flex=store.flex_day_provider(timezone_name),
-            )
-            if closed_day is not None:
-                row = closed_day.row
-                # Append before taking the new state: if the write fails, the next
-                # slot closes the same day again instead of losing the row.
-                # A daemon that stopped between this append and the state save closes the
-                # same day again after its restart: the row is then already there.
-                if store.last_line_has_day(
-                    store.savings_ledger_file(), row["day_start"], row["chain_start"]
-                ):
-                    logger.warning(
-                        "savings ledger: day %s is already in the ledger (stop before the "
-                        "state was saved); not appended again.",
-                        row["day_start"],
-                    )
-                else:
-                    store.append_row(row)
-                _write_day_slots(closed_day.closing)
-                logger.info(
-                    "savings ledger: day %s closed, saving %.2f EUR (adjusted %.2f EUR, coverage %.2f).",
-                    row["day_start"],
-                    row["saving_eur"],
-                    row["saving_adjusted_eur"],
-                    row["coverage"],
-                )
-            _state = advanced
     # The instant, not ``datetime.now()``: a naive now cannot tell the two passes of the
     # repeated autumn hour apart, so the pending prices would miss the second pass's slot.
     moment = store.host_planning_moment(now or datetime.now(timezone.utc), timezone_name)
