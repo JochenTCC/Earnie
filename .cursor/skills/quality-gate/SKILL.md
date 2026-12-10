@@ -102,7 +102,6 @@ $env:PYTHONIOENCODING='utf-8'; $env:PYTHONUTF8='1'; .venv\Scripts\python.exe -m 
 - **Scope** comes from `sonar-project.properties`, so the check and Sonar cannot drift: `scripts/`, `studies/`, `tools/` are exempt (`cc*` multicriteria entries), tests and the other `sonar.exclusions` are skipped. `data/` and `runtime_store/` are measured locally although Sonar does not analyse them. Change the scope only in `sonar-project.properties`.
 - **New or changed functions:** ≤ 15, no exceptions (SonarCloud flags them on the PR as new code).
 - **Existing functions (transition):** functions **> 25** are in-gate work like the LOC limits; 16–25 are split when the function is touched for other work (backlog item **SonarCloud code smells — the daemon cycle and the gate value**). Gate value 30 until 2026-12-10, 25 since (maintainer decision 2026-12-10: 31 functions at 26–30 then); next steps 20, then 15, one per quality gate.
-- **Exception:** `main.py` `_main_cycle` (193) stays over the gate until its split design exists (same backlog item); the check lists it, the gate counts it as known.
 - No suppression comments: a false positive is marked in SonarCloud.
 
 **Do not defer mega-file splits.** Files over the hard limit, and functions **> 80** LOC in those packages, are in-gate work. Do not copy 2.4.r’s “deferred mega-file splits” (`optimizer/simulation.py`, `simulation/engine.py`, `integrations/loxone_*.py`, `house_config/planning_flex_bridge.py`, or later equivalents).
