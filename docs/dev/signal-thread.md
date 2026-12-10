@@ -104,7 +104,8 @@ a cycle's anchor. Pinned by `tests/test_signal_thread.py`.
   tell whether the import or the export register is wrong. An import counter without an
   export counter (Loxone allows that) is judged against the mean of the positive samples,
   not the net mean, so export does not look like a mismatch. Such a counter sets the net
-  grid only in a slot whose samples show no export (`grid_export_kw` = 0); before, it
+  grid only while the samples' export mean (`grid_export_kw`) stays at most
+  `IMPORT_ONLY_MAX_EXPORT_KW` (0.05 kW, so sample noise around 0 kW keeps it); before, it
   replaced the net grid also while exporting, and Chart 1 lost the export.
 
 ## Tests

@@ -460,6 +460,10 @@ COUNTER_MISMATCH_MIN_KW = 0.5
 COUNTER_MISMATCH_FRACTION = 0.5
 # Fewer samples than this (restart in the slot) make the mean too weak to judge a counter.
 COUNTER_MISMATCH_MIN_SAMPLES = 10
+# An import-only grid counter overstates the net grid by the slot's export mean. Up to this
+# value the error stays far below the measured counter-vs-mean spread (0.29 kW) and the
+# counter still wins; sample noise around 0 kW (-0.01 kW) must not drop it.
+IMPORT_ONLY_MAX_EXPORT_KW = 0.05
 _warned_mismatch_channels: set[str] = set()
 
 
@@ -580,7 +584,7 @@ def overlay_counter_on_closed(
     a PV, grid or flex counter whose power does not match the sample mean
     (``mismatched_counters``, with both values). A grid import counter without an
     export counter keeps the grid mean in a slot whose samples show export
-    (``grid_export_kw`` > 0).
+    (``grid_export_kw`` above ``IMPORT_ONLY_MAX_EXPORT_KW``).
     """
     out = dict(closed)
     sources: dict[str, Any] = {
@@ -645,9 +649,13 @@ def overlay_counter_on_closed(
         judge=judge,
     ):
         grid_delta = None
-    # An import-only counter is the net grid only in a slot without export; with export the
+    # An import-only counter is the net grid only in a slot without real export; with export the
     # counter would drop it (Chart 1 lost the export), so the grid keeps the net mean.
-    if grid_delta is not None and import_only and float(closed["grid_export_kw"]) > 0.0:
+    if (
+        grid_delta is not None
+        and import_only
+        and float(closed["grid_export_kw"]) > IMPORT_ONLY_MAX_EXPORT_KW
+    ):
         grid_delta = None
     if grid_delta is not None:
         out["grid_energy_kwh"] = round(grid_delta, 4)

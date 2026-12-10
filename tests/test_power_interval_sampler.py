@@ -645,6 +645,37 @@ def test_import_only_grid_counter_is_the_net_grid_in_a_slot_without_export(tmp_p
     assert closed["grid_kw"] == pytest.approx(2.0)
 
 
+def test_import_only_grid_counter_survives_sample_noise_around_zero(tmp_path: Path):
+    """Review of 771087d9: one noise sample of -0.02 kW among import samples is no export
+    worth losing the counter for."""
+    state = tmp_path / "sampler.json"
+    start = datetime(2026, 12, 2, 12, 0, 0)
+    powers = iter([-0.02] + [1.8] * 11)
+    phase = {"n": 0}
+
+    def read_energy():
+        phase["n"] += 1
+        return {"grid": {"total": 2528.43 if phase["n"] == 1 else 2528.93}}
+
+    for offset in range(30, 30 + 30 * 12, 30):
+        grid = next(powers)
+        assert sampler.tick(
+            now=start + timedelta(seconds=offset),
+            force=True,
+            state_path=str(state),
+            read_plant=lambda grid=grid: _plant(pv=0.0, grid=grid),
+            read_soc=lambda: 50.0,
+            read_flex_chart=lambda: {},
+            read_energy=read_energy,
+        )
+    closed = sampler.finalize_closed_interval(
+        start, state_path=str(state), read_energy=read_energy, now=start + timedelta(minutes=15)
+    )
+    assert closed["grid_export_kw"] == pytest.approx(0.002, abs=0.001)
+    assert closed["ist_power_source"]["grid"] == "counter"
+    assert closed["grid_kw"] == pytest.approx(2.0)
+
+
 def test_import_only_grid_counter_far_from_the_import_mean_is_a_mismatch(tmp_path: Path):
     state = tmp_path / "sampler.json"
     start = datetime(2026, 12, 2, 12, 0, 0)
