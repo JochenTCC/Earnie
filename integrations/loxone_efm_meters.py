@@ -502,6 +502,48 @@ def _new_efm_consumer(*, consumer_id: str, label: str) -> dict[str, Any]:
     return consumer
 
 
+def _consumer_import_target(row: Any) -> tuple[str, str, str] | None:
+    """``(action, consumer_id, label)`` of one HITL selection, or ``None`` to skip it."""
+    if not isinstance(row, dict):
+        return None
+    action = str(row.get("action") or "")
+    if action not in {"create", "match"}:
+        return None
+    cid = str(row.get("consumer_id") or "").strip()
+    label = meter_display_name(
+        str(row.get("label") or row.get("name") or cid).strip()
+    )
+    if not cid or not label:
+        return None
+    return action, cid, label
+
+
+def _imported_consumer(
+    row: dict[str, Any],
+    *,
+    action: str,
+    cid: str,
+    label: str,
+    by_id: dict[str, dict[str, Any]],
+    profile: dict[str, Any],
+) -> dict[str, Any]:
+    """Matched consumer with merged label, or a new one (may enable heating on ``profile``)."""
+    if action == "match" and cid in by_id:
+        consumer = dict(by_id[cid])
+        # Prefer concrete EFM Bezeichnung over recipe defaults (E-Auto/Wallbox).
+        consumer["label"] = preferred_merge_label(
+            str(consumer.get("label") or ""),
+            str(row.get("name") or row.get("label") or label),
+        )
+        return consumer
+    consumer = _new_efm_consumer(consumer_id=cid, label=label)
+    if consumer["type"] == "thermal_annual":
+        # A heat-pump meter: „Heizung betrachten“ on, building data to fill in.
+        profile["heating_enabled"] = True
+        profile.setdefault("thermal", {"living_area_m2": 0.0, "building_class": 3})
+    return consumer
+
+
 def apply_consumer_imports(
     house_doc: dict,
     *,
@@ -521,32 +563,15 @@ def apply_consumer_imports(
     consumers = [dict(c) for c in (profile.get("consumers") or []) if isinstance(c, dict)]
     by_id = {str(c.get("id") or ""): c for c in consumers if str(c.get("id") or "")}
     for row in selected:
-        if not isinstance(row, dict):
+        target = _consumer_import_target(row)
+        if target is None:
             continue
-        action = str(row.get("action") or "")
-        if action not in {"create", "match"}:
-            continue
-        cid = str(row.get("consumer_id") or "").strip()
-        label = meter_display_name(
-            str(row.get("label") or row.get("name") or cid).strip()
-        )
-        if not cid or not label:
-            continue
+        action, cid, label = target
         bind_power = bool(row.get("bind_power", True))
         power = str(row.get("power_address") or "").strip()
-        if action == "match" and cid in by_id:
-            consumer = dict(by_id[cid])
-            # Prefer concrete EFM Bezeichnung over recipe defaults (E-Auto/Wallbox).
-            consumer["label"] = preferred_merge_label(
-                str(consumer.get("label") or ""),
-                str(row.get("name") or row.get("label") or label),
-            )
-        else:
-            consumer = _new_efm_consumer(consumer_id=cid, label=label)
-            if consumer["type"] == "thermal_annual":
-                # A heat-pump meter: „Heizung betrachten“ on, building data to fill in.
-                profile["heating_enabled"] = True
-                profile.setdefault("thermal", {"living_area_m2": 0.0, "building_class": 3})
+        consumer = _imported_consumer(
+            row, action=action, cid=cid, label=label, by_id=by_id, profile=profile
+        )
         if bind_power and power:
             _bind_meter_power(
                 consumer,

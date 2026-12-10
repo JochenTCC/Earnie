@@ -226,19 +226,35 @@ def _serialize_battery(spec: dict) -> dict:
     if inv_id:
         out["inverter_id"] = inv_id
     if bat_type == "powerstation":
-        out["backing"] = str(spec.get("backing") or "virtual").strip().lower()
-        out["role"] = str(spec.get("role") or "single_use").strip().lower()
-        attached_ids = [
-            str(cid).strip()
-            for cid in (spec.get("attached_consumer_ids") or [])
-            if str(cid or "").strip()
-        ]
-        if not attached_ids:
-            singular = str(spec.get("attached_consumer_id") or "").strip()
-            if singular:
-                attached_ids = [singular]
-        out["attached_consumer_ids"] = attached_ids
-        out["attached_consumer_id"] = attached_ids[0] if attached_ids else ""
+        _add_powerstation_fields(spec, out)
+    _add_battery_optional_fields(spec, out)
+    _add_battery_id_lock_fields(spec, out)
+    return out
+
+
+def _powerstation_attached_ids(spec: dict) -> list[str]:
+    """``attached_consumer_ids``; the legacy singular ``attached_consumer_id`` when empty."""
+    attached_ids = [
+        str(cid).strip()
+        for cid in (spec.get("attached_consumer_ids") or [])
+        if str(cid or "").strip()
+    ]
+    if attached_ids:
+        return attached_ids
+    singular = str(spec.get("attached_consumer_id") or "").strip()
+    return [singular] if singular else []
+
+
+def _add_powerstation_fields(spec: dict, out: dict) -> None:
+    out["backing"] = str(spec.get("backing") or "virtual").strip().lower()
+    out["role"] = str(spec.get("role") or "single_use").strip().lower()
+    attached_ids = _powerstation_attached_ids(spec)
+    out["attached_consumer_ids"] = attached_ids
+    out["attached_consumer_id"] = attached_ids[0] if attached_ids else ""
+
+
+def _add_battery_optional_fields(spec: dict, out: dict) -> None:
+    """Standby, idle drain, EHAL bindings and wear, each only when set."""
     standby = float(spec.get("standby_power_kw", 0.0) or 0.0)
     if standby > 0.0:
         out["standby_power_kw"] = standby
@@ -254,12 +270,14 @@ def _serialize_battery(spec: dict) -> dict:
     wear = spec.get("battery_wear")
     if wear is not None:
         out["battery_wear"] = wear
+
+
+def _add_battery_id_lock_fields(spec: dict, out: dict) -> None:
     if "id_locked" in spec:
         out["id_locked"] = bool(spec.get("id_locked"))
     provisional = str(spec.get("id_provisional_label") or "").strip()
     if provisional and not out.get("id_locked", True):
         out["id_provisional_label"] = provisional
-    return out
 
 
 def _serialize_pv_system(spec: dict) -> dict:

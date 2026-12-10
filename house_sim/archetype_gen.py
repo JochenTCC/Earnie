@@ -30,6 +30,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from ehal.push_signals import Signal
 from ehal.qualified_ids import field_kind, parse_qualified_id
 from ehal.required_signals import grid_tied_house_batteries, inverter_has_attached_pv
 from house_sim.contract import (
@@ -490,6 +491,205 @@ def _plug_state_object(ehal_id: str) -> dict[str, Any]:
     return obj
 
 
+def _pv_signal_ids(reads: list[Signal], kwp: float) -> list[str]:
+    """The one activated inverter PV signal (or none without PV systems)."""
+    pv_ids = [s.ehal_id for s in reads if field_kind(s.ehal_id) == "sens_inv_power_pv"]
+    if len(pv_ids) > 1:
+        raise ValueError(
+            "archetype physics models one PV source, pack activates "
+            f"{len(pv_ids)} inverter PV signals ({', '.join(pv_ids)})"
+        )
+    if kwp > 0 and not pv_ids:
+        raise ValueError("pack has PV systems but no inv.<id>.sens_inv_power_pv activated")
+    return pv_ids
+
+
+def _physical_target(
+    ehal_id: str, pv_ids: list[str], phys_bid: str | None, evcs_ids: list[str]
+) -> tuple[str, str] | None:
+    """``("physical", flat key)`` / ``("battery_energy", direction)`` or ``None`` (static)."""
+    kind = field_kind(ehal_id)
+    parsed = parse_qualified_id(ehal_id)
+    ns = parsed.namespace if parsed else None
+    if ns == "grid" and kind in _GRID_PHYSICAL:
+        return "physical", kind
+    if ns is None and kind == "sens_pv_energy":
+        return "physical", kind
+    if ehal_id in pv_ids:
+        return "physical", _PV_FLAT
+    own_battery = ns == "ess" and parsed.kennung == phys_bid
+    if own_battery and kind in _ESS_PHYSICAL:
+        return "physical", kind
+    if own_battery and kind in _BATTERY_ENERGY:
+        return "battery_energy", _BATTERY_ENERGY[kind]
+    if evcs_ids and ehal_id == evcs_ids[0]:
+        return "physical", kind
+    return None
+
+
+def _physical_signals(
+    signals: list[Signal], pv_ids: list[str], phys_bid: str | None, evcs_ids: list[str]
+) -> tuple[dict[str, str], dict[str, str]]:
+    """Physical flat key → ehal_id and battery charge/discharge → ehal_id."""
+    targets: dict[str, dict[str, str]] = {"physical": {}, "battery_energy": {}}
+    for sig in signals:
+        target = _physical_target(sig.ehal_id, pv_ids, phys_bid, evcs_ids)
+        if target is not None:
+            targets[target[0]][target[1]] = sig.ehal_id
+    physical = targets["physical"]
+    for flat, ehal_id in physical.items():
+        proj_qty = TELEMETRY_PROJECTION.get(flat, (None, None, None))[1]
+        if flat in TELEMETRY_PROJECTION and field_quantity(field_kind(ehal_id)) != proj_qty:
+            raise ValueError(f"{ehal_id}: quantity does not match physics field {flat}")
+    return physical, targets["battery_energy"]
+
+
+@dataclass
+class _EntityRegistry:
+    """Generated HA entities, indexed by EHAL id and by device."""
+
+    entities: list[dict[str, Any]] = field(default_factory=list)
+    by_ehal: dict[str, str] = field(default_factory=dict)
+    device_members: dict[str, list[str]] = field(default_factory=dict)
+    static_signals: list[dict[str, str]] = field(default_factory=list)
+
+    def register(self, ehal_id: str, obj: dict[str, Any]) -> None:
+        self.by_ehal[ehal_id] = obj["entity_id"]
+        self.entities.append(obj)
+        self.device_members.setdefault(_device_key(ehal_id), []).append(obj["entity_id"])
+
+    def check_unique(self) -> None:
+        ids = [e["entity_id"] for e in self.entities]
+        if len(set(ids)) != len(ids):
+            dup = sorted({i for i in ids if ids.count(i) > 1})
+            raise ValueError(f"entity ids collide (slug clash): {', '.join(dup)}")
+        placeholders = [entity_placeholder(i) for i in self.by_ehal]
+        if len(set(placeholders)) != len(placeholders):
+            raise ValueError("ENTITY_* placeholders collide for distinct EHAL ids")
+
+    def devices(self) -> list[dict[str, Any]]:
+        return [
+            {
+                "key": key,
+                "name": f"Earnie sim {key}",
+                "manufacturer": "earnie_house_sim",
+                "model": "generated",
+                "entity_ids": members,
+            }
+            for key, members in sorted(self.device_members.items())
+        ]
+
+
+def _model_read_object(ehal_id: str, role: _ModelRole, ev_initial_soc_pct: float) -> dict[str, Any]:
+    if field_kind(ehal_id) in _PLUG_KINDS:
+        return _plug_state_object(ehal_id)
+    obj = _ha_state_object(ehal_id, write=False)
+    obj["state"] = _state(ev_initial_soc_pct) if role.role == "soc" else "0.0"
+    return obj
+
+
+def _register_static_read(
+    reg: _EntityRegistry, ehal_id: str, components: dict[str, Any], overrides: dict[str, str]
+) -> None:
+    state, unit, source = _static_read(ehal_id, components, overrides)
+    _unit_check(ehal_id, unit)
+    # S4 serves static values only from number entities (seeded from the fixture state).
+    obj = _ha_state_object(ehal_id, write=True)
+    obj["state"] = state
+    if unit:
+        obj["attributes"]["unit_of_measurement"] = unit
+    reg.register(ehal_id, obj)
+    reg.static_signals.append(
+        {"ehal_id": ehal_id, "entity_id": obj["entity_id"], "value": state, "unit": unit or "", "source": source}
+    )
+
+
+def _register_reads(
+    reg: _EntityRegistry,
+    reads: list[Signal],
+    *,
+    model_roles: dict[str, _ModelRole],
+    physical_ids: set[str],
+    initial_soc_pct: float,
+    ev_initial_soc_pct: float,
+    components: dict[str, Any],
+    overrides: dict[str, str],
+) -> None:
+    for sig in reads:
+        ehal_id = sig.ehal_id
+        if ehal_id in model_roles:
+            reg.register(ehal_id, _model_read_object(ehal_id, model_roles[ehal_id], ev_initial_soc_pct))
+        elif ehal_id in physical_ids:
+            obj = _ha_state_object(ehal_id, write=False)
+            obj["state"] = _state(initial_soc_pct) if field_kind(ehal_id) == "sens_ess_soc" else "0.0"
+            reg.register(ehal_id, obj)
+        else:
+            _register_static_read(reg, ehal_id, components, overrides)
+
+
+def _register_writes(
+    reg: _EntityRegistry,
+    writes: list[Signal],
+    *,
+    model_roles: dict[str, _ModelRole],
+    physical_ids: set[str],
+    battery: dict[str, Any] | None,
+) -> None:
+    for sig in writes:
+        ehal_id, kind = sig.ehal_id, field_kind(sig.ehal_id)
+        obj = _ha_state_object(ehal_id, write=True)
+        if ehal_id in model_roles:
+            obj["state"] = "0.0"  # wallbox current setpoint (A): no charge until Earnie writes
+        elif ehal_id in physical_ids and kind == "set_ess_active_power":
+            obj["state"] = "0.0"
+        elif ehal_id in physical_ids:
+            key = "battery_max_charge_power_kw" if "charge_power_limit" in kind and "discharge" not in kind else "battery_max_discharge_power_kw"
+            obj["state"] = _state(_limit_w(battery, key, ehal_id))
+        else:
+            obj["state"] = STATIC_WRITE_INITIAL
+            reg.static_signals.append(
+                {"ehal_id": ehal_id, "entity_id": obj["entity_id"], "value": STATIC_WRITE_INITIAL, "unit": "", "source": "write initial"}
+            )
+        reg.register(ehal_id, obj)
+
+
+def _with_entity_ids(items: list[dict[str, Any]], entity_by_ehal: dict[str, str]) -> list[dict[str, Any]]:
+    """Model wallboxes / EVs with their role entities resolved from EHAL id to entity id."""
+    return [
+        {**item, "entities": {role: entity_by_ehal[eid] for role, eid in item["entities"].items()}}
+        for item in items
+    ]
+
+
+def _self_consumption_params(
+    battery: dict[str, Any] | None, physical: dict[str, str]
+) -> dict[str, Any]:
+    """ESS fallback params when the battery has no active power setpoint (empty otherwise)."""
+    if battery is None or "set_ess_active_power" in physical:
+        return {}
+    params: dict[str, Any] = {"ess_fallback": "self_consumption"}
+    if "set_ess_charge_power_limit" not in physical:
+        params["ess_max_charge_w"] = _limit_w(battery, "battery_max_charge_power_kw", "self_consumption")
+    if "set_ess_discharge_power_limit" not in physical:
+        params["ess_max_discharge_w"] = _limit_w(battery, "battery_max_discharge_power_kw", "self_consumption")
+    return params
+
+
+def _meta_notes(wallbox_model: bool) -> list[str]:
+    return [
+        "Static reads are number entities: S4 serves static values from numbers only.",
+        "Setpoints are numbers (carrier writes via number.set_value); switch/select setpoints are not modelled.",
+        (
+            "Wallboxes of components.wallboxes and all EVs use the wallbox model "
+            "(current setpoint, charge power, plug state, car SoC); cars are plugged in "
+            "with the service car_arrives(wallbox=<Kennung>, ev=<Kennung>)."
+            if wallbox_model
+            else "Wallboxes beyond the first are static (pack without components.wallboxes)."
+        ),
+        "All non-physical signals are static; consumer loads are not simulated.",
+    ]
+
+
 def generate_archetype(
     house: dict[str, Any],
     components: dict[str, Any],
@@ -517,14 +717,7 @@ def generate_archetype(
     base_load, load_src = _load_kw(house, load_kw)
     series, kwp = _pv_series(components, pv_points)
 
-    pv_ids = [s.ehal_id for s in reads if field_kind(s.ehal_id) == "sens_inv_power_pv"]
-    if len(pv_ids) > 1:
-        raise ValueError(
-            "archetype physics models one PV source, pack activates "
-            f"{len(pv_ids)} inverter PV signals ({', '.join(pv_ids)})"
-        )
-    if kwp > 0 and not pv_ids:
-        raise ValueError("pack has PV systems but no inv.<id>.sens_inv_power_pv activated")
+    pv_ids = _pv_signal_ids(reads, kwp)
     if not 0.0 <= float(ev_initial_soc_pct) <= 100.0:
         raise ValueError(f"EV initial SoC must be within 0..100 %, got {ev_initial_soc_pct!r}")
     model_wallboxes, model_evs, model_roles = _wallbox_model(
@@ -540,107 +733,23 @@ def generate_archetype(
         if model_wallboxes
         else sorted(s.ehal_id for s in reads if field_kind(s.ehal_id) == "sens_evcs_active_power")
     )
+    physical, battery_energy = _physical_signals(reads + writes, pv_ids, phys_bid, evcs_ids)
 
-    physical: dict[str, str] = {}  # flat key → ehal_id
-    battery_energy: dict[str, str] = {}  # charge/discharge → ehal_id
-    for sig in reads + writes:
-        ehal_id, kind = sig.ehal_id, field_kind(sig.ehal_id)
-        parsed = parse_qualified_id(ehal_id)
-        ns = parsed.namespace if parsed else None
-        if ns == "grid" and kind in _GRID_PHYSICAL:
-            physical[kind] = ehal_id
-        elif ns is None and kind == "sens_pv_energy":
-            physical[kind] = ehal_id
-        elif ehal_id in pv_ids:
-            physical[_PV_FLAT] = ehal_id
-        elif ns == "ess" and parsed.kennung == phys_bid and kind in _ESS_PHYSICAL:
-            physical[kind] = ehal_id
-        elif ns == "ess" and parsed.kennung == phys_bid and kind in _BATTERY_ENERGY:
-            battery_energy[_BATTERY_ENERGY[kind]] = ehal_id
-        elif evcs_ids and ehal_id == evcs_ids[0]:
-            physical[kind] = ehal_id
-    for flat, ehal_id in physical.items():
-        proj_qty = TELEMETRY_PROJECTION.get(flat, (None, None, None))[1]
-        if flat in TELEMETRY_PROJECTION and field_quantity(field_kind(ehal_id)) != proj_qty:
-            raise ValueError(f"{ehal_id}: quantity does not match physics field {flat}")
-
-    entities: list[dict[str, Any]] = []
-    entity_by_ehal: dict[str, str] = {}
-    static_signals: list[dict[str, str]] = []
-    device_members: dict[str, list[str]] = {}
+    reg = _EntityRegistry()
     physical_ids = set(physical.values()) | set(battery_energy.values())
-
-    def _register(ehal_id: str, obj: dict[str, Any]) -> None:
-        entity_by_ehal[ehal_id] = obj["entity_id"]
-        entities.append(obj)
-        device_members.setdefault(_device_key(ehal_id), []).append(obj["entity_id"])
-
-    for sig in reads:
-        ehal_id = sig.ehal_id
-        if ehal_id in model_roles:
-            if field_kind(ehal_id) in _PLUG_KINDS:
-                obj = _plug_state_object(ehal_id)
-            else:
-                obj = _ha_state_object(ehal_id, write=False)
-                obj["state"] = (
-                    _state(ev_initial_soc_pct)
-                    if model_roles[ehal_id].role == "soc"
-                    else "0.0"
-                )
-            _register(ehal_id, obj)
-            continue
-        if ehal_id in physical_ids:
-            obj = _ha_state_object(ehal_id, write=False)
-            obj["state"] = _state(initial_soc_pct) if field_kind(ehal_id) == "sens_ess_soc" else "0.0"
-            _register(ehal_id, obj)
-            continue
-        state, unit, source = _static_read(ehal_id, components, overrides)
-        _unit_check(ehal_id, unit)
-        # S4 serves static values only from number entities (seeded from the fixture state).
-        obj = _ha_state_object(ehal_id, write=True)
-        obj["state"] = state
-        if unit:
-            obj["attributes"]["unit_of_measurement"] = unit
-        _register(ehal_id, obj)
-        static_signals.append(
-            {"ehal_id": ehal_id, "entity_id": obj["entity_id"], "value": state, "unit": unit or "", "source": source}
-        )
-
-    for sig in writes:
-        ehal_id, kind = sig.ehal_id, field_kind(sig.ehal_id)
-        obj = _ha_state_object(ehal_id, write=True)
-        if ehal_id in model_roles:
-            obj["state"] = "0.0"  # wallbox current setpoint (A): no charge until Earnie writes
-        elif ehal_id in physical_ids and kind == "set_ess_active_power":
-            obj["state"] = "0.0"
-        elif ehal_id in physical_ids:
-            key = "battery_max_charge_power_kw" if "charge_power_limit" in kind and "discharge" not in kind else "battery_max_discharge_power_kw"
-            obj["state"] = _state(_limit_w(battery, key, ehal_id))
-        else:
-            obj["state"] = STATIC_WRITE_INITIAL
-            static_signals.append(
-                {"ehal_id": ehal_id, "entity_id": obj["entity_id"], "value": STATIC_WRITE_INITIAL, "unit": "", "source": "write initial"}
-            )
-        _register(ehal_id, obj)
-
-    ids = [e["entity_id"] for e in entities]
-    if len(set(ids)) != len(ids):
-        dup = sorted({i for i in ids if ids.count(i) > 1})
-        raise ValueError(f"entity ids collide (slug clash): {', '.join(dup)}")
-    placeholders = [entity_placeholder(i) for i in entity_by_ehal]
-    if len(set(placeholders)) != len(placeholders):
-        raise ValueError("ENTITY_* placeholders collide for distinct EHAL ids")
-
-    devices = [
-        {
-            "key": key,
-            "name": f"Earnie sim {key}",
-            "manufacturer": "earnie_house_sim",
-            "model": "generated",
-            "entity_ids": members,
-        }
-        for key, members in sorted(device_members.items())
-    ]
+    _register_reads(
+        reg,
+        reads,
+        model_roles=model_roles,
+        physical_ids=physical_ids,
+        initial_soc_pct=initial_soc_pct,
+        ev_initial_soc_pct=ev_initial_soc_pct,
+        components=components,
+        overrides=overrides,
+    )
+    _register_writes(reg, writes, model_roles=model_roles, physical_ids=physical_ids, battery=battery)
+    reg.check_unique()
+    entity_by_ehal = reg.by_ehal
 
     ehal_map = {flat: entity_by_ehal[eid] for flat, eid in physical.items()}
     sign = {k: "ehal" for k in ehal_map if k != "sens_ess_soc"}
@@ -651,25 +760,15 @@ def generate_archetype(
         "initial_evcs_power_w": 0.0,
     }
     if model_wallboxes:
-        house_params["wallboxes"] = [
-            {**w, "entities": {role: entity_by_ehal[eid] for role, eid in w["entities"].items()}}
-            for w in model_wallboxes
-        ]
-        house_params["evs"] = [
-            {**e, "entities": {role: entity_by_ehal[eid] for role, eid in e["entities"].items()}}
-            for e in model_evs
-        ]
+        house_params["wallboxes"] = _with_entity_ids(model_wallboxes, entity_by_ehal)
+        house_params["evs"] = _with_entity_ids(model_evs, entity_by_ehal)
     if battery_energy:
         house_params["battery_energy_entities"] = {
             direction: entity_by_ehal[eid] for direction, eid in battery_energy.items()
         }
-    self_consumption = battery is not None and "set_ess_active_power" not in physical
-    if self_consumption:
-        house_params["ess_fallback"] = "self_consumption"
-        if "set_ess_charge_power_limit" not in physical:
-            house_params["ess_max_charge_w"] = _limit_w(battery, "battery_max_charge_power_kw", "self_consumption")
-        if "set_ess_discharge_power_limit" not in physical:
-            house_params["ess_max_discharge_w"] = _limit_w(battery, "battery_max_discharge_power_kw", "self_consumption")
+    fallback = _self_consumption_params(battery, physical)
+    self_consumption = bool(fallback)
+    house_params.update(fallback)
 
     meta = {
         "title": "Generated from an Earnie configuration pack (HA Testbed P1)",
@@ -682,7 +781,7 @@ def generate_archetype(
             eid: {"owner": r.owner, "id": r.owner_id, "role": r.role, "entity_id": entity_by_ehal[eid]}
             for eid, r in sorted(model_roles.items())
         },
-        "static_signals": sorted(static_signals, key=lambda s: s["ehal_id"]),
+        "static_signals": sorted(reg.static_signals, key=lambda s: s["ehal_id"]),
         "params": {
             "battery_capacity_kwh": {"value": capacity, "source": capacity_src},
             "load_kw": {"value": base_load, "source": load_src},
@@ -698,22 +797,11 @@ def generate_archetype(
                 {"value": float(ev_initial_soc_pct), "source": "argument"} if model_evs else None
             ),
         },
-        "notes": [
-            "Static reads are number entities: S4 serves static values from numbers only.",
-            "Setpoints are numbers (carrier writes via number.set_value); switch/select setpoints are not modelled.",
-            (
-                "Wallboxes of components.wallboxes and all EVs use the wallbox model "
-                "(current setpoint, charge power, plug state, car SoC); cars are plugged in "
-                "with the service car_arrives(wallbox=<Kennung>, ev=<Kennung>)."
-                if model_wallboxes
-                else "Wallboxes beyond the first are static (pack without components.wallboxes)."
-            ),
-            "All non-physical signals are static; consumer loads are not simulated.",
-        ],
+        "notes": _meta_notes(bool(model_wallboxes)),
     }
 
     return GeneratedArchetype(
-        entities={"devices": devices, "entities": entities},
+        entities={"devices": reg.devices(), "entities": reg.entities},
         ehal_entities={"entities": ehal_map, "sign": sign},
         house_params=house_params,
         pv_series={"kw": series},

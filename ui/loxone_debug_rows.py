@@ -329,6 +329,50 @@ def build_read_rows(
     return rows
 
 
+def _telemetry_source_map(mapping: dict[str, str] | None) -> dict[str, str]:
+    """Canonical live field → non-empty mapping target."""
+    source: dict[str, str] = {}
+    for k, v in (mapping or {}).items():
+        key = canonicalize_live_display_field(str(k), has_batteries=False)
+        val = str(v or "").strip()
+        if key and val:
+            source[key] = val
+    return source
+
+
+def _telemetry_present_values(telemetry: dict[str, Any]) -> dict[str, Any]:
+    """Canonical live read field → telemetry value."""
+    present: dict[str, Any] = {}
+    for field, value in telemetry.items():
+        if not is_live_read_field(str(field)):
+            continue
+        key = canonicalize_live_display_field(str(field), has_batteries=False)
+        if key:
+            present[key] = value
+    return present
+
+
+def _telemetry_cell(
+    field: str,
+    *,
+    mapped: str,
+    present: dict[str, Any],
+    push: dict[str, tuple[str, str, float | None]],
+    read_at: str,
+) -> tuple[str, str, str]:
+    """``(Wert, Status, Zuletzt gelesen)`` for one Live-Lesen field."""
+    if field in push:
+        state, last_seen, pushed = push[field]
+        if field in present:
+            wert = str(present[field])
+        else:
+            wert = "" if pushed is None else str(pushed)
+        return wert, state, last_seen or read_at
+    if field in present:
+        return str(present[field]), "OK" if mapped else "Kein Mapping", read_at
+    return "", "Kein Mapping" if not mapped else "Fehlt", read_at
+
+
 def build_telemetry_rows(
     telemetry: dict[str, Any],
     read_at: str,
@@ -349,19 +393,8 @@ def build_telemetry_rows(
     """
     push = push_info or {}
     details = push_details or {}
-    source: dict[str, str] = {}
-    for k, v in (mapping or {}).items():
-        key = canonicalize_live_display_field(str(k), has_batteries=False)
-        val = str(v or "").strip()
-        if key and val:
-            source[key] = val
-    present: dict[str, Any] = {}
-    for field, value in telemetry.items():
-        if not is_live_read_field(str(field)):
-            continue
-        key = canonicalize_live_display_field(str(field), has_batteries=False)
-        if key:
-            present[key] = value
+    source = _telemetry_source_map(mapping)
+    present = _telemetry_present_values(telemetry)
     ordered = ordered_union(
         expected_fields
         if expected_fields is not None
@@ -373,22 +406,13 @@ def build_telemetry_rows(
     for field in ordered:
         if not is_live_read_field(field):
             continue
-        mapped = mapping_or_dash(source, field)
-        seen_at = read_at
-        if field in push:
-            state, last_seen, pushed = push[field]
-            if field in present:
-                wert = str(present[field])
-            else:
-                wert = "" if pushed is None else str(pushed)
-            status = state
-            seen_at = last_seen or read_at
-        elif field in present:
-            wert = str(present[field])
-            status = "OK" if mapped else "Kein Mapping"
-        else:
-            wert = ""
-            status = "Kein Mapping" if not mapped else "Fehlt"
+        wert, status, seen_at = _telemetry_cell(
+            field,
+            mapped=mapping_or_dash(source, field),
+            present=present,
+            push=push,
+            read_at=read_at,
+        )
         rows.append(
             _enrich_read_row(
                 {

@@ -668,13 +668,115 @@ def _drop_kind(bindings: dict[str, str], kind: str) -> None:
         bindings.pop(key)
 
 
+def _strip_pair_view_keys(item: dict[str, Any]) -> None:
+    """Pair view keys (resolve_ev_pair) dropped in place; the stored EV has currents only."""
+    for key in LEGACY_EV_POWER_KEYS:
+        item.pop(key, None)
+    sched = item.get("charging_schedule")
+    if isinstance(sched, dict):
+        item["charging_schedule"] = {
+            k: v for k, v in sched.items() if k not in LEGACY_SCHEDULE_CONVERSION_KEYS
+        }
+
+
+def _resolve_wallbox_entry(
+    item: dict[str, Any],
+    by_id: dict[str, dict[str, Any]],
+    order: list[str],
+    *,
+    ev_id: str,
+    wallbox_id: str,
+    voltage: Any,
+    charger: dict[str, str],
+) -> dict[str, Any] | None:
+    """The EV's wallbox entry; a new one (added to ``order``) when the EV brings its side."""
+    entry = by_id.get(wallbox_id)
+    if entry is not None or (voltage is None and not charger):
+        return entry
+    if voltage is None:
+        raise ValueError(
+            f"E-Auto '{ev_id}': Wallbox '{wallbox_id}' fehlt in components.json und das "
+            "Formular nennt keine Spannung."
+        )
+    label = str(item.get("label") or ev_id).strip() or ev_id
+    order.append(wallbox_id)
+    return {"id": wallbox_id, "label": f"Wallbox {label}", "ehal_bindings": {}}
+
+
+def _merge_view_charger_bindings(
+    stored: dict[str, str],
+    charger: dict[str, str],
+    view_wallbox: dict[str, Any],
+    *,
+    ev_id: str,
+    wallbox_id: str,
+) -> None:
+    """Only what the editor changed against the view is written: several EVs at one
+    wallbox each show its bindings, an unchanged view must not undo another's edit."""
+    if view_wallbox.get("id") != wallbox_id:
+        raise ValueError(
+            f"E-Auto '{ev_id}': die Lade-Bindings stammen von Wallbox "
+            f"'{view_wallbox.get('id')}', das E-Auto ist aber Wallbox '{wallbox_id}' "
+            "zugeordnet."
+        )
+    # The view shows them qualified (``evcs.<Wallbox>.*``); a stored bare key of the
+    # same kind stays as it is unless its value changed.
+    shown = _charger_bindings_of(view_wallbox)
+    for key, value in charger.items():
+        if shown.get(key) != value:
+            _drop_kind(stored, field_kind(key))
+            stored[key] = value
+    for key in shown:
+        if key not in charger:
+            _drop_kind(stored, field_kind(key))
+
+
+def _merge_import_charger_bindings(stored: dict[str, str], charger: dict[str, str]) -> None:
+    # A bare stored key and the qualified incoming one are the same field.
+    for key, value in charger.items():
+        _drop_kind(stored, field_kind(key))
+        stored[key] = value
+
+
+def _write_wallbox_side(
+    entry: dict[str, Any],
+    item: dict[str, Any],
+    by_id: dict[str, dict[str, Any]],
+    *,
+    is_view: bool,
+    view_wallbox: dict[str, Any],
+    ev_id: str,
+    wallbox_id: str,
+    voltage: Any,
+    charger: dict[str, str],
+) -> None:
+    """Pair limits (an import's) and charger bindings of the EV onto its wallbox in ``by_id``."""
+    from house_config.required_signal_activation import activate_wallbox_required
+
+    entry = dict(entry)
+    if voltage is not None:
+        entry.update(
+            voltage_v=float(voltage),
+            phases=int(item[EV_PHASES_KEY]),
+            min_current_a=float(item[EV_MIN_CURRENT_KEY]),
+            max_current_a=float(item[EV_MAX_CURRENT_KEY]),
+        )
+    stored = dict(entry.get("ehal_bindings") or {})
+    if is_view:
+        _merge_view_charger_bindings(
+            stored, charger, view_wallbox, ev_id=ev_id, wallbox_id=wallbox_id
+        )
+    else:
+        _merge_import_charger_bindings(stored, charger)
+    entry["ehal_bindings"] = stored
+    by_id[wallbox_id] = activate_wallbox_required(entry)
+
+
 def _route_one_ev(
     consumer: dict[str, Any],
     by_id: dict[str, dict[str, Any]],
     order: list[str],
 ) -> dict[str, Any]:
-    from house_config.required_signal_activation import activate_wallbox_required
-
     item = dict(consumer)
     ev_id = str(item.get("id") or "").strip()
     if is_dynamic_ev(item):
@@ -686,14 +788,7 @@ def _route_one_ev(
     item.pop(VIEW_CHARGER_ID_KEY, None)
     voltage = item.pop(WALLBOX_VOLTAGE_FORM_KEY, None)
     if is_view:
-        # Pair view keys (resolve_ev_pair); the stored EV has currents only.
-        for key in LEGACY_EV_POWER_KEYS:
-            item.pop(key, None)
-        sched = item.get("charging_schedule")
-        if isinstance(sched, dict):
-            item["charging_schedule"] = {
-                k: v for k, v in sched.items() if k not in LEGACY_SCHEDULE_CONVERSION_KEYS
-            }
+        _strip_pair_view_keys(item)
     if WALLBOX_ASSIGNMENT_KEY not in item:
         item[WALLBOX_ASSIGNMENT_KEY] = {"mode": ASSIGNMENT_FIXED, "wallbox_id": ev_id}
     wallbox_id = str(item[WALLBOX_ASSIGNMENT_KEY].get("wallbox_id") or "").strip()
@@ -703,52 +798,21 @@ def _route_one_ev(
         for k, v in bindings.items()
         if is_charger_binding_key(k)
     }
-    entry = by_id.get(wallbox_id)
-    if entry is None and (voltage is not None or charger):
-        if voltage is None:
-            raise ValueError(
-                f"E-Auto '{ev_id}': Wallbox '{wallbox_id}' fehlt in components.json und das "
-                "Formular nennt keine Spannung."
-            )
-        label = str(item.get("label") or ev_id).strip() or ev_id
-        entry = {"id": wallbox_id, "label": f"Wallbox {label}", "ehal_bindings": {}}
-        order.append(wallbox_id)
+    entry = _resolve_wallbox_entry(
+        item, by_id, order, ev_id=ev_id, wallbox_id=wallbox_id, voltage=voltage, charger=charger
+    )
     if entry is not None:
-        entry = dict(entry)
-        if voltage is not None:
-            entry.update(
-                voltage_v=float(voltage),
-                phases=int(item[EV_PHASES_KEY]),
-                min_current_a=float(item[EV_MIN_CURRENT_KEY]),
-                max_current_a=float(item[EV_MAX_CURRENT_KEY]),
-            )
-        stored = dict(entry.get("ehal_bindings") or {})
-        if is_view:
-            # Only what the editor changed against the view is written: several EVs at one
-            # wallbox each show its bindings, an unchanged view must not undo another's edit.
-            if view_wallbox.get("id") != wallbox_id:
-                raise ValueError(
-                    f"E-Auto '{ev_id}': die Lade-Bindings stammen von Wallbox "
-                    f"'{view_wallbox.get('id')}', das E-Auto ist aber Wallbox '{wallbox_id}' "
-                    "zugeordnet."
-                )
-            # The view shows them qualified (``evcs.<Wallbox>.*``); a stored bare key of the
-            # same kind stays as it is unless its value changed.
-            shown = _charger_bindings_of(view_wallbox)
-            for key, value in charger.items():
-                if shown.get(key) != value:
-                    _drop_kind(stored, field_kind(key))
-                    stored[key] = value
-            for key in shown:
-                if key not in charger:
-                    _drop_kind(stored, field_kind(key))
-        else:
-            # A bare stored key and the qualified incoming one are the same field.
-            for key, value in charger.items():
-                _drop_kind(stored, field_kind(key))
-                stored[key] = value
-        entry["ehal_bindings"] = stored
-        by_id[wallbox_id] = activate_wallbox_required(entry)
+        _write_wallbox_side(
+            entry,
+            item,
+            by_id,
+            is_view=is_view,
+            view_wallbox=view_wallbox,
+            ev_id=ev_id,
+            wallbox_id=wallbox_id,
+            voltage=voltage,
+            charger=charger,
+        )
     kept = {k: v for k, v in bindings.items() if not is_charger_binding_key(k)}
     if kept:
         item["ehal_bindings"] = kept
@@ -768,13 +832,7 @@ def _route_dynamic_ev(item: dict[str, Any]) -> dict[str, Any]:
             f"E-Auto '{ev_id}': ein dynamisch zugeordnetes E-Auto legt keine Wallbox an."
         )
     if is_view:
-        for key in LEGACY_EV_POWER_KEYS:
-            item.pop(key, None)
-        sched = item.get("charging_schedule")
-        if isinstance(sched, dict):
-            item["charging_schedule"] = {
-                k: v for k, v in sched.items() if k not in LEGACY_SCHEDULE_CONVERSION_KEYS
-            }
+        _strip_pair_view_keys(item)
     bindings = item.get("ehal_bindings") if isinstance(item.get("ehal_bindings"), dict) else {}
     charger = sorted(k for k in bindings if is_charger_binding_key(k))
     if charger:

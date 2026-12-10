@@ -111,6 +111,74 @@ def live_profile_id_for_powerstation_links() -> str:
     return live_id
 
 
+def _rename_other_profile_link(
+    consumer: dict, rec: dict, current_ps: str, *, ps_id: str, previous: str
+) -> bool:
+    """Non-live profile: move a link to the old powerstation id to the new one."""
+    if previous and previous != ps_id and current_ps == previous:
+        rec["powerstation_id"] = ps_id
+        consumer["appliance_recommendation"] = rec
+        return True
+    return False
+
+
+def _apply_live_profile_link(
+    consumer: dict,
+    rec: dict,
+    current_ps: str,
+    cid: str,
+    *,
+    ps_id: str,
+    previous: str,
+    wanted: set[str],
+) -> bool:
+    """Live profile: reserve mode for wanted consumers, advice for dropped ones."""
+    from house_config.powerstation import MODE_ADVICE, MODE_RESERVE
+
+    if cid in wanted:
+        if (
+            str(rec.get("mode") or "").strip().lower() == MODE_RESERVE
+            and current_ps == ps_id
+        ):
+            return False
+        rec["mode"] = MODE_RESERVE
+        rec["powerstation_id"] = ps_id
+        consumer["appliance_recommendation"] = rec
+        return True
+    if current_ps in {ps_id, previous} - {""}:
+        rec["mode"] = MODE_ADVICE
+        rec.pop("powerstation_id", None)
+        consumer["appliance_recommendation"] = rec
+        return True
+    return False
+
+
+def _sync_consumer_powerstation_link(
+    consumer: object,
+    *,
+    is_live: bool,
+    ps_id: str,
+    previous: str,
+    wanted: set[str],
+) -> bool:
+    """Update one consumer's reserve link; return True if it changed."""
+    if not isinstance(consumer, dict):
+        return False
+    cid = str(consumer.get("id") or "").strip()
+    if not cid:
+        return False
+    rec_raw = consumer.get("appliance_recommendation")
+    rec = dict(rec_raw) if isinstance(rec_raw, dict) else {}
+    current_ps = str(rec.get("powerstation_id") or "").strip()
+    if not is_live:
+        return _rename_other_profile_link(
+            consumer, rec, current_ps, ps_id=ps_id, previous=previous
+        )
+    return _apply_live_profile_link(
+        consumer, rec, current_ps, cid, ps_id=ps_id, previous=previous, wanted=wanted
+    )
+
+
 def sync_consumers_from_powerstation_attached(
     powerstation_id: str,
     attached_ids: list[str],
@@ -126,7 +194,6 @@ def sync_consumers_from_powerstation_attached(
     (``links_changed``) needs the live profile (``ValueError`` otherwise); a pure
     rename works without one.
     """
-    from house_config.powerstation import MODE_ADVICE, MODE_RESERVE
     from ui import house_config_io as _io
 
     ps_id = str(powerstation_id or "").strip()
@@ -143,33 +210,13 @@ def sync_consumers_from_powerstation_attached(
     for profile in _profiles_of(doc):
         is_live = str(profile.get("id") or "").strip() == live_id
         for consumer in profile.get("consumers") or []:
-            if not isinstance(consumer, dict):
-                continue
-            cid = str(consumer.get("id") or "").strip()
-            if not cid:
-                continue
-            rec_raw = consumer.get("appliance_recommendation")
-            rec = dict(rec_raw) if isinstance(rec_raw, dict) else {}
-            current_ps = str(rec.get("powerstation_id") or "").strip()
-            if not is_live:
-                if previous and previous != ps_id and current_ps == previous:
-                    rec["powerstation_id"] = ps_id
-                    consumer["appliance_recommendation"] = rec
-                    changed = True
-                continue
-            if cid in wanted:
-                if (
-                    str(rec.get("mode") or "").strip().lower() != MODE_RESERVE
-                    or current_ps != ps_id
-                ):
-                    rec["mode"] = MODE_RESERVE
-                    rec["powerstation_id"] = ps_id
-                    consumer["appliance_recommendation"] = rec
-                    changed = True
-            elif current_ps in {ps_id, previous} - {""}:
-                rec["mode"] = MODE_ADVICE
-                rec.pop("powerstation_id", None)
-                consumer["appliance_recommendation"] = rec
+            if _sync_consumer_powerstation_link(
+                consumer,
+                is_live=is_live,
+                ps_id=ps_id,
+                previous=previous,
+                wanted=wanted,
+            ):
                 changed = True
     if changed:
         _io.save_house_profiles(doc)

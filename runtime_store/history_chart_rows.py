@@ -608,6 +608,32 @@ def _reconcile_history_battery_with_soc(
     return reconciled
 
 
+def _slot_entry_for_row(
+    row: dict[str, Any],
+    by_slot: dict[datetime, dict[str, Any]],
+) -> dict[str, Any] | None:
+    slot_start = row.get("slot_datetime")
+    if slot_start is None:
+        return None
+    return by_slot.get(_coerce_slot_start(slot_start))
+
+
+def _hold_forward_dead_row(
+    row: dict[str, Any],
+    last_good: dict[str, Any],
+    entry: dict[str, Any] | None,
+) -> None:
+    """Fill zero load/flex of a dead-telemetry row from ``last_good`` (in place)."""
+    if float(row.get("Verbrauch-Prognose (kW)") or 0) > 0:
+        return
+    row["Verbrauch-Prognose (kW)"] = last_good["Verbrauch-Prognose (kW)"]
+    for consumer in config.get_flexible_consumers(optimizer_only=True):
+        col = consumer_column_name(consumer)
+        if float(row.get(col) or 0) <= 0 and last_good.get(col):
+            row[col] = last_good[col]
+    row["Netzbezug (kW)"] = _netzbezug_kw_from_entry(entry or {}, row)
+
+
 def _sanitize_dead_telemetry_rows(
     rows: list[dict[str, Any]],
     qualities: tuple[str, ...] | list[str],
@@ -618,25 +644,15 @@ def _sanitize_dead_telemetry_rows(
     sanitized: list[dict[str, Any]] = []
     for index, row in enumerate(rows):
         row = dict(row)
-        if qualities[index] == SLOT_PRESENT:
-            slot_start = row.get("slot_datetime")
-            entry = (
-                by_slot.get(_coerce_slot_start(slot_start))
-                if slot_start is not None
-                else None
-            )
-            snapshot = (entry or {}).get("consumption_snapshot") or {}
-            if is_dead_telemetry_snapshot(snapshot):
-                if last_good is not None and float(row.get("Verbrauch-Prognose (kW)") or 0) <= 0:
-                    row["Verbrauch-Prognose (kW)"] = last_good["Verbrauch-Prognose (kW)"]
-                    for consumer in config.get_flexible_consumers(optimizer_only=True):
-                        col = consumer_column_name(consumer)
-                        if float(row.get(col) or 0) <= 0 and last_good.get(col):
-                            row[col] = last_good[col]
-                    row["Netzbezug (kW)"] = _netzbezug_kw_from_entry(entry or {}, row)
-            else:
-                last_good = row
         sanitized.append(row)
+        if qualities[index] != SLOT_PRESENT:
+            continue
+        entry = _slot_entry_for_row(row, by_slot)
+        snapshot = (entry or {}).get("consumption_snapshot") or {}
+        if not is_dead_telemetry_snapshot(snapshot):
+            last_good = row
+        elif last_good is not None:
+            _hold_forward_dead_row(row, last_good, entry)
     return sanitized
 
 

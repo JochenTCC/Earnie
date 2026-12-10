@@ -452,6 +452,59 @@ def _add_underlay_part(
             )
 
 
+def _column_for_battery_label(
+    df: pd.DataFrame,
+    series: list[tuple[str, str]],
+    battery_params: dict | None,
+) -> str | None:
+    """Per-ESS column whose legend label matches the plant battery's label or id."""
+    by_label = {
+        legend.removeprefix("SoC · ").strip(): column
+        for column, legend in series
+        if column in df.columns
+    }
+    # Backtesting logs carry a multi-ESS list; resolve it to the plant battery.
+    params = (
+        _resolve_battery_params(battery_params)
+        if isinstance(battery_params, list)
+        else battery_params or {}
+    )
+    for key in ("label", "id"):
+        token = str(params.get(key) or "").strip()
+        if token and token in by_label:
+            return by_label[token]
+    return None
+
+
+def _series_matches_aggregate(agg: pd.Series, other: pd.Series) -> bool:
+    """Same length, NaN at the same slots and values within 0.05 elsewhere."""
+    if len(other) != len(agg):
+        return False
+    for left, right in zip(agg, other):
+        left_missing = pd.isna(left)
+        right_missing = pd.isna(right)
+        if left_missing and right_missing:
+            continue
+        if left_missing or right_missing:
+            return False
+        if abs(float(left) - float(right)) > 0.05:
+            return False
+    return True
+
+
+def _column_matching_aggregate(
+    df: pd.DataFrame, series: list[tuple[str, str]], primary: str
+) -> str | None:
+    """Per-ESS column that matches the aggregate (controlled plant SoC)."""
+    if primary not in df.columns:
+        return None
+    agg = df[primary]
+    for column, _legend in series:
+        if _series_matches_aggregate(agg, df[column]):
+            return column
+    return None
+
+
 def _resolve_underlay_soc_column(
     df: pd.DataFrame,
     battery_params: dict | None = None,
@@ -471,40 +524,13 @@ def _resolve_underlay_soc_column(
     series = discover_ess_soc_series(df)
     if not series:
         return primary if primary in df.columns else None
-    by_label = {
-        legend.removeprefix("SoC · ").strip(): column
-        for column, legend in series
-        if column in df.columns
-    }
-    # Backtesting logs carry a multi-ESS list; resolve it to the plant battery.
-    params = (
-        _resolve_battery_params(battery_params)
-        if isinstance(battery_params, list)
-        else battery_params or {}
-    )
-    for key in ("label", "id"):
-        token = str(params.get(key) or "").strip()
-        if token and token in by_label:
-            return by_label[token]
+    by_battery = _column_for_battery_label(df, series, battery_params)
+    if by_battery is not None:
+        return by_battery
     # Fall back: per-ESS column that matches aggregate (controlled plant SoC).
-    if primary in df.columns:
-        agg = df[primary]
-        for column, _legend in series:
-            other = df[column]
-            if len(other) != len(agg):
-                continue
-            matched = True
-            for left, right in zip(agg, other):
-                if pd.isna(left) and pd.isna(right):
-                    continue
-                if pd.isna(left) or pd.isna(right):
-                    matched = False
-                    break
-                if abs(float(left) - float(right)) > 0.05:
-                    matched = False
-                    break
-            if matched:
-                return column
+    by_aggregate = _column_matching_aggregate(df, series, primary)
+    if by_aggregate is not None:
+        return by_aggregate
     first_column = series[0][0]
     if first_column in df.columns:
         return first_column

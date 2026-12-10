@@ -66,6 +66,69 @@ def _wallbox_max_kw(evs: list[dict[str, Any]]) -> dict[str, float]:
     return out
 
 
+def _check_group_size(group: list[dict[str, Any]], boxes: list[str]) -> None:
+    if len(boxes) > MAX_POOL_WALLBOXES:
+        raise ValueError(
+            f"Dynamische E-Autos {sorted(str(e['id']) for e in group)} teilen sich "
+            f"{len(boxes)} Wallboxen; die Pool-Planung unterstützt höchstens "
+            f"{MAX_POOL_WALLBOXES} Wallboxen je Gruppe."
+        )
+
+
+def _binding_subsets(
+    group: list[dict[str, Any]], boxes: list[str]
+) -> list[tuple[tuple[str, ...], list[dict[str, Any]]]]:
+    """Wallbox subsets of a group whose count or power constraint can bind, with their cars."""
+    subsets: list[tuple[tuple[str, ...], list[dict[str, Any]]]] = []
+    for size in range(1, len(boxes) + 1):
+        for subset in combinations(boxes, size):
+            inside = set(subset)
+            members = [e for e in group if set(e[VIEW_POOL_KEY]) <= inside]
+            if not members:
+                continue
+            full = size == len(boxes)
+            # Count: only binding when more cars than wallboxes; power: whole group.
+            if len(members) > size or (full and len(members) > 1):
+                subsets.append((subset, members))
+    return subsets
+
+
+def _add_slot_constraints(
+    model: MilpHorizonModel,
+    subsets: list[tuple[tuple[str, ...], list[dict[str, Any]]]],
+    n_boxes: int,
+    max_kw: dict[str, float],
+    t: int,
+) -> int:
+    """Count and power constraints of one group in slot ``t``; returns how many were added."""
+    added = 0
+    for subset, members in subsets:
+        if len(members) > len(subset):
+            model.prob += (
+                pulp.lpSum(model.consumer_on[str(e["id"])][t] for e in members)
+                <= len(subset),
+                f"ev_pool_n_{'_'.join(subset)}_{t}",
+            )
+            added += 1
+        if len(subset) == n_boxes and len(members) > 1:
+            model.prob += (
+                pulp.lpSum(
+                    _flex_power_at_t(
+                        e,
+                        model.consumer_on,
+                        model.consumer_p,
+                        model.consumer_milp_charge_kw[str(e["id"])],
+                        t,
+                    )
+                    for e in members
+                )
+                <= sum(max_kw[w] for w in subset),
+                f"ev_pool_kw_{'_'.join(subset)}_{t}",
+            )
+            added += 1
+    return added
+
+
 def add_ev_pool_constraints(model: MilpHorizonModel) -> int:
     """Add the D8 pool constraints for every slot; returns the number of constraints."""
     evs = _pool_evs(model)
@@ -74,47 +137,9 @@ def add_ev_pool_constraints(model: MilpHorizonModel) -> int:
     max_kw = _wallbox_max_kw(evs)
     added = 0
     for group, boxes in _groups(evs):
-        if len(boxes) > MAX_POOL_WALLBOXES:
-            raise ValueError(
-                f"Dynamische E-Autos {sorted(str(e['id']) for e in group)} teilen sich "
-                f"{len(boxes)} Wallboxen; die Pool-Planung unterstützt höchstens "
-                f"{MAX_POOL_WALLBOXES} Wallboxen je Gruppe."
-            )
-        subsets: list[tuple[tuple[str, ...], list[dict[str, Any]]]] = []
-        for size in range(1, len(boxes) + 1):
-            for subset in combinations(boxes, size):
-                inside = set(subset)
-                members = [e for e in group if set(e[VIEW_POOL_KEY]) <= inside]
-                if not members:
-                    continue
-                full = size == len(boxes)
-                # Count: only binding when more cars than wallboxes; power: whole group.
-                if len(members) > size or (full and len(members) > 1):
-                    subsets.append((subset, members))
+        _check_group_size(group, boxes)
+        subsets = _binding_subsets(group, boxes)
         for t in range(model.horizon):
-            for subset, members in subsets:
-                if len(members) > len(subset):
-                    model.prob += (
-                        pulp.lpSum(model.consumer_on[str(e["id"])][t] for e in members)
-                        <= len(subset),
-                        f"ev_pool_n_{'_'.join(subset)}_{t}",
-                    )
-                    added += 1
-                if len(subset) == len(boxes) and len(members) > 1:
-                    model.prob += (
-                        pulp.lpSum(
-                            _flex_power_at_t(
-                                e,
-                                model.consumer_on,
-                                model.consumer_p,
-                                model.consumer_milp_charge_kw[str(e["id"])],
-                                t,
-                            )
-                            for e in members
-                        )
-                        <= sum(max_kw[w] for w in subset),
-                        f"ev_pool_kw_{'_'.join(subset)}_{t}",
-                    )
-                    added += 1
+            added += _add_slot_constraints(model, subsets, len(boxes), max_kw, t)
     logger.debug("MILP: %s Pool-Nebenbedingungen für dynamische E-Autos.", added)
     return added

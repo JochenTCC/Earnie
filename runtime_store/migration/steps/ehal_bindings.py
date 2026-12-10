@@ -27,6 +27,59 @@ def detect(docs: Docs) -> bool:
     )
 
 
+def _fold_loxone_blocks(house_doc: dict, config_doc: dict | None) -> dict | None:
+    """Legacy ``loxone_blocks`` of config.json → plant ``ehal_bindings`` of ``house_doc``.
+
+    A non-empty existing plant binding wins. Returns config.json without the blocks (a copy),
+    or ``config_doc`` itself when it has none.
+    """
+    if not isinstance(config_doc, dict):
+        return config_doc
+    blocks = config_doc.get("loxone_blocks")
+    if not (isinstance(blocks, dict) and blocks):
+        return config_doc
+    plant = (
+        dict(house_doc.get("plant") or {})
+        if isinstance(house_doc.get("plant"), dict)
+        else {}
+    )
+    bindings = (
+        dict(plant.get("ehal_bindings") or {})
+        if isinstance(plant.get("ehal_bindings"), dict)
+        else {}
+    )
+    for field, addr in migrate_loxone_blocks_to_plant(blocks).items():
+        if field not in bindings or not str(bindings.get(field) or "").strip():
+            bindings[field] = addr
+    plant["ehal_bindings"] = bindings
+    house_doc["plant"] = plant
+    config_doc = dict(config_doc)
+    config_doc.pop("loxone_blocks", None)
+    return config_doc
+
+
+def _put_config_out(
+    out: dict,
+    changed_files: list[str],
+    *,
+    config: object,
+    config_doc: dict | None,
+    config_out: object,
+) -> None:
+    """Write the migrated config.json into ``out`` and record it in ``changed_files``."""
+    if not isinstance(config_out, dict):
+        return
+    stripped = strip_migrated_config_keys(config_out)
+    if "config.json" in out and stripped != out.get("config.json"):
+        out["config.json"] = stripped
+    elif config_doc is not None and config_out != config:
+        out["config.json"] = config_out
+    else:
+        return
+    if "config.json" not in changed_files:
+        changed_files.append("config.json")
+
+
 def apply(docs: Docs, answers: Answers) -> StepResult:
     del answers
     out = {k: copy.deepcopy(v) for k, v in docs.items()}
@@ -37,27 +90,7 @@ def apply(docs: Docs, answers: Answers) -> StepResult:
 
     house_doc = copy.deepcopy(house)
     config_doc = copy.deepcopy(config) if isinstance(config, dict) else None
-
-    if isinstance(config_doc, dict):
-        blocks = config_doc.get("loxone_blocks")
-        if isinstance(blocks, dict) and blocks:
-            plant = (
-                dict(house_doc.get("plant") or {})
-                if isinstance(house_doc.get("plant"), dict)
-                else {}
-            )
-            bindings = (
-                dict(plant.get("ehal_bindings") or {})
-                if isinstance(plant.get("ehal_bindings"), dict)
-                else {}
-            )
-            for field, addr in migrate_loxone_blocks_to_plant(blocks).items():
-                if field not in bindings or not str(bindings.get(field) or "").strip():
-                    bindings[field] = addr
-            plant["ehal_bindings"] = bindings
-            house_doc["plant"] = plant
-            config_doc = dict(config_doc)
-            config_doc.pop("loxone_blocks", None)
+    config_doc = _fold_loxone_blocks(house_doc, config_doc)
 
     try:
         house_out, config_out, changed = ensure_migrated(
@@ -76,16 +109,9 @@ def apply(docs: Docs, answers: Answers) -> StepResult:
     if changed or house_out != house:
         out["house_profiles.json"] = house_out
         changed_files.append("house_profiles.json")
-    if isinstance(config_out, dict):
-        stripped = strip_migrated_config_keys(config_out)
-        if "config.json" in out and stripped != out.get("config.json"):
-            out["config.json"] = stripped
-            if "config.json" not in changed_files:
-                changed_files.append("config.json")
-        elif config_doc is not None and config_out != config:
-            out["config.json"] = config_out
-            if "config.json" not in changed_files:
-                changed_files.append("config.json")
+    _put_config_out(
+        out, changed_files, config=config, config_doc=config_doc, config_out=config_out
+    )
     return StepResult(docs=out, changed_files=tuple(changed_files))
 
 

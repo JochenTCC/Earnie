@@ -17,8 +17,8 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from datetime import datetime
-from typing import Any
+from datetime import date, datetime
+from typing import Any, NamedTuple
 
 import pandas as pd
 import streamlit as st
@@ -77,6 +77,99 @@ class CapacityPanel:
         return self.mode == MODE_OBSERVE
 
 
+class _ChargeAmounts(NamedTuple):
+    """Gross amounts and the planning limit of the month; all ``None`` without a charge."""
+
+    billed_kw: float | None = None
+    gross_eur: float | None = None
+    minimum_gross_eur: float | None = None
+    next_kw_gross_eur: float | None = None
+    planning_limit_kw: float | None = None
+    saving_gross_eur: float | None = None
+
+
+def _capacity_pricing(params: dict | None, first_day: date) -> tuple[Any, Any, Any]:
+    """``(ref, fee, charge)``: Earnie-TarEd reference, grid fee and the month's capacity charge."""
+    from data.tared_slot_prices import TARED_PRICING_KEY, grid_fee
+    from house_config.tared_tariffs import capacity_charge_for_month
+
+    ref = params.get(TARED_PRICING_KEY) if isinstance(params, dict) else None
+    fee = grid_fee(ref) if isinstance(ref, dict) else None
+    charge = capacity_charge_for_month(fee, first_day) if fee is not None else None
+    return ref, fee, charge
+
+
+def _read_month_peaks(
+    month: str,
+    charge: Any | None,
+    observe: bool,
+    read_peak: Callable[[str], MonthPeak | None],
+    read_observe_peak: Callable[[str], MonthPeak | None] | None,
+    read_observe_baseline: Callable[[str], MonthPeak | None] | None,
+) -> tuple[MonthPeak | None, MonthPeak | None, MonthPeak | None]:
+    """``(peak, observe_peak, baseline)``; the observe peaks only in observe mode."""
+    if charge is None:
+        return None, None, None
+    peak = read_peak(month)
+    if not observe:
+        return peak, None, None
+    assert read_observe_peak is not None and read_observe_baseline is not None
+    return peak, read_observe_peak(month), read_observe_baseline(month)
+
+
+def _charge_amounts(
+    charge: Any | None,
+    ref: Any,
+    cap: ImportCap | None,
+    peak: MonthPeak | None,
+    observe_peak: MonthPeak | None,
+    baseline: MonthPeak | None,
+    observe: bool,
+) -> _ChargeAmounts:
+    from data.tared_slot_prices import tariff
+    from house_config.tared_tariffs import IMPORT, capacity_charge_net_eur
+
+    if charge is None:
+        return _ChargeAmounts()
+    assert isinstance(ref, dict)  # a charge needs a grid area, which needs the reference
+    factor = 1.0 + float(tariff(ref, IMPORT).vat_percent) / 100.0
+    billed_kw = gross = minimum = next_kw = limit = saving = None
+    if peak is None:
+        minimum = capacity_charge_net_eur(charge, 0.0) * factor
+    else:
+        billed_kw = max(float(peak.peak_kw), float(charge.min_kw))
+        gross = capacity_charge_net_eur(charge, float(peak.peak_kw)) * factor
+        next_kw = (
+            capacity_charge_net_eur(charge, billed_kw + 1.0)
+            - capacity_charge_net_eur(charge, billed_kw)
+        ) * factor
+    if observe_peak is not None and baseline is not None:
+        # Both peaks cover the same observed quarter hours, so the saving is one period's.
+        saving = (
+            capacity_charge_net_eur(charge, float(baseline.peak_kw))
+            - capacity_charge_net_eur(charge, float(observe_peak.peak_kw))
+        ) * factor
+    if cap is not None:
+        # The plan's ratchet: in observe mode the shadow plan runs on the hypothetical peak.
+        ratchet = observe_peak if observe else peak
+        peak_kw = float(ratchet.peak_kw) if ratchet is not None else 0.0
+        limit = max(cap.cap_kw, peak_kw) - cap.margin_kw
+    return _ChargeAmounts(billed_kw, gross, minimum, next_kw, limit, saving)
+
+
+def _measured_events(
+    report: Mapping[str, Any], month: str, cap: ImportCap | None, observe: bool
+) -> tuple[dict[str, Any], ...]:
+    if cap is None:
+        return ()
+    # Events of the other mode (the mode was switched this month) are not this mode's checks.
+    return tuple(
+        event
+        for event in report.get("measured", {}).get(month) or ()
+        if bool(event.get("hypothetical")) == observe
+    )
+
+
 def build_capacity_panel(
     params: dict | None,
     now: datetime,
@@ -93,63 +186,22 @@ def build_capacity_panel(
     quarter hours, both needed in observe mode. Earnie-TarEd errors (gap in the grid area's charges, unreadable
     files) and a cap without mode are raised, not hidden.
     """
-    from data.tared_slot_prices import TARED_PRICING_KEY, grid_fee, tariff
-    from house_config.tared_tariffs import (
-        IMPORT,
-        capacity_charge_for_month,
-        capacity_charge_net_eur,
-    )
-
     cap = parse_import_cap(params)
     mode = parse_import_cap_mode(params, required=True)
     observe = mode == MODE_OBSERVE
     if observe and (read_observe_peak is None or read_observe_baseline is None):
         raise ValueError("Beobachtungsmodus: Monatsspitzen der Beobachtung nicht übergeben.")
-    ref = params.get(TARED_PRICING_KEY) if isinstance(params, dict) else None
-    fee = grid_fee(ref) if isinstance(ref, dict) else None
     first_day = now.date().replace(day=1)
-    charge = capacity_charge_for_month(fee, first_day) if fee is not None else None
+    ref, fee, charge = _capacity_pricing(params, first_day)
     if cap is None and charge is None:
         return None
     month = f"{first_day:%Y-%m}"
     check = check_import_cap(cap, fee, first_day) if cap is not None else None
-    peak = read_peak(month) if charge is not None else None
-    observe_peak = read_observe_peak(month) if observe and charge is not None else None
-    baseline = read_observe_baseline(month) if observe and charge is not None else None
-    billed_kw = gross = minimum = next_kw = limit = saving = None
-    if charge is not None:
-        assert isinstance(ref, dict)  # a charge needs a grid area, which needs the reference
-        factor = 1.0 + float(tariff(ref, IMPORT).vat_percent) / 100.0
-        if peak is None:
-            minimum = capacity_charge_net_eur(charge, 0.0) * factor
-        else:
-            billed_kw = max(float(peak.peak_kw), float(charge.min_kw))
-            gross = capacity_charge_net_eur(charge, float(peak.peak_kw)) * factor
-            next_kw = (
-                capacity_charge_net_eur(charge, billed_kw + 1.0)
-                - capacity_charge_net_eur(charge, billed_kw)
-            ) * factor
-        if observe_peak is not None and baseline is not None:
-            # Both peaks cover the same observed quarter hours, so the saving is one period's.
-            saving = (
-                capacity_charge_net_eur(charge, float(baseline.peak_kw))
-                - capacity_charge_net_eur(charge, float(observe_peak.peak_kw))
-            ) * factor
-        if cap is not None:
-            # The plan's ratchet: in observe mode the shadow plan runs on the hypothetical peak.
-            ratchet = observe_peak if observe else peak
-            peak_kw = float(ratchet.peak_kw) if ratchet is not None else 0.0
-            limit = max(cap.cap_kw, peak_kw) - cap.margin_kw
-    # Events of the other mode (the mode was switched this month) are not this mode's checks.
-    measured = (
-        tuple(
-            event
-            for event in report.get("measured", {}).get(month) or ()
-            if bool(event.get("hypothetical")) == observe
-        )
-        if cap is not None
-        else ()
+    peak, observe_peak, baseline = _read_month_peaks(
+        month, charge, observe, read_peak, read_observe_peak, read_observe_baseline
     )
+    amounts = _charge_amounts(charge, ref, cap, peak, observe_peak, baseline, observe)
+    measured = _measured_events(report, month, cap, observe)
     interventions = (
         tuple(report.get("interventions", {}).get(month) or ()) if observe else ()
     )
@@ -161,17 +213,17 @@ def build_capacity_panel(
         cap_notes=check.notes if check is not None else (),
         charge=charge,
         peak=peak,
-        billed_kw=billed_kw,
-        gross_eur=gross,
-        minimum_gross_eur=minimum,
-        next_kw_gross_eur=next_kw,
-        planning_limit_kw=limit,
+        billed_kw=amounts.billed_kw,
+        gross_eur=amounts.gross_eur,
+        minimum_gross_eur=amounts.minimum_gross_eur,
+        next_kw_gross_eur=amounts.next_kw_gross_eur,
+        planning_limit_kw=amounts.planning_limit_kw,
         plan_report=report.get("plan") if cap is not None and charge is not None else None,
         measured=measured,
         mode=mode,
         observe_peak=observe_peak,
         observe_baseline_peak=baseline,
-        saving_gross_eur=saving,
+        saving_gross_eur=amounts.saving_gross_eur,
         interventions=interventions,
     )
 

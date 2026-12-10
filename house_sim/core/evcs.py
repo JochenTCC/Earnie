@@ -437,6 +437,47 @@ def wallbox_status(state: EvcsState, wallbox_id: str, evs: tuple[EvParams, ...])
     return STATUS_CONNECTED
 
 
+def _wallbox_telemetry(
+    state: EvcsState,
+    wallbox: WallboxParams,
+    evs: tuple[EvParams, ...],
+    evs_by_id: dict[str, EvParams],
+) -> list[tuple[str, str, float | str]]:
+    """Telemetry rows of one wallbox (power, energy, plug, status, vehicle)."""
+    ents = wallbox.entities
+    ev_id = state.ev_at_wallbox.get(wallbox.id)
+    power_w = float(state.wallbox_power_w.get(wallbox.id, 0.0))
+    out: list[tuple[str, str, float | str]] = []
+    if ents.power:
+        out.append((ents.power, "power", power_w))
+    if ents.energy:
+        out.append((ents.energy, "energy", float(state.wallbox_energy_kwh.get(wallbox.id, 0.0))))
+    if ents.plugged:
+        out.append((ents.plugged, "text", PLUGGED_ON if ev_id else PLUGGED_OFF))
+    if ents.status:
+        status = wallbox_status(state, wallbox.id, evs)
+        out.append((ents.status, "text", ents.status_states[status]))
+    if ents.vehicle:
+        vehicle = evs_by_id[ev_id].vehicle_id if ev_id else None
+        out.append((ents.vehicle, "text", vehicle or ""))
+    return out
+
+
+def _ev_telemetry(state: EvcsState, ev: EvParams) -> list[tuple[str, str, float | str]]:
+    """Telemetry rows of one EV (SoC, plug, charge power)."""
+    ents = ev.entities
+    wallbox_id = state.wallbox_of_ev(ev.id)
+    out: list[tuple[str, str, float | str]] = []
+    if ents.soc:
+        out.append((ents.soc, "percent", float(state.ev_soc_pct.get(ev.id, ev.initial_soc_pct))))
+    if ents.plugged:
+        out.append((ents.plugged, "text", PLUGGED_ON if wallbox_id else PLUGGED_OFF))
+    if ents.power:
+        power = state.wallbox_power_w.get(wallbox_id, 0.0) if wallbox_id else 0.0
+        out.append((ents.power, "power", float(power)))
+    return out
+
+
 def evcs_telemetry(
     state: EvcsState,
     *,
@@ -451,31 +492,9 @@ def evcs_telemetry(
     evs_by_id = {ev.id: ev for ev in evs}
     out: list[tuple[str, str, float | str]] = []
     for wallbox in wallboxes:
-        ents = wallbox.entities
-        ev_id = state.ev_at_wallbox.get(wallbox.id)
-        power_w = float(state.wallbox_power_w.get(wallbox.id, 0.0))
-        if ents.power:
-            out.append((ents.power, "power", power_w))
-        if ents.energy:
-            out.append((ents.energy, "energy", float(state.wallbox_energy_kwh.get(wallbox.id, 0.0))))
-        if ents.plugged:
-            out.append((ents.plugged, "text", PLUGGED_ON if ev_id else PLUGGED_OFF))
-        if ents.status:
-            status = wallbox_status(state, wallbox.id, evs)
-            out.append((ents.status, "text", ents.status_states[status]))
-        if ents.vehicle:
-            vehicle = evs_by_id[ev_id].vehicle_id if ev_id else None
-            out.append((ents.vehicle, "text", vehicle or ""))
+        out.extend(_wallbox_telemetry(state, wallbox, evs, evs_by_id))
     for ev in evs:
-        ents = ev.entities
-        wallbox_id = state.wallbox_of_ev(ev.id)
-        if ents.soc:
-            out.append((ents.soc, "percent", float(state.ev_soc_pct.get(ev.id, ev.initial_soc_pct))))
-        if ents.plugged:
-            out.append((ents.plugged, "text", PLUGGED_ON if wallbox_id else PLUGGED_OFF))
-        if ents.power:
-            power = state.wallbox_power_w.get(wallbox_id, 0.0) if wallbox_id else 0.0
-            out.append((ents.power, "power", float(power)))
+        out.extend(_ev_telemetry(state, ev))
     return out
 
 

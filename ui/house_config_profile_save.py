@@ -138,68 +138,102 @@ def _merge_passthrough_consumer_fields(original: dict, edited: dict) -> dict:
             merged["charging_schedule"] = sched
     return merged
 
+
+def _rewrite_renamed_consumer_bindings(
+    item: dict, *, stable_id: str, consumer_id: str
+) -> None:
+    """Move the EHAL and heating-rod bindings of a renamed consumer to its new id."""
+    bindings = item.get("ehal_bindings")
+    item["ehal_bindings"] = rewrite_consumer_bindings_slug(
+        bindings if isinstance(bindings, dict) else {},
+        old_id=stable_id,
+        new_id=consumer_id,
+        consumer_type=str(item.get("type") or "").strip(),
+    )
+    from house_config.heating_rod_bindings import (
+        ROD_BINDINGS_KEY,
+        rewrite_rod_bindings_slug,
+    )
+
+    if item.get(ROD_BINDINGS_KEY):
+        item[ROD_BINDINGS_KEY] = rewrite_rod_bindings_slug(
+            item[ROD_BINDINGS_KEY], new_consumer_id=consumer_id
+        )
+
+
+def _apply_id_lock_state(
+    item: dict,
+    original: dict,
+    *,
+    id_locked: bool,
+    provisional: str,
+    force: bool,
+    renamed: bool,
+) -> None:
+    # Avoid dirty-writing id_locked onto legacy rows (missing flag ⇒ locked)
+    # so Hausprofil auto_persist does not rewrite every open.
+    if not id_locked:
+        item[ID_LOCKED_KEY] = False
+        if provisional:
+            item[ID_PROVISIONAL_LABEL_KEY] = provisional
+        else:
+            item.pop(ID_PROVISIONAL_LABEL_KEY, None)
+        return
+    if ID_LOCKED_KEY in original or force or renamed:
+        item[ID_LOCKED_KEY] = True
+    else:
+        item.pop(ID_LOCKED_KEY, None)
+    item.pop(ID_PROVISIONAL_LABEL_KEY, None)
+
+
+def _resolve_consumer_item(
+    raw_item: dict, original: dict, taken: set[str]
+) -> tuple[dict, str]:
+    """One edited consumer row with its resolved id; returns ``(item, consumer_id)``."""
+    item = dict(raw_item)
+    force = bool(item.pop(FORCE_ID_FROM_LABEL_KEY, False))
+    label = str(item.get("label", "")).strip()
+    stable_id = str(original.get("id", "")).strip()
+    provisional_ui = str(
+        item.get(ID_PROVISIONAL_LABEL_KEY)
+        or original.get(ID_PROVISIONAL_LABEL_KEY)
+        or ""
+    ).strip()
+    consumer_id, id_locked, provisional = resolve_id_on_save(
+        label=label or "verbraucher",
+        stable_id=stable_id,
+        existing=original if isinstance(original, dict) else None,
+        taken=taken,
+        provisional_from_ui=provisional_ui,
+        force_from_label=force,
+    )
+    item = _merge_passthrough_consumer_fields(original, item)
+    renamed = bool(stable_id) and stable_id != consumer_id
+    if renamed:
+        _rewrite_renamed_consumer_bindings(
+            item, stable_id=stable_id, consumer_id=consumer_id
+        )
+    item["id"] = consumer_id
+    item["label"] = label or consumer_id
+    if str(item.get("type") or "") == "ev":
+        _drop_view_charger_bindings(item)
+    _apply_id_lock_state(
+        item,
+        original,
+        id_locked=id_locked,
+        provisional=provisional,
+        force=force,
+        renamed=renamed,
+    )
+    return item, consumer_id
+
+
 def _resolve_consumer_ids(consumers: list[dict], edited: list[dict]) -> list[dict]:
     taken: set[str] = set()
     resolved: list[dict] = []
     for index, raw_item in enumerate(edited):
-        item = dict(raw_item)
-        force = bool(item.pop(FORCE_ID_FROM_LABEL_KEY, False))
-        label = str(item.get("label", "")).strip()
         original = consumers[index] if index < len(consumers) else {}
-        stable_id = str(original.get("id", "")).strip()
-        provisional_ui = str(
-            item.get(ID_PROVISIONAL_LABEL_KEY)
-            or original.get(ID_PROVISIONAL_LABEL_KEY)
-            or ""
-        ).strip()
-        consumer_id, id_locked, provisional = resolve_id_on_save(
-            label=label or "verbraucher",
-            stable_id=stable_id,
-            existing=original if isinstance(original, dict) else None,
-            taken=taken,
-            provisional_from_ui=provisional_ui,
-            force_from_label=force,
-        )
-        item = _merge_passthrough_consumer_fields(original, item)
-        if stable_id and stable_id != consumer_id:
-            bindings = item.get("ehal_bindings")
-            item["ehal_bindings"] = rewrite_consumer_bindings_slug(
-                bindings if isinstance(bindings, dict) else {},
-                old_id=stable_id,
-                new_id=consumer_id,
-                consumer_type=str(item.get("type") or "").strip(),
-            )
-            from house_config.heating_rod_bindings import (
-                ROD_BINDINGS_KEY,
-                rewrite_rod_bindings_slug,
-            )
-
-            if item.get(ROD_BINDINGS_KEY):
-                item[ROD_BINDINGS_KEY] = rewrite_rod_bindings_slug(
-                    item[ROD_BINDINGS_KEY], new_consumer_id=consumer_id
-                )
-        item["id"] = consumer_id
-        item["label"] = label or consumer_id
-        if str(item.get("type") or "") == "ev":
-            _drop_view_charger_bindings(item)
-        # Avoid dirty-writing id_locked onto legacy rows (missing flag ⇒ locked)
-        # so Hausprofil auto_persist does not rewrite every open.
-        if not id_locked:
-            item[ID_LOCKED_KEY] = False
-            if provisional:
-                item[ID_PROVISIONAL_LABEL_KEY] = provisional
-            else:
-                item.pop(ID_PROVISIONAL_LABEL_KEY, None)
-        elif (
-            ID_LOCKED_KEY in original
-            or force
-            or (stable_id and stable_id != consumer_id)
-        ):
-            item[ID_LOCKED_KEY] = True
-            item.pop(ID_PROVISIONAL_LABEL_KEY, None)
-        else:
-            item.pop(ID_LOCKED_KEY, None)
-            item.pop(ID_PROVISIONAL_LABEL_KEY, None)
+        item, consumer_id = _resolve_consumer_item(raw_item, original, taken)
         taken.add(consumer_id)
         from house_config.required_signal_activation import activate_consumer_required
 

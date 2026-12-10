@@ -15,39 +15,56 @@ from runtime_store.loxone_push_inbox import (
 )
 
 
+_BindingEntry = tuple[str, str, str, str, str]
+
+# ``components`` list key → binding entity kind (order = entry order).
+_COMPONENT_BINDING_KINDS: tuple[tuple[str, str], ...] = (
+    ("batteries", "battery"),
+    ("inverters", "inverter"),
+    ("pv_systems", "pv_system"),
+)
+
+
+def _bindings_entries(
+    kind: str, eid: str, ctype: str, bindings: dict
+) -> list[_BindingEntry]:
+    return [(kind, eid, ctype, str(field), str(name)) for field, name in bindings.items()]
+
+
+def _profile_binding_entries(profile: dict) -> list[_BindingEntry]:
+    """Consumer bindings of one profile, then its rod entries."""
+    entries: list[_BindingEntry] = []
+    for consumer in profile.get("consumers", []):
+        cid = str(consumer.get("id") or "")
+        ctype = str(consumer.get("type") or "")
+        entries.extend(
+            _bindings_entries("consumer", cid, ctype, consumer.get("ehal_bindings") or {})
+        )
+    from ehal.push_signals import _rod_entries
+
+    entries.extend(_rod_entries(profile))
+    return entries
+
+
 def binding_entries(house: dict, components: dict) -> list[tuple[str, str, str, str, str]]:
     """``entity_kind, entity_id, consumer_type, field_key, entity_id_or_empty``."""
-    entries: list[tuple[str, str, str, str, str]] = []
-    for field, name in ((house.get("plant") or {}).get("ehal_bindings") or {}).items():
-        entries.append(("plant", "plant", "", str(field), str(name)))
+    entries: list[_BindingEntry] = _bindings_entries(
+        "plant", "plant", "", (house.get("plant") or {}).get("ehal_bindings") or {}
+    )
     profiles = house.get("profiles") or {}
     for profile in profiles.values() if isinstance(profiles, dict) else profiles:
-        for consumer in profile.get("consumers", []):
-            cid = str(consumer.get("id") or "")
-            ctype = str(consumer.get("type") or "")
-            for field, name in (consumer.get("ehal_bindings") or {}).items():
-                entries.append(("consumer", cid, ctype, str(field), str(name)))
-        from ehal.push_signals import _rod_entries
-
-        entries.extend(_rod_entries(profile))
+        entries.extend(_profile_binding_entries(profile))
     # Wallboxes open to dynamic EVs: ``evcs.<Wallbox>.*`` (multi-EV M3).
     from house_config.wallboxes import dynamic_charger_consumers
 
     for charger in dynamic_charger_consumers(house, components):
-        for field, name in charger["ehal_bindings"].items():
-            entries.append(("consumer", charger["id"], "ev", str(field), str(name)))
-    for battery in components.get("batteries", []):
-        bid = str(battery.get("id") or "")
-        for field, name in (battery.get("ehal_bindings") or {}).items():
-            entries.append(("battery", bid, "", str(field), str(name)))
-    for inverter in components.get("inverters", []):
-        iid = str(inverter.get("id") or "")
-        for field, name in (inverter.get("ehal_bindings") or {}).items():
-            entries.append(("inverter", iid, "", str(field), str(name)))
-    for pv in components.get("pv_systems", []):
-        pid = str(pv.get("id") or "")
-        for field, name in (pv.get("ehal_bindings") or {}).items():
-            entries.append(("pv_system", pid, "", str(field), str(name)))
+        entries.extend(
+            _bindings_entries("consumer", charger["id"], "ev", charger["ehal_bindings"])
+        )
+    for list_key, kind in _COMPONENT_BINDING_KINDS:
+        for item in components.get(list_key, []):
+            eid = str(item.get("id") or "")
+            entries.extend(_bindings_entries(kind, eid, "", item.get("ehal_bindings") or {}))
     return entries
 
 

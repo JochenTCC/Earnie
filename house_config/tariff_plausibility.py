@@ -98,41 +98,61 @@ def collect_scenario_tariff_ref_errors(
     import_map = tariffs.get("import_tariffs", {})
     export_map = tariffs.get("export_tariffs", {})
     errors: list[str] = []
-
     for index, entry in enumerate(scenarios):
-        if not isinstance(entry, dict):
-            continue
-        scenario_id = str(entry.get("id", "") or "").strip() or f"index_{index}"
-        settings = entry.get("settings")
-        if not isinstance(settings, dict):
-            continue
-        import_id = str(settings.get("import_tariff_id", "") or "").strip()
-        export_id = resolve_export_tariff_id(
-            str(settings.get("export_tariff_id", "") or "").strip()
-        )
-        if import_id:
-            if is_user_fixed_tariff_id(import_id):
-                err = _user_fixed_cent_error(
-                    scenario_id=scenario_id, side="import", settings=settings
-                )
-                if err:
-                    errors.append(err)
-            elif import_id not in import_map:
-                errors.append(
-                    f"Szenario '{scenario_id}': unbekannte import_tariff_id '{import_id}'."
-                )
-        if export_id:
-            if is_user_fixed_tariff_id(export_id):
-                err = _user_fixed_cent_error(
-                    scenario_id=scenario_id, side="export", settings=settings
-                )
-                if err:
-                    errors.append(err)
-            elif export_id not in export_map:
-                errors.append(
-                    f"Szenario '{scenario_id}': unbekannte export_tariff_id '{export_id}'."
-                )
+        errors.extend(_scenario_tariff_ref_errors(index, entry, import_map, export_map))
     return errors
+
+
+def _scenario_tariff_ref_errors(
+    index: int,
+    entry: object,
+    import_map: dict,
+    export_map: dict,
+) -> list[str]:
+    """Errors of one scenario's import/export_tariff_id (empty: ok or not an object)."""
+    if not isinstance(entry, dict):
+        return []
+    scenario_id = str(entry.get("id", "") or "").strip() or f"index_{index}"
+    settings = entry.get("settings")
+    if not isinstance(settings, dict):
+        return []
+    import_id = str(settings.get("import_tariff_id", "") or "").strip()
+    export_id = resolve_export_tariff_id(
+        str(settings.get("export_tariff_id", "") or "").strip()
+    )
+    errors: list[str] = []
+    for side, tariff_id, catalog in (
+        ("import", import_id, import_map),
+        ("export", export_id, export_map),
+    ):
+        err = _tariff_ref_error(
+            scenario_id=scenario_id,
+            side=side,
+            tariff_id=tariff_id,
+            catalog=catalog,
+            settings=settings,
+        )
+        if err:
+            errors.append(err)
+    return errors
+
+
+def _tariff_ref_error(
+    *,
+    scenario_id: str,
+    side: str,
+    tariff_id: str,
+    catalog: dict,
+    settings: dict,
+) -> str | None:
+    """Error text for one tariff reference (``side``: import/export), else None."""
+    if not tariff_id:
+        return None
+    if is_user_fixed_tariff_id(tariff_id):
+        return _user_fixed_cent_error(scenario_id=scenario_id, side=side, settings=settings)
+    if tariff_id not in catalog:
+        return f"Szenario '{scenario_id}': unbekannte {side}_tariff_id '{tariff_id}'."
+    return None
 
 
 def scenarios_using_tariff(scenarios_path: str, direction: str, tariff_id: str) -> list[str]:
