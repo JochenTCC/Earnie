@@ -166,6 +166,13 @@ No new framework, no base classes for this; prefer guard clauses and named helpe
 
 Order of work: ratchet guard → wave 1 → wave 2 → wave 3 → § 3.6.
 
+## 5. Progress
+
+- **2026-12-11, ratchet guard** (`99bda60f`, `9e2658ac`).
+- **2026-12-11, wave 1:** 66 functions in 27 files split to ≤ 15, five parallel groups by package; baseline 261 → 195,
+  nothing over 25. The splits pushed four files over 600 code lines; each was split into sibling modules with
+  re-exports (backlog item). Wave 2 on 2026-12-11: 41 files, 69 functions (46 of them at 21–25).
+
 ## Appendix A. Wave 1 (27 files, 66 functions)
 
 | File | Functions over 15 (complexity) |
