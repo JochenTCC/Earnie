@@ -572,7 +572,7 @@ def overlay_counter_on_closed(
     A counter too coarse for a quarter hour (``counter_readings_too_coarse``) keeps the
     sample mean; its channel is listed in ``coarse_counters``. So does a counter that
     jumps by more than ``COUNTER_MAX_POWER_KW`` allows (``implausible_counters``), and
-    a PV or flex counter whose power does not match the sample mean
+    a PV, grid or flex counter whose power does not match the sample mean
     (``mismatched_counters``, with both values).
     """
     out = dict(closed)
@@ -623,9 +623,18 @@ def overlay_counter_on_closed(
             out, CHANNEL_GRID, open_r.get(CHANNEL_GRID), end_r.get(CHANNEL_GRID)
         )
         grid_delta = None
-    # No mean check for the grid: the grid power swings fastest (hob, kettle, battery control
-    # around 0 kW), so 30-s point samples can miss much of a correct counter. Judging it needs
-    # field data of the gapless samples (docs/dev/signal-thread.md, finding 1).
+    # The grid is judged like PV. Field data (maintainer's house, 2748 quarter hours of
+    # gapless 30-s samples rebuilt from the Prod push feed, 2026-11-12..12-10): the spread
+    # between counter and sample mean stays below 0.29 kW, no slot trips the check
+    # (scripts/evaluate_grid_counter_mean.py, docs/dev/signal-thread.md).
+    if grid_delta is not None and _counter_disagrees(
+        out,
+        CHANNEL_GRID,
+        counter_kw=grid_delta / dt_h,
+        mean_kw=closed.get("grid_kw"),
+        judge=judge,
+    ):
+        grid_delta = None
     if grid_delta is not None:
         out["grid_energy_kwh"] = round(grid_delta, 4)
         out["grid_kw"] = round(grid_delta / dt_h, 3)

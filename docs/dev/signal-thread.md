@@ -91,12 +91,17 @@ a cycle's anchor. Pinned by `tests/test_signal_thread.py`.
   come from the 30-s samples and from the counter's own reports; an HA integration that
   reports every few minutes leaves gaps of that length around a slot boundary.
   `MAX_BOUNDARY_GAP_SEC` (5 min) stays.
-- **Grid exemption from the counter-vs-mean check:** its reason (the mean missed the cycle
-  minutes) is gone. Whether the grid can be judged as PV is needs field data: the grid
-  power swings fastest (hob, kettle, battery control around 0 kW), and 30-s point samples
-  of a net value near 0 kW can miss half of a correct counter's value. Evaluate with the
-  raw sample log (`EARNIE_POWER_SAMPLE_LOG_DAYS`) of gapless samples before changing it;
-  until then the grid stays exempt.
+- **Grid exemption from the counter-vs-mean check:** removed 2026-12-10; the grid is judged
+  like PV. Field data from the maintainer's house: `scripts/evaluate_grid_counter_mean.py`
+  rebuilt gapless 30-s samples from the Prod push feed (grid power pushed every 5 s, import
+  counter every 1 s; 2026-11-12 to 2026-12-10, 2748 quarter hours). Spread between counter
+  and sample mean: p50 0.011 kW, p90 0.056 kW, p99 0.120 kW, max 0.286 kW, mean bias
+  0.000 kW; no slot trips `counter_mean_mismatch` (needs > 0.5 kW). The Shadow's raw sample
+  log of the same weeks, still with the cycle gap, gave max 0.537 kW and no trip either.
+  Winter data: hardly any export; a site with much export and battery control around 0 kW
+  can rerun the script on its raw log (`--samples-dir`) or its Prod feed (`--feed-dir`). A
+  grid mismatch also keeps the import for the capacity charge on the mean: a grid counter
+  that counts something else has no trustworthy import register.
 
 ## Tests
 

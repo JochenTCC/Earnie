@@ -578,9 +578,10 @@ def test_restart_slot_keeps_the_mismatch_warning(tmp_path: Path):
     assert set(seen) == {"pv"}
 
 
-def test_grid_counter_above_the_mean_is_not_judged(tmp_path: Path):
-    """A grid mean far below the counter (a fast-switching load the 30-s samples miss)
-    keeps the grid counter: the grid is not judged (docs/dev/signal-thread.md)."""
+def test_grid_counter_that_disagrees_with_the_mean_keeps_the_grid_mean(tmp_path: Path):
+    """The grid is judged like PV (field data: 2748 gapless quarter hours, largest spread
+    0.29 kW). A grid counter of 2.4 kW against a mean of 0.6 kW counts something else:
+    the slot keeps the grid mean, and so does the import for the capacity charge."""
     state = tmp_path / "sampler.json"
     start = datetime(2026, 12, 2, 11, 0, 0)
     closed = _close_judged_slot(
@@ -590,6 +591,30 @@ def test_grid_counter_above_the_mean_is_not_judged(tmp_path: Path):
         {"grid": {"total": 2529.03, "total_neg": 594.757}},
         pv=0.0,
         grid=0.6,
+    )
+    assert closed["ist_power_source"]["grid"] == "mean"
+    assert closed["grid_kw"] == pytest.approx(0.6)
+    assert closed["grid_energy_kwh"] == pytest.approx(0.15)  # mean x 0.25 h
+    assert closed["mismatched_counters"] == {"grid": {"counter_kw": 2.4, "mean_kw": 0.6}}
+    assert closed["grid_import_source"] == sampler.GRID_IMPORT_SOURCE_MEAN
+    assert closed["grid_import_kw"] == pytest.approx(0.6)
+    seen = sampler.mismatched_counter_channels(
+        state_path=str(state), now=start + timedelta(minutes=20)
+    )
+    assert set(seen) == {"grid"}
+
+
+def test_grid_counter_close_to_the_mean_is_used(tmp_path: Path):
+    """Within the spread the field data showed, the grid counter wins for grid and import."""
+    state = tmp_path / "sampler.json"
+    start = datetime(2026, 12, 2, 11, 0, 0)
+    closed = _close_judged_slot(
+        state,
+        start,
+        {"grid": {"total": 2528.43, "total_neg": 594.757}},
+        {"grid": {"total": 2529.03, "total_neg": 594.757}},
+        pv=0.0,
+        grid=2.1,
     )
     assert closed["ist_power_source"]["grid"] == "counter"
     assert closed["grid_kw"] == pytest.approx(2.4)

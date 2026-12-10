@@ -75,7 +75,7 @@ def test_the_boundary_value_is_placed_at_its_push_time_not_at_the_late_read(tmp_
     slot = datetime(2026, 11, 7, 17, 45)
     quiet = _reading(100.012, pushed_at=slot)
     for second in range(0, 13 * 60, 30):
-        _tick(state, slot + timedelta(seconds=second), quiet)
+        _tick(state, slot + timedelta(seconds=second), quiet, grid_kw=0.8)
     end = slot + timedelta(minutes=15)
 
     closed = _finalize(state, slot, end + timedelta(minutes=1), _reading(100.212, pushed_at=end))
@@ -91,8 +91,8 @@ def test_a_late_read_of_an_earlier_push_replaces_what_older_reads_said(tmp_path:
     state = tmp_path / "sampler.json"
     slot = datetime(2026, 11, 7, 17, 45)
     for second in range(0, 14 * 60 + 30, 30):
-        _tick(state, slot + timedelta(seconds=second), _reading(100.012, pushed_at=slot))
-    _tick(state, slot + timedelta(minutes=14, seconds=50), _reading(100.012, pushed_at=slot))
+        _tick(state, slot + timedelta(seconds=second), _reading(100.012, pushed_at=slot), 0.8)
+    _tick(state, slot + timedelta(minutes=14, seconds=50), _reading(100.012, pushed_at=slot), 0.8)
     end = slot + timedelta(minutes=15)
     late = _reading(100.212, pushed_at=end - timedelta(seconds=20))
 
@@ -218,7 +218,8 @@ def _closed_slots_of_a_slow_counter(tmp_path: Path, phase_s: int) -> dict[dateti
         )
         second_in_slot = (moment.minute % 15) * 60 + moment.second
         if moment.second % 30 == 0 and not 14 * 60 <= second_in_slot < 14 * 60 + 110:
-            _tick(state, moment, reading)
+            in_peak = peak <= moment < peak + timedelta(minutes=15)
+            _tick(state, moment, reading, grid_kw=7.0 if in_peak else 1.5)
         if second_in_slot == 110 and moment - timedelta(minutes=15) >= start:
             slot = moment.replace(second=0) - timedelta(minutes=16)
             closed[slot] = _finalize(state, slot, moment, reading)

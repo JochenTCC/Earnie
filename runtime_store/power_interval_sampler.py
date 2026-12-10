@@ -976,7 +976,10 @@ def finalize_closed_interval(
             closed_at=closed_at,
         )
         from_counter = _grid_import_from_counter(state, interval_start=start)
-        if from_counter is not None:
+        # A grid counter that does not match the grid mean counts something else; its
+        # import register is no better (warned in overlay_counter_on_closed).
+        grid_mismatch = "grid" in (closed.get("mismatched_counters") or {})
+        if from_counter is not None and not grid_mismatch:
             closed.update(from_counter)
         end = start + timedelta(minutes=QUARTER_HOUR_MINUTES)
         _prune_import_knots(state, end)
