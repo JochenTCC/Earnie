@@ -100,8 +100,10 @@ a cycle's anchor. Pinned by `tests/test_signal_thread.py`.
   log of the same weeks, still with the cycle gap, gave max 0.537 kW and no trip either.
   Winter data: hardly any export; a site with much export and battery control around 0 kW
   can rerun the script on its raw log (`--samples-dir`) or its Prod feed (`--feed-dir`). A
-  grid mismatch also keeps the import for the capacity charge on the mean: a grid counter
-  that counts something else has no trustworthy import register.
+  grid mismatch also keeps the import for the capacity charge on the mean: the check cannot
+  tell whether the import or the export register is wrong. An import counter without an
+  export counter (Loxone allows that) is judged against the mean of the positive samples,
+  not the net mean, so export does not look like a mismatch.
 
 ## Tests
 

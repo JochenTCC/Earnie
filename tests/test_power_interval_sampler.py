@@ -604,6 +604,48 @@ def test_grid_counter_that_disagrees_with_the_mean_keeps_the_grid_mean(tmp_path:
     assert set(seen) == {"grid"}
 
 
+def test_import_only_grid_counter_is_not_a_mismatch_while_exporting(tmp_path: Path):
+    """Review of c870fd33: Loxone may bind the import counter without the export counter.
+    Exporting 3 kW, the net mean is -3 kW and the import counter stands still; judged
+    against the net mean that was a false mismatch, and the import fell back to the mean."""
+    state = tmp_path / "sampler.json"
+    start = datetime(2026, 12, 2, 12, 0, 0)
+    closed = _close_judged_slot(
+        state, start, {"grid": {"total": 2528.43}}, {"grid": {"total": 2528.43}}, pv=0.0, grid=-3.0
+    )
+    assert "mismatched_counters" not in closed
+    assert closed["grid_import_source"] == sampler.GRID_IMPORT_SOURCE_COUNTER
+    assert closed["grid_import_kw"] == pytest.approx(0.0)
+
+
+def test_import_only_grid_counter_far_from_the_import_mean_is_a_mismatch(tmp_path: Path):
+    state = tmp_path / "sampler.json"
+    start = datetime(2026, 12, 2, 12, 0, 0)
+    closed = _close_judged_slot(
+        state, start, {"grid": {"total": 2528.43}}, {"grid": {"total": 2529.03}}, pv=0.0, grid=0.6
+    )
+    assert closed["mismatched_counters"] == {"grid": {"counter_kw": 2.4, "mean_kw": 0.6}}
+    assert closed["ist_power_source"]["grid"] == "mean"
+    assert closed["grid_import_source"] == sampler.GRID_IMPORT_SOURCE_MEAN
+
+
+def test_grid_counter_of_a_restart_slot_is_not_judged(tmp_path: Path):
+    """Fewer than 10 samples: the grid counter is used unjudged, as for PV."""
+    state = tmp_path / "sampler.json"
+    start = datetime(2026, 12, 2, 11, 0, 0)
+    closed = _close_judged_slot(
+        state,
+        start,
+        {"grid": {"total": 2528.43, "total_neg": 594.757}},
+        {"grid": {"total": 2529.03, "total_neg": 594.757}},
+        pv=0.0,
+        grid=0.6,
+        samples=3,
+    )
+    assert closed["ist_power_source"]["grid"] == "counter"
+    assert "mismatched_counters" not in closed
+
+
 def test_grid_counter_close_to_the_mean_is_used(tmp_path: Path):
     """Within the spread the field data showed, the grid counter wins for grid and import."""
     state = tmp_path / "sampler.json"

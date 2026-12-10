@@ -559,6 +559,11 @@ def channel_delta_kwh(
     return d_pos - d_neg
 
 
+def _has_export_register(start: Any, end: Any) -> bool:
+    """True when both grid readings carry ``total_neg`` (``channel_delta_kwh`` then nets)."""
+    return all(isinstance(read, dict) and "total_neg" in read for read in (start, end))
+
+
 def overlay_counter_on_closed(
     closed: dict[str, Any],
     *,
@@ -627,11 +632,15 @@ def overlay_counter_on_closed(
     # gapless 30-s samples rebuilt from the Prod push feed, 2026-11-12..12-10): the spread
     # between counter and sample mean stays below 0.29 kW, no slot trips the check
     # (scripts/evaluate_grid_counter_mean.py, docs/dev/signal-thread.md).
+    # Without an export register the delta is import only: it is judged against the mean
+    # of the positive samples, not the net mean (export would look like a mismatch).
     if grid_delta is not None and _counter_disagrees(
         out,
         CHANNEL_GRID,
         counter_kw=grid_delta / dt_h,
-        mean_kw=closed.get("grid_kw"),
+        mean_kw=closed.get("grid_kw")
+        if _has_export_register(open_r.get(CHANNEL_GRID), end_r.get(CHANNEL_GRID))
+        else closed.get("grid_import_kw"),
         judge=judge,
     ):
         grid_delta = None

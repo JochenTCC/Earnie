@@ -11,7 +11,8 @@ Two sources:
 * ``--samples-dir``: the raw sample log (``EARNIE_POWER_SAMPLE_LOG_DAYS``,
   ``runtime/power_samples/YYYY-MM-DD.jsonl``). Its ``ts`` is the daemon's local time,
   so ``--tz`` is required. A log written before the signal thread has the cycle gap;
-  the ``max_step_s`` column shows it.
+  the ``max_step_s`` column shows it. The log carries no UTC time: in the repeated hour
+  of the autumn clock change both passes map to the first one, so those slots are wrong.
 * ``--feed-dir``: the Prod feed (``config/shadow_feed/feed-YYYY-MM-DD.jsonl``, also
   files filtered down to the grid rows). It holds every push, so the script builds the
   samples a gapless sampler would take: every ``--interval`` seconds the last pushed
