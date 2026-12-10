@@ -2,8 +2,10 @@
 import os
 import sys
 import time
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 import logging
+from typing import Any
 
 from runtime_store.config_load import load_config_or_exit, reinit_config_or_exit
 from runtime_store import power_interval_sampler
@@ -437,28 +439,72 @@ def _plan_device_min_soc(
     return cycle, apply_device_min_soc(battery_params, cycle.held_pct)
 
 
-def _main_cycle(
-    run_trigger: str, timing: CycleTimer, *, tick: datetime | None = None
-) -> bool:
+@dataclass(frozen=True)
+class CycleRun:
+    """How this cycle runs: trigger, timer and early-start tick (P0)."""
+
+    run_trigger: str
+    timing: CycleTimer
+    tick: datetime | None
+    out_of_band: bool
+    early_start: bool
+
+
+@dataclass(frozen=True)
+class CycleInputs:
+    """Inputs read before planning (P1–P6).
+
+    ``reported_soc`` is the SoC as ``read_ess_soc`` returned it (not converted); the
+    plausibility check (P7) may correct it.
+    """
+
+    reported_soc: Any
+    soc_by_id: dict | None
+    planning_window: Any
+    optimization_matrix: list
+    pv_forecast_sources: Any
+    pv_forecast_primary: Any
+    pv_forecast_kw_for_log: float
+    sunrise_soc_min_index: Any
+    live_power: dict | None
+    flex_kw_for_matrix: dict[str, float]
+    pv_snow_log: Any
+
+
+def _begin_cycle_run(run_trigger: str, timing: CycleTimer, tick: datetime | None) -> CycleRun:
+    """P0: reload the config and fix how this cycle runs."""
     config.reload_config()
     config.require_runtime_params_loaded()
-    out_of_band = is_out_of_band_trigger(run_trigger)
-    early_start = tick is not None
-    closed_interval = None
-    if early_start:
-        # [T-15, T) is still open; finalized after the hold, right before the writes.
-        plausibility_interval = _last_closed_interval
-    elif not out_of_band:
-        closed_interval = _finalize_previous_interval()
-        plausibility_interval = closed_interval
-    else:
-        plausibility_interval = None
+    return CycleRun(
+        run_trigger=run_trigger,
+        timing=timing,
+        tick=tick,
+        out_of_band=is_out_of_band_trigger(run_trigger),
+        early_start=tick is not None,
+    )
 
-    if out_of_band:
+
+def _closed_interval_for_run(run: CycleRun) -> tuple[dict | None, dict | None]:
+    """``(closed_interval, plausibility_interval)`` of the cycle start.
+
+    Regular run: closes ``[T-15, T)`` now. Early start: ``[T-15, T)`` is still open (closed
+    after the hold, right before the writes); the plausibility check uses the interval the
+    previous regular cycle closed. Out-of-band: neither.
+    """
+    if run.early_start:
+        return None, _last_closed_interval
+    if not run.out_of_band:
+        closed_interval = _finalize_previous_interval()
+        return closed_interval, closed_interval
+    return None, None
+
+
+def _log_cycle_banner(run: CycleRun) -> None:
+    if run.out_of_band:
         logger.info(
             "--- Earnie außerplanmäßiger Lauf (v%s, Trigger: %s) ---",
             __version__,
-            run_trigger,
+            run.run_trigger,
         )
     else:
         logger.info("--- Earnie Live-Abfrage gestartet (v%s) ---", __version__)
@@ -479,12 +525,51 @@ def _main_cycle(
                 "Loxone Silent-Modus aktiv: Optimierung ohne Schreibzugriffe auf den Miniserver."
             )
 
+
+def _read_cycle_inputs(run: CycleRun) -> CycleInputs | None:
+    """P1–P6: profile month, SoC, planning window, prices and matrix, live snapshot, snow.
+
+    ``None``: the cycle aborts before planning (the reason is logged here).
+    """
     try:
         profile_manager.check_and_update_profile_if_new_month()
     except profile_manager.ConsumptionProfileUnavailableError as exc:
         logger.error("Optimierung abgebrochen: %s", exc)
-        return False
+        return None
+    soc = _read_soc(run.timing)
+    if soc is None:
+        return None
+    current_soc, current_soc_by_id = soc
+    planning_window = _read_planning_window()
+    planned = _build_planning_matrix(run.timing, planning_window)
+    if planned is None:
+        return None
+    optimization_matrix, pv_api_status, sunrise_soc_min_index, pv_forecast_kw_for_log = planned
+    with run.timing.phase("ehal_read"):
+        live_power, flex_kw_for_matrix, optimization_matrix = _apply_live_snapshot(
+            optimization_matrix
+        )
 
+    from data import pv_snow
+
+    pv_snow_log = pv_snow.run_daemon_check(optimization_matrix)
+    return CycleInputs(
+        reported_soc=current_soc,
+        soc_by_id=current_soc_by_id,
+        planning_window=planning_window,
+        optimization_matrix=optimization_matrix,
+        pv_forecast_sources=pv_api_status["source_by_system"],
+        pv_forecast_primary=pv_api_status["primary_source"],
+        pv_forecast_kw_for_log=pv_forecast_kw_for_log,
+        sunrise_soc_min_index=sunrise_soc_min_index,
+        live_power=live_power,
+        flex_kw_for_matrix=flex_kw_for_matrix,
+        pv_snow_log=pv_snow_log,
+    )
+
+
+def _read_soc(timing: CycleTimer) -> tuple[Any, dict | None] | None:
+    """P2: SoC and SoC by ESS id; ``None`` aborts the cycle (no SoC yet)."""
     with timing.phase("ehal_read"):
         current_soc = ehal_live.read_ess_soc()
         if current_soc is None:
@@ -496,9 +581,13 @@ def _main_cycle(
                 )
             else:
                 logger.error("Optimierung abgebrochen: Kein Zugriff auf Loxone SoC.")
-            return False
+            return None
         current_soc_by_id = ehal_live.read_ess_soc_by_id()
+    return current_soc, current_soc_by_id
 
+
+def _read_planning_window():
+    """P3: live planning window of this cycle (logged)."""
     config.is_sunrise_planning_horizon()
     planning_window = profile_manager.compute_live_planning_window()
     logger.info(
@@ -510,12 +599,20 @@ def _main_cycle(
         planning_window.sunset_2.strftime("%Y-%m-%d %H:%M"),
         planning_window.sunrise_anchor.strftime("%Y-%m-%d %H:%M"),
     )
+    return planning_window
 
+
+def _build_planning_matrix(timing: CycleTimer, planning_window):
+    """P4: prices and planning matrix.
+
+    ``(optimization_matrix, pv_api_status, sunrise_soc_min_index, pv_forecast_kw_for_log)``,
+    or ``None`` when the cycle aborts (no prices, no PV forecast or consumption profile).
+    """
     with timing.phase("prices_matrix"):
         market_data = fetch_live_day_ahead_prices(planning_end=planning_window.end)
         if not market_data:
             logger.error("Optimierung abgebrochen: Keine Day-Ahead-Preise empfangen.")
-            return False
+            return None
 
         try:
             optimization_matrix = profile_manager.build_live_planning_matrix(
@@ -526,78 +623,109 @@ def _main_cycle(
             profile_manager.ConsumptionProfileUnavailableError,
         ) as exc:
             logger.error("Optimierung abgebrochen: %s", exc)
-            return False
+            return None
         cycle_duration_stats.set_horizon_slots(len(optimization_matrix))
         pv_api_status = pv_forecast.get_api_status()
-        pv_forecast_sources = pv_api_status["source_by_system"]
-        pv_forecast_primary = pv_api_status["primary_source"]
-        if pv_api_status["retry_at"]:
-            logger.warning(
-                "forecast.solar Rate-Limit (HTTP 429): Nächster API-Aufruf erlaubt ab %s "
-                "(PV-Quelle: %s, Cache: %s).",
-                pv_api_status["retry_at"],
-                pv_api_status["source"],
-                "ja" if pv_api_status["cache_available"] else "nein",
-            )
-        if pv_api_status["substituted_systems"]:
-            logger.warning(
-                "PV-Prognose aus der Ersatzquelle statt %s für: %s "
-                "(Hauptquelle ohne Daten, forecast.solar-Abruf: %s).",
-                pv_forecast_primary,
-                ", ".join(pv_api_status["substituted_systems"]),
-                pv_api_status["source"],
-            )
+        _log_pv_forecast_status(pv_api_status)
         from data.planning_window import sunrise_anchor_slot_index
 
         sunrise_soc_min_index = sunrise_anchor_slot_index(planning_window)
         pv_forecast_kw_for_log = float(optimization_matrix[0]["expected_p_pv"])
+    return optimization_matrix, pv_api_status, sunrise_soc_min_index, pv_forecast_kw_for_log
 
-    with timing.phase("ehal_read"):
-        live_power = ehal_live.read_live_power_kw()
-        flex_kw_for_matrix: dict[str, float] = {}
-        if live_power:
-            if ehal_live.is_ehal_network_backend():
-                # HA: only the heating rod is measured here; it leaves the base load.
-                flex_kw_for_matrix = ehal_live.fetch_network_flex_live_kw(
-                    config.get_flexible_consumers()
-                )
-            else:
-                flex_kw_for_matrix = ehal_live.fetch_flexible_consumers_live_kw()
-            matrix_snapshot = live_consumption.build_consumption_snapshot(
-                live_power, flex_kw_for_matrix
+
+def _log_pv_forecast_status(pv_api_status: dict) -> None:
+    if pv_api_status["retry_at"]:
+        logger.warning(
+            "forecast.solar Rate-Limit (HTTP 429): Nächster API-Aufruf erlaubt ab %s "
+            "(PV-Quelle: %s, Cache: %s).",
+            pv_api_status["retry_at"],
+            pv_api_status["source"],
+            "ja" if pv_api_status["cache_available"] else "nein",
+        )
+    if pv_api_status["substituted_systems"]:
+        logger.warning(
+            "PV-Prognose aus der Ersatzquelle statt %s für: %s "
+            "(Hauptquelle ohne Daten, forecast.solar-Abruf: %s).",
+            pv_api_status["primary_source"],
+            ", ".join(pv_api_status["substituted_systems"]),
+            pv_api_status["source"],
+        )
+
+
+def _apply_live_snapshot(optimization_matrix: list) -> tuple[dict | None, dict[str, float], list]:
+    """P5: live power into matrix row 0 when the snapshot is accepted.
+
+    ``(live_power, flex_kw_for_matrix, optimization_matrix)``; the matrix is the input one
+    when there is no live power or the snapshot is rejected (reason logged).
+    """
+    live_power = ehal_live.read_live_power_kw()
+    flex_kw_for_matrix: dict[str, float] = {}
+    if live_power:
+        if ehal_live.is_ehal_network_backend():
+            # HA: only the heating rod is measured here; it leaves the base load.
+            flex_kw_for_matrix = ehal_live.fetch_network_flex_live_kw(
+                config.get_flexible_consumers()
             )
-            reject_reason = live_consumption.reject_live_matrix_snapshot_reason(
-                matrix_snapshot
+        else:
+            flex_kw_for_matrix = ehal_live.fetch_flexible_consumers_live_kw()
+        matrix_snapshot = live_consumption.build_consumption_snapshot(
+            live_power, flex_kw_for_matrix
+        )
+        reject_reason = live_consumption.reject_live_matrix_snapshot_reason(
+            matrix_snapshot
+        )
+        if reject_reason == "all_zero":
+            logger.warning(
+                "Live-Telemetrie liefert Nullwerte (PV/Haus/Netz/Batterie) — "
+                "Optimierungsmatrix behält Prognose-Werte."
             )
-            if reject_reason == "all_zero":
-                logger.warning(
-                    "Live-Telemetrie liefert Nullwerte (PV/Haus/Netz/Batterie) — "
-                    "Optimierungsmatrix behält Prognose-Werte."
-                )
-            elif reject_reason == "negative_house":
-                logger.warning(
-                    "Live-Telemetrie: house_kw=%.3f ungültig (negativ) — "
-                    "Optimierungsmatrix behält Prognose-Werte.",
-                    float(matrix_snapshot.get("house_kw") or 0.0),
-                )
-            elif reject_reason is None:
-                optimization_matrix = live_consumption.apply_live_snapshot_to_matrix(
-                    optimization_matrix, matrix_snapshot, hour_index=0
-                )
-                logger.info(
-                    "Live-Snapshot in Optimierungsmatrix: PV=%.2f kW, Grundlast=%.2f kW",
-                    matrix_snapshot["pv_kw"],
-                    matrix_snapshot["baseload_kw"],
-                )
-            else:
-                logger.warning(
-                    "Live-Telemetrie abgelehnt (%s) — Optimierungsmatrix behält Prognose-Werte.",
-                    reject_reason,
-                )
+        elif reject_reason == "negative_house":
+            logger.warning(
+                "Live-Telemetrie: house_kw=%.3f ungültig (negativ) — "
+                "Optimierungsmatrix behält Prognose-Werte.",
+                float(matrix_snapshot.get("house_kw") or 0.0),
+            )
+        elif reject_reason is None:
+            optimization_matrix = live_consumption.apply_live_snapshot_to_matrix(
+                optimization_matrix, matrix_snapshot, hour_index=0
+            )
+            logger.info(
+                "Live-Snapshot in Optimierungsmatrix: PV=%.2f kW, Grundlast=%.2f kW",
+                matrix_snapshot["pv_kw"],
+                matrix_snapshot["baseload_kw"],
+            )
+        else:
+            logger.warning(
+                "Live-Telemetrie abgelehnt (%s) — Optimierungsmatrix behält Prognose-Werte.",
+                reject_reason,
+            )
+    return live_power, flex_kw_for_matrix, optimization_matrix
 
-    from data import pv_snow
 
-    pv_snow_log = pv_snow.run_daemon_check(optimization_matrix)
+
+def _main_cycle(
+    run_trigger: str, timing: CycleTimer, *, tick: datetime | None = None
+) -> bool:
+    run = _begin_cycle_run(run_trigger, timing, tick)
+    out_of_band = run.out_of_band
+    early_start = run.early_start
+    closed_interval, plausibility_interval = _closed_interval_for_run(run)
+    _log_cycle_banner(run)
+    inputs = _read_cycle_inputs(run)
+    if inputs is None:
+        return False
+    current_soc = inputs.reported_soc
+    current_soc_by_id = inputs.soc_by_id
+    planning_window = inputs.planning_window
+    optimization_matrix = inputs.optimization_matrix
+    pv_forecast_sources = inputs.pv_forecast_sources
+    pv_forecast_primary = inputs.pv_forecast_primary
+    pv_forecast_kw_for_log = inputs.pv_forecast_kw_for_log
+    sunrise_soc_min_index = inputs.sunrise_soc_min_index
+    live_power = inputs.live_power
+    flex_kw_for_matrix = inputs.flex_kw_for_matrix
+    pv_snow_log = inputs.pv_snow_log
 
     reported_soc = float(current_soc)
     history_rows: list = []
