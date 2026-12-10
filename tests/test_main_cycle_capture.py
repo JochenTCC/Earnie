@@ -1,7 +1,7 @@
 """Cycle capture (``tests/main_cycle_capture.py``): normalization and determinism.
 
 The capture is the proof tool for refactors of ``main._main_cycle``
-(``docs/dev/main-cycle-split.md`` §5); it is only useful when two runs of the same
+(``docs/dev/done/main-cycle-split.md`` §5); it is only useful when two runs of the same
 scenario on the same code give the same capture.
 """
 from __future__ import annotations

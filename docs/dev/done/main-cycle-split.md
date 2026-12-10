@@ -1,10 +1,12 @@
 # Split design: `main.py` `_main_cycle`
 
-Status: design, 2026-12-10, reviewed by the maintainer the same day (decisions in §8).
-Not implemented.
-Backlog: **SonarCloud code smells — the daemon cycle and the gate value** → sub-item
-**Split `main.py` `_main_cycle`** (`backlog/Backlog.md`).
-Related: `.cursor/skills/quality-gate/SKILL.md` (limits, the documented exception),
+Status: **implemented 2026-12-10** (`d7317576`..`eecb3268`, pushed to `main`); design
+reviewed by the maintainer the same day (decisions in §8). What the implementation did
+differently from this design is in §9. Line numbers in §1–§7 refer to the code before the
+split (`5eb075a0`).
+Backlog: done, `backlog/Backlog-Erledigt.md` → **Split of the daemon cycle `main.py`
+`_main_cycle`**.
+Related: `.cursor/skills/quality-gate/SKILL.md` (limits; the `_main_cycle` exception is gone),
 `docs/dev/signal-thread.md` (what runs in the cycle), `docs/workflow/regression-suite.md`
 §14–§16 (recorder, replay), `.cursor/rules/no-implicit-fallbacks.mdc`.
 
@@ -386,3 +388,48 @@ Still open (no proposal was made; none blocks Stage A):
      `config` always has the function.
    - `apply_effective_ess_limits(config.get_battery_params(), telemetry=…)` evaluated
      twice for the Loxone path (`main.py:1101`, `1172`) — same result, could be one value.
+
+## 9. Implementation (2026-12-10)
+
+All steps of §6 done, one commit each, plus one extra commit in B1; nothing in §3 changed.
+Proof per step as in §5: the cycle capture was identical against a local baseline, the
+full suite green before each commit, `scripts.run_regression` 18/18 after steps 3, 7 and B6
+and in the pre-push hook. One bundled review (Sonnet) over all step commits found no
+behaviour change.
+
+| Step | Commit |
+|---|---|
+| 0 cycle capture | `d7317576` |
+| 1–7 Stage A | `5ed17bae`, `73f13146`, `4ff7a6ec`, `a971e61d`, `c3568ead`, `85706e8b`, `dccfa0ad` |
+| B1 package, packaging | `adf32d94`; guards `9c87dc4d` |
+| B2–B6 Stage B | `11d45571`, `8a3663d5`, `65852d45`, `1bd58199`, `4fa87805` |
+| C backlog, skill | `eecb3268` |
+
+`_main_cycle` cognitive complexity per step: 193 → 163 → 119 → 99 → 80 → 45 → 37 → 2 (§6
+estimated 3–5). Largest cycle helper 11 (`save_import_cap_report`, moved unchanged), largest
+new helper 10 (`_apply_live_snapshot`).
+
+Differences from the design:
+
+- **`CycleOutputs`** (not in §4.2): the orchestrator values persistence needs (`current_soc`,
+  `closed_interval`, `pv_delta`, `recorder_token`) plus the sent snapshot and the delivery
+  registration of P14g–h. Without it the P16 helpers would take more than 13 parameters
+  (`S107`).
+- **`CycleInputs.reported_soc`** holds the SoC as `read_ess_soc` returned it, not converted:
+  the MILP got the raw value before the split, the plausibility check converts it.
+- **Kept in `main.py`** besides §4.1: `_closed_interval_for_run` and `_hold_and_close_interval`
+  (both use `_finalize_previous_interval` / `_last_closed_interval`), `_read_pv_delta` (P13).
+- **Extra commit in B1** (`9c87dc4d`): the Loxone-I/O guard, the stripped-image import check
+  and the opendata host guard scan `live_cycle/` (they list product folders explicitly); B1
+  would otherwise have touched six files.
+- **Names:** helpers `main` calls are public in `live_cycle` (`read_cycle_inputs`,
+  `prepare_plan_inputs`, `solve_cycle`, `derive_control`, `dispatch_setpoints`,
+  `persist_cycle`, …); the rest stay private to their module. `main` re-exports
+  `_plan_device_min_soc` and `_save_import_cap_report` and keeps the modules tests patch
+  through it (facade block with a comment). `ABORTED_CYCLE_RETRY_SEC` moved to
+  `live_cycle.inputs`, `main` imports it.
+- **Module size:** `inputs.py` 418 and `persist.py` 477 code lines, over the 300 of §4.1
+  (hard limit 600); kept as they are (maintainer decision 2026-12-10).
+
+Still open from §8: the cycle capture stays for now; the three oddities each need a decision
+of their own.

@@ -1,6 +1,6 @@
 """Cycle capture: everything one ``main._main_cycle`` run logs, writes and records.
 
-Proof tool for refactors of the daemon cycle (design ``docs/dev/main-cycle-split.md`` §5):
+Proof tool for refactors of the daemon cycle (design ``docs/dev/done/main-cycle-split.md`` §5):
 take a capture of the three scenarios on the clean tree (baseline), edit, take it again,
 compare — identical means the cycle logged, wrote, recorded and persisted the same.
 

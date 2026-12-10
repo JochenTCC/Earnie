@@ -371,7 +371,7 @@ def _main_cycle(
 ) -> bool:
     """One optimization cycle: inputs, plan, setpoint writes, persistence.
 
-    Phases P0–P16 (``docs/dev/main-cycle-split.md`` §2); each returns its result, the data
+    Phases P0–P16 (``docs/dev/done/main-cycle-split.md`` §2); each returns its result, the data
     flow between them stays here. ``False``: aborted before planning (no SoC, no prices).
     """
     run = begin_cycle_run(run_trigger, timing, tick)
