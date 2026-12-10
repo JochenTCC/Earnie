@@ -67,7 +67,7 @@ def inv_pv_coverage_complete(
         return False
     inv_key = inv_field(iid, "sens_inv_power_pv")
     live = scoped_live if isinstance(scoped_live, dict) else {}
-    if inv_key in live and live[inv_key] is not None:
+    if _live_value_present(live, inv_key):
         return True
     bindings = inv.get("ehal_bindings")
     if binding_mapped(bindings if isinstance(bindings, dict) else None, inv_key):
@@ -75,19 +75,25 @@ def inv_pv_coverage_complete(
     attached = _pv_systems_for_inverter(pv_systems, iid)
     if not attached:
         return False
-    for pv in attached:
-        pid = str(pv.get("id") or "").strip()
-        if not pid:
-            return False
-        pv_key = pv_field(pid, "sens_pv_production_active")
-        if pv_key in live and live[pv_key] is not None:
-            continue
-        pv_bindings = pv.get("ehal_bindings")
-        if not binding_mapped(
-            pv_bindings if isinstance(pv_bindings, dict) else None, pv_key
-        ):
-            return False
-    return True
+    return all(_pv_system_covered(pv, live) for pv in attached)
+
+
+def _live_value_present(live: dict[str, Any], key: str) -> bool:
+    return key in live and live[key] is not None
+
+
+def _pv_system_covered(pv: dict, live: dict[str, Any]) -> bool:
+    """True when this PV system has a live value or a mapped production binding."""
+    pid = str(pv.get("id") or "").strip()
+    if not pid:
+        return False
+    pv_key = pv_field(pid, "sens_pv_production_active")
+    if _live_value_present(live, pv_key):
+        return True
+    pv_bindings = pv.get("ehal_bindings")
+    return binding_mapped(
+        pv_bindings if isinstance(pv_bindings, dict) else None, pv_key
+    )
 
 
 def plant_pv_derive_coverage_complete(
@@ -417,33 +423,41 @@ def collect_scoped_pv_live_from_bindings(
     out: dict[str, float] = {}
     inverters = components.get("inverters") if isinstance(components, dict) else []
     pv_systems = components.get("pv_systems") if isinstance(components, dict) else []
-    for inv in inverters if isinstance(inverters, list) else []:
-        if not isinstance(inv, dict):
-            continue
-        iid = str(inv.get("id") or "").strip()
-        if not iid:
-            continue
-        field = inv_field(iid, "sens_inv_power_pv")
-        bindings = inv.get("ehal_bindings")
-        if not binding_mapped(bindings if isinstance(bindings, dict) else None, field):
-            continue
-        value = read_value(field)
-        if value is not None:
-            out[field] = max(0.0, float(value))
-    for pv in pv_systems if isinstance(pv_systems, list) else []:
-        if not isinstance(pv, dict):
-            continue
-        pid = str(pv.get("id") or "").strip()
-        if not pid:
-            continue
-        field = pv_field(pid, "sens_pv_production_active")
-        bindings = pv.get("ehal_bindings")
-        if not binding_mapped(bindings if isinstance(bindings, dict) else None, field):
-            continue
-        value = read_value(field)
-        if value is not None:
-            out[field] = max(0.0, float(value))
+    _read_mapped_scoped_pv(
+        out, inverters, field_of=inv_field, kind="sens_inv_power_pv", read_value=read_value
+    )
+    _read_mapped_scoped_pv(
+        out,
+        pv_systems,
+        field_of=pv_field,
+        kind="sens_pv_production_active",
+        read_value=read_value,
+    )
     return out
+
+
+def _read_mapped_scoped_pv(
+    out: dict[str, float],
+    entities: Any,
+    *,
+    field_of,
+    kind: str,
+    read_value,
+) -> None:
+    """Read ``field_of(id, kind)`` for every entity whose binding key is present."""
+    for entity in entities if isinstance(entities, list) else []:
+        if not isinstance(entity, dict):
+            continue
+        eid = str(entity.get("id") or "").strip()
+        if not eid:
+            continue
+        field = field_of(eid, kind)
+        bindings = entity.get("ehal_bindings")
+        if not binding_mapped(bindings if isinstance(bindings, dict) else None, field):
+            continue
+        value = read_value(field)
+        if value is not None:
+            out[field] = max(0.0, float(value))
 
 
 def load_components_for_attribution() -> dict:

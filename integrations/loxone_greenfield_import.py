@@ -1,14 +1,13 @@
 """Greenfield Loxone import: Earnie_* Merker + EFM → house_profiles (2.4.n P2)."""
 from __future__ import annotations
 
-import json
 import logging
 from dataclasses import dataclass, field
-from pathlib import Path
 from typing import Any
 
 from house_config.id_slug import slug_id
 from integrations.loxone_efm_meters import (
+    ConsumerImportProposal,
     apply_consumer_imports,
     apply_plant_power_suggestions,
     extract_efm_meters,
@@ -17,8 +16,6 @@ from integrations.loxone_efm_meters import (
 
 logger = logging.getLogger(__name__)
 
-_REPO_ROOT = Path(__file__).resolve().parents[1]
-_DEFAULT_MAP = _REPO_ROOT / "share" / "loxone" / "greenfield_device_map.json"
 
 _HK_TYPE_BY_KIND = {
     "heatpump": "thermal_annual",
@@ -78,23 +75,21 @@ from integrations.greenfield_match import (  # noqa: E402
     earnie_names_from_doc,
     probe_candidate_names,
 )
-
-@dataclass(frozen=True)
-class MarkerProbeResult:
-    """Outcome of classifying known Merker names against LoxAPP3 control names."""
-
-    present: frozenset[str]
-    missing: frozenset[str]
-    errors: frozenset[str] = frozenset()
-    codes: dict[str, str] = field(default_factory=dict)
-
-    def as_dict(self) -> dict[str, Any]:
-        return {
-            "present": sorted(self.present),
-            "missing": sorted(self.missing),
-            "errors": sorted(self.errors),
-            "codes": dict(self.codes),
-        }
+from integrations.loxone_alarm_clock_import import (  # noqa: E402, F401
+    _bind_alarm_clocks,
+    _ev_has_power_binding,
+    _pick_alarm_clock_for_ev,
+    extract_alarm_clocks,
+)
+from integrations.loxone_marker_probe import (  # noqa: E402, F401
+    MarkerProbeResult,
+    _control_names,
+    _loxapp3_name_index,
+    default_device_map_path,
+    load_device_map,
+    probe_device_map_markers,
+    probe_marker_names,
+)
 
 
 @dataclass
@@ -125,109 +120,6 @@ class ImportReport:
             "probed_missing": list(self.probed_missing),
             "profile_id": self.profile_id,
         }
-
-
-def default_device_map_path() -> Path:
-    return _DEFAULT_MAP
-
-
-def load_device_map(path: str | Path | None = None) -> dict[str, Any]:
-    """Load greenfield_device_map.json; raise if markers missing."""
-    map_path = Path(path) if path else _DEFAULT_MAP
-    if not map_path.is_file():
-        raise FileNotFoundError(f"greenfield device map not found: {map_path}")
-    raw = json.loads(map_path.read_text(encoding="utf-8"))
-    if not isinstance(raw, dict) or not isinstance(raw.get("markers"), list):
-        raise ValueError(f"device map '{map_path}' must contain a markers list")
-    return raw
-
-
-def _control_names(doc: dict[str, Any]) -> set[str]:
-    names: set[str] = set()
-    for ctrl in (doc.get("controls") or {}).values():
-        if not isinstance(ctrl, dict):
-            continue
-        name = str(ctrl.get("name") or "").strip()
-        if name:
-            names.add(name)
-    return names
-
-
-def _loxapp3_name_index(doc: dict[str, Any]) -> dict[str, str]:
-    """casefold → first-seen control name spelling from LoxAPP3."""
-    index: dict[str, str] = {}
-    for name in _control_names(doc):
-        key = name.casefold()
-        if key not in index:
-            index[key] = name
-    return index
-
-
-def probe_marker_names(
-    names: list[str] | tuple[str, ...] | set[str],
-    *,
-    loxapp3_doc: dict[str, Any] | None = None,
-    host: str = "",
-    username: str = "",
-    password: str = "",
-    timeout_sec: float = 15.0,
-) -> MarkerProbeResult:
-    """Classify names against LoxAPP3 control names (no Merker HTTP).
-
-    Pass ``loxapp3_doc`` when already loaded; otherwise fetch ``/data/LoxAPP3.json``.
-    Invisible VO/VI titles not listed in LoxAPP3 are reported as missing.
-    """
-    doc = loxapp3_doc
-    if doc is None:
-        from integrations.loxone_structure import fetch_loxapp3_json
-
-        doc = fetch_loxapp3_json(
-            host=host,
-            username=username,
-            password=password,
-            timeout_sec=timeout_sec,
-        )
-    index = _loxapp3_name_index(doc)
-    present: set[str] = set()
-    missing: set[str] = set()
-    codes: dict[str, str] = {}
-    for raw in names:
-        name = str(raw or "").strip()
-        if not name:
-            continue
-        if name.casefold() in index:
-            present.add(name)
-            codes[name] = "loxapp3"
-        else:
-            missing.add(name)
-            codes[name] = "missing"
-    return MarkerProbeResult(
-        present=frozenset(present),
-        missing=frozenset(missing),
-        errors=frozenset(),
-        codes=codes,
-    )
-
-
-def probe_device_map_markers(
-    device_map: dict[str, Any] | None = None,
-    *,
-    host: str = "",
-    username: str = "",
-    password: str = "",
-    timeout_sec: float = 15.0,
-    loxapp3_doc: dict[str, Any] | None = None,
-) -> MarkerProbeResult:
-    """Classify every exact name in greenfield_device_map.json against LoxAPP3."""
-    dmap = device_map if device_map is not None else load_device_map()
-    return probe_marker_names(
-        device_map_marker_names(dmap),
-        loxapp3_doc=loxapp3_doc,
-        host=host,
-        username=username,
-        password=password,
-        timeout_sec=timeout_sec,
-    )
 
 
 def _profiles_as_dict(house_doc: dict) -> dict[str, dict]:
@@ -389,22 +281,14 @@ def apply_typed_matches(
     report: ImportReport | None = None,
 ) -> dict:
     """Write plant bindings and create typed consumers from Merker matches."""
-    from ehal.flex_fields import canonicalize_consumer_bindings
-
     house = dict(house_doc)
     profiles = _profiles_as_dict(house)
     if profile_id not in profiles:
         raise ValueError(f"profile_id '{profile_id}' missing from house profiles")
     profile = dict(profiles[profile_id])
-    consumers = [dict(c) for c in (profile.get("consumers") or []) if isinstance(c, dict)]
-    taken = {str(c.get("id") or "").strip() for c in consumers if str(c.get("id") or "").strip()}
-    by_id = {str(c.get("id") or ""): c for c in consumers if str(c.get("id") or "")}
+    taken, by_id = _profile_consumer_index(profile)
     rep = report or ImportReport()
-
-    plant = dict(house.get("plant") or {}) if isinstance(house.get("plant"), dict) else {}
-    plant_bindings = (
-        dict(plant["ehal_bindings"]) if isinstance(plant.get("ehal_bindings"), dict) else {}
-    )
+    plant, plant_bindings = _plant_copy_with_bindings(house)
 
     needs_geo = False
     for match in matches:
@@ -412,39 +296,12 @@ def apply_typed_matches(
             plant_bindings.update(match.bindings)
             rep.plant_fields = sorted(match.bindings)
             continue
-        hk_type = match.hk_type or "generic"
-        preferred_id = slug_id(match.label)
-        merge_id = _find_merge_target(
-            by_id, preferred_id=preferred_id, hk_type=hk_type, label=match.label
-        )
-        if merge_id is not None:
-            _merge_typed_bindings(
-                by_id[merge_id], consumer_id=merge_id, incoming=match.bindings
-            )
-            continue
-        cid = slug_id(match.label, existing=taken)
-        taken.add(cid)
-        if hk_type in {"thermal_annual", "thermal_rc"}:
+        if _apply_consumer_match(
+            match, by_id=by_id, taken=taken, profile=profile, report=rep
+        ):
             needs_geo = True
-        if hk_type == "thermal_annual":
-            # A heat pump in Loxone: „Heizung betrachten“ on, building data to fill in.
-            profile["heating_enabled"] = True
-            profile.setdefault("thermal", {"living_area_m2": 0.0, "building_class": 3})
-        consumer = _stub_consumer(
-            consumer_id=cid,
-            label=match.label,
-            hk_type=hk_type,
-            bindings=canonicalize_consumer_bindings(match.bindings, cid, hk_type),
-        )
-        by_id[cid] = consumer
-        rep.created_consumers.append(cid)
     if needs_geo:
-        if profile.get("latitude") is None:
-            profile["latitude"] = 48.0
-        if profile.get("longitude") is None:
-            profile["longitude"] = 16.0
-        if not str(profile.get("land") or "").strip():
-            profile["land"] = "AT"
+        _default_profile_location(profile)
 
     if plant_bindings:
         plant["ehal_bindings"] = plant_bindings
@@ -452,6 +309,71 @@ def apply_typed_matches(
     profile["consumers"] = list(by_id.values())
     house["profiles"] = {**profiles, profile_id: profile}
     return house
+
+
+def _profile_consumer_index(profile: dict) -> tuple[set[str], dict[str, dict]]:
+    """Taken consumer ids and copied consumers by id of one profile."""
+    consumers = [dict(c) for c in (profile.get("consumers") or []) if isinstance(c, dict)]
+    taken = {str(c.get("id") or "").strip() for c in consumers if str(c.get("id") or "").strip()}
+    by_id = {str(c.get("id") or ""): c for c in consumers if str(c.get("id") or "")}
+    return taken, by_id
+
+
+def _plant_copy_with_bindings(house: dict) -> tuple[dict, dict]:
+    """Copies of ``house["plant"]`` and its ``ehal_bindings`` (empty when absent)."""
+    plant = dict(house.get("plant") or {}) if isinstance(house.get("plant"), dict) else {}
+    plant_bindings = (
+        dict(plant["ehal_bindings"]) if isinstance(plant.get("ehal_bindings"), dict) else {}
+    )
+    return plant, plant_bindings
+
+
+def _apply_consumer_match(
+    match: EntityMatch,
+    *,
+    by_id: dict[str, dict],
+    taken: set[str],
+    profile: dict,
+    report: ImportReport,
+) -> bool:
+    """Merge into or create one typed consumer; True when a thermal one was created."""
+    from ehal.flex_fields import canonicalize_consumer_bindings
+
+    hk_type = match.hk_type or "generic"
+    preferred_id = slug_id(match.label)
+    merge_id = _find_merge_target(
+        by_id, preferred_id=preferred_id, hk_type=hk_type, label=match.label
+    )
+    if merge_id is not None:
+        _merge_typed_bindings(
+            by_id[merge_id], consumer_id=merge_id, incoming=match.bindings
+        )
+        return False
+    cid = slug_id(match.label, existing=taken)
+    taken.add(cid)
+    if hk_type == "thermal_annual":
+        # A heat pump in Loxone: „Heizung betrachten“ on, building data to fill in.
+        profile["heating_enabled"] = True
+        profile.setdefault("thermal", {"living_area_m2": 0.0, "building_class": 3})
+    consumer = _stub_consumer(
+        consumer_id=cid,
+        label=match.label,
+        hk_type=hk_type,
+        bindings=canonicalize_consumer_bindings(match.bindings, cid, hk_type),
+    )
+    by_id[cid] = consumer
+    report.created_consumers.append(cid)
+    return hk_type in {"thermal_annual", "thermal_rc"}
+
+
+def _default_profile_location(profile: dict) -> None:
+    """Fill missing latitude / longitude / land for thermal consumers."""
+    if profile.get("latitude") is None:
+        profile["latitude"] = 48.0
+    if profile.get("longitude") is None:
+        profile["longitude"] = 16.0
+    if not str(profile.get("land") or "").strip():
+        profile["land"] = "AT"
 
 
 def _bound_power_addresses(consumers: list[dict]) -> set[str]:
@@ -500,25 +422,14 @@ def merge_efm(
     )
 
     for prop in proposals:
-        row = prop.as_dict()
         if prop.action in {"create", "match"}:
-            power = str(prop.power_address or prop.name or "").strip()
-            if power.casefold() in bound_power:
-                rep.efm_skipped_typed.append(power)
-                continue
-            row["bind_power"] = True
-            selected_consumers.append(row)
-            if prop.action == "create":
-                rep.efm_created.append(str(prop.consumer_id or prop.name))
+            _select_efm_consumer(
+                prop, bound_power=bound_power, report=rep, selected=selected_consumers
+            )
         elif prop.action == "skip_plant":
-            field = str(prop.plant_field or "").strip()
-            if not field:
-                continue
-            if field in plant_bindings:
-                continue
-            row["bind_plant"] = True
-            selected_plant.append(row)
-            rep.efm_plant_filled.append(field)
+            _select_efm_plant(
+                prop, plant_bindings=plant_bindings, report=rep, selected=selected_plant
+            )
 
     if selected_consumers:
         house = apply_consumer_imports(
@@ -534,75 +445,42 @@ def merge_efm(
     return house
 
 
-def extract_alarm_clocks(doc: dict[str, Any]) -> list[str]:
-    """LoxAPP3 AlarmClock Bezeichnungen (import bind → VO push get_evcs_ready_by_time)."""
-    names: list[str] = []
-    controls = doc.get("controls")
-    if not isinstance(controls, dict):
-        return names
-    for meta in controls.values():
-        if not isinstance(meta, dict):
-            continue
-        if str(meta.get("type") or "") != "AlarmClock":
-            continue
-        name = str(meta.get("name") or "").strip()
-        if name and name not in names:
-            names.append(name)
-    return names
-
-
-def _ev_has_power_binding(consumer: dict) -> bool:
-    """True when EV power field is activated (Q8: key presence, value may be empty)."""
-    from ehal.flex_fields import is_flex_sens_power_act_field
-
-    bindings = consumer.get("ehal_bindings")
-    if not isinstance(bindings, dict):
-        return False
-    if "sens_evcs_active_power" in bindings:
-        return True
-    return any(is_flex_sens_power_act_field(str(key)) for key in bindings)
-
-
-def _pick_alarm_clock_for_ev(clocks: list[str], consumer: dict) -> str | None:
-    from integrations.loxone_efm_meters import identity_tokens, tokens_match
-
-    if not clocks:
-        return None
-    if len(clocks) == 1:
-        return clocks[0]
-    label = str(consumer.get("label") or consumer.get("id") or "")
-    ev_tokens = identity_tokens(label) | identity_tokens(str(consumer.get("id") or ""))
-    for name in clocks:
-        if tokens_match(ev_tokens, identity_tokens(name)):
-            return name
-    return clocks[0]
-
-
-def _bind_alarm_clocks(
-    consumers: list[dict],
-    clocks: list[str],
+def _select_efm_consumer(
+    prop: ConsumerImportProposal,
+    *,
+    bound_power: set[str],
     report: ImportReport,
+    selected: list[dict[str, Any]],
 ) -> None:
-    for consumer in consumers:
-        if str(consumer.get("type") or "") != "ev":
-            continue
-        if not _ev_has_power_binding(consumer):
-            continue
-        bindings = (
-            dict(consumer["ehal_bindings"])
-            if isinstance(consumer.get("ehal_bindings"), dict)
-            else {}
-        )
-        if "get_evcs_ready_by_time" in bindings:
-            continue
-        clock = _pick_alarm_clock_for_ev(clocks, consumer)
-        if not clock:
-            continue
-        # Q8: activate the field; Merker name is not stored (VO push carries the ID).
-        bindings["get_evcs_ready_by_time"] = ""
-        consumer["ehal_bindings"] = bindings
-        cid = str(consumer.get("id") or "").strip() or "?"
-        report.alarm_clock_bound.append(f"{cid}:{clock}")
+    """Select a create/match proposal unless its power name is already typed-bound."""
+    row = prop.as_dict()
+    power = str(prop.power_address or prop.name or "").strip()
+    if power.casefold() in bound_power:
+        report.efm_skipped_typed.append(power)
+        return
+    row["bind_power"] = True
+    selected.append(row)
+    if prop.action == "create":
+        report.efm_created.append(str(prop.consumer_id or prop.name))
+
+
+def _select_efm_plant(
+    prop: ConsumerImportProposal,
+    *,
+    plant_bindings: dict,
+    report: ImportReport,
+    selected: list[dict[str, Any]],
+) -> None:
+    """Select a plant meter proposal when its plant field is not bound yet."""
+    row = prop.as_dict()
+    field = str(prop.plant_field or "").strip()
+    if not field:
+        return
+    if field in plant_bindings:
+        return
+    row["bind_plant"] = True
+    selected.append(row)
+    report.efm_plant_filled.append(field)
 
 
 def merge_alarm_clock_ready_by(

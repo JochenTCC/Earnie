@@ -218,9 +218,6 @@ def _walk_efm_nodes(
     for node in nodes:
         if not isinstance(node, dict):
             continue
-        node_type = str(node.get("nodeType") or "")
-        title = str(node.get("title") or "").strip()
-        ctrl_uuid = str(node.get("ctrlUuid") or "").strip()
         children = node.get("nodes")
         if isinstance(children, list) and children:
             _walk_efm_nodes(
@@ -231,38 +228,74 @@ def _walk_efm_nodes(
                 out=out,
                 seen=seen,
             )
-        role_hint = _role_from_node_type(node_type)
-        if role_hint == ROLE_GROUP:
-            continue
-        meta = controls.get(ctrl_uuid) if ctrl_uuid else None
-        details_type = ""
-        room = ""
-        category = ""
-        name = title
-        if isinstance(meta, dict):
-            name = str(meta.get("name") or title).strip() or title
-            details = meta.get("details") if isinstance(meta.get("details"), dict) else {}
-            details_type = str(details.get("type") or "")
-            room = rooms.get(str(meta.get("room") or ""), "")
-            category = cats.get(str(meta.get("cat") or ""), "")
-        role = _resolve_node_role(
-            node_type=node_type, name=name, details_type=details_type
+        candidate = _efm_node_candidate(
+            node, controls=controls, rooms=rooms, cats=cats, seen=seen
         )
-        key = ctrl_uuid or name
-        if not name or key in seen:
-            continue
-        seen.add(key)
-        out.append(
-            _candidate_from_meter(
-                name=name,
-                uuid=ctrl_uuid,
-                role=role,
-                node_type=node_type,
-                details_type=details_type,
-                room=room,
-                category=category,
-            )
-        )
+        if candidate is not None:
+            out.append(candidate)
+
+
+def _meter_details_type(meta: dict[str, Any]) -> str:
+    details = meta.get("details") if isinstance(meta.get("details"), dict) else {}
+    return str(details.get("type") or "")
+
+
+def _meter_room_category(
+    meta: dict[str, Any], rooms: dict[str, str], cats: dict[str, str]
+) -> tuple[str, str]:
+    return (
+        rooms.get(str(meta.get("room") or ""), ""),
+        cats.get(str(meta.get("cat") or ""), ""),
+    )
+
+
+def _efm_node_meta(
+    meta: Any, title: str, rooms: dict[str, str], cats: dict[str, str]
+) -> tuple[str, str, str, str]:
+    """``(name, details_type, room, category)`` of a node's control (title if none)."""
+    if not isinstance(meta, dict):
+        return title, "", "", ""
+    name = str(meta.get("name") or title).strip() or title
+    room, category = _meter_room_category(meta, rooms, cats)
+    return name, _meter_details_type(meta), room, category
+
+
+def _efm_node_candidate(
+    node: dict[str, Any],
+    *,
+    controls: dict[str, Any],
+    rooms: dict[str, str],
+    cats: dict[str, str],
+    seen: set[str],
+) -> EfmMeterCandidate | None:
+    """Candidate of one EFM node (not its children); ``None`` for groups / duplicates."""
+    node_type = str(node.get("nodeType") or "")
+    if _role_from_node_type(node_type) == ROLE_GROUP:
+        return None
+    title = str(node.get("title") or "").strip()
+    ctrl_uuid = str(node.get("ctrlUuid") or "").strip()
+    meta = controls.get(ctrl_uuid) if ctrl_uuid else None
+    name, details_type, room, category = _efm_node_meta(meta, title, rooms, cats)
+    role = _resolve_node_role(
+        node_type=node_type, name=name, details_type=details_type
+    )
+    key = ctrl_uuid or name
+    if not name or key in seen:
+        return None
+    seen.add(key)
+    return _candidate_from_meter(
+        name=name,
+        uuid=ctrl_uuid,
+        role=role,
+        node_type=node_type,
+        details_type=details_type,
+        room=room,
+        category=category,
+    )
+
+
+def _is_meter_control(meta: Any) -> bool:
+    return isinstance(meta, dict) and str(meta.get("type") or "") == "Meter"
 
 
 def _append_rest_subcontrols(
@@ -277,24 +310,22 @@ def _append_rest_subcontrols(
     if not isinstance(sub, dict):
         return
     for uid, meta in sub.items():
-        if not isinstance(meta, dict):
-            continue
-        if str(meta.get("type") or "") != "Meter":
+        if not _is_meter_control(meta):
             continue
         name = str(meta.get("name") or "").strip() or "Rest"
         if uid in seen or name in seen:
             continue
         seen.add(str(uid))
-        details = meta.get("details") if isinstance(meta.get("details"), dict) else {}
+        room, category = _meter_room_category(meta, rooms, cats)
         out.append(
             _candidate_from_meter(
                 name=name,
                 uuid=str(uid),
                 role=ROLE_RESIDUAL,
                 node_type="Rest",
-                details_type=str(details.get("type") or ""),
-                room=rooms.get(str(meta.get("room") or ""), ""),
-                category=cats.get(str(meta.get("cat") or ""), ""),
+                details_type=_meter_details_type(meta),
+                room=room,
+                category=category,
             )
         )
 
@@ -308,17 +339,15 @@ def _append_orphan_meters(
     seen: set[str],
 ) -> None:
     for uid, meta in controls.items():
-        if not isinstance(meta, dict) or str(meta.get("type") or "") != "Meter":
-            continue
-        if str(uid) in seen:
+        if not _is_meter_control(meta) or str(uid) in seen:
             continue
         name = str(meta.get("name") or "").strip()
         if not name or name in seen:
             continue
-        details = meta.get("details") if isinstance(meta.get("details"), dict) else {}
-        details_type = str(details.get("type") or "")
+        details_type = _meter_details_type(meta)
         role = _role_from_meter_meta(name, details_type)
         seen.add(str(uid))
+        room, category = _meter_room_category(meta, rooms, cats)
         out.append(
             _candidate_from_meter(
                 name=name,
@@ -326,8 +355,8 @@ def _append_orphan_meters(
                 role=role,
                 node_type="",
                 details_type=details_type,
-                room=rooms.get(str(meta.get("room") or ""), ""),
-                category=cats.get(str(meta.get("cat") or ""), ""),
+                room=room,
+                category=category,
             )
         )
 
@@ -395,28 +424,15 @@ def propose_consumer_imports(
         dict(c) for c in existing_consumers if isinstance(c, dict)
     ]
     for cand in candidates:
-        if cand.role == ROLE_RESIDUAL:
-            action = "skip_residual"
-        elif cand.role in _PLANT_FIELDS:
-            action = "skip_plant"
-        elif cand.role == ROLE_GROUP:
-            action = "skip_group"
-        else:
-            action = "create"
+        action = _proposal_action(cand.role)
         matched = _match_existing(cand.name, known) if action == "create" else None
         if matched is not None:
             action = "match"
-            cid = str(matched.get("id") or "").strip()
-            prior = str(matched.get("label") or cid).strip()
-            label = preferred_merge_label(prior, cand.name)
-            if label != prior:
-                matched["label"] = label
+            cid, label = _merge_matched_label(matched, cand.name)
         else:
-            label = meter_display_name(cand.name)
-            cid = slug_id(label, existing=taken) if action == "create" else ""
-            if cid:
-                taken.add(cid)
-                known.append({"id": cid, "label": label, "type": "generic"})
+            cid, label = _claim_new_consumer(
+                cand.name, create=action == "create", taken=taken, known=known
+            )
         proposals.append(
             ConsumerImportProposal(
                 action=action,
@@ -431,6 +447,39 @@ def propose_consumer_imports(
             )
         )
     return proposals
+
+
+def _proposal_action(role: str) -> str:
+    """Initial HITL action of a meter role (``create`` may still become ``match``)."""
+    if role == ROLE_RESIDUAL:
+        return "skip_residual"
+    if role in _PLANT_FIELDS:
+        return "skip_plant"
+    if role == ROLE_GROUP:
+        return "skip_group"
+    return "create"
+
+
+def _merge_matched_label(matched: dict, name: str) -> tuple[str, str]:
+    """``(consumer_id, label)`` of a match; updates the known consumer's label in place."""
+    cid = str(matched.get("id") or "").strip()
+    prior = str(matched.get("label") or cid).strip()
+    label = preferred_merge_label(prior, name)
+    if label != prior:
+        matched["label"] = label
+    return cid, label
+
+
+def _claim_new_consumer(
+    name: str, *, create: bool, taken: set[str], known: list[dict]
+) -> tuple[str, str]:
+    """``(consumer_id, label)``; a create reserves a fresh id and joins ``known``."""
+    label = meter_display_name(name)
+    cid = slug_id(label, existing=taken) if create else ""
+    if cid:
+        taken.add(cid)
+        known.append({"id": cid, "label": label, "type": "generic"})
+    return cid, label
 
 
 def _bind_meter_power(
@@ -593,12 +642,7 @@ def apply_plant_power_suggestions(
     loxapp3_doc: dict[str, Any] | None = None,
 ) -> dict:
     """Optionally set plant sens_* from grid/pv/battery Zähler names."""
-    from integrations.loxone_meter_energy import (
-        activate_plant_energy_bindings,
-        controls_by_name,
-        meter_has_energy_states,
-        meter_is_bidirectional,
-    )
+    from integrations.loxone_meter_energy import controls_by_name
 
     house = dict(house_doc)
     plant = dict(house.get("plant") or {}) if isinstance(house.get("plant"), dict) else {}
@@ -608,38 +652,67 @@ def apply_plant_power_suggestions(
     by_name = controls_by_name(loxapp3_doc) if isinstance(loxapp3_doc, dict) else {}
     changed = False
     for row in selected:
-        if not isinstance(row, dict):
+        target = _plant_power_target(row)
+        if target is None:
             continue
-        if str(row.get("action") or "") != "skip_plant":
-            continue
-        if not bool(row.get("bind_plant", False)):
-            continue
-        field = str(row.get("plant_field") or "").strip()
-        power = str(row.get("power_address") or "").strip()
-        if field and power:
-            bindings[field] = ""
-            changed = True
-            meta = by_name.get(power.casefold())
-            has_energy = meter_has_energy_states(meta) or field in (
-                "sens_pv_production_active",
-                "sens_grid_power_active",
-            )
-            if has_energy:
-                plant["ehal_bindings"] = bindings
-                activate_plant_energy_bindings(
-                    plant,
-                    pv=field == "sens_pv_production_active",
-                    grid=field == "sens_grid_power_active",
-                    bidirectional=(
-                        meter_is_bidirectional(meta)
-                        if meter_has_energy_states(meta)
-                        else field == "sens_grid_power_active"
-                    ),
-                )
-                bindings = dict(plant.get("ehal_bindings") or {})
+        field, power = target
+        bindings[field] = ""
+        changed = True
+        bindings = _activate_plant_meter_energy(
+            plant, bindings, field=field, meta=by_name.get(power.casefold())
+        )
     if changed:
         plant["ehal_bindings"] = bindings
         house["plant"] = plant
     from house_config.required_signal_activation import activate_required_in_house
 
     return activate_required_in_house(house)
+
+
+def _plant_power_target(row: Any) -> tuple[str, str] | None:
+    """``(plant_field, power_address)`` of a selected ``skip_plant`` row, else ``None``."""
+    if not isinstance(row, dict):
+        return None
+    if str(row.get("action") or "") != "skip_plant":
+        return None
+    if not bool(row.get("bind_plant", False)):
+        return None
+    field = str(row.get("plant_field") or "").strip()
+    power = str(row.get("power_address") or "").strip()
+    if not (field and power):
+        return None
+    return field, power
+
+
+def _activate_plant_meter_energy(
+    plant: dict,
+    bindings: dict,
+    *,
+    field: str,
+    meta: Any,
+) -> dict:
+    """Activate plant energy bindings for a meter with energy states; return the bindings."""
+    from integrations.loxone_meter_energy import (
+        activate_plant_energy_bindings,
+        meter_has_energy_states,
+        meter_is_bidirectional,
+    )
+
+    has_energy = meter_has_energy_states(meta) or field in (
+        "sens_pv_production_active",
+        "sens_grid_power_active",
+    )
+    if not has_energy:
+        return bindings
+    plant["ehal_bindings"] = bindings
+    activate_plant_energy_bindings(
+        plant,
+        pv=field == "sens_pv_production_active",
+        grid=field == "sens_grid_power_active",
+        bidirectional=(
+            meter_is_bidirectional(meta)
+            if meter_has_energy_states(meta)
+            else field == "sens_grid_power_active"
+        ),
+    )
+    return dict(plant.get("ehal_bindings") or {})

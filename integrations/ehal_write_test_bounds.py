@@ -56,29 +56,49 @@ def limit_power_bound_kw(field: str, default_kw: float) -> tuple[float, str]:
     has no own value, the live battery's maximum (``default_kw``) applies and the
     returned source says so, so the UI can show it.
     """
-    import config
     from ehal.ess_fields import parse_ess_entity_scoped
-    from ehal.inverter_fields import inv_field_kind, parse_inv_entity_scoped
+    from ehal.inverter_fields import inv_field_kind
 
     name = canonical_probe_field(field)
     ess = parse_ess_entity_scoped(name)
     if ess is not None:
-        battery_id = ess[0]
-        for battery in config.get_battery_params_list():
-            if str(battery.get("id") or "") == battery_id:
-                kw = float(battery.get("max_power_kw") or 0.0)
-                if kw > 0.0:
-                    return kw, f"Batterie {battery_id}"
+        own = _battery_own_bound_kw(ess[0])
     elif inv_field_kind(name):
-        inv = parse_inv_entity_scoped(name)
-        inverters = [i for i in config.get_inverters() if isinstance(i, dict)]
-        if inv is not None:
-            inverters = [i for i in inverters if str(i.get("id") or "") == inv[0]]
-        if len(inverters) == 1:
-            kw = float(inverters[0].get("max_ac_power_kw") or 0.0)
-            if kw > 0.0:
-                return kw, f"Wechselrichter {inverters[0].get('id')}"
+        own = _inverter_own_bound_kw(name)
+    else:
+        own = None
+    if own is not None:
+        return own
     return float(default_kw), "Live-Batterie"
+
+
+def _battery_own_bound_kw(battery_id: str) -> tuple[float, str] | None:
+    """First battery with this id and a positive ``max_power_kw`` (else ``None``)."""
+    import config
+
+    for battery in config.get_battery_params_list():
+        if str(battery.get("id") or "") == battery_id:
+            kw = float(battery.get("max_power_kw") or 0.0)
+            if kw > 0.0:
+                return kw, f"Batterie {battery_id}"
+    return None
+
+
+def _inverter_own_bound_kw(name: str) -> tuple[float, str] | None:
+    """``max_ac_power_kw`` of the one matching inverter (else ``None``)."""
+    import config
+    from ehal.inverter_fields import parse_inv_entity_scoped
+
+    inv = parse_inv_entity_scoped(name)
+    inverters = [i for i in config.get_inverters() if isinstance(i, dict)]
+    if inv is not None:
+        inverters = [i for i in inverters if str(i.get("id") or "") == inv[0]]
+    if len(inverters) != 1:
+        return None
+    kw = float(inverters[0].get("max_ac_power_kw") or 0.0)
+    if kw > 0.0:
+        return kw, f"Wechselrichter {inverters[0].get('id')}"
+    return None
 
 
 def canonical_probe_field(field: str) -> str:
@@ -117,18 +137,7 @@ def clamp_probe_value(
     """Clamp/validate a probe value; raise WriteTestClampError on illegal force use."""
     kind = probe_kind(field)
     if kind == FORCE_ESS_ACTIVE_POWER:
-        if not force_ess_active:
-            raise WriteTestClampError(
-                "set_ess_active_power erfordert die Force-Freigabe "
-                f"(max ±{ACTIVE_POWER_MAX_ABS_W:g} W)."
-            )
-        raw = float(value)
-        if abs(raw) > ACTIVE_POWER_MAX_ABS_W + 1e-9:
-            raise WriteTestClampError(
-                f"set_ess_active_power außerhalb ±{ACTIVE_POWER_MAX_ABS_W:g} W "
-                f"(angegeben {raw:g})."
-            )
-        return max(-ACTIVE_POWER_MAX_ABS_W, min(ACTIVE_POWER_MAX_ABS_W, raw))
+        return _clamp_ess_active_power(value, force_ess_active=force_ess_active)
 
     if kind == "set_ess_mode":
         return _clamp_ess_mode(value)
@@ -136,45 +145,66 @@ def clamp_probe_value(
     if kind in LIMIT_FIELDS:
         bound_kw, _source = limit_power_bound_kw(field, max_power_kw)
         max_w = max(0.0, abs(bound_kw) * 1000.0)
-        raw = float(value)
-        if raw < 0 or raw > max_w + 1e-9:
-            raise WriteTestClampError(
-                f"{kind} muss in 0…{max_w:g} W liegen (angegeben {raw:g})."
-            )
-        return max(0.0, min(max_w, raw))
+        return _clamp_power_w(value, kind, max_w)
 
     if kind == EXPORT_LIMIT_FIELD:
-        max_w = float(EXPORT_LIMIT_UNCONSTRAINED_W)
-        raw = float(value)
-        if raw < 0 or raw > max_w + 1e-9:
-            raise WriteTestClampError(
-                f"{kind} muss in 0…{max_w:g} W liegen (angegeben {raw:g})."
-            )
-        return max(0.0, min(max_w, raw))
+        return _clamp_power_w(value, kind, float(EXPORT_LIMIT_UNCONSTRAINED_W))
 
     if kind == "set_evcs_max_current":
-        cap = DEFAULT_EVCS_PROBE_CAP_A
-        if ev_nominal_a is not None and float(ev_nominal_a) > 0:
-            cap = min(float(ev_nominal_a), DEFAULT_EVCS_PROBE_CAP_A)
-        raw = float(value)
-        if raw < 0 or raw > cap + 1e-9:
-            raise WriteTestClampError(
-                f"set_evcs_max_current muss in 0…{cap:g} A liegen (angegeben {raw:g})."
-            )
-        return max(0.0, min(cap, raw))
+        return _clamp_evcs_max_current(value, ev_nominal_a)
 
     if kind == "set_evcs_mode":
-        mode = str(value or "").strip().lower()
-        if mode not in EVCS_MODE_VALUES:
-            raise WriteTestClampError(
-                f"set_evcs_mode muss off|pv|now sein (angegeben {value!r})."
-            )
-        return mode
+        return _clamp_evcs_mode(value)
 
     if kind in (SOURCE_SELECT_FIELD, FLEX_SET_ENABLE_KIND):
         return _clamp_binary_select(value, kind)
 
     raise WriteTestClampError(f"Feld nicht als Schreibtest-Probe erlaubt: {kind}")
+
+
+def _clamp_ess_active_power(value: Any, *, force_ess_active: bool) -> float:
+    if not force_ess_active:
+        raise WriteTestClampError(
+            "set_ess_active_power erfordert die Force-Freigabe "
+            f"(max ±{ACTIVE_POWER_MAX_ABS_W:g} W)."
+        )
+    raw = float(value)
+    if abs(raw) > ACTIVE_POWER_MAX_ABS_W + 1e-9:
+        raise WriteTestClampError(
+            f"set_ess_active_power außerhalb ±{ACTIVE_POWER_MAX_ABS_W:g} W "
+            f"(angegeben {raw:g})."
+        )
+    return max(-ACTIVE_POWER_MAX_ABS_W, min(ACTIVE_POWER_MAX_ABS_W, raw))
+
+
+def _clamp_power_w(value: Any, kind: str, max_w: float) -> float:
+    raw = float(value)
+    if raw < 0 or raw > max_w + 1e-9:
+        raise WriteTestClampError(
+            f"{kind} muss in 0…{max_w:g} W liegen (angegeben {raw:g})."
+        )
+    return max(0.0, min(max_w, raw))
+
+
+def _clamp_evcs_max_current(value: Any, ev_nominal_a: float | None) -> float:
+    cap = DEFAULT_EVCS_PROBE_CAP_A
+    if ev_nominal_a is not None and float(ev_nominal_a) > 0:
+        cap = min(float(ev_nominal_a), DEFAULT_EVCS_PROBE_CAP_A)
+    raw = float(value)
+    if raw < 0 or raw > cap + 1e-9:
+        raise WriteTestClampError(
+            f"set_evcs_max_current muss in 0…{cap:g} A liegen (angegeben {raw:g})."
+        )
+    return max(0.0, min(cap, raw))
+
+
+def _clamp_evcs_mode(value: Any) -> str:
+    mode = str(value or "").strip().lower()
+    if mode not in EVCS_MODE_VALUES:
+        raise WriteTestClampError(
+            f"set_evcs_mode muss off|pv|now sein (angegeben {value!r})."
+        )
+    return mode
 
 
 def _clamp_binary_select(value: Any, kind: str) -> float:
