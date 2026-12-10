@@ -493,8 +493,22 @@ def _read_live_sample(
 
 
 def _append_sample(state: dict[str, Any], sample: dict[str, Any]) -> None:
+    """Add ``sample`` in time order.
+
+    A tick stores its sample after its live reads, so the cycle's decision sample can come
+    in between with a later time; start and end values of a slot (SoC, import window) and
+    ``latest_sample`` need the samples in time order.
+    """
     samples = list(state.get("samples") or [])
-    samples.append(sample)
+    at = _sample_instant(sample)
+    index = len(samples)
+    if at is not None:
+        while index > 0:
+            before = _sample_instant(samples[index - 1])
+            if before is None or before <= at:
+                break
+            index -= 1
+    samples.insert(index, sample)
     state["samples"] = samples
 
 

@@ -21,6 +21,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import threading
 from typing import Any
 
 from runtime_store.persist_paths import runtime_path
@@ -28,6 +29,9 @@ from runtime_store.persist_paths import runtime_path
 logger = logging.getLogger(__name__)
 
 FILENAME = "ess_min_soc_state.json"
+# The signal thread reads the held min SoC (idle-drain learner) while the cycle saves it. On
+# Windows ``os.replace`` fails while another handle has the file open: no read during a save.
+_lock = threading.RLock()
 
 
 def _path() -> str:
@@ -51,7 +55,7 @@ def load_min_soc_states() -> dict[str, dict[str, Any]]:
     path = _path()
     if not os.path.isfile(path):
         return {}
-    with open(path, encoding="utf-8") as handle:
+    with _lock, open(path, encoding="utf-8") as handle:
         raw = json.load(handle)
     if not isinstance(raw, dict):
         raise ValueError(f"{path}: ess_min_soc_state muss ein Objekt sein.")
@@ -75,6 +79,7 @@ def save_min_soc_entry(battery_id: str, entry: dict[str, Any]) -> None:
 
     from runtime_store.migration.io_util import write_json_atomic
 
-    states = load_min_soc_states()
-    states[str(battery_id)] = dict(entry)
-    write_json_atomic(Path(_path()), states)
+    with _lock:
+        states = load_min_soc_states()
+        states[str(battery_id)] = dict(entry)
+        write_json_atomic(Path(_path()), states)

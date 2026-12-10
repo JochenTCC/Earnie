@@ -63,11 +63,12 @@ a cycle longer than `STALE_AFTER_SEC` (180 s) did.
 | State | Writers | Protection |
 |---|---|---|
 | `power_interval_sampler_state.json` | signal (`tick`), main (`note_decision_sample`, `finalize_closed_interval`) | `power_interval_sampler._state_lock` (RLock) around every load-change-save; read-only loads (`latest_sample`, counter warnings) also take it (Windows: `os.replace` fails while another handle reads the file). |
-| live reads in `tick` | — | outside the lock: a slow read (OpenEMS REST) never holds up the cycle. `tick` loads the state again after the reads, so a slot the cycle closed meanwhile stays closed. A sample read before that close but stored after it lies before the open slot and goes with the next close. `finalize_closed_interval` keeps its end counter read under the lock (inbox memory, no network). |
+| live reads in `tick` | — | outside the lock: a slow read (OpenEMS REST) never holds up the cycle. `tick` loads the state again after the reads, so a slot the cycle closed meanwhile stays closed. A sample read before that close but stored after it lies before the open slot and goes with the next close. `_append_sample` inserts in time order: the cycle's decision sample can be stored between a tick's read and its save, and slot start/end values (SoC, import window) and `latest_sample` need the order. `finalize_closed_interval` keeps its end counter read under the lock (inbox memory, no network). |
 | push inbox (`ehal_push_inbox`) | HTTP thread | its `_lock` (already there for the HTTP thread); reads copy the rows under the lock, `_last_known` is updated under it. |
 | EHAL adapter cache (`ehal_live_adapters`) | first caller | `_factory_lock` around compare-and-replace, so both threads get the same instance (the cycle reads write results back from its adapter). |
 | shadow feed (`shadow/feed.py`) | signal (sampler flush), main (cycle flush), HTTP (records) | its `_lock` (already there). |
 | `idle_drain_learner.json` | signal only | none needed; the UI only reads it. |
+| `ess_min_soc_state.json` | main (min-SoC writes) | read by the signal thread (`held_device_min_soc_pct` for the idle-drain learner); `ess_min_soc_state._lock` around load and save, so no save replaces the file while the thread has it open (Windows). |
 | `daemon_heartbeat.json` | signal only | none needed. |
 
 OpenEMS reads use a plain `requests.get` per call (no shared session); the adapter's

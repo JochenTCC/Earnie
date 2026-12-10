@@ -179,6 +179,37 @@ def test_a_slot_closed_during_the_live_read_stays_closed(tmp_path: Path) -> None
     assert following["pv_kw"] == pytest.approx(3.0)
 
 
+def test_a_tick_stored_after_the_decision_sample_keeps_the_time_order(tmp_path: Path) -> None:
+    """Review 2026-12-10: the tick reads at T, the cycle adds its decision sample at T+2 s, the
+    tick stores after it. Start SoC and the newest sample must still follow the time."""
+    state = tmp_path / "sampler.json"
+    slot = datetime(2026, 12, 10, 12, 0)
+    read_at = slot + timedelta(minutes=1)
+
+    def read_while_the_cycle_adds_its_sample() -> dict[str, float]:
+        sampler.note_decision_sample(
+            _snapshot(), soc_percent=60.0, now=read_at + timedelta(seconds=2), state_path=str(state)
+        )
+        return _plant()
+
+    assert sampler.tick(
+        now=read_at,
+        force=True,
+        state_path=str(state),
+        read_plant=read_while_the_cycle_adds_its_sample,
+        read_soc=lambda: 40.0,
+        read_flex_chart=lambda: {},
+        read_energy=lambda: None,
+        read_soc_by_id=lambda: {},
+    )
+    assert sampler.latest_sample(state_path=str(state))["soc_percent"] == 60.0
+    closed = sampler.finalize_closed_interval(
+        slot, state_path=str(state), read_energy=lambda: None, now=slot + timedelta(minutes=15)
+    )
+    assert closed["soc_start_percent"] == 40.0
+    assert closed["soc_end_percent"] == 60.0
+
+
 # -- recorder and planning context ---------------------------------------------------------
 
 
@@ -271,6 +302,42 @@ def test_push_reads_beside_pushes_and_other_reads_are_safe() -> None:
     assert not errors
     assert seen_power and seen_power <= {float(100 + i) for i in range(300)}
     assert seen_counter and seen_counter <= {float(1000 + i) for i in range(300)}
+
+
+def test_a_min_soc_save_waits_for_a_read_of_the_other_thread(monkeypatch) -> None:
+    """Review 2026-12-10: the signal thread reads ess_min_soc_state.json (held min SoC) while
+    the cycle saves it; on Windows the replace fails while the file is open for reading."""
+    from runtime_store import ess_min_soc_state
+
+    ess_min_soc_state.save_min_soc_entry("bat", {"last_written_pct": 10.0})
+    reading = threading.Event()
+    release = threading.Event()
+    real_load = ess_min_soc_state.json.load
+
+    def slow_load(handle):
+        if threading.current_thread().name == "reader":
+            reading.set()
+            release.wait(WAIT_SEC)
+        return real_load(handle)
+
+    monkeypatch.setattr(ess_min_soc_state.json, "load", slow_load)
+    reader = threading.Thread(target=ess_min_soc_state.load_min_soc_states, name="reader")
+    reader.start()
+    assert reading.wait(WAIT_SEC)
+    saved = threading.Event()
+    saver = threading.Thread(
+        target=lambda: (
+            ess_min_soc_state.save_min_soc_entry("bat", {"last_written_pct": 12.0}),
+            saved.set(),
+        )
+    )
+    saver.start()
+    assert not saved.wait(0.2)
+    release.set()
+    assert saved.wait(WAIT_SEC)
+    reader.join(WAIT_SEC)
+    saver.join(WAIT_SEC)
+    assert ess_min_soc_state.load_min_soc_entry("bat")["last_written_pct"] == 12.0
 
 
 def test_both_threads_get_the_same_cached_adapter() -> None:
