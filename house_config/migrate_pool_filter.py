@@ -60,6 +60,22 @@ def _nest_ehal_from_thermal(consumers: list[dict]) -> dict[str, str]:
     return merged
 
 
+def _strip_thermal_remaining_hours(consumer: dict) -> bool:
+    """Drop ``get_filter_remaining_hours`` from a thermal_rc consumer's bindings."""
+    ehal = consumer.get("ehal_bindings")
+    if not isinstance(ehal, dict) or "get_filter_remaining_hours" not in ehal:
+        return False
+    if str(consumer.get("type") or "") != "thermal_rc":
+        return False
+    ehal = dict(ehal)
+    ehal.pop("get_filter_remaining_hours", None)
+    if ehal:
+        consumer["ehal_bindings"] = ehal
+    else:
+        consumer.pop("ehal_bindings", None)
+    return True
+
+
 def _strip_nests(consumers: list[dict]) -> bool:
     changed = False
     for consumer in consumers:
@@ -68,16 +84,8 @@ def _strip_nests(consumers: list[dict]) -> bool:
         if "swimspa_filter_bindings" in consumer:
             consumer.pop("swimspa_filter_bindings", None)
             changed = True
-        ehal = consumer.get("ehal_bindings")
-        if isinstance(ehal, dict) and "get_filter_remaining_hours" in ehal:
-            if str(consumer.get("type") or "") == "thermal_rc":
-                ehal = dict(ehal)
-                ehal.pop("get_filter_remaining_hours", None)
-                if ehal:
-                    consumer["ehal_bindings"] = ehal
-                else:
-                    consumer.pop("ehal_bindings", None)
-                changed = True
+        if _strip_thermal_remaining_hours(consumer):
+            changed = True
     return changed
 
 
@@ -149,6 +157,31 @@ def _create_pool_filter(ehal: dict[str, str]) -> dict:
     }
 
 
+def _merge_nest_into_pool(pool: dict, nest_ehal: dict[str, str]) -> bool:
+    """Fill the pool_filter's missing / empty bindings from the nest; True if any was filled."""
+    changed = False
+    ehal = dict(pool.get("ehal_bindings") or {})
+    for key, value in nest_ehal.items():
+        if value and not str(ehal.get(key) or "").strip():
+            ehal[key] = value
+            changed = True
+    pool["ehal_bindings"] = ehal
+    return changed
+
+
+def _attach_pool_filter(
+    consumers: list[dict], nest_ehal: dict[str, str]
+) -> tuple[dict | None, bool]:
+    """Create or merge the pool_filter from the nest bindings; return (pool, changed)."""
+    pool = _find_pool_filter(consumers)
+    if not nest_ehal:
+        return pool, False
+    if pool is None:
+        consumers.append(_create_pool_filter(nest_ehal))
+        return consumers[-1], True
+    return pool, _merge_nest_into_pool(pool, nest_ehal)
+
+
 def promote_pool_filter_in_profile(profile: dict) -> tuple[bool, list[str]]:
     """Mutate one profile; return (changed, warnings)."""
     warnings: list[str] = []
@@ -157,20 +190,8 @@ def promote_pool_filter_in_profile(profile: dict) -> tuple[bool, list[str]]:
         return False, warnings
     consumers = [c for c in consumers if isinstance(c, dict)]
     profile["consumers"] = consumers
-    changed = False
     nest_ehal = _nest_ehal_from_thermal(consumers)
-    pool = _find_pool_filter(consumers)
-    if pool is None and nest_ehal:
-        consumers.append(_create_pool_filter(nest_ehal))
-        pool = consumers[-1]
-        changed = True
-    elif pool is not None and nest_ehal:
-        ehal = dict(pool.get("ehal_bindings") or {})
-        for key, value in nest_ehal.items():
-            if value and not str(ehal.get(key) or "").strip():
-                ehal[key] = value
-                changed = True
-        pool["ehal_bindings"] = ehal
+    pool, changed = _attach_pool_filter(consumers, nest_ehal)
     if pool is not None and _promote_existing_pool_filter(pool):
         changed = True
     if _strip_nests(consumers):
@@ -194,6 +215,45 @@ def _pool_filter_incomplete(consumer: dict) -> bool:
     return False
 
 
+def _consumer_needs_pool_filter_migration(consumer: dict) -> bool:
+    stored = consumer.get("swimspa_filter_bindings")
+    if isinstance(stored, dict) and stored:
+        return True
+    return _pool_filter_incomplete(consumer)
+
+
+def _thermal_nest_without_pool_filter(consumers: list) -> bool:
+    """MILP thermal_rc with nest bindings but no pool_filter yet."""
+    return bool(
+        _milp_thermal_rc_present([c for c in consumers if isinstance(c, dict)])
+        and _find_pool_filter(consumers) is None
+        and _nest_ehal_from_thermal(consumers)
+    )
+
+
+def _profile_needs_pool_filter_migration(consumers: list) -> bool:
+    # Same evaluation order as before the split: per dict consumer, its own checks
+    # first, then the profile-level thermal_rc check.
+    for consumer in consumers:
+        if not isinstance(consumer, dict):
+            continue
+        if _consumer_needs_pool_filter_migration(consumer):
+            return True
+        if _thermal_nest_without_pool_filter(consumers):
+            return True
+    return False
+
+
+def _deviation_has_swimspa_scope(deviation_doc: dict | None) -> bool:
+    rules = deviation_doc.get("rules") if isinstance(deviation_doc, dict) else None
+    if not isinstance(rules, list):
+        return False
+    return any(
+        isinstance(rule, dict) and str(rule.get("scope") or "").strip() == "swimspa_filter"
+        for rule in rules
+    )
+
+
 def needs_pool_filter_migration(
     house_doc: dict | None,
     deviation_doc: dict | None = None,
@@ -202,28 +262,9 @@ def needs_pool_filter_migration(
     house = house_doc if isinstance(house_doc, dict) else {}
     for profile in _profiles_iterable(house):
         consumers = profile.get("consumers")
-        if not isinstance(consumers, list):
-            continue
-        for consumer in consumers:
-            if not isinstance(consumer, dict):
-                continue
-            stored = consumer.get("swimspa_filter_bindings")
-            if isinstance(stored, dict) and stored:
-                return True
-            if _pool_filter_incomplete(consumer):
-                return True
-            if (
-                _milp_thermal_rc_present([c for c in consumers if isinstance(c, dict)])
-                and _find_pool_filter(consumers) is None
-                and _nest_ehal_from_thermal(consumers)
-            ):
-                return True
-    rules = deviation_doc.get("rules") if isinstance(deviation_doc, dict) else None
-    if isinstance(rules, list):
-        for rule in rules:
-            if isinstance(rule, dict) and str(rule.get("scope") or "").strip() == "swimspa_filter":
-                return True
-    return False
+        if isinstance(consumers, list) and _profile_needs_pool_filter_migration(consumers):
+            return True
+    return _deviation_has_swimspa_scope(deviation_doc)
 
 
 def promote_pool_filter_milp(house_doc: dict | None) -> tuple[dict, bool, list[str]]:

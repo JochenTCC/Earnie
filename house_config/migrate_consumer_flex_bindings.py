@@ -40,6 +40,49 @@ def house_has_legacy_flex_bindings(house: dict | None) -> bool:
     return False
 
 
+def _plan_flex_move(
+    key_s: str,
+    value: object,
+    parsed: Any,
+    bindings: dict,
+    consumer_ref: tuple[str, str, str],
+) -> tuple[tuple[str, str, str] | None, str | None]:
+    """One legacy ``flex.*`` key → ``(move, None)`` or ``(None, German conflict message)``."""
+    cid, ctype, label = consumer_ref
+    if not cid:
+        return None, (
+            "Verbraucher ohne id hat noch Legacy-Binding "
+            f"'{key_s}' — Kennung setzen oder Binding entfernen."
+        )
+    target = qualified_consumer_id(cid, ctype, parsed.kind)
+    addr = str(value or "").strip()
+    existing = str(bindings.get(target) or "").strip()
+    if existing and addr and existing != addr:
+        return None, (
+            f"Verbraucher '{label}' ({cid}): Konflikt zwischen "
+            f"'{key_s}'='{addr}' und '{target}'='{existing}'. "
+            "Bitte eines der Bindings bereinigen und Migration erneut starten."
+        )
+    return (key_s, target, addr), None
+
+
+def _apply_flex_moves(
+    bindings: dict, flex_moves: list[tuple[str, str, str]]
+) -> dict[str, str]:
+    """Non-flex bindings first (stripped), then each move fills a missing / empty target."""
+    flex_keys = {src for src, _t, _a in flex_moves}
+    out: dict[str, str] = {
+        str(key): str(value or "").strip()
+        for key, value in bindings.items()
+        if str(key) not in flex_keys
+    }
+    for _src, target, addr in flex_moves:
+        existing = str(out.get(target) or "").strip()
+        if target not in out or (not existing and addr):
+            out[target] = addr
+    return out
+
+
 def rekey_consumer_flex_bindings(
     consumer: dict,
 ) -> tuple[dict[str, str], list[str]]:
@@ -62,41 +105,15 @@ def rekey_consumer_flex_bindings(
         parsed = parse_qualified_id(key_s)
         if not parsed or not parsed.is_legacy_flex:
             continue
-        if not cid:
-            conflicts.append(
-                "Verbraucher ohne id hat noch Legacy-Binding "
-                f"'{key_s}' — Kennung setzen oder Binding entfernen."
-            )
-            continue
-        target = qualified_consumer_id(cid, ctype, parsed.kind)
-        addr = str(value or "").strip()
-        existing = str(bindings.get(target) or "").strip()
-        if existing and addr and existing != addr:
-            conflicts.append(
-                f"Verbraucher '{label}' ({cid}): Konflikt zwischen "
-                f"'{key_s}'='{addr}' und '{target}'='{existing}'. "
-                "Bitte eines der Bindings bereinigen und Migration erneut starten."
-            )
-            continue
-        flex_moves.append((key_s, target, addr))
+        move, conflict = _plan_flex_move(key_s, value, parsed, bindings, (cid, ctype, label))
+        if conflict is not None:
+            conflicts.append(conflict)
+        else:
+            flex_moves.append(move)
 
     if conflicts:
         return {str(k): str(v or "").strip() for k, v in bindings.items()}, conflicts
-
-    out: dict[str, str] = {}
-    flex_keys = {src for src, _t, _a in flex_moves}
-    for key, value in bindings.items():
-        key_s = str(key)
-        if key_s in flex_keys:
-            continue
-        out[key_s] = str(value or "").strip()
-    for _src, target, addr in flex_moves:
-        existing = str(out.get(target) or "").strip()
-        if target not in out:
-            out[target] = addr
-        elif not existing and addr:
-            out[target] = addr
-    return out, []
+    return _apply_flex_moves(bindings, flex_moves), []
 
 
 def migrate_house_consumer_flex_bindings(

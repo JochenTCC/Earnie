@@ -35,38 +35,51 @@ CONVERSION_EFFICIENCY_MIGRATE_HINT = (
 )
 
 
+def _has_battery_kind(batteries: object) -> bool:
+    """Residual pre-inverter ``batteries[].kind``."""
+    if not isinstance(batteries, list):
+        return False
+    return any(isinstance(bat, dict) and "kind" in bat for bat in batteries)
+
+
+def _nonempty_list(value: object) -> bool:
+    return isinstance(value, list) and len(value) > 0
+
+
+def _battery_missing_inverter_id(batteries: list) -> bool:
+    from house_config.powerstation import is_virtual_powerstation
+
+    for bat in batteries:
+        if not isinstance(bat, dict) or is_virtual_powerstation(bat):
+            continue
+        if not str(bat.get("inverter_id") or "").strip():
+            return True
+    return False
+
+
+def _pv_missing_inverter_id(pv_systems: list) -> bool:
+    return any(
+        isinstance(pv, dict) and not str(pv.get("inverter_id") or "").strip()
+        for pv in pv_systems
+    )
+
+
 def needs_inverter_migration(doc: dict) -> bool:
     """True when the document still uses pre-inverter topology."""
     if not isinstance(doc, dict):
         return False
     batteries = doc.get("batteries")
     pv_systems = doc.get("pv_systems")
-    if isinstance(batteries, list):
-        for bat in batteries:
-            if isinstance(bat, dict) and "kind" in bat:
-                return True
-    has_assets = (
-        (isinstance(batteries, list) and len(batteries) > 0)
-        or (isinstance(pv_systems, list) and len(pv_systems) > 0)
-    )
-    if not has_assets:
+    if _has_battery_kind(batteries):
+        return True
+    if not (_nonempty_list(batteries) or _nonempty_list(pv_systems)):
         return False
     if "inverters" not in doc:
         return True
     # Assets present but still missing inverter_id (pre-migrate hand edits).
-    from house_config.powerstation import is_virtual_powerstation
-
-    for bat in batteries or []:
-        if not isinstance(bat, dict):
-            continue
-        if is_virtual_powerstation(bat):
-            continue
-        if not str(bat.get("inverter_id") or "").strip():
-            return True
-    for pv in pv_systems or []:
-        if isinstance(pv, dict) and not str(pv.get("inverter_id") or "").strip():
-            return True
-    return False
+    return _battery_missing_inverter_id(batteries or []) or _pv_missing_inverter_id(
+        pv_systems or []
+    )
 
 
 def reject_if_needs_inverter_migration(doc: dict, *, path: str = "") -> None:
@@ -174,14 +187,7 @@ def _parse_inverter_efficiency(raw: dict, inv_id: str, index: int) -> float:
     return efficiency
 
 
-def normalize_inverter(raw: dict, index: int) -> dict:
-    if not isinstance(raw, dict):
-        raise ValueError(f"inverters[{index}] muss ein Objekt sein.")
-    inv_id = str(raw.get("id", "")).strip()
-    if not inv_id:
-        raise ValueError(f"inverters[{index}]: id fehlt.")
-    label = str(raw.get("label", inv_id)).strip() or inv_id
-    inv_type, ac, control = _normalize_inverter_choices(raw, inv_id, index)
+def _normalize_inverter_ehal_bindings(raw: dict, inv_id: str, index: int) -> dict:
     ehal_bindings = raw.get("ehal_bindings")
     if ehal_bindings is None:
         ehal_bindings = {}
@@ -189,20 +195,11 @@ def normalize_inverter(raw: dict, index: int) -> dict:
         raise ValueError(
             f"inverters[{index}] ('{inv_id}'): ehal_bindings muss ein Objekt sein."
         )
-    efficiency = _parse_inverter_efficiency(raw, inv_id, index)
-    out: dict = {
-        "id": inv_id,
-        "label": label,
-        "type": inv_type,
-        "ac_connection": ac,
-        "control": control,
-        "efficiency": efficiency,
-        "ehal_bindings": {
-            str(k): str(v).strip()
-            for k, v in ehal_bindings.items()
-            if str(k or "").strip()
-        },
-    }
+    return ehal_bindings
+
+
+def _add_inverter_optional_fields(out: dict, raw: dict, inv_id: str, index: int) -> None:
+    """Limits, owned_by, regulates_on, id lock fields (in this key order)."""
     for field in ("max_ac_power_kw", "max_pv_input_kw", "max_ac_charge_kw"):
         value = _optional_positive_kw(
             raw.get(field), field=field, inv_id=inv_id, index=index
@@ -228,6 +225,32 @@ def normalize_inverter(raw: dict, index: int) -> dict:
     provisional = str(raw.get("id_provisional_label") or "").strip()
     if provisional and not out.get("id_locked", True):
         out["id_provisional_label"] = provisional
+
+
+def normalize_inverter(raw: dict, index: int) -> dict:
+    if not isinstance(raw, dict):
+        raise ValueError(f"inverters[{index}] muss ein Objekt sein.")
+    inv_id = str(raw.get("id", "")).strip()
+    if not inv_id:
+        raise ValueError(f"inverters[{index}]: id fehlt.")
+    label = str(raw.get("label", inv_id)).strip() or inv_id
+    inv_type, ac, control = _normalize_inverter_choices(raw, inv_id, index)
+    ehal_bindings = _normalize_inverter_ehal_bindings(raw, inv_id, index)
+    efficiency = _parse_inverter_efficiency(raw, inv_id, index)
+    out: dict = {
+        "id": inv_id,
+        "label": label,
+        "type": inv_type,
+        "ac_connection": ac,
+        "control": control,
+        "efficiency": efficiency,
+        "ehal_bindings": {
+            str(k): str(v).strip()
+            for k, v in ehal_bindings.items()
+            if str(k or "").strip()
+        },
+    }
+    _add_inverter_optional_fields(out, raw, inv_id, index)
     return out
 
 
