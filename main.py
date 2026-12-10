@@ -180,19 +180,39 @@ def _record_month_peak(closed: dict) -> None:
 
 
 def _daemon_wait_poll() -> None:
-    """Heartbeat + power-interval sampler tick while the daemon waits."""
-    from runtime_store.daemon_heartbeat import touch_daemon_heartbeat
+    """Main-thread tasks while the daemon waits: usage ping and EV assignment poll.
+
+    Heartbeat and sampler run in the signal thread (``_make_signal_thread``).
+    """
     from runtime_store.usage_ping import spawn_maybe_send_ping
 
-    touch_daemon_heartbeat()
     spawn_maybe_send_ping()
     # Dynamic EV assignment: plug events and the test charge between cycles (multi-EV M3).
     ev_assignment_live.poll()
-    if power_interval_sampler.tick():
-        from runtime_store.shadow.hooks import maybe_flush_after_sampler
 
-        maybe_flush_after_sampler()
-        _observe_idle_drain()
+
+def _sampler_tick() -> bool:
+    """Signal thread: one sample on its own clock (``force``: the thread keeps the interval)."""
+    return power_interval_sampler.tick(force=True)
+
+
+def _flush_shadow_feed_after_sample() -> None:
+    from runtime_store.shadow.hooks import maybe_flush_after_sampler
+
+    maybe_flush_after_sampler()
+
+
+def _make_signal_thread():
+    """Signal thread of the daemon: heartbeat, sampler tick, feed flush, idle-drain learner."""
+    from runtime_store.daemon_heartbeat import touch_daemon_heartbeat
+    from runtime_store.signal_thread import SignalThread
+
+    return SignalThread(
+        sample=_sampler_tick,
+        after_sample=(_flush_shadow_feed_after_sample, _observe_idle_drain),
+        heartbeat=touch_daemon_heartbeat,
+        sample_interval_sec=power_interval_sampler.SAMPLE_INTERVAL_SEC,
+    )
 
 
 def _observe_idle_drain() -> None:
@@ -204,7 +224,7 @@ def _observe_idle_drain() -> None:
         idle_drain_learner.observe_latest_live_sample(
             config.get_battery_params_list(), device_min_soc_pct=held_device_min_soc_pct()
         )
-    except Exception as exc:  # noqa: BLE001 — never break the wait loop (as the sampler tick)
+    except Exception as exc:  # noqa: BLE001 — never break the signal thread (as the sampler tick)
         logger.warning("idle_drain_learner: observe failed: %s", exc)
 
 
@@ -1508,7 +1528,6 @@ if __name__ == "__main__":
 
     from runtime_store.dotenv_io import needs_loxone_setup
     from runtime_store.dotenv_loader import load_app_dotenv
-    from runtime_store.daemon_heartbeat import touch_daemon_heartbeat
     from runtime_store.env_vars import is_planning_offline_gated
     from runtime_store.setup_gate_log import log_setup_gate_wait
     from ui.setup_readiness import is_planning_ready, needs_planning_onboarding
@@ -1524,10 +1543,14 @@ if __name__ == "__main__":
     pending_tick: datetime | None = None
     pending_lead_sec = 0.0
     lead_was_capped = False
+    # Heartbeat now, samples once the setup gates pass (docs/dev/signal-thread.md).
+    signal_thread = _make_signal_thread()
+    signal_thread.start()
 
     while True:
-        touch_daemon_heartbeat()
+        signal_thread.ensure_running()
         if needs_loxone_setup():
+            signal_thread.pause_sampling()
             log_setup_gate_wait(
                 _setup_gate_state,
                 "loxone_setup",
@@ -1543,6 +1566,7 @@ if __name__ == "__main__":
             continue
 
         if is_planning_offline_gated():
+            signal_thread.pause_sampling()
             log_setup_gate_wait(
                 _setup_gate_state,
                 "planning_offline",
@@ -1558,6 +1582,7 @@ if __name__ == "__main__":
             continue
 
         if needs_planning_onboarding() and not is_planning_ready():
+            signal_thread.pause_sampling()
             log_setup_gate_wait(
                 _setup_gate_state,
                 "planning_onboarding",
@@ -1572,6 +1597,7 @@ if __name__ == "__main__":
             continue
 
         _setup_gate_state.clear()
+        signal_thread.resume_sampling()
         try:
             from runtime_store.shadow.hooks import (
                 after_prod_cycle,

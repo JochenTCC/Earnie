@@ -623,8 +623,9 @@ def overlay_counter_on_closed(
             out, CHANNEL_GRID, open_r.get(CHANNEL_GRID), end_r.get(CHANNEL_GRID)
         )
         grid_delta = None
-    # No mean check for the grid: its mean misses the minutes the cycle pauses the sampler,
-    # and the grid counter is what corrects that (field test 2026-11-23, import boundaries).
+    # No mean check for the grid: the grid power swings fastest (hob, kettle, battery control
+    # around 0 kW), so 30-s point samples can miss much of a correct counter. Judging it needs
+    # field data of the gapless samples (docs/dev/signal-thread.md, finding 1).
     if grid_delta is not None:
         out["grid_energy_kwh"] = round(grid_delta, 4)
         out["grid_kw"] = round(grid_delta / dt_h, 3)

@@ -579,8 +579,8 @@ def test_restart_slot_keeps_the_mismatch_warning(tmp_path: Path):
 
 
 def test_grid_counter_above_the_mean_is_not_judged(tmp_path: Path):
-    """The grid mean misses the minutes the cycle pauses the sampler (a 10 kW load there
-    is invisible to it); the grid counter is what catches that and must stay in use."""
+    """A grid mean far below the counter (a fast-switching load the 30-s samples miss)
+    keeps the grid counter: the grid is not judged (docs/dev/signal-thread.md)."""
     state = tmp_path / "sampler.json"
     start = datetime(2026, 12, 2, 11, 0, 0)
     closed = _close_judged_slot(

@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import threading
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
 
@@ -28,8 +29,9 @@ IMPORT_PUSHED_AT_KEY = "total_pushed_at"
 # the counter stood still until the read (an HA integration that reports every few minutes).
 IMPORT_CHANGED_AT_KEY = "total_changed_at"
 IMPORT_CHANGE_INTERVAL_KEY = "total_change_interval_s"
-# Widest gap between two counter knots that a slot boundary is interpolated across. The cycle
-# pauses the sampler for about 2 minutes (field test); longer gaps are restarts or outages.
+# Widest gap between two counter knots that a slot boundary is interpolated across. The signal
+# thread samples every 30 s, also while a cycle runs; a counter that reports only every few
+# minutes (HA integrations) still leaves gaps that long. Longer gaps are restarts or outages.
 MAX_BOUNDARY_GAP_SEC = 5 * 60
 # Import counter knots older than this are dropped on every tick with a counter read.
 IMPORT_KNOT_MAX_AGE = timedelta(hours=1)
@@ -38,6 +40,12 @@ FIELD_GRID_POWER = "sens_grid_power_active"
 _SAMPLER_SCHEMA = 1
 
 _PLANT_KEYS = ("pv_kw", "grid_kw", "battery_kw", "house_kw", "baseload_kw", "flex_sum_kw")
+
+# The signal thread ticks while the cycle thread closes slots and adds its decision sample
+# (docs/dev/signal-thread.md). Every load-change-save of the state file holds this lock, so no
+# caller saves over another's change; live reads stay outside it, so a slow read never holds
+# up the cycle.
+_state_lock = threading.RLock()
 
 
 def _state_path() -> str:
@@ -318,7 +326,8 @@ def coarse_counter_channels(
     now: datetime | None = None,
 ) -> dict[str, str]:
     """Channels whose counter was too coarse in the last day: ``{channel: last seen}``."""
-    state = _load_state(state_path or _state_path())
+    with _state_lock:
+        state = _load_state(state_path or _state_path())
     moment = now or datetime.now()
     moment = moment.replace(tzinfo=None) if moment.tzinfo else moment
     out: dict[str, str] = {}
@@ -338,7 +347,8 @@ def mismatched_counter_channels(
 
     ``{channel: {seen, counter_kw, mean_kw}}`` of the latest such slot per channel.
     """
-    state = _load_state(state_path or _state_path())
+    with _state_lock:
+        state = _load_state(state_path or _state_path())
     moment = now or datetime.now()
     moment = moment.replace(tzinfo=None) if moment.tzinfo else moment
     out: dict[str, dict[str, Any]] = {}
@@ -744,19 +754,21 @@ def tick(
     read_energy: Callable[[], dict[str, dict[str, float]] | None] | None = None,
     read_soc_by_id: Callable[[], dict[str, float]] | None = None,
 ) -> bool:
-    """Sample plant/flex/SoC when SAMPLE_INTERVAL_SEC elapsed (or force)."""
+    """Sample plant/flex/SoC when SAMPLE_INTERVAL_SEC elapsed (or force).
+
+    The live reads run outside the state lock; the sample is added to the state as it is
+    after the reads, so a slot the cycle closed meanwhile stays closed. A sample read before
+    that close but stored after it lies before the open slot and goes with the next close.
+    """
     path = state_path or _state_path()
     instant = _utc_instant(now)
     moment = now or datetime.now()
     moment = moment.replace(tzinfo=None) if moment.tzinfo else moment
-    state = _load_state(path)
-    last = _parse_ts(state.get("last_tick_at"))
-    if (
-        not force
-        and last is not None
-        and (moment - last).total_seconds() < SAMPLE_INTERVAL_SEC
-    ):
-        return False
+    if not force:
+        with _state_lock:
+            last = _parse_ts(_load_state(path).get("last_tick_at"))
+        if last is not None and (moment - last).total_seconds() < SAMPLE_INTERVAL_SEC:
+            return False
     try:
         sample = _read_live_sample(
             now=moment,
@@ -765,28 +777,33 @@ def tick(
             read_flex_chart=read_flex_chart,
             read_soc_by_id=read_soc_by_id,
         )
-    except Exception as exc:  # noqa: BLE001 — never break the wait loop
+    except Exception as exc:  # noqa: BLE001 — never break the signal thread
         logger.warning("power_interval_sampler: tick failed: %s", exc)
         return False
     if sample is None:
-        state["last_tick_at"] = _iso(moment)
-        _save_state(path, state)
+        with _state_lock:
+            state = _load_state(path)
+            state["last_tick_at"] = _iso(moment)
+            _save_state(path, state)
         return False
     sample["ts_utc"] = _iso(instant)
-    _append_sample(state, sample)
     readings = _read_energy_once(read_energy)
-    _note_energy_open_anchor(state, moment=moment, readings=readings)
-    _note_import_knot(state, moment=moment, readings=readings)
-    state["last_tick_at"] = _iso(moment)
-    state["sample_interval_sec"] = SAMPLE_INTERVAL_SEC
-    _save_state(path, state)
+    with _state_lock:
+        state = _load_state(path)
+        _append_sample(state, sample)
+        _note_energy_open_anchor(state, moment=moment, readings=readings)
+        _note_import_knot(state, moment=moment, readings=readings)
+        state["last_tick_at"] = _iso(moment)
+        state["sample_interval_sec"] = SAMPLE_INTERVAL_SEC
+        _save_state(path, state)
     _log_raw_sample(moment, sample, readings=readings)
     return True
 
 
 def latest_sample(*, state_path: str | None = None) -> dict[str, Any] | None:
     """The newest sample of the open intervals (``None`` without any)."""
-    samples = _load_state(state_path or _state_path()).get("samples") or []
+    with _state_lock:
+        samples = _load_state(state_path or _state_path()).get("samples") or []
     return dict(samples[-1]) if samples else None
 
 
@@ -894,17 +911,16 @@ def note_decision_sample(
     moment = now or datetime.now()
     moment = moment.replace(tzinfo=None) if moment.tzinfo else moment
     by_ess = soc_percent_by_ess if soc_percent_by_ess and len(soc_percent_by_ess) > 1 else None
-    state = _load_state(path)
-    _append_sample(
-        state,
-        {
-            **_sample_from_snapshot(
-                snapshot, now=moment, soc_percent=soc_percent, soc_percent_by_ess=by_ess
-            ),
-            "ts_utc": _iso(instant),
-        },
-    )
-    _save_state(path, state)
+    sample = {
+        **_sample_from_snapshot(
+            snapshot, now=moment, soc_percent=soc_percent, soc_percent_by_ess=by_ess
+        ),
+        "ts_utc": _iso(instant),
+    }
+    with _state_lock:
+        state = _load_state(path)
+        _append_sample(state, sample)
+        _save_state(path, state)
 
 
 def finalize_closed_interval(
@@ -928,47 +944,48 @@ def finalize_closed_interval(
         start = start.replace(tzinfo=None)
     else:
         start_utc = _interval_start_instant(start, closed_at_utc)
-    state = _load_state(path)
-    samples = list(state.get("samples") or [])
-    matched = _samples_in_interval(samples, start, start_utc=start_utc)
-    if not matched:
-        return None
-    closed = _build_closed_interval(start, matched)
-    closed["interval_start_utc"] = _iso(start_utc)
-    end_readings = _read_energy_once(read_energy)
-    _note_import_knot(state, moment=closed_at, readings=end_readings)
-    closed = _overlay_energy_counters(
-        closed,
-        interval_start=start,
-        state=state,
-        end_readings=end_readings,
-        closed_at=closed_at,
-    )
-    from_counter = _grid_import_from_counter(state, interval_start=start)
-    if from_counter is not None:
-        closed.update(from_counter)
-    end = start + timedelta(minutes=QUARTER_HOUR_MINUTES)
-    _prune_import_knots(state, end)
-    # Also drop what lies before the closed slot: samples and anchors of slots no cycle
-    # closed (restart, skipped cycle) are never asked for again.
-    end_utc = start_utc + timedelta(minutes=QUARTER_HOUR_MINUTES)
-    kept: list[dict[str, Any]] = []
-    for sample in samples:
-        instant = _sample_instant(sample)
-        if instant is not None:
-            if instant >= end_utc:
+    with _state_lock:
+        state = _load_state(path)
+        samples = list(state.get("samples") or [])
+        matched = _samples_in_interval(samples, start, start_utc=start_utc)
+        if not matched:
+            return None
+        closed = _build_closed_interval(start, matched)
+        closed["interval_start_utc"] = _iso(start_utc)
+        end_readings = _read_energy_once(read_energy)
+        _note_import_knot(state, moment=closed_at, readings=end_readings)
+        closed = _overlay_energy_counters(
+            closed,
+            interval_start=start,
+            state=state,
+            end_readings=end_readings,
+            closed_at=closed_at,
+        )
+        from_counter = _grid_import_from_counter(state, interval_start=start)
+        if from_counter is not None:
+            closed.update(from_counter)
+        end = start + timedelta(minutes=QUARTER_HOUR_MINUTES)
+        _prune_import_knots(state, end)
+        # Also drop what lies before the closed slot: samples and anchors of slots no cycle
+        # closed (restart, skipped cycle) are never asked for again.
+        end_utc = start_utc + timedelta(minutes=QUARTER_HOUR_MINUTES)
+        kept: list[dict[str, Any]] = []
+        for sample in samples:
+            instant = _sample_instant(sample)
+            if instant is not None:
+                if instant >= end_utc:
+                    kept.append(sample)
+                continue
+            ts = _parse_ts(sample.get("ts"))
+            if ts is None or ts >= end:
                 kept.append(sample)
-            continue
-        ts = _parse_ts(sample.get("ts"))
-        if ts is None or ts >= end:
-            kept.append(sample)
-    state["samples"] = kept
-    state["energy_anchors"] = {
-        key: anchor
-        for key, anchor in (state.get("energy_anchors") or {}).items()
-        if (_parse_ts(key) or end) >= end
-    }
-    _save_state(path, state)
+        state["samples"] = kept
+        state["energy_anchors"] = {
+            key: anchor
+            for key, anchor in (state.get("energy_anchors") or {}).items()
+            if (_parse_ts(key) or end) >= end
+        }
+        _save_state(path, state)
     logger.info(
         "power_interval_sampler: closed %s samples=%d pv=%.3f kW src=%s",
         closed["interval_start"],

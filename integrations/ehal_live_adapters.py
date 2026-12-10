@@ -6,6 +6,7 @@ the façade (``config``, adapters, backend checks, ...) stay effective.
 from __future__ import annotations
 
 import logging
+import threading
 
 from ehal.models import canonicalize_ha_entity_keys
 from integrations.ha_adapter import HaAdapter, HaConfig
@@ -19,6 +20,9 @@ logger = logging.getLogger("integrations.ehal_live")
 _openems_adapter: OpenemsAdapter | None = None
 _ha_adapter: HaAdapter | None = None
 _loxone_adapter: LoxoneAdapter | None = None
+# The signal thread reads live values while the cycle reads and writes: both get the same
+# cached adapter, never one each (the cycle reads write results back from its instance).
+_factory_lock = threading.RLock()
 
 
 def get_openems_adapter() -> OpenemsAdapter:
@@ -38,11 +42,12 @@ def get_openems_adapter() -> OpenemsAdapter:
         evcs_channels=ev_charger_openems_channels(),
         timeout_sec=float(live.config.get("GLOBAL_TIMEOUT") or 10),
     )
-    if _openems_adapter is not None and _openems_adapter.cfg != cfg:
-        _openems_adapter = None
-    if _openems_adapter is None:
-        _openems_adapter = OpenemsAdapter(cfg)
-    return _openems_adapter
+    with _factory_lock:
+        if _openems_adapter is not None and _openems_adapter.cfg != cfg:
+            _openems_adapter = None
+        if _openems_adapter is None:
+            _openems_adapter = OpenemsAdapter(cfg)
+        return _openems_adapter
 
 
 def _resolve_ha_credentials() -> tuple[str, str]:
@@ -119,11 +124,12 @@ def get_ha_adapter() -> HaAdapter:
         push_read_qids=push_qids,
         setpoint_qids=setpoint_qids,
     )
-    if _ha_adapter is not None and _ha_adapter.cfg != cfg:
-        _ha_adapter = None
-    if _ha_adapter is None:
-        _ha_adapter = HaAdapter(cfg)
-    return _ha_adapter
+    with _factory_lock:
+        if _ha_adapter is not None and _ha_adapter.cfg != cfg:
+            _ha_adapter = None
+        if _ha_adapter is None:
+            _ha_adapter = HaAdapter(cfg)
+        return _ha_adapter
 
 
 def _standby_source_select_merker() -> str:
@@ -195,11 +201,12 @@ def get_loxone_adapter() -> LoxoneAdapter:
         ess_source_select_name=str(ess_source_select or ""),
         timeout_sec=float(live.config.get("GLOBAL_TIMEOUT") or 10),
     )
-    if _loxone_adapter is not None and _loxone_adapter.cfg != cfg:
-        _loxone_adapter = None
-    if _loxone_adapter is None:
-        _loxone_adapter = LoxoneAdapter(cfg)
-    return _loxone_adapter
+    with _factory_lock:
+        if _loxone_adapter is not None and _loxone_adapter.cfg != cfg:
+            _loxone_adapter = None
+        if _loxone_adapter is None:
+            _loxone_adapter = LoxoneAdapter(cfg)
+        return _loxone_adapter
 
 
 def ev_charger_openems_channels() -> tuple[tuple[str, str, str], ...]:
@@ -249,6 +256,7 @@ def ev_charger_markers() -> tuple[tuple[str, str, str], ...]:
 def reset_adapter_cache() -> None:
     """Test helper: drop cached adapter instances."""
     global _openems_adapter, _ha_adapter, _loxone_adapter
-    _openems_adapter = None
-    _ha_adapter = None
-    _loxone_adapter = None
+    with _factory_lock:
+        _openems_adapter = None
+        _ha_adapter = None
+        _loxone_adapter = None

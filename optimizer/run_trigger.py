@@ -34,7 +34,7 @@ def wait_until_next_run(
 
     Returns ``TRIGGER_REQUEST_OPTIMIZE`` if woken by the request, the label
     ``on_poll`` returned if it asked for a run, else ``None``.
-    ``on_poll`` runs each wait chunk (e.g. power-interval sampler tick); its
+    ``on_poll`` runs each wait chunk (e.g. the EV assignment poll); its
     runtime counts towards ``total_wait_sec`` (monotonic deadline via ``clock_fn``).
     A non-empty string from ``on_poll`` ends the wait with that trigger label.
     """
