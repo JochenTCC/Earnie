@@ -1603,6 +1603,101 @@ def _write_loxone_setpoints(
 
 
 
+@dataclass(frozen=True)
+class LiveMeasurement:
+    """Live power and measured flexible loads after the writes (P14f)."""
+
+    live_power: dict | None
+    total_kw: float | None
+    flex_kw: dict
+    flex_chart_kw: dict
+    measured_ids: set[str]
+
+
+def _measure_live_flex(
+    live_power: dict | None,
+    consumers: ConsumerSetup,
+    solved: SolveResult,
+    prepared: PreparedPlan,
+) -> LiveMeasurement:
+    """P14f: house load and flexible loads as measured (re-reads live power when P5 had none)."""
+    live_consumers = consumers.live_consumers
+    if live_power is None:
+        live_power = ehal_live.read_live_power_kw()
+    total_kw = live_power["house"] if live_power else None
+    from optimizer.charging_context import matrix_slot_datetime
+
+    if ehal_live.is_ehal_network_backend():
+        measured_flex = ehal_live.fetch_network_flex_live_kw(live_consumers)
+        flex_kw = {c["id"]: measured_flex.get(c["id"], 0.0) for c in live_consumers}
+        flex_chart_kw = dict(flex_kw)
+        live_flex_measured: set[str] = set(measured_flex)
+    else:
+        live_flex = ehal_live.resolve_flexible_consumers_live_power(
+            fallbacks=solved.consumer_powers,
+            consumers=live_consumers,
+            filter_contexts=prepared.filter_contexts,
+            slot_datetime=matrix_slot_datetime(prepared.optimization_matrix, 0),
+        )
+        flex_kw = live_flex.kw
+        flex_chart_kw = live_flex.chart_kw
+        live_flex_measured = live_flex.measured_ids
+    logger.info("cons_data Flex live (kW): %s", flex_kw)
+    logger.info(
+        "Chart-Ist Flex (kW): %s | gemessen: %s",
+        flex_chart_kw,
+        sorted(live_flex_measured),
+    )
+    return LiveMeasurement(
+        live_power=live_power,
+        total_kw=total_kw,
+        flex_kw=flex_kw,
+        flex_chart_kw=flex_chart_kw,
+        measured_ids=live_flex_measured,
+    )
+
+
+def _sent_snapshot(
+    control: ControlDecision,
+    solved: SolveResult,
+    prepared: PreparedPlan,
+    live_consumers: list,
+    powerstation: PowerstationSetpoints,
+) -> tuple[dict, dict[str, float]]:
+    """P14g: ``(loxone_sent, sent_flex_kw)`` — what the cycle sent, as Loxone values and kW."""
+    from optimizer.powerstation_live import planned_powerstation_loxone_sent
+    from settings.ess_limits_resolve import apply_effective_ess_limits
+
+    loxone_sent = ehal_live.build_sent_loxone_snapshot(
+        control.mode,
+        control.target_power,
+        control.target_soc,
+        solved.consumer_powers,
+        prepared.charging_contexts,
+        solved.consumer_pv_follow,
+        export_cap_kw=control.export_cap,
+        automatik_discharge_cap_kw=control.automatik_discharge_cap,
+        battery_params=apply_effective_ess_limits(
+            config.get_battery_params(), telemetry=prepared.telemetry
+        ),
+    )
+    loxone_sent.update(
+        planned_powerstation_loxone_sent(powerstation.phys_charge, powerstation.standby_sources)
+    )
+    sent_flex_kw: dict[str, float] = {}
+    for consumer in live_consumers:
+        setpoint_name = marker_set_evcs_max_current(consumer)
+        if not setpoint_name:
+            continue
+        amps = float(loxone_sent.get(setpoint_name, 0.0) or 0.0)
+        voltage_v, phases = ev_nominal_power_conversion(consumer)
+        sent_flex_kw[consumer["id"]] = round(
+            ampere_to_kw(amps, voltage_v=voltage_v, phases=phases), 3
+        )
+    return loxone_sent, sent_flex_kw
+
+
+
 def _main_cycle(
     run_trigger: str, timing: CycleTimer, *, tick: datetime | None = None
 ) -> bool:
@@ -1709,59 +1804,15 @@ def _main_cycle(
             battery_params, optimization_matrix, active_reserves, dt_h=DEFAULT_DT_H
         )
 
-        if live_power is None:
-            live_power = ehal_live.read_live_power_kw()
-        total_kw = live_power["house"] if live_power else None
-        from optimizer.charging_context import matrix_slot_datetime
-
-        if ehal_live.is_ehal_network_backend():
-            measured_flex = ehal_live.fetch_network_flex_live_kw(live_consumers)
-            flex_kw = {c["id"]: measured_flex.get(c["id"], 0.0) for c in live_consumers}
-            flex_chart_kw = dict(flex_kw)
-            live_flex_measured: set[str] = set(measured_flex)
-        else:
-            live_flex = ehal_live.resolve_flexible_consumers_live_power(
-                fallbacks=consumer_powers,
-                consumers=live_consumers,
-                filter_contexts=filter_contexts,
-                slot_datetime=matrix_slot_datetime(optimization_matrix, 0),
-            )
-            flex_kw = live_flex.kw
-            flex_chart_kw = live_flex.chart_kw
-            live_flex_measured = live_flex.measured_ids
-        logger.info("cons_data Flex live (kW): %s", flex_kw)
-        logger.info(
-            "Chart-Ist Flex (kW): %s | gemessen: %s",
-            flex_chart_kw,
-            sorted(live_flex_measured),
+        measured = _measure_live_flex(live_power, consumers, solved, prepared)
+        live_power = measured.live_power
+        total_kw = measured.total_kw
+        flex_kw = measured.flex_kw
+        flex_chart_kw = measured.flex_chart_kw
+        live_flex_measured = measured.measured_ids
+        loxone_sent, sent_flex_kw = _sent_snapshot(
+            control, solved, prepared, live_consumers, powerstation
         )
-
-        loxone_sent = ehal_live.build_sent_loxone_snapshot(
-            mode,
-            target_power,
-            target_soc,
-            consumer_powers,
-            charging_contexts,
-            consumer_pv_follow,
-            export_cap_kw=export_cap,
-            automatik_discharge_cap_kw=automatik_discharge_cap,
-            battery_params=apply_effective_ess_limits(
-                config.get_battery_params(), telemetry=telemetry_for_export
-            ),
-        )
-        loxone_sent.update(
-            planned_powerstation_loxone_sent(phys_charge, standby_sources)
-        )
-        sent_flex_kw: dict[str, float] = {}
-        for consumer in live_consumers:
-            setpoint_name = marker_set_evcs_max_current(consumer)
-            if not setpoint_name:
-                continue
-            amps = float(loxone_sent.get(setpoint_name, 0.0) or 0.0)
-            voltage_v, phases = ev_nominal_power_conversion(consumer)
-            sent_flex_kw[consumer["id"]] = round(
-                ampere_to_kw(amps, voltage_v=voltage_v, phases=phases), 3
-            )
 
         delivery_compliance = optimizer.register_consumer_delivery(
             consumer_powers,
