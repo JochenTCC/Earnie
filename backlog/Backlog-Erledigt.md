@@ -2,6 +2,11 @@
 
 Archive of completed work. Open todos → [Backlog.md](Backlog.md) · Bugfixes → [Backlog-Bugfixes.md](Backlog-Bugfixes.md).
 
+### Version 2.8.0 — official release (2026-12-09)
+
+- Official release of the 2.8 line from `release/2.8` (`v2.8.0` on `dd3bc1e7`, `targets: both`; release run 48324319281, `promote` and `publish_ha_addon` green). GitHub Release marked Latest, GHCR `:latest` and `:next` = `2.8.0`, HA add-on "Earnie" offers the update; `streamlitcloud` reset to `dd3bc1e7`, the demo journey (workflow *UI journey (Streamlit demo)*) passed against 2.8.0. Release notes: `.github/release-notes/v2.8.0.md` (approved 2026-12-03, rc fixes added 2026-12-09). The maintainer's NAS runs 2.8.0 (2026-12-10).
+- Release candidates: `release/2.8` re-cut from `main` for rc.1 (2026-12-08); rc.2 to rc.5 picked the demo fixes from `main` (Open-Meteo per year, message instead of a crash when Open-Meteo fails, progress bar for synthetic consumption data, fail loud without a live house profile, the house configurator stays open when planning becomes ready, the PV form creates its inverter). rc.1 and rc.5 were promoted; rc.2 to rc.4 were rejected as superseded.
+
 ### Consumption data generation without a live house profile (2026-12-08)
 
 - [x] **"Verbrauchsdaten generieren" crashed without a house profile on the live scenario** `[fix]` `[bug]` *(2026-12-08, maintainer, Streamlit Cloud demo test for 2.8.0)*: a fresh demo session (house profile saved, no live scenario yet) failed with *Generierung fehlgeschlagen: float() argument must be a string or a real number, not 'NoneType'*. `resolve_runtime_house_profile()` returned None and `scripts/generate_cons_data.build_synthetic` fell to a legacy config path that read `PV_TILT` (only a house profile provides it). The legacy path is removed (consumers and PV orientation come only from the house profile); `data/cons_data_house_profile.require_runtime_house_profile` raises a clear German error (no house profile on the live scenario, or the named one not found). Tests `test_build_synthetic_without_live_house_profile_fails_loud`, `test_build_synthetic_with_unknown_live_house_profile_fails_loud` in `tests/test_cons_data_house_profile.py`; user docs `docs/einrichtung/betrieb.md`.
