@@ -9,9 +9,13 @@ runs that are compared.
 Usage::
 
     python -m tests.early_start_runner --runtime DIR --frozen ISO [--tick ISO] --out FILE
+        [--trigger NAME] [--cycle-capture]
 
 ``--tick`` set: early-started cycle for that tick (``main.main(tick=…)``); the
 hold moves the frozen clock to the tick, as the real wait would.
+``--trigger``: run trigger of the cycle (default the regular quarter hour).
+``--cycle-capture``: also capture log lines, timer phase names, the recorder line and
+``_last_closed_interval`` (``tests/main_cycle_capture.py``).
 Inputs are deterministic and depend only on absolute time, never on "now":
 telemetry is fixed, network is blocked (fixture config is offline).
 """
@@ -99,6 +103,9 @@ def run(
     frozen: datetime,
     tick: datetime | None,
     prefetch_at: datetime | None = None,
+    *,
+    trigger: str | None = None,
+    cycle_capture: bool = False,
 ) -> dict:
     _configure_env(runtime)
     _block_network()
@@ -109,6 +116,10 @@ def run(
         import main as main_module
 
         _install_stubs(main_module, capture, traveller)
+        if cycle_capture:
+            from tests import main_cycle_capture
+
+            main_cycle_capture.install(main_module, capture)
         if prefetch_at is not None:
             # Daemon order: prefetch in the idle time, then the cycle — same process,
             # so the in-process caches carry over as in production.
@@ -123,10 +134,12 @@ def run(
         if os.environ.get("EARLY_START_TRACE_CLOCK") == "1":
             _trace_clock_reads(capture)
         main_module.main(
-            run_trigger=main_module.TRIGGER_QUARTER_HOUR,
+            run_trigger=trigger or main_module.TRIGGER_QUARTER_HOUR,
             tick=tick.replace(tzinfo=None) if tick is not None else None,
             lead_sec=(tick.timestamp() - frozen.timestamp()) if tick is not None else 0.0,
         )
+        if cycle_capture:
+            main_cycle_capture.finish(main_module, capture, runtime)
     return _jsonable(capture)
 
 
@@ -400,11 +413,20 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--tick")
     parser.add_argument("--prefetch-at")
     parser.add_argument("--out", required=True, type=Path)
+    parser.add_argument("--trigger")
+    parser.add_argument("--cycle-capture", action="store_true")
     args = parser.parse_args(argv)
     frozen = datetime.fromisoformat(args.frozen)
     tick = datetime.fromisoformat(args.tick) if args.tick else None
     prefetch_at = datetime.fromisoformat(args.prefetch_at) if args.prefetch_at else None
-    capture = run(args.runtime, frozen, tick, prefetch_at)
+    capture = run(
+        args.runtime,
+        frozen,
+        tick,
+        prefetch_at,
+        trigger=args.trigger,
+        cycle_capture=args.cycle_capture,
+    )
     args.out.write_text(json.dumps(capture, indent=1, sort_keys=True), encoding="utf-8")
     return 0
 
