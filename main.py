@@ -2,7 +2,6 @@
 import os
 import sys
 import time
-from dataclasses import dataclass
 from datetime import datetime, timedelta
 import logging
 from typing import Any
@@ -59,6 +58,19 @@ import optimizer
 from settings.ehal_marker_resolve import marker_set_evcs_max_current
 from settings.ev_power import ampere_to_kw, ev_nominal_power_conversion
 from version import __version__
+from live_cycle.context import (
+    ConsumerSetup,
+    ControlDecision,
+    CycleInputs,
+    CycleOutputs,
+    CycleRun,
+    LiveMeasurement,
+    PowerstationSetpoints,
+    PreparedPlan,
+    SavingsForecast,
+    SetpointWrites,
+    SolveResult,
+)
 from runtime_store.planning_clock import planning_anchor, planning_now
 
 logger = logging.getLogger("main")
@@ -439,38 +451,6 @@ def _plan_device_min_soc(
     return cycle, apply_device_min_soc(battery_params, cycle.held_pct)
 
 
-@dataclass(frozen=True)
-class CycleRun:
-    """How this cycle runs: trigger, timer and early-start tick (P0)."""
-
-    run_trigger: str
-    timing: CycleTimer
-    tick: datetime | None
-    out_of_band: bool
-    early_start: bool
-
-
-@dataclass(frozen=True)
-class CycleInputs:
-    """Inputs read before planning (P1–P6).
-
-    ``reported_soc`` is the SoC as ``read_ess_soc`` returned it (not converted); the
-    plausibility check (P7) may correct it.
-    """
-
-    reported_soc: Any
-    soc_by_id: dict | None
-    planning_window: Any
-    optimization_matrix: list
-    pv_forecast_sources: Any
-    pv_forecast_primary: Any
-    pv_forecast_kw_for_log: float
-    sunrise_soc_min_index: Any
-    live_power: dict | None
-    flex_kw_for_matrix: dict[str, float]
-    pv_snow_log: Any
-
-
 def _begin_cycle_run(run_trigger: str, timing: CycleTimer, tick: datetime | None) -> CycleRun:
     """P0: reload the config and fix how this cycle runs."""
     config.reload_config()
@@ -704,17 +684,6 @@ def _apply_live_snapshot(optimization_matrix: list) -> tuple[dict | None, dict[s
 
 
 
-@dataclass(frozen=True)
-class ConsumerSetup:
-    """Consumers of this cycle with their targets and thermal state (P8)."""
-
-    current_hour: int
-    targets: dict
-    live_consumers: list
-    absent_status: dict
-    thermal_observability: list
-
-
 def _plausible_soc(inputs: CycleInputs, plausibility_interval: dict | None):
     """P7: SoC to plan with — the reported one, unless the history shows a bad reading."""
     current_soc = inputs.reported_soc
@@ -935,26 +904,6 @@ def _log_thermal_item(item: dict) -> None:
         ),
     )
 
-
-
-@dataclass(frozen=True)
-class PreparedPlan:
-    """Everything the solve needs besides the inputs (P10)."""
-
-    optimization_matrix: list
-    targets: dict
-    charging_contexts: dict
-    filter_contexts: Any
-    consumer_remaining: dict
-    delivery_plausibility: dict
-    telemetry: dict | None
-    battery_params: Any
-    active_reserves: list
-    min_soc_cycle: Any
-    standby_packs: list
-    standby_plans: dict
-    export_ctx: dict
-    import_ctx: dict
 
 
 def _begin_recording(inputs: CycleInputs, current_soc, targets: dict):
@@ -1188,36 +1137,6 @@ def _apply_reserves_and_standby(
 
 
 
-@dataclass(frozen=True)
-class SolveResult:
-    """MILP decision for slot 0 and the plan (P11)."""
-
-    mode: Any
-    target_power: Any
-    target_soc: Any
-    consumer_powers: dict
-    consumer_pv_follow: dict
-    milp_plan: Any
-    urgent_obs: Any
-    solve_log: list
-
-
-@dataclass(frozen=True)
-class ControlDecision:
-    """Control values derived from the plan (P14a); mode / power / SoC after the device floor."""
-
-    mode: Any
-    target_power: Any
-    target_soc: Any
-    plant_curtail_kw: float
-    heat_storage_targets: dict
-    heat_forced_charge: frozenset
-    export_cap: Any
-    primary_battery: dict
-    battery_plan_kw: Any
-    automatik_discharge_cap: float | None
-
-
 def _solve(
     timing: CycleTimer,
     inputs: CycleInputs,
@@ -1407,23 +1326,6 @@ def _automatik_discharge_cap(
 
 
 
-@dataclass(frozen=True)
-class PowerstationSetpoints:
-    """Powerstation charge and source setpoints of slot 0 and their write records (P14b)."""
-
-    phys_charge: dict
-    standby_sources: dict
-    writes: Any
-
-
-@dataclass(frozen=True)
-class SetpointWrites:
-    """Write records of the backend dispatch (P14d); ``None`` where nothing was sent."""
-
-    ehal_writes: list[dict] | None
-    loxone_writes: list[dict] | None
-
-
 def _write_powerstation_setpoints(prepared: PreparedPlan) -> PowerstationSetpoints:
     """P14b: reserve and standby charge setpoints, written every cycle (also in silent mode)."""
     from optimizer.powerstation_live import (
@@ -1603,17 +1505,6 @@ def _write_loxone_setpoints(
 
 
 
-@dataclass(frozen=True)
-class LiveMeasurement:
-    """Live power and measured flexible loads after the writes (P14f)."""
-
-    live_power: dict | None
-    total_kw: float | None
-    flex_kw: dict
-    flex_chart_kw: dict
-    measured_ids: set[str]
-
-
 def _measure_live_flex(
     live_power: dict | None,
     consumers: ConsumerSetup,
@@ -1696,31 +1587,6 @@ def _sent_snapshot(
         )
     return loxone_sent, sent_flex_kw
 
-
-
-@dataclass(frozen=True)
-class SavingsForecast:
-    """Savings forecast of the sent plan (P15); ``None`` values when there is none."""
-
-    horizon_schedule: Any
-    savings_info: dict | None
-    savings_snapshot: dict | None
-
-
-@dataclass(frozen=True)
-class CycleOutputs:
-    """What persistence needs besides the phase results.
-
-    The orchestrator's own values (SoC to plan with, closed interval, PV delta, recorder
-    token) and the sent snapshot and delivery registration of the writes (P14g–h).
-    """
-
-    current_soc: Any
-    closed_interval: dict | None
-    pv_delta: float
-    recorder_token: Any
-    loxone_sent: dict
-    delivery_compliance: Any
 
 
 def _forecast_savings(
