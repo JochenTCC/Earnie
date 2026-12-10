@@ -794,7 +794,24 @@ def test_panel_stays_visible_while_a_plane_is_marked(panel, forecast):
     assert at.checkbox(key="pv_snow_cb::roof_west").value is True
     at.checkbox(key="pv_snow_cb::roof_west").uncheck().run()
     assert pv_snow_state.load_state()["planes"] == {}
-    assert not at.checkbox  # ended by hand, no frost → panel gone
+    assert not at.checkbox  # ended by hand, no frost → checkboxes gone
+    assert "von Hand beendet" in " ".join(c.value for c in at.caption)
+
+
+def test_panel_hidden_still_names_todays_automatic_end(panel, forecast):
+    """Review d146dbc9: a frost-free-day end hid the panel and with it the end line."""
+    forecast["days"] = _days(MILD, MILD)
+    state = pv_snow_state.release(
+        _active(planes=["roof_west"], now=NOW - timedelta(days=2)), ["roof_west"],
+        now=NOW - timedelta(hours=1), reason=pv_snow_state.REASON_FROST_FREE_DAY,
+    )
+    pv_snow_state.save_state(state)
+    at = panel().run()
+    assert not at.exception
+    assert not at.checkbox
+    assert [c.value for c in at.caption] == [
+        "Schnee-Schalter für West um 09:00 beendet: frostfreier Tag."
+    ]
 
 
 def test_panel_shown_with_hint_when_forecast_fails(panel, forecast):

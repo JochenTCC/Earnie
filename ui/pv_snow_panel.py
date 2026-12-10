@@ -230,6 +230,8 @@ def render_pv_snow_panel() -> None:
     if not active:
         visible, hint = _visible_without_marked_plane(now)
         if not visible:
+            # The checkboxes are not needed, but today's end stays readable.
+            _render_recent(state, names, now)
             return
         if hint:
             st.caption(hint)

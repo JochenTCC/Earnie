@@ -256,7 +256,8 @@ Backlog **Snow switch: checkboxes side by side, shown only when relevant**. Main
   frost-free day, so a snowfall fetch and a "no PV today" measurement are not needed. A marked
   plane keeps the panel visible in any case (it must stay endable by hand). A forecast that
   fails or lacks a day shows the panel with the caption "Temperaturprognose nicht verfügbar
-  (…)" — the switch stays usable. Hidden panel = nothing rendered, also no last-release caption.
+  (…)" — the switch stays usable. Hidden panel = no checkboxes; the line naming today's last
+  end (`_render_recent`) still shows (review of d146dbc9: a frost-free-day end otherwise hid it).
 - **Layout:** one `st.columns` row per up to `_COLUMNS_PER_ROW = 3` planes, columns =
   `min(planes, 3)` so two planes get half the width each (labels were cut in three columns);
   the status caption sits in the plane's column below its checkbox.
