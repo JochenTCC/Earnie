@@ -53,6 +53,7 @@ COPY opendata/ opendata/
 # Full share/ tree (ehal schemas, loxone templates, hardware_profiles, registry) —
 # not only share/config/. Omitting share/ehal breaks live EHAL JSON Schema validation.
 COPY share/ share/
+COPY live_cycle/ live_cycle/
 COPY logger_config.py app.py main.py config.py ./
 COPY --from=shadow-client / ./
 RUN mkdir -p earnie_env/runtime
