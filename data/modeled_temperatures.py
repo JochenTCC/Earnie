@@ -72,34 +72,33 @@ def _location_and_timezone(profile: dict) -> tuple[float, float, str] | None:
     for consumer in profile.get("consumers", []):
         if not isinstance(consumer, dict):
             continue
-        ctype = consumer.get("type")
-        if ctype == "thermal_annual":
-            thermal = consumer.get("thermal") or consumer
-            lat, lon = thermal.get("latitude"), thermal.get("longitude")
-            if lat is not None and lon is not None:
-                tz = str(
-                    thermal.get("timezone_name")
-                    or (
-                        cfg.get_planning_timezone()
-                        if getattr(cfg, "CONFIG", None) is not None
-                        else "Europe/Vienna"
-                    )
-                )
-                return float(lat), float(lon), tz
-        if ctype == "thermal_rc":
-            rc = consumer.get("thermal_rc") or consumer
-            lat, lon = rc.get("latitude"), rc.get("longitude")
-            if lat is not None and lon is not None:
-                tz = str(
-                    rc.get("timezone_name")
-                    or (
-                        cfg.get_planning_timezone()
-                        if getattr(cfg, "CONFIG", None) is not None
-                        else "Europe/Vienna"
-                    )
-                )
-                return float(lat), float(lon), tz
+        location = _consumer_location(consumer, cfg)
+        if location is not None:
+            return location
     return None
+
+
+def _consumer_location(consumer: dict, cfg) -> tuple[float, float, str] | None:
+    """Location of one ``thermal_annual`` / ``thermal_rc`` consumer; None without coordinates."""
+    ctype = consumer.get("type")
+    if ctype == "thermal_annual":
+        section = consumer.get("thermal") or consumer
+    elif ctype == "thermal_rc":
+        section = consumer.get("thermal_rc") or consumer
+    else:
+        return None
+    lat, lon = section.get("latitude"), section.get("longitude")
+    if lat is None or lon is None:
+        return None
+    tz = str(
+        section.get("timezone_name")
+        or (
+            cfg.get_planning_timezone()
+            if getattr(cfg, "CONFIG", None) is not None
+            else "Europe/Vienna"
+        )
+    )
+    return float(lat), float(lon), tz
 
 
 def _collector_surfaces_for_thermal(
@@ -252,29 +251,13 @@ def build_modeled_temperature_series(
     if thermal_annual is not None:
         thermal = thermal_annual.get("thermal") or thermal_annual
         setpoint = float(thermal.get("target_temp_c", 21.5))
-        series[TEMP_HOUSE_SETPOINT] = [setpoint] * hours
-        labels[TEMP_HOUSE_SETPOINT] = TEMP_LABELS[TEMP_HOUSE_SETPOINT]
+        _put_series(series, labels, TEMP_HOUSE_SETPOINT, [setpoint] * hours)
 
-    location = _location_and_timezone(profile)
-    ambient: list[float] | None = None
-    hourly_temp_series = None
-    hourly_collector_wm2 = None
-    hourly_solar_gain_kw = None
-    if location is not None:
-        lat, lon, timezone = location
-        ambient, hourly_temp_series, hourly_collector_wm2, hourly_solar_gain_kw = (
-            _climate_for_temperature_chart(
-                profile,
-                thermal_annual,
-                lat,
-                lon,
-                timezone,
-                hours=hours,
-            )
-        )
-        if ambient:
-            series[TEMP_AMBIENT] = ambient
-            labels[TEMP_AMBIENT] = TEMP_LABELS[TEMP_AMBIENT]
+    ambient, hourly_temp_series, hourly_collector_wm2, hourly_solar_gain_kw = (
+        _climate_for_location(profile, thermal_annual, hours=hours)
+    )
+    if ambient:
+        _put_series(series, labels, TEMP_AMBIENT, ambient)
 
     if thermal_annual is not None and hourly_temp_series is not None:
         house_ist, store = _house_year_temps(
@@ -285,23 +268,60 @@ def build_modeled_temperature_series(
             hourly_solar_gain_kw=hourly_solar_gain_kw,
         )
         if house_ist:
-            series[TEMP_HOUSE] = house_ist
-            labels[TEMP_HOUSE] = TEMP_LABELS[TEMP_HOUSE]
+            _put_series(series, labels, TEMP_HOUSE, house_ist)
         if store:
-            series[TEMP_HEAT_STORAGE] = store
-            labels[TEMP_HEAT_STORAGE] = TEMP_LABELS[TEMP_HEAT_STORAGE]
+            _put_series(series, labels, TEMP_HEAT_STORAGE, store)
 
     if ambient:
-        for index, consumer in enumerate(_thermal_rc_consumers(profile)):
-            pool = _pool_temps(consumer, ambient, hours=hours)
-            if not pool:
-                continue
-            cid = str(consumer.get("id") or f"pool_{index}")
-            key = f"pool_{cid}"
-            series[key] = pool
-            labels[key] = _consumer_label(consumer, "Pool")
+        _add_pool_series(series, labels, profile, ambient, hours=hours)
 
     return series, labels
+
+
+def _put_series(
+    series: dict[str, list[float]], labels: dict[str, str], key: str, values: list[float]
+) -> None:
+    series[key] = values
+    labels[key] = TEMP_LABELS[key]
+
+
+def _climate_for_location(
+    profile: dict,
+    thermal_annual: dict | None,
+    *,
+    hours: int,
+) -> tuple[list[float] | None, object | None, object | None, object | None]:
+    """:func:`_climate_for_temperature_chart` at the profile's location; all None without one."""
+    location = _location_and_timezone(profile)
+    if location is None:
+        return None, None, None, None
+    lat, lon, timezone = location
+    return _climate_for_temperature_chart(
+        profile,
+        thermal_annual,
+        lat,
+        lon,
+        timezone,
+        hours=hours,
+    )
+
+
+def _add_pool_series(
+    series: dict[str, list[float]],
+    labels: dict[str, str],
+    profile: dict,
+    ambient: list[float],
+    *,
+    hours: int,
+) -> None:
+    for index, consumer in enumerate(_thermal_rc_consumers(profile)):
+        pool = _pool_temps(consumer, ambient, hours=hours)
+        if not pool:
+            continue
+        cid = str(consumer.get("id") or f"pool_{index}")
+        key = f"pool_{cid}"
+        series[key] = pool
+        labels[key] = _consumer_label(consumer, "Pool")
 
 
 def temperature_series_for_timestamps(

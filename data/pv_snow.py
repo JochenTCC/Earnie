@@ -121,18 +121,10 @@ def build_groups(
     that cannot be measured keeps ``measured_kw`` None (named in ``source``).
     """
     by_id = {str(p["id"]): p for p in pv_systems}
-
-    def _own_kw(pid: str) -> float | None:
-        value = scoped_live_w.get(_pv_key(pid))
-        return None if value is None else max(0.0, float(value)) / 1000.0
-
-    def _kwp(pid: str) -> float:
-        return float(by_id[pid].get("pv_kwp") or 0.0)
-
     groups: list[GroupCheck] = []
     by_inverter: dict[str, list[str]] = {}
     for pid in marked:
-        own = _own_kw(pid)
+        own = _own_kw(pid, scoped_live_w)
         if own is not None:
             groups.append(
                 GroupCheck(
@@ -140,7 +132,7 @@ def build_groups(
                     source=_pv_key(pid),
                     measured_kw=own if pid in raw_kw else None,
                     expected_kw=float(raw_kw.get(pid, 0.0)),
-                    kwp=_kwp(pid),
+                    kwp=_plane_kwp(by_id, pid),
                 )
             )
             continue
@@ -151,32 +143,58 @@ def build_groups(
         by_inverter.setdefault(iid, []).append(pid)
 
     for iid, planes in sorted(by_inverter.items()):
-        group = GroupCheck(
-            planes=sorted(planes),
-            source=_inv_key(iid),
-            expected_kw=sum(float(raw_kw.get(p, 0.0)) for p in planes),
-            kwp=sum(_kwp(p) for p in planes),
+        groups.append(
+            _inverter_group(
+                iid, planes, by_id=by_id, raw_kw=raw_kw, scoped_live_w=scoped_live_w
+            )
         )
-        inv_w = scoped_live_w.get(_inv_key(iid))
-        others = [
-            pid
-            for pid, pv in by_id.items()
-            if str(pv.get("inverter_id") or "").strip() == iid and pid not in planes
-        ]
-        missing_raw = sorted(
-            {p for p in planes if p not in raw_kw}
-            | {p for p in others if p not in raw_kw and _own_kw(p) is None}
-        )
-        if missing_raw:
-            group.source = f"Rohprognose fehlt: {', '.join(missing_raw)}"
-        elif inv_w is not None:
-            other_kw = 0.0
-            for pid in others:
-                own = _own_kw(pid)
-                other_kw += own if own is not None else float(raw_kw[pid])
-            group.measured_kw = max(0.0, float(inv_w) / 1000.0 - other_kw)
-        groups.append(group)
     return groups
+
+
+def _own_kw(pid: str, scoped_live_w: dict[str, float]) -> float | None:
+    """The plane's own measured PV in kW (floored at 0); None without a measurement."""
+    value = scoped_live_w.get(_pv_key(pid))
+    return None if value is None else max(0.0, float(value)) / 1000.0
+
+
+def _plane_kwp(by_id: dict[str, dict], pid: str) -> float:
+    return float(by_id[pid].get("pv_kwp") or 0.0)
+
+
+def _inverter_group(
+    iid: str,
+    planes: list[str],
+    *,
+    by_id: dict[str, dict],
+    raw_kw: dict[str, float],
+    scoped_live_w: dict[str, float],
+) -> GroupCheck:
+    """Group of the marked planes on inverter ``iid`` without their own measurement."""
+    group = GroupCheck(
+        planes=sorted(planes),
+        source=_inv_key(iid),
+        expected_kw=sum(float(raw_kw.get(p, 0.0)) for p in planes),
+        kwp=sum(_plane_kwp(by_id, p) for p in planes),
+    )
+    inv_w = scoped_live_w.get(_inv_key(iid))
+    others = [
+        pid
+        for pid, pv in by_id.items()
+        if str(pv.get("inverter_id") or "").strip() == iid and pid not in planes
+    ]
+    missing_raw = sorted(
+        {p for p in planes if p not in raw_kw}
+        | {p for p in others if p not in raw_kw and _own_kw(p, scoped_live_w) is None}
+    )
+    if missing_raw:
+        group.source = f"Rohprognose fehlt: {', '.join(missing_raw)}"
+    elif inv_w is not None:
+        other_kw = 0.0
+        for pid in others:
+            own = _own_kw(pid, scoped_live_w)
+            other_kw += own if own is not None else float(raw_kw[pid])
+        group.measured_kw = max(0.0, float(inv_w) / 1000.0 - other_kw)
+    return group
 
 
 def evaluate_release(
@@ -211,23 +229,7 @@ def evaluate_release(
                 group.source,
             )
             continue
-        group.judgeable = (
-            group.kwp > 0.0
-            and group.expected_kw > 0.0
-            and group.expected_kw >= JUDGEABLE_KW_PER_KWP * group.kwp
-        )
-        if not group.judgeable:
-            continue
-        group.share = group.measured_kw / group.expected_kw
-        for pid in group.planes:
-            if planes[pid]["last_counted_slot"] == slot:
-                continue
-            planes[pid]["last_counted_slot"] = slot
-            if group.share >= RELEASE_SHARE:
-                planes[pid]["good_cycles"] = int(planes[pid]["good_cycles"]) + 1
-            else:
-                planes[pid]["good_cycles"] = 0
-        if all(planes[p]["good_cycles"] >= RELEASE_QUARTER_HOURS for p in group.planes):
+        if _judge_group(group, planes, slot=slot):
             to_release.extend(group.planes)
     state = {"planes": planes, "history": list(state["history"])}
     if to_release:
@@ -236,6 +238,31 @@ def evaluate_release(
         )
         released.extend((p, pv_snow_state.REASON_MEASURED_SHARE) for p in to_release)
     return ReleaseResult(state=state, released=released, groups=groups)
+
+
+def _judge_group(group: GroupCheck, planes: dict[str, dict], *, slot: str) -> bool:
+    """Share rule for one measured group; True when all its planes reached the release count.
+
+    Sets ``group.judgeable`` / ``group.share`` and counts (or resets) the quarter-hour
+    ``slot`` once per plane in ``planes`` (updated in place).
+    """
+    group.judgeable = (
+        group.kwp > 0.0
+        and group.expected_kw > 0.0
+        and group.expected_kw >= JUDGEABLE_KW_PER_KWP * group.kwp
+    )
+    if not group.judgeable:
+        return False
+    group.share = group.measured_kw / group.expected_kw
+    for pid in group.planes:
+        if planes[pid]["last_counted_slot"] == slot:
+            continue
+        planes[pid]["last_counted_slot"] = slot
+        if group.share >= RELEASE_SHARE:
+            planes[pid]["good_cycles"] = int(planes[pid]["good_cycles"]) + 1
+        else:
+            planes[pid]["good_cycles"] = 0
+    return all(planes[p]["good_cycles"] >= RELEASE_QUARTER_HOURS for p in group.planes)
 
 
 # --- frost-free day (decided 2026-11-29) ---------------------------------------
@@ -283,39 +310,64 @@ def sample_frost(
     for plane, entry in sorted(planes.items()):
         bucket = entry["frost_day"]
         if bucket is not None and bucket["date"] != today.isoformat():
-            day = date.fromisoformat(bucket["date"])
-            total = quarter_hours_in_day(day, tz)
-            if day > _since_date(entry, plane, tz):
-                if bucket["samples"] < FROST_DAY_MIN_SAMPLE_SHARE * total:
-                    logger.warning(
-                        "PV-Schnee-Schalter %s: %s zählt nicht für die Frosttag-Regel — nur "
-                        "%d von %d Viertelstunden mit Außentemperatur.",
-                        plane,
-                        day.isoformat(),
-                        bucket["samples"],
-                        total,
-                    )
-                elif not bucket["frost"]:
-                    to_release.append(plane)
-                    continue
+            if _finished_day_releases(plane, entry, bucket, tz):
+                to_release.append(plane)
+                continue
             bucket = None
-        if temp_c is None or entry["last_temp_slot"] == slot:
-            entry["frost_day"] = bucket
-            continue
-        if bucket is None:
-            bucket = {"date": today.isoformat(), "frost": False, "samples": 0}
-        entry["frost_day"] = {
-            "date": bucket["date"],
-            "frost": bool(bucket["frost"] or float(temp_c) < FREEZING_C),
-            "samples": int(bucket["samples"]) + 1,
-        }
-        entry["last_temp_slot"] = slot
+        _record_frost_sample(entry, bucket, temp_c=temp_c, slot=slot, today=today)
     out = {"planes": planes, "history": list(state["history"])}
     if to_release:
         out = pv_snow_state.release(
             out, to_release, now=now, reason=pv_snow_state.REASON_FROST_FREE_DAY
         )
     return out, [(p, pv_snow_state.REASON_FROST_FREE_DAY) for p in to_release]
+
+
+def _finished_day_releases(
+    plane: str, entry: dict[str, Any], bucket: dict[str, Any], tz: tzinfo
+) -> bool:
+    """True when the finished day of ``bucket`` counts and had no frost sample.
+
+    A day not after the activation day never counts; one with too few samples is
+    logged (WARNING) and does not count either.
+    """
+    day = date.fromisoformat(bucket["date"])
+    total = quarter_hours_in_day(day, tz)
+    if day <= _since_date(entry, plane, tz):
+        return False
+    if bucket["samples"] < FROST_DAY_MIN_SAMPLE_SHARE * total:
+        logger.warning(
+            "PV-Schnee-Schalter %s: %s zählt nicht für die Frosttag-Regel — nur "
+            "%d von %d Viertelstunden mit Außentemperatur.",
+            plane,
+            day.isoformat(),
+            bucket["samples"],
+            total,
+        )
+        return False
+    return not bucket["frost"]
+
+
+def _record_frost_sample(
+    entry: dict[str, Any],
+    bucket: dict[str, Any] | None,
+    *,
+    temp_c: float | None,
+    slot: str,
+    today: date,
+) -> None:
+    """Store today's bucket in ``entry``, plus the sample when this quarter-hour has none yet."""
+    if temp_c is None or entry["last_temp_slot"] == slot:
+        entry["frost_day"] = bucket
+        return
+    if bucket is None:
+        bucket = {"date": today.isoformat(), "frost": False, "samples": 0}
+    entry["frost_day"] = {
+        "date": bucket["date"],
+        "frost": bool(bucket["frost"] or float(temp_c) < FREEZING_C),
+        "samples": int(bucket["samples"]) + 1,
+    }
+    entry["last_temp_slot"] = slot
 
 
 def read_outdoor_now_c(now: datetime) -> tuple[float | None, str | None]:

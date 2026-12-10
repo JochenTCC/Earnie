@@ -162,40 +162,58 @@ class Session:
     def get_json(self, url: str, params: dict[str, Any], *, timeout_s: float | None = None) -> Any:
         last_error: Exception | None = None
         for attempt in range(self.attempts):
-            timeout = self.timeout_s if timeout_s is None else float(timeout_s)
-            remaining = _remaining_budget_s()
-            if remaining is not None:
-                if remaining <= 0:
-                    raise _budget_exceeded(last_error)
-                timeout = min(timeout, remaining)
-            response: Response | None = None
-            started = time.monotonic()
-            try:
-                try:
-                    response = self.transport(url, params, timeout)
-                finally:
-                    _spend_budget(time.monotonic() - started)
-                if response.status_code not in RETRY_STATUS:
-                    response.raise_for_status()
-                    payload = response.json()
-                    self._pause(url)
-                    return payload
-                last_error = requests.HTTPError(f"{response.status_code} for url: {url}", response=response)
-            except (requests.ConnectionError, requests.Timeout) as exc:
-                raise ApiUnreachableError(f"API nicht erreichbar ({url}): {type(exc).__name__}") from exc
-            except requests.HTTPError as exc:
-                status = exc.response.status_code if exc.response is not None else None
-                if status not in RETRY_STATUS:
-                    raise
-                last_error = exc
-                response = exc.response
-            except requests.RequestException as exc:
-                last_error = exc
+            timeout = self._attempt_timeout(timeout_s, last_error)
+            done, payload, response, last_error = self._attempt(url, params, timeout)
+            if done:
+                return payload
             if attempt + 1 < self.attempts:
                 wait = _retry_after_s(response)
                 self._sleep(self.base_wait_s * (2**attempt) if wait is None else wait, last_error)
         assert last_error is not None  # every non-returning attempt sets it
         raise last_error
+
+    def _attempt_timeout(self, timeout_s: float | None, last_error: Exception | None) -> float:
+        """Request timeout of one attempt, capped by the :func:`fetch_budget` left."""
+        timeout = self.timeout_s if timeout_s is None else float(timeout_s)
+        remaining = _remaining_budget_s()
+        if remaining is None:
+            return timeout
+        if remaining <= 0:
+            raise _budget_exceeded(last_error)
+        return min(timeout, remaining)
+
+    def _attempt(
+        self, url: str, params: dict[str, Any], timeout: float
+    ) -> tuple[bool, Any, Response | None, Exception | None]:
+        """One request: ``(done, payload, response, error)``; raises what is not retried.
+
+        ``done`` True carries the payload; otherwise ``error`` is the retryable failure and
+        ``response`` the response whose ``Retry-After`` decides the wait (None if none).
+        """
+        response: Response | None = None
+        started = time.monotonic()
+        try:
+            try:
+                response = self.transport(url, params, timeout)
+            finally:
+                _spend_budget(time.monotonic() - started)
+            if response.status_code not in RETRY_STATUS:
+                response.raise_for_status()
+                payload = response.json()
+                self._pause(url)
+                return True, payload, response, None
+            return False, None, response, requests.HTTPError(
+                f"{response.status_code} for url: {url}", response=response
+            )
+        except (requests.ConnectionError, requests.Timeout) as exc:
+            raise ApiUnreachableError(f"API nicht erreichbar ({url}): {type(exc).__name__}") from exc
+        except requests.HTTPError as exc:
+            status = exc.response.status_code if exc.response is not None else None
+            if status not in RETRY_STATUS:
+                raise
+            return False, None, exc.response, exc
+        except requests.RequestException as exc:
+            return False, None, response, exc
 
     def _pause(self, url: str) -> None:
         pause = self.pause_after_s.get(urlsplit(url).hostname or "")

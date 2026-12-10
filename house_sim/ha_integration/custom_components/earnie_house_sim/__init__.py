@@ -94,6 +94,39 @@ def _with_archetype(fields: dict) -> vol.Schema:
     return vol.Schema({**fields, vol.Optional("archetype"): cv.string})
 
 
+def _overlay_car_arrives(coord: HouseSimCoordinator, call: ServiceCall) -> None:
+    """``car_arrives`` on the overlay: wallbox + ev with a wallbox model, else ``power_w``."""
+    wallbox = call.data.get("wallbox")
+    ev = call.data.get("ev")
+    if not coord.has_wallbox_model:
+        if wallbox or ev:
+            raise vol.Invalid("car_arrives: this archetype has no wallbox model; use power_w")
+        coord.overlay.car_arrives(float(call.data.get("power_w", 7000)))
+        return
+    params = coord.package.house_params
+    if wallbox not in {w.id for w in parse_wallboxes(params)}:
+        raise vol.Invalid(f"car_arrives: unknown or missing wallbox {wallbox!r}")
+    if ev not in {e.id for e in parse_evs(params)}:
+        raise vol.Invalid(f"car_arrives: unknown or missing ev {ev!r}")
+    soc = call.data.get("soc_pct")
+    coord.overlay.car_arrives(
+        wallbox=str(wallbox), ev=str(ev), soc_pct=None if soc is None else float(soc)
+    )
+
+
+def _overlay_car_leaves(coord: HouseSimCoordinator, call: ServiceCall) -> None:
+    """``car_leaves`` on the overlay: named wallbox with a wallbox model, else the single car."""
+    wallbox = call.data.get("wallbox")
+    if not coord.has_wallbox_model:
+        if wallbox:
+            raise vol.Invalid("car_leaves: this archetype has no wallbox model")
+        coord.overlay.car_leaves()
+        return
+    if wallbox not in {w.id for w in parse_wallboxes(coord.package.house_params)}:
+        raise vol.Invalid(f"car_leaves: unknown or missing wallbox {wallbox!r}")
+    coord.overlay.car_leaves(wallbox=str(wallbox))
+
+
 def _register_services(hass: HomeAssistant) -> None:
     if hass.services.has_service(DOMAIN, "cloud_pass"):
         return
@@ -107,35 +140,12 @@ def _register_services(hass: HomeAssistant) -> None:
 
     async def car_arrives(call: ServiceCall) -> None:
         coord = _coordinator(hass, call)
-        wallbox = call.data.get("wallbox")
-        ev = call.data.get("ev")
-        if coord.has_wallbox_model:
-            params = coord.package.house_params
-            if wallbox not in {w.id for w in parse_wallboxes(params)}:
-                raise vol.Invalid(f"car_arrives: unknown or missing wallbox {wallbox!r}")
-            if ev not in {e.id for e in parse_evs(params)}:
-                raise vol.Invalid(f"car_arrives: unknown or missing ev {ev!r}")
-            soc = call.data.get("soc_pct")
-            coord.overlay.car_arrives(
-                wallbox=str(wallbox), ev=str(ev), soc_pct=None if soc is None else float(soc)
-            )
-        else:
-            if wallbox or ev:
-                raise vol.Invalid("car_arrives: this archetype has no wallbox model; use power_w")
-            coord.overlay.car_arrives(float(call.data.get("power_w", 7000)))
+        _overlay_car_arrives(coord, call)
         await coord.async_request_refresh()
 
     async def car_leaves(call: ServiceCall) -> None:
         coord = _coordinator(hass, call)
-        wallbox = call.data.get("wallbox")
-        if coord.has_wallbox_model:
-            if wallbox not in {w.id for w in parse_wallboxes(coord.package.house_params)}:
-                raise vol.Invalid(f"car_leaves: unknown or missing wallbox {wallbox!r}")
-            coord.overlay.car_leaves(wallbox=str(wallbox))
-        else:
-            if wallbox:
-                raise vol.Invalid("car_leaves: this archetype has no wallbox model")
-            coord.overlay.car_leaves()
+        _overlay_car_leaves(coord, call)
         await coord.async_request_refresh()
 
     async def load_spike(call: ServiceCall) -> None:
