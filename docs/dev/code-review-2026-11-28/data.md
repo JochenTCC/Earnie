@@ -1,6 +1,6 @@
 # data/ review, remaining part (2026-11-28, high, correctness)
 
-Read-only package review by a side session; findings are not fixed yet. Open items: `backlog/Backlog.md` → **Code review by package: remaining order**.
+Read-only package review by a side session. All findings are fixed or decided (2026-11-30): `backlog/Backlog-Erledigt.md` → **Findings of the 2026-11-28 rest reviews done**.
 
 Read-only. Reviewed in three parallel reviewer agents; I verified the findings marked (v) myself in the code.
 Severity H/M/L. CONFIRMED = traced or snippet, PLAUSIBLE = traced, impact not proven.

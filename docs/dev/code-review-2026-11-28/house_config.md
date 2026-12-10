@@ -1,6 +1,6 @@
 # house_config/ review, remaining modules (high, 2026-11-28, read-only)
 
-Read-only package review by a side session; findings are not fixed yet. Open items: `backlog/Backlog.md` → **Code review by package: remaining order**.
+Read-only package review by a side session. All findings are fixed or decided (2026-11-30): `backlog/Backlog-Erledigt.md` → **Findings of the 2026-11-28 rest reviews done**.
 
 Five parallel reviewer agents (groups A–E), each finding re-checked against the code
 (the key lines read again by the coordinating session; most reproduced by the agents with venv snippets).
