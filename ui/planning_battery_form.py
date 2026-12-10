@@ -164,6 +164,37 @@ def _render_battery_select() -> dict:
 
 
 
+def _attached_ids_from_fields(fields: dict) -> list[str]:
+    """Attached consumer ids from the form; the singular field when the list is empty."""
+    attached_ids = [
+        str(cid).strip()
+        for cid in (fields.get("attached_consumer_ids") or [])
+        if str(cid or "").strip()
+    ]
+    if attached_ids:
+        return attached_ids
+    singular = str(fields.get("attached_consumer_id") or "").strip()
+    return [singular] if singular else []
+
+
+def _add_powerstation_payload_fields(payload: dict, fields: dict) -> None:
+    payload["backing"] = fields.get("backing") or "virtual"
+    payload["role"] = fields.get("role") or "single_use"
+    attached_ids = _attached_ids_from_fields(fields)
+    payload["attached_consumer_ids"] = attached_ids
+    payload["attached_consumer_id"] = attached_ids[0] if attached_ids else ""
+    if str(payload.get("backing") or "") == BACKING_VIRTUAL:
+        payload.pop("inverter_id", None)
+
+
+def _provisional_label(fields: dict) -> str:
+    return str(
+        fields.get(ID_PROVISIONAL_LABEL_KEY)
+        or st.session_state.get(_SESSION_PROVISIONAL_LABEL_KEY)
+        or ""
+    ).strip()
+
+
 def _battery_save_payload(fields: dict) -> dict:
     payload = {
         "label": fields["label"],
@@ -190,29 +221,11 @@ def _battery_save_payload(fields: dict) -> dict:
     inv_id = str(fields.get("inverter_id") or "").strip()
     if inv_id:
         payload["inverter_id"] = inv_id
-    provisional = str(
-        fields.get(ID_PROVISIONAL_LABEL_KEY)
-        or st.session_state.get(_SESSION_PROVISIONAL_LABEL_KEY)
-        or ""
-    ).strip()
+    provisional = _provisional_label(fields)
     if provisional:
         payload[ID_PROVISIONAL_LABEL_KEY] = provisional
     if payload["type"] == "powerstation":
-        payload["backing"] = fields.get("backing") or "virtual"
-        payload["role"] = fields.get("role") or "single_use"
-        attached_ids = [
-            str(cid).strip()
-            for cid in (fields.get("attached_consumer_ids") or [])
-            if str(cid or "").strip()
-        ]
-        if not attached_ids:
-            singular = str(fields.get("attached_consumer_id") or "").strip()
-            if singular:
-                attached_ids = [singular]
-        payload["attached_consumer_ids"] = attached_ids
-        payload["attached_consumer_id"] = attached_ids[0] if attached_ids else ""
-        if str(payload.get("backing") or "") == BACKING_VIRTUAL:
-            payload.pop("inverter_id", None)
+        _add_powerstation_payload_fields(payload, fields)
     return payload
 
 
@@ -343,6 +356,35 @@ def _render_battery_delete(stable_id: str) -> None:
     st.rerun()
 
 
+def _battery_inverter_missing(fields: dict) -> bool:
+    """True when the battery needs an inverter selection and has none."""
+    bat_type = str(fields.get("type") or "house").strip().lower()
+    backing = str(fields.get("backing") or BACKING_VIRTUAL).strip().lower()
+    needs_inv = not (bat_type == "powerstation" and backing == BACKING_VIRTUAL)
+    inv_ok = (not needs_inv) or bool(str(fields.get("inverter_id") or "").strip()) or (
+        bat_type == "powerstation" and backing != BACKING_VIRTUAL
+    )
+    return needs_inv and not inv_ok
+
+
+def _battery_form_blockers(fields: dict) -> list[str]:
+    """Missing / invalid fields that keep the battery form from saving."""
+    label = fields["label"]
+    blockers: list[str] = []
+    if not str(label or "").strip():
+        blockers.append("Bezeichnung")
+    if float(fields["capacity"] or 0) <= 0:
+        blockers.append("Kapazität > 0")
+    if _battery_inverter_missing(fields):
+        blockers.append("Wechselrichter wählen (Tab Wechselrichter zuerst anlegen)")
+    # The widgets allow 0 (same range as the validation (0, 1]); 0 itself is invalid.
+    if float(fields["efficiency"] or 0) <= 0:
+        blockers.append("Wirkungsgrad > 0")
+    if float(fields["threshold_percent"] or 0) <= 0:
+        blockers.append("Leistungs-Schwelle > 0")
+    return blockers
+
+
 def render_battery_planning_tab() -> None:
     st.caption(
         "Nicht optional, da ansonsten identisch mit Nicht optimierter Referenz."
@@ -358,24 +400,7 @@ def render_battery_planning_tab() -> None:
         battery_id=stable_id,
     )
     label = fields["label"]
-    bat_type = str(fields.get("type") or "house").strip().lower()
-    backing = str(fields.get("backing") or BACKING_VIRTUAL).strip().lower()
-    needs_inv = not (bat_type == "powerstation" and backing == BACKING_VIRTUAL)
-    inv_ok = (not needs_inv) or bool(str(fields.get("inverter_id") or "").strip()) or (
-        bat_type == "powerstation" and backing != BACKING_VIRTUAL
-    )
-    blockers: list[str] = []
-    if not str(label or "").strip():
-        blockers.append("Bezeichnung")
-    if float(fields["capacity"] or 0) <= 0:
-        blockers.append("Kapazität > 0")
-    if needs_inv and not inv_ok:
-        blockers.append("Wechselrichter wählen (Tab Wechselrichter zuerst anlegen)")
-    # The widgets allow 0 (same range as the validation (0, 1]); 0 itself is invalid.
-    if float(fields["efficiency"] or 0) <= 0:
-        blockers.append("Wirkungsgrad > 0")
-    if float(fields["threshold_percent"] or 0) <= 0:
-        blockers.append("Leistungs-Schwelle > 0")
+    blockers = _battery_form_blockers(fields)
     ready = not blockers
     if not ready:
         warn_not_saved("Batterie", blockers)

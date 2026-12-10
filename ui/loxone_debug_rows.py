@@ -283,12 +283,8 @@ def _read_row_from_check(
     )
 
 
-def build_read_rows(
-    checks: list[LoxoneCheck],
-    read_at: str,
-    *,
-    expected_fields: list[str] | None = None,
-) -> list[dict[str, str]]:
+def _checks_by_live_field(checks: list[LoxoneCheck]) -> dict[str, LoxoneCheck]:
+    """Canonical live read field → its check (the last one wins)."""
     by_label: dict[str, LoxoneCheck] = {}
     for item in checks:
         if not is_live_read_field(item.label):
@@ -296,37 +292,46 @@ def build_read_rows(
         key = canonicalize_live_display_field(item.label, has_batteries=False)
         if key:
             by_label[key] = item
+    return by_label
+
+
+def _read_row_for_field(
+    field: str, item: LoxoneCheck | None, read_at: str
+) -> dict[str, str]:
+    """One Live-Lesen row: push inbox first where it applies, else the check."""
+    mapping = str(item.io_name or "").strip() if item is not None else ""
+    if ehal_live.is_ha_push_transport():
+        push_row = _try_push_live_row(field, read_at=read_at, backend="ha")
+        if push_row is not None:
+            return push_row
+        return _empty_mapped_read_row(field, read_at)
+    if item is None or not mapping:
+        push_row = _try_push_live_row(field, read_at=read_at)
+        if push_row is not None:
+            return push_row
+        if item is None:
+            return _empty_mapped_read_row(field, read_at)
+    return _read_row_from_check(field, item, mapping=mapping, read_at=read_at)
+
+
+def build_read_rows(
+    checks: list[LoxoneCheck],
+    read_at: str,
+    *,
+    expected_fields: list[str] | None = None,
+) -> list[dict[str, str]]:
+    by_label = _checks_by_live_field(checks)
     ordered = ordered_union(
         expected_fields
         if expected_fields is not None
         else expected_live_read_fields(network_backend=False),
         list(by_label),
     )
-    rows: list[dict[str, str]] = []
-    for field in ordered:
-        if not is_live_read_field(field):
-            continue
-        item = by_label.get(field)
-        mapping = str(item.io_name or "").strip() if item is not None else ""
-        if ehal_live.is_ha_push_transport():
-            push_row = _try_push_live_row(field, read_at=read_at, backend="ha")
-            if push_row is not None:
-                rows.append(push_row)
-            else:
-                rows.append(_empty_mapped_read_row(field, read_at))
-            continue
-        if item is None or not mapping:
-            push_row = _try_push_live_row(field, read_at=read_at)
-            if push_row is not None:
-                rows.append(push_row)
-                continue
-            if item is None:
-                rows.append(_empty_mapped_read_row(field, read_at))
-                continue
-        rows.append(
-            _read_row_from_check(field, item, mapping=mapping, read_at=read_at)
-        )
-    return rows
+    return [
+        _read_row_for_field(field, by_label.get(field), read_at)
+        for field in ordered
+        if is_live_read_field(field)
+    ]
 
 
 def _telemetry_source_map(mapping: dict[str, str] | None) -> dict[str, str]:

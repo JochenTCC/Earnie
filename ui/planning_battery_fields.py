@@ -41,6 +41,38 @@ from ui.planning_battery_state import (
 
 
 
+def _profiles_iterable(doc: dict):
+    """Profiles of a house-profile document (dict values or list; else none)."""
+    # load_house_profiles_document normalizes profiles to dict[id → profile].
+    raw_profiles = doc.get("profiles") or {}
+    if isinstance(raw_profiles, dict):
+        return raw_profiles.values()
+    if isinstance(raw_profiles, list):
+        return raw_profiles
+    return []
+
+
+def _manual_consumer_id(consumer: object) -> str:
+    """Stripped id of a manual consumer; empty for other entries."""
+    if not isinstance(consumer, dict):
+        return ""
+    if str(consumer.get("earnie_role") or "").strip().lower() != "manual":
+        return ""
+    return str(consumer.get("id") or "").strip()
+
+
+def _add_manual_consumer_options(
+    profile: dict, options: list[str], labels: dict[str, str]
+) -> None:
+    for consumer in profile.get("consumers") or []:
+        cid = _manual_consumer_id(consumer)
+        if not cid or cid in labels:
+            continue
+        options.append(cid)
+        clabel = str(consumer.get("label") or cid).strip() or cid
+        labels[cid] = f"{clabel} ({cid})"
+
+
 def _manual_consumer_options() -> tuple[list[str], dict[str, str]]:
     """Manual consumer ids of the live house profile for Powerstation attachment.
 
@@ -56,32 +88,14 @@ def _manual_consumer_options() -> tuple[list[str], dict[str, str]]:
     except (OSError, ValueError) as exc:
         st.error(f"Hausprofile nicht lesbar — Verbraucher-Auswahl leer: {exc}")
         return options, labels
-    # load_house_profiles_document normalizes profiles to dict[id → profile].
-    raw_profiles = doc.get("profiles") or {}
-    if isinstance(raw_profiles, dict):
-        profile_iter = raw_profiles.values()
-    elif isinstance(raw_profiles, list):
-        profile_iter = raw_profiles
-    else:
-        profile_iter = []
+    profile_iter = _profiles_iterable(doc)
     live_id = resolve_live_profile_id(doc)
     if not live_id:
         st.caption(NO_LIVE_PROFILE_FOR_POWERSTATION)
         return options, labels
     for profile in profile_iter:
-        if not isinstance(profile, dict) or str(profile.get("id") or "") != live_id:
-            continue
-        for consumer in profile.get("consumers") or []:
-            if not isinstance(consumer, dict):
-                continue
-            if str(consumer.get("earnie_role") or "").strip().lower() != "manual":
-                continue
-            cid = str(consumer.get("id") or "").strip()
-            if not cid or cid in labels:
-                continue
-            options.append(cid)
-            clabel = str(consumer.get("label") or cid).strip() or cid
-            labels[cid] = f"{clabel} ({cid})"
+        if isinstance(profile, dict) and str(profile.get("id") or "") == live_id:
+            _add_manual_consumer_options(profile, options, labels)
     return options, labels
 
 

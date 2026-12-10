@@ -184,6 +184,47 @@ def _period_year_label(period: dict, month_years: dict[int, int]) -> str:
     return f"{years[0]}–{years[-1]}"
 
 
+def _cases_by_anchor_key(cases: list[dict]) -> dict[str, list[dict]]:
+    cases_by_anchor: dict[str, list[dict]] = {}
+    for case in cases:
+        anchor = case.get("window_anchor")
+        if not anchor:
+            continue
+        key = normalize_window_anchor_key(str(anchor))
+        cases_by_anchor.setdefault(key, []).append(case)
+    return cases_by_anchor
+
+
+def _cell_anchor_and_in_run(
+    cell_date: date,
+    *,
+    stored: dict[date, str] | None,
+    period_bounds: tuple[date, date] | None,
+    run_anchor_keys: set[str],
+) -> tuple[str | None, bool]:
+    if stored is not None:
+        anchor_key = stored.get(cell_date)
+        return anchor_key, anchor_key is not None and anchor_key in run_anchor_keys
+    anchor_key = normalize_window_anchor_key(anchor_for_calendar_date(cell_date))
+    in_period = (
+        period_bounds is not None
+        and period_bounds[0] <= cell_date <= period_bounds[1]
+    )
+    return anchor_key, in_period and anchor_key in run_anchor_keys
+
+
+def _worst_cases_by_scenario(day_cases: list[dict]) -> dict[str, dict]:
+    cases_by_scenario: dict[str, dict] = {}
+    for scenario_id in {str(c.get("scenario_id", "?")) for c in day_cases}:
+        scenario_cases = [
+            c for c in day_cases if str(c.get("scenario_id")) == scenario_id
+        ]
+        worst = _worst_case_for_scenario(scenario_cases)
+        if worst is not None:
+            cases_by_scenario[scenario_id] = worst
+    return cases_by_scenario
+
+
 def build_deviation_calendar_index(
     meta: dict,
     cases: list[dict],
@@ -202,46 +243,27 @@ def build_deviation_calendar_index(
     run_anchor_keys = {
         normalize_window_anchor_key(anchor) for anchor in run_anchors
     }
-
-    cases_by_anchor: dict[str, list[dict]] = {}
-    for case in cases:
-        anchor = case.get("window_anchor")
-        if not anchor:
-            continue
-        key = normalize_window_anchor_key(str(anchor))
-        cases_by_anchor.setdefault(key, []).append(case)
+    cases_by_anchor = _cases_by_anchor_key(cases)
 
     index: dict[date, CalendarCellState] = {}
     for month, year in month_years.items():
         days_in_month = calendar.monthrange(year, month)[1]
         for day in range(1, days_in_month + 1):
             cell_date = date(year, month, day)
-            if stored is not None:
-                anchor_key = stored.get(cell_date)
-                in_run = anchor_key is not None and anchor_key in run_anchor_keys
-            else:
-                anchor_key = normalize_window_anchor_key(anchor_for_calendar_date(cell_date))
-                in_period = (
-                    period_bounds is not None
-                    and period_bounds[0] <= cell_date <= period_bounds[1]
-                )
-                in_run = in_period and anchor_key in run_anchor_keys
+            anchor_key, in_run = _cell_anchor_and_in_run(
+                cell_date,
+                stored=stored,
+                period_bounds=period_bounds,
+                run_anchor_keys=run_anchor_keys,
+            )
             day_cases = cases_by_anchor.get(anchor_key, []) if anchor_key else []
-            cases_by_scenario: dict[str, dict] = {}
-            for scenario_id in {str(c.get("scenario_id", "?")) for c in day_cases}:
-                scenario_cases = [
-                    c for c in day_cases if str(c.get("scenario_id")) == scenario_id
-                ]
-                worst = _worst_case_for_scenario(scenario_cases)
-                if worst is not None:
-                    cases_by_scenario[scenario_id] = worst
             severity = worst_severity(day_cases) if in_run else SEVERITY_DISABLED
             index[cell_date] = CalendarCellState(
                 date=cell_date,
                 in_run=in_run,
                 severity=severity,
                 anchor_iso=anchor_key if in_run else None,
-                cases_by_scenario=cases_by_scenario,
+                cases_by_scenario=_worst_cases_by_scenario(day_cases),
             )
     return index
 
@@ -355,6 +377,34 @@ def _default_visible_month(
     return 1
 
 
+def _render_day_cell(
+    year: int,
+    month: int,
+    day: int | None,
+    index: dict[date, CalendarCellState],
+    selected_date: date | None,
+) -> bool:
+    """Draw one grid cell; ``True`` when its day button was clicked."""
+    if day is None:
+        st.write("")
+        return False
+    cell_date = date(year, month, day)
+    cell = index[cell_date]
+    if not cell.in_run:
+        st.button(str(day), disabled=True, key=f"cal_off_{cell_date.isoformat()}")
+        return False
+    marker = _DAY_MARKER.get(cell.severity, "🟢")
+    label = f"{marker}{day}"
+    is_selected = selected_date == cell_date
+    return bool(
+        st.button(
+            label,
+            key=f"cal_day_{cell_date.isoformat()}",
+            type="primary" if is_selected else "secondary",
+        )
+    )
+
+
 def _render_month(
     year: int,
     month: int,
@@ -370,23 +420,8 @@ def _render_month(
         day_cols = st.columns(7)
         for col, day in zip(day_cols, week, strict=True):
             with col:
-                if day is None:
-                    st.write("")
-                    continue
-                cell_date = date(year, month, day)
-                cell = index[cell_date]
-                if not cell.in_run:
-                    st.button(str(day), disabled=True, key=f"cal_off_{cell_date.isoformat()}")
-                    continue
-                marker = _DAY_MARKER.get(cell.severity, "🟢")
-                label = f"{marker}{day}"
-                is_selected = selected_date == cell_date
-                if st.button(
-                    label,
-                    key=f"cal_day_{cell_date.isoformat()}",
-                    type="primary" if is_selected else "secondary",
-                ):
-                    clicked = cell_date
+                if _render_day_cell(year, month, day, index, selected_date):
+                    clicked = date(year, month, day)
     return clicked
 
 

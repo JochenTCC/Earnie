@@ -1,4 +1,7 @@
-"""Battery CRUD and Powerstation <-> consumer attachment sync (split from ``house_config_entities_io``).
+"""Battery CRUD (split from ``house_config_entities_io``).
+
+Powerstation <-> consumer attachment sync lives in ``ui.house_config_powerstation_links``
+and is re-exported here.
 
 Shared document helpers (``_load_components_document`` ...) are resolved through
 ``ui.house_config_entities_io`` at call time so patches on that module stay effective.
@@ -6,221 +9,20 @@ Names stay importable from ``ui.house_config_entities_io`` / ``ui.house_config_i
 """
 from __future__ import annotations
 
+from ui.house_config_powerstation_links import (  # noqa: F401 — re-exports
+    NO_LIVE_PROFILE_FOR_POWERSTATION,
+    _attached_ids_from_battery,
+    _strip_attached_from_other_powerstations,
+    live_profile_id_for_powerstation_links,
+    sync_consumers_from_powerstation_attached,
+    sync_powerstation_attached_from_consumers,
+)
+
 
 def _ent():
     from ui import house_config_entities_io
 
     return house_config_entities_io
-
-
-def _attached_ids_from_battery(item: dict) -> list[str]:
-    ids = [
-        str(cid).strip()
-        for cid in (item.get("attached_consumer_ids") or [])
-        if str(cid or "").strip()
-    ]
-    if ids:
-        return ids
-    singular = str(item.get("attached_consumer_id") or "").strip()
-    return [singular] if singular else []
-
-
-def sync_powerstation_attached_from_consumers(consumers: list[dict]) -> None:
-    """Write attached_consumer_ids on powerstations linked via reserve mode."""
-    from house_config.powerstation import (
-        BACKING_PHYSICAL,
-        reserve_links_from_consumers,
-    )
-
-    links = reserve_links_from_consumers(consumers)
-    data = _ent()._load_components_document()
-    batteries = list(data.get("batteries") or [])
-    changed = False
-    for item in batteries:
-        if not isinstance(item, dict):
-            continue
-        bid = str(item.get("id") or "").strip()
-        if str(item.get("type") or "house").strip().lower() != "powerstation":
-            continue
-        # Authoritative from consumers: missing key → clear attached list.
-        new_ids = list(links.get(bid, []))
-        backing = str(item.get("backing") or "virtual").strip().lower()
-        if backing == BACKING_PHYSICAL and len(new_ids) > 1:
-            new_ids = new_ids[:1]
-        old_ids = _attached_ids_from_battery(item)
-        if old_ids != new_ids:
-            item["attached_consumer_ids"] = new_ids
-            item["attached_consumer_id"] = new_ids[0] if new_ids else ""
-            changed = True
-    if changed:
-        data["batteries"] = batteries
-        _ent()._save_components_document(data)
-
-
-def _strip_attached_from_other_powerstations(
-    powerstation_id: str, claimed: set[str]
-) -> None:
-    """Remove claimed consumer ids from sibling powerstation attached lists."""
-    if not claimed:
-        return
-    data = _ent()._load_components_document()
-    batteries = list(data.get("batteries") or [])
-    changed = False
-    for item in batteries:
-        if not isinstance(item, dict):
-            continue
-        bid = str(item.get("id") or "").strip()
-        if bid == powerstation_id:
-            continue
-        if str(item.get("type") or "house").strip().lower() != "powerstation":
-            continue
-        old_ids = _attached_ids_from_battery(item)
-        new_ids = [cid for cid in old_ids if cid not in claimed]
-        if new_ids != old_ids:
-            item["attached_consumer_ids"] = new_ids
-            item["attached_consumer_id"] = new_ids[0] if new_ids else ""
-            changed = True
-    if changed:
-        data["batteries"] = batteries
-        _ent()._save_components_document(data)
-
-
-NO_LIVE_PROFILE_FOR_POWERSTATION = (
-    "Angeschlossene Verbraucher der Powerstation nicht übernommen: Es gibt kein "
-    "Live-Szenario mit gültigem Hausprofil. Die Zuordnung gilt für das Hausprofil des "
-    "Live-Szenarios — zuerst das Live-Szenario mit einem Hausprofil anlegen."
-)
-
-
-def _profiles_of(doc: dict) -> list[dict]:
-    raw_profiles = doc.get("profiles") or {}
-    if isinstance(raw_profiles, dict):
-        return [p for p in raw_profiles.values() if isinstance(p, dict)]
-    if isinstance(raw_profiles, list):
-        return [p for p in raw_profiles if isinstance(p, dict)]
-    return []
-
-
-def live_profile_id_for_powerstation_links() -> str:
-    """Live house profile id; ``ValueError`` (German) when none resolves."""
-    from ui import house_config_io as _io
-
-    live_id = _ent().resolve_live_profile_id(_io.load_house_profiles())
-    if not live_id:
-        raise ValueError(NO_LIVE_PROFILE_FOR_POWERSTATION)
-    return live_id
-
-
-def _rename_other_profile_link(
-    consumer: dict, rec: dict, current_ps: str, *, ps_id: str, previous: str
-) -> bool:
-    """Non-live profile: move a link to the old powerstation id to the new one."""
-    if previous and previous != ps_id and current_ps == previous:
-        rec["powerstation_id"] = ps_id
-        consumer["appliance_recommendation"] = rec
-        return True
-    return False
-
-
-def _apply_live_profile_link(
-    consumer: dict,
-    rec: dict,
-    current_ps: str,
-    cid: str,
-    *,
-    ps_id: str,
-    previous: str,
-    wanted: set[str],
-) -> bool:
-    """Live profile: reserve mode for wanted consumers, advice for dropped ones."""
-    from house_config.powerstation import MODE_ADVICE, MODE_RESERVE
-
-    if cid in wanted:
-        if (
-            str(rec.get("mode") or "").strip().lower() == MODE_RESERVE
-            and current_ps == ps_id
-        ):
-            return False
-        rec["mode"] = MODE_RESERVE
-        rec["powerstation_id"] = ps_id
-        consumer["appliance_recommendation"] = rec
-        return True
-    if current_ps in {ps_id, previous} - {""}:
-        rec["mode"] = MODE_ADVICE
-        rec.pop("powerstation_id", None)
-        consumer["appliance_recommendation"] = rec
-        return True
-    return False
-
-
-def _sync_consumer_powerstation_link(
-    consumer: object,
-    *,
-    is_live: bool,
-    ps_id: str,
-    previous: str,
-    wanted: set[str],
-) -> bool:
-    """Update one consumer's reserve link; return True if it changed."""
-    if not isinstance(consumer, dict):
-        return False
-    cid = str(consumer.get("id") or "").strip()
-    if not cid:
-        return False
-    rec_raw = consumer.get("appliance_recommendation")
-    rec = dict(rec_raw) if isinstance(rec_raw, dict) else {}
-    current_ps = str(rec.get("powerstation_id") or "").strip()
-    if not is_live:
-        return _rename_other_profile_link(
-            consumer, rec, current_ps, ps_id=ps_id, previous=previous
-        )
-    return _apply_live_profile_link(
-        consumer, rec, current_ps, cid, ps_id=ps_id, previous=previous, wanted=wanted
-    )
-
-
-def sync_consumers_from_powerstation_attached(
-    powerstation_id: str,
-    attached_ids: list[str],
-    *,
-    old_id: str = "",
-    links_changed: bool = True,
-) -> None:
-    """Battery-form authoritative: push the attached list into the live profile's consumers.
-
-    The links belong to the live house profile (the runtime reads them against its
-    consumers); other profiles keep their own reserve links. On a rename
-    (``old_id``) their links to the old id move to the new one. A link change
-    (``links_changed``) needs the live profile (``ValueError`` otherwise); a pure
-    rename works without one.
-    """
-    from ui import house_config_io as _io
-
-    ps_id = str(powerstation_id or "").strip()
-    if not ps_id:
-        return
-    previous = str(old_id or "").strip()
-    wanted = {str(cid).strip() for cid in attached_ids if str(cid or "").strip()}
-    doc = _io.load_house_profiles()
-    live_id = _ent().resolve_live_profile_id(doc)
-    if not live_id and links_changed:
-        raise ValueError(NO_LIVE_PROFILE_FOR_POWERSTATION)
-    # No live profile on a pure rename: only the other-profile rewrite below applies.
-    changed = False
-    for profile in _profiles_of(doc):
-        is_live = str(profile.get("id") or "").strip() == live_id
-        for consumer in profile.get("consumers") or []:
-            if _sync_consumer_powerstation_link(
-                consumer,
-                is_live=is_live,
-                ps_id=ps_id,
-                previous=previous,
-                wanted=wanted,
-            ):
-                changed = True
-    if changed:
-        _io.save_house_profiles(doc)
-    _strip_attached_from_other_powerstations(ps_id, wanted)
 
 
 def _scrub_battery_ids_from_scenarios(target: str) -> bool:
@@ -319,6 +121,24 @@ _BATTERY_FLOAT_SOURCES = (
 )
 
 
+_BATTERY_RAW_PASSTHROUGH_KEYS = ("control", "regulates_on", "type")
+_POWERSTATION_RAW_KEYS = ("backing", "role", "attached_consumer_id", "attached_consumer_ids")
+
+
+def _first_present(raw_spec: dict, sources: tuple[str, ...]):
+    """Value of the first key in ``sources`` that is not ``None`` in ``raw_spec``."""
+    for src in sources:
+        if raw_spec.get(src) is not None:
+            return raw_spec.get(src)
+    return None
+
+
+def _copy_present_keys(spec: dict, raw_spec: dict, keys: tuple[str, ...]) -> None:
+    for key in keys:
+        if raw_spec.get(key) is not None:
+            spec[key] = raw_spec[key]
+
+
 def _battery_spec_from_raw(raw_spec: dict, *, entity_id: str, label: str) -> dict:
     """Spec fields taken from the raw form payload (no disk merge yet)."""
     spec = {
@@ -333,26 +153,14 @@ def _battery_spec_from_raw(raw_spec: dict, *, entity_id: str, label: str) -> dic
         spec["idle_drain_kw"] = float(raw_spec["idle_drain_kw"])
     # Virtual PS may omit electrical fields; inheritance fills them before normalize.
     for key, sources in _BATTERY_FLOAT_SOURCES:
-        raw_val = None
-        for src in sources:
-            if raw_spec.get(src) is not None:
-                raw_val = raw_spec.get(src)
-                break
+        raw_val = _first_present(raw_spec, sources)
         if raw_val is not None:
             spec[key] = float(raw_val)
-    if raw_spec.get("control") is not None:
-        spec["control"] = raw_spec["control"]
-    if raw_spec.get("regulates_on") is not None:
-        spec["regulates_on"] = raw_spec["regulates_on"]
-    if raw_spec.get("type") is not None:
-        spec["type"] = raw_spec["type"]
-    if raw_spec.get("inverter_id") is not None:
-        inv_raw = str(raw_spec.get("inverter_id") or "").strip()
-        if inv_raw:
-            spec["inverter_id"] = inv_raw
-    for key in ("backing", "role", "attached_consumer_id", "attached_consumer_ids"):
-        if raw_spec.get(key) is not None:
-            spec[key] = raw_spec[key]
+    _copy_present_keys(spec, raw_spec, _BATTERY_RAW_PASSTHROUGH_KEYS)
+    inv_raw = str(raw_spec.get("inverter_id") or "").strip()
+    if inv_raw:
+        spec["inverter_id"] = inv_raw
+    _copy_present_keys(spec, raw_spec, _POWERSTATION_RAW_KEYS)
     return spec
 
 
@@ -366,26 +174,33 @@ _EXISTING_TYPE_FIELD_KEYS = (
 )
 
 
+def _stored_battery_by_id(batteries: list[dict], lookup_id: str) -> dict | None:
+    """First stored battery whose id is ``lookup_id``; ``None`` for an empty id."""
+    if not lookup_id:
+        return None
+    for item in batteries:
+        if str(item.get("id", "")).strip() == lookup_id:
+            return item
+    return None
+
+
+def _merge_battery_wear(spec: dict, raw_spec: dict, existing_wear) -> None:
+    if raw_spec.get("battery_wear") is not None:
+        spec["battery_wear"] = raw_spec["battery_wear"]
+    elif existing_wear is not None:
+        spec["battery_wear"] = existing_wear
+    else:
+        spec["battery_wear"] = {"enabled": False}
+
+
 def _merge_existing_battery_fields(
     spec: dict, raw_spec: dict, batteries: list[dict], lookup_id: str
 ) -> None:
     """Fill control / regulates_on / type fields / wear from the stored battery."""
-    existing_wear = None
-    existing_control = None
-    existing_regulates_on = None
-    existing_idle_drain = None
-    existing_type_fields: dict = {}
-    if lookup_id:
-        for item in batteries:
-            if str(item.get("id", "")).strip() == lookup_id:
-                existing_wear = item.get("battery_wear")
-                existing_control = item.get("control")
-                existing_regulates_on = item.get("regulates_on")
-                existing_idle_drain = item.get("idle_drain_kw")
-                for key in _EXISTING_TYPE_FIELD_KEYS:
-                    if key in item:
-                        existing_type_fields[key] = item[key]
-                break
+    existing = _stored_battery_by_id(batteries, lookup_id) or {}
+    existing_control = existing.get("control")
+    existing_regulates_on = existing.get("regulates_on")
+    existing_idle_drain = existing.get("idle_drain_kw")
     if "control" not in spec and existing_control is not None:
         spec["control"] = existing_control
     # regulates_on belongs to house batteries only: a switch to Powerstation drops it.
@@ -396,17 +211,13 @@ def _merge_existing_battery_fields(
         and target_type != "powerstation"
     ):
         spec["regulates_on"] = existing_regulates_on
-    for key, value in existing_type_fields.items():
-        spec.setdefault(key, value)
+    for key in _EXISTING_TYPE_FIELD_KEYS:
+        if key in existing:
+            spec.setdefault(key, existing[key])
     # A caller without the field (auto-persist of other fields) keeps the stored drain.
     if "idle_drain_kw" not in spec and existing_idle_drain is not None:
         spec["idle_drain_kw"] = float(existing_idle_drain)
-    if raw_spec.get("battery_wear") is not None:
-        spec["battery_wear"] = raw_spec["battery_wear"]
-    elif existing_wear is not None:
-        spec["battery_wear"] = existing_wear
-    else:
-        spec["battery_wear"] = {"enabled": False}
+    _merge_battery_wear(spec, raw_spec, existing.get("battery_wear"))
     if raw_spec.get("ehal_bindings") is not None:
         spec["ehal_bindings"] = raw_spec["ehal_bindings"]
 
@@ -426,23 +237,9 @@ def _rewrite_pv_inverter_refs(data: dict, old_id: str, new_id: str) -> None:
     data["pv_systems"] = rows
 
 
-def _apply_battery_inverter_ownership(
-    spec: dict, data: dict, *, entity_id: str, old_id: str
-) -> dict:
-    """Resolve the owned / referenced inverter of ``spec``; store the inverter list in ``data``."""
-    from house_config.inverter_lifecycle import (
-        drop_owned_inverters,
-        ensure_owned_island_inverter,
-        is_physical_powerstation,
-        owned_island_inverter_id,
-        rebind_owned_by,
-        rename_owned_island_inverter,
-    )
-    from house_config.powerstation import (
-        apply_virtual_powerstation_inheritance,
-        is_virtual_powerstation,
-        primary_house_battery,
-    )
+def _require_house_base_for_virtual(spec: dict, data: dict, *, entity_id: str, old_id: str) -> list[dict]:
+    """Sibling batteries plus ``spec``; ``ValueError`` for a virtual PS without house battery."""
+    from house_config.powerstation import is_virtual_powerstation, primary_house_battery
 
     batteries = list(data.get("batteries") or [])
     siblings = [
@@ -458,6 +255,88 @@ def _apply_battery_inverter_ownership(
             "Hausbatterie als Carve-out-Basis. Erst eine Hausbatterie anlegen oder "
             "Backing „Physisch“ wählen."
         )
+    return siblings
+
+
+def _virtual_powerstation_inverters(
+    spec: dict, inverters: list[dict], *, entity_id: str, old_id: str, renamed: bool
+) -> list[dict]:
+    from house_config.inverter_lifecycle import drop_owned_inverters
+
+    spec.pop("inverter_id", None)
+    inverters = drop_owned_inverters(inverters, battery_id=entity_id)
+    if renamed:
+        inverters = drop_owned_inverters(inverters, battery_id=old_id)
+    return inverters
+
+
+def _physical_powerstation_inverters(
+    spec: dict,
+    data: dict,
+    inverters: list[dict],
+    *,
+    entity_id: str,
+    old_id: str,
+    renamed: bool,
+) -> list[dict]:
+    from house_config.inverter_lifecycle import (
+        ensure_owned_island_inverter,
+        owned_island_inverter_id,
+        rename_owned_island_inverter,
+    )
+
+    if renamed:
+        # Keep the built-in inverter (limits, bindings) under its new id.
+        inverters, moved_from = rename_owned_island_inverter(
+            inverters, old_battery_id=old_id, new_battery_id=entity_id
+        )
+        if moved_from:
+            _rewrite_pv_inverter_refs(
+                data, moved_from, owned_island_inverter_id(entity_id)
+            )
+    inverters, inv_id = ensure_owned_island_inverter(
+        inverters,
+        battery_id=entity_id,
+        battery_label=str(spec.get("label") or entity_id),
+    )
+    spec["inverter_id"] = inv_id
+    return inverters
+
+
+def _referenced_inverters(
+    spec: dict, inverters: list[dict], *, entity_id: str, old_id: str, renamed: bool
+) -> list[dict]:
+    from house_config.inverter_lifecycle import drop_owned_inverters
+
+    inv_id = str(spec.get("inverter_id") or "").strip()
+    if not inv_id:
+        raise ValueError(
+            f"Batterie '{entity_id}': inverter_id fehlt "
+            "(virtuelle Powerstations ausgenommen)."
+        )
+    inverters = drop_owned_inverters(
+        inverters, battery_id=entity_id, keep_id=inv_id
+    )
+    if renamed:
+        inverters = drop_owned_inverters(
+            inverters, battery_id=old_id, keep_id=inv_id
+        )
+    return inverters
+
+
+def _apply_battery_inverter_ownership(
+    spec: dict, data: dict, *, entity_id: str, old_id: str
+) -> dict:
+    """Resolve the owned / referenced inverter of ``spec``; store the inverter list in ``data``."""
+    from house_config.inverter_lifecycle import is_physical_powerstation, rebind_owned_by
+    from house_config.powerstation import (
+        apply_virtual_powerstation_inheritance,
+        is_virtual_powerstation,
+    )
+
+    siblings = _require_house_base_for_virtual(
+        spec, data, entity_id=entity_id, old_id=old_id
+    )
     spec = apply_virtual_powerstation_inheritance(spec, siblings)
     inverters = list(data.get("inverters") or [])
     renamed = bool(old_id and old_id != entity_id)
@@ -465,41 +344,13 @@ def _apply_battery_inverter_ownership(
         inverters = rebind_owned_by(
             inverters, old_battery_id=old_id, new_battery_id=entity_id
         )
+    ids = {"entity_id": entity_id, "old_id": old_id, "renamed": renamed}
     if is_virtual_powerstation(spec):
-        spec.pop("inverter_id", None)
-        inverters = drop_owned_inverters(inverters, battery_id=entity_id)
-        if renamed:
-            inverters = drop_owned_inverters(inverters, battery_id=old_id)
+        inverters = _virtual_powerstation_inverters(spec, inverters, **ids)
     elif is_physical_powerstation(spec):
-        if renamed:
-            # Keep the built-in inverter (limits, bindings) under its new id.
-            inverters, moved_from = rename_owned_island_inverter(
-                inverters, old_battery_id=old_id, new_battery_id=entity_id
-            )
-            if moved_from:
-                _rewrite_pv_inverter_refs(
-                    data, moved_from, owned_island_inverter_id(entity_id)
-                )
-        inverters, inv_id = ensure_owned_island_inverter(
-            inverters,
-            battery_id=entity_id,
-            battery_label=str(spec.get("label") or entity_id),
-        )
-        spec["inverter_id"] = inv_id
+        inverters = _physical_powerstation_inverters(spec, data, inverters, **ids)
     else:
-        inv_id = str(spec.get("inverter_id") or "").strip()
-        if not inv_id:
-            raise ValueError(
-                f"Batterie '{entity_id}': inverter_id fehlt "
-                "(virtuelle Powerstations ausgenommen)."
-            )
-        inverters = drop_owned_inverters(
-            inverters, battery_id=entity_id, keep_id=inv_id
-        )
-        if renamed:
-            inverters = drop_owned_inverters(
-                inverters, battery_id=old_id, keep_id=inv_id
-            )
+        inverters = _referenced_inverters(spec, inverters, **ids)
     data["inverters"] = inverters
     return spec
 
@@ -579,6 +430,18 @@ def _previous_attached_ids(batteries: list[dict], ids: set[str]) -> list[str]:
     return []
 
 
+def _existing_battery_entry(batteries: list, old_id: str) -> dict | None:
+    """Stored battery dict with id ``old_id`` (also for an empty id), else ``None``."""
+    return next(
+        (
+            item
+            for item in batteries
+            if isinstance(item, dict) and str(item.get("id", "")).strip() == old_id
+        ),
+        None,
+    )
+
+
 def upsert_battery(
     raw_spec: dict,
     *,
@@ -593,14 +456,7 @@ def upsert_battery(
     data = _ent()._load_components_document()
     batteries = list(data.get("batteries") or [])
     old_id = str(stable_id or "").strip()
-    existing = next(
-        (
-            item
-            for item in batteries
-            if isinstance(item, dict) and str(item.get("id", "")).strip() == old_id
-        ),
-        None,
-    )
+    existing = _existing_battery_entry(batteries, old_id)
     taken = {str(item.get("id", "")) for item in batteries if item.get("id")}
     label = str(raw_spec.get("label", "")).strip()
     entity_id, id_locked, provisional = resolve_id_on_save(

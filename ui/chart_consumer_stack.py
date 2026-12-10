@@ -238,6 +238,20 @@ def get_bar_colors(df: pd.DataFrame) -> list[str]:
     return colors
 
 
+def _column_has_plan(df: pd.DataFrame, col: str) -> bool:
+    return col in df.columns and df[col].fillna(0.0).sum() > 0
+
+
+def _add_color_index(used_indices: set[int], raw) -> None:
+    """Add ``raw`` as int to ``used_indices``; ignore missing or non-numeric values."""
+    if raw is None:
+        return
+    try:
+        used_indices.add(int(raw))
+    except (TypeError, ValueError):
+        pass
+
+
 def _active_consumer_bar_columns(df: pd.DataFrame) -> list[tuple[dict, str]]:
     """Verbraucher-Spalten mit sichtbaren Planwerten (> 0 kWh über den Tag)."""
     from house_config.planning_flex_bridge import _used_chart_color_indices
@@ -248,25 +262,20 @@ def _active_consumer_bar_columns(df: pd.DataFrame) -> list[tuple[dict, str]]:
     used_indices = _used_chart_color_indices(flex_consumers)
     for consumer in flex_consumers:
         col = consumer_column_name(consumer)
-        if col in df.columns and df[col].fillna(0.0).sum() > 0:
+        if _column_has_plan(df, col):
             active.append((consumer, col))
             known_columns.add(col)
     for appliance in _recommendation_appliances(flex_consumers):
         col = appliance_column_name(appliance)
-        if col in df.columns and df[col].fillna(0.0).sum() > 0:
+        if _column_has_plan(df, col):
             active.append((appliance_as_chart_consumer(appliance), col))
             known_columns.add(col)
-            raw = appliance.get("chart_color_index")
-            if raw is not None:
-                try:
-                    used_indices.add(int(raw))
-                except (TypeError, ValueError):
-                    pass
+            _add_color_index(used_indices, appliance.get("chart_color_index"))
     known_generics = _chart_known_generics(flex_consumers)
     used_indices |= _used_chart_color_indices(known_generics)
     for consumer in known_generics:
         col = consumer_column_name(consumer)
-        if col in df.columns and df[col].fillna(0.0).sum() > 0:
+        if _column_has_plan(df, col):
             active.append((consumer, col))
             known_columns.add(col)
     for consumer, col in _discovered_flex_columns(
@@ -279,48 +288,78 @@ def _active_consumer_bar_columns(df: pd.DataFrame) -> list[tuple[dict, str]]:
     return active
 
 
+def _slot_in_chart_horizon(slot: datetime, chart_window: UiChartWindow | None) -> bool:
+    if chart_window is None:
+        return True
+    normalized = normalize_hour_slot(slot)
+    return (
+        normalize_hour_slot(chart_window.sa0)
+        <= normalized
+        <= normalize_hour_slot(chart_window.sa2)
+    )
+
+
+def _add_scheduled_appliance_energy(
+    energy: dict[str, float],
+    matrix: list[dict],
+    chart_window: UiChartWindow | None,
+) -> None:
+    """Add scheduled appliance kW per MILP-matrix slot inside the horizon, in place."""
+    from runtime_store.appliance_schedules import purge_expired
+
+    schedules = purge_expired()
+    if not schedules:
+        return
+    for row in matrix:
+        slot = row.get("slot_datetime")
+        if not isinstance(slot, datetime) or not _slot_in_chart_horizon(slot, chart_window):
+            continue
+        for appliance_id, kw in appliance_kw_for_slot(slot, schedules).items():
+            energy[appliance_id] = energy.get(appliance_id, 0.0) + kw
+
+
+def _add_df_column_energy(
+    energy: dict[str, float],
+    df: pd.DataFrame,
+    entries: list[dict],
+    column_name,
+    *,
+    in_horizon,
+) -> None:
+    """Add ``column_name(entry)`` values of ``df`` rows that pass ``in_horizon``, in place.
+
+    Rows whose ``slot_datetime`` is not a datetime always count.
+    """
+    for _, row in df.iterrows():
+        slot = row.get("slot_datetime")
+        if isinstance(slot, datetime) and not in_horizon(slot):
+            continue
+        for entry in entries:
+            col = column_name(entry)
+            if col in df.columns:
+                energy[entry["id"]] += float(row.get(col, 0.0) or 0.0)
+
+
 def _appliance_horizon_energy_kwh(
     matrix: list[dict] | None,
     chart_window: UiChartWindow | None,
     df: pd.DataFrame,
 ) -> dict[str, float]:
     """Geplante Energie (kWh) manueller Geräte über SA₀…SA₂."""
-    from runtime_store.appliance_schedules import purge_expired
-
     appliances = _recommendation_appliances(_chart_flex_consumers())
     energy = {appliance["id"]: 0.0 for appliance in appliances}
     if not appliances:
         return energy
-
-    def _in_horizon(slot: datetime) -> bool:
-        if chart_window is None:
-            return True
-        normalized = normalize_hour_slot(slot)
-        return (
-            normalize_hour_slot(chart_window.sa0)
-            <= normalized
-            <= normalize_hour_slot(chart_window.sa2)
-        )
-
     if matrix:
-        schedules = purge_expired()
-        if schedules:
-            for row in matrix:
-                slot = row.get("slot_datetime")
-                if not isinstance(slot, datetime) or not _in_horizon(slot):
-                    continue
-                for appliance_id, kw in appliance_kw_for_slot(slot, schedules).items():
-                    energy[appliance_id] = energy.get(appliance_id, 0.0) + kw
+        _add_scheduled_appliance_energy(energy, matrix, chart_window)
         return energy
-
-    for _, row in df.iterrows():
-        slot = row.get("slot_datetime")
-        if isinstance(slot, datetime) and not _in_horizon(slot):
-            continue
-        for appliance in appliances:
-            col = appliance_column_name(appliance)
-            if col in df.columns:
-                energy[appliance["id"]] += float(row.get(col, 0.0) or 0.0)
+    _add_df_column_energy(
+        energy,
+        df,
+        appliances,
+        appliance_column_name,
+        in_horizon=lambda slot: _slot_in_chart_horizon(slot, chart_window),
+    )
     return energy
 
 
@@ -338,20 +377,13 @@ def _known_energy_from_df(
     energy = {consumer["id"]: 0.0 for consumer in known_consumers}
     if not known_consumers or df is None or df.empty:
         return energy
-    horizon_start = horizon_end = None
-    if chart_window is not None:
-        horizon_start = normalize_hour_slot(chart_window.sa0)
-        horizon_end = normalize_hour_slot(chart_window.sa2)
-    for _, row in df.iterrows():
-        slot = row.get("slot_datetime")
-        if isinstance(slot, datetime) and horizon_start is not None:
-            slot = normalize_hour_slot(slot)
-            if not (horizon_start <= slot <= horizon_end):
-                continue
-        for consumer in known_consumers:
-            col = consumer_column_name(consumer)
-            if col in df.columns:
-                energy[consumer["id"]] += float(row.get(col, 0.0) or 0.0)
+    _add_df_column_energy(
+        energy,
+        df,
+        known_consumers,
+        consumer_column_name,
+        in_horizon=lambda slot: _slot_in_chart_horizon(slot, chart_window),
+    )
     return energy
 
 
