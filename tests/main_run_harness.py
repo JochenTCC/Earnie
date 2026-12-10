@@ -15,7 +15,8 @@ Patched (non-exhaustive of all main imports, but enough for a silent/full run):
   milp_optimizer / battery_plan_kw_from_control / register_consumer_delivery /
   calculate_optimization_savings
   pv_tuner.get_pv_delta_and_update
-  cons_data_store / optimization_history / collect_thermal_observability
+  cons_data_store / optimization_history
+  optimizer.thermal_targets.collect_thermal_observability
 """
 from __future__ import annotations
 
@@ -90,14 +91,6 @@ def patch_main_run(monkeypatch, *, silent: bool = True) -> None:
             {"timestamp": datetime(2026, 6, 15, 10, 0), "price_buy": 10.0}
         ],
     )
-    # main imports the symbol; patch the bound name on main_module too
-    monkeypatch.setattr(
-        main_module,
-        "fetch_live_day_ahead_prices",
-        lambda planning_end=None: [
-            {"timestamp": datetime(2026, 6, 15, 10, 0), "price_buy": 10.0}
-        ],
-    )
     monkeypatch.setattr(
         main_module.profile_manager,
         "build_live_planning_matrix",
@@ -156,5 +149,7 @@ def patch_main_run(monkeypatch, *, silent: bool = True) -> None:
     monkeypatch.setattr(main_module.cycle_duration_stats, "append_record", lambda *_a, **_k: None)
     monkeypatch.setattr(main_module.cycle_duration_stats, "load_records", lambda *_a, **_k: [])
     monkeypatch.setattr(main_module.pv_tuner, "get_pv_delta_and_update", lambda: 0.0)
-    monkeypatch.setattr(main_module, "collect_thermal_observability", lambda *a, **k: [])
+    monkeypatch.setattr(
+        "optimizer.thermal_targets.collect_thermal_observability", lambda *a, **k: []
+    )
     monkeypatch.setattr(main_module.optimizer, "calculate_optimization_savings", lambda *a, **k: None)
