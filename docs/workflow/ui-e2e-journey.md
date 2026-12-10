@@ -35,7 +35,7 @@ page while it is registered (`keep_session_default` in `ui/navigation.py`); the 
 
 | Target | How | Used by |
 |---|---|---|
-| Local (default) | The test starts `streamlit run app.py` with `EARNIE_CLOUD_DEMO=1`, `EARNIE_UI_MODES=scenario_explorer`, `EARNIE_USAGE_PING=off`; session folders go to `tmp_path` | CI job `ui-e2e` in `.github/workflows/ui-tests.yml` (whole `tests/apptest/e2e`) |
+| Local (default) | The test starts `streamlit run app.py` with `EARNIE_CLOUD_DEMO=1`, `EARNIE_UI_MODES=scenario_explorer`, `EARNIE_USAGE_PING=off`; session folders go to `tmp_path` | By hand only; CI job `ui-e2e` in `.github/workflows/ui-tests.yml` skips this file, because the live Open-Meteo archive times out from GitHub runners |
 | Remote | `EARNIE_E2E_BASE_URL=<url>` | Workflow `.github/workflows/ui-e2e-demo.yml` |
 
 Remote specifics:
