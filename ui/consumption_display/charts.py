@@ -110,7 +110,7 @@ def _add_monthly_pv_traces(
                 x=months,
                 y=[pv_monthly.get(month, 0.0) for month in months],
                 mode="lines+markers",
-                line=dict(color=_pv_yellow(index), width=2),
+                line={"color": _pv_yellow(index), "width": 2},
                 yaxis="y",
             )
         return
@@ -121,7 +121,7 @@ def _add_monthly_pv_traces(
             x=months,
             y=[pv_monthly.get(month, 0.0) for month in months],
             mode="lines+markers",
-            line=dict(color=_PV_COLOR, width=2),
+            line={"color": _PV_COLOR, "width": 2},
             yaxis="y",
         )
 
@@ -200,7 +200,7 @@ def stacked_monthly_chart(
         xaxis_title="Monat",
         yaxis_title="kWh",
         height=380,
-        margin=dict(l=40, r=20, t=50, b=40),
+        margin={"l": 40, "r": 20, "t": 50, "b": 40},
     )
     return fig
 
@@ -246,7 +246,7 @@ def csv_validation_monthly_chart(
         xaxis_title="Monat",
         yaxis_title="kWh",
         height=380,
-        margin=dict(l=40, r=20, t=50, b=40),
+        margin={"l": 40, "r": 20, "t": 50, "b": 40},
     )
     return fig
 
@@ -270,7 +270,7 @@ def _add_consumer_timeseries(
             x=x_values,
             y=values,
             mode="lines",
-            line=dict(width=1.5, color=color),
+            line={"width": 1.5, "color": color},
         )
 
 
@@ -289,7 +289,7 @@ def _add_pv_timeseries(
                 x=x_values,
                 y=values,
                 mode="lines",
-                line=dict(color=_pv_yellow(pv_color_index), width=2),
+                line={"color": _pv_yellow(pv_color_index), "width": 2},
             )
             pv_color_index += 1
         for config_id, values in bundle.pv_by_config.items():
@@ -301,7 +301,7 @@ def _add_pv_timeseries(
                 x=x_values,
                 y=values,
                 mode="lines",
-                line=dict(color=_pv_yellow(pv_color_index), width=2.5, dash="dash"),
+                line={"color": _pv_yellow(pv_color_index), "width": 2.5, "dash": "dash"},
             )
             pv_color_index += 1
     elif bundle.pv is not None:
@@ -310,7 +310,7 @@ def _add_pv_timeseries(
             x=x_values,
             y=bundle.pv,
             mode="lines",
-            line=dict(color=_PV_COLOR, width=2),
+            line={"color": _PV_COLOR, "width": 2},
         )
     if bundle.pv_imported is not None:
         fig.add_scatter(
@@ -318,7 +318,7 @@ def _add_pv_timeseries(
             x=x_values,
             y=bundle.pv_imported,
             mode="lines",
-            line=dict(color=_PV_COLOR, width=2, dash="dot"),
+            line={"color": _PV_COLOR, "width": 2, "dash": "dot"},
         )
 
 
@@ -395,7 +395,7 @@ def timeseries_chart(
             x=x_values,
             y=bundle.actual_total,
             mode="lines",
-            line=dict(color="#6b8cae", width=2, dash="dash"),
+            line={"color": "#6b8cae", "width": 2, "dash": "dash"},
         )
     _add_temp_timeseries(fig, bundle, x_values)
     has_temps = bool(bundle.temp_series)
@@ -404,21 +404,21 @@ def timeseries_chart(
         "xaxis_title": "Zeit",
         "yaxis_title": "kW",
         "height": 360,
-        "margin": dict(l=40, r=56 if has_temps else 20, t=50, b=40),
-        "xaxis": dict(
-            type="date",
-            tickformat="%a %d.%m.",
-            dtick=86_400_000,
-        ),
+        "margin": {"l": 40, "r": 56 if has_temps else 20, "t": 50, "b": 40},
+        "xaxis": {
+            "type": "date",
+            "tickformat": "%a %d.%m.",
+            "dtick": 86_400_000,
+        },
     }
     if has_temps:
-        layout["yaxis"] = dict(title="kW", side="left")
-        layout["yaxis2"] = dict(
-            title="°C",
-            overlaying="y",
-            side="right",
-            showgrid=False,
-        )
+        layout["yaxis"] = {"title": "kW", "side": "left"}
+        layout["yaxis2"] = {
+            "title": "°C",
+            "overlaying": "y",
+            "side": "right",
+            "showgrid": False,
+        }
     fig.update_layout(**layout)
     return fig
 
@@ -477,14 +477,14 @@ def week_baseline_optimized_timeseries_chart(
             x=x_values,
             y=sliced.baseline_kw[consumer_id],
             mode="lines",
-            line=dict(width=2, color=color, dash="dash"),
+            line={"width": 2, "color": color, "dash": "dash"},
         )
         fig.add_scatter(
             name=f"{consumer_label} — Optimiert",
             x=x_values,
             y=sliced.optimized_kw[consumer_id],
             mode="lines",
-            line=dict(width=2, color=color, dash="solid"),
+            line={"width": 2, "color": color, "dash": "solid"},
         )
     fig.update_layout(
         title=(
@@ -494,12 +494,12 @@ def week_baseline_optimized_timeseries_chart(
         xaxis_title="Zeit",
         yaxis_title="kW",
         height=380,
-        margin=dict(l=40, r=20, t=50, b=40),
-        xaxis=dict(
-            type="date",
-            tickformat="%a %d.%m.",
-            dtick=86_400_000,
-        ),
+        margin={"l": 40, "r": 20, "t": 50, "b": 40},
+        xaxis={
+            "type": "date",
+            "tickformat": "%a %d.%m.",
+            "dtick": 86_400_000,
+        },
     )
     return fig
 
@@ -554,19 +554,19 @@ def week_scenario_consumer_timeseries_chart(
                 x=x_values,
                 y=scenario.consumer_kw[consumer_id],
                 mode="lines",
-                line=dict(width=2, color=color, dash=dash),
+                line={"width": 2, "color": color, "dash": dash},
             )
     fig.update_layout(
         title=f"Stündlicher Verlauf — {format_iso_week_label(iso_year, iso_week)}",
         xaxis_title="Zeit",
         yaxis_title="kW",
         height=360,
-        margin=dict(l=40, r=20, t=50, b=40),
-        xaxis=dict(
-            type="date",
-            tickformat="%a %d.%m.",
-            dtick=86_400_000,
-        ),
+        margin={"l": 40, "r": 20, "t": 50, "b": 40},
+        xaxis={
+            "type": "date",
+            "tickformat": "%a %d.%m.",
+            "dtick": 86_400_000,
+        },
     )
     return fig
 

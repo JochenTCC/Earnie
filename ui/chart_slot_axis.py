@@ -317,13 +317,13 @@ def _chart_xaxis_config(axis: ChartSlotAxis, *, range_start: datetime | None = N
         dtick = 3600000
         axis_title = "Uhrzeit (15-Min-Slots)"
     x0, x1 = axis.x_range(range_start=range_start)
-    return dict(
-        title=axis_title,
-        type="date",
-        tickformat="%d.%m. %H:%M",
-        dtick=dtick,
-        range=[x0, x1],
-    )
+    return {
+        "title": axis_title,
+        "type": "date",
+        "tickformat": "%d.%m. %H:%M",
+        "dtick": dtick,
+        "range": [x0, x1],
+    }
 
 
 def _battery_bar_times(axis: ChartSlotAxis, index_slice) -> pd.Series:

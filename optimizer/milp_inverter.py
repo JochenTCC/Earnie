@@ -114,7 +114,7 @@ def raw_pv_kw_by_inverter(
         return {}
     pv_to_inv = _pv_id_to_inverter(pv_systems, inv_map)
     by_system = matrix_row.get("expected_p_pv_by_system")
-    out: dict[str, float] = {inv_id: 0.0 for inv_id in inv_map}
+    out: dict[str, float] = dict.fromkeys(inv_map, 0.0)
     if isinstance(by_system, dict):
         for pv_id, power in by_system.items():
             key = str(pv_id).strip()

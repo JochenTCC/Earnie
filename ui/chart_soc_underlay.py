@@ -191,7 +191,7 @@ def _add_ess_underlay_scatter(
         name=_ESS_UNDERLAY_TRACE_NAMES[kind],
         showlegend=show_legend,
         mode="lines",
-        line=dict(color=_ESS_UNDERLAY_COLORS[kind], width=_ESS_UNDERLAY_LINE_WIDTH),
+        line={"color": _ESS_UNDERLAY_COLORS[kind], "width": _ESS_UNDERLAY_LINE_WIDTH},
         opacity=_ESS_UNDERLAY_OPACITY,
         yaxis=yaxis,
         connectgaps=False,

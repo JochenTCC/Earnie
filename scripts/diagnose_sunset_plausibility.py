@@ -162,7 +162,7 @@ def _compare_window(
         slots
     )
 
-    fixed_rows, fixed_meta, fixed_plaus = _simulate_mode(
+    fixed_rows, _, fixed_plaus = _simulate_mode(
         anchor,
         horizon_mode=FIXED_24H,
         cache=cache,
@@ -171,7 +171,7 @@ def _compare_window(
         feed_in=feed_in,
         battery_params=battery_params,
     )
-    sunset_rows, sunset_meta, sunset_plaus = _simulate_mode(
+    sunset_rows, _, sunset_plaus = _simulate_mode(
         anchor,
         horizon_mode=SUNRISE_WINDOW,
         cache=cache,

@@ -134,7 +134,7 @@ def aligned_hourly(series, hours: int) -> list[float]:
     """Series → float list of ``hours`` values (NaN → 0, cycled when shorter)."""
     if series is None:
         return [0.0] * hours
-    values = [0.0 if pd.isna(v) else float(v) for v in list(series)]
+    values = [0.0 if pd.isna(v) else float(v) for v in series]
     if not values:
         return [0.0] * hours
     return [values[i % len(values)] for i in range(hours)]

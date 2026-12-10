@@ -161,7 +161,7 @@ def activate_batteries_required(
         )
         if isinstance(b, dict)
         else b
-        for b in list(batteries or [])
+        for b in batteries or []
     ]
 
 
@@ -180,7 +180,7 @@ def activate_required_in_components(
         activate_inverter_required(i, pv_systems=pv_systems)
         if isinstance(i, dict)
         else i
-        for i in list(out.get("inverters") or [])
+        for i in out.get("inverters") or []
     ]
     out["pv_systems"] = [
         activate_pv_system_required(p) if isinstance(p, dict) else p
@@ -189,7 +189,7 @@ def activate_required_in_components(
     if out.get("wallboxes"):
         out["wallboxes"] = [
             activate_wallbox_required(w) if isinstance(w, dict) else w
-            for w in list(out.get("wallboxes") or [])
+            for w in out.get("wallboxes") or []
         ]
     return out
 
@@ -209,7 +209,7 @@ def activate_required_in_house(house: dict[str, Any]) -> dict[str, Any]:
                 continue
             consumers = [
                 activate_consumer_required(c) if isinstance(c, dict) else c
-                for c in list(profile.get("consumers") or [])
+                for c in profile.get("consumers") or []
             ]
             new_profiles[key] = {**profile, "consumers": consumers}
         out["profiles"] = new_profiles
@@ -221,7 +221,7 @@ def activate_required_in_house(house: dict[str, Any]) -> dict[str, Any]:
                 continue
             consumers = [
                 activate_consumer_required(c) if isinstance(c, dict) else c
-                for c in list(profile.get("consumers") or [])
+                for c in profile.get("consumers") or []
             ]
             new_list.append({**profile, "consumers": consumers})
         out["profiles"] = new_list

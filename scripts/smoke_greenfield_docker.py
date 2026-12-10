@@ -18,7 +18,6 @@ import shutil
 import subprocess
 import sys
 import time
-import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -176,7 +175,7 @@ def streamlit_reachable(port: int, *, timeout_sec: float = 3.0) -> bool:
     try:
         with urllib.request.urlopen(request, timeout=timeout_sec) as response:
             return 200 <= response.status < 500
-    except (urllib.error.URLError, TimeoutError, OSError):
+    except OSError:
         return False
 
 

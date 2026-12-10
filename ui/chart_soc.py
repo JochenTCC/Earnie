@@ -461,7 +461,7 @@ def add_ledger_baseline_soc_trace(
         show_legend=True,
         yaxis=yaxis,
         hover_labels=_soc_hover_labels_for_times(line_x, uhrzeit, axis.starts),
-        line=dict(color=COLOR_SOC, width=2.5, dash="dot"),
+        line={"color": COLOR_SOC, "width": 2.5, "dash": "dot"},
     )
 
 
@@ -523,7 +523,7 @@ def _add_counterfactual_soc_segment(
         hover_labels=_soc_hover_labels_for_times(
             matched_x, soc_df["Uhrzeit"], matched_axis.starts,
         ),
-        line=dict(color=COLOR_SOC, width=ctx["line_width"], dash=ctx["dash"]),
+        line={"color": COLOR_SOC, "width": ctx["line_width"], "dash": ctx["dash"]},
         opacity=ctx["opacity"],
     )
 

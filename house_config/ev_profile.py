@@ -132,8 +132,8 @@ def _charging_hours_from_arrival(from_h: int, ready_h: int) -> list[int]:
 def _distribute_daily_kwh(daily_kwh: float, hours: list[int], nominal_kw: float) -> dict[int, float]:
     """Baseline: PMax ab Ankunftsstunde vorwärts bis das Tagesziel erreicht ist."""
     if not hours or daily_kwh <= 0:
-        return {hour: 0.0 for hour in range(24)}
-    result = {hour: 0.0 for hour in range(24)}
+        return dict.fromkeys(range(24), 0.0)
+    result = dict.fromkeys(range(24), 0.0)
     remaining = daily_kwh
     for hour in hours:
         if remaining <= 0:

@@ -343,7 +343,6 @@ def _add_slot_power_balance_and_soc(
 ) -> None:
     """Energiebilanz, Exklusivität und SOC-Rekursion für einen Slot."""
     load_params = battery_params
-    max_power = float(load_params["max_power_kw"])
     p_grid_buy = grid_vars.p_grid_buy
     p_grid_sell = grid_vars.p_grid_sell
     p_charge = grid_vars.p_charge

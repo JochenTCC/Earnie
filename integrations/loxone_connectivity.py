@@ -80,7 +80,7 @@ def probe_loxone_http_access(
             timeout=timeout_sec,
             stream=True,
         )
-    except (requests.RequestException, OSError, ValueError) as exc:
+    except (OSError, ValueError) as exc:
         return False, f"Loxone unreachable: {exc}"
     try:
         code = int(response.status_code)

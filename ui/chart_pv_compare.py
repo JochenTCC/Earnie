@@ -86,11 +86,11 @@ def add_pv_compare_traces(
                 y=_hourly_values(source, values, groups, len(starts)),
                 name=source_label(source),
                 mode="lines",
-                line=dict(
-                    color=hsl(_HUES[index % len(_HUES)], 65.0, 45.0),
-                    width=1.5,
-                    dash="dot",
-                ),
+                line={
+                    "color": hsl(_HUES[index % len(_HUES)], 65.0, 45.0),
+                    "width": 1.5,
+                    "dash": "dot",
+                },
                 connectgaps=False,
                 legendgroup=LEGEND_GROUP,
                 legendgrouptitle_text=LEGEND_GROUP_TITLE,

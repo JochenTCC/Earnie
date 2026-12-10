@@ -198,7 +198,7 @@ def main(argv: list[str] | None = None) -> int:
             html_out=args.html_out,
             keep_extract=args.extract_dir,
         )
-    except (OSError, ValueError, FileNotFoundError) as exc:
+    except (OSError, ValueError) as exc:
         print(f"FAIL: {exc}")
         return 1
 

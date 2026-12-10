@@ -282,7 +282,7 @@ def _render_component_upload(
                 flash_message=f"{label} gespeichert und normalisiert: `{saved}`",
             )
             st.rerun()
-        except (ValueError, OSError, FileNotFoundError) as exc:
+        except (ValueError, OSError) as exc:
             st.error(f"{label}-CSV ungültig: {exc}")
     if clear:
         queue_csv_path_update(ckeys["pending"], "", upload_nonce_key=ckeys["nonce"])
@@ -446,7 +446,7 @@ def _maybe_persist_balance_total(
                 invert_battery=invert_battery,
             invert_grid=invert_grid,
         )
-    except (ValueError, OSError, FileNotFoundError) as exc:
+    except (ValueError, OSError) as exc:
         st.error(f"Bilanz ungültig: {exc}")
         return
     total = str(result["total_profile_csv"])
@@ -574,7 +574,7 @@ def _render_energiemonitor_mode(preview_id: str, keys: dict[str, str]) -> None:
     _render_energiemonitor_captions(keys)
 
     if clear:
-        _em_set_paths(keys, {slot: "" for slot in _EM_SLOTS})
+        _em_set_paths(keys, dict.fromkeys(_EM_SLOTS, ""))
         _bump_nonce(em_nonce)
         st.rerun()
 

@@ -167,7 +167,7 @@ def _build_anchor_window_plan(
             flex_book_start=0,
             commit_hours=commit_hours,
         )
-    book_matrix, meta, sa1_index, matrix_full = build_sunrise_window_matrix(
+    _, meta, sa1_index, matrix_full = build_sunrise_window_matrix(
         anchor,
         cache,
         prices_df,

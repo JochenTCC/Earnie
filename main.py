@@ -1003,7 +1003,7 @@ def _main_cycle(
             for p in standby_packs
             if str(p.get("powerstation_id") or "").strip()
         }
-        for ps_id, kw in list(standby_charges.items()):
+        for ps_id, kw in standby_charges.items():
             cap = max_by_ps.get(str(ps_id))
             if cap is not None:
                 standby_charges[ps_id] = min(max(0.0, float(kw)), max(0.0, cap))

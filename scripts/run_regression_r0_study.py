@@ -376,7 +376,6 @@ def _summarize(runs: list[StudyRun]) -> list[dict[str, Any]]:
 
 def _recommend_tolerances(summary: list[dict[str, Any]]) -> dict[str, Any]:
     strict_rows = [r for r in summary if r["mode"] == "strict"]
-    prod_rows = [r for r in summary if r["mode"] == "production"]
     strict_optimal = [
         r for r in strict_rows if set(r["statuses"]) == {"Optimal"}
     ]

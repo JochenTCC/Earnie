@@ -146,7 +146,7 @@ def _simulate_single_hour_optimizer(
         len(remaining_matrix),
     )
     consumers_cfg = _consumers_or_configured(flexible_consumers)
-    mode, target_power, target_soc, consumer_powers, consumer_pv_follow, plan, _ = milp_optimizer(
+    mode, target_power, _, consumer_powers, consumer_pv_follow, plan, _ = milp_optimizer(
         remaining_matrix,
         h,
         sim_soc,

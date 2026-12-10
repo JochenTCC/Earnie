@@ -211,7 +211,7 @@ def _flex_legend_placeholder_traces(
                 name=name,
                 legendgroup=legendgroup,
                 showlegend=True,
-                marker=dict(color=color),
+                marker={"color": color},
                 visible="legendonly",
                 hoverinfo="skip",
             )

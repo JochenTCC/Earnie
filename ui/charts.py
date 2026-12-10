@@ -237,14 +237,14 @@ def _power_soc_layout(
         title=layout_title,
         xaxis=_chart_xaxis_config(axis, range_start=_chart_range_start(chart_window)),
         barmode="overlay",
-        yaxis=dict(title="Leistung (kW)", side="left"),
-        yaxis2=dict(
-            title="SoC (%) / Preis (Cent/kWh)",
-            side="right",
-            overlaying="y",
-            showgrid=False,
-            range=list(soc_axis_range),
-        ),
+        yaxis={"title": "Leistung (kW)", "side": "left"},
+        yaxis2={
+            "title": "SoC (%) / Preis (Cent/kWh)",
+            "side": "right",
+            "overlaying": "y",
+            "showgrid": False,
+            "range": list(soc_axis_range),
+        },
         **_collapsible_chart_layout(top_margin=top_margin),
     )
 

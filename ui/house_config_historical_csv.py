@@ -97,7 +97,7 @@ def _init_balance_sign_session(keys: dict[str, str], existing: dict) -> None:
         str(existing.get("total_profile_csv", "") or "").strip()
         and existing.get("historical_csv_source") == _SOURCE_BALANCE
     )
-    signs = signs or {part: False for part in _BALANCE_SIGN_PARTS}
+    signs = signs or dict.fromkeys(_BALANCE_SIGN_PARTS, False)
     st.session_state[keys["invert_battery"]] = signs["battery"]
     st.session_state[keys["invert_grid"]] = signs["grid"]
     st.session_state[keys["balance_fp"]] = balance_fingerprint(

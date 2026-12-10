@@ -145,7 +145,7 @@ def _render_digital_csv_scale_prompt(
     if decision == "no":
         try:
             _ensure_consumer_csv_normalized(path)
-        except (ValueError, OSError, FileNotFoundError) as exc:
+        except (ValueError, OSError) as exc:
             st.warning(f"CSV noch nicht normalisierbar: {exc}")
         return
     try:
@@ -154,14 +154,14 @@ def _render_digital_csv_scale_prompt(
         looks_digital = profile_csv_looks_digital(
             _raw_upload_of(path) or path, timezone_name=config.get_planning_timezone()
         )
-    except (ValueError, OSError, FileNotFoundError) as exc:
+    except (ValueError, OSError) as exc:
         st.warning(f"CSV noch nicht normalisierbar: {exc}")
         return
     if not looks_digital:
         _drop_raw_upload(path)
         try:
             _ensure_consumer_csv_normalized(path)
-        except (ValueError, OSError, FileNotFoundError) as exc:
+        except (ValueError, OSError) as exc:
             st.warning(f"CSV noch nicht normalisierbar: {exc}")
         return
     st.info(
@@ -186,7 +186,7 @@ def _render_digital_csv_scale_prompt(
                         f"CSV mit {format_decimal(nominal_power_kw, 3)} kW skaliert und gespeichert."
                     )
                     st.rerun()
-                except (ValueError, OSError, FileNotFoundError) as exc:
+                except (ValueError, OSError) as exc:
                     st.error(f"Skalierung fehlgeschlagen: {exc}")
     with col_no:
         if st.button(
@@ -198,7 +198,7 @@ def _render_digital_csv_scale_prompt(
                 _drop_raw_upload(path)
                 st.session_state[decision_key] = "no"
                 st.rerun()
-            except (ValueError, OSError, FileNotFoundError) as exc:
+            except (ValueError, OSError) as exc:
                 st.error(f"Normalisierung fehlgeschlagen: {exc}")
 
 def _consumer_csv_keys(session_scope: str, index: int) -> dict[str, str]:
@@ -291,7 +291,7 @@ def _store_uploaded_consumer_csv(
             flash_message=f"CSV gespeichert: `{saved}`",
         )
         st.rerun()
-    except (ValueError, OSError, FileNotFoundError) as exc:
+    except (ValueError, OSError) as exc:
         st.error(f"CSV ungültig: {exc}")
 
 def _maybe_prompt_digital_scale(

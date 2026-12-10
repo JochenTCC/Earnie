@@ -141,7 +141,7 @@ def window_usage_vs_price_pv_chart(
         x=x_values,
         y=[slot.pv_kwh for slot in slots],
         mode="lines",
-        line=dict(color=CHART_PV_LINE_COLOR, width=2),
+        line={"color": CHART_PV_LINE_COLOR, "width": 2},
         fill="tozeroy",
         fillcolor=CHART_PV_FILL_COLOR,
         yaxis="y",
@@ -151,7 +151,7 @@ def window_usage_vs_price_pv_chart(
         x=x_values,
         y=[slot.price_cent for slot in slots],
         mode="lines",
-        line=dict(color="red", width=1.5, shape="hv"),
+        line={"color": "red", "width": 1.5, "shape": "hv"},
         yaxis="y2",
     )
     fig.update_layout(
@@ -208,9 +208,9 @@ def window_source_mix_chart(
         title=f"Herkunft je Verbraucher — {format_window_label(window)}",
         barmode="stack",
         height=340,
-        margin=dict(l=40, r=20, t=50, b=40),
+        margin={"l": 40, "r": 20, "t": 50, "b": 40},
         yaxis_title="kWh",
-        legend=dict(orientation="h", yanchor="bottom", y=1.02),
+        legend={"orientation": "h", "yanchor": "bottom", "y": 1.02},
     )
     return fig
 
@@ -238,7 +238,7 @@ def window_cost_chart(
     fig.update_layout(
         title=f"Kosten (nur Netzanteil) — {format_window_label(window)}",
         height=320,
-        margin=dict(l=40, r=20, t=50, b=40),
+        margin={"l": 40, "r": 20, "t": 50, "b": 40},
         yaxis_title="€",
         showlegend=False,
     )
@@ -288,10 +288,10 @@ def battery_flow_chart(
         title=title,
         barmode="stack",
         height=280,
-        margin=dict(l=40, r=20, t=50, b=40),
+        margin={"l": 40, "r": 20, "t": 50, "b": 40},
         yaxis_title="kWh",
         showlegend=True,
-        legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0),
+        legend={"orientation": "h", "yanchor": "bottom", "y": 1.02, "x": 0},
     )
     return fig
 

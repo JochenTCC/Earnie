@@ -67,7 +67,7 @@ def main(argv: list[str] | None = None) -> int:
             if variant == FEATURE_VARIANT_BASE
             else load_training_dataset(dataset_path, feature_variant=variant)
         )
-    except (OSError, ValueError, FileNotFoundError) as exc:
+    except (OSError, ValueError) as exc:
         print(f"Fehler: {exc}", file=sys.stderr)
         return 1
 

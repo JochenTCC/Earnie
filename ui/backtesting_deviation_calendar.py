@@ -156,7 +156,7 @@ def _month_years_in_period(period: dict) -> dict[int, int]:
     fallback = int(period.get("backtesting_year") or BACKTESTING_YEAR)
     bounds = _period_date_bounds(period)
     if bounds is None:
-        return {month: fallback for month in range(1, 13)}
+        return dict.fromkeys(range(1, 13), fallback)
     start, end = bounds
     month_years: dict[int, int] = {}
     for month in range(1, 13):
@@ -291,7 +291,7 @@ def month_with_most_deviation_days(
     year: int | None = None,
 ) -> int | None:
     """Monat mit den meisten in-run Tagen mit mindestens einer Abweichung."""
-    counts = {month: 0 for month in range(1, 13)}
+    counts = dict.fromkeys(range(1, 13), 0)
     for cell_date, cell in index.items():
         if year is not None and cell_date.year != year:
             continue

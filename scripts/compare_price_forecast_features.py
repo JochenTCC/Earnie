@@ -77,7 +77,7 @@ def main(argv: list[str] | None = None) -> int:
             train_days=args.train_days,
             test_days=args.test_days,
         )
-    except (OSError, ValueError, FileNotFoundError) as exc:
+    except (OSError, ValueError) as exc:
         print(f"Fehler: {exc}", file=sys.stderr)
         return 1
 

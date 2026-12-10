@@ -50,10 +50,10 @@ def _add_heat_content_forecast_fan(
                 x=line.x_timestamps,
                 y=line.q_sim_kwh,
                 mode="lines",
-                line=dict(
-                    color=_color_with_alpha(_HC_SIM_COLOR, alpha),
-                    width=2 if is_newest else 1,
-                ),
+                line={
+                    "color": _color_with_alpha(_HC_SIM_COLOR, alpha),
+                    "width": 2 if is_newest else 1,
+                },
                 showlegend=is_newest,
                 legendgroup=f"hc_fan_{key}",
                 hovertemplate="%{x|%d.%m. %H:%M}<br>%{y:.2f} kWh<extra></extra>",
@@ -89,7 +89,7 @@ def live_heat_content_chart(
                 x=x_values,
                 y=sim_values,
                 mode="lines",
-                line=dict(color=_HC_SIM_COLOR, width=2),
+                line={"color": _HC_SIM_COLOR, "width": 2},
                 connectgaps=False,
             )
         measured = q_meas_by_key.get(key) or []
@@ -102,7 +102,7 @@ def live_heat_content_chart(
                 x=x_values,
                 y=measured,
                 mode="lines",
-                line=dict(color=_HC_MEAS_COLOR, width=2, dash="dash"),
+                line={"color": _HC_MEAS_COLOR, "width": 2, "dash": "dash"},
                 connectgaps=False,
             )
     fan_traces = 0
@@ -115,8 +115,8 @@ def live_heat_content_chart(
         xaxis_title="Zeit",
         yaxis_title="kWh",
         height=320,
-        margin=dict(l=40, r=20, t=50, b=40),
-        xaxis=dict(type="date", tickformat="%a %d.%m.", dtick=86_400_000),
+        margin={"l": 40, "r": 20, "t": 50, "b": 40},
+        xaxis={"type": "date", "tickformat": "%a %d.%m.", "dtick": 86_400_000},
     )
     fig.layout.meta = {
         "has_measured": has_meas,

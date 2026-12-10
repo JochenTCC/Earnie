@@ -37,9 +37,9 @@ def build_flow_balance_preview_figure() -> go.Figure:
         title="Chart 1 — Rauf/Runter-Szenarien A–H (Vorschau)",
         xaxis=_chart_xaxis_config(axis),
         barmode="overlay",
-        yaxis=dict(title="Leistung (kW)", side="left"),
-        legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0),
-        margin=dict(l=40, r=40, t=60, b=110),
+        yaxis={"title": "Leistung (kW)", "side": "left"},
+        legend={"orientation": "h", "yanchor": "bottom", "y": 1.02, "x": 0},
+        margin={"l": 40, "r": 40, "t": 60, "b": 110},
         height=520,
     )
     for index, row in df.iterrows():
@@ -49,7 +49,7 @@ def build_flow_balance_preview_figure() -> go.Figure:
             text=str(row["scenario_id"]),
             showarrow=False,
             yshift=-18,
-            font=dict(size=11, color="#555555"),
+            font={"size": 11, "color": "#555555"},
         )
     return fig
 

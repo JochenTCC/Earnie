@@ -390,7 +390,7 @@ def attribute_plant_pv_to_inverters_w(
     if weight_sum <= 0.0:
         # Night / zero production: equal split among eligible.
         share = plant / len(weights) if weights else 0.0
-        return {iid: share for iid in weights}
+        return dict.fromkeys(weights, share)
     allocated: dict[str, float] = {}
     remaining = plant
     ids = sorted(weights)

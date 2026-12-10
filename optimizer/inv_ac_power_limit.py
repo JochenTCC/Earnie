@@ -168,7 +168,7 @@ def _allocate_curtail_shares(
     writable_ids: set[str], base_pv_ac: dict[str, float], curtail: float
 ) -> dict[str, float]:
     """Split plant curtail kW over inverters proportional to their PV AC output."""
-    allocated: dict[str, float] = {i: 0.0 for i in writable_ids}
+    allocated: dict[str, float] = dict.fromkeys(writable_ids, 0.0)
     if curtail <= CURTAIL_EPS_KW:
         return allocated
     weight_ids = sorted(

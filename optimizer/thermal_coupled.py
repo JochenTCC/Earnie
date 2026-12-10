@@ -112,12 +112,12 @@ def step_coupled_hour(
     wp_heat_kw = wp_electric * float(jaz)
     solar = max(0.0, float(solar_kw))
     demand = max(0.0, float(demand_kw))
-    step_kw = dict(
-        demand_kw=demand,
-        ambient_c=ambient_c,
-        heat_loss_kw_per_k=heat_loss_kw_per_k,
-        capacity_kwh_per_k=capacity_kwh_per_k,
-    )
+    step_kw = {
+        "demand_kw": demand,
+        "ambient_c": ambient_c,
+        "heat_loss_kw_per_k": heat_loss_kw_per_k,
+        "capacity_kwh_per_k": capacity_kwh_per_k,
+    }
     max_95 = _max_heat_in_for_limit(temp_c, HEAT_STORAGE_ABS_MAX_C, **step_kw)
     max_set = _max_heat_in_for_limit(temp_c, band.setpoint_c, **step_kw)
     solar_for_floor = min(solar, max(0.0, max_95))

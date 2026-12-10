@@ -303,7 +303,7 @@ def role_group_label(role_id: str) -> str:
     """Short German section caption for HITL grouping."""
     try:
         return str(load_device_role(role_id).get("label") or role_id)
-    except (OSError, EhalValidationError, FileNotFoundError):
+    except (OSError, EhalValidationError):
         return role_id
 
 

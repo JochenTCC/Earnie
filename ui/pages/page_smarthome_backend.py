@@ -207,10 +207,9 @@ def _apply_discovered_loxone_host(hit: DiscoveredBackend) -> str:
     # The Zugangsdaten expander may already have created its IP widget in this
     # run; writing that key now would raise StreamlitWidgetAlreadyInstantiatedError.
     # Queue the value; render_loxone_credentials_form applies it before the widget.
-    st.session_state[LOXONE_IP_PENDING_KEY] = {
-        form_key: host
-        for form_key in ("sb_loxone_form", "sb_anbindung_loxone_form", "loxone_setup_form")
-    }
+    st.session_state[LOXONE_IP_PENDING_KEY] = dict.fromkeys(
+        ("sb_loxone_form", "sb_anbindung_loxone_form", "loxone_setup_form"), host
+    )
     return host
 
 

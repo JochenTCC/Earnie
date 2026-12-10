@@ -82,7 +82,7 @@ def main() -> None:
     else:
         start_idx = 0
     for i in range(start_idx, idx + 1):
-        chart, matrix, meta, sim_soc, *_ = _simulate_anchor_step(
+        chart, _, meta, sim_soc, *_ = _simulate_anchor_step(
             anchor=anchors[i],
             sim_soc=sim_soc,
             horizon_mode=FIXED_24H,

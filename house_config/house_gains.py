@@ -197,7 +197,7 @@ def suggested_window_areas_m2(
         else float(living_area_m2) * GROSS_TO_LIVING_AREA_FACTOR
     )
     if gross <= 0.0:
-        return {direction: 0.0 for direction in WINDOW_DIRECTIONS}
+        return dict.fromkeys(WINDOW_DIRECTIONS, 0.0)
     footprint = gross / storeys
     short_side = math.sqrt(footprint / SUGGEST_SIDE_RATIO)
     long_side = short_side * SUGGEST_SIDE_RATIO

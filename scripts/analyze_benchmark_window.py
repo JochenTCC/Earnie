@@ -154,7 +154,6 @@ def main() -> None:
 
     # Degenerations-Check: viele gleichwertige Lösungen?
     eauto_kwh = meta["consumer_daily_targets_kwh"].get("eauto", 0.0)
-    pv_kwh = sum(row["expected_p_pv"] for row in matrix)
     print("\n--- Einordnung ---")
     print(f"E-Auto-Ziel im MILP: {eauto_kwh:.3f} kWh (historisch geloggt)")
     if eauto_kwh < 0.5:

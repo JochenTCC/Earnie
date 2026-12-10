@@ -116,7 +116,7 @@ def cons_data_columns_timeseries_chart(
         xaxis_title="Zeit",
         yaxis_title="kW",
         height=360,
-        margin=dict(l=40, r=20, t=50, b=40),
+        margin={"l": 40, "r": 20, "t": 50, "b": 40},
     )
     return fig
 
@@ -198,7 +198,7 @@ def timeseries_comparison_from_series(
         xaxis_title="Zeit",
         yaxis_title="kW",
         height=360,
-        margin=dict(l=40, r=20, t=50, b=40),
+        margin={"l": 40, "r": 20, "t": 50, "b": 40},
     )
     return fig
 

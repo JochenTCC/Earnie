@@ -314,7 +314,6 @@ def _run_scenario(
 
     scenario_params = _scenario_params(scenario_id, config)
     flex_consumers = _flexible_consumers_from_scenario(scenario_params)
-    sim_cfg = config.get_scenario_explorer_conf()
     feed_in = config.get_backtesting_feed_in_settings(runtime_override=scenario_params)
 
     print(f"\n{'=' * 72}")

@@ -310,7 +310,6 @@ def _import_cap_grid_fee(picks: dict):
 
 def _render_scenario_import_cap(ctx: dict, picks: dict) -> tuple[str, ...]:
     """Cap and margin for the capacity charge; returns the errors that stop saving."""
-    from house_config.tared_tariffs import TaredLoadError
     from house_config.import_cap import (
         IMPORT_CAP_KEY,
         IMPORT_CAP_MARGIN_KEY,
@@ -366,7 +365,7 @@ def _render_scenario_import_cap(ctx: dict, picks: dict) -> tuple[str, ...]:
     try:
         cap = parse_import_cap({IMPORT_CAP_KEY: cap_kw, IMPORT_CAP_MARGIN_KEY: margin_kw})
         check = check_import_cap(cap, _import_cap_grid_fee(picks), planning_now().date())
-    except (ValueError, TaredLoadError) as exc:
+    except ValueError as exc:
         st.error(str(exc))
         return (str(exc),)
     for error in check.errors:

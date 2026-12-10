@@ -36,7 +36,7 @@ def _load_profile_rows(path: str) -> list[tuple[str, float]] | None:
             return normalize_profile_csv_file(path, timezone_name=config.get_planning_timezone())
         except (ValueError, OSError):
             return None
-    except (OSError, FileNotFoundError):
+    except OSError:
         return None
 
 
@@ -65,7 +65,7 @@ def _add_power_trace(
         x=xs,
         y=ys,
         mode="lines",
-        line=dict(width=width, color=color, shape="hv"),
+        line={"width": width, "color": color, "shape": "hv"},
     )
 
 
@@ -137,14 +137,14 @@ def import_power_qc_figure(
         xaxis_title="Zeit",
         yaxis_title="kW",
         height=400,
-        margin=dict(l=40, r=20, t=50, b=80),
-        legend=dict(
-            orientation="h",
-            yanchor="top",
-            y=-0.18,
-            xanchor="left",
-            x=0.0,
-        ),
+        margin={"l": 40, "r": 20, "t": 50, "b": 80},
+        legend={
+            "orientation": "h",
+            "yanchor": "top",
+            "y": -0.18,
+            "xanchor": "left",
+            "x": 0.0,
+        },
     )
     return fig
 

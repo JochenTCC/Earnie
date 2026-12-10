@@ -90,7 +90,7 @@ SE_CHART2_HELP = (
     "Vergleich minus optimiert in kWh, null am Fensterende."
 )
 
-_LABEL_FONT = dict(size=13)
+_LABEL_FONT = {"size": 13}
 
 
 def _series(view: dict, key: str, count: int) -> list[float]:
@@ -180,7 +180,7 @@ def _add_gap_fills(fig: go.Figure, view: AccountView, times: list[datetime]) -> 
                 y=list(run.optimized) + list(run.baseline)[::-1],
                 fill="toself",
                 fillcolor=color,
-                line=dict(width=0),
+                line={"width": 0},
                 mode="lines",
                 hoverinfo="skip",
                 showlegend=False,
@@ -209,7 +209,7 @@ def _line_trace(
             y=list(values[lo : hi + 1]),
             mode="lines",
             name=name,
-            line=dict(color=color, width=2.5, dash=dash),
+            line={"color": color, "width": 2.5, "dash": dash},
             hovertemplate=f"{name}: %{{y:.2f}} €<extra></extra>",
         ),
         row=1,
@@ -316,7 +316,7 @@ def _add_ledger_labels(
                 fig.add_annotation(
                     x=day_start + (day_end - day_start) / 2, y=1.0, xref="x", yref="paper",
                     yanchor="top", text="unvollständig", showarrow=False, textangle=-90,
-                    font=dict(size=10, color=COLOR_COST_BASELINE),
+                    font={"size": 10, "color": COLOR_COST_BASELINE},
                 )
             continue
         text = f"Ergebnis: {saving_text(day['saving_adjusted_eur'])}"
@@ -397,13 +397,13 @@ def _add_consumption_panel(fig: go.Figure, view: AccountView, times: list[dateti
             y=list(view.consumption_gap_kwh),
             mode="lines",
             name=name,
-            line=dict(color=COLOR_COST_BASELINE, width=1.5, shape="linear"),
+            line={"color": COLOR_COST_BASELINE, "width": 1.5, "shape": "linear"},
             hovertemplate=f"{name}: %{{y:.2f}} kWh<extra></extra>",
         ),
         row=2,
         col=1,
     )
-    fig.add_hline(y=0, line=dict(color="rgba(128,128,128,0.6)", width=1), row=2, col=1)
+    fig.add_hline(y=0, line={"color": "rgba(128,128,128,0.6)", "width": 1}, row=2, col=1)
 
 
 def _add_saving_panel(fig: go.Figure, view: AccountView, times: list[datetime]) -> None:
@@ -416,7 +416,7 @@ def _add_saving_panel(fig: go.Figure, view: AccountView, times: list[datetime]) 
                 x=times,
                 y=[max(sign * value, 0.0) * sign for value in cumulative],
                 mode="lines",
-                line=dict(width=0),
+                line={"width": 0},
                 fill="tozeroy",
                 fillcolor=color,
                 hoverinfo="skip",
@@ -432,13 +432,13 @@ def _add_saving_panel(fig: go.Figure, view: AccountView, times: list[datetime]) 
             y=cumulative,
             mode="lines",
             name=name,
-            line=dict(color=COLOR_COST_BASELINE, width=1.5),
+            line={"color": COLOR_COST_BASELINE, "width": 1.5},
             hovertemplate=f"{name}: %{{y:.2f}} €<extra></extra>",
         ),
         row=2,
         col=1,
     )
-    fig.add_hline(y=0, line=dict(color="rgba(128,128,128,0.6)", width=1), row=2, col=1)
+    fig.add_hline(y=0, line={"color": "rgba(128,128,128,0.6)", "width": 1}, row=2, col=1)
 
 
 def _start_baseline(view: AccountView) -> list[float]:

@@ -98,21 +98,21 @@ def _price_timeseries_chart(test: pd.DataFrame) -> go.Figure:
     fig = go.Figure()
     x = test.index
     fig.add_trace(
-        go.Scatter(x=x, y=test["actual_cent_kwh"], name="Ist (AT Day-Ahead)", line=dict(color="#1f77b4"))
+        go.Scatter(x=x, y=test["actual_cent_kwh"], name="Ist (AT Day-Ahead)", line={"color": "#1f77b4"})
     )
     fig.add_trace(
-        go.Scatter(x=x, y=test["model_cent_kwh"], name="Prognose (OLS)", line=dict(color="#2ca02c"))
+        go.Scatter(x=x, y=test["model_cent_kwh"], name="Prognose (OLS)", line={"color": "#2ca02c"})
     )
     fig.add_trace(
-        go.Scatter(x=x, y=test["mirror_cent_kwh"], name="Spiegelung", line=dict(color="#ff7f0e", dash="dot"))
+        go.Scatter(x=x, y=test["mirror_cent_kwh"], name="Spiegelung", line={"color": "#ff7f0e", "dash": "dot"})
     )
     fig.update_layout(
         title="Holdout: Preis je Stunde",
         xaxis_title="Zeit",
         yaxis_title="EPEX Cent/kWh",
         height=420,
-        legend=dict(orientation="h", yanchor="bottom", y=1.02),
-        margin=dict(t=60, b=40),
+        legend={"orientation": "h", "yanchor": "bottom", "y": 1.02},
+        margin={"t": 60, "b": 40},
     )
     return fig
 
@@ -125,7 +125,7 @@ def _scatter_chart(test: pd.DataFrame) -> go.Figure:
             y=test["model_cent_kwh"],
             mode="markers",
             name="Modell",
-            marker=dict(color="#2ca02c", size=6, opacity=0.7),
+            marker={"color": "#2ca02c", "size": 6, "opacity": 0.7},
         ),
         row=1,
         col=1,
@@ -136,7 +136,7 @@ def _scatter_chart(test: pd.DataFrame) -> go.Figure:
             y=test["mirror_cent_kwh"],
             mode="markers",
             name="Spiegel",
-            marker=dict(color="#ff7f0e", size=6, opacity=0.7),
+            marker={"color": "#ff7f0e", "size": 6, "opacity": 0.7},
         ),
         row=1,
         col=2,
@@ -149,7 +149,7 @@ def _scatter_chart(test: pd.DataFrame) -> go.Figure:
                 x=[min_val, max_val],
                 y=[min_val, max_val],
                 mode="lines",
-                line=dict(color="#888", dash="dash"),
+                line={"color": "#888", "dash": "dash"},
                 showlegend=False,
             ),
             row=1,
@@ -157,7 +157,7 @@ def _scatter_chart(test: pd.DataFrame) -> go.Figure:
         )
     fig.update_xaxes(title_text="Ist Cent/kWh")
     fig.update_yaxes(title_text="Prognose Cent/kWh")
-    fig.update_layout(height=380, showlegend=False, margin=dict(t=50, b=40))
+    fig.update_layout(height=380, showlegend=False, margin={"t": 50, "b": 40})
     return fig
 
 
@@ -171,7 +171,7 @@ def _hourly_mae_chart(summary: pd.DataFrame) -> go.Figure:
         xaxis_title="Stunde",
         yaxis_title="MAE Cent/kWh",
         height=360,
-        legend=dict(orientation="h", yanchor="bottom", y=1.02),
+        legend={"orientation": "h", "yanchor": "bottom", "y": 1.02},
     )
     return fig
 

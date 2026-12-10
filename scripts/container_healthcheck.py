@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import os
 import sys
-import urllib.error
 import urllib.request
 
 from runtime_store.daemon_heartbeat import STALE_AFTER_SEC, heartbeat_is_fresh
@@ -21,7 +20,7 @@ def check_streamlit_health(url: str | None = None, *, timeout_sec: float = 4.0) 
     try:
         with urllib.request.urlopen(target, timeout=timeout_sec) as resp:
             return 200 <= int(resp.status) < 300
-    except (urllib.error.URLError, TimeoutError, OSError, ValueError):
+    except (OSError, ValueError):
         return False
 
 

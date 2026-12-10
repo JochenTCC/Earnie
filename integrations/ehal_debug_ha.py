@@ -184,7 +184,7 @@ def expand_ha_telemetry_for_live(
 
     flat = {str(k): v for k, v in telemetry.items()}
     out: dict[str, Any] = dict(flat)
-    for name, value in list(flat.items()):
+    for name, value in flat.items():
         kind = field_kind(name)
         if kind in GRID_KINDS:
             out[qualified_plant_id(kind)] = value

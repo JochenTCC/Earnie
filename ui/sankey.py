@@ -426,20 +426,20 @@ def _create_live_flow_sankey(
     fig = go.Figure(
         data=[
             go.Sankey(
-                node=dict(
-                    pad=18 if overlay else 15,
-                    thickness=20,
-                    label=labels,
-                    color=colors,
-                ),
-                link=dict(
-                    source=links.sources,
-                    target=links.targets,
-                    value=links.values,
-                    color=links.colors,
-                    customdata=links.hover,
-                    hovertemplate="%{customdata}<extra></extra>",
-                ),
+                node={
+                    "pad": 18 if overlay else 15,
+                    "thickness": 20,
+                    "label": labels,
+                    "color": colors,
+                },
+                link={
+                    "source": links.sources,
+                    "target": links.targets,
+                    "value": links.values,
+                    "color": links.colors,
+                    "customdata": links.hover,
+                    "hovertemplate": "%{customdata}<extra></extra>",
+                },
                 valueformat=".2f",
                 valuesuffix=" kW",
             )
@@ -448,8 +448,8 @@ def _create_live_flow_sankey(
 
     fig.update_layout(
         height=_sankey_height(breakdown, main_state),
-        margin=dict(l=10, r=10, t=10, b=10),
-        font=dict(color="black", size=font_size),
+        margin={"l": 10, "r": 10, "t": 10, "b": 10},
+        font={"color": "black", "size": font_size},
     )
     return fig
 

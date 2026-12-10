@@ -29,13 +29,13 @@ def scenario_monthly_cost_chart(
         xaxis_title="Monat",
         yaxis_title="€",
         height=420,
-        margin=dict(l=40, r=20, t=50, b=90),
-        legend=dict(
-            orientation="h",
-            yanchor="top",
-            y=-0.22,
-            x=0.5,
-            xanchor="center",
-        ),
+        margin={"l": 40, "r": 20, "t": 50, "b": 90},
+        legend={
+            "orientation": "h",
+            "yanchor": "top",
+            "y": -0.22,
+            "x": 0.5,
+            "xanchor": "center",
+        },
     )
     return fig

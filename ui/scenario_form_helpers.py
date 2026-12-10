@@ -213,7 +213,7 @@ def seed_entity_select_state(
 
 def labels_for_entity_ids(items: list[dict], entity_ids: list[str]) -> list[str]:
     """Map entity ids to display labels (order preserved, unknown ids skipped)."""
-    labels, mapping = options_for_entities(items, allow_none=False)
+    _, mapping = options_for_entities(items, allow_none=False)
     id_to_label = {entity_id: label for label, entity_id in mapping.items()}
     return [id_to_label[entity_id] for entity_id in entity_ids if entity_id in id_to_label]
 
@@ -256,7 +256,7 @@ def render_entity_multiselect(
     if key in st.session_state:
         rematched = [
             matched
-            for raw in list(st.session_state.get(key) or [])
+            for raw in st.session_state.get(key) or []
             if (matched := _rematch_entity_option(str(raw), labels, mapping)) is not None
         ]
         st.session_state[key] = rematched

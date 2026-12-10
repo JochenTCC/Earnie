@@ -69,10 +69,10 @@ def plausibility_window_consumption_chart(
     fig.update_layout(
         title=f"Fensterende {failure.get('window_end', '?')}",
         xaxis_title="Zeit",
-        yaxis=dict(title="kW"),
-        yaxis2=dict(title="kWh (24h)", overlaying="y", side="right", showgrid=False),
+        yaxis={"title": "kW"},
+        yaxis2={"title": "kWh (24h)", "overlaying": "y", "side": "right", "showgrid": False},
         height=380,
-        margin=dict(l=40, r=40, t=50, b=40),
+        margin={"l": 40, "r": 40, "t": 50, "b": 40},
     )
     return fig
 

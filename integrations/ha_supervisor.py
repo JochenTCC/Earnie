@@ -14,7 +14,6 @@ import json
 import logging
 import os
 import time
-import urllib.error
 import urllib.request
 from typing import TYPE_CHECKING
 
@@ -63,7 +62,7 @@ def fetch_ingress_entry(*, timeout_sec: float = _PROBE_TIMEOUT_SEC) -> str:
     try:
         with urllib.request.urlopen(request, timeout=timeout_sec) as response:
             raw = response.read().decode("utf-8")
-    except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
+    except (OSError, ValueError) as exc:
         logger.info("Supervisor add-on self/info failed: %s", exc)
         return ""
     try:
@@ -122,7 +121,7 @@ def probe_supervisor_core(*, timeout_sec: float = _PROBE_TIMEOUT_SEC) -> bool:
     try:
         with urllib.request.urlopen(request, timeout=timeout_sec) as response:
             return 200 <= int(response.status) < 300
-    except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
+    except (OSError, ValueError) as exc:
         logger.info("Supervisor Core API probe failed: %s", exc)
         return False
 
@@ -246,7 +245,7 @@ def supervisor_host_lan_ipv4(*, timeout_sec: float = _PROBE_TIMEOUT_SEC) -> str 
     try:
         with urllib.request.urlopen(request, timeout=timeout_sec) as response:
             raw = response.read().decode("utf-8")
-    except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
+    except (OSError, ValueError) as exc:
         logger.info("Supervisor network/info failed: %s", exc)
         return None
     try:

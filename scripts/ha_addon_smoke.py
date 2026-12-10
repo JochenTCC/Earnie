@@ -27,7 +27,6 @@ import subprocess
 import sys
 import tempfile
 import time
-import urllib.error
 import urllib.request
 from pathlib import Path
 from urllib.parse import urlparse
@@ -145,7 +144,7 @@ def _health_ok(url: str) -> bool:
         safe = _safe_local_health_url(url)
         with urllib.request.urlopen(safe, timeout=3.0) as resp:
             return 200 <= int(resp.status) < 300
-    except (urllib.error.URLError, TimeoutError, OSError, ValueError):
+    except (OSError, ValueError):
         return False
 
 

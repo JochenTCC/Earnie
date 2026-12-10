@@ -257,7 +257,7 @@ def propose_with_ollama(
         response = requests.post(url, json=body, timeout=timeout_sec)
         response.raise_for_status()
         payload = response.json()
-    except (requests.RequestException, OSError, ValueError) as exc:
+    except (OSError, ValueError) as exc:
         logger.info("Ollama propose failed: %s", exc)
         return {}
     content = ""

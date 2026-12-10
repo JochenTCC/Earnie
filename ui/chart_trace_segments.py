@@ -53,13 +53,13 @@ def _extended_hover_labels(uhrzeit: pd.Series) -> list[str]:
 
 
 def _line_hover(uhrzeit: pd.Series, y_format: str) -> dict:
-    return dict(
-        customdata=_extended_hover_labels(uhrzeit),
-        hovertemplate=(
+    return {
+        "customdata": _extended_hover_labels(uhrzeit),
+        "hovertemplate": (
             "Uhrzeit: %{customdata}<br>%{fullData.name}: "
             f"%{{y:{y_format}}}<extra></extra>"
         ),
-    )
+    }
 
 
 def _price_extrapolated_mask(df: pd.DataFrame) -> pd.Series:
@@ -309,7 +309,7 @@ def _add_pv_trace(
         x=pv_x,
         y=pv_y,
         name="PV",
-        line=dict(color=CHART_PV_LINE_COLOR, width=2),
+        line={"color": CHART_PV_LINE_COLOR, "width": 2},
         fill="tozeroy",
         fillcolor=CHART_PV_FILL_COLOR,
         yaxis="y",

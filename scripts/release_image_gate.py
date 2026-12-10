@@ -83,7 +83,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         exists = decide(args.image, args.revision, _inspect(args.image))
-    except (RevisionMismatchError, RuntimeError) as exc:
+    except RuntimeError as exc:
         print(f"::error::{exc}", file=sys.stderr)
         return 1
     line = f"exists={'true' if exists else 'false'}"

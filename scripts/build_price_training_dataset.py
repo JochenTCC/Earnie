@@ -7,8 +7,6 @@ import sys
 from datetime import date, datetime
 from pathlib import Path
 
-import requests
-
 from data.eu_market_features import build_training_dataset, default_training_range
 
 
@@ -64,7 +62,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     try:
         dataset = build_training_dataset(args.start, args.end)
-    except (OSError, ValueError, requests.HTTPError) as exc:
+    except (OSError, ValueError) as exc:
         print(f"Fehler: {exc}", file=sys.stderr)
         return 1
 

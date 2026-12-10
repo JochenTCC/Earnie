@@ -189,7 +189,7 @@ def fetch_loxapp3_json(
             auth=HTTPBasicAuth(username, password),
             timeout=timeout_sec,
         )
-    except (requests.RequestException, OSError, ValueError) as exc:
+    except (OSError, ValueError) as exc:
         raise LoxoneStructureError(f"LoxAPP3 fetch failed: {exc}") from exc
     if response.status_code != 200:
         raise LoxoneStructureError(
@@ -284,7 +284,7 @@ def _http_probe_candidate_names(
     try:
         for name in device_map_marker_names(load_device_map()):
             _add(name)
-    except (OSError, ValueError, FileNotFoundError) as exc:
+    except (OSError, ValueError) as exc:
         logger.info("LoxAPP3 probe: device map unavailable: %s", exc)
     for raw in configured_names or []:
         _add(str(raw))

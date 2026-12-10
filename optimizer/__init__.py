@@ -203,7 +203,7 @@ def _load_consumer_state(
             )
         state = strip_metadata(state)
         return normalize_consumer_state(state, today, charging_contexts, consumers_by_id)
-    except (json.JSONDecodeError, OSError, TypeError, ValueError):
+    except (OSError, TypeError, ValueError):
         return normalize_consumer_state(
             {"date": today, "delivered": {}, "charging_sessions": {}, "generic_flex_run": {}},
             today,
@@ -241,7 +241,6 @@ def get_consumer_remaining_kwh(
     state = _load_consumer_state(contexts, active)
     delivered = state.get("delivered", {})
     sessions = state.get("charging_sessions", {})
-    consumers_by_id = _consumers_by_id(active)
     if optimization_matrix is not None:
         daily_targets = resolve_horizon_consumer_targets_kwh(
             optimization_matrix, consumer_daily_targets_kwh

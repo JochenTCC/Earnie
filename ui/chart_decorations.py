@@ -171,7 +171,7 @@ def _add_sun_markers(fig: go.Figure, markers: ChartSunMarkers) -> None:
     if markers.now_x is not None:
         fig.add_vline(
             x=markers.now_x,
-            line=dict(color=CHART_MARKER_NOW_COLOR, width=1.5, dash="dot"),
+            line={"color": CHART_MARKER_NOW_COLOR, "width": 1.5, "dash": "dot"},
             annotation_text="Jetzt",
             annotation_position="top",
         )
@@ -184,7 +184,7 @@ def _add_sun_markers(fig: go.Figure, markers: ChartSunMarkers) -> None:
             continue
         fig.add_vline(
             x=anchor_x,
-            line=dict(color=CHART_MARKER_SUNRISE_COLOR, width=1.5),
+            line={"color": CHART_MARKER_SUNRISE_COLOR, "width": 1.5},
             annotation_text=label,
             annotation_position="top",
         )
@@ -237,12 +237,12 @@ def build_deviation_marker_traces(
                     x=[x_time],
                     y=[base_y + stack_index * step_y],
                     mode="markers",
-                    marker=dict(
-                        symbol=event.symbol,
-                        color=event.color,
-                        size=_DEVIATION_MARKER_SIZE,
-                        line=dict(width=1, color="white"),
-                    ),
+                    marker={
+                        "symbol": event.symbol,
+                        "color": event.color,
+                        "size": _DEVIATION_MARKER_SIZE,
+                        "line": {"width": 1, "color": "white"},
+                    },
                     name=event.label,
                     showlegend=False,
                     hovertemplate=(
@@ -276,11 +276,11 @@ _CHART_BOTTOM_MARGIN = 0
 
 def _collapsible_chart_layout(*, top_margin: int) -> dict:
     """Layout für Cockpit-Charts: Plotly-Legende aus, HTML-Legende darunter."""
-    return dict(
-        legend=dict(orientation="h"),
-        showlegend=False,
-        margin=dict(l=40, r=40, t=top_margin, b=_CHART_BOTTOM_MARGIN),
-    )
+    return {
+        "legend": {"orientation": "h"},
+        "showlegend": False,
+        "margin": {"l": 40, "r": 40, "t": top_margin, "b": _CHART_BOTTOM_MARGIN},
+    }
 
 
 def _chart_range_start(chart_window: UiChartWindow | None) -> datetime | None:

@@ -254,7 +254,7 @@ def profile_csv_adequate_for_se(
     """True when a single profile CSV spans at least ``min_hours`` (SE gate)."""
     try:
         rows = load_hourly_profile_csv(path)
-    except (OSError, ValueError, FileNotFoundError):
+    except (OSError, ValueError):
         return False
     return profile_span_hours(rows) >= min_hours
 

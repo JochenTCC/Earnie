@@ -180,13 +180,13 @@ def _consumer_bar_marker(
     marker: dict = {"color": color, "opacity": opacity}
     if any(shape for shape in pattern_shapes):
         # fgcolor muss sich von bgcolor unterscheiden — sonst ist die Schraffur unsichtbar.
-        marker["pattern"] = dict(
-            shape=pattern_shapes,
-            fgcolor="rgba(255, 255, 255, 0.8)",
-            bgcolor=color,
-            solidity=0.35,
-            fillmode="overlay",
-        )
+        marker["pattern"] = {
+            "shape": pattern_shapes,
+            "fgcolor": "rgba(255, 255, 255, 0.8)",
+            "bgcolor": color,
+            "solidity": 0.35,
+            "fillmode": "overlay",
+        }
     return marker
 
 

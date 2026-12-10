@@ -52,7 +52,7 @@ def load_write_error() -> EhalWriteError | None:
         with open(path, encoding="utf-8") as handle:
             payload = json.load(handle)
         return validate_write_error(payload)
-    except (OSError, json.JSONDecodeError, ValueError) as exc:
+    except (OSError, ValueError) as exc:
         logger.warning("Invalid EHAL write error file %s: %s", path, exc)
         return None
 
