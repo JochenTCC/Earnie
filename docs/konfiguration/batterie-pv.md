@@ -222,12 +222,12 @@ PV-Felder und Batterien können über `inverter_id` auf denselben Wechselrichter
 
 | Feld | Bedeutung |
 |------|-----------|
-| `type` | `hybrid` (PV + Batterie DC), `pv_string` (nur PV), `battery` (AC-gekoppelter Batterie-Wechselrichter ohne PV-Seite) |
+| `type` | `hybrid` (PV-Module und Batterie am selben Gerät, DC), `pv_string` (nur PV-Module, auch wenn sein AC-Überschuss über einen anderen Wechselrichter eine Hausbatterie lädt), `battery` (AC-gekoppelter Batterie-Wechselrichter ohne PV-Eingang). Das PV-Formular bietet Batterie-Wechselrichter nicht an und nennt sie unter der Auswahl. |
 | `ac_connection` | `grid_tied` = AC am Hausbus (Automatik/Optimieren möglich); `island` = speist nur angeschlossene Verbraucher, **nicht** den AC-Bus des Hauses (die PV dieses Wechselrichters zählt nicht in der Hausbilanz). Der AC-Eingang kann am Netz hängen (einseitige Last); `island` beschreibt also die **Bus-Teilnahme** und bedeutet nicht „netzlos“. |
 | `max_ac_power_kw` | Optional: AC-Clipping bzw. Obergrenze der Entladung; ohne Wert gibt es keine Grenze |
 | `max_pv_input_kw` | Optional: Obergrenze DC/MPPT |
 | `max_ac_charge_kw` | Optional: Netzladen über den Wechselrichter |
-| `control` | `full` \| `limits_only` \| `read_only` (wie bei Batterien) |
+| `control` | Steuerbarkeit heißt beim Wechselrichter: Earnie regelt PV über das AC-Limit (`set_inv_ac_power_limit`) ab. `full` (Default, im Hauskonfigurator „Abregelbar“): Bei netzgekoppelten Wechselrichtern senkt Earnie das AC-Limit, wenn der Plan PV abregelt, sonst schreibt es die Nennleistung. `read_only` („Nur lesen“): Earnie schreibt kein AC-Limit und regelt diese PV nie ab. `limits_only` schreibt beim Wechselrichter ebenfalls kein AC-Limit; der Hauskonfigurator bietet den Wert nur an, wenn er schon gespeichert ist. Für `full` und `limits_only` ist `set_inv_ac_power_limit` ein Pflichtsignal. |
 | `owned_by` | Batterie-ID bei integrierten Wechselrichtern (EcoFlow / physische Powerstation). Betrifft nur Oberfläche und Lebenszyklus: Anlegen, Anzeigen und Löschen geschehen zusammen mit der Batterie. |
 
 **Einmal-Migration** älterer Konfigurationen (`batteries[].kind` oder fehlendes `inverters[]`): `python -m scripts.migrate_inverters_once --config-dir <config>` (mit `--dry-run` ohne Schreiben; ohne `--dry-run` wird geschrieben). Danach `kind` entfernen, da der Loader Restbestände sofort mit Fehler ablehnt.

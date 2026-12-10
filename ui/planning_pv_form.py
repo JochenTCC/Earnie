@@ -104,6 +104,32 @@ def _pv_capable_inverters() -> dict[str, dict]:
     return out
 
 
+def _hidden_battery_inverter_labels() -> list[str]:
+    """Labels of battery inverters, which the PV form does not offer (no PV input)."""
+    labels: list[str] = []
+    for item in list_inverters():
+        if not isinstance(item, dict):
+            continue
+        if str(item.get("type") or "").strip().lower() != INVERTER_TYPE_BATTERY:
+            continue
+        inv_id = str(item.get("id") or "").strip()
+        if inv_id:
+            labels.append(str(item.get("label") or inv_id))
+    return sorted(labels)
+
+
+def hidden_battery_inverter_caption(labels: Sequence[str]) -> str | None:
+    """Caption under the PV inverter select when battery inverters are left out."""
+    if not labels:
+        return None
+    names = ", ".join(f"„{name}“" for name in labels)
+    return (
+        f"Nicht zur Auswahl: {names} (Typ Batterie-WR, ohne PV-Eingang). "
+        "Hängt das PV-Feld an einem eigenen Wechselrichter, dessen Überschuss die "
+        "Batterie lädt, lege diesen als Typ „PV-String“ an."
+    )
+
+
 def _default_pv_inverter_id() -> str:
     inv_map = _pv_capable_inverters()
     return next(iter(sorted(inv_map.keys())), "")
@@ -392,6 +418,9 @@ def _render_pv_inverter_select(session_scope: str, *, current_id: str) -> str:
     inv_ids = sorted(inv_map.keys())
     key = _scoped_key(session_scope, "planning_pv_inverter_select")
     picked_id = _render_pv_inverter_choice(key, inv_map, inv_ids, current_id=current_id)
+    hidden_caption = hidden_battery_inverter_caption(_hidden_battery_inverter_labels())
+    if hidden_caption:
+        st.caption(hidden_caption)
     if st.button(
         "Neuen Wechselrichter für dieses PV-Feld anlegen",
         key=_scoped_key(session_scope, "planning_pv_new_inverter"),
