@@ -128,3 +128,21 @@ def test_anchor_step_stashes_cop_and_model_electricity(monkeypatch):
     other: dict = {}
     anchor_step._stash_heat_pump_cop(other, [{"slot_datetime": _T0}], [], {})
     assert other == {}
+
+
+def test_sunrise_window_cop_covers_only_the_book(monkeypatch):
+    """Review 2026-12-11: the full-horizon rows include slots before the book (SA0 to SA1)."""
+    from optimizer.targets import consumer_column_name
+    from simulation import anchor_step
+
+    before = datetime(2026, 1, 14, 9, 45)
+    pump = consumer_column_name(_PUMP)
+    rows = [{"slot_datetime": before, pump: 0.0}, *_rows((0.0, 6.0))]
+    # The pre-book slot has a poor COP and model electricity; it must not dilute the book's COP 3.
+    cop = {"wp": {before.isoformat(): [1.0, 10.0], **_COP["wp"]}}
+    meta = {"step_slot_datetimes": [_T0, _T1], PLAUSIBILITY_HP_COP_KEY: cop}
+    monkeypatch.setattr(anchor_step, "_delivered_flex_kwh_from_rows", lambda *_a, **_k: {"wp": 1.5})
+
+    anchor_step._stash_sunrise_full_horizon_flex(meta, rows, [_PUMP])
+
+    assert meta["plausibility_optimized_flex_kwh"] == pytest.approx(2.0)

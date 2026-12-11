@@ -90,16 +90,18 @@ def _stash_sunrise_full_horizon_flex(
     """
     from simulation.plausibility import PLAUSIBILITY_HP_COP_KEY, plausibility_flex_kwh
 
+    book = {naive_backtesting_slot(slot) for slot in meta["step_slot_datetimes"]}
+    # The heat pump's window COP is the year model's over the book, like the book reference.
+    book_rows = [row for row in full_chart_rows if naive_backtesting_slot(row["slot_datetime"]) in book]
     delivered = plausibility_flex_kwh(
         _delivered_flex_kwh_from_rows(full_chart_rows, flexible_consumers=flexible_consumers),
         flexible_consumers,
-        rows=full_chart_rows,
+        rows=book_rows,
         hp_cop=meta.get(PLAUSIBILITY_HP_COP_KEY),
     )
     meta["plausibility_optimized_flex_kwh"] = round(
         sum(float(v) for v in delivered.values()), 3
     )
-    book = {naive_backtesting_slot(slot) for slot in meta["step_slot_datetimes"]}
     unbooked: list[str] = []
     for row in full_chart_rows:
         slot = naive_backtesting_slot(row["slot_datetime"])
