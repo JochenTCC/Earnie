@@ -38,6 +38,7 @@ def _solve(
     *,
     run_inputs: PlanRunInputs | None = None,
     matrix: list[dict] | None = None,
+    forced: list[int] | None = None,
 ):
     from optimizer.cbc_solver import solve_with_strict_fallback
     from optimizer.milp import _add_milp_objective
@@ -50,7 +51,7 @@ def _solve(
     plan = replace(plan, target_mapped=bool(consumer.get("ehal_bindings")))
     matrix = _matrix() if matrix is None else matrix
     n = len(matrix)
-    contexts = {_CID: {"forced_indices": [], LIVE_STORE_PLAN_KEY: plan}}
+    contexts = {_CID: {"forced_indices": list(forced or []), LIVE_STORE_PLAN_KEY: plan}}
     remaining = {_CID: max(plan.charge_room_electric_kwh, 1e-3)}
     battery = {
         "min_soc": 10.0,
@@ -100,7 +101,6 @@ def test_a_started_run_is_held_until_the_store_reaches_the_sent_target(monkeypat
     powers = _powers(model, len(matrix))
     assert powers[0] > 1e-3
     first_run = _runs(powers)[0]
-    assert powers[: len(first_run)] == first_run  # the held run starts at slot 0
     _store, levels = model.live_store_levels[_CID]
     end_level = levels.level_kwh(len(first_run) - 1)
     assert end_level >= (47.3 - 42.0) * _C - 1e-6
@@ -160,10 +160,11 @@ def test_a_running_heat_pump_continues_its_counted_run(monkeypatch):
     # Four starts today, the fourth still running: it may go on, but start no fifth.
     running = PlanRunInputs(starts_today=4, running_now=True, held_target_c=None, held_minutes=0.0)
     model, matrix = _solve(_plan(42.5), _consumer(), monkeypatch, run_inputs=running)
-    runs = _runs(_powers(model, len(matrix)))
-    assert len(runs) <= 1
-    if runs:
-        assert _powers(model, len(matrix))[0] > 1e-3
+    powers = _powers(model, len(matrix))
+    # 42.5 °C runs out of the band before the cheap hours: the plan keeps the counted run
+    # going from slot 0 and starts no other.
+    assert powers[0] > 1e-3
+    assert len(_runs(powers)) == 1
 
 
 def test_a_pulse_budget_of_zero_allows_no_start():
@@ -202,3 +203,16 @@ def test_start_heat_takes_the_lowest_cop_of_the_store():
     )
     assert start_heat_electric_kwh(segmented, 2.0, 1.03) == pytest.approx(4.12 / 2.5)
     assert start_heat_electric_kwh(plain, 0.0, 1.03) == 0.0
+
+
+def test_a_forced_slot_still_starts_when_the_days_starts_are_spent(monkeypatch, caplog):
+    """Review finding: a forced slot (bottom sensor below the band) with a spent budget made the
+    MILP infeasible."""
+    spent = PlanRunInputs(starts_today=4, running_now=False, held_target_c=None, held_minutes=0.0)
+    model, matrix = _solve(
+        _plan(42.5), _consumer(), monkeypatch, run_inputs=spent, forced=[0, 1, 2, 3]
+    )
+    powers = _powers(model, len(matrix))
+    assert powers[0] > 1e-3
+    assert len(_runs(powers)) == 1
+    assert "Starts heute schon verbraucht" in caplog.text

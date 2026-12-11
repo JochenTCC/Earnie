@@ -82,11 +82,17 @@ def new_entry(day: str) -> dict[str, Any]:
 
 
 def book_closed_slot(
-    entry: dict[str, Any] | None, day: str, power_kw: float, slot_minutes: float
+    entry: dict[str, Any] | None,
+    day: str,
+    power_kw: float,
+    slot_minutes: float,
+    *,
+    slot_end: datetime | None = None,
 ) -> tuple[dict[str, Any], DaySummary | None]:
     """Book one closed slot; returns the updated entry and the summary of a day it closed.
 
     Slots must come in time order; a slot of an earlier day than the entry's is an error.
+    ``slot_end`` (end of the closed slot) dates a run seen later but not yet closed.
     """
     if slot_minutes <= 0:
         raise ValueError(f"Slotdauer muss positiv sein ({slot_minutes:g} min).")
@@ -106,6 +112,8 @@ def book_closed_slot(
             "run_started_at": current["run_started_at"],
             "sent_target_c": current["sent_target_c"],
         }
+    if slot_end is not None:
+        current["last_closed_end"] = slot_end.isoformat(timespec="seconds")
     on = is_running(power_kw)
     if on and not current["last_closed_on"]:
         current["starts"] = int(current["starts"]) + 1
@@ -157,14 +165,21 @@ def plan_run_inputs(entry: dict[str, Any] | None, today: str, now: datetime) -> 
     """Starts so far today, whether a run is going, and the target that run is held to.
 
     A run seen at the cycle start but not yet in a closed slot (the slot is still open, or the
-    early start plans before it closes) is a start of today that the closed slots lack.
+    early start plans before it closes) is a start the closed slots lack. It counts for today
+    only if it lies in a slot of today: the slot after the last closed one (an early start at
+    23:59 plans the new day while the run started in the old day's last slot).
     """
     if not entry:
         return PlanRunInputs(0, False, None, 0.0)
     running = bool(entry.get("running_now"))
     starts = int(entry.get("starts") or 0) if str(entry.get("day")) == today else 0
     if running and not entry.get("last_closed_on"):
-        starts += 1
+        closed_end = entry.get("last_closed_end")
+        pending_day = (
+            datetime.fromisoformat(str(closed_end)).date().isoformat() if closed_end else today
+        )
+        if pending_day == today:
+            starts += 1
     held: float | None = None
     minutes = 0.0
     sent = float(entry.get("sent_target_c") or 0.0)

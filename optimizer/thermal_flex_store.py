@@ -225,10 +225,12 @@ def _add_live_store_consumer(
     plan = ctx[LIVE_STORE_PLAN_KEY]
     on_vars = model.consumer_on[cid]
     eligible_set = set(consumer_thermal_eligible_indices(matrix, consumer, schedule_indices))
-    _force_thermal_on_slots(
-        model, cid, on_vars, [int(i) for i in ctx.get("forced_indices") or []], eligible_set
+    forced = [int(i) for i in ctx.get("forced_indices") or []]
+    _force_thermal_on_slots(model, cid, on_vars, forced, eligible_set)
+    _add_live_store_pulses(
+        model, matrix, consumer, eligible_set, running_day,
+        forced=[i for i in forced if i in eligible_set],
     )
-    _add_live_store_pulses(model, matrix, consumer, eligible_set, running_day)
     book = list(range(min(schedule_indices), max(schedule_indices) + 1))
     store = _live_store_with_terminal(matrix, plan, book, float(model.dt_h))
     for rod in rods:
@@ -295,11 +297,15 @@ def _add_live_store_pulses(
     consumer: dict,
     eligible_set: set[int],
     running_day: date | None,
+    *,
+    forced: list[int] | None = None,
 ) -> None:
     """The heat pump's pulse limit per day still applies beside the Live store level.
 
     On the plan's first day it counts the starts measured so far today, the controller's own
-    included (HeatControl § 8.7, item 4).
+    included (HeatControl § 8.7, item 4). A slot forced on that day (bottom sensor below the
+    band) is a start the controller makes anyway: with the day's starts spent, the budget keeps
+    room for it instead of making the plan infeasible.
     """
     from optimizer.heat_pump_run_control import pulse_budget_today
     from runtime_store import heat_pump_run_store
@@ -313,9 +319,18 @@ def _add_live_store_pulses(
     days = sorted({matrix[index]["date"] for index in eligible_set})
     for day in days:
         day_indices = [i for i in _indices_for_date(matrix, day) if i in eligible_set]
-        budget = (
-            pulse_budget_today(max_pulses, starts_today) if day == first_day else max_pulses
-        )
+        budget = max_pulses
+        if day == first_day:
+            budget = pulse_budget_today(max_pulses, starts_today)
+            continuing = running_day is not None and day == running_day
+            if budget == 0 and not continuing and any(i in day_indices for i in forced or []):
+                logger.warning(
+                    "Wärmepumpe %s: %d Starts heute schon verbraucht, der Speicher liegt unter "
+                    "dem Band; der Plan erlaubt einen weiteren Start.",
+                    cid,
+                    starts_today,
+                )
+                budget = 1
         add_max_pulses_per_day_constraints(
             model.prob,
             on_vars,

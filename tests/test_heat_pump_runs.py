@@ -98,3 +98,54 @@ def test_store_skips_a_heat_pump_without_a_measurement(tmp_path):
         {"interval_start": f"{DAY}T07:00:00", "flex_kw": {}}, ["wp"], slot_minutes=15.0, path=path
     )
     assert store.load(path) == {}
+
+
+def test_an_open_run_of_the_old_day_is_no_start_of_the_new_day():
+    """Review finding: an early start at 23:59 plans the new day while the run started in the
+    old day's last slot, which closes only later and is booked on the old day."""
+    entry = None
+    for minute, kw in ((15, 0.0), (30, 0.0)):
+        entry, _ = runs.book_closed_slot(
+            entry, DAY, kw, 15.0, slot_end=datetime(2026, 12, 10, 23, minute + 15)
+        )
+    entry = runs.mark_cycle_start(entry, NEXT, 1.9, datetime(2026, 12, 11, 0, 0))
+    inputs = runs.plan_run_inputs(entry, NEXT, datetime(2026, 12, 11, 0, 0))
+    assert inputs.running_now
+    assert inputs.starts_today == 0
+    # The same open run in a slot of today is a start of today.
+    entry, _ = runs.book_closed_slot(
+        entry, NEXT, 0.0, 15.0, slot_end=datetime(2026, 12, 11, 0, 15)
+    )
+    assert runs.plan_run_inputs(entry, NEXT, datetime(2026, 12, 11, 0, 30)).starts_today == 1
+
+
+def test_a_missing_reading_ends_the_run_state_loud(tmp_path, caplog):
+    path = str(tmp_path / "heat_pump_runs.json")
+    store.mark_cycle_start({"wp": 1.9}, datetime(2026, 12, 10, 8, 0), path=path)
+    store.record_sent_targets({"wp": 36.0}, datetime(2026, 12, 10, 8, 0), path=path)
+    store.mark_cycle_start({"wp": None}, datetime(2026, 12, 10, 8, 15), path=path)
+    inputs = store.plan_run_inputs("wp", datetime(2026, 12, 10, 8, 15), path=path)
+    assert (inputs.running_now, inputs.held_target_c) == (False, None)
+    assert "keine Leistung beim Zyklusstart" in caplog.text
+    store.mark_cycle_start({"gas": None}, datetime(2026, 12, 10, 8, 15), path=path)
+    assert "gas" not in store.load(path)
+
+
+def test_a_slot_without_a_reading_is_not_booked_as_a_stop(tmp_path, caplog):
+    path = str(tmp_path / "heat_pump_runs.json")
+    for minute, kw in ((0, 1.9), (15, None), (30, 1.9)):
+        store.book_closed_interval(
+            {"interval_start": f"{DAY}T07:{minute:02d}:00", "flex_kw": {"wp": kw}},
+            ["wp"],
+            slot_minutes=15.0,
+            path=path,
+        )
+    assert store.load(path)["wp"]["starts"] == 1
+    assert "keine Leistung für den Slot" in caplog.text
+
+
+def test_a_broken_run_file_fails_loud_and_names_the_way_out(tmp_path):
+    path = tmp_path / "heat_pump_runs.json"
+    path.write_text("{not json", encoding="utf-8")
+    with pytest.raises(ValueError, match="Datei löschen"):
+        store.load(str(path))

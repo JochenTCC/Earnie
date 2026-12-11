@@ -43,10 +43,16 @@ def book_closed_interval(closed: dict | None) -> None:
 
 def mark_cycle_start(live_consumers: list, flex_kw: dict | None, now: datetime) -> None:
     """Live power of each heat pump at the cycle start; before the recorder's start state."""
+    # A heat pump without a reading is "not running" (None), loud in the run store: a stale
+    # "running" would keep holding a run nobody measures.
     measured = {
-        str(c["id"]): flex_kw_lookup(flex_kw, c)
+        str(c["id"]): (
+            flex_kw_lookup(flex_kw, c)
+            if (flex_kw or {}).get(str(c["id"])) is not None
+            else None
+        )
         for c in live_consumers
-        if is_thermal_flex_consumer(c) and str(c["id"]) in (flex_kw or {})
+        if is_thermal_flex_consumer(c)
     }
     try:
         heat_pump_run_store.mark_cycle_start(measured, now)
