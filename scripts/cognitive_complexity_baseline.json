@@ -1,14 +1,4 @@
 {
   "_comment": "Functions still over cognitive complexity 15 (docs/dev/complexity-gate-15.md). Only shrinks: python -m scripts.check_cognitive_complexity --update-baseline [--allow-moves].",
-  "functions": {
-    "data/cons_data_house_profile.py::build_synthetic_dataframe_from_house_profile": 16,
-    "data/cons_data_season_mirror.py::season_mirror_cons_dataframe": 19,
-    "data/consumer_targets.py::resolve_consumer_daily_targets": 16,
-    "data/consumption_profiles.py::modeled_consumer_kw_at_datetime": 16,
-    "data/feed_in_prices.py::validate_fixed_monthly_feed_in_rates": 17,
-    "data/modeled_climate.py::_planning_systems_from_scenario": 18,
-    "data/modeled_climate.py::_surfaces_for_profile": 19,
-    "data/pv_forecast.py::_check_and_fetch_api_data": 20,
-    "data/tared_slot_prices.py::pricing_reference": 17
-  }
+  "functions": {}
 }

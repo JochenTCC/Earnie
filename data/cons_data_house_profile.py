@@ -280,6 +280,38 @@ def _raw_consumer_labels(consumer_ids: list[str]) -> dict[str, str]:
     return labels
 
 
+def _cooling_kw_for_timestamps(
+    profile: dict,
+    cooling_id: str | None,
+    timestamps: pd.DatetimeIndex,
+    climate: ModeledClimateContext | None,
+) -> list[float]:
+    """Air conditioning kW per hour; empty without air conditioning."""
+    if cooling_id is None:
+        return []
+    from optimizer.house_cooling import cooling_kw_for_slots
+
+    return cooling_kw_for_slots(
+        profile, [ts.to_pydatetime() for ts in timestamps], climate=climate
+    )
+
+
+def _report_progress(
+    progress: SynthesisProgress | None,
+    hour_index: int,
+    hours: int,
+    slot_dt: datetime,
+    reported_percent: int,
+) -> int:
+    """Call *progress* when the done share passes a whole percent; returns the last percent."""
+    if progress is None:
+        return reported_percent
+    percent = hour_index * 100 // hours
+    if percent != reported_percent:
+        progress(hour_index / hours, slot_dt)
+    return percent
+
+
 def build_synthetic_dataframe_from_house_profile(
     profile: dict,
     *,
@@ -313,13 +345,7 @@ def build_synthetic_dataframe_from_house_profile(
     timestamps = pd.date_range(start_dt, periods=hours, freq="h")
     # Air conditioning: a column of its own (the Grundlast above has it taken out).
     cooling_id = _cooling_column_id(profile)
-    cooling_kw: list[float] = []
-    if cooling_id is not None:
-        from optimizer.house_cooling import cooling_kw_for_slots
-
-        cooling_kw = cooling_kw_for_slots(
-            profile, [ts.to_pydatetime() for ts in timestamps], climate=climate
-        )
+    cooling_kw = _cooling_kw_for_timestamps(profile, cooling_id, timestamps, climate)
     # total_profile_csv is for HK Ist-vs-Modell only; SE/cons_data Basislast
     # matches HK Modell + MILP profile_spec (metric flat), not meter residual.
 
@@ -327,11 +353,7 @@ def build_synthetic_dataframe_from_house_profile(
     reported_percent = -1
     for hour_index, ts in enumerate(timestamps):
         slot_dt = ts.to_pydatetime()
-        if progress is not None:
-            percent = hour_index * 100 // hours
-            if percent != reported_percent:
-                reported_percent = percent
-                progress(hour_index / hours, slot_dt)
+        reported_percent = _report_progress(progress, hour_index, hours, slot_dt, reported_percent)
         flex_vals = {
             cid: modeled_consumer_kw_at_datetime(
                 consumers[index],

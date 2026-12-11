@@ -33,6 +33,25 @@ _LOGGED_WARNINGS: set[tuple[str, str]] = set()
 MarketFor = Callable[[list[datetime]], Sequence[float | None]]
 
 
+def _user_fixed_prices(
+    import_tariff_id: str | None,
+    export_tariff_id: str | None,
+    user_fixed: dict[str, dict[str, float]] | None,
+) -> dict[str, dict[str, float]]:
+    """``cent`` / ``vat_percent`` per direction whose tariff is *Eigener Festpreis*."""
+    fixed: dict[str, dict[str, float]] = {}
+    for direction, tariff_id in ((eb.IMPORT, import_tariff_id), (eb.EXPORT, export_tariff_id)):
+        if str(tariff_id or "").strip() != eb.USER_FIXED_ID:
+            continue
+        values = (user_fixed or {}).get(direction)
+        if not values or "cent" not in values or "vat_percent" not in values:
+            raise ValueError(
+                f"Earnie-TarEd-Preisreferenz: Eigener Festpreis ({direction}) ohne cent/vat_percent."
+            )
+        fixed[direction] = {"cent": float(values["cent"]), "vat_percent": float(values["vat_percent"])}
+    return fixed
+
+
 def pricing_reference(
     *,
     tariffs_path: str,
@@ -48,16 +67,7 @@ def pricing_reference(
     ``__user_fixed__`` (*Eigener Festpreis*) is no file tariff: ``user_fixed[direction]`` holds
     its ``cent`` and ``vat_percent`` from the resolved scenario; missing values are an error.
     """
-    fixed: dict[str, dict[str, float]] = {}
-    for direction, tariff_id in ((eb.IMPORT, import_tariff_id), (eb.EXPORT, export_tariff_id)):
-        if str(tariff_id or "").strip() != eb.USER_FIXED_ID:
-            continue
-        values = (user_fixed or {}).get(direction)
-        if not values or "cent" not in values or "vat_percent" not in values:
-            raise ValueError(
-                f"Earnie-TarEd-Preisreferenz: Eigener Festpreis ({direction}) ohne cent/vat_percent."
-            )
-        fixed[direction] = {"cent": float(values["cent"]), "vat_percent": float(values["vat_percent"])}
+    fixed = _user_fixed_prices(import_tariff_id, export_tariff_id, user_fixed)
     profile = profile if isinstance(profile, dict) else {}
     netznutzung = profile.get("netznutzung")
     return {

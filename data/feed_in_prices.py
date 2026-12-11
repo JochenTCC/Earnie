@@ -23,6 +23,31 @@ class FeedInSettings:
     tared_pricing: dict | None = None
 
 
+def _monthly_rate_entry(index: int, item: object) -> tuple[int, int, float]:
+    """One validated ``(year, month, tariff_cent_kwh)`` of ``monthly_rates[index]``."""
+    if not isinstance(item, dict):
+        raise ValueError(
+            f"monthly_rates[{index}] muss ein Objekt sein."
+        )
+    for key in ("year", "month", "tariff_cent_kwh"):
+        if key not in item:
+            raise ValueError(
+                f"monthly_rates[{index}]: '{key}' fehlt."
+            )
+    year = int(item["year"])
+    month = int(item["month"])
+    tariff = float(item["tariff_cent_kwh"])
+    if month < 1 or month > 12:
+        raise ValueError(
+            f"monthly_rates[{index}]: month muss 1–12 sein."
+        )
+    if tariff <= 0.0:
+        raise ValueError(
+            f"monthly_rates[{index}]: tariff_cent_kwh muss > 0 sein."
+        )
+    return year, month, tariff
+
+
 def validate_fixed_monthly_feed_in_rates(raw: list) -> tuple[tuple[int, int, float], ...]:
     """Validiert Monatstarife (year/month/tariff_cent_kwh), z. B. monthly_table oder OeMAG."""
     if not isinstance(raw, list) or not raw:
@@ -32,26 +57,7 @@ def validate_fixed_monthly_feed_in_rates(raw: list) -> tuple[tuple[int, int, flo
     seen: set[tuple[int, int]] = set()
     entries: list[tuple[int, int, float]] = []
     for index, item in enumerate(raw):
-        if not isinstance(item, dict):
-            raise ValueError(
-                f"monthly_rates[{index}] muss ein Objekt sein."
-            )
-        for key in ("year", "month", "tariff_cent_kwh"):
-            if key not in item:
-                raise ValueError(
-                    f"monthly_rates[{index}]: '{key}' fehlt."
-                )
-        year = int(item["year"])
-        month = int(item["month"])
-        tariff = float(item["tariff_cent_kwh"])
-        if month < 1 or month > 12:
-            raise ValueError(
-                f"monthly_rates[{index}]: month muss 1–12 sein."
-            )
-        if tariff <= 0.0:
-            raise ValueError(
-                f"monthly_rates[{index}]: tariff_cent_kwh muss > 0 sein."
-            )
+        year, month, tariff = _monthly_rate_entry(index, item)
         key = (year, month)
         if key in seen:
             raise ValueError(

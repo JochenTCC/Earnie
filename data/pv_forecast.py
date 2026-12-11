@@ -296,12 +296,75 @@ def _record_fetch_failure_and_cache(
     return _return_cached_or_none(cached, reason=reason, empty_source=empty_source)
 
 
+def _replay_pv_feed(feed_key: str) -> dict | None:
+    """Shadow: the PV feed recorded by Prod (never call forecast.solar from Shadow)."""
+    from runtime_store.shadow.hooks import replay_ext_payload
+
+    # Never call forecast.solar from Shadow (shared IP rate limit with Prod).
+    data = replay_ext_payload(feed_key, max_age_s=SHADOW_FEED_MAX_AGE_SEC)
+    if isinstance(data, dict):
+        hourly_watts = data.get("result", {}).get("watts", {})
+        if hourly_watts:
+            return hourly_watts
+    return None
+
+
+def _live_pv_fetch(url: str, now_time: datetime, cached: Optional[dict]) -> Optional[dict]:
+    """Prod: fetch forecast.solar unless the cache or the rate-limit guard answers."""
+    should_return, early = _pre_fetch_cached_or_none(url, now_time, cached)
+    if should_return:
+        return early
+    record_cycle_event(EVENT_PV_FORECAST_FETCH)
+    try:
+        response = requests.get(url, timeout=config.get_global_timeout())
+        return _store_hourly_watts_from_response(url, response, cached, now_time)
+    except requests.exceptions.Timeout:
+        return _record_fetch_failure_and_cache(
+            url,
+            cached,
+            error="timeout",
+            reason="Timeout",
+            log_message=(
+                f"[FEHLER] Timeout beim PV-Forecast "
+                f"({config.get_global_timeout()}s überschritten)."
+            ),
+        )
+    except requests.exceptions.HTTPError as http_err:
+        return _record_fetch_failure_and_cache(
+            url,
+            cached,
+            error=str(http_err),
+            reason=f"HTTPError:{http_err}",
+            log_message=f"[FEHLER] HTTP-Fehler beim PV-Forecast-Abruf: {http_err}.",
+        )
+    except Exception as e:
+        return _record_fetch_failure_and_cache(
+            url,
+            cached,
+            error=str(e),
+            reason=f"Exception:{e}",
+            log_message=f"[FEHLER] Unerwarteter Fehler beim PV-Forecast: {e}.",
+        )
+
+
+def _shadow_pv_result(url: str, hit: Optional[dict], cached: Optional[dict]) -> Optional[dict]:
+    """Shadow: the replayed feed, else the cache, else ``None`` (sets the fetch source)."""
+    if hit is not None:
+        _CACHED_HOURLY_WATTS_BY_URL[url] = hit
+        _set_fetch_source("shadow_feed")
+        return hit
+    if cached is not None:
+        _set_fetch_source("cache")
+        return cached
+    _set_fetch_source("shadow_missing")
+    return None
+
+
 def _check_and_fetch_api_data(url: str, kwp: float) -> Optional[dict]:
     """Prüft Cache-Gültigkeit und holt ggf. neue API-Daten (Cache pro URL)."""
     now_time = datetime.now()
 
     from runtime_store.shadow.mode import is_shadow_mode
-    from runtime_store.shadow.hooks import replay_ext_payload
     from runtime_store.shadow.transport import ext_get
 
     cached = _fresh_memory_cache(url, now_time)
@@ -311,63 +374,13 @@ def _check_and_fetch_api_data(url: str, kwp: float) -> Optional[dict]:
         cached = _load_disk_cache(url, now_time)
 
     feed_key = f"ext:pv_forecast:{_shadow_url_hash(url)}"
-
-    def _replay() -> dict | None:
-        # Never call forecast.solar from Shadow (shared IP rate limit with Prod).
-        data = replay_ext_payload(feed_key, max_age_s=SHADOW_FEED_MAX_AGE_SEC)
-        if isinstance(data, dict):
-            hourly_watts = data.get("result", {}).get("watts", {})
-            if hourly_watts:
-                return hourly_watts
-        return None
-
-    def _live() -> Optional[dict]:
-        should_return, early = _pre_fetch_cached_or_none(url, now_time, cached)
-        if should_return:
-            return early
-        record_cycle_event(EVENT_PV_FORECAST_FETCH)
-        try:
-            response = requests.get(url, timeout=config.get_global_timeout())
-            return _store_hourly_watts_from_response(url, response, cached, now_time)
-        except requests.exceptions.Timeout:
-            return _record_fetch_failure_and_cache(
-                url,
-                cached,
-                error="timeout",
-                reason="Timeout",
-                log_message=(
-                    f"[FEHLER] Timeout beim PV-Forecast "
-                    f"({config.get_global_timeout()}s überschritten)."
-                ),
-            )
-        except requests.exceptions.HTTPError as http_err:
-            return _record_fetch_failure_and_cache(
-                url,
-                cached,
-                error=str(http_err),
-                reason=f"HTTPError:{http_err}",
-                log_message=f"[FEHLER] HTTP-Fehler beim PV-Forecast-Abruf: {http_err}.",
-            )
-        except Exception as e:
-            return _record_fetch_failure_and_cache(
-                url,
-                cached,
-                error=str(e),
-                reason=f"Exception:{e}",
-                log_message=f"[FEHLER] Unerwarteter Fehler beim PV-Forecast: {e}.",
-            )
-
-    hit = ext_get(replay=_replay, live=_live, allow_live_fallback=False)
+    hit = ext_get(
+        replay=lambda: _replay_pv_feed(feed_key),
+        live=lambda: _live_pv_fetch(url, now_time, cached),
+        allow_live_fallback=False,
+    )
     if is_shadow_mode():
-        if hit is not None:
-            _CACHED_HOURLY_WATTS_BY_URL[url] = hit
-            _set_fetch_source("shadow_feed")
-            return hit
-        if cached is not None:
-            _set_fetch_source("cache")
-            return cached
-        _set_fetch_source("shadow_missing")
-        return None
+        return _shadow_pv_result(url, hit, cached)
     return hit
 
 

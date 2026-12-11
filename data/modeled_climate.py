@@ -63,40 +63,51 @@ def pv_surface_from_profile(
     return TiltedSurface(tilt_deg=float(pv_tilt), azimuth_deg=float(pv_azimuth))
 
 
+def _surface_key(surface: TiltedSurface) -> tuple[float, float]:
+    return (round(surface.tilt_deg, 3), round(surface.azimuth_deg, 3))
+
+
+def _append_unseen_surface(
+    surfaces: list[TiltedSurface],
+    seen: set[tuple[float, float]],
+    surface: TiltedSurface,
+) -> None:
+    key = _surface_key(surface)
+    if key not in seen:
+        seen.add(key)
+        surfaces.append(surface)
+
+
+def _collector_surface_or_none(consumer: dict, profile: dict) -> TiltedSurface | None:
+    """Collector surface of a thermal consumer; ``None`` without solar thermal area."""
+    thermal = consumer.get("thermal") or consumer
+    area_m2 = float(thermal.get("solar_thermal_area_m2", 0.0) or 0.0)
+    if area_m2 <= 0.0:
+        return None
+    return collector_surface_from_thermal(thermal, profile)
+
+
 def _surfaces_for_profile(
     profile: dict | None,
     pv_surfaces: list[TiltedSurface],
 ) -> list[TiltedSurface]:
     surfaces = list(pv_surfaces)
-    seen = {
-        (round(surface.tilt_deg, 3), round(surface.azimuth_deg, 3))
-        for surface in surfaces
-    }
+    seen = {_surface_key(surface) for surface in surfaces}
     if not profile:
         return surfaces
     for consumer in profile.get("consumers", []):
         if consumer.get("type") != "thermal_annual":
             continue
-        thermal = consumer.get("thermal") or consumer
-        area_m2 = float(thermal.get("solar_thermal_area_m2", 0.0) or 0.0)
-        if area_m2 <= 0.0:
-            continue
-        surface = collector_surface_from_thermal(thermal, profile)
-        key = (round(surface.tilt_deg, 3), round(surface.azimuth_deg, 3))
-        if key in seen:
-            continue
-        seen.add(key)
-        surfaces.append(surface)
+        surface = _collector_surface_or_none(consumer, profile)
+        if surface is not None:
+            _append_unseen_surface(surfaces, seen, surface)
     from optimizer.house_gains import window_surfaces_for_thermal
 
     for consumer in profile.get("consumers", []):
         if consumer.get("type") != "thermal_annual":
             continue
         for surface in window_surfaces_for_thermal(consumer.get("thermal") or consumer):
-            key = (round(surface.tilt_deg, 3), round(surface.azimuth_deg, 3))
-            if key not in seen:
-                seen.add(key)
-                surfaces.append(surface)
+            _append_unseen_surface(surfaces, seen, surface)
     return surfaces
 
 
@@ -120,32 +131,27 @@ def _planning_pv_field(item: dict, pv_id: str, key: str) -> float:
     return float(value)
 
 
-def _planning_systems_from_scenario(scenario_params: dict) -> list[ModeledPvSystem]:
-    planning = scenario_params.get("_planning_pv_systems")
-    if isinstance(planning, list) and planning:
-        systems: list[ModeledPvSystem] = []
-        for index, item in enumerate(planning):
-            if not isinstance(item, dict):
-                raise ValueError(
-                    f"PV-Anlage Nr. {index + 1} in _planning_pv_systems ist kein Objekt "
-                    f"({item!r})."
-                )
-            pv_id = str(item.get("id") or f"pv_{index}").strip() or f"pv_{index}"
-            label = str(item.get("label") or pv_id).strip() or pv_id
-            systems.append(
-                ModeledPvSystem(
-                    id=pv_id,
-                    label=label,
-                    surface=TiltedSurface(
-                        tilt_deg=_planning_pv_field(item, pv_id, "pv_tilt"),
-                        azimuth_deg=_planning_pv_field(item, pv_id, "pv_azimuth"),
-                    ),
-                    kwp=_planning_pv_field(item, pv_id, "pv_kwp"),
-                )
-            )
-        if systems:
-            return systems
+def _planning_system_from_item(index: int, item: object) -> ModeledPvSystem:
+    if not isinstance(item, dict):
+        raise ValueError(
+            f"PV-Anlage Nr. {index + 1} in _planning_pv_systems ist kein Objekt "
+            f"({item!r})."
+        )
+    pv_id = str(item.get("id") or f"pv_{index}").strip() or f"pv_{index}"
+    label = str(item.get("label") or pv_id).strip() or pv_id
+    return ModeledPvSystem(
+        id=pv_id,
+        label=label,
+        surface=TiltedSurface(
+            tilt_deg=_planning_pv_field(item, pv_id, "pv_tilt"),
+            azimuth_deg=_planning_pv_field(item, pv_id, "pv_azimuth"),
+        ),
+        kwp=_planning_pv_field(item, pv_id, "pv_kwp"),
+    )
 
+
+def _legacy_planning_systems(scenario_params: dict) -> list[ModeledPvSystem]:
+    """One system from the scalar ``pv_kwp`` / ``pv_tilt`` / ``pv_azimuth`` keys."""
     profile = scenario_params.get("_house_profile")
     if not isinstance(profile, dict):
         profile = None
@@ -173,6 +179,17 @@ def _planning_systems_from_scenario(scenario_params: dict) -> list[ModeledPvSyst
             kwp=kwp,
         )
     ]
+
+
+def _planning_systems_from_scenario(scenario_params: dict) -> list[ModeledPvSystem]:
+    planning = scenario_params.get("_planning_pv_systems")
+    if isinstance(planning, list) and planning:
+        systems = [
+            _planning_system_from_item(index, item) for index, item in enumerate(planning)
+        ]
+        if systems:
+            return systems
+    return _legacy_planning_systems(scenario_params)
 
 
 def _single_system(

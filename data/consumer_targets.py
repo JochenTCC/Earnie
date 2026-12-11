@@ -248,6 +248,18 @@ def resolve_horizon_flex_targets_kwh(
     return {cid: round(kwh * dt, 3) for cid, kwh in totals.items()}
 
 
+def _logged_totals_day(matrix: list | None, target_date: date | None) -> date:
+    """Day of the logged totals: *target_date*, else the matrix's only date."""
+    day = target_date
+    if matrix and not day:
+        dates = {row["date"] for row in matrix if row.get("date") is not None}
+        if len(dates) == 1:
+            day = next(iter(dates))
+    if day is None:
+        raise ValueError("Historische Tagesziele benötigen ein gültiges Datum.")
+    return day
+
+
 def resolve_consumer_daily_targets(
     matrix: list | None = None,
     target_date: date | None = None,
@@ -258,14 +270,7 @@ def resolve_consumer_daily_targets(
     prefer_logged_totals=True: nur geloggte Tages-Summen (historischer Tag).
     """
     if prefer_logged_totals:
-        day = target_date
-        if matrix and not day:
-            dates = {row["date"] for row in matrix if row.get("date") is not None}
-            if len(dates) == 1:
-                day = next(iter(dates))
-        if day is None:
-            raise ValueError("Historische Tagesziele benötigen ein gültiges Datum.")
-        return resolve_historical_consumer_daily_targets(day)
+        return resolve_historical_consumer_daily_targets(_logged_totals_day(matrix, target_date))
 
     consumers = config.get_flexible_consumers(optimizer_only=True)
     historical_cache: dict = {}

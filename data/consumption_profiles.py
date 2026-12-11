@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import calendar
 import os
+from collections.abc import Callable
 from datetime import date, datetime, timedelta
 from functools import lru_cache
 from typing import TYPE_CHECKING
@@ -114,6 +115,17 @@ def csv_kw_at_datetime_or_none(path: str, slot_dt: datetime) -> float | None:
     return None if value is None else float(value)
 
 
+def _day_schedule_kw(
+    day_hourly_kw: Callable[[dict, date], list[float]],
+    consumer: dict,
+    slot_dt: datetime,
+) -> float:
+    """kW at the local wall-clock hour of *slot_dt* from a per-day hourly profile."""
+    naive = slot_dt.replace(tzinfo=None) if slot_dt.tzinfo else slot_dt
+    day_hourly = day_hourly_kw(consumer, naive.date())
+    return float(day_hourly[naive.hour])
+
+
 def modeled_consumer_kw_at_datetime(
     consumer: dict,
     slot_dt: datetime,
@@ -129,9 +141,7 @@ def modeled_consumer_kw_at_datetime(
     if climate is not None and consumer.get("type") == "thermal_rc":
         return climate.thermal_rc_consumer_kw_at(consumer, slot_dt)
     if consumer.get("type") == "ev":
-        naive = slot_dt.replace(tzinfo=None) if slot_dt.tzinfo else slot_dt
-        day_hourly = ev_hourly_kw_for_day(consumer, naive.date())
-        return float(day_hourly[naive.hour])
+        return _day_schedule_kw(ev_hourly_kw_for_day, consumer, slot_dt)
     if consumer.get("type") == "thermal_annual":
         profile = _modeled_consumer_hourly_kw(
             consumer,
@@ -148,9 +158,7 @@ def modeled_consumer_kw_at_datetime(
     if consumer.get("type") == "generic" and consumer.get("schedule"):
         from house_config.generic_schedule import generic_hourly_kw_for_day
 
-        naive = slot_dt.replace(tzinfo=None) if slot_dt.tzinfo else slot_dt
-        day_hourly = generic_hourly_kw_for_day(consumer, naive.date())
-        return float(day_hourly[naive.hour])
+        return _day_schedule_kw(generic_hourly_kw_for_day, consumer, slot_dt)
     consumer_kwh = consumer_annual_kwh(consumer)
     return consumer_kwh / MODELED_PROFILE_HOURS_PER_YEAR
 

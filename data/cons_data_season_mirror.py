@@ -99,6 +99,43 @@ def _source_year_for_month(
     )
 
 
+def _mirrored_source_ts(
+    source: pd.DataFrame,
+    ts: pd.Timestamp,
+    src_year: int,
+    tz_name: str,
+) -> pd.Timestamp | None:
+    """Source hour for target hour *ts*; ``None`` when the source has no row for it."""
+    try:
+        src_ts = ts.replace(year=src_year)
+    except ValueError:
+        # e.g. Feb 29 → non-leap source year
+        return None
+    if src_ts not in source.index and is_dst_gap_hour(src_ts, tz_name):
+        src_ts = src_ts - pd.Timedelta(hours=1)
+    if src_ts not in source.index:
+        return None
+    return src_ts
+
+
+def _mirrored_row(source: pd.DataFrame, src_ts: pd.Timestamp, ts: pd.Timestamp) -> pd.Series:
+    row = source.loc[src_ts]
+    if isinstance(row, pd.DataFrame):
+        row = row.iloc[-1]
+    row = row.copy()
+    row.name = ts
+    return row
+
+
+def _raise_missing_source_hours(missing: list[str]) -> None:
+    sample = ", ".join(missing[:5])
+    more = f" (+{len(missing) - 5} weitere)" if len(missing) > 5 else ""
+    raise ValueError(
+        "Season-Mirror: Quellstunden fehlen in cons_data "
+        f"({len(missing)} Lücken, z. B. {sample}{more})."
+    )
+
+
 def season_mirror_cons_dataframe(
     df: pd.DataFrame,
     *,
@@ -154,32 +191,14 @@ def season_mirror_cons_dataframe(
     }
 
     for ts in target_index:
-        src_year = source_year_by_month[int(ts.month)]
-        try:
-            src_ts = ts.replace(year=src_year)
-        except ValueError:
-            # e.g. Feb 29 → non-leap source year
+        src_ts = _mirrored_source_ts(source, ts, source_year_by_month[int(ts.month)], tz_name)
+        if src_ts is None:
             missing.append(ts.strftime("%Y-%m-%d %H:%M"))
             continue
-        if src_ts not in source.index and is_dst_gap_hour(src_ts, tz_name):
-            src_ts = src_ts - pd.Timedelta(hours=1)
-        if src_ts not in source.index:
-            missing.append(ts.strftime("%Y-%m-%d %H:%M"))
-            continue
-        row = source.loc[src_ts]
-        if isinstance(row, pd.DataFrame):
-            row = row.iloc[-1]
-        row = row.copy()
-        row.name = ts
-        rows.append(row)
+        rows.append(_mirrored_row(source, src_ts, ts))
 
     if missing:
-        sample = ", ".join(missing[:5])
-        more = f" (+{len(missing) - 5} weitere)" if len(missing) > 5 else ""
-        raise ValueError(
-            "Season-Mirror: Quellstunden fehlen in cons_data "
-            f"({len(missing)} Lücken, z. B. {sample}{more})."
-        )
+        _raise_missing_source_hours(missing)
 
     mirrored = pd.DataFrame(rows)
     mirrored.index.name = source.index.name or "timestamp"
