@@ -172,6 +172,9 @@ Order of work: ratchet guard → wave 1 → wave 2 → wave 3 → § 3.6.
 - **2026-12-11, wave 1:** 66 functions in 27 files split to ≤ 15, five parallel groups by package; baseline 261 → 195,
   nothing over 25. The splits pushed four files over 600 code lines; each was split into sibling modules with
   re-exports (backlog item). Wave 2 on 2026-12-11: 41 files, 69 functions (46 of them at 21–25).
+- **2026-12-11, wave 2:** 69 functions in 39 files (plus the two generated `house_sim` `_core` copies) split to ≤ 15,
+  six parallel groups; baseline 195 → 126, nothing over 20. Three files that were already over 600 code lines
+  before the wave were split into sibling modules with re-exports (backlog item). Wave 3: 126 functions at 16–20.
 
 ## Appendix A. Wave 1 (27 files, 66 functions)
 

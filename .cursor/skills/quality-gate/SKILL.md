@@ -96,12 +96,12 @@ Limits (from project Python structure rules):
 
 ```powershell
 $env:PYTHONIOENCODING='utf-8'; $env:PYTHONUTF8='1'; .venv\Scripts\python.exe -m scripts.check_cognitive_complexity            # all over 15
-$env:PYTHONIOENCODING='utf-8'; $env:PYTHONUTF8='1'; .venv\Scripts\python.exe -m scripts.check_cognitive_complexity --max 25   # gate
+$env:PYTHONIOENCODING='utf-8'; $env:PYTHONUTF8='1'; .venv\Scripts\python.exe -m scripts.check_cognitive_complexity --max 20   # gate
 ```
 
 - **Scope** comes from `sonar-project.properties`, so the check and Sonar cannot drift: `scripts/`, `studies/`, `tools/` are exempt (`cc*` multicriteria entries), tests and the other `sonar.exclusions` are skipped. `data/` and `runtime_store/` are measured locally although Sonar does not analyse them. Change the scope only in `sonar-project.properties`.
 - **New or changed functions:** ≤ 15, no exceptions (SonarCloud flags them on the PR as new code).
-- **Existing functions (transition):** functions **> 25** are in-gate work like the LOC limits; 16–25 are split when the function is touched for other work (backlog item **SonarCloud code smells — the daemon cycle and the gate value**). Gate value 30 until 2026-12-10, 25 since (maintainer decision 2026-12-10: 31 functions at 26–30 then); next steps 20, then 15. Since 2026-12-11 (maintainer) the steps follow the waves in [`docs/dev/complexity-gate-15.md`](../../../docs/dev/complexity-gate-15.md), run as chores between the gates: each function is split once straight to ≤ 15, and the gate value drops at the end of a wave, not only in a quality gate. Wave 1 done 2026-12-11 (nothing over 25); wave 2 (everything over 20) is next, then the gate value is 20.
+- **Existing functions (transition):** functions **over the gate value (20)** are in-gate work like the LOC limits; 16–20 are split when the function is touched for other work (backlog item **SonarCloud code smells — the daemon cycle and the gate value**). Gate value 30 until 2026-12-10, 25 since (maintainer decision 2026-12-10: 31 functions at 26–30 then); next steps 20, then 15. Since 2026-12-11 (maintainer) the steps follow the waves in [`docs/dev/complexity-gate-15.md`](../../../docs/dev/complexity-gate-15.md), run as chores between the gates: each function is split once straight to ≤ 15, and the gate value drops at the end of a wave, not only in a quality gate. Waves 1 and 2 done 2026-12-11: gate value 20, nothing over 20; wave 3 (everything over 15) is next, then the gate value is 15.
 - **Ratchet** (since 2026-12-11): `scripts/cognitive_complexity_baseline.json` lists the functions still over 15; `tests/test_cognitive_complexity_ratchet.py` (normal suite) fails on a new or grown function over 15 and on a stale entry. After a split run `python -m scripts.check_cognitive_complexity --update-baseline` (only shrinks; `--allow-moves` for a function moved to another file); `--ratchet` runs the check by hand. Never raise an entry.
 - No suppression comments: a false positive is marked in SonarCloud.
 
@@ -109,7 +109,7 @@ $env:PYTHONIOENCODING='utf-8'; $env:PYTHONUTF8='1'; .venv\Scripts\python.exe -m 
 
 How to split:
 
-1. Measure (count code LOC, not blank/comment-only lines). List every file over 600 and every function > 80 in core/UI, and every function over cognitive complexity 25 (`scripts.check_cognitive_complexity --max 25`).
+1. Measure (count code LOC, not blank/comment-only lines). List every file over 600 and every function > 80 in core/UI, and every function over the gate value (`scripts.check_cognitive_complexity --max 20`).
 2. Split in bounded steps: **≤ 3 files per step**, public import facades unchanged where callers rely on them (same pattern as `config.py` → `settings/config_loaders.py`).
 3. Ask only about **order / API surface** if a split would change call sites across many packages — not whether to skip the split.
 4. Re-run pytest (`-m scripts.run_pytest`) for the touched packages after each step.
