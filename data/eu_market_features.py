@@ -81,8 +81,6 @@ COUNTRY_TIMEZONES: dict[str, str] = {
 }
 
 
-
-
 def _public_power_hourly(payload: dict[str, Any]) -> pd.DataFrame:
     seconds = payload.get("unix_seconds") or []
     if not seconds:

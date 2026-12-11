@@ -385,6 +385,7 @@ def delete_inverter(entity_id: str) -> None:
     data["inverters"] = remaining
     _save_components_document(data)
 
+
 def _scenario_settings(doc: dict):
     """Settings dicts of the scenario entries (entries without dict settings skipped)."""
     for scenario in doc.get("scenarios") or []:

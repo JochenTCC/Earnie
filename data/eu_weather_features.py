@@ -122,6 +122,7 @@ def fetch_eu_weather_hourly(start: date, end: date) -> pd.DataFrame:
     mask = (result.index.date >= start) & (result.index.date < end)
     return result.loc[mask].sort_index()
 
+
 def _hourly_frame_from_open_meteo_payload(payload: dict[str, Any]) -> pd.DataFrame:
     hourly = payload.get("hourly") or {}
     times = hourly.get("time") or []

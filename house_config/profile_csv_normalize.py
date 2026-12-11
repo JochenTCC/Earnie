@@ -7,7 +7,8 @@ import pandas as pd
 
 from data.loxone_csv_timeseries import resample_to_hourly_zoh
 
-logger = logging.getLogger(__name__)
+# Records keep the name they had before the split out of consumption_csv.
+logger = logging.getLogger("house_config.consumption_csv")
 
 # Soft floor for Hauskonfigurator import/normalize (short CSVs allowed for QC).
 MIN_HOURS_IMPORT = 1

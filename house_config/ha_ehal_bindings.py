@@ -240,6 +240,7 @@ def aggregate_ha_entities(
     _merge_plant_ess_bindings(out, plant_bindings, push=push)
     return canonicalize_ha_entity_keys(out, keep_empty=True)
 
+
 def _house_ev_consumers(house: dict) -> list[dict]:
     """EV / wallbox consumers of every profile, in profile and consumer order."""
     return [
