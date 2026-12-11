@@ -80,6 +80,33 @@ def max_delivery_cap_kwh(
     return feasible_target_kwh(consumer, target, day_hours, dt_h=dt_h)
 
 
+def _override_daily_target_kwh(cid: str, targets_kwh: dict, row_date) -> float | None:
+    """Override from ``consumer_daily_targets_kwh``: per day first, then flat; None if absent."""
+    if row_date is not None and row_date in targets_kwh:
+        day_targets = targets_kwh[row_date]
+        if isinstance(day_targets, dict) and cid in day_targets:
+            return float(day_targets[cid])
+    if cid in targets_kwh:
+        return float(targets_kwh[cid])
+    return None
+
+
+def _schedule_daily_target_kwh(consumer: dict, when: datetime) -> float | None:
+    """Config target from an enabled charging schedule; None when it gives none."""
+    if not (
+        consumer.get("daily_target_source", "config") == "config"
+        and consumer.get("charging_schedule", {}).get("enabled")
+    ):
+        return None
+    from integrations import ehal_live
+
+    capacity_kwh = ehal_live.resolve_consumer_battery_capacity_kwh(consumer)
+    computed = config.Config.target_kwh_from_day_schedule(
+        consumer, when, capacity_kwh=capacity_kwh
+    )
+    return None if computed is None else float(computed)
+
+
 def resolve_daily_target_kwh(
     consumer: dict,
     consumer_daily_targets_kwh: dict | None,
@@ -91,12 +118,9 @@ def resolve_daily_target_kwh(
     """Tagesziel aus Overrides oder – je nach Modus – Logs bzw. daily_target_source."""
     cid = consumer["id"]
     if consumer_daily_targets_kwh is not None and logged_targets_only:
-        if row_date is not None and row_date in consumer_daily_targets_kwh:
-            day_targets = consumer_daily_targets_kwh[row_date]
-            if isinstance(day_targets, dict) and cid in day_targets:
-                return float(day_targets[cid])
-        if cid in consumer_daily_targets_kwh:
-            return float(consumer_daily_targets_kwh[cid])
+        override = _override_daily_target_kwh(cid, consumer_daily_targets_kwh, row_date)
+        if override is not None:
+            return override
     if logged_targets_only:
         from data import consumer_targets
         if row_date is None:
@@ -111,18 +135,9 @@ def resolve_daily_target_kwh(
     from data import consumer_targets
     day = row_date or planning_now().date()
     when = ref_datetime or datetime.combine(day, time(12, 0))
-    if (
-        consumer.get("daily_target_source", "config") == "config"
-        and consumer.get("charging_schedule", {}).get("enabled")
-    ):
-        from integrations import ehal_live
-
-        capacity_kwh = ehal_live.resolve_consumer_battery_capacity_kwh(consumer)
-        computed = config.Config.target_kwh_from_day_schedule(
-            consumer, when, capacity_kwh=capacity_kwh
-        )
-        if computed is not None:
-            return float(computed)
+    scheduled = _schedule_daily_target_kwh(consumer, when)
+    if scheduled is not None:
+        return scheduled
     resolved = consumer_targets.resolve_consumer_daily_targets(target_date=day)
     return float(resolved.get(cid, consumer.get("daily_target_kwh", 0.0)))
 
@@ -438,6 +453,12 @@ def resolve_matched_baseline_horizon_targets(
     profile_totals = consumer_targets.resolve_horizon_flex_targets_kwh(
         optimization_matrix, consumers=consumers_cfg
     )
+    _fill_profile_targets(targets, consumers_cfg, profile_totals)
+    return targets
+
+
+def _fill_profile_targets(targets: dict, consumers_cfg: list, profile_totals: dict) -> None:
+    """Config consumers without a target but with profile energy get the profile sum."""
     for consumer in consumers_cfg:
         cid = consumer["id"]
         if (consumer.get("charging_schedule") or {}).get("enabled"):
@@ -448,7 +469,6 @@ def resolve_matched_baseline_horizon_targets(
         profile_total = float(profile_totals.get(cid, 0.0) or 0.0)
         if explicit <= 0 and profile_total > 0 and float(targets.get(cid, 0.0) or 0.0) <= 0:
             targets[cid] = round(profile_total, 3)
-    return targets
 
 
 def remaining_horizon_targets(
@@ -537,6 +557,32 @@ def _live_thermal_annual_label(consumer: dict, optimization_matrix: list | None)
     return "thermal_annual (Hausplan Live)"
 
 
+_SOURCE_LABELS = {
+    "config": "config.json",
+    "historical": "historical (Profil)",
+    "loxone": "loxone",
+    "loxone_remaining_hours": "loxone (Sollstunden)",
+    "thermal": "thermal (RC-Modell)",
+    "thermal_annual": "thermal_annual (HDD-Tagesziel)",
+}
+
+
+def _target_source_label(consumer: dict, ctx: dict | None, mode, matrix: list) -> str:
+    """Source label of one consumer's target for the UI detail."""
+    if ctx and ctx.get("source_label"):
+        return ctx["source_label"]
+    if mode == "profile_spec":
+        return "Hausprofil (profile_spec)"
+    if mode == "logged_day":
+        return "geloggt (historischer Tag)"
+    source_key = consumer.get("daily_target_source", "config")
+    if source_key == "thermal_annual":
+        live_thermal = _live_thermal_annual_label(consumer, matrix)
+        if live_thermal is not None:
+            return live_thermal
+    return _SOURCE_LABELS.get(source_key, source_key)
+
+
 def build_applied_targets_detail(
     optimization_matrix: list,
     consumer_daily_targets_kwh: dict | None = None,
@@ -551,7 +597,6 @@ def build_applied_targets_detail(
     consumption_mode = (
         optimization_matrix[0].get("consumption_mode") if optimization_matrix else None
     )
-    logged_day = consumption_mode == "logged_day"
     targets = resolve_applied_daily_targets(optimization_matrix, consumer_daily_targets_kwh)
     active = consumers if consumers is not None else config.get_flexible_consumers(
         optimizer_only=True
@@ -565,32 +610,9 @@ def build_applied_targets_detail(
     details = []
     for consumer in active:
         cid = consumer["id"]
-        ctx = charging_contexts.get(cid)
-        if ctx and ctx.get("source_label"):
-            source = ctx["source_label"]
-        elif consumption_mode == "profile_spec":
-            source = "Hausprofil (profile_spec)"
-        elif logged_day:
-            source = "geloggt (historischer Tag)"
-        else:
-            source_key = consumer.get("daily_target_source", "config")
-            source_labels = {
-                "config": "config.json",
-                "historical": "historical (Profil)",
-                "loxone": "loxone",
-                "loxone_remaining_hours": "loxone (Sollstunden)",
-                "thermal": "thermal (RC-Modell)",
-                "thermal_annual": "thermal_annual (HDD-Tagesziel)",
-            }
-            live_thermal = (
-                _live_thermal_annual_label(consumer, optimization_matrix)
-                if source_key == "thermal_annual"
-                else None
-            )
-            if live_thermal is not None:
-                source = live_thermal
-            else:
-                source = source_labels.get(source_key, source_key)
+        source = _target_source_label(
+            consumer, charging_contexts.get(cid), consumption_mode, optimization_matrix
+        )
         details.append({
             "id": cid,
             "name": consumer["name"],

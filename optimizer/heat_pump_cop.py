@@ -62,14 +62,8 @@ def _number(point: dict, key: str, where: str) -> float:
     return float(raw)
 
 
-def cop_curve_from_points(raw: Any, *, label: str) -> CopCurve:
-    """Validated curve from ``cop_points``; every inconsistency fails loud.
-
-    Rejected: an empty list, unknown keys, a COP ≤ 0, a point given twice, a grid with gaps,
-    a COP that rises with the sink temperature or falls with the source temperature.
-    """
-    if not isinstance(raw, list) or not raw:
-        raise ValueError(f"{label}: cop_points muss eine nicht leere Liste sein.")
+def _cop_point_values(raw: list, label: str) -> dict[tuple[float, float], float]:
+    """COP per (source, sink) from the raw points; every point checked on its own."""
     values: dict[tuple[float, float], float] = {}
     for index, point in enumerate(raw):
         where = f"{label}: cop_points[{index}]"
@@ -86,8 +80,15 @@ def cop_curve_from_points(raw: Any, *, label: str) -> CopCurve:
                 f"{where}: Punkt Quelle {source:g} °C / Senke {sink:g} °C ist doppelt."
             )
         values[(source, sink)] = cop
-    sources = tuple(sorted({source for source, _sink in values}))
-    sinks = tuple(sorted({sink for _source, sink in values}))
+    return values
+
+
+def _check_full_grid(
+    values: dict[tuple[float, float], float],
+    sources: tuple[float, ...],
+    sinks: tuple[float, ...],
+    label: str,
+) -> None:
     missing = [(s, k) for s in sources for k in sinks if (s, k) not in values]
     if missing:
         text = ", ".join(f"Quelle {s:g} °C / Senke {k:g} °C" for s, k in missing)
@@ -95,7 +96,14 @@ def cop_curve_from_points(raw: Any, *, label: str) -> CopCurve:
             f"{label}: cop_points bilden kein Raster (jede Quellentemperatur mit jeder "
             f"Senkentemperatur); es fehlt: {text}."
         )
-    grid = tuple(tuple(values[(s, k)] for k in sinks) for s in sources)
+
+
+def _check_cop_falls_with_sink(
+    grid: tuple[tuple[float, ...], ...],
+    sources: tuple[float, ...],
+    sinks: tuple[float, ...],
+    label: str,
+) -> None:
     for i, source in enumerate(sources):
         for j in range(1, len(sinks)):
             if grid[i][j] > grid[i][j - 1]:
@@ -104,6 +112,14 @@ def cop_curve_from_points(raw: Any, *, label: str) -> CopCurve:
                     f"{sinks[j - 1]:g} °C auf {sinks[j]:g} °C ({grid[i][j - 1]:g} → "
                     f"{grid[i][j]:g}); er muss mit der Senkentemperatur fallen."
                 )
+
+
+def _check_cop_rises_with_source(
+    grid: tuple[tuple[float, ...], ...],
+    sources: tuple[float, ...],
+    sinks: tuple[float, ...],
+    label: str,
+) -> None:
     for j, sink in enumerate(sinks):
         for i in range(1, len(sources)):
             if grid[i][j] < grid[i - 1][j]:
@@ -112,4 +128,21 @@ def cop_curve_from_points(raw: Any, *, label: str) -> CopCurve:
                     f"{sources[i - 1]:g} °C auf {sources[i]:g} °C ({grid[i - 1][j]:g} → "
                     f"{grid[i][j]:g}); er darf mit der Quellentemperatur nicht fallen."
                 )
+
+
+def cop_curve_from_points(raw: Any, *, label: str) -> CopCurve:
+    """Validated curve from ``cop_points``; every inconsistency fails loud.
+
+    Rejected: an empty list, unknown keys, a COP ≤ 0, a point given twice, a grid with gaps,
+    a COP that rises with the sink temperature or falls with the source temperature.
+    """
+    if not isinstance(raw, list) or not raw:
+        raise ValueError(f"{label}: cop_points muss eine nicht leere Liste sein.")
+    values = _cop_point_values(raw, label)
+    sources = tuple(sorted({source for source, _sink in values}))
+    sinks = tuple(sorted({sink for _source, sink in values}))
+    _check_full_grid(values, sources, sinks, label)
+    grid = tuple(tuple(values[(s, k)] for k in sinks) for s in sources)
+    _check_cop_falls_with_sink(grid, sources, sinks, label)
+    _check_cop_rises_with_source(grid, sources, sinks, label)
     return CopCurve(source_c=sources, sink_c=sinks, cop=grid)

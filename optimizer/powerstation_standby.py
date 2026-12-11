@@ -95,6 +95,90 @@ def _hk_limits_from_powerstation(ps: dict) -> dict[str, Any]:
     }
 
 
+def _powerstation_items(powerstations: list[dict] | dict[str, dict]) -> list:
+    if isinstance(powerstations, dict):
+        return list(powerstations.values())
+    return list(powerstations or [])
+
+
+def _appliances_by_id(appliances: list[dict] | None) -> dict[str, dict]:
+    return {
+        str(a.get("id") or "").strip(): a
+        for a in (appliances or [])
+        if isinstance(a, dict) and str(a.get("id") or "").strip()
+    }
+
+
+def _physical_standby_id(ps: Any) -> str | None:
+    """Id of a physical ``standby_backup`` powerstation; None (virtual logged) otherwise."""
+    if not isinstance(ps, dict) or not is_powerstation(ps):
+        return None
+    role = str(ps.get("role") or "").strip().lower()
+    if role != ROLE_STANDBY_BACKUP:
+        return None
+    backing = str(ps.get("backing") or BACKING_VIRTUAL).strip().lower()
+    ps_id = str(ps.get("id") or "").strip()
+    if not ps_id:
+        return None
+    if backing != BACKING_PHYSICAL:
+        logger.info(
+            "skip virtual standby_backup powerstation '%s' "
+            "(physical only; raise house min_soc instead).",
+            ps_id,
+        )
+        return None
+    return ps_id
+
+
+def _scoped_ess_telemetry(
+    ps_id: str, telemetry: dict[str, Any] | None
+) -> dict[str, Any] | None:
+    """Entity-scoped live limit gets of one powerstation (never plant-flat house values)."""
+    from ehal.ess_fields import ess_field
+
+    if not isinstance(telemetry, dict):
+        return None
+    sliced = {
+        kind: telemetry[ess_field(ps_id, kind)]
+        for kind in (
+            "get_ess_soc_min",
+            "get_ess_soc_max",
+            "get_ess_max_charge_power",
+            "get_ess_max_discharge_power",
+        )
+        if ess_field(ps_id, kind) in telemetry
+    }
+    return sliced or None
+
+
+def _standby_pack(
+    ps: dict,
+    ps_id: str,
+    apps_by_id: dict[str, dict],
+    telemetry: dict[str, Any] | None,
+) -> dict[str, Any]:
+    from settings.ess_limits_resolve import apply_effective_ess_limits
+
+    load_kw = attached_load_kw(ps, apps_by_id)
+    hk = _hk_limits_from_powerstation(ps)
+    # Powerstations: only entity-scoped live gets (never plant-flat house values).
+    scoped = _scoped_ess_telemetry(ps_id, telemetry)
+    effective = apply_effective_ess_limits(hk, telemetry=scoped)
+    return {
+        "powerstation_id": ps_id,
+        "backing": BACKING_PHYSICAL,
+        "role": ROLE_STANDBY_BACKUP,
+        "load_kw": load_kw,
+        "capacity_kwh": float(ps.get("battery_capacity_kwh") or 0.0),
+        "max_charge_power_kw": float(effective["max_charge_power_kw"]),
+        "min_soc": float(effective["min_soc"]),
+        "max_soc": float(effective["max_soc"]),
+        "efficiency": float(ps.get("battery_efficiency") or ps.get("efficiency") or 0.95),
+        "attached_consumer_ids": normalize_attached_consumer_ids(ps),
+        "battery": ps,
+    }
+
+
 def collect_standby_packs(
     *,
     powerstations: list[dict] | dict[str, dict],
@@ -105,69 +189,14 @@ def collect_standby_packs(
 
     Charge/SOC caps use the same HK ∩ live resolve as house ESS (2.7.j).
     """
-    from settings.ess_limits_resolve import apply_effective_ess_limits
-
-    if isinstance(powerstations, dict):
-        items = list(powerstations.values())
-    else:
-        items = list(powerstations or [])
-    apps_by_id = {
-        str(a.get("id") or "").strip(): a
-        for a in (appliances or [])
-        if isinstance(a, dict) and str(a.get("id") or "").strip()
-    }
+    items = _powerstation_items(powerstations)
+    apps_by_id = _appliances_by_id(appliances)
     out: list[dict[str, Any]] = []
     for ps in items:
-        if not isinstance(ps, dict) or not is_powerstation(ps):
+        ps_id = _physical_standby_id(ps)
+        if ps_id is None:
             continue
-        role = str(ps.get("role") or "").strip().lower()
-        if role != ROLE_STANDBY_BACKUP:
-            continue
-        backing = str(ps.get("backing") or BACKING_VIRTUAL).strip().lower()
-        ps_id = str(ps.get("id") or "").strip()
-        if not ps_id:
-            continue
-        if backing != BACKING_PHYSICAL:
-            logger.info(
-                "skip virtual standby_backup powerstation '%s' "
-                "(physical only; raise house min_soc instead).",
-                ps_id,
-            )
-            continue
-        load_kw = attached_load_kw(ps, apps_by_id)
-        hk = _hk_limits_from_powerstation(ps)
-        # Powerstations: only entity-scoped live gets (never plant-flat house values).
-        from ehal.ess_fields import ess_field
-
-        scoped: dict[str, Any] | None = None
-        if isinstance(telemetry, dict):
-            sliced = {
-                kind: telemetry[ess_field(ps_id, kind)]
-                for kind in (
-                    "get_ess_soc_min",
-                    "get_ess_soc_max",
-                    "get_ess_max_charge_power",
-                    "get_ess_max_discharge_power",
-                )
-                if ess_field(ps_id, kind) in telemetry
-            }
-            scoped = sliced or None
-        effective = apply_effective_ess_limits(hk, telemetry=scoped)
-        out.append(
-            {
-                "powerstation_id": ps_id,
-                "backing": BACKING_PHYSICAL,
-                "role": ROLE_STANDBY_BACKUP,
-                "load_kw": load_kw,
-                "capacity_kwh": float(ps.get("battery_capacity_kwh") or 0.0),
-                "max_charge_power_kw": float(effective["max_charge_power_kw"]),
-                "min_soc": float(effective["min_soc"]),
-                "max_soc": float(effective["max_soc"]),
-                "efficiency": float(ps.get("battery_efficiency") or ps.get("efficiency") or 0.95),
-                "attached_consumer_ids": normalize_attached_consumer_ids(ps),
-                "battery": ps,
-            }
-        )
+        out.append(_standby_pack(ps, ps_id, apps_by_id, telemetry))
     return out
 
 
@@ -326,6 +355,26 @@ def _build_standby_problem(
     return prob, island, p_charge
 
 
+def _slot_relief_and_charge_kw(
+    plans: dict[str, dict[str, Any]], t: int
+) -> tuple[float, float]:
+    """Slot ``t``: attached load served by islanding packs, charge of pass-through packs."""
+    relief = 0.0
+    charge_kw = 0.0
+    for plan in plans.values():
+        selects = plan.get("source_select") or []
+        charges = plan.get("charge_kw") or []
+        if t < len(selects) and int(selects[t]) == SOURCE_BATTERY:
+            relief += float(plan.get("load_kw") or 0.0)
+        if (
+            t < len(selects)
+            and int(selects[t]) == SOURCE_GRID
+            and t < len(charges)
+        ):
+            charge_kw += max(0.0, float(charges[t] or 0.0))
+    return relief, charge_kw
+
+
 def apply_standby_load_relief(
     matrix: list[dict[str, Any]],
     plans: dict[str, dict[str, Any]],
@@ -342,19 +391,7 @@ def apply_standby_load_relief(
     for t, row in enumerate(out):
         if "expected_p_act" not in row:
             continue
-        relief = 0.0
-        charge_kw = 0.0
-        for plan in plans.values():
-            selects = plan.get("source_select") or []
-            charges = plan.get("charge_kw") or []
-            if t < len(selects) and int(selects[t]) == SOURCE_BATTERY:
-                relief += float(plan.get("load_kw") or 0.0)
-            if (
-                t < len(selects)
-                and int(selects[t]) == SOURCE_GRID
-                and t < len(charges)
-            ):
-                charge_kw += max(0.0, float(charges[t] or 0.0))
+        relief, charge_kw = _slot_relief_and_charge_kw(plans, t)
         p_act = float(row["expected_p_act"] or 0.0)
         if relief > 0.0:
             p_act = max(0.0, p_act - relief)
@@ -386,6 +423,49 @@ def live_source_and_charge(
     return sources, charges
 
 
+def _slot_charge_discharge_kw(
+    plan: dict[str, Any], selects: list, slot_index: int
+) -> tuple[float, float]:
+    """(charge kW, discharge kW) of one pack in ``slot_index``; discharge = load when island."""
+    charges = plan.get("charge_kw") or []
+    island = int(selects[slot_index]) == SOURCE_BATTERY
+    load_kw = max(0.0, float(plan.get("load_kw") or 0.0))
+    if island:
+        return 0.0, load_kw
+    charge_kw = (
+        max(0.0, float(charges[slot_index]))
+        if slot_index < len(charges)
+        else 0.0
+    )
+    return charge_kw, 0.0
+
+
+def _advanced_standby_soc(
+    soc: float,
+    plan: dict[str, Any],
+    pack: dict[str, Any],
+    slot_index: int,
+    dt_h: float,
+) -> float | None:
+    """SoC after ``slot_index``; None when the pack has no capacity or the plan no slot."""
+    capacity = max(0.0, float(pack.get("capacity_kwh") or 0.0))
+    if capacity <= 1e-9:
+        return None
+    eta = max(0.05, min(1.0, float(pack.get("efficiency") or 0.95)))
+    min_soc = float(pack.get("min_soc") or 0.0)
+    max_soc = float(pack.get("max_soc") or 100.0)
+    e_min = (min_soc / 100.0) * capacity
+    e_max = (max_soc / 100.0) * capacity
+    selects = plan.get("source_select") or []
+    if slot_index >= len(selects):
+        return None
+    charge_kw, discharge_kw = _slot_charge_discharge_kw(plan, selects, slot_index)
+    energy = max(e_min, min(e_max, (float(soc) / 100.0) * capacity))
+    energy = energy + (charge_kw * eta - discharge_kw / eta) * float(dt_h)
+    energy = max(e_min, min(e_max, energy))
+    return (energy / capacity) * 100.0
+
+
 def advance_physical_standby_soc_after_slot(
     soc_by_ess: dict[str, float],
     *,
@@ -406,31 +486,6 @@ def advance_physical_standby_soc_after_slot(
         if ps_id not in soc_by_ess:
             continue
         pack = packs_by_id.get(ps_id) or {}
-        capacity = max(0.0, float(pack.get("capacity_kwh") or 0.0))
-        if capacity <= 1e-9:
-            continue
-        eta = max(0.05, min(1.0, float(pack.get("efficiency") or 0.95)))
-        min_soc = float(pack.get("min_soc") or 0.0)
-        max_soc = float(pack.get("max_soc") or 100.0)
-        e_min = (min_soc / 100.0) * capacity
-        e_max = (max_soc / 100.0) * capacity
-        selects = plan.get("source_select") or []
-        charges = plan.get("charge_kw") or []
-        if slot_index >= len(selects):
-            continue
-        island = int(selects[slot_index]) == SOURCE_BATTERY
-        load_kw = max(0.0, float(plan.get("load_kw") or 0.0))
-        if island:
-            charge_kw = 0.0
-            discharge_kw = load_kw
-        else:
-            charge_kw = (
-                max(0.0, float(charges[slot_index]))
-                if slot_index < len(charges)
-                else 0.0
-            )
-            discharge_kw = 0.0
-        energy = max(e_min, min(e_max, (float(soc_by_ess[ps_id]) / 100.0) * capacity))
-        energy = energy + (charge_kw * eta - discharge_kw / eta) * float(dt_h)
-        energy = max(e_min, min(e_max, energy))
-        soc_by_ess[ps_id] = (energy / capacity) * 100.0
+        soc = _advanced_standby_soc(soc_by_ess[ps_id], plan, pack, slot_index, dt_h)
+        if soc is not None:
+            soc_by_ess[ps_id] = soc

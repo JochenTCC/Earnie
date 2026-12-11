@@ -283,6 +283,49 @@ def _reserve_build_before(model: MilpHorizonModel, sunrise_index: int) -> float:
     return need
 
 
+def _add_sunrise_soc_anchor(
+    model: MilpHorizonModel,
+    matrix: list[dict[str, Any]],
+    current_soc: float,
+    soc_params: dict,
+    sunrise_soc_min_index: int,
+    verbose: bool,
+) -> None:
+    """Sunrise anchor: PV-only charge up to sunrise unless the plan must recover or build."""
+    # Floor already via e_batt lowBound; do not force == SOC_min (residual dump).
+    min_soc = float(soc_params["min_soc"])
+    below_min = float(current_soc) < min_soc - 1e-9
+    reserve_build_kwh = _reserve_build_before(model, sunrise_soc_min_index)
+    if below_min:
+        # Plant already below SOC_min: PV-only would block grid recovery before
+        # sunrise and make the whole MILP Infeasible (empty EV/flex plan).
+        if verbose:
+            logger.warning(
+                "MILP SOC-Anker Sonnenaufgang: Slot %d — SoC %.1f%% < min %.1f%%; "
+                "skip PV-only so grid can recover to SOC_min",
+                sunrise_soc_min_index,
+                float(current_soc),
+                min_soc,
+            )
+    elif reserve_build_kwh > 1e-9:
+        # Building the virtual reserve may need grid-side p_charge before sunrise;
+        # PV-only would make that hard constraint Infeasible → Automatik fallback.
+        if verbose:
+            logger.warning(
+                "MILP SOC-Anker Sonnenaufgang: Slot %d — virtual reserve floor needs "
+                "%.3f kWh more before it; skip PV-only so grid can build the reserve",
+                sunrise_soc_min_index,
+                reserve_build_kwh,
+            )
+    else:
+        _add_pv_only_charge_through_sunrise(model, matrix, sunrise_soc_min_index)
+        if verbose:
+            logger.info(
+                "MILP SOC-Anker Sonnenaufgang: Slot %d PV-only charge (no hard SOC_min eq)",
+                sunrise_soc_min_index,
+            )
+
+
 def _add_soc_anchor_constraints(
     model: MilpHorizonModel,
     matrix: list[dict[str, Any]],
@@ -313,38 +356,9 @@ def _add_soc_anchor_constraints(
                 float(soc_hold_percent),
             )
     elif sunrise_soc_min_index is not None:
-        # Floor already via e_batt lowBound; do not force == SOC_min (residual dump).
-        min_soc = float(soc_params["min_soc"])
-        below_min = float(current_soc) < min_soc - 1e-9
-        reserve_build_kwh = _reserve_build_before(model, sunrise_soc_min_index)
-        if below_min:
-            # Plant already below SOC_min: PV-only would block grid recovery before
-            # sunrise and make the whole MILP Infeasible (empty EV/flex plan).
-            if verbose:
-                logger.warning(
-                    "MILP SOC-Anker Sonnenaufgang: Slot %d — SoC %.1f%% < min %.1f%%; "
-                    "skip PV-only so grid can recover to SOC_min",
-                    sunrise_soc_min_index,
-                    float(current_soc),
-                    min_soc,
-                )
-        elif reserve_build_kwh > 1e-9:
-            # Building the virtual reserve may need grid-side p_charge before sunrise;
-            # PV-only would make that hard constraint Infeasible → Automatik fallback.
-            if verbose:
-                logger.warning(
-                    "MILP SOC-Anker Sonnenaufgang: Slot %d — virtual reserve floor needs "
-                    "%.3f kWh more before it; skip PV-only so grid can build the reserve",
-                    sunrise_soc_min_index,
-                    reserve_build_kwh,
-                )
-        else:
-            _add_pv_only_charge_through_sunrise(model, matrix, sunrise_soc_min_index)
-            if verbose:
-                logger.info(
-                    "MILP SOC-Anker Sonnenaufgang: Slot %d PV-only charge (no hard SOC_min eq)",
-                    sunrise_soc_min_index,
-                )
+        _add_sunrise_soc_anchor(
+            model, matrix, current_soc, soc_params, sunrise_soc_min_index, verbose
+        )
     elif e_terminal := _terminal_soc_energy_kwh(model, terminal_soc_percent):
         _add_terminal_soc_constraint(model, e_terminal)
         if verbose:
