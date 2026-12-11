@@ -134,6 +134,32 @@ def _samples_in_interval(
     return matched
 
 
+def _max_sample_gap_sec(
+    samples: list[dict[str, Any]],
+    interval_start: datetime,
+    *,
+    start_utc: datetime | None = None,
+) -> float | None:
+    """Longest stretch of ``[interval_start, +QH)`` without a sample, slot edges included.
+
+    By instant where every sample has one (as ``_samples_in_interval`` matches them), else by
+    wall clock; ``None`` without samples or when a sample has no time.
+    """
+    if not samples:
+        return None
+    span = timedelta(minutes=QUARTER_HOUR_MINUTES)
+    instants = [_sample_instant(sample) for sample in samples]
+    if start_utc is not None and all(instant is not None for instant in instants):
+        points = [start_utc, *sorted(instants), start_utc + span]
+    else:
+        start = interval_start.replace(tzinfo=None) if interval_start.tzinfo else interval_start
+        stamps = [_parse_ts(sample.get("ts")) for sample in samples]
+        if any(stamp is None for stamp in stamps):
+            return None
+        points = [start, *sorted(stamps), start + span]
+    return max((later - earlier).total_seconds() for earlier, later in zip(points, points[1:]))
+
+
 def _mean_float(samples: list[dict[str, Any]], key: str) -> float:
     values = [float(s.get(key) or 0.0) for s in samples]
     return round(sum(values) / len(values), 3)
@@ -180,6 +206,12 @@ def _drop_up_to_closed_slot(
         key: anchor
         for key, anchor in (state.get("energy_anchors") or {}).items()
         if (_parse_ts(key) or end) >= end
+    }
+    # The boundary at ``end`` closed this slot and opened the next (its anchor holds it).
+    state["energy_boundaries"] = {
+        key: readings
+        for key, readings in (state.get("energy_boundaries") or {}).items()
+        if (_parse_ts(key) or end) > end
     }
 
 

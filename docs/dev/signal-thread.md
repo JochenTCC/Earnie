@@ -86,11 +86,24 @@ a cycle's anchor. Pinned by `tests/test_signal_thread.py`.
 ## Counter checks after the change (finding 1)
 
 - **False mismatch of PV and flex counters:** gone with the gap. A load that runs while a
-  cycle runs is now in the mean as in the counter.
+  cycle runs is now in the mean as in the counter. Restarts still leave gaps: on 2026-12-11
+  Prod restarted four times from 18:54:44, the heat pump started at 18:54:47, and the slot
+  18:45 had samples only up to 18:54 and two near its end (mean 0.17 kW against a correct
+  counter of 0.92 kW). `mean_judges_counter` therefore also needs `max_sample_gap_sec`
+  (longest stretch without a sample, slot edges included) of at most
+  `COUNTER_MISMATCH_MAX_SAMPLE_GAP_SEC` (90 s, three sample intervals).
 - **Boundary interpolation of the grid import counter:** still needed. The counter knots
   come from the 30-s samples and from the counter's own reports; an HA integration that
   reports every few minutes leaves gaps of that length around a slot boundary.
   `MAX_BOUNDARY_GAP_SEC` (5 min) stays.
+- **Slot energy of the PV, grid and flex counters (2026-12-11):** the end reading used to be
+  the close read, which the cycle takes up to a few minutes after the boundary (19:01:29
+  for the slot 18:45 after a cold start), divided by 0.25 h; the minutes after the boundary
+  counted twice. `power_sampler_counters` now keeps the last reading (`energy_last`) and
+  interpolates every counter on the boundary between it and the next tick or close
+  (`energy_boundaries`); that value ends one slot and opens the next. Across more than
+  `MAX_BOUNDARY_GAP_SEC` the raw readings stay; coarse counters keep their raw reading so
+  the coarse check still sees them.
 - **Grid exemption from the counter-vs-mean check:** removed 2026-12-10; the grid is judged
   like PV. Field data from the maintainer's house: `scripts/evaluate_grid_counter_mean.py`
   rebuilt gapless 30-s samples from the Prod push feed (grid power pushed every 5 s, import

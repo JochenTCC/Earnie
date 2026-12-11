@@ -985,6 +985,7 @@ def _closed(**extra):
         "grid_export_kw": 0.0,
         "flex_kw": {"wp": 1.0, "ev": 3.0},
         "sample_count": 30,
+        "max_sample_gap_sec": 30,
     }
     base.update(extra)
     return base

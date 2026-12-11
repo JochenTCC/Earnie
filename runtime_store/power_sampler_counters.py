@@ -36,22 +36,143 @@ MAX_BOUNDARY_GAP_SEC = 5 * 60
 IMPORT_KNOT_MAX_AGE = timedelta(hours=1)
 
 
+# Last energy reading of a tick or close (``{"ts", "readings"}``) and the counter readings
+# interpolated on slot boundaries (``{boundary: readings}``): the end of one slot and the
+# start of the next.
+ENERGY_LAST_KEY = "energy_last"
+ENERGY_BOUNDARIES_KEY = "energy_boundaries"
+_COUNTER_KEYS = ("total", "total_neg")
+
+
+def _interpolate_channel(before: Any, after: dict[str, Any], share: float) -> dict[str, Any]:
+    """``after`` with its counters moved back to ``share`` of the way from ``before``.
+
+    A counter too coarse for a quarter hour keeps its raw reading, so the coarse check still
+    sees it (an interpolated value shows fine decimals).
+    """
+    from integrations.loxone_meter_energy import counter_readings_too_coarse
+
+    out = dict(after)
+    if not isinstance(before, dict):
+        return out
+    for key in _COUNTER_KEYS:
+        earlier, later = before.get(key), after.get(key)
+        if earlier is None or later is None or counter_readings_too_coarse(earlier, later):
+            continue
+        out[key] = float(earlier) + (float(later) - float(earlier)) * share
+    return out
+
+
+def _interpolate_readings(
+    before: dict[str, Any], after: dict[str, Any], share: float
+) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    for channel, read in after.items():
+        if channel == "flex" and isinstance(read, dict):
+            flex_before = before.get("flex") if isinstance(before.get("flex"), dict) else {}
+            out["flex"] = {
+                cid: _interpolate_channel(flex_before.get(cid), flex_read, share)
+                for cid, flex_read in read.items()
+                if isinstance(flex_read, dict)
+            }
+        elif isinstance(read, dict):
+            out[channel] = _interpolate_channel(before.get(channel), read, share)
+        else:
+            out[channel] = read
+    return out
+
+
+def _boundary_readings(
+    state: dict[str, Any],
+    boundary: datetime,
+    *,
+    moment: datetime,
+    readings: dict[str, Any],
+) -> dict[str, Any] | None:
+    """Counters at ``boundary``, linear between the last reading and ``readings`` at ``moment``.
+
+    ``None`` unless the last reading lies before the boundary and ``moment`` after it, at most
+    ``MAX_BOUNDARY_GAP_SEC`` apart (a restart or outage keeps the raw readings).
+    """
+    last = state.get(ENERGY_LAST_KEY)
+    if not isinstance(last, dict) or not isinstance(last.get("readings"), dict):
+        return None
+    last_at = _parse_ts(last.get("ts"))
+    if last_at is None or not last_at <= boundary <= moment:
+        return None
+    span = (moment - last_at).total_seconds()
+    if span > MAX_BOUNDARY_GAP_SEC:
+        return None
+    share = 1.0 if span <= 0 else (boundary - last_at).total_seconds() / span
+    return _interpolate_readings(last["readings"], readings, share)
+
+
+def _note_energy_reading(
+    state: dict[str, Any], *, moment: datetime, readings: dict[str, Any]
+) -> None:
+    last_at = _parse_ts((state.get(ENERGY_LAST_KEY) or {}).get("ts"))
+    # A tick that read before a close but stores after it must not move the last reading back.
+    if last_at is None or moment >= last_at:
+        state[ENERGY_LAST_KEY] = {"ts": _iso(moment), "readings": readings}
+
+
+def _store_boundary(
+    state: dict[str, Any], boundary: datetime, readings: dict[str, Any]
+) -> dict[str, Any]:
+    """Keep the first value found for ``boundary``; it also opens the slot that starts there."""
+    key = _iso(boundary)
+    boundaries = dict(state.get(ENERGY_BOUNDARIES_KEY) or {})
+    stored = boundaries.setdefault(key, readings)
+    state[ENERGY_BOUNDARIES_KEY] = boundaries
+    anchors = dict(state.get("energy_anchors") or {})
+    anchors.setdefault(key, {"open": stored, "open_ts": key})
+    state["energy_anchors"] = anchors
+    return stored
+
+
 def _note_energy_open_anchor(
     state: dict[str, Any],
     *,
     moment: datetime,
     readings: dict[str, Any] | None,
 ) -> None:
-    slot = quarter_hour_slot_start(moment)
-    slot = slot.replace(tzinfo=None) if slot.tzinfo else slot
-    key = _iso(slot)
-    anchors = dict(state.get("energy_anchors") or {})
-    if key in anchors:
-        return
+    """Open the slot of ``moment`` at its start boundary, else at this first reading in it."""
     if not readings:
         return
-    anchors[key] = {"open": readings, "open_ts": _iso(moment)}
-    state["energy_anchors"] = anchors
+    slot = quarter_hour_slot_start(moment)
+    slot = slot.replace(tzinfo=None) if slot.tzinfo else slot
+    at_start = _boundary_readings(state, slot, moment=moment, readings=readings)
+    if at_start is not None:
+        _store_boundary(state, slot, at_start)
+    key = _iso(slot)
+    anchors = dict(state.get("energy_anchors") or {})
+    if key not in anchors:
+        anchors[key] = {"open": readings, "open_ts": _iso(moment)}
+        state["energy_anchors"] = anchors
+    _note_energy_reading(state, moment=moment, readings=readings)
+
+
+def _end_readings_at_boundary(
+    state: dict[str, Any],
+    *,
+    slot_end: datetime,
+    end_readings: dict[str, Any] | None,
+    closed_at: datetime,
+) -> dict[str, Any] | None:
+    """Counters at ``slot_end``: from a tick after the boundary, else between the last reading
+    and the close; the close's own reading when neither is near enough."""
+    stored = (state.get(ENERGY_BOUNDARIES_KEY) or {}).get(_iso(slot_end))
+    if isinstance(stored, dict):
+        if end_readings:
+            _note_energy_reading(state, moment=closed_at, readings=end_readings)
+        return stored
+    if not end_readings:
+        return end_readings
+    at_end = _boundary_readings(state, slot_end, moment=closed_at, readings=end_readings)
+    _note_energy_reading(state, moment=closed_at, readings=end_readings)
+    if at_end is None:
+        return end_readings
+    return _store_boundary(state, slot_end, at_end)
 
 
 def _overlay_energy_counters(
@@ -68,6 +189,12 @@ def _overlay_energy_counters(
         overlay_counter_on_closed,
     )
 
+    end_readings = _end_readings_at_boundary(
+        state,
+        slot_end=interval_start + timedelta(minutes=QUARTER_HOUR_MINUTES),
+        end_readings=end_readings,
+        closed_at=closed_at,
+    )
     key = _iso(interval_start)
     anchors = dict(state.get("energy_anchors") or {})
     open_payload = anchors.pop(key, None)

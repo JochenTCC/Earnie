@@ -495,6 +495,10 @@ COUNTER_MISMATCH_MIN_KW = 0.5
 COUNTER_MISMATCH_FRACTION = 0.5
 # Fewer samples than this (restart in the slot) make the mean too weak to judge a counter.
 COUNTER_MISMATCH_MIN_SAMPLES = 10
+# Nor does a mean with a longer stretch of the slot without samples, slot edges included
+# (three sample intervals). Production 2026-12-11: restarts left the last 5 min of a slot
+# without samples while the heat pump started; 0.17 kW mean against a correct 0.92 kW counter.
+COUNTER_MISMATCH_MAX_SAMPLE_GAP_SEC = 90
 # An import-only grid counter overstates the net grid by the slot's export mean. Up to this
 # value the error stays far below the measured counter-vs-mean spread (0.29 kW) and the
 # counter still wins; sample noise around 0 kW (-0.01 kW) must not drop it.
@@ -510,9 +514,19 @@ def counter_mean_mismatch(counter_kw: float, mean_kw: float) -> bool:
 
 
 def mean_judges_counter(closed: dict[str, Any]) -> bool:
-    """Only a mean of known, sufficient sample count judges a counter (sampler sets it)."""
+    """Only a mean of known, sufficient samples that cover the slot judges a counter.
+
+    The sampler sets ``sample_count`` and ``max_sample_gap_sec``; without either the mean is
+    no basis to reject a counter.
+    """
     count = closed.get("sample_count")
-    return isinstance(count, int) and count >= COUNTER_MISMATCH_MIN_SAMPLES
+    gap = closed.get("max_sample_gap_sec")
+    return (
+        isinstance(count, int)
+        and count >= COUNTER_MISMATCH_MIN_SAMPLES
+        and isinstance(gap, (int, float))
+        and gap <= COUNTER_MISMATCH_MAX_SAMPLE_GAP_SEC
+    )
 
 
 def _counter_disagrees(

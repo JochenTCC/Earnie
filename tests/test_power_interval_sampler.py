@@ -501,14 +501,15 @@ def _close_judged_slot(
     grid: float,
     samples: int = 12,
 ) -> dict:
-    """Twelve samples by default: enough for the mean to judge a counter."""
+    """Twelve samples spread over the slot by default: enough for the mean to judge a counter."""
     phase = {"n": 0}
 
     def read_energy():
         phase["n"] += 1
         return open_r if phase["n"] == 1 else close_r
 
-    for offset in range(30, 30 + 30 * samples, 30):
+    step = 900 // samples
+    for offset in range(step // 2, 900, step):
         assert sampler.tick(
             now=start + timedelta(seconds=offset),
             force=True,
@@ -702,6 +703,168 @@ def test_grid_counter_of_a_restart_slot_is_not_judged(tmp_path: Path):
     )
     assert closed["ist_power_source"]["grid"] == "counter"
     assert "mismatched_counters" not in closed
+
+
+def test_samples_with_a_gap_do_not_judge_the_counter(tmp_path: Path):
+    """Bug (production 2026-12-11 18:45): restarts from 18:54:44 left no samples until the
+    slot end. The heat pump started at 18:54:47 (1.9 kW); its Loxone counter, which integrates
+    that power, gave 0.92 kW, the 23 samples (2 of them after the start) a mean of 0.17 kW.
+    The correct counter was rejected and EHAL-Com warned of a wrong register."""
+    state = tmp_path / "sampler.json"
+    start = datetime(2026, 12, 11, 18, 45, 0)
+    phase = {"n": 0}
+
+    def read_energy():
+        phase["n"] += 1
+        return {"flex": {"waermepumpe": {"total": 215.579 if phase["n"] == 1 else 215.809}}}
+
+    offsets = [*range(15, 570, 30), 875, 890]  # 18:45:15 .. 18:54:15, then 18:59:35 / 50
+    for offset in offsets:
+        heat_pump = 1.9 if offset > 600 else 0.0
+        assert sampler.tick(
+            now=start + timedelta(seconds=offset),
+            force=True,
+            state_path=str(state),
+            read_plant=lambda: _plant(pv=0.0, grid=0.5),
+            read_soc=lambda: 50.0,
+            read_flex_chart=lambda heat_pump=heat_pump: {"waermepumpe": heat_pump},
+            read_energy=read_energy,
+        )
+    closed = sampler.finalize_closed_interval(
+        start,
+        state_path=str(state),
+        read_energy=read_energy,
+        now=start + timedelta(minutes=16, seconds=29),
+    )
+    assert closed["ist_power_source"]["flex"]["waermepumpe"] == "counter"
+    assert closed["flex_kw"]["waermepumpe"] == pytest.approx(0.92)
+    assert "mismatched_counters" not in closed
+    assert closed["sample_count"] == len(offsets)
+    assert closed["max_sample_gap_sec"] == pytest.approx(875 - 555)
+    assert sampler.mismatched_counter_channels(
+        state_path=str(state), now=start + timedelta(minutes=20)
+    ) == {}
+
+
+def test_counters_are_cut_at_the_slot_boundaries(tmp_path: Path):
+    """Bug (production 2026-12-11 18:45): the end reading came from the close at 19:01:29,
+    divided by 15 min; the minutes after 19:00 counted in this slot and again in the next
+    (heat pump 0.92 kW instead of 0.72 kW). The counter is now interpolated on the boundary
+    between the readings around it; the next slot starts where this one ends."""
+    state = tmp_path / "sampler.json"
+    start = datetime(2026, 12, 11, 18, 45, 0)
+    clock = {"at": start}
+
+    def read_energy():
+        # 1.8 kW all the time: 0.0005 kWh per second.
+        seconds = (clock["at"] - start).total_seconds()
+        return {"flex": {"waermepumpe": {"total": round(215.579 + 0.0005 * seconds, 3)}}}
+
+    def tick(offset: int) -> None:
+        clock["at"] = start + timedelta(seconds=offset)
+        assert sampler.tick(
+            now=clock["at"],
+            force=True,
+            state_path=str(state),
+            read_plant=lambda: _plant(pv=0.0, grid=2.3),
+            read_soc=lambda: 50.0,
+            read_flex_chart=lambda: {"waermepumpe": 1.8},
+            read_energy=read_energy,
+        )
+
+    def close(slot: datetime, offset: int) -> dict:
+        clock["at"] = start + timedelta(seconds=offset)
+        return sampler.finalize_closed_interval(
+            slot, state_path=str(state), read_energy=read_energy, now=clock["at"]
+        )
+
+    for offset in range(-10, 900, 30):  # 18:44:50 (previous slot), 18:45:20 .. 18:59:50
+        tick(offset)
+    tick(920)  # 19:00:20, already in the next slot
+    first = close(start, 989)  # 19:01:29, the cycle closes late
+    assert first["flex_kw"]["waermepumpe"] == pytest.approx(1.8, abs=0.005)
+    assert first["flex_energy_kwh"]["waermepumpe"] == pytest.approx(0.45, abs=0.001)
+    for offset in range(950, 1800, 30):
+        tick(offset)
+    second_start = start + timedelta(minutes=15)
+    second = close(second_start, 1820)  # 19:15:20; no tick after the boundary yet
+    assert second["flex_kw"]["waermepumpe"] == pytest.approx(1.8, abs=0.005)
+    assert first["flex_energy_kwh"]["waermepumpe"] + second["flex_energy_kwh"][
+        "waermepumpe"
+    ] == pytest.approx(0.9, abs=0.001)
+
+
+def test_a_coarse_counter_is_not_interpolated_and_stays_detectable():
+    """An interpolated whole-kWh counter would show fine decimals and pass the coarse check."""
+    from runtime_store.power_sampler_counters import _interpolate_readings
+
+    out = _interpolate_readings(
+        {"pv": {"total": 923.0}, "grid": {"total": 2528.43, "total_neg": 594.75}},
+        {"pv": {"total": 924.0}, "grid": {"total": 2528.53, "total_neg": 594.75}, "x": 1},
+        0.5,
+    )
+    assert out["pv"] == {"total": 924.0}
+    assert out["grid"]["total"] == pytest.approx(2528.48)
+    assert out["x"] == 1
+
+
+def test_counters_across_a_long_gap_keep_the_readings_as_they_are(tmp_path: Path):
+    """No interpolation across more than 5 min without a reading (restart, outage): the slot
+    starts at its first reading, as before."""
+    state = tmp_path / "sampler.json"
+    start = datetime(2026, 12, 11, 18, 45, 0)
+    totals = iter([10.0, 10.2, 10.3, 10.45])
+
+    def read_energy():
+        return {"pv": {"total": next(totals)}}
+
+    for offset in (-400, 300, 600):  # 18:38:20, then nothing until 18:50
+        assert sampler.tick(
+            now=start + timedelta(seconds=offset),
+            force=True,
+            state_path=str(state),
+            read_plant=lambda: _plant(pv=1.0, grid=0.0),
+            read_soc=lambda: 50.0,
+            read_flex_chart=lambda: {},
+            read_energy=read_energy,
+        )
+    closed = sampler.finalize_closed_interval(
+        start,
+        state_path=str(state),
+        read_energy=read_energy,
+        now=start + timedelta(minutes=21),
+    )
+    assert closed["pv_energy_kwh"] == pytest.approx(0.25)  # 10.45 - 10.2
+
+
+def test_samples_ending_early_do_not_judge_the_counter(tmp_path: Path):
+    """The gap to the slot end counts too: twelve samples in the first six minutes say
+    nothing about the last nine."""
+    state = tmp_path / "sampler.json"
+    start = datetime(2026, 12, 2, 10, 30, 0)
+    phase = {"n": 0}
+
+    def read_energy():
+        phase["n"] += 1
+        return {"pv": {"total": 40288.99 if phase["n"] == 1 else 40289.12}}
+
+    for offset in range(30, 390, 30):
+        assert sampler.tick(
+            now=start + timedelta(seconds=offset),
+            force=True,
+            state_path=str(state),
+            read_plant=lambda: _plant(pv=1.8, grid=0.0),
+            read_soc=lambda: 50.0,
+            read_flex_chart=lambda: {},
+            read_energy=read_energy,
+        )
+    closed = sampler.finalize_closed_interval(
+        start, state_path=str(state), read_energy=read_energy, now=start + timedelta(minutes=15)
+    )
+    assert closed["ist_power_source"]["pv"] == "counter"
+    assert "mismatched_counters" not in closed
+    assert closed["sample_count"] == 12
+    assert closed["max_sample_gap_sec"] == pytest.approx(540)
 
 
 def test_grid_counter_close_to_the_mean_is_used(tmp_path: Path):

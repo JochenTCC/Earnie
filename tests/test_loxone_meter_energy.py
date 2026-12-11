@@ -359,7 +359,7 @@ def test_counter_that_counts_battery_discharge_keeps_the_pv_mean(caplog, monkeyp
     monkeypatch.setattr(lme, "_warned_mismatch_channels", set())
     with caplog.at_level("WARNING"):
         out = overlay_counter_on_closed(
-            {"sample_count": 31, "pv_kw": 1.8, "grid_kw": 0.0},
+            {"sample_count": 31, "max_sample_gap_sec": 30, "pv_kw": 1.8, "grid_kw": 0.0},
             open_readings={
                 "pv": {"total": 40288.99},
                 "grid": {"total": 2528.43, "total_neg": 594.757},
@@ -379,7 +379,7 @@ def test_counter_that_counts_battery_discharge_keeps_the_pv_mean(caplog, monkeyp
     assert "Zählerenergie pv" in caplog.text
 
     night = overlay_counter_on_closed(
-        {"sample_count": 30, "pv_kw": 0.04},
+        {"sample_count": 30, "max_sample_gap_sec": 30, "pv_kw": 0.04},
         open_readings={"pv": {"total": 40287.36}},
         end_readings={"pv": {"total": 40287.80}},
         dt_h=0.25,
@@ -390,7 +390,7 @@ def test_counter_that_counts_battery_discharge_keeps_the_pv_mean(caplog, monkeyp
 
 def test_flex_counter_that_disagrees_with_its_power_keeps_the_mean():
     out = overlay_counter_on_closed(
-        {"sample_count": 30, "flex_kw": {"waermepumpe": 1.9, "tv": 0.1}},
+        {"sample_count": 30, "max_sample_gap_sec": 30, "flex_kw": {"waermepumpe": 1.9, "tv": 0.1}},
         open_readings={"flex": {"waermepumpe": {"total": 162.46}, "tv": {"total": 3783.894}}},
         end_readings={"flex": {"waermepumpe": {"total": 162.46}, "tv": {"total": 3783.92}}},
         dt_h=0.25,
@@ -445,3 +445,13 @@ def test_a_mean_without_sample_count_does_not_judge_the_counter():
     )
     assert out["ist_power_source"]["pv"] == "counter"
     assert "mismatched_counters" not in out
+
+
+@pytest.mark.parametrize(("gap", "judged"), [(None, False), (30, True), (90, True), (91, False)])
+def test_only_samples_covering_the_slot_judge_the_counter(gap, judged):
+    from integrations.loxone_meter_energy import mean_judges_counter
+
+    closed = {"sample_count": 30}
+    if gap is not None:
+        closed["max_sample_gap_sec"] = gap
+    assert mean_judges_counter(closed) is judged

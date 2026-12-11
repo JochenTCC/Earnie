@@ -41,6 +41,7 @@ from runtime_store.power_sampler_samples import (  # noqa: F401 — re-exported
     _closing_slot_start,
     _drop_up_to_closed_slot,
     _iso,
+    _max_sample_gap_sec,
     _mean_flex,
     _mean_float,
     _parse_ts,
@@ -538,6 +539,10 @@ def _close_interval(
     """Closed slot from its samples, overlaid with the energy counters (updates ``state``)."""
     closed = _build_closed_interval(start, matched)
     closed["interval_start_utc"] = _iso(start_utc)
+    # A mean with a long stretch without samples (restart, outage) does not judge a counter.
+    gap = _max_sample_gap_sec(matched, start, start_utc=start_utc)
+    if gap is not None:
+        closed["max_sample_gap_sec"] = round(gap)
     end_readings = _read_energy_once(read_energy)
     _note_import_knot(state, moment=closed_at, readings=end_readings)
     closed = _overlay_energy_counters(
