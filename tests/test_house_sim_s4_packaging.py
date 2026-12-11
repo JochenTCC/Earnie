@@ -127,3 +127,27 @@ def test_core_package_imports():
     assert hasattr(mod, "step_physics")
     assert hasattr(mod, "pv_kw_from_weather")
     assert hasattr(mod, "simulate_next_temp_c")
+
+
+def test_sync_writes_checksums_with_lf(tmp_path, monkeypatch):
+    """Repo rule: LF in the work tree; write_text without newline= writes CRLF on Windows."""
+    from scripts import sync_house_sim_integration as sync_mod
+
+    src_core = tmp_path / "src_core"
+    src_fixtures = tmp_path / "src_fixtures"
+    src_core.mkdir()
+    src_fixtures.mkdir()
+    (src_core / "mod.py").write_text("x = 1\n", encoding="utf-8", newline="\n")
+    (src_fixtures / "a.json").write_text("{}\n", encoding="utf-8", newline="\n")
+    dest = tmp_path / "dest"
+    monkeypatch.setattr(sync_mod, "SRC_CORE", src_core)
+    monkeypatch.setattr(sync_mod, "SRC_FIXTURES", src_fixtures)
+    monkeypatch.setattr(sync_mod, "DEST_ROOT", dest)
+    monkeypatch.setattr(sync_mod, "DEST_CORE", dest / "_core")
+    monkeypatch.setattr(sync_mod, "DEST_FIXTURES", dest / "fixtures")
+
+    sync_mod.sync()
+
+    raw = (dest / sync_mod.CHECKSUM_NAME).read_bytes()
+    assert b"\r\n" not in raw
+    assert raw.endswith(b"}\n")
