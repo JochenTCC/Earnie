@@ -373,6 +373,7 @@ def resolve_consumers(inputs: CycleInputs) -> ConsumerSetup:
         live_consumers = config.get_flexible_consumers()
     else:
         live_consumers = ehal_live.consumers_with_live_nominal_power()
+    measured_consumers = list(live_consumers)
     from optimizer.absent_mode import (
         apply_absent_mode_to_live_flex,
         resolve_absent_status,
@@ -406,6 +407,7 @@ def resolve_consumers(inputs: CycleInputs) -> ConsumerSetup:
         live_consumers=live_consumers,
         absent_status=absent_status,
         thermal_observability=thermal_observability,
+        measured_consumers=measured_consumers,
     )
 
 

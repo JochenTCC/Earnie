@@ -53,6 +53,10 @@ class ConsumerSetup:
     live_consumers: list
     absent_status: dict
     thermal_observability: list
+    # Every live consumer before the absent-mode filter: the measurement for
+    # cons_data covers them all, otherwise a skipped consumer's load is booked
+    # as baseload and planned again as unnamed Grundlast.
+    measured_consumers: list
 
 
 @dataclass(frozen=True)

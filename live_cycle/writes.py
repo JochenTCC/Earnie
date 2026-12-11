@@ -211,8 +211,12 @@ def measure_live_flex(
     solved: SolveResult,
     prepared: PreparedPlan,
 ) -> LiveMeasurement:
-    """P14f: house load and flexible loads as measured (re-reads live power when P5 had none)."""
-    live_consumers = consumers.live_consumers
+    """P14f: house load and flexible loads as measured (re-reads live power when P5 had none).
+
+    Measures every live consumer, also those absent mode keeps out of the
+    optimization: their load belongs in their own cons_data column, not in baseload.
+    """
+    live_consumers = consumers.measured_consumers
     if live_power is None:
         live_power = ehal_live.read_live_power_kw()
     total_kw = live_power["house"] if live_power else None
