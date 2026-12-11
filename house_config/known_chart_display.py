@@ -147,28 +147,50 @@ def apply_known_generic_to_chart_rows(
             continue
         if _row_has_logged_ist(chart_row):
             continue
-        baseload = float(chart_row.get("Verbrauch-Prognose (kW)", 0.0) or 0.0)
-        # The peel splits the forecast: named bars never stack above it.
-        remaining = max(0.0, baseload)
-        moved_kw = 0.0
-        for consumer in fixed:
-            col = known_column_name(consumer)
-            scheduled = float(
-                modeled_consumer_kw_at_datetime(consumer, slot) or 0.0
-            )
-            if scheduled <= 1e-9:
-                continue
-            if float(chart_row.get(col, 0.0) or 0.0) > 1e-9:
-                continue
-            peeled = min(scheduled, remaining)
-            if peeled <= 1e-9:
-                continue
-            chart_row[col] = round(peeled, 3)
-            remaining -= peeled
-            moved_kw += peeled
-        if moved_kw <= 1e-6:
+        _peel_known_into_row(chart_row, slot, fixed, modeled_consumer_kw_at_datetime)
+
+
+def _peel_known_into_row(
+    chart_row: dict[str, Any],
+    slot: datetime,
+    fixed: list[dict],
+    modeled_kw: Any,
+) -> None:
+    """Move each known consumer's scheduled kW out of the row's Verbrauch-Prognose."""
+    baseload = float(chart_row.get("Verbrauch-Prognose (kW)", 0.0) or 0.0)
+    # The peel splits the forecast: named bars never stack above it.
+    remaining = max(0.0, baseload)
+    moved_kw = 0.0
+    for consumer in fixed:
+        peeled = _known_peel_kw(chart_row, consumer, slot, remaining, modeled_kw)
+        if peeled is None:
             continue
-        chart_row["Verbrauch-Prognose (kW)"] = round(max(0.0, remaining), 3)
+        chart_row[known_column_name(consumer)] = round(peeled, 3)
+        remaining -= peeled
+        moved_kw += peeled
+    if moved_kw <= 1e-6:
+        return
+    chart_row["Verbrauch-Prognose (kW)"] = round(max(0.0, remaining), 3)
+
+
+def _known_peel_kw(
+    chart_row: dict[str, Any],
+    consumer: dict,
+    slot: datetime,
+    remaining: float,
+    modeled_kw: Any,
+) -> float | None:
+    """kW to peel for one consumer, or None when its column stays untouched."""
+    col = known_column_name(consumer)
+    scheduled = float(modeled_kw(consumer, slot) or 0.0)
+    if scheduled <= 1e-9:
+        return None
+    if float(chart_row.get(col, 0.0) or 0.0) > 1e-9:
+        return None
+    peeled = min(scheduled, remaining)
+    if peeled <= 1e-9:
+        return None
+    return peeled
 
 
 def apply_known_generic_to_dataframe(

@@ -202,30 +202,23 @@ def activate_required_in_house(house: dict[str, Any]) -> dict[str, Any]:
         out["plant"] = activate_plant_required(plant)
     profiles = out.get("profiles")
     if isinstance(profiles, dict):
-        new_profiles: dict[str, Any] = {}
-        for key, profile in profiles.items():
-            if not isinstance(profile, dict):
-                new_profiles[key] = profile
-                continue
-            consumers = [
-                activate_consumer_required(c) if isinstance(c, dict) else c
-                for c in profile.get("consumers") or []
-            ]
-            new_profiles[key] = {**profile, "consumers": consumers}
-        out["profiles"] = new_profiles
+        out["profiles"] = {
+            key: _activate_profile_consumers(profile) for key, profile in profiles.items()
+        }
     elif isinstance(profiles, list):
-        new_list = []
-        for profile in profiles:
-            if not isinstance(profile, dict):
-                new_list.append(profile)
-                continue
-            consumers = [
-                activate_consumer_required(c) if isinstance(c, dict) else c
-                for c in profile.get("consumers") or []
-            ]
-            new_list.append({**profile, "consumers": consumers})
-        out["profiles"] = new_list
+        out["profiles"] = [_activate_profile_consumers(profile) for profile in profiles]
     return out
+
+
+def _activate_profile_consumers(profile: Any) -> Any:
+    """Profile with required keys on every consumer; non-dict profiles stay as they are."""
+    if not isinstance(profile, dict):
+        return profile
+    consumers = [
+        activate_consumer_required(c) if isinstance(c, dict) else c
+        for c in profile.get("consumers") or []
+    ]
+    return {**profile, "consumers": consumers}
 
 
 def pack_missing_required(
@@ -244,23 +237,29 @@ def pack_missing_required(
 
 def _house_missing_required(house: dict[str, Any]) -> bool:
     plant = house.get("plant")
-    if isinstance(plant, dict):
-        keys = required_binding_keys(component_kind="plant")
-        if missing_required_keys(plant.get("ehal_bindings"), keys):
-            return True
-        # Retired plant PV key still present → migration/activation needed.
-        bindings = plant.get("ehal_bindings")
-        if isinstance(bindings, dict) and "sens_pv_production_active" in bindings:
-            return True
+    if isinstance(plant, dict) and _plant_missing_required(plant):
+        return True
     profiles = house.get("profiles") or {}
     items = profiles.values() if isinstance(profiles, dict) else profiles
-    for profile in items or []:
-        if not isinstance(profile, dict):
-            continue
-        for consumer in profile.get("consumers") or []:
-            if isinstance(consumer, dict) and _consumer_missing_required(consumer):
-                return True
-    return False
+    return any(_profile_missing_required(profile) for profile in items or [])
+
+
+def _plant_missing_required(plant: dict[str, Any]) -> bool:
+    keys = required_binding_keys(component_kind="plant")
+    if missing_required_keys(plant.get("ehal_bindings"), keys):
+        return True
+    # Retired plant PV key still present → migration/activation needed.
+    bindings = plant.get("ehal_bindings")
+    return isinstance(bindings, dict) and "sens_pv_production_active" in bindings
+
+
+def _profile_missing_required(profile: Any) -> bool:
+    if not isinstance(profile, dict):
+        return False
+    return any(
+        isinstance(consumer, dict) and _consumer_missing_required(consumer)
+        for consumer in profile.get("consumers") or []
+    )
 
 
 def _consumer_missing_required(consumer: dict[str, Any]) -> bool:
@@ -277,21 +276,28 @@ def _consumer_missing_required(consumer: dict[str, Any]) -> bool:
 
 
 def _components_missing_required(components: dict[str, Any], *, backend: str) -> bool:
-    for wallbox in components.get("wallboxes") or []:
-        wid = str(wallbox.get("id") or "").strip() if isinstance(wallbox, dict) else ""
-        if wid and _wallbox_missing_required(wallbox.get("ehal_bindings"), wid):
-            return True
+    if _wallboxes_missing_required(components.get("wallboxes") or []):
+        return True
     pv_systems = list(components.get("pv_systems") or [])
     grid_tied = grid_tied_house_battery_ids(
         components.get("batteries"), components.get("inverters")
     )
-    for battery in components.get("batteries") or []:
-        if isinstance(battery, dict) and _battery_missing_required(
-            battery, grid_tied, backend=backend
-        ):
-            return True
-    for inverter in components.get("inverters") or []:
-        if isinstance(inverter, dict) and _inverter_missing_required(inverter, pv_systems):
+    if any(
+        isinstance(battery, dict)
+        and _battery_missing_required(battery, grid_tied, backend=backend)
+        for battery in components.get("batteries") or []
+    ):
+        return True
+    return any(
+        isinstance(inverter, dict) and _inverter_missing_required(inverter, pv_systems)
+        for inverter in components.get("inverters") or []
+    )
+
+
+def _wallboxes_missing_required(wallboxes: Any) -> bool:
+    for wallbox in wallboxes:
+        wid = str(wallbox.get("id") or "").strip() if isinstance(wallbox, dict) else ""
+        if wid and _wallbox_missing_required(wallbox.get("ehal_bindings"), wid):
             return True
     return False
 

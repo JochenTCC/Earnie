@@ -244,34 +244,40 @@ def collect_tared_load_errors(
 ) -> list[str]:
     """All files and profile contexts through Earnie-TarEd; one German message per problem."""
     errors: list[str] = []
-    user = user_tariffs_path if user_tariffs_path and os.path.isfile(user_tariffs_path) else None
     try:
-        load_tariff_set(tariffs_path, user)
+        load_tariff_set(tariffs_path, _existing_file(user_tariffs_path))
     except TaredLoadError as exc:
         errors.append(str(exc))
     grid_catalog: api.GridFeeCatalog | None = None
-    if grid_fees_path and os.path.isfile(grid_fees_path):
-        user_grid = (
-            user_grid_fees_path
-            if user_grid_fees_path and os.path.isfile(user_grid_fees_path)
-            else None
-        )
+    if _existing_file(grid_fees_path):
         try:
-            grid_catalog = load_grid_fees(grid_fees_path, user_grid)
+            grid_catalog = load_grid_fees(grid_fees_path, _existing_file(user_grid_fees_path))
         except TaredLoadError as exc:
             errors.append(str(exc))
     for profile_id, profile in (profiles or {}).items():
-        if not isinstance(profile, dict):
-            continue
+        if isinstance(profile, dict):
+            errors.extend(_profile_load_errors(str(profile_id), profile, grid_catalog))
+    return errors
+
+
+def _existing_file(path: str | None) -> str | None:
+    """``path`` when it names an existing file, else None (optional user files)."""
+    return path if path and os.path.isfile(path) else None
+
+
+def _profile_load_errors(
+    profile_id: str, profile: dict, grid_catalog: api.GridFeeCatalog | None
+) -> list[str]:
+    errors: list[str] = []
+    try:
+        pricing_context_for_profile(profile_id, profile)
+    except TaredLoadError as exc:
+        errors.append(str(exc))
+    if grid_catalog is not None:
         try:
-            pricing_context_for_profile(str(profile_id), profile)
+            profile_grid_fee(profile_id, profile, grid_catalog)
         except TaredLoadError as exc:
             errors.append(str(exc))
-        if grid_catalog is not None:
-            try:
-                profile_grid_fee(str(profile_id), profile, grid_catalog)
-            except TaredLoadError as exc:
-                errors.append(str(exc))
     return errors
 
 

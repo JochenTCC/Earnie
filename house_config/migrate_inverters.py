@@ -12,11 +12,8 @@ from runtime_store.data_model import stamp_data_model
 
 def migrate_components_inverters(doc: dict) -> tuple[dict, bool]:
     """Return (new_doc, changed). Idempotent when already migrated."""
-    if not needs_inverter_migration(doc) and isinstance(doc.get("inverters"), list):
-        if not any(
-            isinstance(b, dict) and "kind" in b for b in (doc.get("batteries") or [])
-        ):
-            return doc, False
+    if _already_migrated(doc):
+        return doc, False
 
     out = dict(doc)
     batteries = list(out.get("batteries") or [])
@@ -31,39 +28,54 @@ def migrate_components_inverters(doc: dict) -> tuple[dict, bool]:
         if str(i.get("id") or "").strip()
     }
     main_id = "wr_main"
-    if main_id not in existing_ids:
-        inverters.append(
-            {
-                "id": main_id,
-                "label": "Haupt-Wechselrichter",
-                "type": "hybrid",
-                "ac_connection": "grid_tied",
-                "control": "full",
-                "ehal_bindings": {},
-            }
-        )
-        existing_ids.add(main_id)
+    _ensure_main_inverter(inverters, existing_ids, main_id)
 
-    new_batteries: list[dict] = []
-    for bat in batteries:
-        if not isinstance(bat, dict):
-            continue
-        new_batteries.append(_migrate_battery(bat, inverters, existing_ids, main_id))
-
-    new_pv: list[dict] = []
-    for pv in pv_systems:
-        if not isinstance(pv, dict):
-            continue
-        pv_out = dict(pv)
-        if not str(pv_out.get("inverter_id") or "").strip():
-            pv_out["inverter_id"] = main_id
-        new_pv.append(pv_out)
+    new_batteries = [
+        _migrate_battery(bat, inverters, existing_ids, main_id)
+        for bat in batteries
+        if isinstance(bat, dict)
+    ]
+    new_pv = [_migrate_pv_system(pv, main_id) for pv in pv_systems if isinstance(pv, dict)]
 
     out["inverters"] = inverters
     out["batteries"] = new_batteries
     out["pv_systems"] = new_pv
     stamp_data_model(out)
     return out, True
+
+
+def _already_migrated(doc: dict) -> bool:
+    """True when ``inverters[]`` exists and no battery still carries ``kind``."""
+    if needs_inverter_migration(doc) or not isinstance(doc.get("inverters"), list):
+        return False
+    return not any(
+        isinstance(b, dict) and "kind" in b for b in (doc.get("batteries") or [])
+    )
+
+
+def _ensure_main_inverter(
+    inverters: list[dict], existing_ids: set[str], main_id: str
+) -> None:
+    if main_id in existing_ids:
+        return
+    inverters.append(
+        {
+            "id": main_id,
+            "label": "Haupt-Wechselrichter",
+            "type": "hybrid",
+            "ac_connection": "grid_tied",
+            "control": "full",
+            "ehal_bindings": {},
+        }
+    )
+    existing_ids.add(main_id)
+
+
+def _migrate_pv_system(pv: dict, main_id: str) -> dict:
+    pv_out = dict(pv)
+    if not str(pv_out.get("inverter_id") or "").strip():
+        pv_out["inverter_id"] = main_id
+    return pv_out
 
 
 def _migrate_battery(

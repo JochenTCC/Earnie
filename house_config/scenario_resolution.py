@@ -86,17 +86,8 @@ def resolve_scenario_settings(
     und house_profile_id auf. Liefert flaches Dict kompatibel mit simulation/engine.py.
     """
     out = dict(settings)
-    # Tolerate on-disk legacy singular until ConfigMigration persists battery_ids[].
-    if "battery_id" in out:
-        raw = out.pop("battery_id")
-        existing = out.get("battery_ids")
-        if not (isinstance(existing, list) and existing):
-            bat_id = str(raw or "").strip()
-            out["battery_ids"] = [bat_id] if bat_id else []
-    if components is None:
-        if not components_path:
-            raise ValueError("components_path oder components erforderlich.")
-        components = load_components_document(components_path)
+    _migrate_legacy_battery_id(out)
+    components = _scenario_components(components, components_path)
     out = resolve_components_into_settings(out, components)
 
     import_tariff_id = _pop_tariff_id(out, "import_tariff_id")
@@ -106,34 +97,9 @@ def resolve_scenario_settings(
     _reject_legacy_feed_in_keys(out)
     user_cents = _pop_user_fixed_cents(out, import_tariff_id, export_tariff_id)
 
-    profile_id = out.pop("house_profile_id", None)
-    heating_picks = normalize_scenario_heating_system_ids(
-        out.pop(SCENARIO_HEATING_SYSTEM_IDS_KEY, None), label="Szenario"
+    profile = _resolve_scenario_profile(
+        out, components=components, house_profiles_path=house_profiles_path
     )
-    profile: dict | None = None
-    if heating_picks and not profile_id:
-        raise ValueError("Szenario: heating_system_ids ohne house_profile_id.")
-    if profile_id:
-        profiles_doc = load_house_profiles_document(house_profiles_path)
-        profiles = profiles_doc.get("profiles", {})
-        profile_id = str(profile_id).strip()
-        if profile_id not in profiles:
-            raise ValueError(f"Unbekannte house_profile_id '{profile_id}'.")
-        profile = profiles[profile_id]
-        if heating_picks:
-            # Swaps only the heat load; the baseload keeps the reference system.
-            profile = apply_scenario_heating_systems(
-                profile,
-                heating_picks,
-                heating_systems_by_id(components),
-                label=f"Szenario (Hausprofil '{profile_id}')",
-                foreign_references=foreign_reference_ids(profiles_doc, profile_id),
-            )
-        out["_house_profile"] = profile
-        _apply_profile_geo(out, profile)
-        flex_consumers = collect_planning_flex_consumers(profile)
-        if flex_consumers:
-            out["_planning_flex_consumers"] = flex_consumers
     _ensure_geo_defaults(out)
     _attach_tariffs(
         out,
@@ -146,6 +112,61 @@ def resolve_scenario_settings(
     )
     _check_import_cap(out)
     return out
+
+
+def _migrate_legacy_battery_id(out: dict) -> None:
+    """Tolerate on-disk legacy singular until ConfigMigration persists battery_ids[]."""
+    if "battery_id" not in out:
+        return
+    raw = out.pop("battery_id")
+    existing = out.get("battery_ids")
+    if isinstance(existing, list) and existing:
+        return
+    bat_id = str(raw or "").strip()
+    out["battery_ids"] = [bat_id] if bat_id else []
+
+
+def _scenario_components(components: dict | None, components_path: str | None) -> dict:
+    if components is not None:
+        return components
+    if not components_path:
+        raise ValueError("components_path oder components erforderlich.")
+    return load_components_document(components_path)
+
+
+def _resolve_scenario_profile(
+    out: dict, *, components: dict, house_profiles_path: str
+) -> dict | None:
+    """Pop ``house_profile_id`` / ``heating_system_ids``; attach the (heating-swapped) profile."""
+    profile_id = out.pop("house_profile_id", None)
+    heating_picks = normalize_scenario_heating_system_ids(
+        out.pop(SCENARIO_HEATING_SYSTEM_IDS_KEY, None), label="Szenario"
+    )
+    if heating_picks and not profile_id:
+        raise ValueError("Szenario: heating_system_ids ohne house_profile_id.")
+    if not profile_id:
+        return None
+    profiles_doc = load_house_profiles_document(house_profiles_path)
+    profiles = profiles_doc.get("profiles", {})
+    profile_id = str(profile_id).strip()
+    if profile_id not in profiles:
+        raise ValueError(f"Unbekannte house_profile_id '{profile_id}'.")
+    profile = profiles[profile_id]
+    if heating_picks:
+        # Swaps only the heat load; the baseload keeps the reference system.
+        profile = apply_scenario_heating_systems(
+            profile,
+            heating_picks,
+            heating_systems_by_id(components),
+            label=f"Szenario (Hausprofil '{profile_id}')",
+            foreign_references=foreign_reference_ids(profiles_doc, profile_id),
+        )
+    out["_house_profile"] = profile
+    _apply_profile_geo(out, profile)
+    flex_consumers = collect_planning_flex_consumers(profile)
+    if flex_consumers:
+        out["_planning_flex_consumers"] = flex_consumers
+    return profile
 
 
 def _check_import_cap(out: dict) -> None:
@@ -295,16 +316,23 @@ def _prepare_live_scenario_settings(
     if str(prepared.get("house_profile_id", "") or "").strip():
         for geo_key in ("latitude", "longitude", "timezone_name"):
             prepared.pop(geo_key, None)
-    if not str(prepared.get("house_profile_id", "") or "").strip():
-        profiles_doc = load_house_profiles_document(house_profiles_path)
-        for profile_id, profile in profiles_doc.get("profiles", {}).items():
-            if not isinstance(profile, dict):
-                continue
-            profile_id = str(profile_id or profile.get("id", "")).strip()
-            if profile_id:
-                prepared["house_profile_id"] = profile_id
-                break
+        return prepared
+    default_id = _first_house_profile_id(house_profiles_path)
+    if default_id:
+        prepared["house_profile_id"] = default_id
     return prepared
+
+
+def _first_house_profile_id(house_profiles_path: str) -> str | None:
+    """ID of the first dict profile in house_profiles.json (key, else its ``id``)."""
+    profiles_doc = load_house_profiles_document(house_profiles_path)
+    for profile_id, profile in profiles_doc.get("profiles", {}).items():
+        if not isinstance(profile, dict):
+            continue
+        profile_id = str(profile_id or profile.get("id", "")).strip()
+        if profile_id:
+            return profile_id
+    return None
 
 
 def resolve_live_scenario_settings(
