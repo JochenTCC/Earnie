@@ -135,6 +135,20 @@ def consumer_windows(
     for moment in slot_starts_local:
         if moment.tzinfo is not None:
             raise ValueError("savings ledger flex: slot starts must be naive local times")
+    enable = _enable_slots(consumer, slot_starts_local)
+    native: frozenset[int] | None = None
+    source: str | None = None
+    if filter_schedule_enabled(consumer):
+        native, source = _native_slots(consumer, slot_starts_local, logged_native)
+    return ConsumerWindows(
+        enable_slots=frozenset(enable) if enable is not None else None,
+        native_slots=native,
+        native_source=source,
+    )
+
+
+def _enable_slots(consumer: dict, slot_starts_local: list[datetime]) -> set[int] | None:
+    """Slots the thermal and/or generic flex window allows; ``None`` without such a window."""
     pseudo = [{"slot_datetime": moment} for moment in slot_starts_local]
     every = list(range(len(pseudo)))
     enable: set[int] | None = None
@@ -145,29 +159,32 @@ def consumer_windows(
     if generic_flex_window(consumer):
         generic = set(consumer_generic_eligible_indices(pseudo, consumer, every))
         enable = generic if enable is None else enable & generic
-    native: frozenset[int] | None = None
-    source: str | None = None
-    if filter_schedule_enabled(consumer):
-        if logged_native is not None:
-            start = logged_native["native_start_hour"]
-            duration = logged_native["native_duration_hours"]
-            source = NATIVE_SOURCE_LOG
-        else:
-            fallback = (consumer.get("filter_schedule") or {}).get("config_fallback") or {}
-            start = fallback.get("native_start_hour")
-            duration = fallback.get("native_duration_hours")
-            source = NATIVE_SOURCE_CONFIG if start is not None and duration is not None else None
-        if start is not None and duration is not None:
-            native = frozenset(
-                i
-                for i, moment in enumerate(slot_starts_local)
-                if slot_in_native_window(moment, float(start), float(duration))
-            )
-    return ConsumerWindows(
-        enable_slots=frozenset(enable) if enable is not None else None,
-        native_slots=native,
-        native_source=source,
+    return enable
+
+
+def _native_slots(
+    consumer: dict,
+    slot_starts_local: list[datetime],
+    logged_native: dict[str, float] | None,
+) -> tuple[frozenset[int] | None, str | None]:
+    """``(native window slots, source)`` of a filter: the logged window, else the config one."""
+    if logged_native is not None:
+        start = logged_native["native_start_hour"]
+        duration = logged_native["native_duration_hours"]
+        source = NATIVE_SOURCE_LOG
+    else:
+        fallback = (consumer.get("filter_schedule") or {}).get("config_fallback") or {}
+        start = fallback.get("native_start_hour")
+        duration = fallback.get("native_duration_hours")
+        source = NATIVE_SOURCE_CONFIG if start is not None and duration is not None else None
+    if start is None or duration is None:
+        return None, source
+    native = frozenset(
+        i
+        for i, moment in enumerate(slot_starts_local)
+        if slot_in_native_window(moment, float(start), float(duration))
     )
+    return native, source
 
 
 def _logged_kw(rows: list[dict[str, Any]], cid: str, dt_h: float) -> list[float]:

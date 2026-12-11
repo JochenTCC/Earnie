@@ -109,10 +109,7 @@ def observe_sample(
     ``floor_soc_pct``: minimum SoC; a drop whose new reading is not above it is no episode.
     A sample without SoC is ignored.
     """
-    if capacity_kwh <= 0.0:
-        raise ValueError(f"idle_drain_learner: capacity_kwh must be > 0 (got {capacity_kwh!r}).")
-    if hold_power_kw < 0.0:
-        raise ValueError(f"idle_drain_learner: hold_power_kw must be >= 0 (got {hold_power_kw!r}).")
+    _check_limits(capacity_kwh, hold_power_kw)
     ts = _parse_ts(sample.get("ts"))
     if ts is None:
         raise ValueError(f"idle_drain_learner: sample without valid ts: {sample!r}")
@@ -121,13 +118,7 @@ def observe_sample(
     soc = float(sample["soc_percent"])
     battery_kw = float(sample.get("battery_kw") or 0.0)
     path = state_path or _state_path()
-    state = load_state(path)
-    if state.get("battery_id") != battery_id or state.get("capacity_kwh") != float(capacity_kwh):
-        # Another battery (or capacity): its episodes say nothing about this one.
-        state = _empty_state()
-        state["battery_id"] = battery_id
-        state["capacity_kwh"] = float(capacity_kwh)
-    state.pop("unsupported", None)
+    state = _state_for_battery(load_state(path), battery_id, capacity_kwh)
     idle = abs(battery_kw) <= hold_power_kw + _EPS
     anchor = state.get("anchor")
     last = state.get("last")
@@ -141,32 +132,70 @@ def observe_sample(
         anchor["idle"] = False
     episode = None
     if last is not None and abs(soc - float(last["soc"])) > _EPS:
-        step = float(last["soc"]) - soc
-        if (
-            anchor is not None
-            and anchor.get("down")
-            and anchor.get("idle")
-            and abs(float(anchor["soc"]) - float(last["soc"])) <= _EPS
-            and 0.0 < step <= MAX_STEP_PCT + _EPS
-            and soc > float(floor_soc_pct) + _EPS
-        ):
-            episode = _episode(anchor, ts, soc, step, capacity_kwh, float(floor_soc_pct))
-        anchor = {"ts": ts.isoformat(timespec="seconds"), "soc": soc, "down": step > 0.0, "idle": idle}
+        anchor, episode = _on_reading_change(
+            anchor, last, ts, soc, idle, capacity_kwh, floor_soc_pct
+        )
     state["anchor"] = anchor
     state["last"] = {"ts": ts.isoformat(timespec="seconds"), "soc": soc}
     if episode is not None:
-        state["episodes"] = (list(state.get("episodes") or []) + [episode])[-MAX_EPISODES:]
-        logger.info(
-            "idle_drain_learner: battery %s drained %.2f %% in %.2f h = %.3f kW (median of %d: %s)",
-            battery_id,
-            episode["step_pct"],
-            episode["hours"],
-            episode["drain_kw"],
-            len(state["episodes"]),
-            _median_text(state["episodes"]),
-        )
+        _record_episode(state, episode, battery_id)
     _save_state(path, state)
     return episode
+
+
+def _check_limits(capacity_kwh: float, hold_power_kw: float) -> None:
+    if capacity_kwh <= 0.0:
+        raise ValueError(f"idle_drain_learner: capacity_kwh must be > 0 (got {capacity_kwh!r}).")
+    if hold_power_kw < 0.0:
+        raise ValueError(f"idle_drain_learner: hold_power_kw must be >= 0 (got {hold_power_kw!r}).")
+
+
+def _state_for_battery(state: dict[str, Any], battery_id: str, capacity_kwh: float) -> dict[str, Any]:
+    if state.get("battery_id") != battery_id or state.get("capacity_kwh") != float(capacity_kwh):
+        # Another battery (or capacity): its episodes say nothing about this one.
+        state = _empty_state()
+        state["battery_id"] = battery_id
+        state["capacity_kwh"] = float(capacity_kwh)
+    state.pop("unsupported", None)
+    return state
+
+
+def _on_reading_change(
+    anchor: dict[str, Any] | None,
+    last: dict[str, Any],
+    ts: datetime,
+    soc: float,
+    idle: bool,
+    capacity_kwh: float,
+    floor_soc_pct: float,
+) -> tuple[dict[str, Any], dict[str, Any] | None]:
+    """New anchor at a changed reading, and the episode when the step ends an idle drop."""
+    step = float(last["soc"]) - soc
+    episode = None
+    if (
+        anchor is not None
+        and anchor.get("down")
+        and anchor.get("idle")
+        and abs(float(anchor["soc"]) - float(last["soc"])) <= _EPS
+        and 0.0 < step <= MAX_STEP_PCT + _EPS
+        and soc > float(floor_soc_pct) + _EPS
+    ):
+        episode = _episode(anchor, ts, soc, step, capacity_kwh, float(floor_soc_pct))
+    new_anchor = {"ts": ts.isoformat(timespec="seconds"), "soc": soc, "down": step > 0.0, "idle": idle}
+    return new_anchor, episode
+
+
+def _record_episode(state: dict[str, Any], episode: dict[str, Any], battery_id: str) -> None:
+    state["episodes"] = (list(state.get("episodes") or []) + [episode])[-MAX_EPISODES:]
+    logger.info(
+        "idle_drain_learner: battery %s drained %.2f %% in %.2f h = %.3f kW (median of %d: %s)",
+        battery_id,
+        episode["step_pct"],
+        episode["hours"],
+        episode["drain_kw"],
+        len(state["episodes"]),
+        _median_text(state["episodes"]),
+    )
 
 
 def _episode(

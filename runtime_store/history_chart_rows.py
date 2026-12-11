@@ -580,32 +580,35 @@ def _reconcile_history_battery_with_soc(
             and qualities[index] == SLOT_PRESENT
             and qualities[index + 1] == SLOT_PRESENT
         ):
-            ist_raw = row.get(CHART_IST_BATTERY_KW_COLUMN)
-            soc = row.get("Simulierter SoC (%)")
-            next_soc = rows[index + 1].get("Simulierter SoC (%)")
-            if ist_raw is not None and soc is not None and next_soc is not None:
-                try:
-                    ist_kw = float(ist_raw)
-                    soc_f = float(soc)
-                    next_f = float(next_soc)
-                except (TypeError, ValueError):
-                    ist_kw = None
-                    soc_f = next_f = None
-                if (
-                    ist_kw is not None
-                    and soc_f is not None
-                    and next_f is not None
-                    and not math.isnan(ist_kw)
-                    and not math.isnan(soc_f)
-                    and not math.isnan(next_f)
-                    and ist_contradicts_soc_delta(ist_kw, next_f - soc_f)
-                ):
-                    implied = battery_kw_from_soc_delta(
-                        soc_f, next_f, battery_params
-                    )
-                    row[CHART_IST_BATTERY_KW_COLUMN] = implied
+            implied = _soc_implied_battery_kw(row, rows[index + 1], battery_params)
+            if implied is not None:
+                row[CHART_IST_BATTERY_KW_COLUMN] = implied
         reconciled.append(row)
     return reconciled
+
+
+def _soc_implied_battery_kw(
+    row: dict[str, Any],
+    next_row: dict[str, Any],
+    battery_params: dict,
+) -> float | None:
+    """Battery kW implied by the SoC step to ``next_row`` when the Ist value opposes it."""
+    ist_raw = row.get(CHART_IST_BATTERY_KW_COLUMN)
+    soc = row.get("Simulierter SoC (%)")
+    next_soc = next_row.get("Simulierter SoC (%)")
+    if ist_raw is None or soc is None or next_soc is None:
+        return None
+    try:
+        ist_kw = float(ist_raw)
+        soc_f = float(soc)
+        next_f = float(next_soc)
+    except (TypeError, ValueError):
+        return None
+    if math.isnan(ist_kw) or math.isnan(soc_f) or math.isnan(next_f):
+        return None
+    if not ist_contradicts_soc_delta(ist_kw, next_f - soc_f):
+        return None
+    return battery_kw_from_soc_delta(soc_f, next_f, battery_params)
 
 
 def _slot_entry_for_row(

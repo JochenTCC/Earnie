@@ -43,23 +43,23 @@ def _prefer_id(items: list[Any], preferred: str) -> str:
     return _first_id(items)
 
 
+def _item_id(item: dict) -> str:
+    return str(item.get("id", "") or "").strip()
+
+
+def _is_fixed_export(item: Any) -> bool:
+    return isinstance(item, dict) and item.get("type") == "fixed" and "k_push_cent" in item
+
+
 def _first_fixed_export_id(exports: list[Any]) -> str:
     preferred = _prefer_id(exports, "fixed_37ct")
-    if preferred:
-        for item in exports:
-            if not isinstance(item, dict):
-                continue
-            if str(item.get("id", "") or "").strip() != preferred:
-                continue
-            if item.get("type") == "fixed" and "k_push_cent" in item:
-                return preferred
+    if preferred and any(
+        _is_fixed_export(item) and _item_id(item) == preferred for item in exports
+    ):
+        return preferred
     for item in exports:
-        if not isinstance(item, dict):
-            continue
-        if item.get("type") == "fixed" and "k_push_cent" in item:
-            value = str(item.get("id", "") or "").strip()
-            if value:
-                return value
+        if _is_fixed_export(item) and _item_id(item):
+            return _item_id(item)
     return _first_id(exports)
 
 
@@ -147,14 +147,9 @@ def _fill_empty_refs(settings: dict, defaults: dict[str, Any]) -> list[str]:
         if not _ref_value_empty(settings, key):
             continue
         value = defaults.get(key)
-        if key == "battery_ids":
-            if not value:
-                continue
-            settings[key] = list(value)
-        else:
-            if not value:
-                continue
-            settings[key] = value
+        if not value:
+            continue
+        settings[key] = list(value) if key == "battery_ids" else value
         filled.append(key)
     if _ref_value_empty(settings, "pv_system_ids"):
         default_pv = defaults.get("pv_system_ids") or []

@@ -5,38 +5,54 @@ import json
 import logging
 import os
 import threading
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 from typing import Any, Callable
 
 from data.live_consumption import build_consumption_snapshot
-from optimizer.schedule import QUARTER_HOUR_MINUTES, quarter_hour_slot_start
+from optimizer.schedule import QUARTER_HOUR_MINUTES
 from optimizer.slot_duration import DEFAULT_DT_H
 from runtime_store.file_metadata import stamp_payload, strip_metadata
 from runtime_store.persist_paths import power_interval_sampler_state_file
+from runtime_store.power_sampler_counters import (  # noqa: F401 — re-exported
+    GRID_IMPORT_SOURCE_COUNTER,
+    GRID_IMPORT_SOURCE_MEAN,
+    IMPORT_CHANGE_INTERVAL_KEY,
+    IMPORT_CHANGED_AT_KEY,
+    IMPORT_PUSHED_AT_KEY,
+    MIN_IMPORT_WINDOW_SEC,
+    _grid_import_from_counter,
+    _grid_import_from_samples,
+    _import_knots,
+    _note_energy_open_anchor,
+    _note_import_knot,
+    _overlay_energy_counters,
+    _parse_push_ts,
+    _prune_import_knots,
+)
+from runtime_store.power_sample_log import (  # noqa: F401 — re-exported
+    FIELD_GRID_POWER,
+    SAMPLE_LOG_DIRNAME,
+    _log_raw_sample,
+    sample_log_days,
+    sample_log_dir,
+)
+from runtime_store.power_sampler_samples import (  # noqa: F401 — re-exported
+    _append_sample,
+    _closing_slot_start,
+    _drop_up_to_closed_slot,
+    _iso,
+    _mean_flex,
+    _mean_float,
+    _parse_ts,
+    _sample_from_snapshot,
+    _samples_in_interval,
+    _utc_instant,
+)
 
 logger = logging.getLogger(__name__)
 
 SAMPLE_INTERVAL_SEC = 30
 MIN_SAMPLE_COUNT_FOR_MEAN = 3
-# Shorter import windows (a restart late in the slot) say too little about the quarter hour.
-MIN_IMPORT_WINDOW_SEC = 5 * 60
-GRID_IMPORT_SOURCE_COUNTER = "counter"
-GRID_IMPORT_SOURCE_MEAN = "mean"
-# Key in the grid readings: when the import counter's latest value arrived (inbox ``last_ts``).
-IMPORT_PUSHED_AT_KEY = "total_pushed_at"
-# Since when the import counter holds its value (inbox ``changed_ts``) and how often it changes
-# (``change_ema_s``). Carriers repeat unchanged values, so the push time alone does not say that
-# the counter stood still until the read (an HA integration that reports every few minutes).
-IMPORT_CHANGED_AT_KEY = "total_changed_at"
-IMPORT_CHANGE_INTERVAL_KEY = "total_change_interval_s"
-# Widest gap between two counter knots that a slot boundary is interpolated across. The signal
-# thread samples every 30 s, also while a cycle runs; a counter that reports only every few
-# minutes (HA integrations) still leaves gaps that long. Longer gaps are restarts or outages.
-MAX_BOUNDARY_GAP_SEC = 5 * 60
-# Import counter knots older than this are dropped on every tick with a counter read.
-IMPORT_KNOT_MAX_AGE = timedelta(hours=1)
-SAMPLE_LOG_DIRNAME = "power_samples"
-FIELD_GRID_POWER = "sens_grid_power_active"
 _SAMPLER_SCHEMA = 1
 
 _PLANT_KEYS = ("pv_kw", "grid_kw", "battery_kw", "house_kw", "baseload_kw", "flex_sum_kw")
@@ -101,30 +117,7 @@ def _default_read_energy() -> dict[str, dict[str, float]] | None:
         logger.debug("power_interval_sampler: energy imports failed: %s", exc)
         return None
     if ehal_live.is_ha_backend():
-        try:
-            from integrations.ha_meter_energy import read_ha_plant_energy
-            from integrations.loxone_meter_energy import FIELD_GRID_IMPORT
-
-            readings = read_ha_plant_energy()
-        except Exception as exc:  # noqa: BLE001
-            logger.debug("power_interval_sampler: HA energy read failed: %s", exc)
-            return None
-        if not readings:
-            return readings
-        # read_ha_plant_energy had the adapter; its import id names the inbox row.
-        try:
-            qids = getattr(ehal_live.get_ha_adapter().cfg, "push_read_qids", None) or {}
-        except Exception as exc:  # noqa: BLE001 — the counters themselves are read
-            # Once per process: the sampler ticks every 30 s.
-            log = logger.debug if _HA_PUSH_ID_WARNED else logger.warning
-            log(
-                "power_interval_sampler: HA-Adapter für die Push-Zeit des Bezugszählers nicht "
-                "verfügbar (%s) — Zählerstände ohne Push-Zeit.",
-                exc,
-            )
-            _note_ha_push_id_warned()
-            return readings
-        return _with_import_push_time(readings, qids.get(FIELD_GRID_IMPORT))
+        return _read_ha_energy(ehal_live)
     if ehal_live.is_ehal_network_backend():
         # OpenEMS (and other network backends): no energy side channel yet.
         return None
@@ -134,6 +127,49 @@ def _default_read_energy() -> dict[str, dict[str, float]] | None:
         "none",
     ):
         return None
+    return _read_loxone_energy(
+        load_live_plant,
+        read_plant_energy_readings,
+        load_live_profile_consumers,
+        read_flex_energy_readings,
+    )
+
+
+def _read_ha_energy(ehal_live: Any) -> dict[str, Any] | None:
+    """HA energy entities, with the push time of the import counter where the adapter has it."""
+    try:
+        from integrations.ha_meter_energy import read_ha_plant_energy
+        from integrations.loxone_meter_energy import FIELD_GRID_IMPORT
+
+        readings = read_ha_plant_energy()
+    except Exception as exc:  # noqa: BLE001
+        logger.debug("power_interval_sampler: HA energy read failed: %s", exc)
+        return None
+    if not readings:
+        return readings
+    # read_ha_plant_energy had the adapter; its import id names the inbox row.
+    try:
+        qids = getattr(ehal_live.get_ha_adapter().cfg, "push_read_qids", None) or {}
+    except Exception as exc:  # noqa: BLE001 — the counters themselves are read
+        # Once per process: the sampler ticks every 30 s.
+        log = logger.debug if _HA_PUSH_ID_WARNED else logger.warning
+        log(
+            "power_interval_sampler: HA-Adapter für die Push-Zeit des Bezugszählers nicht "
+            "verfügbar (%s) — Zählerstände ohne Push-Zeit.",
+            exc,
+        )
+        _note_ha_push_id_warned()
+        return readings
+    return _with_import_push_time(readings, qids.get(FIELD_GRID_IMPORT))
+
+
+def _read_loxone_energy(
+    load_live_plant: Callable[[], Any],
+    read_plant_energy_readings: Callable[[Any], Any],
+    load_live_profile_consumers: Callable[[], Any],
+    read_flex_energy_readings: Callable[[Any], Any],
+) -> dict[str, Any] | None:
+    """Plant and flex counters of the Loxone VO inbox."""
     readings: dict[str, Any] = {}
     try:
         plant = load_live_plant()
@@ -214,109 +250,6 @@ def _read_energy_once(
         return None
 
 
-def _note_energy_open_anchor(
-    state: dict[str, Any],
-    *,
-    moment: datetime,
-    readings: dict[str, Any] | None,
-) -> None:
-    slot = quarter_hour_slot_start(moment)
-    slot = slot.replace(tzinfo=None) if slot.tzinfo else slot
-    key = _iso(slot)
-    anchors = dict(state.get("energy_anchors") or {})
-    if key in anchors:
-        return
-    if not readings:
-        return
-    anchors[key] = {"open": readings, "open_ts": _iso(moment)}
-    state["energy_anchors"] = anchors
-
-
-def _overlay_energy_counters(
-    closed: dict[str, Any],
-    *,
-    interval_start: datetime,
-    state: dict[str, Any],
-    end_readings: dict[str, Any] | None,
-    closed_at: datetime,
-) -> dict[str, Any]:
-    from integrations.loxone_meter_energy import (
-        flex_energy_meter_config,
-        load_live_profile_consumers,
-        overlay_counter_on_closed,
-    )
-
-    key = _iso(interval_start)
-    anchors = dict(state.get("energy_anchors") or {})
-    open_payload = anchors.pop(key, None)
-    state["energy_anchors"] = anchors
-    open_readings = None
-    if isinstance(open_payload, dict):
-        raw_open = open_payload.get("open")
-        if isinstance(raw_open, dict):
-            open_readings = raw_open
-    flex_sources = {
-        str(key): "mean" for key in (closed.get("flex_kw") or {})
-    }
-    if not open_readings:
-        out = dict(closed)
-        out["ist_power_source"] = {
-            "pv": "mean",
-            "grid": "mean",
-            "battery": "mean",
-            "house": "mean",
-            "baseload": "mean",
-            "flex": flex_sources,
-        }
-        return out
-    flex_cfg = flex_energy_meter_config(load_live_profile_consumers())
-    out = overlay_counter_on_closed(
-        closed,
-        open_readings=open_readings,
-        end_readings=end_readings,
-        dt_h=DEFAULT_DT_H,
-        flex_meter_config=flex_cfg,
-    )
-    _record_coarse_counters(state, out, closed_at=closed_at)
-    return out
-
-
-def _record_coarse_counters(
-    state: dict[str, Any],
-    closed: dict[str, Any],
-    *,
-    closed_at: datetime,
-) -> None:
-    """Keep too-coarse and mismatched counters for the EHAL-Com warnings.
-
-    ``coarse_counters`` holds ``{channel: last seen}``; ``mismatched_counters`` also the
-    counter and mean power of that slot. A channel whose counter is used again (source
-    ``counter``) is dropped from ``coarse_counters`` at once, from ``mismatched_counters``
-    only when the slot's mean judged the counter: a slot with too few samples (restart)
-    keeps the counter unjudged, which says nothing about whether it matches.
-    """
-    from integrations.loxone_meter_energy import mean_judges_counter
-
-    judged = mean_judges_counter(closed)
-    seen = dict(state.get("coarse_counters") or {})
-    mismatched = dict(state.get("mismatched_counters") or {})
-    sources = closed.get("ist_power_source") or {}
-    counted = [ch for ch in ("pv", "grid") if sources.get(ch) == "counter"]
-    counted += [
-        f"flex:{cid}" for cid, source in (sources.get("flex") or {}).items() if source == "counter"
-    ]
-    for channel in counted:
-        seen.pop(channel, None)
-        if judged:
-            mismatched.pop(channel, None)
-    for channel in closed.get("coarse_counters") or []:
-        seen[str(channel)] = _iso(closed_at)
-    for channel, values in (closed.get("mismatched_counters") or {}).items():
-        mismatched[str(channel)] = {"seen": _iso(closed_at), **dict(values)}
-    state["coarse_counters"] = seen
-    state["mismatched_counters"] = mismatched
-
-
 COARSE_COUNTER_MAX_AGE = timedelta(days=1)
 
 
@@ -359,84 +292,6 @@ def mismatched_counter_channels(
         if seen is not None and moment - seen <= COARSE_COUNTER_MAX_AGE:
             out[str(channel)] = dict(entry)
     return out
-
-
-def _parse_ts(value: Any) -> datetime | None:
-    if value is None:
-        return None
-    if isinstance(value, datetime):
-        return value.replace(tzinfo=None) if value.tzinfo else value
-    try:
-        parsed = datetime.fromisoformat(str(value))
-    except ValueError:
-        return None
-    return parsed.replace(tzinfo=None) if parsed.tzinfo else parsed
-
-
-def _iso(moment: datetime) -> str:
-    return moment.replace(microsecond=0).isoformat(timespec="seconds")
-
-
-def _utc_instant(now: datetime | None) -> datetime:
-    """The instant of a sample or close: the clock's UTC time without ``now``.
-
-    ``datetime.now()`` cannot tell the two passes of the repeated autumn hour apart, so the
-    instant comes from the UTC clock; a given naive ``now`` is a host clock time.
-    """
-    if now is None:
-        return datetime.now(timezone.utc)
-    if now.tzinfo is None:
-        from runtime_store.capacity_peak_store import host_aware
-
-        now = host_aware(now)
-    return now.astimezone(timezone.utc)
-
-
-def _interval_start_instant(start: datetime, closed_at_utc: datetime) -> datetime:
-    """Instant of a naive host-clock interval start closed at ``closed_at_utc``.
-
-    In the repeated autumn hour the wall clock has two instants; the interval is the latest
-    one that does not lie after the close.
-    """
-    from runtime_store.capacity_peak_store import host_aware
-
-    candidates = sorted(
-        {host_aware(start.replace(fold=fold)).astimezone(timezone.utc) for fold in (0, 1)}
-    )
-    before = [moment for moment in candidates if moment <= closed_at_utc]
-    return before[-1] if before else candidates[0]
-
-
-def _sample_instant(sample: dict[str, Any]) -> datetime | None:
-    raw = sample.get("ts_utc")
-    if not raw:
-        return None
-    return datetime.fromisoformat(str(raw)).astimezone(timezone.utc)
-
-
-def _sample_from_snapshot(
-    snapshot: dict[str, Any],
-    *,
-    now: datetime,
-    soc_percent: float | None,
-    soc_percent_by_ess: dict[str, float] | None = None,
-) -> dict[str, Any]:
-    flex = snapshot.get("flex_kw") or {}
-    sample: dict[str, Any] = {
-        "ts": _iso(now),
-        "pv_kw": float(snapshot.get("pv_kw") or 0.0),
-        "grid_kw": float(snapshot.get("grid_kw") or 0.0),
-        "battery_kw": float(snapshot.get("battery_kw") or 0.0),
-        "house_kw": float(snapshot.get("house_kw") or 0.0),
-        "baseload_kw": float(snapshot.get("baseload_kw") or 0.0),
-        "flex_sum_kw": float(snapshot.get("flex_sum_kw") or 0.0),
-        "flex_kw": {str(k): float(v) for k, v in flex.items()},
-    }
-    if soc_percent is not None:
-        sample["soc_percent"] = float(soc_percent)
-    if soc_percent_by_ess:
-        sample["soc_percent_by_ess"] = {str(k): float(v) for k, v in soc_percent_by_ess.items()}
-    return sample
 
 
 def _several_house_batteries() -> bool:
@@ -492,68 +347,6 @@ def _read_live_sample(
     )
 
 
-def _append_sample(state: dict[str, Any], sample: dict[str, Any]) -> None:
-    """Add ``sample`` in time order.
-
-    A tick stores its sample after its live reads, so the cycle's decision sample can come
-    in between with a later time; start and end values of a slot (SoC, import window) and
-    ``latest_sample`` need the samples in time order.
-    """
-    samples = list(state.get("samples") or [])
-    at = _sample_instant(sample)
-    index = len(samples)
-    if at is not None:
-        while index > 0:
-            before = _sample_instant(samples[index - 1])
-            if before is None or before <= at:
-                break
-            index -= 1
-    samples.insert(index, sample)
-    state["samples"] = samples
-
-
-def _samples_in_interval(
-    samples: list[dict[str, Any]],
-    interval_start: datetime,
-    *,
-    start_utc: datetime | None = None,
-) -> list[dict[str, Any]]:
-    """Samples of ``[interval_start, +QH)``: by instant where sample and interval have one,
-    else by wall clock (older samples; both passes of the repeated hour match there)."""
-    start = interval_start.replace(tzinfo=None) if interval_start.tzinfo else interval_start
-    end = start + timedelta(minutes=QUARTER_HOUR_MINUTES)
-    end_utc = None if start_utc is None else start_utc + timedelta(minutes=QUARTER_HOUR_MINUTES)
-    matched: list[dict[str, Any]] = []
-    for sample in samples:
-        instant = _sample_instant(sample)
-        if instant is not None and start_utc is not None:
-            if start_utc <= instant < end_utc:
-                matched.append(sample)
-            continue
-        ts = _parse_ts(sample.get("ts"))
-        if ts is None:
-            continue
-        if start <= ts < end:
-            matched.append(sample)
-    return matched
-
-
-def _mean_float(samples: list[dict[str, Any]], key: str) -> float:
-    values = [float(s.get(key) or 0.0) for s in samples]
-    return round(sum(values) / len(values), 3)
-
-
-def _mean_flex(samples: list[dict[str, Any]]) -> dict[str, float]:
-    keys: set[str] = set()
-    for sample in samples:
-        keys.update((sample.get("flex_kw") or {}).keys())
-    means: dict[str, float] = {}
-    for key in sorted(keys):
-        values = [float((s.get("flex_kw") or {}).get(key) or 0.0) for s in samples]
-        means[str(key)] = round(sum(values) / len(values), 3)
-    return means
-
-
 def _build_closed_interval(
     interval_start: datetime,
     samples: list[dict[str, Any]],
@@ -591,174 +384,6 @@ def _build_closed_interval(
     # in a slot without export (overlay_counter_on_closed).
     closed["grid_export_kw"] = round(sum(exports) / len(exports), 3)
     return closed
-
-
-def _grid_import_from_samples(samples: list[dict[str, Any]]) -> dict[str, Any]:
-    """Import only, as the capacity charge bills it: export inside the slot does not offset it."""
-    imports = [max(float(s.get("grid_kw") or 0.0), 0.0) for s in samples]
-    return {
-        "grid_import_kw": round(sum(imports) / len(imports), 3),
-        "grid_import_source": GRID_IMPORT_SOURCE_MEAN,
-        "grid_import_start": samples[0].get("ts"),
-        "grid_import_end": samples[-1].get("ts"),
-    }
-
-
-def _parse_push_ts(value: Any) -> datetime | None:
-    """The inbox ``last_ts`` (aware UTC) on the sampler's clock (naive system-local)."""
-    if value is None:
-        return None
-    try:
-        parsed = datetime.fromisoformat(str(value))
-    except ValueError:
-        return None
-    return parsed.astimezone().replace(tzinfo=None) if parsed.tzinfo else parsed
-
-
-def _import_knots(state: dict[str, Any]) -> list[tuple[datetime, float]]:
-    knots = [(_parse_ts(t), float(v)) for t, v in (state.get("import_knots") or [])]
-    return sorted((t, v) for t, v in knots if t is not None)
-
-
-def _note_import_knot(
-    state: dict[str, Any],
-    *,
-    moment: datetime,
-    readings: dict[str, Any] | None,
-) -> None:
-    """Remember where the import counter stood, for the interpolation on the slot boundaries.
-
-    A read at ``moment`` says the counter had its value since it changed and still had it one
-    change interval before ``moment``: a source that reports every few minutes may already hold
-    a newer value it has not sent. Until two changes were seen the read places only the change.
-    Without a change time (older inbox or feed) the value counts from its push time up to
-    ``moment``. A newer value that holds since before earlier reads (Shadow reads Prod's feed
-    late) replaces what those reads said.
-    """
-    from integrations.loxone_meter_energy import CHANNEL_GRID
-
-    grid = (readings or {}).get(CHANNEL_GRID) or {}
-    if grid.get("total") is None:
-        return
-    total = float(grid["total"])
-    oldest = moment - IMPORT_KNOT_MAX_AGE
-    knots = [(t, v) for t, v in _import_knots(state) if t >= oldest]
-    changed = _parse_push_ts(grid.get(IMPORT_CHANGED_AT_KEY))
-    read_at: datetime | None = moment
-    if changed is not None:
-        since: datetime | None = changed
-        interval = grid.get(IMPORT_CHANGE_INTERVAL_KEY)
-        read_at = (
-            None if interval is None else max(changed, moment - timedelta(seconds=float(interval)))
-        )
-    else:
-        since = _parse_push_ts(grid.get(IMPORT_PUSHED_AT_KEY))
-    if since is not None and since <= moment:
-        knots = [(t, v) for t, v in knots if not (t >= since and v < total)]
-        knots.append((since, total))
-    if read_at is not None:
-        knots.append((read_at, total))
-    knots.sort(key=lambda knot: knot[0])
-    state["import_knots"] = [[_iso(t), v] for t, v in knots]
-
-
-def _counter_at(
-    knots: list[tuple[datetime, float]], moment: datetime
-) -> tuple[float, float, float] | None:
-    """Counter at ``moment``, linear between the knots around it.
-
-    Returns ``(value, gap seconds of the bracket, raw value of the nearer knot)``; ``None``
-    when no knot lies on one side of ``moment``.
-    """
-    before = [(t, v) for t, v in knots if t <= moment]
-    after = [(t, v) for t, v in knots if t >= moment]
-    if not before or not after:
-        return None
-    (t0, v0), (t1, v1) = before[-1], after[0]
-    gap = (t1 - t0).total_seconds()
-    if gap <= 0:
-        return v0, 0.0, v0
-    share = (moment - t0).total_seconds() / gap
-    return v0 + (v1 - v0) * share, gap, v0 if share <= 0.5 else v1
-
-
-def _grid_import_from_counter(
-    state: dict[str, Any],
-    *,
-    interval_start: datetime,
-) -> dict[str, Any] | None:
-    """Import counter interpolated on the quarter-hour boundaries by the times of its values.
-
-    Field test 2026-11-23: dividing by the time between the first read in the slot and the
-    close read missed the start of the slot whenever the cycle paused the sampler. Where no
-    counter value lies before the start (restart in the slot) or after the end, the window
-    starts or ends at the nearest value and must still span ``MIN_IMPORT_WINDOW_SEC``.
-    ``None`` without such a window, on a counter reset or an implausible delta.
-    """
-    from integrations.loxone_meter_energy import (
-        counter_delta_implausible,
-        counter_readings_too_coarse,
-    )
-
-    slot_end = interval_start + timedelta(minutes=QUARTER_HOUR_MINUTES)
-    knots = _import_knots(state)
-    inside_slot = [(t, v) for t, v in knots if interval_start <= t <= slot_end]
-    if not inside_slot:
-        return None
-    # A boundary is interpolated only between knots at most MAX_BOUNDARY_GAP_SEC apart;
-    # across a longer gap (restart, outage) the window starts / ends at the nearest knot
-    # inside the slot instead (review 2026-11-30: 3.8 kW instead of 1.0 kW after an outage).
-    start_at, at_start = interval_start, _counter_at(knots, interval_start)
-    # The gap reported is the bracket around the boundary, also when it was too wide to use.
-    start_gap = at_start[1] if at_start is not None else 0.0
-    if at_start is None or at_start[1] > MAX_BOUNDARY_GAP_SEC:
-        start_at, value = inside_slot[0]
-        at_start = (value, 0.0, value)
-    end_at, at_end = slot_end, _counter_at(knots, slot_end)
-    end_gap = at_end[1] if at_end is not None else 0.0
-    if at_end is None or at_end[1] > MAX_BOUNDARY_GAP_SEC:
-        end_at, value = inside_slot[-1]
-        at_end = (value, 0.0, value)
-    seconds = (end_at - start_at).total_seconds()
-    if seconds < MIN_IMPORT_WINDOW_SEC:
-        logger.warning(
-            "power_interval_sampler: counter window %.0f s from %s — import stays on mean.",
-            max(seconds, 0.0),
-            _iso(start_at),
-        )
-        return None
-    inside = [v for t, v in knots if start_at <= t <= end_at]
-    values = [at_start[0], *inside, at_end[0]]
-    if any(later < earlier - 1e-6 for earlier, later in zip(values, values[1:])):
-        logger.warning(
-            "power_interval_sampler: import counter went back in %s — import stays on mean.",
-            _iso(interval_start),
-        )
-        return None
-    if counter_readings_too_coarse(at_start[2], at_end[2]):
-        # Warned once in overlay_counter_on_closed (``coarse_counters``).
-        return None
-    delta = max(at_end[0] - at_start[0], 0.0)
-    if counter_delta_implausible(delta, dt_h=seconds / 3600.0):
-        # Warned in overlay_counter_on_closed (``implausible_counters``).
-        return None
-    return {
-        "grid_import_kw": round(delta / (seconds / 3600.0), 3),
-        "grid_import_source": GRID_IMPORT_SOURCE_COUNTER,
-        "grid_import_start": _iso(start_at),
-        "grid_import_end": _iso(end_at),
-        "grid_import_gap_sec": round(max(start_gap, end_gap)),
-    }
-
-
-def _prune_import_knots(state: dict[str, Any], slot_end: datetime) -> None:
-    """Keep the last knot at or before ``slot_end``: it brackets the next slot's start."""
-    knots = _import_knots(state)
-    before = [t for t, _ in knots if t <= slot_end]
-    keep_from = before[-1] if before else None
-    state["import_knots"] = [
-        [_iso(t), v] for t, v in knots if keep_from is None or t >= keep_from
-    ]
 
 
 def tick(
@@ -825,90 +450,6 @@ def latest_sample(*, state_path: str | None = None) -> dict[str, Any] | None:
     return dict(samples[-1]) if samples else None
 
 
-def sample_log_days() -> int:
-    """``EARNIE_POWER_SAMPLE_LOG_DAYS``: days of raw samples to keep; 0 or unset = off."""
-    from runtime_store.env_vars import read_env
-
-    raw = read_env("POWER_SAMPLE_LOG_DAYS")
-    if not raw:
-        return 0
-    days = int(raw)
-    if days < 0:
-        raise ValueError(f"EARNIE_POWER_SAMPLE_LOG_DAYS muss >= 0 sein, ist {raw!r}")
-    return days
-
-
-def sample_log_dir() -> str:
-    from runtime_store.persist_paths import runtime_path
-
-    return runtime_path(SAMPLE_LOG_DIRNAME)
-
-
-def _log_raw_sample(
-    moment: datetime,
-    sample: dict[str, Any],
-    *,
-    readings: dict[str, Any] | None,
-    log_dir: str | None = None,
-) -> None:
-    """Opt-in raw log for the field test against the meter (max-power tariff P5c).
-
-    One JSON line per sample with the grid power, the grid counters read at the same moment,
-    when each of these values arrived as a push (``*_pushed_at``) and the clock offset estimate.
-    In Shadow mode the values come through Prod's feed, up to one feed flush late; the push
-    times are Prod's, so the analysis can take that delay out. One file per day; files older
-    than the configured days go. A failure is logged and never stops the sampler.
-    """
-    try:
-        days = sample_log_days()
-        if days == 0:
-            return
-        from ehal.qualified_ids import qualified_plant_id
-        from integrations.loxone_meter_energy import (
-            CHANNEL_GRID,
-            FIELD_GRID_EXPORT,
-            FIELD_GRID_IMPORT,
-        )
-        from runtime_store import clock_skew
-        from runtime_store.ehal_push_inbox import push_last_ts
-
-        grid = (readings or {}).get(CHANNEL_GRID) or {}
-        skew = clock_skew.current_estimate()
-        line = {
-            "ts": _iso(moment),
-            "grid_kw": sample["grid_kw"],
-            "grid_power_pushed_at": push_last_ts(qualified_plant_id(FIELD_GRID_POWER)),
-            "grid_import_total_kwh": grid.get("total"),
-            "grid_import_pushed_at": push_last_ts(qualified_plant_id(FIELD_GRID_IMPORT)),
-            "grid_export_total_kwh": grid.get("total_neg"),
-            "grid_export_pushed_at": push_last_ts(qualified_plant_id(FIELD_GRID_EXPORT)),
-            "clock_skew_sec": None if skew is None else skew.offset_sec,
-        }
-        folder = log_dir or sample_log_dir()
-        os.makedirs(folder, exist_ok=True)
-        target = os.path.join(folder, f"{moment:%Y-%m-%d}.jsonl")
-        is_new_day = not os.path.exists(target)
-        with open(target, "a", encoding="utf-8", newline="\n") as handle:
-            handle.write(json.dumps(line) + "\n")
-        if is_new_day:
-            _prune_sample_log(folder, keep_from=(moment - timedelta(days=days - 1)).date())
-    except Exception as exc:  # noqa: BLE001 — a diagnostics log never stops sampling
-        logger.warning("power_interval_sampler: raw sample log failed: %s", exc)
-
-
-def _prune_sample_log(folder: str, *, keep_from) -> None:
-    for name in os.listdir(folder):
-        stem, ext = os.path.splitext(name)
-        if ext != ".jsonl":
-            continue
-        try:
-            day = datetime.strptime(stem, "%Y-%m-%d").date()
-        except ValueError:
-            continue
-        if day < keep_from:
-            os.remove(os.path.join(folder, name))
-
-
 def note_decision_sample(
     snapshot: dict[str, Any] | None,
     *,
@@ -956,56 +497,24 @@ def finalize_closed_interval(
     closed_at = now or datetime.now()
     closed_at = closed_at.replace(tzinfo=None) if closed_at.tzinfo else closed_at
     path = state_path or _state_path()
-    start = quarter_hour_slot_start(interval_start)
-    if start.tzinfo is not None:
-        start_utc = start.astimezone(timezone.utc)
-        start = start.replace(tzinfo=None)
-    else:
-        start_utc = _interval_start_instant(start, closed_at_utc)
+    start, start_utc = _closing_slot_start(interval_start, closed_at_utc)
     with _state_lock:
         state = _load_state(path)
         samples = list(state.get("samples") or [])
         matched = _samples_in_interval(samples, start, start_utc=start_utc)
         if not matched:
             return None
-        closed = _build_closed_interval(start, matched)
-        closed["interval_start_utc"] = _iso(start_utc)
-        end_readings = _read_energy_once(read_energy)
-        _note_import_knot(state, moment=closed_at, readings=end_readings)
-        closed = _overlay_energy_counters(
-            closed,
-            interval_start=start,
-            state=state,
-            end_readings=end_readings,
+        closed = _close_interval(
+            state,
+            matched,
+            start=start,
+            start_utc=start_utc,
+            read_energy=read_energy,
             closed_at=closed_at,
         )
-        from_counter = _grid_import_from_counter(state, interval_start=start)
-        # A grid counter that does not match the grid mean counts something else; its
-        # import register is no better (warned in overlay_counter_on_closed).
-        grid_mismatch = "grid" in (closed.get("mismatched_counters") or {})
-        if from_counter is not None and not grid_mismatch:
-            closed.update(from_counter)
         end = start + timedelta(minutes=QUARTER_HOUR_MINUTES)
         _prune_import_knots(state, end)
-        # Also drop what lies before the closed slot: samples and anchors of slots no cycle
-        # closed (restart, skipped cycle) are never asked for again.
-        end_utc = start_utc + timedelta(minutes=QUARTER_HOUR_MINUTES)
-        kept: list[dict[str, Any]] = []
-        for sample in samples:
-            instant = _sample_instant(sample)
-            if instant is not None:
-                if instant >= end_utc:
-                    kept.append(sample)
-                continue
-            ts = _parse_ts(sample.get("ts"))
-            if ts is None or ts >= end:
-                kept.append(sample)
-        state["samples"] = kept
-        state["energy_anchors"] = {
-            key: anchor
-            for key, anchor in (state.get("energy_anchors") or {}).items()
-            if (_parse_ts(key) or end) >= end
-        }
+        _drop_up_to_closed_slot(state, samples, end=end, start_utc=start_utc)
         _save_state(path, state)
     logger.info(
         "power_interval_sampler: closed %s samples=%d pv=%.3f kW src=%s",
@@ -1015,3 +524,35 @@ def finalize_closed_interval(
         (closed.get("ist_power_source") or {}).get("pv", "mean"),
     )
     return closed
+
+
+def _close_interval(
+    state: dict[str, Any],
+    matched: list[dict[str, Any]],
+    *,
+    start: datetime,
+    start_utc: datetime,
+    read_energy: Callable[[], dict[str, dict[str, float]] | None] | None,
+    closed_at: datetime,
+) -> dict[str, Any]:
+    """Closed slot from its samples, overlaid with the energy counters (updates ``state``)."""
+    closed = _build_closed_interval(start, matched)
+    closed["interval_start_utc"] = _iso(start_utc)
+    end_readings = _read_energy_once(read_energy)
+    _note_import_knot(state, moment=closed_at, readings=end_readings)
+    closed = _overlay_energy_counters(
+        closed,
+        interval_start=start,
+        state=state,
+        end_readings=end_readings,
+        closed_at=closed_at,
+    )
+    from_counter = _grid_import_from_counter(state, interval_start=start)
+    # A grid counter that does not match the grid mean counts something else; its
+    # import register is no better (warned in overlay_counter_on_closed).
+    grid_mismatch = "grid" in (closed.get("mismatched_counters") or {})
+    if from_counter is not None and not grid_mismatch:
+        closed.update(from_counter)
+    return closed
+
+
