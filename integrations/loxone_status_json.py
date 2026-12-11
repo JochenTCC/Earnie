@@ -206,6 +206,40 @@ def _emit_qualified_peer(
     payload[qid] = float(value)
 
 
+def _emit_ev_status_keys(
+    payload: dict[str, float],
+    consumer: dict[str, Any],
+    loxone_sent: Mapping[str, float],
+) -> None:
+    """EV: sent charge current / mode Merker → qualified EVCS IDs."""
+    a_marker = marker_set_evcs_max_current(consumer)
+    mode_marker = marker_set_evcs_mode(consumer)
+    if a_marker and a_marker in loxone_sent:
+        _emit_qualified_peer(
+            payload, consumer, "set_evcs_max_current", float(loxone_sent[a_marker])
+        )
+    if mode_marker and mode_marker in loxone_sent:
+        _emit_qualified_peer(
+            payload, consumer, "set_evcs_mode", float(loxone_sent[mode_marker])
+        )
+
+
+def _emit_flex_enable_status_key(
+    payload: dict[str, float],
+    consumer: dict[str, Any],
+    cid: str,
+    loxone_sent: Mapping[str, float],
+) -> None:
+    """Flex consumer: sent Freigabe → qualified ``set_enable``."""
+    enable = marker_flex_enable(consumer)
+    enable_key = _flex_enable_status_key(cid, enable, consumer)
+    if not enable_key:
+        return
+    value = _sent_enable_value(loxone_sent, enable, enable_key)
+    if value is not None:
+        _emit_qualified_peer(payload, consumer, "set_enable", value)
+
+
 def _consumer_status_keys(
     loxone_sent: Mapping[str, float],
     consumers: Sequence[Mapping[str, Any]],
@@ -220,24 +254,9 @@ def _consumer_status_keys(
             continue
         as_dict = dict(consumer)
         if _consumer_is_ev(as_dict):
-            a_marker = marker_set_evcs_max_current(as_dict)
-            mode_marker = marker_set_evcs_mode(as_dict)
-            if a_marker and a_marker in loxone_sent:
-                _emit_qualified_peer(
-                    payload, as_dict, "set_evcs_max_current", float(loxone_sent[a_marker])
-                )
-            if mode_marker and mode_marker in loxone_sent:
-                _emit_qualified_peer(
-                    payload, as_dict, "set_evcs_mode", float(loxone_sent[mode_marker])
-                )
-            continue
-
-        enable = marker_flex_enable(as_dict)
-        enable_key = _flex_enable_status_key(cid, enable, as_dict)
-        if enable_key:
-            value = _sent_enable_value(loxone_sent, enable, enable_key)
-            if value is not None:
-                _emit_qualified_peer(payload, as_dict, "set_enable", value)
+            _emit_ev_status_keys(payload, as_dict, loxone_sent)
+        else:
+            _emit_flex_enable_status_key(payload, as_dict, cid, loxone_sent)
     return payload
 
 

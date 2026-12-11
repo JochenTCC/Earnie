@@ -103,6 +103,25 @@ def _publish_setpoint_traced(
 
 
 
+def _flex_output_marker_kinds(consumer: dict) -> tuple[tuple[str, str], ...]:
+    """(Merker, field kind) of a consumer's flex/EV outputs, in match priority order."""
+    return (
+        (marker_set_evcs_max_current(consumer), "set_evcs_max_current"),
+        (marker_set_evcs_mode(consumer), "set_evcs_mode"),
+        (marker_flex_enable(consumer), "set_enable"),
+        (marker_set_sg_ready_state(consumer), "set_sg_ready_state"),
+        (marker_set_store_target(consumer), "set_temperature_heat_storage_target"),
+    )
+
+
+def _flex_output_kind(name: str, marker_kinds: tuple[tuple[str, str], ...]) -> str:
+    """Field kind of the first non-empty Merker equal to ``name``; ``""`` if none."""
+    for marker, kind in marker_kinds:
+        if marker and name == marker:
+            return kind
+    return ""
+
+
 def _publish_flexible_consumer_outputs(
     consumer: dict,
     values: dict[str, float],
@@ -121,26 +140,11 @@ def _publish_flexible_consumer_outputs(
     if not cid or not values:
         return records
     ctype = _consumer_type_for_qualified_id(consumer)
-    current = marker_set_evcs_max_current(consumer)
-    mode = marker_set_evcs_mode(consumer)
-    enable = marker_flex_enable(consumer)
-    sg_state = marker_set_sg_ready_state(consumer)
-    store_target = marker_set_store_target(consumer)
+    marker_kinds = _flex_output_marker_kinds(consumer)
     for io_name, value in values.items():
         name = str(io_name or "").strip()
-        if not name:
-            continue
-        if current and name == current:
-            kind = "set_evcs_max_current"
-        elif mode and name == mode:
-            kind = "set_evcs_mode"
-        elif enable and name == enable:
-            kind = "set_enable"
-        elif sg_state and name == sg_state:
-            kind = "set_sg_ready_state"
-        elif store_target and name == store_target:
-            kind = "set_temperature_heat_storage_target"
-        else:
+        kind = _flex_output_kind(name, marker_kinds) if name else ""
+        if not kind:
             continue
         if kinds is not None and kind not in kinds:
             continue
@@ -182,6 +186,15 @@ def _write_flexible_consumer_output(
     return records
 
 
+def _ess_snapshot_send_value(kind: str, value: float | None) -> float | None:
+    """Ledger value of one ESS C1 kind; ``None`` = not sent (active power sends 0.0)."""
+    if value is not None:
+        return float(value)
+    if kind == "set_ess_active_power":
+        return 0.0
+    return None
+
+
 def build_sent_loxone_snapshot(
     mode: int,
     target_power_kw: float,
@@ -216,14 +229,9 @@ def build_sent_loxone_snapshot(
     )
     for kind, value in kind_values:
         wired = resolve_primary_ess_binding(kind)
-        if not wired:
+        send_value = _ess_snapshot_send_value(kind, value) if wired else None
+        if send_value is None:
             continue
-        if value is None:
-            if kind != "set_ess_active_power":
-                continue
-            send_value = 0.0
-        else:
-            send_value = float(value)
         key = _ess_c1_exchange_field(
             kind, wired, {}, has_batteries=has_batteries
         ) or wired

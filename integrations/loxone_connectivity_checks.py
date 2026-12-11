@@ -243,93 +243,92 @@ def _append_plant_energy_read_checks(
         _append_io_check(checks, label, io_name)
 
 
-def _append_pv_system_read_checks(checks: list[tuple[str, str, dict]]) -> None:
-    """Per-PV-system entity-scoped reads from ``components.json``."""
-    from ehal.loxone_push_source import is_pushable_kind
-    from ehal.pv_fields import binding_address, pv_field
-    from integrations.ehal_debug_mapping import PV_LIVE_READ_KINDS
-
+def _load_components_doc_for_checks() -> tuple[bool, object]:
+    """``(True, doc)`` from ``components.json``; ``(False, None)`` when unresolved / unreadable."""
     try:
         from house_config.components_store import load_components_document
         from runtime_store.persist_paths import resolve_components_json_path
 
         path = resolve_components_json_path()
         if not path:
-            return
-        doc = load_components_document(path)
+            return False, None
+        return True, load_components_document(path)
     except Exception:
+        return False, None
+
+
+def _append_entity_scoped_read_checks(
+    checks: list[tuple[str, str, dict]],
+    entity: dict,
+    kinds: tuple[str, ...],
+    field_fn,
+    address_fn,
+) -> None:
+    """Read checks for one entity; empty Merker falls back to the pushable EHAL id."""
+    from ehal.loxone_push_source import is_pushable_kind
+
+    eid = str(entity.get("id") or "").strip()
+    if not eid:
         return
-    raw = doc.get("pv_systems") if isinstance(doc, dict) else []
-    if not isinstance(raw, list):
+    bindings = entity.get("ehal_bindings")
+    bind_map = bindings if isinstance(bindings, dict) else None
+    for kind in kinds:
+        field = field_fn(eid, kind)
+        io_name = address_fn(bind_map, eid, kind)
+        if not io_name and bind_map is not None and field in bind_map:
+            if is_pushable_kind(kind):
+                io_name = field
+        _append_io_check(checks, field, io_name)
+
+
+def _components_entity_list(doc: object, key: str) -> list | None:
+    raw = doc.get(key) if isinstance(doc, dict) else []
+    return raw if isinstance(raw, list) else None
+
+
+def _append_pv_system_read_checks(checks: list[tuple[str, str, dict]]) -> None:
+    """Per-PV-system entity-scoped reads from ``components.json``."""
+    from ehal.pv_fields import binding_address, pv_field
+    from integrations.ehal_debug_mapping import PV_LIVE_READ_KINDS
+
+    loaded, doc = _load_components_doc_for_checks()
+    if not loaded:
+        return
+    raw = _components_entity_list(doc, "pv_systems")
+    if raw is None:
         return
     for pv in raw:
-        if not isinstance(pv, dict):
-            continue
-        pid = str(pv.get("id") or "").strip()
-        if not pid:
-            continue
-        bindings = pv.get("ehal_bindings")
-        bind_map = bindings if isinstance(bindings, dict) else None
-        for kind in PV_LIVE_READ_KINDS:
-            field = pv_field(pid, kind)
-            io_name = binding_address(bind_map, pid, kind)
-            if not io_name and bind_map is not None and field in bind_map:
-                if is_pushable_kind(kind):
-                    io_name = field
-            _append_io_check(checks, field, io_name)
+        if isinstance(pv, dict):
+            _append_entity_scoped_read_checks(
+                checks, pv, PV_LIVE_READ_KINDS, pv_field, binding_address
+            )
 
 
 def _append_inverter_read_checks(checks: list[tuple[str, str, dict]]) -> None:
     """Per-inverter entity-scoped reads from ``components.json`` (2.7.l P4)."""
     from ehal.inverter_fields import binding_address, inv_field
-    from ehal.loxone_push_source import is_pushable_kind
     from integrations.ehal_debug_mapping import INVERTER_LIVE_READ_KINDS
 
-    try:
-        from house_config.components_store import load_components_document
-        from runtime_store.persist_paths import resolve_components_json_path
-
-        path = resolve_components_json_path()
-        if not path:
-            return
-        doc = load_components_document(path)
-    except Exception:
+    loaded, doc = _load_components_doc_for_checks()
+    if not loaded:
         return
-    raw = doc.get("inverters") if isinstance(doc, dict) else []
-    if not isinstance(raw, list):
+    raw = _components_entity_list(doc, "inverters")
+    if raw is None:
         return
     for inverter in raw:
-        if not isinstance(inverter, dict):
-            continue
-        iid = str(inverter.get("id") or "").strip()
-        if not iid:
-            continue
-        bindings = inverter.get("ehal_bindings")
-        bind_map = bindings if isinstance(bindings, dict) else None
-        for kind in INVERTER_LIVE_READ_KINDS:
-            field = inv_field(iid, kind)
-            io_name = binding_address(bind_map, iid, kind)
-            if not io_name and bind_map is not None and field in bind_map:
-                if is_pushable_kind(kind):
-                    io_name = field
-            _append_io_check(checks, field, io_name)
+        if isinstance(inverter, dict):
+            _append_entity_scoped_read_checks(
+                checks, inverter, INVERTER_LIVE_READ_KINDS, inv_field, binding_address
+            )
 
 
 def _append_battery_ess_read_checks(checks: list[tuple[str, str, dict]]) -> None:
     """Per-battery entity-scoped ESS reads from ``components.json`` (2.7.m)."""
     from ehal.ess_fields import binding_address, ess_field
-    from ehal.loxone_push_source import is_pushable_kind
     from integrations.ehal_debug_mapping import BATTERY_ESS_LIVE_READ_KINDS
 
-    try:
-        from house_config.components_store import load_components_document
-        from runtime_store.persist_paths import resolve_components_json_path
-
-        path = resolve_components_json_path()
-        if not path:
-            return
-        doc = load_components_document(path)
-    except Exception:
+    loaded, doc = _load_components_doc_for_checks()
+    if not loaded:
         return
     from house_config.powerstation import ehal_mappable_batteries
 
@@ -337,15 +336,6 @@ def _append_battery_ess_read_checks(checks: list[tuple[str, str, dict]]) -> None
     for battery in ehal_mappable_batteries(
         batteries if isinstance(batteries, list) else []
     ):
-        bid = str(battery.get("id") or "").strip()
-        if not bid:
-            continue
-        bindings = battery.get("ehal_bindings")
-        bind_map = bindings if isinstance(bindings, dict) else None
-        for kind in BATTERY_ESS_LIVE_READ_KINDS:
-            field = ess_field(bid, kind)
-            io_name = binding_address(bind_map, bid, kind)
-            if not io_name and bind_map is not None and field in bind_map:
-                if is_pushable_kind(kind):
-                    io_name = field
-            _append_io_check(checks, field, io_name)
+        _append_entity_scoped_read_checks(
+            checks, battery, BATTERY_ESS_LIVE_READ_KINDS, ess_field, binding_address
+        )

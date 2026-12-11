@@ -247,6 +247,23 @@ def stop_ehal_request_http() -> None:
         server.server_close()
 
 
+def _run_on_poll(on_poll: Callable[[], None] | None) -> None:
+    if on_poll is None:
+        return
+    try:
+        on_poll()
+    except Exception:  # noqa: BLE001 — wait loop must not die on poll hooks
+        logger.exception("wait_for_optimize_or_timeout: on_poll failed")
+
+
+def _clear_fired_event(ev: threading.Event, *, own_event: bool) -> None:
+    """Reset the fired Event: a caller-owned one directly, the global via its helper."""
+    if own_event:
+        ev.clear()
+    else:
+        clear_optimize_request()
+
+
 def wait_for_optimize_or_timeout(
     total_wait_sec: float,
     *,
@@ -277,16 +294,9 @@ def wait_for_optimize_or_timeout(
     deadline = clock() + float(total_wait_sec)
     poll = max(0.2, float(poll_interval_sec))
     while True:
-        if on_poll is not None:
-            try:
-                on_poll()
-            except Exception:  # noqa: BLE001 — wait loop must not die on poll hooks
-                logger.exception("wait_for_optimize_or_timeout: on_poll failed")
+        _run_on_poll(on_poll)
         if ev.is_set():
-            if event is None:
-                clear_optimize_request()
-            else:
-                ev.clear()
+            _clear_fired_event(ev, own_event=event is not None)
             return True
         if stop_fn is not None and stop_fn():
             return False

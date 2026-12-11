@@ -140,6 +140,28 @@ def _ha_live_consumers(house_doc: dict | None) -> list[dict]:
     return [by_id.get(str(c.get("id") or "").strip()) or c for c in live]
 
 
+def _consumer_binding_mapping(consumers: list[dict], out: dict[str, str]) -> None:
+    """Consumer bindings → qualified Live-Lesen / Live-Schreiben IDs (into ``out``)."""
+    for consumer in consumers:
+        if not str(consumer.get("id") or "").strip():
+            continue
+        for field, entity_id in _binding_map(consumer.get("ehal_bindings")).items():
+            if _m().is_live_read_field(field):
+                out[_m().live_read_consumer_field(consumer, field)] = entity_id
+            else:
+                out[_m().live_write_consumer_field(consumer, field)] = entity_id
+
+
+def _entity_binding_mapping(entities: list[dict], out: dict[str, str]) -> None:
+    """Entity-scoped bindings (inverters / PV systems) keep their binding key."""
+    for entity in entities:
+        bindings = entity.get("ehal_bindings")
+        if not isinstance(bindings, dict):
+            continue
+        for field, entity_id in _binding_map(bindings).items():
+            out[str(field)] = entity_id
+
+
 def ha_entity_scoped_live_mapping(house_doc: dict | None = None) -> dict[str, str]:
     """Entity-centric EHAL-Feld → HA entity_id (exchange IDs for Live tables)."""
     if house_doc is None:
@@ -152,27 +174,31 @@ def ha_entity_scoped_live_mapping(house_doc: dict | None = None) -> dict[str, st
     plant = house_doc.get("plant") if isinstance(house_doc.get("plant"), dict) else {}
     for field, entity_id in _binding_map(plant.get("ehal_bindings")).items():
         out[qualified_plant_id(field)] = entity_id
-    for consumer in _ha_live_consumers(house_doc):
-        if not str(consumer.get("id") or "").strip():
-            continue
-        for field, entity_id in _binding_map(consumer.get("ehal_bindings")).items():
-            if _m().is_live_read_field(field):
-                out[_m().live_read_consumer_field(consumer, field)] = entity_id
-            else:
-                out[_m().live_write_consumer_field(consumer, field)] = entity_id
-    for inverter in _m()._all_live_inverters():
-        bindings = inverter.get("ehal_bindings")
-        if not isinstance(bindings, dict):
-            continue
-        for field, entity_id in _binding_map(bindings).items():
-            out[str(field)] = entity_id
-    for pv in _m()._all_live_pv_systems():
-        bindings = pv.get("ehal_bindings")
-        if not isinstance(bindings, dict):
-            continue
-        for field, entity_id in _binding_map(bindings).items():
-            out[str(field)] = entity_id
+    _consumer_binding_mapping(_ha_live_consumers(house_doc), out)
+    _entity_binding_mapping(_m()._all_live_inverters(), out)
+    _entity_binding_mapping(_m()._all_live_pv_systems(), out)
     return out
+
+
+def _alias_grid_telemetry(flat: dict[str, Any], out: dict[str, Any]) -> None:
+    """Grid kinds move to their qualified plant ID; the flat wire key is dropped."""
+    from ehal.qualified_ids import GRID_KINDS, field_kind, qualified_plant_id
+
+    for name, value in flat.items():
+        kind = field_kind(name)
+        if kind in GRID_KINDS:
+            out[qualified_plant_id(kind)] = value
+            if name != qualified_plant_id(kind):
+                out.pop(name, None)
+
+
+def _live_ev_consumers(house_doc: dict | None) -> list[dict]:
+    """Live consumers with an id that are EVs (in ``_ha_live_consumers`` order)."""
+    return [
+        consumer
+        for consumer in _ha_live_consumers(house_doc)
+        if str(consumer.get("id") or "").strip() and _m()._consumer_is_ev(consumer)
+    ]
 
 
 def expand_ha_telemetry_for_live(
@@ -180,26 +206,37 @@ def expand_ha_telemetry_for_live(
     house_doc: dict | None = None,
 ) -> dict[str, Any]:
     """Alias flat HA wire keys onto qualified Live-Lesen IDs; drop bare EV/grid keys."""
-    from ehal.qualified_ids import GRID_KINDS, field_kind, qualified_plant_id
-
     flat = {str(k): v for k, v in telemetry.items()}
     out: dict[str, Any] = dict(flat)
-    for name, value in flat.items():
-        kind = field_kind(name)
-        if kind in GRID_KINDS:
-            out[qualified_plant_id(kind)] = value
-            if name != qualified_plant_id(kind):
-                out.pop(name, None)
-    for consumer in _ha_live_consumers(house_doc):
-        cid = str(consumer.get("id") or "").strip()
-        if not cid or not _m()._consumer_is_ev(consumer):
-            continue
+    _alias_grid_telemetry(flat, out)
+    for consumer in _live_ev_consumers(house_doc):
         for name in EV_LIVE_READ_FIELDS:
             if name in flat:
                 out[_m().live_read_consumer_field(consumer, name)] = flat[name]
     for name in EV_LIVE_READ_FIELDS:
         out.pop(name, None)
     return out
+
+
+def _expand_ha_write_row(
+    entry: dict[str, Any],
+    ev_consumer: dict | None,
+    qualified: Any,
+) -> dict[str, Any]:
+    """One write row with its field rewritten to the qualified Live-Schreiben ID."""
+    from integrations.ha_push_read import resolve_setpoint_qid
+
+    row = dict(entry)
+    field = str(row.get("field") or "").strip()
+    if ev_consumer is not None and field in EV_LIVE_WRITE_FIELDS:
+        row["field"] = _m().live_write_consumer_field(ev_consumer, field)
+        return row
+    # Entity-scoped setpoints (``ess.<id>.set_*``) are recorded under the bare name.
+    qid = resolve_setpoint_qid(field, qualified) if field and "." not in field else ""
+    canon = qid or _m().canonicalize_live_display_field(field)
+    if canon:
+        row["field"] = canon
+    return row
 
 
 def expand_ha_writes_for_live(
@@ -214,24 +251,9 @@ def expand_ha_writes_for_live(
             break
     from integrations.ha_push_read import (
         load_house_components_for_ha,
-        resolve_setpoint_qid,
         setpoint_qualified_ids,
     )
 
     house_p, components = load_house_components_for_ha()
     qualified = setpoint_qualified_ids(house_p, components)
-    out: list[dict[str, Any]] = []
-    for entry in writes:
-        row = dict(entry)
-        field = str(row.get("field") or "").strip()
-        if ev_consumer is not None and field in EV_LIVE_WRITE_FIELDS:
-            row["field"] = _m().live_write_consumer_field(ev_consumer, field)
-            out.append(row)
-            continue
-        # Entity-scoped setpoints (``ess.<id>.set_*``) are recorded under the bare name.
-        qid = resolve_setpoint_qid(field, qualified) if field and "." not in field else ""
-        canon = qid or _m().canonicalize_live_display_field(field)
-        if canon:
-            row["field"] = canon
-        out.append(row)
-    return out
+    return [_expand_ha_write_row(entry, ev_consumer, qualified) for entry in writes]

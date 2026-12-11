@@ -17,6 +17,38 @@ from integrations.ha_adapter_core import (
 )
 
 
+_NOT_READ = object()
+"""Marker: optional push field not activated or unreadable (skip it)."""
+
+
+def _scoped_pv_references(components: dict) -> dict[str, tuple[float | None, str]]:
+    """field → (reference kW, label) for the plausibility bound (F21)."""
+    from ehal.inverter_fields import inv_field
+    from ehal.pv_fields import pv_field
+    from integrations.power_plausibility import (
+        inverter_pv_reference_kw,
+        pv_system_reference_kw,
+    )
+
+    pv_systems = [
+        pv for pv in (components.get("pv_systems") or []) if isinstance(pv, dict)
+    ]
+    references: dict[str, tuple[float | None, str]] = {}
+    for inv in components.get("inverters") or []:
+        if isinstance(inv, dict) and str(inv.get("id") or "").strip():
+            references[inv_field(str(inv["id"]).strip(), "sens_inv_power_pv")] = (
+                inverter_pv_reference_kw(inv, pv_systems),
+                "the inverter's PV input / AC rating / attached kWp",
+            )
+    for pv in pv_systems:
+        if str(pv.get("id") or "").strip():
+            references[pv_field(str(pv["id"]).strip(), "sens_pv_production_active")] = (
+                pv_system_reference_kw(pv),
+                "the PV system's kWp",
+            )
+    return references
+
+
 class HaTelemetryMixin:
     """Telemetry reads and Topology P2 balance for ``HaAdapter`` (push-only)."""
 
@@ -85,100 +117,74 @@ class HaTelemetryMixin:
         }
         return validate_telemetry(plant_doc)
 
-    def _read_push_optional_fields(self, doc: dict[str, Any]) -> None:
-        """Add optional push-read telemetry fields to ``doc`` (skip unreadable)."""
+    def _read_push_optional_value(self, field_name: str) -> Any:
+        """Push-read one optional field; ``_NOT_READ`` when not activated or unreadable."""
         from integrations.ha_push_read import PushReadError, read_push_ehal_value
 
+        resolved = self._push_qid_for_kind(field_name)
+        if resolved is None:
+            return _NOT_READ
+        adapter_key, qid = resolved
+        try:
+            return read_push_ehal_value(
+                qid,
+                sign=self.cfg.sign,
+                adapter_field=adapter_key,
+            )
+        except PushReadError:
+            return _NOT_READ
+
+    def _read_push_optional_fields(self, doc: dict[str, Any]) -> None:
+        """Add optional push-read telemetry fields to ``doc`` (skip unreadable)."""
         for field_name in TELEMETRY_OPTIONAL:
-            if field_name in ("sens_ess_power", "sens_power_consumers"):
-                if field_name == "sens_power_consumers":
-                    resolved = self._push_qid_for_kind(field_name)
-                    if resolved is not None:
-                        adapter_key, qid = resolved
-                        try:
-                            value = read_push_ehal_value(
-                                qid,
-                                sign=self.cfg.sign,
-                                adapter_field=adapter_key,
-                            )
-                        except PushReadError:
-                            continue
-                        doc[field_name] = max(0.0, value)
+            if field_name == "sens_ess_power":
                 continue
-            resolved = self._push_qid_for_kind(field_name)
-            if resolved is None:
+            value = self._read_push_optional_value(field_name)
+            if value is _NOT_READ:
                 continue
-            adapter_key, qid = resolved
-            try:
-                value = read_push_ehal_value(
-                    qid,
-                    sign=self.cfg.sign,
-                    adapter_field=adapter_key,
-                )
-            except PushReadError:
-                continue
-            if field_name in _NONNEG_TELEMETRY:
+            if field_name == "sens_power_consumers" or field_name in _NONNEG_TELEMETRY:
                 value = max(0.0, value)
             doc[field_name] = value
 
     def _scoped_pv_live(self, components: dict) -> dict:
         """Entity-scoped PV live values via push inbox."""
-        from ehal.inverter_fields import inv_field
-        from ehal.pv_fields import pv_field
-        from integrations.ha_push_read import PushReadError, read_push_ehal_value
-        from integrations.power_plausibility import (
-            ImplausiblePowerError,
-            check_power_w,
-            inverter_pv_reference_kw,
-            pv_system_reference_kw,
-        )
         from integrations.pv_attribution import collect_scoped_pv_live_from_bindings
 
-        pv_systems = [
-            pv for pv in (components.get("pv_systems") or []) if isinstance(pv, dict)
-        ]
-        # field → (reference kW, label) for the plausibility bound (F21)
-        references: dict[str, tuple[float | None, str]] = {}
-        for inv in components.get("inverters") or []:
-            if isinstance(inv, dict) and str(inv.get("id") or "").strip():
-                references[inv_field(str(inv["id"]).strip(), "sens_inv_power_pv")] = (
-                    inverter_pv_reference_kw(inv, pv_systems),
-                    "the inverter's PV input / AC rating / attached kWp",
-                )
-        for pv in pv_systems:
-            if str(pv.get("id") or "").strip():
-                references[pv_field(str(pv["id"]).strip(), "sens_pv_production_active")] = (
-                    pv_system_reference_kw(pv),
-                    "the PV system's kWp",
-                )
-
-        def _read_push_scoped(field: str) -> float | None:
-            qid = self.cfg.push_read_qids.get(field)
-            if not qid:
-                return None
-            try:
-                value = max(
-                    0.0,
-                    float(
-                        read_push_ehal_value(
-                            qid,
-                            sign=self.cfg.sign,
-                            adapter_field=field,
-                        )
-                    ),
-                )
-            except PushReadError:
-                return None
-            reference_kw, what = references.get(field, (None, ""))
-            try:
-                check_power_w(field, value, reference_kw, what=what)
-            except ImplausiblePowerError as exc:
-                raise HaHttpError(str(exc)) from exc
-            return value
-
+        references = _scoped_pv_references(components)
         return collect_scoped_pv_live_from_bindings(
-            components, read_value=_read_push_scoped
+            components,
+            read_value=lambda field: self._read_push_scoped_pv(field, references),
         )
+
+    def _read_push_scoped_pv(
+        self, field: str, references: dict[str, tuple[float | None, str]]
+    ) -> float | None:
+        """One entity-scoped PV value (≥ 0) from the push inbox, plausibility-checked."""
+        from integrations.ha_push_read import PushReadError, read_push_ehal_value
+        from integrations.power_plausibility import ImplausiblePowerError, check_power_w
+
+        qid = self.cfg.push_read_qids.get(field)
+        if not qid:
+            return None
+        try:
+            value = max(
+                0.0,
+                float(
+                    read_push_ehal_value(
+                        qid,
+                        sign=self.cfg.sign,
+                        adapter_field=field,
+                    )
+                ),
+            )
+        except PushReadError:
+            return None
+        reference_kw, what = references.get(field, (None, ""))
+        try:
+            check_power_w(field, value, reference_kw, what=what)
+        except ImplausiblePowerError as exc:
+            raise HaHttpError(str(exc)) from exc
+        return value
 
     def _apply_ess_sum_and_load(
         self,

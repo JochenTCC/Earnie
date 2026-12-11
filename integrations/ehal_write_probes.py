@@ -171,7 +171,10 @@ def clamp_probe_values(
     return out
 
 
-def _dispatch_probe_writes(clamped: dict[str, Any]) -> EhalWriteError | None:
+def _partition_probe_fields(
+    clamped: dict[str, Any],
+) -> tuple[dict[str, float], dict[str, float], dict[str, Any], dict[str, Any]]:
+    """Split a probe batch into (entity-scoped, flex, EVCS, adapter) fields."""
     from ehal.ess_fields import is_ess_entity_scoped_field
     from ehal.flex_fields import flex_field_kind
     from ehal.inverter_fields import is_inv_entity_scoped_field
@@ -184,17 +187,20 @@ def _dispatch_probe_writes(clamped: dict[str, Any]) -> EhalWriteError | None:
         name = canonical_probe_field(field)
         if probe_kind(field) in ("set_evcs_max_current", "set_evcs_mode"):
             evcs_fields[str(field)] = value
-            continue
-        if is_ess_entity_scoped_field(name) or is_inv_entity_scoped_field(name):
+        elif is_ess_entity_scoped_field(name) or is_inv_entity_scoped_field(name):
             entity_scoped[name] = float(value)
-            continue
-        if flex_field_kind(name):
+        elif flex_field_kind(name):
             flex_fields[name] = float(value)
-            continue
-        adapter_values[field] = value
+        else:
+            adapter_values[field] = value
+    return entity_scoped, flex_fields, evcs_fields, adapter_values
 
-    # Validate the whole batch before the first publish: a bad charger id or an unbound
-    # flex field must fail before any (e.g. forced ESS) setpoint is on the wire.
+
+def _validate_probe_batch(
+    evcs_fields: dict[str, Any], flex_fields: dict[str, float]
+) -> _EvcsPlan | None:
+    """Validate the whole batch before the first publish: a bad charger id or an unbound
+    flex field must fail before any (e.g. forced ESS) setpoint is on the wire."""
     try:
         evcs_plan = _plan_evcs_probes(evcs_fields) if evcs_fields else None
         if flex_fields:
@@ -203,20 +209,34 @@ def _dispatch_probe_writes(clamped: dict[str, Any]) -> EhalWriteError | None:
         raise
     except ValueError as exc:
         raise WriteTestBatchError(str(exc)) from exc
+    return evcs_plan
+
+
+def _write_adapter_probe_values(adapter_values: dict[str, Any]) -> EhalWriteError | None:
+    """Plant setpoints through the backend adapter (skipped when the payload is empty)."""
+    adapter = live.ehal_live.get_adapter()
+    setpoint = build_probes_setpoint(
+        adapter_values, adapter_id=str(adapter.cfg.adapter_id)
+    )
+    payload = {
+        k: v
+        for k, v in setpoint.items()
+        if k not in ("schema_version", "ts", "adapter_id")
+    }
+    if payload:
+        return adapter.write_setpoints(setpoint)
+    return None
+
+
+def _dispatch_probe_writes(clamped: dict[str, Any]) -> EhalWriteError | None:
+    entity_scoped, flex_fields, evcs_fields, adapter_values = _partition_probe_fields(
+        clamped
+    )
+    evcs_plan = _validate_probe_batch(evcs_fields, flex_fields)
 
     error: EhalWriteError | None = None
     if adapter_values:
-        adapter = live.ehal_live.get_adapter()
-        setpoint = build_probes_setpoint(
-            adapter_values, adapter_id=str(adapter.cfg.adapter_id)
-        )
-        payload = {
-            k: v
-            for k, v in setpoint.items()
-            if k not in ("schema_version", "ts", "adapter_id")
-        }
-        if payload:
-            error = adapter.write_setpoints(setpoint)
+        error = _write_adapter_probe_values(adapter_values)
     if error is None and entity_scoped:
         error = _write_entity_scoped_probes(entity_scoped)
     if error is None and flex_fields:
@@ -346,21 +366,36 @@ def _loxone_probe_wire_value(field: str, value: Any) -> float:
     return float(value)
 
 
-def _publish_id_for_probe(field: str) -> str:
-    """Qualified EHAL ID for a Schreibtest probe field (plant / entity-scoped / consumer)."""
-    from ehal.ess_fields import parse_ess_entity_scoped
-    from ehal.qualified_ids import (
-        NAMESPACES,
-        field_kind,
-        qualified_consumer_id,
-        qualified_plant_id,
-    )
+def _consumer_probe_publish_id(raw: str) -> str:
+    """Qualified ID for a ``<consumer id>:<kind>`` probe field."""
+    from ehal.qualified_ids import field_kind, qualified_consumer_id
     from integrations.ehal_debug_mapping import (
-        PLANT_LIVE_WRITE_FIELDS,
         _consumer_type_for_qualified_id,
         _all_live_consumers,
         _consumer_is_ev,
     )
+
+    cid, rest = raw.split(":", 1)
+    cid = cid.strip()
+    kind = field_kind(rest)
+    consumer = next(
+        (item for item in _all_live_consumers() if str(item.get("id") or "").strip() == cid),
+        None,
+    )
+    if consumer is None:
+        ctype = "ev" if kind.startswith("set_evcs_") else ""
+        return qualified_consumer_id(cid, ctype, kind) if cid and kind else raw
+    ctype = _consumer_type_for_qualified_id(consumer)
+    if _consumer_is_ev(consumer) or kind.startswith("set_evcs_"):
+        ctype = "ev"
+    return qualified_consumer_id(cid, ctype, kind)
+
+
+def _publish_id_for_probe(field: str) -> str:
+    """Qualified EHAL ID for a Schreibtest probe field (plant / entity-scoped / consumer)."""
+    from ehal.ess_fields import parse_ess_entity_scoped
+    from ehal.qualified_ids import NAMESPACES, field_kind, qualified_plant_id
+    from integrations.ehal_debug_mapping import PLANT_LIVE_WRITE_FIELDS
 
     raw = str(field or "").strip()
     if not raw:
@@ -374,21 +409,7 @@ def _publish_id_for_probe(field: str) -> str:
         return raw
     if ":" not in raw:
         return canonical_probe_field(raw)
-    cid, rest = raw.split(":", 1)
-    cid = cid.strip()
-    kind = field_kind(rest)
-    consumer: dict | None = None
-    for item in _all_live_consumers():
-        if str(item.get("id") or "").strip() == cid:
-            consumer = item
-            break
-    if consumer is None:
-        ctype = "ev" if kind.startswith("set_evcs_") else ""
-        return qualified_consumer_id(cid, ctype, kind) if cid and kind else raw
-    ctype = _consumer_type_for_qualified_id(consumer)
-    if _consumer_is_ev(consumer) or kind.startswith("set_evcs_"):
-        ctype = "ev"
-    return qualified_consumer_id(cid, ctype, kind)
+    return _consumer_probe_publish_id(raw)
 
 
 def _write_loxone_mapped_probes(fields: dict[str, Any]) -> EhalWriteError | None:

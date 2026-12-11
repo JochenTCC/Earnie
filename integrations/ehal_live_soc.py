@@ -54,6 +54,25 @@ def read_ess_soc() -> float | None:
     return None
 
 
+def _openems_soc_address(bat: dict, ess_id: str) -> str:
+    """OpenEMS: SoC binding of the battery, else the adapter's ESS channel (primary only)."""
+    from ehal.ess_fields import binding_address
+
+    bindings = bat.get("ehal_bindings")
+    if isinstance(bindings, dict):
+        addr = binding_address(bindings, ess_id, "sens_ess_soc")
+        if addr:
+            return addr
+    # Primary OpenEMS channel from adapter config (no plant telemetry key).
+    from house_config.powerstation import primary_house_battery
+
+    primary = primary_house_battery(live._mappable_batteries_for_soc())
+    if primary and str(primary.get("id") or "").strip() == ess_id:
+        adapter = live.get_openems_adapter()
+        return f"{adapter.cfg.ess_component}/Soc"
+    return ""
+
+
 def _soc_address_for_battery(bat: dict) -> str:
     """Resolve SoC read key: Loxone uses qualified ID; HA uses binding address."""
     from ehal.ess_fields import binding_address
@@ -65,19 +84,7 @@ def _soc_address_for_battery(bat: dict) -> str:
     if live.is_loxone_backend() or not live.is_ehal_network_backend():
         return qualified_battery_id(ess_id, "sens_ess_soc")
     if live.is_openems_backend():
-        bindings = bat.get("ehal_bindings")
-        if isinstance(bindings, dict):
-            addr = binding_address(bindings, ess_id, "sens_ess_soc")
-            if addr:
-                return addr
-        # Primary OpenEMS channel from adapter config (no plant telemetry key).
-        from house_config.powerstation import primary_house_battery
-
-        primary = primary_house_battery(live._mappable_batteries_for_soc())
-        if primary and str(primary.get("id") or "").strip() == ess_id:
-            adapter = live.get_openems_adapter()
-            return f"{adapter.cfg.ess_component}/Soc"
-        return ""
+        return _openems_soc_address(bat, ess_id)
     if live.is_ha_backend():
         # Binding P5e: push-only — address is the qualified EHAL id.
         return qualified_battery_id(ess_id, "sens_ess_soc")
@@ -87,40 +94,55 @@ def _soc_address_for_battery(bat: dict) -> str:
     return str(binding_address(bindings, ess_id, "sens_ess_soc") or "").strip()
 
 
+def _read_soc_openems(addr: str) -> float | None:
+    parts = live._openems_channel_parts(addr)
+    if parts is None:
+        return None
+    component, channel = parts
+    adapter = live.get_openems_adapter()
+    raw = adapter.read_channel(component, channel)
+    if raw is None and channel == "Soc":
+        raw = adapter.read_channel("_sum", "EssSoc")
+    return None if raw is None else float(raw)
+
+
+def _read_soc_ha(addr: str) -> float | None:
+    from integrations.ha_push_read import PushReadError, read_push_ehal_value
+
+    try:
+        adapter = live.get_ha_adapter()
+        sign = dict(getattr(adapter.cfg, "sign", {}) or {})
+        return float(read_push_ehal_value(addr, sign=sign, adapter_field=addr))
+    except PushReadError:
+        return None
+
+
+def _read_soc_loxone(addr: str) -> float | None:
+    from ehal.field_registry import apply_loxone_read, loxone_spec
+
+    raw = live.loxone_client.fetch_loxone_generic_value(addr)
+    spec = loxone_spec("sens_ess_soc")
+    if spec is not None:
+        return apply_loxone_read(raw, spec)
+    return None if raw is None else float(raw)
+
+
+def _read_soc_for_backend(addr: str) -> float | None:
+    if live.is_openems_backend():
+        return _read_soc_openems(addr)
+    if live.is_ha_backend():
+        return _read_soc_ha(addr)
+    if live.is_loxone_backend() or not live.is_ehal_network_backend():
+        return _read_soc_loxone(addr)
+    return None
+
+
 def _read_soc_from_address(address: str) -> float | None:
     addr = str(address or "").strip()
     if not addr:
         return None
     try:
-        if live.is_openems_backend():
-            parts = live._openems_channel_parts(addr)
-            if parts is None:
-                return None
-            component, channel = parts
-            adapter = live.get_openems_adapter()
-            raw = adapter.read_channel(component, channel)
-            if raw is None and channel == "Soc":
-                raw = adapter.read_channel("_sum", "EssSoc")
-            return None if raw is None else float(raw)
-        if live.is_ha_backend():
-            from integrations.ha_push_read import PushReadError, read_push_ehal_value
-
-            try:
-                adapter = live.get_ha_adapter()
-                sign = dict(getattr(adapter.cfg, "sign", {}) or {})
-                return float(
-                    read_push_ehal_value(addr, sign=sign, adapter_field=addr)
-                )
-            except PushReadError:
-                return None
-        if live.is_loxone_backend() or not live.is_ehal_network_backend():
-            from ehal.field_registry import apply_loxone_read, loxone_spec
-
-            raw = live.loxone_client.fetch_loxone_generic_value(addr)
-            spec = loxone_spec("sens_ess_soc")
-            if spec is not None:
-                return apply_loxone_read(raw, spec)
-            return None if raw is None else float(raw)
+        return _read_soc_for_backend(addr)
     except (
         OpenemsHttpError,
         HaHttpError,
@@ -132,7 +154,6 @@ def _read_soc_from_address(address: str) -> float | None:
     ) as exc:
         logger.debug("Per-ESS SoC read failed for %s: %s", addr, exc)
         return None
-    return None
 
 
 def _mappable_batteries_for_soc() -> list[dict]:
