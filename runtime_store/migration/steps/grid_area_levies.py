@@ -198,6 +198,27 @@ def _blocked(docs: Docs, message: str) -> StepResult:
     )
 
 
+def _migrate_area(area: dict[str, Any], answers: Answers) -> tuple[bool, str | None]:
+    """Rewrite one open area in place; ``(levies needed, blocker text or None)``."""
+    if _matches_regulation(area):
+        _grid_parts(area)
+        _stamp_source(area)
+        return True, None
+    choice = answers.get(_question_id(area))
+    if choice in (None, ""):  # planner dry run: the runner requires the answer
+        return False, None
+    if choice == CHOICE_ADD:
+        _grid_parts(area)
+        return True, None
+    if choice == CHOICE_SKIP:
+        area["components"] = []
+        return False, None
+    return False, (
+        f"Unbekannte Antwort '{choice}' für {_question_id(area)} "
+        f"(erlaubt: {CHOICE_ADD}, {CHOICE_SKIP})."
+    )
+
+
 def apply(docs: Docs, answers: Answers) -> StepResult:
     out = {key: copy.deepcopy(value) for key, value in docs.items()}
     doc = out.get(GRID_FEES)
@@ -212,25 +233,11 @@ def apply(docs: Docs, answers: Answers) -> StepResult:
     for area in _site_areas(out):
         if not _is_open(area):
             continue
-        if _matches_regulation(area):
-            _grid_parts(area)
-            _stamp_source(area)
+        added, message = _migrate_area(area, answers)
+        if message is not None:
+            return _blocked(docs, message)
+        if added:
             needs_levies = True
-            continue
-        choice = answers.get(_question_id(area))
-        if choice in (None, ""):  # planner dry run: the runner requires the answer
-            continue
-        if choice == CHOICE_ADD:
-            _grid_parts(area)
-            needs_levies = True
-        elif choice == CHOICE_SKIP:
-            area["components"] = []
-        else:
-            return _blocked(
-                docs,
-                f"Unbekannte Antwort '{choice}' für {_question_id(area)} "
-                f"(erlaubt: {CHOICE_ADD}, {CHOICE_SKIP}).",
-            )
     if needs_levies:
         doc.setdefault("levy_sets", {})[LEVY_SET_ID] = copy.deepcopy(_LEVY_SET)
         if str(doc.get("description") or "").startswith(_OLD_DESCRIPTION_START):

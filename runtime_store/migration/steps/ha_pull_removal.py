@@ -65,6 +65,25 @@ def _bindings_have_ha_entity_ids(bindings: Any) -> bool:
     return any(looks_like_ha_entity_id(v) for v in bindings.values())
 
 
+def _profile_items(profiles: Any) -> Any:
+    """Profiles of a house doc as an iterable (dict values or list/tuple), else None."""
+    if isinstance(profiles, dict):
+        return profiles.values()
+    if isinstance(profiles, (list, tuple)):
+        return profiles
+    return None
+
+
+def _profile_has_ha_entity_ids(profile: Any) -> bool:
+    if not isinstance(profile, dict):
+        return False
+    return any(
+        isinstance(consumer, dict)
+        and _bindings_have_ha_entity_ids(consumer.get("ehal_bindings"))
+        for consumer in profile.get("consumers") or []
+    )
+
+
 def _house_has_ha_entity_ids(house: Any) -> bool:
     if not isinstance(house, dict):
         return False
@@ -73,19 +92,10 @@ def _house_has_ha_entity_ids(house: Any) -> bool:
         plant.get("ehal_bindings")
     ):
         return True
-    profiles = house.get("profiles")
-    items = profiles.values() if isinstance(profiles, dict) else profiles
-    if not isinstance(items, (list, tuple)) and not isinstance(profiles, dict):
+    items = _profile_items(house.get("profiles"))
+    if items is None:
         return False
-    for profile in items:
-        if not isinstance(profile, dict):
-            continue
-        for consumer in profile.get("consumers") or []:
-            if isinstance(consumer, dict) and _bindings_have_ha_entity_ids(
-                consumer.get("ehal_bindings")
-            ):
-                return True
-    return False
+    return any(_profile_has_ha_entity_ids(profile) for profile in items)
 
 
 def _components_have_ha_entity_ids(components: Any) -> bool:
@@ -135,6 +145,23 @@ def _clear_ha_entity_id_values(bindings: dict | None) -> dict[str, str]:
     return out
 
 
+def _clear_profile_ha_entity_ids(profile: dict) -> dict:
+    profile = dict(profile)
+    consumers = []
+    for consumer in profile.get("consumers") or []:
+        if not isinstance(consumer, dict):
+            consumers.append(consumer)
+            continue
+        consumer = dict(consumer)
+        if isinstance(consumer.get("ehal_bindings"), dict):
+            consumer["ehal_bindings"] = _clear_ha_entity_id_values(
+                consumer.get("ehal_bindings")
+            )
+        consumers.append(consumer)
+    profile["consumers"] = consumers
+    return profile
+
+
 def _clear_house_ha_entity_ids(house_doc: dict) -> dict:
     """Clear HA entity_id values; reuse Loxone clear helpers when all values are IDs."""
     # When backend stored only HA ids, clear_binding_values is equivalent and simpler.
@@ -146,31 +173,16 @@ def _clear_house_ha_entity_ids(house_doc: dict) -> dict:
         plant["ehal_bindings"] = _clear_ha_entity_id_values(plant.get("ehal_bindings"))
         house["plant"] = plant
 
-    def _clear_profile(profile: dict) -> dict:
-        profile = dict(profile)
-        consumers = []
-        for consumer in profile.get("consumers") or []:
-            if not isinstance(consumer, dict):
-                consumers.append(consumer)
-                continue
-            consumer = dict(consumer)
-            if isinstance(consumer.get("ehal_bindings"), dict):
-                consumer["ehal_bindings"] = _clear_ha_entity_id_values(
-                    consumer.get("ehal_bindings")
-                )
-            consumers.append(consumer)
-        profile["consumers"] = consumers
-        return profile
-
     profiles = house.get("profiles")
     if isinstance(profiles, dict):
         house["profiles"] = {
-            pid: _clear_profile(p) if isinstance(p, dict) else p
+            pid: _clear_profile_ha_entity_ids(p) if isinstance(p, dict) else p
             for pid, p in profiles.items()
         }
     elif isinstance(profiles, list):
         house["profiles"] = [
-            _clear_profile(p) if isinstance(p, dict) else p for p in profiles
+            _clear_profile_ha_entity_ids(p) if isinstance(p, dict) else p
+            for p in profiles
         ]
     return house
 

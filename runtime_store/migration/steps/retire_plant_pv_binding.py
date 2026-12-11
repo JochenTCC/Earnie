@@ -42,29 +42,34 @@ def _plant_pv_address(house: dict | None) -> str | None:
     return str(bindings.get(_PLANT_PV) or "").strip() or ""
 
 
+def _inv_missing_pv_key(inv: Any, pv_systems: list[Any]) -> bool:
+    """True when ``inv`` has attached PV systems but no ``inv.{id}.sens_inv_power_pv`` key."""
+    if not isinstance(inv, dict):
+        return False
+    iid = str(inv.get("id") or "").strip()
+    if not iid:
+        return False
+    attached = [
+        p
+        for p in pv_systems
+        if isinstance(p, dict)
+        and str(p.get("inverter_id") or "").strip() == iid
+    ]
+    if not attached:
+        return False
+    key = inv_field(iid, "sens_inv_power_pv")
+    bindings = inv.get("ehal_bindings")
+    return not isinstance(bindings, dict) or key not in bindings
+
+
 def _missing_inv_pv_for_attached(components: dict | None) -> bool:
     if not isinstance(components, dict):
         return False
     pv_systems = list(components.get("pv_systems") or [])
-    for inv in components.get("inverters") or []:
-        if not isinstance(inv, dict):
-            continue
-        iid = str(inv.get("id") or "").strip()
-        if not iid:
-            continue
-        attached = [
-            p
-            for p in pv_systems
-            if isinstance(p, dict)
-            and str(p.get("inverter_id") or "").strip() == iid
-        ]
-        if not attached:
-            continue
-        key = inv_field(iid, "sens_inv_power_pv")
-        bindings = inv.get("ehal_bindings")
-        if not isinstance(bindings, dict) or key not in bindings:
-            return True
-    return False
+    return any(
+        _inv_missing_pv_key(inv, pv_systems)
+        for inv in components.get("inverters") or []
+    )
 
 
 def detect(docs: Docs) -> bool:
@@ -116,8 +121,14 @@ def _copy_plant_to_sole_inv(
             ),
         )
     out = copy.deepcopy(components)
+    out["inverters"] = _with_inv_binding(out.get("inverters") or [], iid, key, address)
+    return out, None
+
+
+def _with_inv_binding(items: Any, iid: str, key: str, address: str) -> list[Any]:
+    """Inverter list with ``key = address`` set on the inverter ``iid`` (copied row)."""
     new_invs: list[Any] = []
-    for item in out.get("inverters") or []:
+    for item in items:
         if not isinstance(item, dict):
             new_invs.append(item)
             continue
@@ -129,8 +140,7 @@ def _copy_plant_to_sole_inv(
         bind[key] = address
         row["ehal_bindings"] = bind
         new_invs.append(row)
-    out["inverters"] = new_invs
-    return out, None
+    return new_invs
 
 
 def apply(docs: Docs, answers: Answers) -> StepResult:

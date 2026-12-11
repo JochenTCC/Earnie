@@ -332,28 +332,9 @@ def _atomic_write_dotenv(content: str) -> str:
     backup = _read_text_file(path) if os.path.isfile(path) else None
     tmp_path = f"{path}.tmp"
     try:
-        _write_tmp_file(tmp_path, content)
-        if _read_text_file(tmp_path) != content:
-            raise OSError(
-                "Temporäre .env-Datei unvollständig. Die bestehende .env wurde nicht geändert."
-            )
-        os.replace(tmp_path, path)
-        if _read_text_file(path) != content:
-            if backup is not None:
-                _restore_dotenv_content(path, backup)
-                raise OSError(
-                    "Die .env-Datei konnte nicht zuverlässig geschrieben werden. "
-                    "Der vorherige Inhalt wurde wiederhergestellt."
-                )
-            raise OSError(
-                "Die .env-Datei konnte nicht zuverlässig geschrieben werden."
-            )
+        _replace_dotenv_verified(path, tmp_path, content, backup)
     except OSError as exc:
-        if backup is not None and _read_text_file(path) != backup:
-            try:
-                _restore_dotenv_content(path, backup)
-            except OSError:
-                pass
+        _restore_dotenv_if_changed(path, backup)
         raise OSError(str(exc)) from exc
     finally:
         _cleanup_tmp_file(tmp_path)
@@ -363,6 +344,37 @@ def _atomic_write_dotenv(content: str) -> str:
         except OSError:
             pass
     return path
+
+
+def _replace_dotenv_verified(
+    path: str, tmp_path: str, content: str, backup: str | None
+) -> None:
+    """Write via ``tmp_path`` and ``os.replace``; read back both, raise ``OSError`` on mismatch."""
+    _write_tmp_file(tmp_path, content)
+    if _read_text_file(tmp_path) != content:
+        raise OSError(
+            "Temporäre .env-Datei unvollständig. Die bestehende .env wurde nicht geändert."
+        )
+    os.replace(tmp_path, path)
+    if _read_text_file(path) != content:
+        if backup is not None:
+            _restore_dotenv_content(path, backup)
+            raise OSError(
+                "Die .env-Datei konnte nicht zuverlässig geschrieben werden. "
+                "Der vorherige Inhalt wurde wiederhergestellt."
+            )
+        raise OSError(
+            "Die .env-Datei konnte nicht zuverlässig geschrieben werden."
+        )
+
+
+def _restore_dotenv_if_changed(path: str, backup: str | None) -> None:
+    """Best effort: put ``backup`` back when the file no longer holds it."""
+    if backup is not None and _read_text_file(path) != backup:
+        try:
+            _restore_dotenv_content(path, backup)
+        except OSError:
+            pass
 
 
 def upsert_dotenv_keys(updates: dict[str, str]) -> str:

@@ -133,22 +133,41 @@ def series_by_source(
         systems_by_source.setdefault(source, set()).add(system)
     out: dict[str, dict[str, float | None]] = {}
     for source in sorted(systems_by_source):
-        systems = sorted(systems_by_source[source])
-        stamps = {s: [run.fetched_at for run in runs[(source, s)]] for s in systems}
-        values: dict[str, float | None] = {}
-        for hour in hours:
-            key = hour.strftime("%Y-%m-%dT%H:00Z")
-            total: float | None = 0.0
-            for system in systems:
-                run = _latest_before(runs[(source, system)], stamps[system], hour)
-                kwh = run.kwh.get(key) if run is not None else None
-                if kwh is None:
-                    total = None
-                    break
-                total += kwh
-            values[key] = round(total, 3) if total is not None else None
-        out[source] = values
+        out[source] = _source_values(runs, source, sorted(systems_by_source[source]), hours)
     return out
+
+
+def _source_values(
+    runs: dict[tuple[str, str], list[_Run]],
+    source: str,
+    systems: list[str],
+    hours: list[datetime],
+) -> dict[str, float | None]:
+    """Summed kWh of ``systems`` of one source per hour key (None if one system lacks it)."""
+    stamps = {s: [run.fetched_at for run in runs[(source, s)]] for s in systems}
+    values: dict[str, float | None] = {}
+    for hour in hours:
+        key = hour.strftime("%Y-%m-%dT%H:00Z")
+        values[key] = _hour_total(runs, source, systems, stamps, hour, key)
+    return values
+
+
+def _hour_total(
+    runs: dict[tuple[str, str], list[_Run]],
+    source: str,
+    systems: list[str],
+    stamps: dict[str, list[datetime]],
+    hour: datetime,
+    key: str,
+) -> float | None:
+    total = 0.0
+    for system in systems:
+        run = _latest_before(runs[(source, system)], stamps[system], hour)
+        kwh = run.kwh.get(key) if run is not None else None
+        if kwh is None:
+            return None
+        total += kwh
+    return round(total, 3)
 
 
 _CACHE: dict[tuple, dict[str, dict[str, float | None]]] = {}

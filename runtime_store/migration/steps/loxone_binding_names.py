@@ -65,23 +65,34 @@ def _has_names(bindings: Any) -> bool:
     )
 
 
+def _profile_items(profiles: Any) -> Any:
+    """Profiles of a house doc as an iterable (dict values or a list), else None."""
+    if isinstance(profiles, dict):
+        return profiles.values()
+    if isinstance(profiles, list):
+        return profiles
+    return None
+
+
+def _profile_has_names(profile: Any) -> bool:
+    if not isinstance(profile, dict):
+        return False
+    return any(
+        isinstance(consumer, dict) and _has_names(consumer.get("ehal_bindings"))
+        for consumer in profile.get("consumers") or []
+    )
+
+
 def _house_has_names(house: Any) -> bool:
     if not isinstance(house, dict):
         return False
     plant = house.get("plant")
     if isinstance(plant, dict) and _has_names(plant.get("ehal_bindings")):
         return True
-    profiles = house.get("profiles")
-    items = profiles.values() if isinstance(profiles, dict) else profiles
-    if not isinstance(items, list) and not isinstance(profiles, dict):
+    items = _profile_items(house.get("profiles"))
+    if items is None:
         return False
-    for profile in items:
-        if not isinstance(profile, dict):
-            continue
-        for consumer in profile.get("consumers") or []:
-            if isinstance(consumer, dict) and _has_names(consumer.get("ehal_bindings")):
-                return True
-    return False
+    return any(_profile_has_names(profile) for profile in items)
 
 
 def _components_have_names(components: Any) -> bool:

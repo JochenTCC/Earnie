@@ -186,6 +186,18 @@ def _charger_data(wallbox: dict[str, Any]) -> dict[str, Any]:
     return {k: v for k, v in wallbox.items() if k != "label"}
 
 
+def _strip_schedule_conversion(sched: dict[str, Any]) -> None:
+    """Drop the old voltage / phases keys from the schedule and its ``loxone`` block."""
+    for key in LEGACY_SCHEDULE_CONVERSION_KEYS:
+        sched.pop(key, None)
+    lox = sched.get("loxone")
+    if isinstance(lox, dict):
+        for key in LEGACY_SCHEDULE_CONVERSION_KEYS:
+            lox.pop(key, None)
+        if not lox:
+            sched.pop("loxone")
+
+
 def _rewrite_ev(consumer: dict[str, Any], wallbox: dict[str, Any]) -> None:
     for key in LEGACY_EV_POWER_KEYS:
         consumer.pop(key, None)
@@ -195,14 +207,7 @@ def _rewrite_ev(consumer: dict[str, Any], wallbox: dict[str, Any]) -> None:
     consumer[WALLBOX_ASSIGNMENT_KEY] = {"mode": ASSIGNMENT_FIXED, "wallbox_id": wallbox["id"]}
     sched = consumer.get("charging_schedule")
     if isinstance(sched, dict):
-        for key in LEGACY_SCHEDULE_CONVERSION_KEYS:
-            sched.pop(key, None)
-        lox = sched.get("loxone")
-        if isinstance(lox, dict):
-            for key in LEGACY_SCHEDULE_CONVERSION_KEYS:
-                lox.pop(key, None)
-            if not lox:
-                sched.pop("loxone")
+        _strip_schedule_conversion(sched)
     bindings = consumer.get("ehal_bindings")
     if isinstance(bindings, dict):
         kept = {k: v for k, v in bindings.items() if not is_charger_binding_key(str(k))}
@@ -218,6 +223,41 @@ def _blocked(docs: Docs, message: str) -> StepResult:
         changed_files=(),
         blockers=(Blocker(step_id=STEP_ID, message_de=message),),
     )
+
+
+def _convert_evs(
+    house: Any, wallboxes: dict[str, dict[str, Any]], new_ids: list[str]
+) -> tuple[bool, str | None]:
+    """Give every pending EV its wallbox (in place); ``(converted, blocker text or None)``."""
+    converted = False
+    for profile, consumer in _iter_evs(house):
+        if not _ev_pending(consumer):
+            continue
+        converted = True
+        # The EV carried this activation since dm4.required_signal_activation; an EV
+        # without it gets it on its wallbox, so that step stays done.
+        candidate = activate_wallbox_required(_wallbox_from_ev(consumer))
+        known = wallboxes.get(candidate["id"])
+        if known is not None and _charger_data(known) != _charger_data(candidate):
+            return converted, (
+                f"E-Auto '{candidate['id']}' (Hausprofil '{profile.get('id')}'): dieselbe "
+                "Kennung steht in mehreren Hausprofilen mit unterschiedlicher Ladeleistung, "
+                "Spannung, Phasen oder Lade-Bindings. Ein E-Auto gehört zu genau einem "
+                "Hausprofil — vor der Migration angleichen oder in einem Profil umbenennen."
+            )
+        if known is None:
+            wallboxes[candidate["id"]] = candidate
+            new_ids.append(candidate["id"])
+        _rewrite_ev(consumer, wallboxes[candidate["id"]])
+    return converted, None
+
+
+def _stamp_track_files(out: Docs) -> None:
+    """Data model 5 → 6 for every Earnie-track file of the pack."""
+    for name in EARNIE_TRACK_FILES:
+        doc = out.get(name)
+        if isinstance(doc, dict) and read_data_model(doc) != CURRENT_DATA_MODEL:
+            stamp_data_model(doc)
 
 
 def apply(docs: Docs, answers: Answers) -> StepResult:
@@ -236,27 +276,9 @@ def apply(docs: Docs, answers: Answers) -> StepResult:
         str(w.get("id")): w for w in existing if isinstance(w, dict)
     }
     new_ids: list[str] = []
-    converted = False
-    for profile, consumer in _iter_evs(out.get(HOUSE_FILE)):
-        if not _ev_pending(consumer):
-            continue
-        converted = True
-        # The EV carried this activation since dm4.required_signal_activation; an EV
-        # without it gets it on its wallbox, so that step stays done.
-        candidate = activate_wallbox_required(_wallbox_from_ev(consumer))
-        known = wallboxes.get(candidate["id"])
-        if known is not None and _charger_data(known) != _charger_data(candidate):
-            return _blocked(
-                docs,
-                f"E-Auto '{candidate['id']}' (Hausprofil '{profile.get('id')}'): dieselbe "
-                "Kennung steht in mehreren Hausprofilen mit unterschiedlicher Ladeleistung, "
-                "Spannung, Phasen oder Lade-Bindings. Ein E-Auto gehört zu genau einem "
-                "Hausprofil — vor der Migration angleichen oder in einem Profil umbenennen.",
-            )
-        if known is None:
-            wallboxes[candidate["id"]] = candidate
-            new_ids.append(candidate["id"])
-        _rewrite_ev(consumer, wallboxes[candidate["id"]])
+    converted, message = _convert_evs(out.get(HOUSE_FILE), wallboxes, new_ids)
+    if message is not None:
+        return _blocked(docs, message)
     if new_ids:
         components[WALLBOXES_KEY] = [*existing, *(wallboxes[i] for i in new_ids)]
     blocker = _move_openems_component(
@@ -268,11 +290,7 @@ def apply(docs: Docs, answers: Answers) -> StepResult:
     )
     if blocker is not None:
         return _blocked(docs, blocker)
-    # Data model 5 → 6 for every Earnie-track file of the pack.
-    for name in EARNIE_TRACK_FILES:
-        doc = out.get(name)
-        if isinstance(doc, dict) and read_data_model(doc) != CURRENT_DATA_MODEL:
-            stamp_data_model(doc)
+    _stamp_track_files(out)
     changed = tuple(sorted(name for name in out if out.get(name) != docs.get(name)))
     return StepResult(docs=out, changed_files=changed)
 

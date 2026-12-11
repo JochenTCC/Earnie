@@ -241,6 +241,33 @@ def migrate_plant_source_select_to_standby(
     return house_out, migrate_components_doc(comp_out), changed
 
 
+def _battery_by_id(batteries: Any, target_id: str, *, label: str) -> dict[str, Any]:
+    """The battery dict with ``target_id``; ``MigrateV4Error`` when missing."""
+    if not isinstance(batteries, list):
+        raise MigrateV4Error(f"{label}: components.batteries missing.")
+    for bat in batteries:
+        if isinstance(bat, dict) and str(bat.get("id") or "").strip() == target_id:
+            return bat
+    raise MigrateV4Error(f"{label}: battery '{target_id}' not found in components.")
+
+
+def _move_flat_ess(
+    flat_plants: list[tuple[dict, dict[str, str]]],
+    target_id: str,
+    merged: dict[str, str],
+) -> None:
+    """Add flat plant ESS addresses to ``merged`` (existing keys win); strip them from plant."""
+    for plant, flat in flat_plants:
+        for kind, address in flat.items():
+            key = ess_field(target_id, kind)
+            if key not in merged:
+                merged[key] = address
+        bindings = plant.get("ehal_bindings")
+        if isinstance(bindings, dict):
+            for kind in list(flat.keys()):
+                bindings.pop(kind, None)
+
+
 def migrate_plant_ess_to_components(
     house_doc: dict[str, Any],
     components_doc: dict[str, Any],
@@ -258,27 +285,10 @@ def migrate_plant_ess_to_components(
         return house_out, migrate_components_doc(comp_out), False
 
     target_id = _target_battery_for_plant_ess(comp_out, label=label)
-    batteries = comp_out.get("batteries")
-    if not isinstance(batteries, list):
-        raise MigrateV4Error(f"{label}: components.batteries missing.")
-    target_bat = None
-    for bat in batteries:
-        if isinstance(bat, dict) and str(bat.get("id") or "").strip() == target_id:
-            target_bat = bat
-            break
-    if target_bat is None:
-        raise MigrateV4Error(f"{label}: battery '{target_id}' not found in components.")
+    target_bat = _battery_by_id(comp_out.get("batteries"), target_id, label=label)
 
     merged: dict[str, str] = dict(target_bat.get("ehal_bindings") or {})
-    for plant, flat in flat_plants:
-        for kind, address in flat.items():
-            key = ess_field(target_id, kind)
-            if key not in merged:
-                merged[key] = address
-        bindings = plant.get("ehal_bindings")
-        if isinstance(bindings, dict):
-            for kind in list(flat.keys()):
-                bindings.pop(kind, None)
+    _move_flat_ess(flat_plants, target_id, merged)
 
     target_bat["ehal_bindings"] = merged
     stamp_data_model(house_out)

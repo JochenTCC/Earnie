@@ -452,6 +452,50 @@ def _sum_flex(rows: list[dict[str, Any]], key: str) -> dict[str, float]:
     return {cid: round(kwh, 3) for cid, kwh in sorted(total.items()) if abs(kwh) >= 0.0005}
 
 
+def _p_ref_of_counted(
+    counted: list[dict[str, Any]], import_with: float
+) -> tuple[float | None, str | None]:
+    """Reference buy price of the counted slots and its basis; ``(None, None)`` without slots."""
+    if counted and import_with > 0.0:
+        p_ref = sum(s["import_kwh_with"] * s["k_act_cent"] for s in counted) / import_with
+        return p_ref, P_REF_IMPORT_WEIGHTED
+    if counted:
+        return sum(s["k_act_cent"] for s in counted) / len(counted), P_REF_TIME_MEAN
+    return None, None
+
+
+def _soc_correction(
+    state: LedgerState,
+    battery_params: dict | None,
+    p_ref: float | None,
+    basis: str | None,
+    prev: float,
+) -> tuple[float | None, float, float, str | None]:
+    """``(p_ref, correction, prev, basis)`` of the day after the battery / carry rules."""
+    if battery_params is None:
+        if state.savings_v < SAVINGS_V_REPLAY:
+            raise ValueError(f"savings ledger: a day without battery needs savings_v >= {SAVINGS_V_REPLAY}")
+        return None, 0.0, 0.0, P_REF_NO_BATTERY
+    if p_ref is None or state.soc_actual_end is None:
+        return p_ref, prev, prev, P_REF_CARRIED
+    energy_kwh = (
+        (state.soc_actual_end - state.shadow_soc)
+        / 100.0
+        * float(battery_params["battery_capacity_kwh"])
+        * float(battery_params["efficiency"])
+    )
+    return p_ref, energy_kwh * p_ref / 100.0, prev, basis
+
+
+def _skipped_slot_reasons(state: LedgerState, dt_h: float) -> dict[str, int]:
+    """Unbooked grid slots plus the booked but not counted slots, per reason."""
+    skipped = _unbooked_slot_reasons(state, dt_h)
+    for s in state.slots:
+        if not s["counted"]:
+            skipped[s["skip_reason"]] = skipped.get(s["skip_reason"], 0) + 1
+    return skipped
+
+
 def close_day(
     state: LedgerState,
     battery_params: dict | None,
@@ -478,37 +522,11 @@ def close_day(
     cost_without = sum(s["cost_without_eur"] for s in counted)
     import_with = sum(s["import_kwh_with"] for s in counted)
     prev = state.prev_correction_eur if state.prev_correction_eur is not None else 0.0
-    p_ref: float | None = None
-    if counted and import_with > 0.0:
-        p_ref = sum(s["import_kwh_with"] * s["k_act_cent"] for s in counted) / import_with
-        basis = P_REF_IMPORT_WEIGHTED
-    elif counted:
-        p_ref = sum(s["k_act_cent"] for s in counted) / len(counted)
-        basis = P_REF_TIME_MEAN
-    if battery_params is None:
-        if state.savings_v < SAVINGS_V_REPLAY:
-            raise ValueError(f"savings ledger: a day without battery needs savings_v >= {SAVINGS_V_REPLAY}")
-        p_ref = None
-        correction = 0.0
-        prev = 0.0
-        basis = P_REF_NO_BATTERY
-    elif p_ref is None or state.soc_actual_end is None:
-        correction = prev
-        basis = P_REF_CARRIED
-    else:
-        energy_kwh = (
-            (state.soc_actual_end - state.shadow_soc)
-            / 100.0
-            * float(battery_params["battery_capacity_kwh"])
-            * float(battery_params["efficiency"])
-        )
-        correction = energy_kwh * p_ref / 100.0
+    p_ref, basis = _p_ref_of_counted(counted, import_with)
+    p_ref, correction, prev, basis = _soc_correction(state, battery_params, p_ref, basis, prev)
     saving = cost_without - cost_with
     coverage = len(counted) / slots_total if slots_total else 0.0
-    skipped = _unbooked_slot_reasons(state, dt_h)
-    for s in state.slots:
-        if not s["counted"]:
-            skipped[s["skip_reason"]] = skipped.get(s["skip_reason"], 0) + 1
+    skipped = _skipped_slot_reasons(state, dt_h)
     row: dict[str, Any] = {
         "savings_v": state.savings_v,
         "chain_start": state.chain_start.isoformat(),

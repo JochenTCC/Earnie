@@ -83,6 +83,46 @@ def _label(scenario_id: str, entry: dict[str, Any]) -> str:
     return str(entry.get("label") or scenario_id).strip() or scenario_id
 
 
+def _export_question(
+    scenario_id: str, label: str, settings: dict[str, Any], choices: tuple[str, ...]
+) -> Question:
+    mode = str(settings.get("feed_in_mode") or "fixed").strip().lower()
+    fixed = mode == "fixed" and "monthly_fixed_feed_in_rates" not in settings
+    cent = settings.get("k_push_cent")
+    return Question(
+        id=export_question_id(scenario_id),
+        step_id=STEP_ID,
+        prompt_de=(
+            f"Szenario „{label}“ legt die Einspeisevergütung ohne Einspeisetarif "
+            f"fest (feed_in_mode={mode}, k_push_cent={cent}). Seit der "
+            "Earnie-TarEd-Umstellung bepreist nur noch ein Einspeisetarif. "
+            f"„{USER_FIXED}“ = Eigener Festpreis mit {cent} ct/kWh, oder einen "
+            "Tarif aus dem Katalog wählen."
+        ),
+        kind="choice",
+        required=True,
+        choices=choices,
+        default=USER_FIXED if fixed and cent is not None else None,
+    )
+
+
+def _import_question(
+    scenario_id: str, label: str, choices: tuple[str, ...], live_import: str | None
+) -> Question:
+    return Question(
+        id=import_question_id(scenario_id),
+        step_id=STEP_ID,
+        prompt_de=(
+            f"Szenario „{label}“ hat keinen Bezugstarif; bisher galt der Tarif "
+            "des Live-Szenarios. Bezugstarif wählen."
+        ),
+        kind="choice",
+        required=True,
+        choices=choices,
+        default=live_import if live_import in choices else None,
+    )
+
+
 def questions_for(docs: Docs) -> tuple[Question, ...]:
     questions: list[Question] = []
     export_choices = (USER_FIXED, *_tariff_ids(docs, "export_tariffs"))
@@ -93,40 +133,10 @@ def questions_for(docs: Docs) -> tuple[Question, ...]:
             continue
         label = _label(scenario_id, entry)
         if _tariff_id(settings, "export_tariff_id") is None:
-            mode = str(settings.get("feed_in_mode") or "fixed").strip().lower()
-            fixed = mode == "fixed" and "monthly_fixed_feed_in_rates" not in settings
-            cent = settings.get("k_push_cent")
-            questions.append(
-                Question(
-                    id=export_question_id(scenario_id),
-                    step_id=STEP_ID,
-                    prompt_de=(
-                        f"Szenario „{label}“ legt die Einspeisevergütung ohne Einspeisetarif "
-                        f"fest (feed_in_mode={mode}, k_push_cent={cent}). Seit der "
-                        "Earnie-TarEd-Umstellung bepreist nur noch ein Einspeisetarif. "
-                        f"„{USER_FIXED}“ = Eigener Festpreis mit {cent} ct/kWh, oder einen "
-                        "Tarif aus dem Katalog wählen."
-                    ),
-                    kind="choice",
-                    required=True,
-                    choices=export_choices,
-                    default=USER_FIXED if fixed and cent is not None else None,
-                )
-            )
+            questions.append(_export_question(scenario_id, label, settings, export_choices))
         if _tariff_id(settings, "import_tariff_id") is None:
             questions.append(
-                Question(
-                    id=import_question_id(scenario_id),
-                    step_id=STEP_ID,
-                    prompt_de=(
-                        f"Szenario „{label}“ hat keinen Bezugstarif; bisher galt der Tarif "
-                        "des Live-Szenarios. Bezugstarif wählen."
-                    ),
-                    kind="choice",
-                    required=True,
-                    choices=import_choices,
-                    default=live_import if live_import in import_choices else None,
-                )
+                _import_question(scenario_id, label, import_choices, live_import)
             )
     return tuple(questions)
 

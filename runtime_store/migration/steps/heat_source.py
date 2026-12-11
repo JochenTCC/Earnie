@@ -29,13 +29,15 @@ LEGACY_DEFAULT = "luft"
 LEGACY_VALUES = ("luft", "erde")
 
 
-def _iter_thermal_consumers(house: Any) -> Iterator[tuple[str, dict[str, Any]]]:
+def _profile_items(house: Any) -> list[Any]:
     profiles = house.get("profiles") if isinstance(house, dict) else None
     if isinstance(profiles, dict):
-        items: list[Any] = list(profiles.values())
-    else:
-        items = profiles if isinstance(profiles, list) else []
-    for profile in items:
+        return list(profiles.values())
+    return profiles if isinstance(profiles, list) else []
+
+
+def _iter_thermal_consumers(house: Any) -> Iterator[tuple[str, dict[str, Any]]]:
+    for profile in _profile_items(house):
         if not isinstance(profile, dict):
             continue
         profile_id = str(profile.get("id") or "?")

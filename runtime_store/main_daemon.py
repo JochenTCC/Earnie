@@ -217,7 +217,13 @@ def start(*, wait_sec: float = _START_WAIT_SEC) -> DaemonStatus:
         )
     finally:
         stdio.close()
+    return _wait_for_main_loop(proc, spawn_ts, wait_sec)
 
+
+def _wait_for_main_loop(
+    proc: subprocess.Popen, spawn_ts: int, wait_sec: float
+) -> DaemonStatus:
+    """Status once the spawned daemon runs its main loop; ``DaemonError`` on early exit."""
     # The lock is taken early in main.py; startup can still fail after it (F2, B3).
     # "Started" means the daemon reached its main loop (fresh heartbeat).
     deadline = time.monotonic() + max(0.5, wait_sec)

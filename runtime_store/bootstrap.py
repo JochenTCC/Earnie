@@ -536,6 +536,35 @@ def _bootstrap_dotenv() -> bool:
     )
 
 
+def _config_pack_steps() -> tuple[tuple[Callable[[], bool], Callable[[], str]], ...]:
+    """(bootstrap step, path of its artifact) in creation order, after config.json.
+
+    Built per call: the steps are looked up at call time (tests patch them).
+    """
+
+    def example(name: str) -> Callable[[], str]:
+        return lambda: config_path(name)
+
+    return (
+        (_bootstrap_backtesting_scenarios_example, example("backtesting_scenarios.example.json")),
+        (_bootstrap_backtesting_scenarios_schema, example("backtesting_scenarios.schema.json")),
+        (_bootstrap_backtesting_scenarios_json, resolve_backtesting_scenarios_json_path),
+        (_bootstrap_tariffs_example, example("tariffs.example.json")),
+        (_bootstrap_tariffs_schema, example("tariffs.schema.json")),
+        (_bootstrap_tariffs_json, resolve_tariffs_json_path),
+        (_bootstrap_grid_fees_json, resolve_grid_fees_json_path),
+        (_bootstrap_house_profiles_example, example("house_profiles.example.json")),
+        (_bootstrap_house_profiles_schema, example("house_profiles.schema.json")),
+        (_bootstrap_house_profiles_json, resolve_house_profiles_json_path),
+        (_bootstrap_components_example, example("components.example.json")),
+        (_bootstrap_components_schema, example("components.schema.json")),
+        (_bootstrap_components_json, resolve_components_json_path),
+        (_bootstrap_deviation_rules_example, example("deviation_rules.example.json")),
+        (_bootstrap_deviation_rules_schema, example("deviation_rules.schema.json")),
+        (_bootstrap_deviation_rules_json, resolve_deviation_rules_json_path),
+    )
+
+
 def _bootstrap_config_pack_artifacts() -> tuple[list[str], bool]:
     """Config/scenarios/tariffs/grid_fees/house/components/deviation artifacts.
 
@@ -549,38 +578,9 @@ def _bootstrap_config_pack_artifacts() -> tuple[list[str], bool]:
     config_just_created = _bootstrap_config_json()
     if config_just_created:
         created.append(resolve_config_json_path())
-    if _bootstrap_backtesting_scenarios_example():
-        created.append(config_path("backtesting_scenarios.example.json"))
-    if _bootstrap_backtesting_scenarios_schema():
-        created.append(config_path("backtesting_scenarios.schema.json"))
-    if _bootstrap_backtesting_scenarios_json():
-        created.append(resolve_backtesting_scenarios_json_path())
-    if _bootstrap_tariffs_example():
-        created.append(config_path("tariffs.example.json"))
-    if _bootstrap_tariffs_schema():
-        created.append(config_path("tariffs.schema.json"))
-    if _bootstrap_tariffs_json():
-        created.append(resolve_tariffs_json_path())
-    if _bootstrap_grid_fees_json():
-        created.append(resolve_grid_fees_json_path())
-    if _bootstrap_house_profiles_example():
-        created.append(config_path("house_profiles.example.json"))
-    if _bootstrap_house_profiles_schema():
-        created.append(config_path("house_profiles.schema.json"))
-    if _bootstrap_house_profiles_json():
-        created.append(resolve_house_profiles_json_path())
-    if _bootstrap_components_example():
-        created.append(config_path("components.example.json"))
-    if _bootstrap_components_schema():
-        created.append(config_path("components.schema.json"))
-    if _bootstrap_components_json():
-        created.append(resolve_components_json_path())
-    if _bootstrap_deviation_rules_example():
-        created.append(config_path("deviation_rules.example.json"))
-    if _bootstrap_deviation_rules_schema():
-        created.append(config_path("deviation_rules.schema.json"))
-    if _bootstrap_deviation_rules_json():
-        created.append(resolve_deviation_rules_json_path())
+    for step, path_of in _config_pack_steps():
+        if step():
+            created.append(path_of())
     return created, config_just_created
 
 

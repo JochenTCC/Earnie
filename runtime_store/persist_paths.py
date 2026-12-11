@@ -747,21 +747,37 @@ def resolve_dotenv_path() -> str:
     # Explicit ENV_PATH (launch.json / greenfield): stay inside that tree.
     # Do not fall back to legacy config/.env (often still points at NAS).
     if _env_path_explicit():
-        if os.path.isfile(preferred_dotenv):
-            return preferred_dotenv
-        if os.path.isfile(_LEGACY_DOTENV):
-            return _LEGACY_DOTENV
-        return preferred_dotenv
+        return _dotenv_in_explicit_env_path(preferred_dotenv)
     config_directory = _config_directory_from_env()
     if config_directory:
-        co_located = os.path.join(config_directory, ".env")
-        if os.path.isfile(co_located):
+        co_located = _co_located_dotenv(config_directory, preferred_dotenv)
+        if co_located is not None:
             return co_located
-        # Prefer co-located path for new bootstraps when CONFIG_PATH is set.
-        if not os.path.isfile(preferred_dotenv) and not os.path.isfile(
-            _LEGACY_DOTENV_IN_CONFIG
-        ):
-            return co_located
+    return _existing_or_default_dotenv(preferred_dotenv, config_directory)
+
+
+def _dotenv_in_explicit_env_path(preferred_dotenv: str) -> str:
+    if os.path.isfile(preferred_dotenv):
+        return preferred_dotenv
+    if os.path.isfile(_LEGACY_DOTENV):
+        return _LEGACY_DOTENV
+    return preferred_dotenv
+
+
+def _co_located_dotenv(config_directory: str, preferred_dotenv: str) -> str | None:
+    """``.env`` next to the config dir when it exists or nothing else exists yet, else None."""
+    co_located = os.path.join(config_directory, ".env")
+    if os.path.isfile(co_located):
+        return co_located
+    # Prefer co-located path for new bootstraps when CONFIG_PATH is set.
+    if not os.path.isfile(preferred_dotenv) and not os.path.isfile(
+        _LEGACY_DOTENV_IN_CONFIG
+    ):
+        return co_located
+    return None
+
+
+def _existing_or_default_dotenv(preferred_dotenv: str, config_directory: str | None) -> str:
     if os.path.isfile(preferred_dotenv):
         return preferred_dotenv
     # Prefer repo-root .env over legacy config/.env when preferred is missing.

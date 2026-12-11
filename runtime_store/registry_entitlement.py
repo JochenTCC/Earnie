@@ -322,24 +322,34 @@ def _verify_sig_for_status(
     """Return (ok, detail_on_failure)."""
     alg = str(data.get("sig_alg") or "").strip()
     if alg == SIG_ALG_ED25519:
-        key_path = public_key_path or bundled_registry_pubkey_path()
-        if not key_path or not os.path.isfile(key_path):
-            return False, "Ed25519 public key not found"
-        try:
-            pub = load_ed25519_public_key(key_path)
-        except (OSError, ValueError) as exc:
-            return False, f"Ed25519 public key load error: {exc}"
-        if not verify_entitlement_ed25519(data, pub):
-            return False, "Ed25519 signature mismatch"
-        return True, ""
+        return _verify_ed25519_for_status(data, public_key_path)
     if alg == SIG_ALG_HMAC:
-        sec = secret if secret is not None else read_env("REGISTRY_DEV_SECRET")
-        if not sec:
-            return False, "EARNIE_REGISTRY_DEV_SECRET not set"
-        if not verify_entitlement_sig(data, sec):
-            return False, "HMAC mismatch"
-        return True, ""
+        return _verify_hmac_for_status(data, secret)
     return False, f"unsupported sig_alg: {alg}"
+
+
+def _verify_ed25519_for_status(
+    data: dict[str, Any], public_key_path: str | None
+) -> tuple[bool, str]:
+    key_path = public_key_path or bundled_registry_pubkey_path()
+    if not key_path or not os.path.isfile(key_path):
+        return False, "Ed25519 public key not found"
+    try:
+        pub = load_ed25519_public_key(key_path)
+    except (OSError, ValueError) as exc:
+        return False, f"Ed25519 public key load error: {exc}"
+    if not verify_entitlement_ed25519(data, pub):
+        return False, "Ed25519 signature mismatch"
+    return True, ""
+
+
+def _verify_hmac_for_status(data: dict[str, Any], secret: str | None) -> tuple[bool, str]:
+    sec = secret if secret is not None else read_env("REGISTRY_DEV_SECRET")
+    if not sec:
+        return False, "EARNIE_REGISTRY_DEV_SECRET not set"
+    if not verify_entitlement_sig(data, sec):
+        return False, "HMAC mismatch"
+    return True, ""
 
 
 def _evaluate_loaded_entitlement(

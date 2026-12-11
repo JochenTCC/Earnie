@@ -175,6 +175,13 @@ def expand_packed_configs(recorder_root: Path | str) -> int:
     rebuilt = {name: _rebuild_snapshot_bytes(name, entry, lines) for name, entry in snapshots.items()}
     configs = root / "configs"
     configs.mkdir(parents=True, exist_ok=True)
+    _write_snapshot_files(configs, rebuilt)
+    pack_path.unlink()
+    return len(rebuilt)
+
+
+def _write_snapshot_files(configs: Path, rebuilt: dict[str, bytes]) -> None:
+    """Write ``configs/<name>.json``; an existing equal file is kept, a different one raises."""
     for name, data in rebuilt.items():
         target = configs / f"{name}.json"
         if target.is_file():
@@ -184,8 +191,6 @@ def expand_packed_configs(recorder_root: Path | str) -> int:
         tmp = target.with_suffix(".json.tmp")
         tmp.write_bytes(data)
         tmp.replace(target)
-    pack_path.unlink()
-    return len(rebuilt)
 
 
 def segment_xz_arcname(arcname: str) -> str:

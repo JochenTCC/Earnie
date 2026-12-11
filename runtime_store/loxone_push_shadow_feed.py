@@ -50,23 +50,11 @@ def _inbox_row_from_shadow_feed(ehal_id: str) -> dict[str, Any] | None:
 
     Does not warn on miss — callers warn if the feed has no row for *ehal_id*.
     """
-    try:
-        from runtime_store.shadow.mode import is_shadow_mode
-        from runtime_store.shadow.hooks import lookup_record
-
-        if not is_shadow_mode():
-            return None
-        record = lookup_record(_shadow_feed_key(ehal_id), log_missing=False)
-    except Exception:  # noqa: BLE001
-        return None
+    record = _shadow_feed_record(ehal_id)
     if not isinstance(record, dict):
         return None
     payload = record.get("payload")
-    raw = ""
-    if isinstance(payload, dict):
-        raw = str((payload.get("LL") or {}).get("value") or "").strip()
-    elif payload is not None:
-        raw = str(payload).strip()
+    raw = _raw_from_payload(payload)
     if not raw:
         if record.get("ok"):
             return None
@@ -88,12 +76,38 @@ def _inbox_row_from_shadow_feed(ehal_id: str) -> dict[str, Any] | None:
         "count": 1,
         "source": SHADOW_FEED_SOURCE,
     }
+    _copy_change_info(row, payload)
+    return row
+
+
+def _shadow_feed_record(ehal_id: str) -> Any:
+    """Shadow feed record of ``loxone:io:<id>``; None outside Shadow mode or on error."""
+    try:
+        from runtime_store.shadow.mode import is_shadow_mode
+        from runtime_store.shadow.hooks import lookup_record
+
+        if not is_shadow_mode():
+            return None
+        return lookup_record(_shadow_feed_key(ehal_id), log_missing=False)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _raw_from_payload(payload: Any) -> str:
+    if isinstance(payload, dict):
+        return str((payload.get("LL") or {}).get("value") or "").strip()
+    if payload is not None:
+        return str(payload).strip()
+    return ""
+
+
+def _copy_change_info(row: dict[str, Any], payload: Any) -> None:
+    """Prod's change tracking (``changed_ts`` / ``change_ema_s``) from the LL entry."""
     entry = payload.get("LL") if isinstance(payload, dict) else None
     if isinstance(entry, dict):
         for key in ("changed_ts", "change_ema_s"):
             if entry.get(key) is not None:
                 row[key] = entry[key]
-    return row
 
 
 def _shadow_feed_signals_for_read(ehal_id: str) -> dict[str, dict[str, Any]]:

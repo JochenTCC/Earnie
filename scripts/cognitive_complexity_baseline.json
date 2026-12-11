@@ -9,26 +9,6 @@
     "data/modeled_climate.py::_planning_systems_from_scenario": 18,
     "data/modeled_climate.py::_surfaces_for_profile": 19,
     "data/pv_forecast.py::_check_and_fetch_api_data": 20,
-    "data/tared_slot_prices.py::pricing_reference": 17,
-    "runtime_store/bootstrap.py::_bootstrap_config_pack_artifacts": 19,
-    "runtime_store/dotenv_io.py::_atomic_write_dotenv": 17,
-    "runtime_store/loxone_push_shadow_feed.py::_inbox_row_from_shadow_feed": 18,
-    "runtime_store/main_daemon.py::start": 16,
-    "runtime_store/migrate_v4.py::migrate_plant_ess_to_components": 20,
-    "runtime_store/migration/steps/grid_area_levies.py::apply": 18,
-    "runtime_store/migration/steps/ha_pull_removal.py::_clear_house_ha_entity_ids": 17,
-    "runtime_store/migration/steps/ha_pull_removal.py::_house_has_ha_entity_ids": 16,
-    "runtime_store/migration/steps/heat_source.py::_iter_thermal_consumers": 16,
-    "runtime_store/migration/steps/loxone_binding_names.py::_house_has_names": 16,
-    "runtime_store/migration/steps/retire_plant_pv_binding.py::_copy_plant_to_sole_inv": 16,
-    "runtime_store/migration/steps/retire_plant_pv_binding.py::_missing_inv_pv_for_attached": 16,
-    "runtime_store/migration/steps/scenario_feed_in.py::questions_for": 16,
-    "runtime_store/migration/steps/wallboxes.py::_rewrite_ev": 16,
-    "runtime_store/migration/steps/wallboxes.py::apply": 19,
-    "runtime_store/persist_paths.py::resolve_dotenv_path": 18,
-    "runtime_store/pv_forecast_compare_view.py::series_by_source": 20,
-    "runtime_store/recorder_config_pack.py::expand_packed_configs": 16,
-    "runtime_store/registry_entitlement.py::_verify_sig_for_status": 17,
-    "runtime_store/savings_ledger.py::close_day": 17
+    "data/tared_slot_prices.py::pricing_reference": 17
   }
 }
