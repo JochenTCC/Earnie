@@ -627,7 +627,8 @@ def render_strom() -> None:
         st.warning("Bitte zuerst im Schritt „Haus“ das Land wählen; die Tarife hängen davon ab.")
         return
     _render_tariff(values, direction="import", land=land, question_id="import_tariff_id", positive=True)
-    if answers[STEP_PV_BATTERIE].get("has_pv") == "yes":
+    # A planned PV system feeds in in its comparison scenario: it needs the export tariff too.
+    if answers[STEP_PV_BATTERIE].get("has_pv") in ("yes", PLAN):
         _render_tariff(
             values, direction="export", land=land, question_id="export_tariff_id", positive=False
         )

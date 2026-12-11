@@ -85,7 +85,7 @@ Scheitert ein Teil, bleibt alles wie vorher und die Seite zeigt die Meldung. All
 
 ## Erstes Ergebnis
 
-Nach dem Übernehmen zeigt die Seite **Jetzt rechnen**. Der Knopf wechselt in den **Szenario-Explorer**, erzeugt dort die Verbrauchsdaten aus dem Hausprofil (dafür lädt Earnie Klimadaten von Open-Meteo) und rechnet das Ist-Szenario und alle Vergleichsszenarien über den Standardzeitraum, mit den Voreinstellungen der Seite. Das dauert je nach Rechner einige Minuten; der Fortschritt erscheint im Szenario-Explorer. Schlägt die Erzeugung der Verbrauchsdaten fehl, zeigt der Szenario-Explorer die Meldung und rechnet nicht.
+Nach dem Übernehmen zeigt die Seite **Jetzt rechnen**. Der Knopf wechselt in den **Szenario-Explorer**, erzeugt dort die Verbrauchsdaten aus dem Hausprofil (dafür lädt Earnie Klimadaten von Open-Meteo) und rechnet das Ist-Szenario und alle Vergleichsszenarien über den Standardzeitraum, mit den Voreinstellungen der Seite. Das dauert je nach Rechner einige Minuten; der Fortschritt erscheint im Szenario-Explorer. Schlägt die Erzeugung der Verbrauchsdaten fehl, zeigt der Szenario-Explorer die Meldung und rechnet nicht. Läuft im Szenario-Explorer schon eine Berechnung, startet das erste Ergebnis nicht; nach deren Ende rechnen Sie mit dem Startknopf des Szenario-Explorers neu.
 
 Darunter steht die Liste **So wird das Ergebnis genauer**: gemessenen Verbrauch hochladen, Heizung anlegen, Batterie, Wechselrichter und PV genauer beschreiben, Geräte und E-Auto prüfen, jeweils mit dem Ort im Hauskonfigurator.
 

@@ -576,9 +576,16 @@ def _start_requested_first_result(*, cons_data_ready: bool, horizon_mode: str) -
         first_result_requested,
     )
 
-    if not first_result_requested() or active_backtesting_run() is not None:
+    if not first_result_requested():
         return
     clear_first_result_request()
+    if active_backtesting_run() is not None:
+        # Dropped, not kept: a kept request would start a second run on its own later.
+        st.info(
+            "Es läuft bereits eine Berechnung. Das erste Ergebnis startet deshalb nicht; "
+            "nach ihrem Ende mit dem Startknopf neu rechnen."
+        )
+        return
     if not cons_data_ready:
         st.error(
             "Das erste Ergebnis kann nicht starten: Es gibt keine passenden Verbrauchsdaten "

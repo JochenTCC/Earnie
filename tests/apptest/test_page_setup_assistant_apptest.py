@@ -94,7 +94,7 @@ def _fill_eauto(at: AppTest, *, km_workday: float = 40.0) -> AppTest:
     return _run(at.radio(key="sa_ev_connection").set_value("wallbox_11"))
 
 
-def _walk_to_proposal(at: AppTest) -> AppTest:
+def _walk_to_proposal(at: AppTest, *, pv: str = "yes") -> AppTest:
     _fill_haus(at)
     _next(at)
     _run(at.number_input(key="sa_haushalt_persons").set_value(3))
@@ -109,8 +109,9 @@ def _walk_to_proposal(at: AppTest) -> AppTest:
     at.number_input(key="sa_heat_area").set_value(140.0)
     _run(at.radio(key="sa_heat_age").set_value("existing"))
     _next(at)
-    _run(at.radio(key="sa_pv_has").set_value("yes"))
-    at.number_input(key="sa_pv_kwp").set_value(8.2)
+    _run(at.radio(key="sa_pv_has").set_value(pv))
+    if pv == "yes":
+        at.number_input(key="sa_pv_kwp").set_value(8.2)  # „planen“: empty → rule of thumb
     at.radio(key="sa_pv_direction").set_value("SW")
     _run(at.radio(key="sa_pv_pitch").set_value("normal"))
     _run(at.radio(key="sa_bat_has").set_value("plan"))  # capacity empty → rule of thumb
@@ -155,6 +156,15 @@ def test_empty_config_reaches_a_ready_reference_scenario(config_dir, searches):
     from ui import setup_readiness
 
     assert setup_readiness.is_planning_ready() is True
+
+
+def test_planned_pv_asks_for_the_export_tariff_and_reaches_the_proposal(config_dir, searches):
+    """„PV: planen“ needs an export tariff for its comparison scenario, so step Strom asks for it."""
+    at = _walk_to_proposal(_run(_page_app()), pv="plan")
+    text = _text(at)
+    assert "Einspeisetarif" not in " ".join(e.value for e in at.error)
+    assert "Mit PV" in text
+    assert not [b for b in at.button if b.key and b.key.startswith("sa_gap_")]
 
 
 def test_answers_are_kept_when_the_page_is_opened_again(config_dir, searches):
@@ -286,3 +296,33 @@ def test_first_result_request_starts_the_explorer_run_once(ready):
     else:
         assert started == []
         assert "keine passenden Verbrauchsdaten" in errors[0]
+
+
+def _first_result_while_running() -> None:
+    import streamlit as st
+
+    import ui.backtesting  # noqa: F401  (imports ui.backtesting_run in the app's order)
+    from ui import backtesting_run
+    from ui.setup_assistant_run import FIRST_RESULT_KEY
+
+    if "started" not in st.session_state:
+        st.session_state[FIRST_RESULT_KEY] = True
+        st.session_state["started"] = []
+        st.session_state["active"] = True
+    backtesting_run.active_backtesting_run = lambda: object() if st.session_state["active"] else None
+    backtesting_run._execute_backtesting_run = lambda **kw: st.session_state["started"].append(kw)
+    backtesting_run._start_requested_first_result(cons_data_ready=True, horizon_mode="h")
+
+
+def test_first_result_request_during_a_running_calculation_is_dropped_with_a_notice():
+    """No second run starting on its own once the running one has finished."""
+    at = _run(AppTest.from_function(_first_result_while_running))
+    notice = " ".join(i.value for i in at.info)
+    at.session_state["active"] = False  # the running calculation has finished
+    at = _run(at)
+
+    from ui.setup_assistant_run import FIRST_RESULT_KEY
+
+    assert "läuft bereits" in notice
+    assert at.session_state["started"] == []
+    assert FIRST_RESULT_KEY not in at.session_state
