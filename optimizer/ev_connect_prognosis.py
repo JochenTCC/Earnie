@@ -210,6 +210,23 @@ def _phase_with_ready_at(
     )
 
 
+def _scheduled_connect_phase(
+    horizon_start: datetime,
+    consumer: dict,
+    *,
+    available_from: datetime,
+    scheduled_from: datetime,
+) -> str:
+    """Phase of a scheduled connect: before arrival, or late return when shifted."""
+    missed = _today_connect_slot_missed(horizon_start, consumer)
+    if not missed and available_from == scheduled_from and scheduled_from > horizon_start:
+        return PHASE_BEFORE_ARRIVAL
+    if available_from == scheduled_from and scheduled_from <= horizon_start:
+        # scheduled already "now" from overnight-style baseline (should be rare here)
+        return PHASE_BEFORE_ARRIVAL
+    return PHASE_LATE_RETURN
+
+
 def resolve_connect_prognosis(
     horizon_start: datetime,
     consumer: dict,
@@ -273,14 +290,9 @@ def resolve_connect_prognosis(
     if available_from is None or deadline <= available_from:
         return _inactive("keine gültige Fertigstellungszeit")
 
-    missed = _today_connect_slot_missed(horizon_start, consumer)
-    if not missed and available_from == scheduled_from and scheduled_from > horizon_start:
-        phase = PHASE_BEFORE_ARRIVAL
-    elif available_from == scheduled_from and scheduled_from <= horizon_start:
-        # scheduled already "now" from overnight-style baseline (should be rare here)
-        phase = PHASE_BEFORE_ARRIVAL
-    else:
-        phase = PHASE_LATE_RETURN
+    phase = _scheduled_connect_phase(
+        horizon_start, consumer, available_from=available_from, scheduled_from=scheduled_from
+    )
 
     return ConnectPrognosis(
         phase=phase,

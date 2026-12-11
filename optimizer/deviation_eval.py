@@ -526,12 +526,7 @@ def evaluate_slot_deviations(
     categories = rules_doc["categories"]
     fallback = str(rules_doc["fallback"]["on_unclassified_mismatch"])
 
-    enabled = [rule for rule in rules_doc["rules"] if rule.get("enabled", True)]
-    by_scope: dict[str, list[dict[str, Any]]] = {}
-    for rule in enabled:
-        by_scope.setdefault(str(rule["scope"]), []).append(rule)
-    for scope_rules in by_scope.values():
-        scope_rules.sort(key=lambda item: int(item["priority"]), reverse=True)
+    by_scope = _enabled_rules_by_scope(rules_doc["rules"])
 
     events: list[DeviationEvent] = []
     matched_scopes: set[str] = set()
@@ -543,12 +538,38 @@ def evaluate_slot_deviations(
                 break
 
     if fallback != "none":
-        for scope, flex in facts.consumers.items():
-            if scope in matched_scopes:
-                continue
-            tol = _power_tolerance(tolerances)
-            if flex.soll_kw > tol and (flex.soll_kw - flex.ist_kw) > tol:
-                events.append(_fallback_event(scope, fallback, facts, categories))
+        events.extend(
+            _fallback_events(facts, matched_scopes, fallback, tolerances, categories)
+        )
+    return events
+
+
+def _enabled_rules_by_scope(rules: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+    """Enabled rules per scope (first-seen scope order), highest priority first."""
+    enabled = [rule for rule in rules if rule.get("enabled", True)]
+    by_scope: dict[str, list[dict[str, Any]]] = {}
+    for rule in enabled:
+        by_scope.setdefault(str(rule["scope"]), []).append(rule)
+    for scope_rules in by_scope.values():
+        scope_rules.sort(key=lambda item: int(item["priority"]), reverse=True)
+    return by_scope
+
+
+def _fallback_events(
+    facts: SlotDeviationFacts,
+    matched_scopes: set[str],
+    fallback: str,
+    tolerances: dict[str, float],
+    categories: dict[str, dict[str, str]],
+) -> list[DeviationEvent]:
+    """Fallback events for consumers below their setpoint that no rule classified."""
+    events: list[DeviationEvent] = []
+    for scope, flex in facts.consumers.items():
+        if scope in matched_scopes:
+            continue
+        tol = _power_tolerance(tolerances)
+        if flex.soll_kw > tol and (flex.soll_kw - flex.ist_kw) > tol:
+            events.append(_fallback_event(scope, fallback, facts, categories))
     return events
 
 

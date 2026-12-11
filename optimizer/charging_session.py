@@ -159,6 +159,18 @@ def sync_open_charging_deadlines(
     Unplug allein löscht den Latch nicht (Kurzunterbrechung vor FertigUm).
     """
     fulfilled = plug_cycle_fulfilled or {}
+    out = _still_open_deadlines(open_deadlines, fulfilled, now)
+    for cid, ctx in charging_contexts.items():
+        _sync_context_deadline(out, str(cid), ctx, fulfilled, now)
+    return out
+
+
+def _still_open_deadlines(
+    open_deadlines: dict[str, str] | None,
+    fulfilled: dict[str, bool],
+    now: dt.datetime,
+) -> dict[str, str]:
+    """Latched deadlines that are neither fulfilled nor reached."""
     out: dict[str, str] = {}
     for cid, raw_dl in (open_deadlines or {}).items():
         if fulfilled.get(cid):
@@ -167,22 +179,29 @@ def sync_open_charging_deadlines(
         if deadline is None or deadline_reached(now, deadline):
             continue
         out[str(cid)] = deadline.isoformat(timespec="seconds")
-
-    for cid, ctx in charging_contexts.items():
-        key = str(cid)
-        if fulfilled.get(key):
-            out.pop(key, None)
-            continue
-        if _context_marks_cycle_complete(ctx):
-            out.pop(key, None)
-            continue
-        if ctx.get("plugged_in") is not True or not ctx.get("active", True):
-            continue
-        deadline = ctx.get("deadline")
-        if not isinstance(deadline, dt.datetime) or deadline_reached(now, deadline):
-            continue
-        out[key] = deadline.isoformat(timespec="seconds")
     return out
+
+
+def _sync_context_deadline(
+    out: dict[str, str],
+    key: str,
+    ctx: dict,
+    fulfilled: dict[str, bool],
+    now: dt.datetime,
+) -> None:
+    """Drops the latch of a finished cycle; latches the deadline of an active plugged context."""
+    if fulfilled.get(key):
+        out.pop(key, None)
+        return
+    if _context_marks_cycle_complete(ctx):
+        out.pop(key, None)
+        return
+    if ctx.get("plugged_in") is not True or not ctx.get("active", True):
+        return
+    deadline = ctx.get("deadline")
+    if not isinstance(deadline, dt.datetime) or deadline_reached(now, deadline):
+        return
+    out[key] = deadline.isoformat(timespec="seconds")
 
 
 def parse_open_charging_deadline(

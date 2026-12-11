@@ -482,6 +482,12 @@ def immediate_charging_labels_from_main_state(main_state: dict | None) -> list[s
     ctx = (main_state.get("charging_contexts") or {}).get(cid) or {}
     if ctx.get("immediate_charge"):
         return immediate_charging_labels({cid: ctx})
+    return _live_immediate_charging_labels(main_state, consumer, ctx)
+
+
+def _live_immediate_charging_labels(main_state: dict, consumer: dict, ctx: dict) -> list[str]:
+    """Label aus Live-Leistung bzw. Kontext, wenn der Kontext selbst kein Sofort-Laden zeigt."""
+    cid = str(consumer["id"])
     flex_kw = flex_kw_lookup(main_state.get("flex_live_kw") or {}, consumer)
     threshold = charging_power_threshold_kw()
     target_kwh = ctx.get("target_kwh")

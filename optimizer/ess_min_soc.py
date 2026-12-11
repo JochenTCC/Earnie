@@ -61,6 +61,35 @@ def _virtual(reserves: list[dict[str, Any]]) -> list[dict[str, Any]]:
     )
 
 
+def _state_contributions(
+    virtual: list[dict[str, Any]],
+    states: dict[str, str],
+    latches: dict[str, float],
+) -> tuple[dict[str, float], dict[str, float], list[dict[str, Any]]]:
+    """Contributions known from the reserve states and latches; reserves still to latch."""
+    contributions: dict[str, float] = {}
+    new_latches: dict[str, float] = {}
+    latching: list[dict[str, Any]] = []
+    for reserve in virtual:
+        ps_id = str(reserve["powerstation_id"])
+        state = states[ps_id]
+        target = max(0.0, float(reserve.get("target_kwh") or 0.0))
+        if state == STATE_STANDBY:
+            contributions[ps_id] = target
+        elif state == STATE_DISCHARGING:
+            contributions[ps_id] = 0.0
+        elif state in (STATE_EMPTY, STATE_CHARGING):
+            if ps_id in latches:
+                held = min(target, max(0.0, latches[ps_id]))
+                contributions[ps_id] = held
+                new_latches[ps_id] = held
+            else:
+                latching.append(reserve)
+        else:
+            raise ValueError(f"set_ess_min_soc: Reserve {ps_id} hat unbekannten Zustand {state!r}")
+    return contributions, new_latches, latching
+
+
 def compute_target(
     *,
     base_min_soc: float,
@@ -85,26 +114,7 @@ def compute_target(
     latches = {str(k): float(v) for k, v in (hold_kwh or {}).items()}
     virtual = _virtual(reserves)
     states = {str(r["powerstation_id"]): str(r.get("state") or STATE_EMPTY) for r in virtual}
-    contributions: dict[str, float] = {}
-    new_latches: dict[str, float] = {}
-    latching: list[dict[str, Any]] = []
-    for reserve in virtual:
-        ps_id = str(reserve["powerstation_id"])
-        state = states[ps_id]
-        target = max(0.0, float(reserve.get("target_kwh") or 0.0))
-        if state == STATE_STANDBY:
-            contributions[ps_id] = target
-        elif state == STATE_DISCHARGING:
-            contributions[ps_id] = 0.0
-        elif state in (STATE_EMPTY, STATE_CHARGING):
-            if ps_id in latches:
-                held = min(target, max(0.0, latches[ps_id]))
-                contributions[ps_id] = held
-                new_latches[ps_id] = held
-            else:
-                latching.append(reserve)
-        else:
-            raise ValueError(f"set_ess_min_soc: Reserve {ps_id} hat unbekannten Zustand {state!r}")
+    contributions, new_latches, latching = _state_contributions(virtual, states, latches)
     # Latch what the reading shows above the base and the other reserves (whole percent,
     # rounded down: the device must not sit above the true SoC).
     reading_kwh = math.floor(float(soc_reading) + _EPS) / 100.0 * capacity
@@ -177,6 +187,23 @@ class MinSocDecision:
         return self.device_pct
 
 
+def _write_reason_and_need(
+    target_pct: float,
+    last_pct: float | None,
+    step_reason: str | None,
+    startup: bool,
+) -> tuple[str, bool]:
+    """Reason of a write and whether the change reaches its threshold."""
+    if last_pct is None:
+        return ("Start" if startup else "erste Schreibung"), True
+    diff = abs(float(target_pct) - float(last_pct))
+    if step_reason is not None:
+        reason, threshold = step_reason, STEP_MIN_PCT
+    else:
+        reason, threshold = ("Start" if startup else "Drift"), DRIFT_MIN_PCT
+    return reason, diff + _EPS >= threshold
+
+
 def decide_write(
     *,
     target_pct: float,
@@ -198,17 +225,7 @@ def decide_write(
         device_pct = last_pct
     if int(cap) < 1:
         raise ValueError(f"set_ess_min_soc: Tageslimit {cap} muss >= 1 sein")
-    if last_pct is None:
-        reason = "Start" if startup else "erste Schreibung"
-        threshold = 0.0
-        needed = True
-    else:
-        diff = abs(float(target_pct) - float(last_pct))
-        if step_reason is not None:
-            reason, threshold = step_reason, STEP_MIN_PCT
-        else:
-            reason, threshold = ("Start" if startup else "Drift"), DRIFT_MIN_PCT
-        needed = diff + _EPS >= threshold
+    reason, needed = _write_reason_and_need(target_pct, last_pct, step_reason, startup)
     blocked = needed and int(writes_today) >= int(cap)
     return MinSocDecision(
         target_pct=float(target_pct),

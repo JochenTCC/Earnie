@@ -156,6 +156,27 @@ def _contrib_for_grid_tied_inverter(
     return uncapped
 
 
+def _grid_tied_inverter_id(inv: object) -> str | None:
+    """Id of a grid-tied inverter entry; None for non-dicts, entries without id and island inverters."""
+    if not isinstance(inv, dict):
+        return None
+    inv_id = str(inv.get("id") or "").strip()
+    if not inv_id:
+        return None
+    ac = str(inv.get("ac_connection") or "grid_tied").strip().lower()
+    if ac == "island":
+        return None
+    return inv_id
+
+
+def _optional_float(raw: object) -> float | None:
+    """float(raw); None when raw is None or not a number."""
+    try:
+        return float(raw) if raw is not None else None
+    except (TypeError, ValueError):
+        return None
+
+
 def physical_max_export_kw_from_inverters(
     *,
     inverters: Sequence[dict],
@@ -171,27 +192,12 @@ def physical_max_export_kw_from_inverters(
     """
     total = 0.0
     for inv in inverters:
-        if not isinstance(inv, dict):
+        inv_id = _grid_tied_inverter_id(inv)
+        if inv_id is None:
             continue
-        inv_id = str(inv.get("id") or "").strip()
-        if not inv_id:
-            continue
-        ac = str(inv.get("ac_connection") or "grid_tied").strip().lower()
-        if ac == "island":
-            continue
-        max_ac = inv.get("max_ac_power_kw")
-        max_pv = inv.get("max_pv_input_kw")
-        try:
-            max_ac_f = float(max_ac) if max_ac is not None else None
-        except (TypeError, ValueError):
-            max_ac_f = None
-        try:
-            max_pv_f = float(max_pv) if max_pv is not None else None
-        except (TypeError, ValueError):
-            max_pv_f = None
         total += _contrib_for_grid_tied_inverter(
-            max_ac_power_kw=max_ac_f,
-            max_pv_input_kw=max_pv_f,
+            max_ac_power_kw=_optional_float(inv.get("max_ac_power_kw")),
+            max_pv_input_kw=_optional_float(inv.get("max_pv_input_kw")),
             pv_kwp=float(pv_kwp_by_inverter.get(inv_id) or 0.0),
             force_discharge_kw=float(
                 force_discharge_kw_by_inverter.get(inv_id) or 0.0

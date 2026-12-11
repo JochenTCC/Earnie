@@ -379,6 +379,22 @@ def _record_preset_slot(
     bucket[consumer_id] = float(power)
 
 
+def _logged_ev_stays_in_milp(
+    consumer: dict,
+    matrix: list[dict[str, Any]],
+    rem: float,
+    params: dict[str, float] | None,
+    *,
+    dt_h: float,
+) -> bool:
+    """Logged-day EV without horizon placement: False when Modus B runs outside the MILP."""
+    if ev_in_modus_b(consumer, matrix, rem, params) and not ev_modus_b_uses_milp(
+        consumer, matrix, rem, params, dt_h=dt_h
+    ):
+        return False
+    return True
+
+
 def split_eauto_preset(
     planned_consumers: list,
     matrix: list[dict[str, Any]],
@@ -417,15 +433,11 @@ def split_eauto_preset(
             placement = ev_preset_horizon_placement(
                 matrix, consumer, rem, schedule_indices, ctx, params, dt_h=dt_h
             )
-            if placement is None:
-                if ev_in_modus_b(consumer, matrix, rem, params) and not ev_modus_b_uses_milp(
-                    consumer, matrix, rem, params, dt_h=dt_h
-                ):
-                    continue
+            if placement is not None:
+                slot, power = placement
+                _record_preset_slot(preset_by_slot, slot, cid, power)
+            elif _logged_ev_stays_in_milp(consumer, matrix, rem, params, dt_h=dt_h):
                 milp_consumers.append(consumer)
-                continue
-            slot, power = placement
-            _record_preset_slot(preset_by_slot, slot, cid, power)
             continue
         preset = ev_preset_power_now(
             matrix,

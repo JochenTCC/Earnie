@@ -217,15 +217,26 @@ class AssignmentEngine:
                 self._try_plug_match(now, wid, ev_obs)
         for wid in sorted(self.states):
             if self.states[wid].status == STATUS_PLUGGED_UNKNOWN:
-                if allow_test:
-                    self._try_start_test(now, wid, ev_obs, result)
-                elif self.states[wid].match_decided or self.states[wid].plugged_at is None:
-                    self.states[wid].note = "Probeladung nicht möglich (Sollwerte werden nicht gesendet)"
+                self._test_or_wait(now, wid, ev_obs, result, allow_test=allow_test)
         result.assignment_changed = self.assignments() != before_assign
         result.changed = result.assignment_changed or any(
             before[wid] != self.states[wid] for wid in self.states
         )
         return result
+
+    def _test_or_wait(
+        self,
+        now: datetime,
+        wid: str,
+        ev_obs: dict[str, EvObservation],
+        result: StepResult,
+        *,
+        allow_test: bool,
+    ) -> None:
+        if allow_test:
+            self._try_start_test(now, wid, ev_obs, result)
+        elif self.states[wid].match_decided or self.states[wid].plugged_at is None:
+            self.states[wid].note = "Probeladung nicht möglich (Sollwerte werden nicht gesendet)"
 
     def _track_ev_edges(self, now: datetime, ev_obs: dict[str, EvObservation]) -> None:
         for ev in self.evs.values():
@@ -331,6 +342,14 @@ class AssignmentEngine:
             )
             return
         ev_id = edged[0]
+        conflict = self._same_time_wallbox(wid, ev_id, window)
+        if conflict is not None:
+            state.note = f"Wallbox '{conflict}' wurde zur selben Zeit angesteckt"
+            return
+        self._assign(now, wid, ev_id, EVIDENCE_PLUG_MATCH)
+
+    def _same_time_wallbox(self, wid: str, ev_id: str, window: timedelta) -> str | None:
+        """Another undecided wallbox of the car plugged within the window of its edge (or at an unknown time)."""
         edge = self._ev_edge[ev_id]
         for other_id, other in self.states.items():
             if other_id == wid or other.status not in (STATUS_PLUGGED_UNKNOWN, STATUS_TESTING):
@@ -338,9 +357,8 @@ class AssignmentEngine:
             if other_id not in self.evs[ev_id].wallbox_ids:
                 continue
             if other.plugged_at is None or abs(edge - other.plugged_at) <= window:
-                state.note = f"Wallbox '{other_id}' wurde zur selben Zeit angesteckt"
-                return
-        self._assign(now, wid, ev_id, EVIDENCE_PLUG_MATCH)
+                return other_id
+        return None
 
     def _try_start_test(
         self,

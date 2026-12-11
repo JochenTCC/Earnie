@@ -84,29 +84,46 @@ def apply_appliance_schedules_to_matrix(
     updated = copy.deepcopy(matrix)
     slot_dt_h = _infer_rows_dt_h(updated)
     for entry in schedules.values():
-        start_raw = entry.get("start_at")
-        if not start_raw:
+        run = _schedule_run(entry)
+        if run is None:
             continue
-        start_at = align_to_planning_timezone(
-            datetime.fromisoformat(str(start_raw)), _planning_tz()
-        )
-        power_kw = float(entry.get("power_kw", 0.0) or 0.0)
-        runtime_h = float(entry.get("runtime_h", 0.0) or 0.0)
-        if power_kw <= 0 or runtime_h <= 0:
-            continue
-        for row in updated:
-            slot_start = _slot_datetime(row)
-            if slot_start is None:
-                continue
-            fraction = _power_fraction(slot_start, start_at, runtime_h, slot_dt_h)
-            if fraction <= 0:
-                continue
-            add_kw = round(power_kw * fraction, 3)
-            row["expected_p_act"] = round(float(row.get("expected_p_act", 0.0)) + add_kw, 3)
-            flex = dict(row.get("expected_flex_kw") or {})
-            total_flex = sum(float(v or 0.0) for v in flex.values())
-            row["expected_p_total"] = round(float(row.get("expected_p_act", 0.0)) + total_flex, 3)
+        _add_run_to_rows(updated, run, slot_dt_h)
     return updated
+
+
+def _schedule_run(entry: Mapping[str, Any]) -> tuple[datetime, float, float] | None:
+    """(Start, kW, Laufzeit h) eines Plans; None ohne Start oder ohne Leistung/Laufzeit."""
+    start_raw = entry.get("start_at")
+    if not start_raw:
+        return None
+    start_at = align_to_planning_timezone(
+        datetime.fromisoformat(str(start_raw)), _planning_tz()
+    )
+    power_kw = float(entry.get("power_kw", 0.0) or 0.0)
+    runtime_h = float(entry.get("runtime_h", 0.0) or 0.0)
+    if power_kw <= 0 or runtime_h <= 0:
+        return None
+    return start_at, power_kw, runtime_h
+
+
+def _add_run_to_rows(
+    rows: list[dict[str, Any]],
+    run: tuple[datetime, float, float],
+    slot_dt_h: float,
+) -> None:
+    start_at, power_kw, runtime_h = run
+    for row in rows:
+        slot_start = _slot_datetime(row)
+        if slot_start is None:
+            continue
+        fraction = _power_fraction(slot_start, start_at, runtime_h, slot_dt_h)
+        if fraction <= 0:
+            continue
+        add_kw = round(power_kw * fraction, 3)
+        row["expected_p_act"] = round(float(row.get("expected_p_act", 0.0)) + add_kw, 3)
+        flex = dict(row.get("expected_flex_kw") or {})
+        total_flex = sum(float(v or 0.0) for v in flex.values())
+        row["expected_p_total"] = round(float(row.get("expected_p_act", 0.0)) + total_flex, 3)
 
 
 def appliance_column_name(appliance: Mapping[str, Any]) -> str:
@@ -143,16 +160,10 @@ def appliance_kw_for_slot(
         appliance = lookup.get(str(appliance_id))
         if appliance is None:
             continue
-        start_raw = entry.get("start_at")
-        if not start_raw:
+        run = _schedule_run(entry)
+        if run is None:
             continue
-        start_at = align_to_planning_timezone(
-            datetime.fromisoformat(str(start_raw)), _planning_tz()
-        )
-        power_kw = float(entry.get("power_kw", 0.0) or 0.0)
-        runtime_h = float(entry.get("runtime_h", 0.0) or 0.0)
-        if power_kw <= 0 or runtime_h <= 0:
-            continue
+        start_at, power_kw, runtime_h = run
         fraction = _power_fraction(slot_start, start_at, runtime_h, dt_h)
         if fraction <= 0:
             continue

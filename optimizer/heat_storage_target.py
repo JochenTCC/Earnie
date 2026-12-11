@@ -81,6 +81,17 @@ def forced_charge_ids(model: Any, matrix: list, curtail_kw: float) -> list[str]:
     )
 
 
+def _level_after_run(levels: dict, cid: str, run: list[float]) -> float:
+    """Planned store level (kWh) at the end of the present run (the run starts at slot 0)."""
+    if cid not in levels:
+        raise ValueError(f"Ladeziel {cid}: Speicherstand fehlt im MILP.")
+    level_vars = levels[cid][1]
+    last_slot = len(run) - 1  # the run starts at slot 0
+    if last_slot not in level_vars.levels:
+        raise ValueError(f"Ladeziel {cid}: kein Speicherstand für Slot {last_slot}.")
+    return level_vars.level_kwh(last_slot)
+
+
 def heat_storage_targets(model: Any, forced: tuple[str, ...] | list[str] = ()) -> dict[str, float]:
     """Charge target per heat pump with a Live store plan (empty outside Live).
 
@@ -94,15 +105,7 @@ def heat_storage_targets(model: Any, forced: tuple[str, ...] | list[str] = ()) -
         if cid not in planned:
             continue
         run = planned_run_kw(model, cid)
-        level_after = None
-        if run:
-            if cid not in levels:
-                raise ValueError(f"Ladeziel {cid}: Speicherstand fehlt im MILP.")
-            level_vars = levels[cid][1]
-            last_slot = len(run) - 1  # the run starts at slot 0
-            if last_slot not in level_vars.levels:
-                raise ValueError(f"Ladeziel {cid}: kein Speicherstand für Slot {last_slot}.")
-            level_after = level_vars.level_kwh(last_slot)
+        level_after = _level_after_run(levels, cid, run) if run else None
         target = store_charge_target_c(plan, len(run), level_after)
         if run and cid in forced:
             target = round(float(plan.charge_max_c), 1)

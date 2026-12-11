@@ -136,6 +136,21 @@ __all__ = [
 ]
 
 
+def _overlay_consumer_columns(row: dict, consumer: dict, main_state: dict) -> None:
+    """Setzt die Verbraucher-Spalten von Stunde 0 aus dem Produktiv-Durchlauf."""
+    col = _consumer_column_name(consumer)
+    if col in row:
+        cid = consumer["id"]
+        row[col] = float((main_state.get("consumer_powers_kw") or {}).get(cid, 0.0) or 0.0)
+    pv_col = _consumer_pv_follow_column_name(consumer)
+    if pv_col in row:
+        cid = consumer["id"]
+        row[pv_col] = int((main_state.get("consumer_pv_follow") or {}).get(cid, 0) or 0)
+    imm_col = _consumer_immediate_charge_column_name(consumer)
+    if imm_col in row:
+        row[imm_col] = 0
+
+
 def overlay_main_run_on_rows(rows: list[dict], main_state: dict | None) -> list[dict]:
     """Ersetzt Stunde 0 durch den Produktiv-Durchlauf von main.py."""
     if not rows or not main_state or not main_state.get("success"):
@@ -148,17 +163,7 @@ def overlay_main_run_on_rows(rows: list[dict], main_state: dict | None) -> list[
     if "battery_plan_kw" in main_state:
         row["Geplante Batterie-Aktion (kW)"] = float(main_state["battery_plan_kw"])
     for consumer in config.get_flexible_consumers(optimizer_only=True):
-        col = _consumer_column_name(consumer)
-        if col in row:
-            cid = consumer["id"]
-            row[col] = float((main_state.get("consumer_powers_kw") or {}).get(cid, 0.0) or 0.0)
-        pv_col = _consumer_pv_follow_column_name(consumer)
-        if pv_col in row:
-            cid = consumer["id"]
-            row[pv_col] = int((main_state.get("consumer_pv_follow") or {}).get(cid, 0) or 0)
-        imm_col = _consumer_immediate_charge_column_name(consumer)
-        if imm_col in row:
-            row[imm_col] = 0
+        _overlay_consumer_columns(row, consumer, main_state)
     contexts = main_state.get("charging_contexts") or {}
     flex_live = main_state.get("flex_live_kw")
     apply_immediate_charge_chart_display(
@@ -218,6 +223,54 @@ def _save_consumer_state(state: dict) -> None:
         json.dump(payload, f, indent=2)
 
 
+def _remaining_daily_targets(
+    optimization_matrix: list | None,
+    consumer_daily_targets_kwh: dict | None,
+    contexts: dict[str, dict] | None,
+) -> dict:
+    """Tagesziele für die Restenergie: Horizont-Ziele mit Matrix, sonst Tagesziele."""
+    from data import consumer_targets
+
+    if optimization_matrix is None:
+        return consumer_targets.resolve_consumer_daily_targets()
+    daily_targets = resolve_horizon_consumer_targets_kwh(
+        optimization_matrix, consumer_daily_targets_kwh
+    )
+    if contexts is not None:
+        daily_targets = _apply_horizon_charging_limits(daily_targets, contexts)
+    return daily_targets
+
+
+def _charging_session_remaining(
+    consumer: dict,
+    ctx: dict,
+    sessions: dict,
+    daily_target: float,
+    plausibility: dict[str, dict],
+    *,
+    live_flex_kw: dict[str, float] | None,
+    trigger_snapshot: dict | None,
+) -> float:
+    """Restenergie einer Ladesession; trägt Plausibilitäts-Hinweise in ``plausibility`` ein."""
+    cid = consumer["id"]
+    booked = session_delivered_kwh(sessions, cid)
+    live_kw = flex_kw_lookup(live_flex_kw, consumer)
+    session = sessions.get(cid)
+    already, note = assess_session_delivery(
+        consumer,
+        ctx,
+        booked,
+        live_kw=live_kw,
+        trigger_snapshot=trigger_snapshot,
+        session=session,
+    )
+    if note is not None:
+        plausibility[cid] = note
+    return charging_session_remaining_kwh(
+        ctx, daily_target=daily_target, delivered_kwh=already
+    )
+
+
 def get_consumer_remaining_kwh(
     consumers: list | None = None,
     optimization_matrix: list | None = None,
@@ -230,7 +283,6 @@ def get_consumer_remaining_kwh(
     delivery_plausibility: dict[str, dict] | None = None,
 ) -> dict[str, float]:
     """Verbleibende Zielenergie aller optimierbaren Verbraucher (inkl. Loxone E-Auto)."""
-    from data import consumer_targets
     from data.consumer_targets import uses_loxone_debt_counter
     active = _active_consumers(consumers)
     contexts = charging_contexts
@@ -241,14 +293,9 @@ def get_consumer_remaining_kwh(
     state = _load_consumer_state(contexts, active)
     delivered = state.get("delivered", {})
     sessions = state.get("charging_sessions", {})
-    if optimization_matrix is not None:
-        daily_targets = resolve_horizon_consumer_targets_kwh(
-            optimization_matrix, consumer_daily_targets_kwh
-        )
-        if contexts is not None:
-            daily_targets = _apply_horizon_charging_limits(daily_targets, contexts)
-    else:
-        daily_targets = consumer_targets.resolve_consumer_daily_targets()
+    daily_targets = _remaining_daily_targets(
+        optimization_matrix, consumer_daily_targets_kwh, contexts
+    )
     remaining = {}
     plausibility = delivery_plausibility if delivery_plausibility is not None else {}
     plausibility.clear()
@@ -261,21 +308,14 @@ def get_consumer_remaining_kwh(
         ):
             already = 0.0
         elif is_charging_session_context(consumer, ctx):
-            booked = session_delivered_kwh(sessions, cid)
-            live_kw = flex_kw_lookup(live_flex_kw, consumer)
-            session = sessions.get(cid)
-            already, note = assess_session_delivery(
+            remaining[cid] = _charging_session_remaining(
                 consumer,
                 ctx,
-                booked,
-                live_kw=live_kw,
+                sessions,
+                daily_target,
+                plausibility,
+                live_flex_kw=live_flex_kw,
                 trigger_snapshot=trigger_snapshot,
-                session=session,
-            )
-            if note is not None:
-                plausibility[cid] = note
-            remaining[cid] = charging_session_remaining_kwh(
-                ctx, daily_target=daily_target, delivered_kwh=already
             )
             continue
         else:
