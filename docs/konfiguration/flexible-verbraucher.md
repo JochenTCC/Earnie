@@ -218,6 +218,7 @@ Der Verbraucher `type: thermal_annual` ist die Heizung des Hauses: Verweis auf d
 | `id`, `label` | Kennung und Bezeichnung des Heizsystems |
 | `heat_source` | Hauptwärmequelle, siehe [Wärmequelle](#haus-wärme-wärmequelle-heat_source) |
 | `heating_power_kw` | Pflicht, > 0. Heizleistung des Wärmeerzeugers in kW thermisch (Typenschild / Auslegung), für jede Wärmequelle |
+| `heating_surface_w_per_m2` | Pflicht bei Wärmepumpe, > 0, nur dort erlaubt. Leistung der Heizflächen je m² bei Normaußentemperatur; daraus folgt die Vorlauftemperatur, siehe [Wirkungsgrad je Stunde](#haus-wärme-cop-standardkennlinie) |
 | `min_on_quarterhours` | Mindestlaufzeit in Viertelstunden, nur bei Wärmepumpe und Stromheizung. Ganze Zahl ab 1; einen kleineren Wert lehnt Earnie beim Laden ab |
 | `heat_storage` | Optionaler Wärmespeicher, siehe [Wärmespeicher](#haus-wärme-optionaler-wärmespeicher-heat_storage) |
 | `parts` | Optionaler Heizstab, siehe [Heizstab](#haus-wärme-heizstab-im-wärmespeicher-parts) |
@@ -226,7 +227,7 @@ Der Verbraucher `type: thermal_annual` ist die Heizung des Hauses: Verweis auf d
 "heating_systems": [
   {"id": "heating_haus", "label": "Heizsystem Haus",
    "heat_source": {"type": "heat_pump", "heat_pump_type": "erde"},
-   "heating_power_kw": 8.2, "min_on_quarterhours": 4,
+   "heating_power_kw": 8.2, "heating_surface_w_per_m2": 25, "min_on_quarterhours": 4,
    "heat_storage": {"volume_liters": 800}}
 ]
 ```
@@ -242,10 +243,24 @@ Der Verbraucher `type: thermal_annual` ist die Heizung des Hauses: Verweis auf d
 Im Formular des Verbrauchers „Haus Wärme“ (Bereich **Hausprofil**, nur bei eingeschaltetem „Heizung betrachten“) stehen:
 
 - **Solarthermie-Kollektor:** Fläche, Neigung, Azimut. Sie bleiben am Verbraucher.
-- **Heizsystem (Referenzsystem: …):** Wärmequelle, **Heizleistung (kW, thermisch)**, Wärmespeicher und Heizstab; bei Wärmepumpe und Stromheizung zusätzlich die Mindestlaufzeit und darunter die abgeleitete elektrische Leistung („≈ … kW elektrisch bei JAZ …“). Sie landen beim Speichern im Katalogeintrag des Referenzsystems. Dieselben Felder hat das Formular einer Variante im Bereich **Heizsysteme**.
+- **Heizsystem (Referenzsystem: …):** Wärmequelle, **Heizleistung (kW, thermisch)**, Wärmespeicher und Heizstab; bei Wärmepumpe und Stromheizung zusätzlich die Mindestlaufzeit und darunter die abgeleitete elektrische Leistung („≈ … kW elektrisch bei JAZ …“), bei einer Wärmepumpe außerdem die **Heizflächenleistung (W/m²)** mit der Vorlauftemperatur darunter. Sie landen beim Speichern im Katalogeintrag des Referenzsystems. Dieselben Felder hat das Formular einer Variante im Bereich **Heizsysteme**.
+- **Heizlast-Richtwert** unter der Heizleistung des Referenzsystems: ein Hinweis zur Auslegung, den Earnie nie speichert, siehe [Heizlast-Richtwert](#haus-wärme-heizlast-richtwert).
 - Darunter die Schätzung für ein Jahr, gerechnet mit den Gebäudedaten des Hausprofils und dem Wetter des letzten vollständigen Jahres am Standort:
   - **Geschätzter Wärmebedarf (kWh_th/a)** als Hauptzahl: die Wärme, die das Heizsystem liefert (Raumwärme und Warmwasser abzüglich Solarthermie). Sie hängt fast nur vom Gebäude ab. Das Heizsystem wirkt nur über die Heizleistung (reicht sie an kalten Tagen nicht, liefert es weniger Wärme) und über den Verlust des Wärmespeichers.
-  - **Strombedarf mit diesem Heizsystem (kWh/a)** bei Wärmepumpe und Stromheizung bzw. **Brennstoffbedarf mit diesem Heizsystem (kWh/a Endenergie)** bei Brennstoffen und Fernwärme: Wärmebedarf / JAZ bzw. Nutzungsgrad.
+  - **Strombedarf mit diesem Heizsystem (kWh/a)** bei Wärmepumpe und Stromheizung bzw. **Brennstoffbedarf mit diesem Heizsystem (kWh/a Endenergie)** bei Brennstoffen und Fernwärme: Wärmebedarf / JAZ bzw. Nutzungsgrad. Bei einer Wärmepumpe rechnet Earnie jede Stunde mit ihrem COP; über das Jahr ergibt das wieder ungefähr die JAZ.
+
+<a id="haus-wärme-heizlast-richtwert"></a>
+
+**Heizlast-Richtwert:** Unter der Heizleistung des Referenzsystems zeigt der Hauskonfigurator, welche Heizleistung das Haus ungefähr braucht. Earnie rechnet wie der Heizrechner des Energieinstituts Vorarlberg:
+
+Heizlast = Jahres-Raumwärme × (20 °C − Normaußentemperatur) / (Heizgradtage 20/12 × 24 h) + 0,6 kW je Person
+
+- **Jahres-Raumwärme:** HWB × Bruttogrundfläche aus der Gruppe „Heizung“, ohne Warmwasser. Das Warmwasser deckt der Zuschlag je Person.
+- **Normaußentemperatur:** das kälteste Tagesmittel der letzten 10 vollständigen Jahre im Open-Meteo-Archiv am Standort.
+- **Heizgradtage 20/12:** Summe von (20 °C − Tagesmittel) über die Tage mit einem Mittel unter 12 °C, gemittelt über dieselben 10 Jahre.
+- **Beispiel:** 12.000 kWh Raumwärme, −12 °C Normaußentemperatur, 3.200 Heizgradtage und 3 Personen ergeben 12.000 × 32 / (3.200 × 24) + 1,8 = 6,8 kW.
+- **Nur ein Hinweis:** Der Wert landet nicht in der Konfiguration. Maßgeblich für Planung und Simulation bleibt `heating_power_kw`, die Leistung der eingebauten Anlage.
+- **Ohne Archiv:** Lässt sich das Archiv nicht laden (keine Verbindung), steht dort eine Meldung statt eines Werts. Ohne Wohnfläche bittet der Hinweis darum, sie in der Gruppe „Heizung“ einzutragen.
 
 **Heizsystem wechseln:** Das Referenzsystem ändert sich nur hier, im Abschnitt **Heizsystem** des Hauses. Ein anderes Heizsystem aus dem Katalog übernimmt ein Haus nicht; wer eine modellierte Variante eingebaut hat, trägt ihre Werte hier ein. Ändert sich die **Wärmequelle** gegenüber der gespeicherten Datei (z. B. Gas → Wärmepumpe), passen die Verbrauchsdaten des Hauses nicht mehr, denn sie stammen vom bisherigen System. Earnie speichert dann erst nach einer Wahl und zeigt direkt unter der Wärmequelle eine Warnung. Die Buttons nennen die beiden Systeme, im Beispiel Gas → Wärmepumpe:
 
@@ -292,16 +307,39 @@ Die Preise schwanken stark (Heizöl kostete im Herbst 2026 rund zwei Drittel meh
 
 **Wie rechnet Earnie mit der Wärmequelle?** Die Jahressimulation des Hauses bleibt gleich: Wärmebedarf, Warmwasser und Wärmespeicher laufen unverändert. Die Wärmequelle bestimmt nur, welche Energie dafür nötig ist:
 
-- **Wärmepumpe und Stromheizung:** Strombedarf = gelieferte Wärme / JAZ bzw. Nutzungsgrad. Die elektrische Leistung ist `heating_power_kw` / JAZ bzw. Nutzungsgrad.
+- **Wärmepumpe:** Strombedarf je Stunde = gelieferte Wärme / COP der Stunde (siehe [Wirkungsgrad je Stunde](#haus-wärme-cop-standardkennlinie)). Über das Jahr entspricht das der JAZ. Die elektrische Leistung ist `heating_power_kw` / JAZ; die Wärme, die die Wärmepumpe je Stunde liefern kann, ist diese elektrische Leistung × COP der Stunde und sinkt deshalb an kalten Tagen.
+- **Stromheizung:** Strombedarf = gelieferte Wärme / Nutzungsgrad. Die elektrische Leistung ist `heating_power_kw` / Nutzungsgrad.
 - **Brennstoffe:** Brennstoffbedarf (Endenergie) = gelieferte Wärme / Nutzungsgrad. Die Heizung bezieht keinen Strom und ist kein flexibler Verbraucher in der Optimierung. `heating_power_kw` begrenzt die Wärme je Stunde.
 
 Verteilverluste rechnet Earnie nicht zusätzlich ein. Der Wärmeverlust des Gebäudes ist auf den HWB kalibriert, der Speicherverlust ist eigens modelliert.
 
+<a id="haus-wärme-cop-standardkennlinie"></a>
+
+#### Wirkungsgrad je Stunde (Standardkennlinie)
+
+Eine Wärmepumpe arbeitet schlechter, je heißer sie liefern muss und je kälter ihre Quelle ist. Earnie rechnet deshalb jede Stunde mit einem eigenen COP, in der Jahressimulation, im Szenarien-Explorer und im Live-Betrieb. Ohne eigene [COP-Punkte](#haus-wärme-cop-punkte) nimmt Earnie eine Standardkennlinie je Wärmepumpentyp:
+
+| Typ | Normpunkt (Datenblatt) | Quelle über das Jahr |
+| --- | ---------------------- | -------------------- |
+| Luft | A−7/W35: COP 3,4 | Außenluft; über 12 °C gilt der Wert bei 12 °C |
+| Erde (Sole) | B5/W35: COP 5,2 | 5 °C das ganze Jahr |
+| Grundwasser | W10/W35: COP 6,5 | 10 °C das ganze Jahr |
+
+- **Form der Kennlinie:** COP = g × T_warm / (T_warm − T_kalt), mit T_warm = Senke + 5 K und T_kalt = Quelle − 5 K (in Kelvin, je 5 K für die Wärmetauscher). Der Gütegrad g ist so gewählt, dass die Kennlinie durch den Normpunkt geht. Eine Luft-Wärmepumpe kommt damit bei 35 °C Vorlauf auf etwa 4,1 bei 2 °C und 4,65 bei 7 °C Außentemperatur; bei 55 °C Vorlauf und −7 °C auf etwa 2,6.
+- **Senke Raumwärme:** die Vorlauftemperatur nach SUSI, `heating_surface_w_per_m2` / 3 + 31,7 °C, das ganze Jahr gleich (keine Heizkurve). Richtwerte: Fußbodenheizung 25 W/m² (≈ 40 °C), Niedertemperatur-Heizkörper 70 W/m² (≈ 55 °C), Heizkörper im Altbau 85 W/m² (≈ 60 °C).
+- **Senke Warmwasser:** 60 °C. Mit Wärmespeicher teilen sich Raumwärme und Warmwasser den Speicher; der COP der Stunde ist dann der nach Wärme gewichtete Mittelwert beider.
+- **Angleich an die JAZ:** Earnie skaliert die Standardkennlinie je Anlage so, dass sie über ein Jahr genau die eingestellte JAZ (`heat_source.efficiency`, sonst der Standardwert) ergibt. Die JAZ bestimmt also den Jahresstrom, die Kennlinie verteilt ihn auf die Stunden: Im Winter braucht die Wärmepumpe mehr Strom, in der Übergangszeit weniger. Jahressimulation und Szenarien-Explorer gleichen über das gerechnete Jahr an, der Live-Betrieb über das Referenzjahr des Hauses (das letzte vollständige Archivjahr). Die simulierte JAZ trifft den eingestellten Wert auf wenige Prozent genau.
+- **Szenarien-Explorer:** Wärme, die die Wärmepumpe in einer milden Stunde erzeugt, kostet weniger Strom als in einer kalten. Der Speicher (oder die Masse des Hauses) nimmt die Wärme auf; das Tagesziel ist Wärme, nicht Strom. Der Optimierer kann deshalb Wärme in die wärmeren Stunden des Tages legen und dabei Strom sparen.
+- **Live-Betrieb mit Wärmespeicher:** Die Standardkennlinie bepreist die Wärme im Speicherband wie [COP-Punkte](#haus-wärme-cop-punkte): Quelle ist bei Luft die Außentemperatur-Prognose, bei Sole und Grundwasser die Quelltemperatur der Tabelle. Weil sie eine Schätzung ist, öffnet sie das Band über `Sollwert + boost_k` nicht und löst keine Zwangsladung (SG-Ready-Zustand 4) aus; beides bleibt eigenen COP-Punkten vorbehalten.
+- **Live-Betrieb ohne Wärmespeicher:** Der Hausplan rechnet Heizleistung und Warmwasser jeder Stunde mit ihrem COP.
+- **Ohne Wohnfläche** (Haus ohne Gebäudedaten) gibt es keine Jahressimulation des Hauses; Earnie rechnet dann mit der festen JAZ.
+- **Historie:** `optimization_history.jsonl` nennt unter `thermal_observability[].efficiency` die Quelle `cop_default_curve`, `default_curve: true` und den Faktor `cop_scale`, mit dem die Kennlinie an die JAZ angeglichen ist.
+
 <a id="haus-wärme-cop-punkte"></a>
 
-#### Wirkungsgrad nach Temperatur (`cop_points`)
+#### Eigene Wirkungsgrade nach Temperatur (`cop_points`)
 
-Eine Wärmepumpe arbeitet schlechter, je heißer sie laden muss und je kälter ihre Quelle ist. Mit COP-Punkten im Heizsystem rechnet die Live-Optimierung den Wärmespeicher mit diesem Zusammenhang statt mit der festen JAZ. Heißer laden hat dann einen Preis, und Earnie kann das Band über dem Sollwert nutzen.
+Mit eigenen COP-Punkten im Heizsystem ersetzt Earnie die Standardkennlinie durch die Werte der eigenen Anlage. Im Live-Betrieb kann Earnie damit auch das Band über dem Sollwert nutzen.
 
 ```json
 "heat_source": {
@@ -322,9 +360,9 @@ Eine Wärmepumpe arbeitet schlechter, je heißer sie laden muss und je kälter i
 - **Zwischen den Punkten** rechnet Earnie linear, außerhalb gilt der Randwert. Earnie rechnet nicht über die Punkte hinaus.
 - **Absolute Werte:** Earnie nimmt die Punkte, wie sie eingetragen sind, und gleicht sie nicht an die JAZ an. Datenblattwerte sind oft etwas besser als der Betrieb; zeigt die Historie, dass der Speicher weniger Wärme bekommt als geplant, die Punkte entsprechend senken.
 - **Prüfung beim Laden:** Lücken im Raster, doppelte Punkte, ein COP ≤ 0, ein COP, der mit der Senkentemperatur steigt oder mit der Quellentemperatur fällt, und `cop_points` an einer anderen Wärmequelle lehnt Earnie mit einer Fehlermeldung ab.
-- **Ohne Punkte** plant Earnie mit der JAZ, und das Band endet bei `Sollwert + boost_k`.
+- **Ohne Punkte** plant Earnie mit der [Standardkennlinie](#haus-wärme-cop-standardkennlinie), und das Band endet bei `Sollwert + boost_k`.
 - **Pflege:** in `components.json` am Heizsystem. Der Hauskonfigurator zeigt die Anzahl der Punkte an und behält sie beim Speichern; ein Eingabefeld gibt es noch nicht.
-- **Geltungsbereich:** die Live-Planung des Wärmespeichers. Jahressimulation, Szenarien-Explorer und die abgeleitete elektrische Leistung rechnen mit der JAZ.
+- **Geltungsbereich:** Live-Planung, Jahressimulation und Szenarien-Explorer. In der Jahressimulation ist die Senke die Vorlauftemperatur aus `heating_surface_w_per_m2` (Raumwärme) bzw. 60 °C (Warmwasser), die Quelle bei Luft die Außentemperatur, bei Sole und Grundwasser die Quelltemperatur des Normpunkts (5 °C bzw. 10 °C). Die abgeleitete elektrische Leistung rechnet mit der JAZ.
 
 **So rechnet Live mit den Punkten:**
 
@@ -333,7 +371,7 @@ Eine Wärmepumpe arbeitet schlechter, je heißer sie laden muss und je kälter i
 - **Band bis zur Maximaltemperatur:** Mit COP-Punkten, aktivem [Ladeziel](#haus-wärme-ladeziel) und gemeldeter Maximaltemperatur (`get_temperature_heat_storage_max`) reicht das Band bis zu dieser Maximaltemperatur statt bis `Sollwert + boost_k`. Fehlt das Ladeziel oder die Maximaltemperatur, bleibt es bei `Sollwert + boost_k`, bepreist mit den COP-Punkten.
 - **Quellensignal ohne Wert:** Ist `sens_temperature_source` zugeordnet, liefert aber in einem Lauf keinen Wert, plant Earnie diesen Lauf mit der JAZ und lädt nicht über den Sollwert. Das `earnie.log` warnt in jedem solchen Lauf.
 - **Vereinfachung:** Ein heißer Speicher kühlt von oben ab. Im Plan darf eine heiße Stufe nie voller sein als die darunter; damit rechnet Earnie das Nachladen eines teilweise entladenen heißen Speichers etwas zu günstig, aber nie so, als wäre der Speicher kalt.
-- **Historie:** `optimization_history.jsonl` nennt je Lauf unter `thermal_observability[].efficiency`, womit geplant wurde (`source`: `jaz`, `cop_source_signal`, `cop_outside_forecast` oder `jaz_no_source_value`) und mit welcher Quellentemperatur.
+- **Historie:** `optimization_history.jsonl` nennt je Lauf unter `thermal_observability[].efficiency`, womit geplant wurde (`source`: `jaz`, `cop_source_signal`, `cop_outside_forecast`, `cop_default_curve` oder `jaz_no_source_value`) und mit welcher Quellentemperatur.
 
 **Solarthermie:** Erwartet die Prognose mehr Kollektorwärme, als das Haus in derselben Zeit verbraucht, hält Earnie den Platz für diesen Überschuss über dem Sollwert frei: Die Wärmepumpe lädt nur so weit, dass der Überschuss der nächsten 24 Stunden noch in den Speicher passt. Kollektorwärme, die das Haus bis dahin oder gleichzeitig verbraucht, braucht keinen Platz. Bis zum Sollwert lädt die Wärmepumpe unverändert. Das gilt mit und ohne COP-Punkte.
 
@@ -350,7 +388,7 @@ Ein Heizstab lädt den Wärmespeicher elektrisch mit Wirkungsgrad 1. Er ist ein 
 - **Nur mit Wärmespeicher:** Ohne `heat_storage` lehnt Earnie den Heizstab beim Laden ab. Eine reine Elektroheizung ohne Speicher ist die Wärmequelle `electric_direct`.
 - **Kennung:** In Signalen und Ergebnissen heißt der Heizstab `<Kennung des Verbrauchers>_heating_rod`, z. B. `waermepumpe_heating_rod`.
 - **Kein eigener Verbrauch im Hauskonfigurator:** Der Heizstab hat keinen festen Jahresverbrauch. Er steht deshalb weder im Jahresverbrauch noch als Spalte in den Verbrauchsdaten; unter den Heizstab-Feldern im Hauskonfigurator steht ein Hinweis dazu. Wie viel er läuft, entscheidet der Optimierer: Im Szenarien-Explorer zeigt die Ergebnisspalte `<Kennung des Verbrauchers>_heating_rod` seine Energie, im Live-Betrieb schaltet Earnie ihn über seine EHAL-Signale (siehe [Heizstab im Live-Betrieb](#heizstab-im-live-betrieb)).
-- **Neben einer Wärmepumpe:** Der Optimierer verteilt die Tageswärme auf Wärmepumpe und Heizstab. Der Heizstab lohnt sich, wenn Strom in einem Zeitfenster weniger kostet als der Strompreis der Wärmepumpe geteilt durch ihre JAZ, z. B. bei negativen Preisen. Die Wärmepumpe braucht dafür die Planung durch den Optimierer (`optimizer_flex` nicht `false`).
+- **Neben einer Wärmepumpe:** Der Optimierer verteilt die Tageswärme auf Wärmepumpe und Heizstab. Der Heizstab lohnt sich, wenn Strom in einem Zeitfenster weniger kostet als der Strompreis der Wärmepumpe geteilt durch ihren COP in dieser Stunde, z. B. bei negativen Preisen. Die Wärmepumpe braucht dafür die Planung durch den Optimierer (`optimizer_flex` nicht `false`).
 - **Neben einem Brennstoff:** Jede kWh Heizstab-Wärme spart Brennstoff im Wert von Brennstoffpreis / Nutzungsgrad. Der Optimierer setzt den Heizstab ein, wenn Strom günstiger ist, z. B. bei PV-Überschuss mit niedriger Einspeisevergütung.
 - **Im Szenarien-Explorer:** Der Speicher begrenzt den Heizstab. Er nimmt Heizstab-Wärme auf, bis er zwischen Untergrenze und Sollwert voll ist (Volumen × `tolerance_c`), und gibt sie mit der Wärme wieder ab, die die Hauptquelle laut Jahresmodell liefern würde, gleichmäßig über den Tag verteilt. So bleibt Wärme eines sonnigen Tages für die Folgetage im Speicher, und an einem Tag kann der Heizstab mehr Wärme liefern, als das Haus an diesem Tag braucht. Ein Tag ohne Wärme aus der Hauptquelle hält den Heizstab aus. Der höhere Wärmeverlust eines heißeren Speichers ist nicht berücksichtigt, und der Speicher gilt am Anfang des Heizstab-Betriebs als leer, sein Band also als ganz frei. Beides überschätzt den Nutzen etwas. Neben einer Wärmepumpe bleibt zusätzlich die Tageswärme die Grenze.
 
@@ -406,9 +444,9 @@ Jedes Fenster beginnt mit dem Pegel, mit dem das vorige endete; das erste Fenste
 **Live-Band:** Mit aktivem `heat_storage` führt die Live-Optimierung den Speicherstand selbst, Viertelstunde für Viertelstunde:
 
 - **Start:** die gemessene `T_eq`.
-- **Zufluss:** die geplante Wärme der Wärmepumpe (Strom × JAZ, mit [COP-Punkten](#haus-wärme-cop-punkte) Strom × COP der jeweiligen Stufe) und eines Heizstabs daneben.
+- **Zufluss:** die geplante Wärme der Wärmepumpe (Strom × COP der jeweiligen Stufe, aus eigenen [COP-Punkten](#haus-wärme-cop-punkte) oder der [Standardkennlinie](#haus-wärme-cop-standardkennlinie)) und eines Heizstabs daneben.
 - **Abfluss:** Wärmebedarf von Haus und Warmwasser abzüglich Kollektorertrag, aus der Prognose des Normalbetriebs (siehe **Live-Prognose**), dazu der Speicherverlust nach `heat_loss_kw_per_k`. Kollektorwärme, die in einen vollen Speicher nicht mehr passt, verfällt ohne Kosten.
-- **Band:** Der Speicher bleibt zwischen `setpoint − tolerance` und `setpoint + boost_k` (höchstens `get_temperature_heat_storage_max`). Mit COP-Punkten und Ladeziel reicht das Band bis `get_temperature_heat_storage_max`. Vor erwarteter Kollektorwärme bleibt der Platz dafür über dem Sollwert frei. Wann und wie weit die Wärmepumpe lädt, entscheidet der Optimierer nach Preis und Verlust.
+- **Band:** Der Speicher bleibt zwischen `setpoint − tolerance` und `setpoint + boost_k` (höchstens `get_temperature_heat_storage_max`). Mit eigenen COP-Punkten und Ladeziel reicht das Band bis `get_temperature_heat_storage_max`. Vor erwarteter Kollektorwärme bleibt der Platz dafür über dem Sollwert frei. Wann und wie weit die Wärmepumpe lädt, entscheidet der Optimierer nach Preis und Verlust.
 - **Ende des Horizonts:** Der Speicher endet mindestens auf dem mittleren Stand, den der Normalbetrieb am letzten Tag des Horizonts hätte. Earnie leert ihn also nicht auf Kosten der Zeit danach.
 - **Band hält nicht:** Reicht die Leistung nicht, plant der Optimierer trotzdem, mit hohen Strafkosten für die Wärme außerhalb des Bands. Das `earnie.log` warnt dann („Plan hält den Speicher nicht im Band“).
 - **Unterster Fühler:** Liegt `T_low` unter `setpoint − tolerance`, erzwingt Earnie die Freigabe in der ersten Stunde.
@@ -442,11 +480,11 @@ Statt oder neben der Freigabe kann Earnie der Wärmepumpe einen **SG-Ready-Zusta
 
 | Zustand | Wann Earnie ihn sendet | Was die Regelung tut |
 | ------- | ---------------------- | -------------------- |
-| 4 Zwangsladung | wo der Plan die Wärmepumpe jetzt laufen lässt **und** der Bezugspreis der Viertelstunde negativ ist oder der Plan in ihr PV-Überschuss abregelt; nur mit [COP-Punkten](#haus-wärme-cop-punkte) | lädt bis zu ihren Maximaltemperaturen, ohne auf eine Hysterese zu warten |
+| 4 Zwangsladung | wo der Plan die Wärmepumpe jetzt laufen lässt **und** der Bezugspreis der Viertelstunde negativ ist oder der Plan in ihr PV-Überschuss abregelt; nur mit eigenen [COP-Punkten](#haus-wärme-cop-punkte) | lädt bis zu ihren Maximaltemperaturen, ohne auf eine Hysterese zu warten |
 | 3 Laden | wo der Plan die Wärmepumpe sonst laufen lässt (wie Freigabe 1) | hebt das Soll um den festen Boost an und lädt bis `Sollwert + boost_k` |
 | 2 Normal | sonst (wie Freigabe 0) | arbeitet mit ihren eigenen Sollwerten |
 
-- **Zustand 4:** Ohne COP-Punkte sendet Earnie ihn nicht, weil die Wärme über dem Sollwert dann nicht bepreist ist. Das Ladeende ist in Zustand 4 das obere Ende des Bands. Den Heizstab gibt Zustand 4 nicht frei; er hat seine eigene Freigabe. Koppelt eine Wärmepumpe ihren Heizstab intern an Zustand 4, den Zustand im Backend auf 3 begrenzen.
+- **Zustand 4:** Ohne eigene COP-Punkte sendet Earnie ihn nicht, weil die Standardkennlinie die Wärme über dem Sollwert nur schätzt. Das Ladeende ist in Zustand 4 das obere Ende des Bands. Den Heizstab gibt Zustand 4 nicht frei; er hat seine eigene Freigabe. Koppelt eine Wärmepumpe ihren Heizstab intern an Zustand 4, den Zustand im Backend auf 3 begrenzen.
 - **Zustand 1:** Earnie sendet die Sperre noch nicht. Sie kommt erst, wenn entschieden ist, ob Earnie sie überhaupt nutzt.
 - **Optional:** Das Signal ist ein optionales Schreibsignal am `thermal_annual`-Verbraucher. Aktivieren in EHAL-Com unter **Optionale Signale aktivieren**. Die Freigabe `set_enable` bleibt Pflicht und wird weiter gesendet; ein Backend, das nur den Zustand braucht, ignoriert sie.
 - **Boost:** Der Boost der Wärmepumpe gehört in `heat_storage.boost_k` des Heizsystems (Hauskonfigurator, **Wärmespeicher Boost (K)**). Bei einer SG-Ready-Wärmepumpe steht er in deren Einstellungen für Zustand 3.

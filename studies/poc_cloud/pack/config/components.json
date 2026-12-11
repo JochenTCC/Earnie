@@ -94,6 +94,7 @@
                 "heat_pump_type": "erde"
             },
             "heating_power_kw": 15.05,
+            "heating_surface_w_per_m2": 25.0,
             "min_on_quarterhours": 4
         }
     ],

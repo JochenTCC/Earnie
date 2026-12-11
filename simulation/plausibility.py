@@ -16,32 +16,115 @@ CONSUMPTION_TOLERANCE_KWH = 0.5
 CONSUMPTION_TOLERANCE_REL = 0.05
 
 
+# meta key: per SE heat pump with a store balance, slot (ISO, naive) → [COP, model electricity kWh].
+PLAUSIBILITY_HP_COP_KEY = "plausibility_hp_cop"
+
+
 def plausibility_flex_kwh(
     delivered: dict[str, float],
     flexible_consumers: list | None,
+    *,
+    rows: list[dict] | None = None,
+    hp_cop: dict[str, dict[str, list[float]]] | None = None,
 ) -> dict[str, float]:
     """Delivered flex in book terms: a heating rod counts as the energy of its parent.
 
-    The rod has no booked demand; it replaces parent heat. Beside a heat pump its kWh
-    stand for rod kWh / JAZ of heat-pump power, beside a fuel source for no power at all.
+    The rod has no booked demand; it replaces parent heat. Beside a fuel source its kWh stand
+    for no power at all. Beside a heat pump with a COP per slot (``hp_cop``, SE store balance,
+    SUSI P7) the pump and its rods count as the heat they delivered (pump electricity × the
+    slot's COP plus rod heat) over the year model's COP of the same slots: the book's
+    electricity is the year model's, so heat made at a better COP than the model's does not
+    look like missing flex. Beside a heat pump without it the rod counts as rod kWh / JAZ.
     """
     from optimizer.thermal_flex_context import is_heating_rod_consumer
 
+    consumers = list(flexible_consumers or [])
     rods = {
-        str(consumer["id"]): consumer
-        for consumer in flexible_consumers or []
-        if is_heating_rod_consumer(consumer)
+        str(consumer["id"]): consumer for consumer in consumers if is_heating_rod_consumer(consumer)
     }
+    by_heat = _heat_pump_book_equivalent_kwh(rows, consumers, rods, hp_cop or {})
     out: dict[str, float] = {}
     for cid, kwh in delivered.items():
         rod = rods.get(cid)
-        if rod is None:
+        if cid in by_heat:
+            out[cid] = by_heat[cid]
+        elif by_heat and rod is not None and str(rod["parent_id"]) in by_heat:
+            out[cid] = 0.0  # inside the parent's heat
+        elif rod is None:
             out[cid] = float(kwh)
         elif rod["parent_heat_electric"]:
             out[cid] = float(kwh) / float(rod["parent_heat_efficiency"])
         else:
             out[cid] = 0.0
     return out
+
+
+def _heat_pump_book_equivalent_kwh(
+    rows: list[dict] | None,
+    consumers: list[dict],
+    rods: dict[str, dict],
+    hp_cop: dict[str, dict[str, list[float]]],
+) -> dict[str, float]:
+    """Book electricity equivalent [kWh] of each heat pump in ``hp_cop`` (with its rods)."""
+    if not hp_cop:
+        return {}
+    if rows is None:
+        raise ValueError("Plausibilität: COP je Slot ohne die Zeilen des Fensters übergeben.")
+    from optimizer.slot_duration import DEFAULT_DT_H, validate_dt_h
+    from optimizer.targets import consumer_column_name
+    from simulation.backtesting_horizon import naive_backtesting_slot
+
+    dt_h = validate_dt_h(DEFAULT_DT_H)
+    out: dict[str, float] = {}
+    for consumer in consumers:
+        pid = str(consumer["id"])
+        slots = hp_cop.get(pid)
+        if slots is None:
+            continue
+        rod_columns = [
+            consumer_column_name(rod) for rod in rods.values() if str(rod["parent_id"]) == pid
+        ]
+        heat = model_heat = model_electric = 0.0
+        for row in rows:
+            key = naive_backtesting_slot(row["slot_datetime"]).isoformat()
+            pump_kwh = float(row.get(consumer_column_name(consumer), 0.0) or 0.0) * dt_h
+            rod_kwh = sum(float(row.get(column, 0.0) or 0.0) for column in rod_columns) * dt_h
+            cop, model_kwh = _slot_cop(slots, key, pid, pump_kwh + rod_kwh)
+            heat += pump_kwh * cop + rod_kwh
+            model_heat += model_kwh * cop
+            model_electric += model_kwh
+        out[pid] = heat / _window_cop(slots, rows, model_heat, model_electric)
+    return out
+
+
+def _slot_cop(
+    slots: dict[str, list[float]], key: str, pid: str, booked_kwh: float
+) -> tuple[float, float]:
+    """(COP, model electricity) of a slot; (0, 0) for a slot outside the store with nothing booked."""
+    if key in slots:
+        cop, model_kwh = (float(value) for value in slots[key])
+        return cop, model_kwh
+    if booked_kwh > 1e-9:
+        raise ValueError(f"Plausibilität: Wärmepumpe {pid} ohne COP für Slot {key}.")
+    return 0.0, 0.0
+
+
+def _window_cop(
+    slots: dict[str, list[float]], rows: list[dict], model_heat: float, model_electric: float
+) -> float:
+    """Year-model COP over the window; the plain mean of its slots without model electricity."""
+    if model_electric > 1e-12:
+        return model_heat / model_electric
+    from simulation.backtesting_horizon import naive_backtesting_slot
+
+    cops = [
+        float(slots[key][0])
+        for key in (naive_backtesting_slot(row["slot_datetime"]).isoformat() for row in rows)
+        if key in slots
+    ]
+    if not cops:
+        raise ValueError("Plausibilität: kein Slot des Fensters hat einen COP.")
+    return sum(cops) / len(cops)
 
 
 @dataclass
@@ -173,6 +256,8 @@ def validate_window_consumption(
     delivered_flex = plausibility_flex_kwh(
         _delivered_flex_kwh_from_rows(chart_rows, flexible_consumers=flexible_consumers),
         flexible_consumers,
+        rows=chart_rows,
+        hp_cop=meta.get(PLAUSIBILITY_HP_COP_KEY),
     )
     optimized_flex = round(sum(delivered_flex.values()), 3)
     # Sunrise: flex of the whole MILP horizon; the stash fails loud on flex outside the book.

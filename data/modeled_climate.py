@@ -13,6 +13,7 @@ from data.heating_need import (
     daily_fuel_kwh,
     daily_heat_kwh,
     heating_params_from_thermal,
+    hourly_heat_pump_cop,
     thermal_daily_pwm_hourly_profile,
 )
 from data.heating_need_pwm import weekly_flat_hourly_profile_from_daily
@@ -304,6 +305,11 @@ class ModeledClimateContext:
         default_factory=dict,
         repr=False,
     )
+    # Same key: the heat pump's COP per hour of the year model (SUSI P7); None = no hour COP.
+    _thermal_year_cops: dict[tuple[str, str, int], list[float] | None] = field(
+        default_factory=dict,
+        repr=False,
+    )
     _thermal_rc_year_profiles: dict[tuple[str, int], list[float]] = field(
         default_factory=dict,
         repr=False,
@@ -529,23 +535,7 @@ class ModeledClimateContext:
         if key in self._thermal_year_profiles:
             return self._thermal_year_profiles[key]
 
-        bundle = self._bundle_for_calendar_year(year)
-        thermal = consumer.get("thermal") or consumer
-        from house_config.heating_systems import consumer_input_power_kw
-
-        params = heating_params_from_thermal(thermal)
-        if "hp_electric_kw" not in params:
-            params["hp_electric_kw"] = consumer_input_power_kw(consumer)
-        from optimizer.house_gains import thermal_climate_kwargs
-
-        climate = thermal_climate_kwargs(
-            bundle, thermal, collector_surface_from_thermal(thermal, self.house_profile or {})
-        )
-
-        house_h = self._reference_house_heat_loss(consumer, thermal)
-        if house_h is not None and params.get("house_heat_loss_kw_per_k") is None:
-            params["house_heat_loss_kw_per_k"] = house_h
-        daily = daily_electric_kwh(**params, **climate)
+        daily = daily_electric_kwh(**self._thermal_year_kwargs(consumer, year))
         nominal = float(consumer.get("nominal_power_kw", 0.0) or 0.0)
         hours = _hours_in_year(year)
         if nominal > 0.0:
@@ -558,6 +548,41 @@ class ModeledClimateContext:
             profile = weekly_flat_hourly_profile_from_daily(daily, hours_per_year=hours)
         self._thermal_year_profiles[key] = profile
         return profile
+
+    def _thermal_year_kwargs(self, consumer: dict, year: int) -> dict:
+        """Year-model keywords of a thermal consumer with the climate of calendar ``year``."""
+        from house_config.heating_systems import consumer_input_power_kw
+        from optimizer.house_gains import thermal_climate_kwargs
+
+        bundle = self._bundle_for_calendar_year(year)
+        thermal = consumer.get("thermal") or consumer
+        params = heating_params_from_thermal(thermal)
+        if "hp_electric_kw" not in params:
+            params["hp_electric_kw"] = consumer_input_power_kw(consumer)
+        climate = thermal_climate_kwargs(
+            bundle, thermal, collector_surface_from_thermal(thermal, self.house_profile or {})
+        )
+        house_h = self._reference_house_heat_loss(consumer, thermal)
+        if house_h is not None and params.get("house_heat_loss_kw_per_k") is None:
+            params["house_heat_loss_kw_per_k"] = house_h
+        return {**params, **climate}
+
+    def heat_pump_cop_at(self, consumer: dict, slot_dt: datetime) -> float | None:
+        """The year model's COP of the heat pump at ``slot_dt`` (SUSI P7), same slot mapping as
+        ``thermal_consumer_kw_at``; None where the year model has no COP by the hour."""
+        slot_dt = self._archive_slot(slot_dt, what="Heizung")
+        consumer_id = str(consumer.get("id") or consumer.get("label") or "thermal")
+        key = (consumer_id, str(consumer.get("heating_system_id") or ""), slot_dt.year)
+        if key not in self._thermal_year_cops:
+            self._thermal_year_cops[key] = hourly_heat_pump_cop(
+                **self._thermal_year_kwargs(consumer, slot_dt.year)
+            )
+        profile = self._thermal_year_cops[key]
+        if profile is None:
+            return None
+        return _profile_kw_at(
+            profile, _slot_hour_index_in_year(slot_dt), what="Heizung COP", year=slot_dt.year
+        )
 
     def thermal_consumer_kw_at(self, consumer: dict, slot_dt: datetime) -> float:
         slot_dt = self._archive_slot(slot_dt, what="Heizung")

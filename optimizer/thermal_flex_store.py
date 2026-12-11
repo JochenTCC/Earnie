@@ -118,7 +118,9 @@ def _add_hp_store_balance(
     book = list(range(first, last + 1))
     scaled = _hp_drain_scaled_to_days(matrix, range(first, last + 1), balance, effective_by_day)
     drain = [scaled.get(slot, 0.0) for slot in range(last + 1)]
-    heat_at = _store_heat_expr(model, matrix, schedule_indices, consumer, rods, balance.efficiency)
+    heat_at = _store_heat_expr(
+        model, matrix, schedule_indices, consumer, rods, lambda slot: balance.cop[slot]
+    )
     level = add_store_level(model, f"{cid}_hp_store", balance.store_model(drain), book, heat_at)
     if model.hp_store_slack is None:
         model.hp_store_slack = {}
@@ -131,14 +133,18 @@ def _store_heat_expr(
     schedule_indices: list[int],
     consumer: dict,
     rods: list[dict],
-    efficiency: float,
+    efficiency_at,
 ):
-    """Heat [kWh] into the store per slot: generator × efficiency plus its rods (η = 1)."""
+    """Heat [kWh] into the store per slot: generator × efficiency plus its rods (η = 1).
+
+    ``efficiency_at(slot)``: the generator's heat per kWh on that slot (SE heat pump: the slot's
+    COP, SUSI P7; Live: the store's one efficiency).
+    """
     generator_at, rod_heat_at = _store_inflow_exprs(model, matrix, schedule_indices, consumer, rods)
 
     def heat_at(slot: int):
         generator = generator_at(slot)
-        heat = generator * efficiency if not isinstance(generator, float) else 0.0
+        heat = generator * efficiency_at(slot) if not isinstance(generator, float) else 0.0
         rod_heat = rod_heat_at(slot)
         return heat if isinstance(rod_heat, float) else heat + rod_heat
 
@@ -183,14 +189,17 @@ def _hp_drain_scaled_to_days(
     balance: HpStoreBalance,
     effective_by_day: dict[date, float],
 ) -> dict[int, float]:
-    """Year-model heat per book slot, each day scaled to the heat it must deliver (0 without a target)."""
-    slots_by_day: dict[date, list[int]] = {}
-    for slot in book:
-        slots_by_day.setdefault(matrix[slot]["date"], []).append(slot)
+    """Year-model heat per book slot, each day scaled to the heat it must deliver (0 without a target).
+
+    The day's electricity target becomes heat with the day's COP of the year model (its heat over
+    its electricity on the day's book slots), so a pump that runs like the model ends the day
+    where it started.
+    """
+    slots_by_day = _book_slots_by_day(matrix, book)
     drain: dict[int, float] = {}
     for day, slots in slots_by_day.items():
         model_heat = sum(balance.drain_kwh[slot] for slot in slots)
-        want_heat = float(effective_by_day.get(day, 0.0)) * balance.efficiency
+        want_heat = float(effective_by_day.get(day, 0.0)) * _day_cop(balance, slots)
         factor = want_heat / model_heat if model_heat > 1e-9 else 0.0
         for slot in slots:
             drain[slot] = balance.drain_kwh[slot] * factor
@@ -199,6 +208,29 @@ def _hp_drain_scaled_to_days(
             for slot in slots:
                 drain[slot] = want_heat / len(slots)
     return drain
+
+
+def _book_slots_by_day(matrix: list, book: range) -> dict[date, list[int]]:
+    slots_by_day: dict[date, list[int]] = {}
+    for slot in book:
+        slots_by_day.setdefault(matrix[slot]["date"], []).append(slot)
+    return slots_by_day
+
+
+def hp_day_cops(matrix: list, book: range, balance: HpStoreBalance) -> dict[date, float]:
+    """The year model's COP of each day over its book slots (``_day_cop``), SUSI P7."""
+    return {
+        day: _day_cop(balance, slots) for day, slots in _book_slots_by_day(matrix, book).items()
+    }
+
+
+def _day_cop(balance: HpStoreBalance, slots: list[int]) -> float:
+    """Heat per kWh of the year model over ``slots``; the plain mean COP on a day without model heat."""
+    model_heat = sum(balance.drain_kwh[slot] for slot in slots)
+    model_electric = sum(balance.drain_kwh[slot] / balance.cop[slot] for slot in slots)
+    if model_electric > 1e-12:
+        return model_heat / model_electric
+    return sum(balance.cop[slot] for slot in slots) / len(slots)
 
 
 def _add_live_store_consumer(
@@ -284,7 +316,7 @@ def _add_live_store_level(
             generator_kwh_at=generator_at, generator_on_at=on_at,
         )
     heat_at = _store_heat_expr(
-        model, matrix, schedule_indices, consumer, rods, store.efficiency
+        model, matrix, schedule_indices, consumer, rods, lambda _slot: store.efficiency
     )
     return add_store_level(
         model, f"{cid}_store", store, book, heat_at, generator_on_at=on_at

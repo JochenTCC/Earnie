@@ -6,17 +6,22 @@ Design: ``docs/dev/heating-system-variants.md``. One entry holds the heat genera
     {"id": "heating_haus", "label": "Wärmepumpe Luft",
      "heat_source": {"type": "heat_pump", "heat_pump_type": "luft"},
      "heating_power_kw": 11.0, "min_on_quarterhours": 4,
+     "heating_surface_w_per_m2": 70.0,
      "heat_storage": {...}, "parts": [{"id": "heating_rod", ...}]}
 
 ``heating_power_kw`` is the thermal heating power of the generator for every heat source
 („Heizleistung“ as in SUSI / Heizrechner). ``min_on_quarterhours`` exists only for electric
 sources (heat pump, direct electric), the only ones the MILP plans.
+``heating_surface_w_per_m2`` (heat pumps only, required) is the heating-surface power at the
+design outdoor temperature; it gives the flow temperature of the COP curve (SUSI P7,
+``docs/dev/susi-p7-cop.md``).
 
 The consumer keeps the building demand and stores only ``heating_system_id`` (its reference
 system = the installed one, used by Live and for the baseload). The house-profile loader
 places the resolved system into the normalized consumer (``thermal.heat_source``,
 ``thermal.heat_storage``, ``parts``, ``heating_power_kw``, ``min_on_quarterhours``) plus the
-derived input power ``nominal_power_kw`` (``heating_input_power_kw``), so the calculation
+derived input power ``nominal_power_kw`` (``heating_input_power_kw``) and, for a heat pump,
+``thermal.heating_surface_w_per_m2``, so the calculation
 core reads the same fields as before. Scenarios may select another entry per consumer
 (``heating_system_ids``); see ``apply_heating_system``.
 """
@@ -40,6 +45,14 @@ HEATING_SYSTEMS_KEY = "heating_systems"
 HEATING_SYSTEM_ID_KEY = "heating_system_id"
 SCENARIO_HEATING_SYSTEM_IDS_KEY = "heating_system_ids"
 HEATING_POWER_KEY = "heating_power_kw"
+HEATING_SURFACE_KEY = "heating_surface_w_per_m2"
+# Suggested heating-surface power per heating surface (SUSI P7): W/m² at the design outdoor
+# temperature, flow temperature = W/m² / 3 + 31.7 °C.
+HEATING_SURFACE_SUGGESTIONS_W_PER_M2: dict[str, float] = {
+    "fussbodenheizung": 25.0,
+    "niedertemperatur_heizkoerper": 70.0,
+    "heizkoerper_bestand": 85.0,
+}
 # Electric power of a heat pump before dm5.heating_power; derived on load since then.
 LEGACY_NOMINAL_POWER_KEY = "nominal_power_kw"
 # Fields of an entry that the loader places into the normalized consumer.
@@ -47,6 +60,7 @@ SYSTEM_FIELDS: tuple[str, ...] = (
     "heat_source",
     HEATING_POWER_KEY,
     "min_on_quarterhours",
+    HEATING_SURFACE_KEY,
     "heat_storage",
     "parts",
 )
@@ -100,6 +114,12 @@ def normalize_heating_system(raw: Any, index: int) -> dict[str, Any]:
             f"{label}: min_on_quarterhours gilt nur für elektrische Wärmequellen "
             "(Wärmepumpe, Stromheizung) — Feld entfernen."
         )
+    if heat_source["type"] == "heat_pump":
+        spec[HEATING_SURFACE_KEY] = _heating_surface(raw.get(HEATING_SURFACE_KEY), label=label)
+    elif HEATING_SURFACE_KEY in raw:
+        raise ValueError(
+            f"{label}: {HEATING_SURFACE_KEY} gilt nur für Wärmepumpen — Feld entfernen."
+        )
     storage = normalize_heat_storage(raw.get("heat_storage"))
     if storage is not None:
         spec["heat_storage"] = storage
@@ -136,6 +156,23 @@ def _heating_power(value: Any, *, label: str) -> float:
             "„Heizsysteme“ oder in components.json (heating_systems) eintragen."
         )
     return power
+
+
+def _heating_surface(value: Any, *, label: str) -> float:
+    if value in (None, ""):
+        raise ValueError(
+            f"{label}: {HEATING_SURFACE_KEY} (Heizflächenleistung in W/m², ergibt die "
+            f"Vorlauftemperatur der Wärmepumpe) fehlt — {_MIGRATE_HINT}."
+        )
+    if isinstance(value, bool):
+        raise ValueError(f"{label}: {HEATING_SURFACE_KEY} muss eine Zahl sein (ist {value!r}).")
+    surface = float(value)
+    if not math.isfinite(surface) or surface <= 0.0:
+        raise ValueError(
+            f"{label}: {HEATING_SURFACE_KEY} (Heizflächenleistung) muss > 0 W/m² sein "
+            f"(ist {surface:g}). Im Hauskonfigurator (Abschnitt Heizsystem) eintragen."
+        )
+    return surface
 
 
 def heating_input_power_kw(heat_source: dict[str, Any], heating_power_kw: float) -> float:
@@ -186,6 +223,8 @@ def serialize_heating_system(spec: dict[str, Any]) -> dict[str, Any]:
     }
     if "min_on_quarterhours" in spec:
         out["min_on_quarterhours"] = spec["min_on_quarterhours"]
+    if HEATING_SURFACE_KEY in spec:
+        out[HEATING_SURFACE_KEY] = spec[HEATING_SURFACE_KEY]
     if spec.get("heat_storage"):
         out["heat_storage"] = dict(spec["heat_storage"])
     if spec.get("parts"):
@@ -250,7 +289,7 @@ def resolve_heating_system(
 def reject_inline_heating_fields(raw: dict[str, Any], *, label: str) -> None:
     """Raw consumers carry only ``heating_system_id``; inline generation fields fail loud.
 
-    Every one of the five ``SYSTEM_FIELDS`` and ``nominal_power_kw`` on a raw consumer is
+    Every one of the ``SYSTEM_FIELDS`` and ``nominal_power_kw`` on a raw consumer is
     rejected, also next to a ``heating_system_id`` (never overwritten silently by the catalog
     entry). Without ``heating_system_id`` the consumer is in the old file shape and needs the
     migration.
@@ -301,6 +340,11 @@ def apply_heating_system(consumer: dict[str, Any], system: dict[str, Any]) -> No
         consumer["min_on_quarterhours"] = int(system["min_on_quarterhours"])
     else:
         consumer.pop("min_on_quarterhours", None)
+    # Next to the heat source: the year model reads both from ``thermal`` (SUSI P7).
+    if HEATING_SURFACE_KEY in system:
+        thermal[HEATING_SURFACE_KEY] = float(system[HEATING_SURFACE_KEY])
+    else:
+        thermal.pop(HEATING_SURFACE_KEY, None)
 
 
 def split_inline_heating_system(
@@ -763,6 +807,8 @@ def _reference_heating_params(consumer: dict[str, Any]) -> dict[str, Any]:
         "heat_electric": params["heat_electric"],
         "heat_storage": params.get("heat_storage"),
         "hp_electric_kw": params.get("hp_electric_kw", consumer_input_power_kw(consumer)),
+        # SUSI P7: the installed heat pump's COP by temperature (None for other sources).
+        "heat_pump_cop": params.get("heat_pump_cop"),
     }
 
 

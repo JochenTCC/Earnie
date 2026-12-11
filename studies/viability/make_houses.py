@@ -101,7 +101,11 @@ def heating_system(house: DerivedHouse, params: dict) -> dict:
         "heating_power_kw": house.heating_power_kw,
     }
     if source == "heat_pump":
+        from house_config.heating_surface import SURFACE_BY_BUILDING_CLASS
+
         system["min_on_quarterhours"] = 4
+        # SUSI P7: flow temperature of the COP curve, suggested by the building class.
+        system["heating_surface_w_per_m2"] = SURFACE_BY_BUILDING_CLASS[int(house.building_class)]
     if house.storage_liters:
         system["heat_storage"] = {
             "volume_liters": house.storage_liters,

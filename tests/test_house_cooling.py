@@ -115,10 +115,12 @@ def _catalog(source_type: str = "heat_pump"):
     from house_config.heating_systems import heating_systems_by_id
 
     source = {"type": source_type}
+    entry = {"id": "heating_home", "heat_source": source, "heating_power_kw": 7.0}
     if source_type == "heat_pump":
         source["heat_pump_type"] = "luft"
+        entry["heating_surface_w_per_m2"] = 70.0
     return heating_systems_by_id(
-        {"heating_systems": [{"id": "heating_home", "heat_source": source, "heating_power_kw": 7.0}]}
+        {"heating_systems": [entry]}
     )
 
 

@@ -19,6 +19,7 @@ def _source(**thermal_overrides) -> dict:
         "living_area_m2": 157.0,
         "building_class": 2,
         "heat_source": {"type": "heat_pump", "heat_pump_type": "erde"},
+        "heating_surface_w_per_m2": 25.0,
         "persons": 2,
         "target_temp_c": 21.5,
         "heating_limit_c": 15.0,
@@ -37,13 +38,20 @@ def _source(**thermal_overrides) -> dict:
 
 
 _PROFILE = {"latitude": 47.4, "longitude": 9.7, "absent_mode": False}
+_SCALE = 0.9
+_POINTS = [
+    {"source_c": 5, "sink_c": 35, "cop": 5.0},
+    {"source_c": 5, "sink_c": 60, "cop": 3.0},
+]
 
 
 @pytest.fixture
 def fixed_h(monkeypatch):
     monkeypatch.setattr(
         "optimizer.thermal_parameters.house_thermal_parameters",
-        lambda *_a, **_k: ThermalParameters(2025, 3000.0, _H, SOURCE_OVERRIDE),
+        lambda *_a, **_k: ThermalParameters(
+            2025, 3000.0, _H, SOURCE_OVERRIDE, heat_pump_cop_scale=_SCALE
+        ),
     )
 
 
@@ -52,8 +60,10 @@ def test_house_horizon_matches_year_sim_day(fixed_h):
     from optimizer.thermal_house import house_year_result
 
     ambient = [-2.0 + 0.3 * hour for hour in range(24)]
+    # Own COP points are absolute in both: the year sim's own scale factor plays no part.
+    source = {"type": "heat_pump", "heat_pump_type": "erde", "cop_points": _POINTS}
     plan = tls.plan_live_house_horizon(
-        _source(), house_profile=_PROFILE, ambient_forecast_c=ambient
+        _source(heat_source=source), house_profile=_PROFILE, ambient_forecast_c=ambient
     )
     index = pd.date_range(datetime.combine(_DAY, time(0)), periods=24, freq="h")
     year = house_year_result(
@@ -70,11 +80,53 @@ def test_house_horizon_matches_year_sim_day(fixed_h):
         building_mass="leicht",
         house_tolerance_c=0.5,
         house_heat_loss_kw_per_k=_H,
+        heat_pump_cop={
+            "heat_pump_type": "erde",
+            "heating_surface_w_per_m2": 25.0,
+            "cop_points": _POINTS,
+        },
     )
 
     assert round(sum(plan.electric_by_hour), 3) == year.daily_electric_kwh[0]
     assert plan.house_temp_c == pytest.approx(year.hourly_house_temp_c)
     assert plan.solar_source == tls.SOLAR_SOURCE_NONE
+
+
+def test_house_horizon_heat_pump_follows_the_scaled_default_curve(fixed_h, monkeypatch):
+    """SUSI P7: without own points the hour's COP is the default curve × the reference factor."""
+    import optimizer.thermal_parameters as thermal_parameters
+    from optimizer.heat_pump_default_cop import default_cop_curve, flow_temperature_c
+
+    ambient = [-5.0] * 24
+    source = _source(heat_source={"type": "heat_pump", "heat_pump_type": "luft"})
+    base = tls.plan_live_house_horizon(source, house_profile=_PROFILE, ambient_forecast_c=ambient)
+    monkeypatch.setattr(
+        thermal_parameters,
+        "house_thermal_parameters",
+        lambda *_a, **_k: ThermalParameters(
+            2025, 3000.0, _H, SOURCE_OVERRIDE, heat_pump_cop_scale=2 * _SCALE
+        ),
+    )
+    better = tls.plan_live_house_horizon(source, house_profile=_PROFILE, ambient_forecast_c=ambient)
+
+    # Hot water only would take ww / (COP(-5, 60) × scale); a better scale takes less.
+    assert 0.0 < sum(better.electric_by_hour) < sum(base.electric_by_hour)
+    curve = default_cop_curve("luft")
+    assert curve.cop_at(-5.0, flow_temperature_c(25.0)) > curve.cop_at(-5.0, 60.0)
+
+
+def test_live_default_curve_needs_the_reference_scale(monkeypatch):
+    import optimizer.thermal_parameters as thermal_parameters
+
+    monkeypatch.setattr(
+        thermal_parameters,
+        "house_thermal_parameters",
+        lambda *_a, **_k: ThermalParameters(2025, 3000.0, _H, SOURCE_OVERRIDE),
+    )
+    with pytest.raises(ValueError, match="COP-Skalierungsfaktor"):
+        tls.plan_live_house_horizon(
+            _source(), house_profile=_PROFILE, ambient_forecast_c=[0.0] * 24
+        )
 
 
 def test_house_horizon_cold_needs_more_than_mild(fixed_h):

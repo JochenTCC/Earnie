@@ -92,7 +92,10 @@ def test_migrated_entry_loads_with_the_same_electric_power():
         {"id": "wp", "heat_source": {"type": "heat_pump", "heat_pump_type": "erde"},
          "nominal_power_kw": 1.9, "min_on_quarterhours": 4}
     )
-    entry = heating_systems_by_id(apply(docs, {}).docs["components.json"])["wp"]
+    from runtime_store.migration.steps.heating_surface import apply as apply_heating_surface
+
+    migrated = apply_heating_surface(apply(docs, {}).docs, {}).docs  # dm6, SUSI P7
+    entry = heating_systems_by_id(migrated["components.json"])["wp"]
     consumer: dict = {}
     apply_heating_system(consumer, entry)
     assert consumer["nominal_power_kw"] == 1.9

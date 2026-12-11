@@ -147,6 +147,9 @@ def test_dogfooding_fixture_migrates_and_loads(tmp_path):
     # The loader refuses two keys of one charger kind; the chain merges them next.
     merged = apply_charger_keys(walled.docs, {})
     assert not merged.blockers
+    from runtime_store.migration.steps.heating_surface import apply as apply_heating_surface
+
+    merged = apply_heating_surface(merged.docs, {})  # dm6: the loader needs it (SUSI P7)
     changed = {*result.changed_files, *hoisted.changed_files, *powered.changed_files}
     for name in {*changed, *walled.changed_files, *merged.changed_files}:
         (config_dir / name).write_text(json.dumps(merged.docs[name]), encoding="utf-8")

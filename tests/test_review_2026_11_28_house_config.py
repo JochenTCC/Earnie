@@ -453,6 +453,7 @@ def test_a7_min_on_below_one_raises(value):
         "id": "hp",
         "heat_source": {"type": "heat_pump", "heat_pump_type": "luft"},
         "heating_power_kw": 8.0,
+        "heating_surface_w_per_m2": 70.0,
         "min_on_quarterhours": value,
     }
     with pytest.raises(ValueError, match="min_on_quarterhours"):
@@ -479,6 +480,7 @@ def test_a8_gas_variant_with_heat_pump_cooling_raises(cooling_enabled):
                     "id": "heating_home",
                     "heat_source": {"type": "heat_pump", "heat_pump_type": "erde"},
                     "heating_power_kw": 8.0,
+                    "heating_surface_w_per_m2": 70.0,
                 },
                 {"id": "gas", "heat_source": {"type": "gas"}, "heating_power_kw": 3.0},
             ]

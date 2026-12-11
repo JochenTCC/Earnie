@@ -62,7 +62,8 @@
                 "type": "heat_pump",
                 "heat_pump_type": "luft"
             },
-            "heating_power_kw": 10.5
+            "heating_power_kw": 10.5,
+            "heating_surface_w_per_m2": 70.0
         }
     ]
 }

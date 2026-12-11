@@ -6,7 +6,9 @@ the way the house configurator does (``heating_<profile_id>``) and the building 
 house profile (``dm5.house_thermal``: ``heating_enabled``, ``thermal``, ``persons``), so the
 loader sees the real file shape. An old-shape ``nominal_power_kw`` (electric power) becomes
 ``heating_power_kw`` as in ``dm5.heating_power``, so the loaded consumer keeps that
-``nominal_power_kw``.
+``nominal_power_kw``. A heat pump without ``heating_surface_w_per_m2`` gets
+``LEGACY_HEATING_SURFACE_W_PER_M2`` as ``dm6.heating_surface`` would write for the house
+default class.
 """
 from __future__ import annotations
 
@@ -41,6 +43,15 @@ def _hoist_building_fields(doc: dict) -> dict:
 # Input power the year model used for a thermal_annual consumer without nominal_power_kw
 # before heating_power_kw existed; old-shape test data keeps its results with it.
 LEGACY_INPUT_POWER_KW = 3.0
+# Heating-surface power of old-shape test data (SUSI P7): the suggestion for building class 3.
+LEGACY_HEATING_SURFACE_W_PER_M2 = 70.0
+
+
+def _with_heating_surface(entry: dict[str, Any]) -> dict[str, Any]:
+    source = entry.get("heat_source")
+    if isinstance(source, dict) and source.get("type") == "heat_pump":
+        entry.setdefault("heating_surface_w_per_m2", LEGACY_HEATING_SURFACE_W_PER_M2)
+    return entry
 
 
 def _heating_power_entry(entry: dict[str, Any]) -> dict[str, Any]:
@@ -56,9 +67,9 @@ def legacy_entry(entry: dict[str, Any]) -> dict[str, Any]:
     ``LEGACY_INPUT_POWER_KW``, so the loader derives the same input power as before.
     """
     if "heating_power_kw" in entry:
-        return dict(entry)
+        return _with_heating_surface(dict(entry))
     nominal = float(entry.get("nominal_power_kw") or 0.0) or LEGACY_INPUT_POWER_KW
-    return _heating_power_entry({**entry, "nominal_power_kw": nominal})
+    return _with_heating_surface(_heating_power_entry({**entry, "nominal_power_kw": nominal}))
 
 
 def split_inline_heating(doc: dict) -> tuple[dict, list[dict[str, Any]]]:
@@ -84,7 +95,7 @@ def split_inline_heating(doc: dict) -> tuple[dict, list[dict[str, Any]]]:
             if "heating_power_kw" not in entry:
                 entry = legacy_entry({**entry, "nominal_power_kw": nominal})
             consumers[index] = item
-            entries.append(entry)
+            entries.append(_with_heating_surface(entry))
     return out, entries
 
 

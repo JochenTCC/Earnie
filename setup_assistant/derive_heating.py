@@ -6,7 +6,9 @@ values) + hot water (2 kWh per person and day, same model). The proposal shows t
 estimate without weather; the Szenario-Explorer later uses the weather at the place.
 Heating power = the user's value, else space heating per year / full-load hours of the class
 (type defaults ``heating``, sourced in P5a). Electricity per year = heat / JAZ for heat
-pumps and direct heating; other sources use no electricity.
+pumps and direct heating; other sources use no electricity. A heat pump gets the
+heating-surface power suggested for the building class (``house_config.heating_surface``,
+SUSI P7), which sets the flow temperature of its COP curve.
 """
 from __future__ import annotations
 
@@ -16,6 +18,8 @@ from typing import Any
 
 from data.heating_need import specific_heating_kwh_m2, warm_water_kwh_week
 from house_config.heat_source import heat_source_efficiency, heat_source_is_electric
+from house_config.heating_surface import SURFACE_BY_BUILDING_CLASS
+from house_config.heating_systems import HEATING_SURFACE_KEY
 from house_config.thermal_labels import BUILDING_CLASS_LABELS
 from setup_assistant.proposal import (
     ORIGIN_ANSWER,
@@ -97,6 +101,8 @@ def derive_heating(answers: dict[str, dict[str, Any]], defaults: dict[str, Any])
         "heat_source": dict(heat_source),
         "heating_power_kw": power,
     }
+    if heat_source["type"] == "heat_pump":
+        system[HEATING_SURFACE_KEY] = SURFACE_BY_BUILDING_CLASS[building_class]
     consumer = {
         "id": "heizung",
         "label": HEATING_LABEL,
@@ -124,6 +130,18 @@ def derive_heating(answers: dict[str, dict[str, Any]], defaults: dict[str, Any])
         ),
         power_item,
     ]
+    if HEATING_SURFACE_KEY in system:
+        from optimizer.heat_pump_default_cop import flow_temperature_c
+
+        surface = float(system[HEATING_SURFACE_KEY])
+        items.append(
+            Item(
+                "Heizflächenleistung",
+                f"{fmt_number(surface)} W/m² (Vorlauf ≈ {fmt_number(flow_temperature_c(surface))} °C)",
+                ORIGIN_TYPE_DEFAULT,
+                f"Richtwert für Klasse {building_class}; im Hauskonfigurator änderbar",
+            )
+        )
     efficiency_label = "Jahresarbeitszahl" if heat_source["type"] == "heat_pump" else "Nutzungsgrad"
     items.append(
         Item(efficiency_label, fmt_number(efficiency, 2), ORIGIN_TYPE_DEFAULT, "Typ-Vorgabe der Wärmequelle")

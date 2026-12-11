@@ -123,7 +123,7 @@ def test_matrix_store_plan_reads_collector_and_gains_from_matrix_slot_0(
     monkeypatch.setattr("optimizer.thermal_live_gains.live_gain_kw_by_hour", gains)
     monkeypatch.setattr(
         "optimizer.thermal_parameters.house_thermal_parameters",
-        lambda *_a, **_k: SimpleNamespace(house_heat_loss_kw_per_k=0.2),
+        lambda *_a, **_k: SimpleNamespace(house_heat_loss_kw_per_k=0.2, heat_pump_cop_scale=1.0),
     )
     consumer = _consumer()
     consumer["thermal"] = {**consumer["thermal"], "living_area_m2": 120.0}

@@ -287,7 +287,7 @@ def test_thermal_hourly_overlay_maps_slots(monkeypatch):
                 "nominal_power_kw": 3.0,
                 "living_area_m2": 100.0,
                 "building_class": 3,
-                "heat_source": {"type": "heat_pump", "heat_pump_type": "luft"},
+                "heat_source": {"type": "heat_pump", "heat_pump_type": "luft"}, "heating_surface_w_per_m2": 70.0,
                 "persons": 2,
                 "latitude": 48.2,
                 "longitude": 11.0,

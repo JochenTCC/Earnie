@@ -130,6 +130,7 @@
                 "heat_pump_type": "erde"
             },
             "heating_power_kw": 8.17,
+            "heating_surface_w_per_m2": 25.0,
             "min_on_quarterhours": 1,
             "heat_storage": {
                 "volume_liters": 887.0,

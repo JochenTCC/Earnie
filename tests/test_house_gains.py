@@ -212,7 +212,9 @@ def test_live_house_plan_heats_less_with_gains(monkeypatch):
     monkeypatch.setattr(
         tp,
         "house_thermal_parameters",
-        lambda *_a, **_k: ThermalParameters(2025, 3000.0, 0.2, SOURCE_OVERRIDE),
+        lambda *_a, **_k: ThermalParameters(
+            2025, 3000.0, 0.2, SOURCE_OVERRIDE, heat_pump_cop_scale=1.0
+        ),
     )
 
     consumer = {
@@ -230,6 +232,7 @@ def test_live_house_plan_heats_less_with_gains(monkeypatch):
             "latitude": 47.4,
             "longitude": 9.7,
             "heat_source": {"type": "heat_pump", "heat_pump_type": "luft"},
+            "heating_surface_w_per_m2": 70.0,
         },
     }
     ambient = [0.0] * 24
@@ -255,6 +258,7 @@ def test_loader_attaches_gain_inputs_and_round_trips_the_new_fields():
                     "id": "heating_home",
                     "heat_source": {"type": "heat_pump", "heat_pump_type": "luft"},
                     "heating_power_kw": 7.0,
+                    "heating_surface_w_per_m2": 70.0,
                 }
             ]
         }

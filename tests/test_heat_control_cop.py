@@ -550,4 +550,6 @@ def test_observability_names_the_efficiency_source():
         "jaz": 4.0,
         "source_temp_c": 5.0,
         "cop_points": 4,
+        "default_curve": False,
+        "cop_scale": 1.0,
     }

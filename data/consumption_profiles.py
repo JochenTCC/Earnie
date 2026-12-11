@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 from data.heating_need import (
     daily_electric_kwh,
     heating_params_from_thermal,
+    hourly_heat_pump_cop,
     thermal_daily_pwm_hourly_profile,
 )
 from data.heating_need_pwm import weekly_flat_hourly_profile_from_daily
@@ -192,6 +193,39 @@ def modeled_consumer_kw_for_slots(
     ]
 
 
+def modeled_heat_pump_cop_for_slots(
+    consumer: dict,
+    slot_datetimes: list[datetime],
+    *,
+    climate: ModeledClimateContext | None = None,
+) -> list[float] | None:
+    """The year model's heat pump COP per slot (SUSI P7), aligned like ``modeled_consumer_kw_for_slots``.
+
+    None where the modeled electricity has no COP by the hour: a measured profile CSV, a
+    ``thermal_rc`` consumer, every heat source but a heat pump, the HDD path without living
+    area. The caller then converts with the constant efficiency (JAZ).
+    """
+    if consumer_uses_profile_csv(consumer) or consumer.get("type") != "thermal_annual":
+        return None
+    if climate is not None:
+        values = [climate.heat_pump_cop_at(consumer, slot_dt) for slot_dt in slot_datetimes]
+        if any(value is None for value in values):
+            return None
+        return [float(value) for value in values]
+    year = hourly_heat_pump_cop(**_thermal_annual_year_kwargs(consumer))
+    if year is None:
+        return None
+    out: list[float] = []
+    for slot_dt in slot_datetimes:
+        index = _modeled_hour_index(slot_dt)
+        if not 0 <= index < len(year):
+            raise ValueError(
+                f"Wärmepumpen-COP: Jahresmodell hat {len(year)} Stunden, Stunde {index} fehlt."
+            )
+        out.append(float(year[index]))
+    return out
+
+
 def _flat_annual_hourly_kw(consumer: dict, *, hours: int) -> list[float]:
     consumer_kwh = consumer_annual_kwh(consumer)
     add_kw = consumer_kwh / max(1, hours)
@@ -230,6 +264,25 @@ def _pwm_or_weekly_thermal_profile(
 
 def _thermal_annual_daily_from_archive(consumer: dict) -> list[float] | None:
     """Open-Meteo daily WP kWh when lat/lon + Config available; else None."""
+    kwargs = _thermal_annual_archive_kwargs(consumer)
+    return None if kwargs is None else daily_electric_kwh(**kwargs)
+
+
+def _thermal_annual_year_kwargs(consumer: dict) -> dict:
+    """Year-model keywords of the modeled profile: Open-Meteo archive, else the climate fixture."""
+    kwargs = _thermal_annual_archive_kwargs(consumer)
+    if kwargs is not None:
+        return kwargs
+    from house_config.heating_systems import consumer_input_power_kw
+
+    params = heating_params_from_thermal(consumer.get("thermal") or consumer)
+    if "hp_electric_kw" not in params:
+        params["hp_electric_kw"] = consumer_input_power_kw(consumer)
+    return params
+
+
+def _thermal_annual_archive_kwargs(consumer: dict) -> dict | None:
+    """Year-model keywords with the Open-Meteo archive when lat/lon are set; else None."""
     thermal = consumer.get("thermal") or consumer
     lat = thermal.get("latitude")
     lon = thermal.get("longitude")
@@ -269,22 +322,12 @@ def _thermal_annual_daily_from_archive(consumer: dict) -> list[float] | None:
         surfaces=thermal_bundle_surfaces(thermal, collector if area_m2 > 0.0 else None),
         horizon=horizon_from_profile(thermal),
     )
-    return daily_electric_kwh(
-        **params, **thermal_climate_kwargs(bundle, thermal, collector)
-    )
+    return {**params, **thermal_climate_kwargs(bundle, thermal, collector)}
 
 
 def _modeled_thermal_annual_hourly_kw(consumer: dict, *, hours: int) -> list[float]:
     """Hourly WP profile; prefer Open-Meteo + collector irradiance over fixture."""
-    thermal = consumer.get("thermal") or consumer
-    from house_config.heating_systems import consumer_input_power_kw
-
-    params = heating_params_from_thermal(thermal)
-    if "hp_electric_kw" not in params:
-        params["hp_electric_kw"] = consumer_input_power_kw(consumer)
-    daily = _thermal_annual_daily_from_archive(consumer)
-    if daily is None:
-        daily = daily_electric_kwh(**params)
+    daily = daily_electric_kwh(**_thermal_annual_year_kwargs(consumer))
     profile = _pwm_or_weekly_thermal_profile(consumer, daily, hours=hours)
     if len(profile) >= hours:
         return profile[:hours]

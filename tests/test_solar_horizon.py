@@ -596,7 +596,7 @@ def test_thermal_parameters_are_derived_again_for_another_horizon(monkeypatch):
         "longitude": LON,
         "timezone_name": "Europe/Vienna",
         "living_area_m2": 111.0,
-        "heat_source": {"type": "heat_pump", "heat_pump_type": "luft"},
+        "heat_source": {"type": "heat_pump", "heat_pump_type": "luft"}, "heating_surface_w_per_m2": 70.0,
     }
     points = [{"azimuth_deg": 0.0, "elevation_deg": 33.0}]
     profile = {"horizon_source": "manual", "horizon": points}

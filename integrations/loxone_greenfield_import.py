@@ -216,6 +216,9 @@ def _stub_consumer(*, consumer_id: str, label: str, hk_type: str, bindings: dict
         consumer.pop("nominal_power_kw")
         consumer["heat_source"] = {"type": "heat_pump", "heat_pump_type": "luft"}
         consumer["heating_power_kw"] = 3.5
+        # SUSI P7: flow temperature of the COP curve; low-temperature radiators (house
+        # default class 3), to be checked in the Hauskonfigurator like the other stub values.
+        consumer["heating_surface_w_per_m2"] = 70.0
     elif hk_type == "thermal_rc":
         consumer["thermal_rc"] = dict(_DEFAULT_THERMAL_RC)
     return consumer

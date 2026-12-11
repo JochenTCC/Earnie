@@ -154,7 +154,8 @@ class HouseYearResult:
     With air conditioning, ``hourly_cooling_electric_kw`` is its electricity per hour (never in
     ``daily_electric_kwh``, which stays the heat source's input) and ``annual_cooling_kwh`` the
     cold it removed. Heating not booked (switch „Heizung betrachten“ off, cooling-only run):
-    the heat source still holds the house temperature, but its input energy is 0.
+    the heat source still holds the house temperature, but its input energy is 0 (its
+    ``daily_heat_kwh`` is still the heat it delivered).
     """
 
     daily_electric_kwh: list[float]
@@ -165,6 +166,16 @@ class HouseYearResult:
     annual_space_heat_kwh: float = 0.0
     hourly_cooling_electric_kw: list[float] = field(default_factory=list)
     annual_cooling_kwh: float = 0.0
+    # Heat the heat source delivered per day (space heat and hot water; SUSI P7). With a COP
+    # by temperature the input energy × one factor no longer gives it back.
+    daily_heat_kwh: list[float] = field(default_factory=list)
+    # Heat pumps (SUSI P7): the plant's COP per hour for the heat that hour needs (space heat
+    # and hot water weighted, ``heat_pump_default_cop.hourly_cop_profile``), whether the pump
+    # runs or not. Empty for every other heat source.
+    hourly_cop: list[float] = field(default_factory=list)
+    # Factor on the default curve that makes the year's SPF the JAZ; None for own COP points
+    # (absolute) and every other heat source.
+    heat_pump_cop_scale: float | None = None
 
 
 def ideal_space_heat_kwh(

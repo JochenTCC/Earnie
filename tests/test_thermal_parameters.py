@@ -26,7 +26,7 @@ def _thermal(**overrides) -> dict:
         "longitude": 10.0,
         "living_area_m2": 120.0,
         "building_class": 3,
-        "heat_source": {"type": "heat_pump", "heat_pump_type": "luft"},
+        "heat_source": {"type": "heat_pump", "heat_pump_type": "luft"}, "heating_surface_w_per_m2": 70.0,
         "persons": 2,
         "nominal_power_kw": 2.0,
         "heat_storage": {
@@ -158,7 +158,7 @@ def test_live_store_plan_uses_parameter_h(mock_readings, monkeypatch):
 
         seen["thermal"] = thermal
         seen["house_profile"] = house_profile
-        return ThermalParameters(2025, 3000.0, 0.11, SOURCE_YEAR_SIM)
+        return ThermalParameters(2025, 3000.0, 0.11, SOURCE_YEAR_SIM, heat_pump_cop_scale=1.0)
 
     monkeypatch.setattr(
         "optimizer.thermal_parameters.house_thermal_parameters", _fake_params

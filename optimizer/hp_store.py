@@ -15,6 +15,12 @@ capacity on every slot of the book (``optimizer.thermal_store_model``, shared wi
 Without carried level the window starts at the reference level: a pump that follows the year
 model stays there.
 
+The pump's heat per kWh of electricity follows the slot (SUSI P7, stage 3): ``cop`` per slot is
+the year model's COP of that hour (``HouseYearResult.hourly_cop``), the same for the drain
+(model electricity × COP) and for the pump's heat in the MILP, so heat made in a warm slot
+costs less electricity. Sources without a COP by the hour (direct electric heating, a measured
+profile CSV, the HDD path) carry their constant efficiency in every slot.
+
 The SE carries the level from window to window like the SoC. Live builds its own store level
 from the measured store (``thermal_live_store``) and never reads this module. The reference
 rules of L2 do not use it either.
@@ -53,7 +59,8 @@ class HpStoreCapacity:
 
 @dataclass(frozen=True)
 class HpStoreBalance:
-    """``drain_kwh``: the year model's heat per slot of the matrix; ``efficiency``: JAZ of the pump.
+    """``drain_kwh``: the year model's heat per slot of the matrix; ``cop``: the pump's heat per
+    kWh of electricity per slot (SUSI P7).
 
     ``leak_per_slot`` / ``leak_ref_kwh``: the store's loss toward the middle of its normal band
     (0 without a store).
@@ -61,16 +68,24 @@ class HpStoreBalance:
 
     capacity_kwh: float
     start_kwh: float
-    efficiency: float
+    cop: list[float]
     drain_kwh: list[float]
     leak_per_slot: float = 0.0
     leak_ref_kwh: float = 0.0
+
+    def __post_init__(self) -> None:
+        if len(self.cop) != len(self.drain_kwh) or any(not cop > 0.0 for cop in self.cop):
+            raise ValueError(
+                f"Wärmepumpen-Speicher: COP je Slot muss > 0 sein und für jeden der "
+                f"{len(self.drain_kwh)} Slots vorliegen ({len(self.cop)} Werte)."
+            )
 
     def store_model(self, drain_kwh: list[float] | None = None) -> StoreLevelModel:
         return StoreLevelModel(
             capacity_kwh=self.capacity_kwh,
             start_kwh=self.start_kwh,
-            efficiency=self.efficiency,
+            # The pump's heat enters already converted with the slot's COP (``cop``).
+            efficiency=1.0,
             drain_kwh=list(self.drain_kwh if drain_kwh is None else drain_kwh),
             leak_per_slot=self.leak_per_slot,
             leak_ref_kwh=self.leak_ref_kwh,
@@ -117,11 +132,16 @@ def hp_store_balance(
     hp_id: str,
     source: dict,
     slot_energy_kwh: list[float],
-    efficiency: float,
+    cop: list[float],
     *,
     start_levels_kwh: dict[str, float] | None,
 ) -> HpStoreBalance:
-    """Balance of one heat pump over the matrix; ``slot_energy_kwh`` is its year-model electricity."""
+    """Balance of one heat pump over the matrix; ``slot_energy_kwh`` is its year-model electricity,
+    ``cop`` its heat per kWh of electricity per slot."""
+    if len(cop) != len(slot_energy_kwh):
+        raise ValueError(
+            f"Wärmepumpe '{hp_id}': {len(cop)} COP-Werte für {len(slot_energy_kwh)} Slots."
+        )
     capacity = hp_store_capacity(source).level_kwh
     leak, ref = _store_leak(source)
     reference = capacity / 2.0 if ref is None else min(ref, capacity)
@@ -130,8 +150,8 @@ def hp_store_balance(
     return HpStoreBalance(
         capacity_kwh=capacity,
         start_kwh=start,
-        efficiency=float(efficiency),
-        drain_kwh=[float(kwh) * float(efficiency) for kwh in slot_energy_kwh],
+        cop=[float(value) for value in cop],
+        drain_kwh=[float(kwh) * float(value) for kwh, value in zip(slot_energy_kwh, cop)],
         leak_per_slot=leak,
         leak_ref_kwh=reference,
     )

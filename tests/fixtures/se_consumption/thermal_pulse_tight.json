@@ -19,6 +19,7 @@
       "living_area_m2": 120.0,
       "building_class": 3,
       "heat_source": {"type": "heat_pump", "heat_pump_type": "luft"},
+      "heating_surface_w_per_m2": 70.0,
       "persons": 2,
       "target_temp_c": 21.5,
       "heating_limit_c": 15.0,

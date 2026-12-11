@@ -1,6 +1,8 @@
 """thermal_annual consumer fields of the house profile editor (split from house_config_profile_thermal)."""
 from __future__ import annotations
 
+import logging
+
 from ui.number_format import format_decimal, format_general
 from ui.house_config_profile_session import _live_markers_enabled, _scoped_key
 import streamlit as st
@@ -146,8 +148,12 @@ def render_generation_power_fields(
     *,
     power_key: str,
     min_on_key: str,
+    heat_load_hint=None,
 ) -> dict:
     """Heizleistung (thermal kW, every heat source); Mindestlaufzeit only for electric sources.
+
+    ``heat_load_hint``: renders the heat-load hint of the house below the heating power
+    (SUSI P7, reference system only); None shows none.
 
     Returns the catalog fields (``heating_power_kw``, ``min_on_quarterhours``). For an
     electric source the derived electric power (heating power / JAZ or Nutzungsgrad, what the
@@ -174,6 +180,8 @@ def render_generation_power_fields(
     fields: dict = {HEATING_POWER_KEY: power}
     if power <= 0.0:
         st.warning("Heizleistung eintragen (muss größer als 0 sein).")
+    if heat_load_hint is not None:
+        heat_load_hint()
     if not heat_source_is_electric(heat_source):
         return fields
     if power > 0.0:
@@ -182,6 +190,8 @@ def render_generation_power_fields(
             f"≈ {format_decimal(heating_input_power_kw(heat_source, power))} kW elektrisch bei "
             f"{eff_label} {format_decimal(heat_source_efficiency(heat_source))} (damit plant der Optimierer)."
         )
+    if heat_source["type"] == "heat_pump":
+        fields.update(_render_heating_surface_field(existing, key=f"{power_key}__surface"))
     fields["min_on_quarterhours"] = int(
         labeled_number_input(
             "Mindestlaufzeit (Viertelstunden)",
@@ -197,12 +207,108 @@ def render_generation_power_fields(
     return fields
 
 
+HEATING_SURFACE_HELP = (
+    "Leistung der Heizflächen je m² bei Normaußentemperatur. Daraus folgt die "
+    "Vorlauftemperatur (W/m² / 3 + 31,7 °C), mit der Earnie den COP der Wärmepumpe je Stunde "
+    "rechnet. Richtwerte: Fußbodenheizung 25, Niedertemperatur-Heizkörper 70, Heizkörper im "
+    "Altbau 85 W/m²."
+)
+
+
+def _suggested_heating_surface(existing: dict) -> float:
+    """Richtwert by the house's building class (normalized consumer), else class 3."""
+    from house_config.heating_surface import SURFACE_BY_BUILDING_CLASS
+    from house_config.profile_schema_defaults import house_thermal_default
+
+    thermal = existing.get("thermal")
+    raw = thermal.get("building_class") if isinstance(thermal, dict) else None
+    building_class = int(house_thermal_default("building_class") if raw in (None, "") else raw)
+    return SURFACE_BY_BUILDING_CLASS[building_class]
+
+
+def _existing_heating_surface(existing: dict) -> float | None:
+    """Catalog entry: top level; normalized consumer: next to the heat source in ``thermal``."""
+    from house_config.heating_systems import HEATING_SURFACE_KEY
+
+    if existing.get(HEATING_SURFACE_KEY) not in (None, ""):
+        return float(existing[HEATING_SURFACE_KEY])
+    thermal = existing.get("thermal")
+    if isinstance(thermal, dict) and thermal.get(HEATING_SURFACE_KEY) not in (None, ""):
+        return float(thermal[HEATING_SURFACE_KEY])
+    return None
+
+
+def _render_heating_surface_field(existing: dict, *, key: str) -> dict:
+    """Heizflächenleistung of a heat pump (SUSI P7).
+
+    Without a stored value the field starts at the Richtwert of the building class and says
+    so; the value is written only when the user saves the form.
+    """
+    from house_config.heating_systems import HEATING_SURFACE_KEY
+    from optimizer.heat_pump_default_cop import flow_temperature_c
+
+    surface = float(
+        labeled_number_input(
+            "Heizflächenleistung (W/m²)",
+            min_value=0.0,
+            value=float(_existing_heating_surface(existing) or _suggested_heating_surface(existing)),
+            step=5.0,
+            help=HEATING_SURFACE_HELP,
+            ratios=WIDE_LABEL_RATIOS,
+            key=key,
+        )
+    )
+    if surface <= 0.0:
+        st.warning(
+            "Heizflächenleistung eintragen (Fußbodenheizung 25, Niedertemperatur-Heizkörper 70, "
+            "Heizkörper im Altbau 85 W/m²)."
+        )
+        return {HEATING_SURFACE_KEY: surface}
+    caption = f"Vorlauftemperatur ≈ {format_decimal(flow_temperature_c(surface))} °C."
+    if _existing_heating_surface(existing) is None:
+        caption += " Richtwert nach Gebäudeklasse; bitte prüfen."
+    st.caption(caption)
+    return {HEATING_SURFACE_KEY: surface}
+
+
 HEATING_ROD_HINT = (
     "Der Heizstab hat keinen festen Jahresverbrauch und steht deshalb weder im "
     "Jahresverbrauch noch in den Verbrauchsdaten. Wann er läuft, plant der Optimierer: "
     "im Szenarien-Explorer (Ergebnisspalte „<Kennung des Verbrauchers>_heating_rod“), "
     "im Live-Betrieb über die EHAL-Signale des Heizstabs (EHAL-Com)."
 )
+
+
+def render_heat_load_hint(thermal: dict, *, location: dict) -> None:
+    """Heizlast-Richtwert next to the heating power (SUSI P7): a hint, never written.
+
+    An archive that cannot be reached is shown as a message (no invented value).
+    """
+    from data.heat_load import KW_PER_PERSON, heat_load_hint
+
+    if float(thermal.get("living_area_m2", 0.0) or 0.0) <= 0.0:
+        st.caption("Heizlast-Richtwert: Wohnfläche in der Gruppe „Heizung“ eintragen.")
+        return
+    house_profile = {"latitude": location["latitude"], "longitude": location["longitude"]}
+    try:
+        hint = heat_load_hint(thermal, house_profile=house_profile)
+    except Exception as exc:  # archive unreachable or incomplete: shown, never a default value
+        logging.getLogger(__name__).warning("Heizlast-Richtwert nicht verfügbar: %s", exc)
+        st.info(
+            "Heizlast-Richtwert nicht verfügbar: das Open-Meteo-Archiv der letzten 10 Jahre "
+            f"ließ sich nicht laden ({exc})."
+        )
+        return
+    climate = hint.climate
+    st.caption(
+        f"Heizlast-Richtwert ≈ {format_decimal(hint.heat_load_kw)} kW: "
+        f"{format_decimal(hint.annual_space_heat_kwh, 0)} kWh/a Raumwärme bei "
+        f"Normaußentemperatur {format_decimal(climate.design_temp_c)} °C (kältestes "
+        f"Tagesmittel {climate.first_year}–{climate.last_year}), "
+        f"{format_decimal(climate.hgt_kd_per_year, 0)} Heizgradtage 20/12 und "
+        f"{format_decimal(KW_PER_PERSON)} kW je Person für Warmwasser. Nur ein Hinweis; "
+        "maßgeblich ist die Heizleistung der Anlage."
+    )
 
 
 def _render_heating_rod_fields(
@@ -416,8 +522,12 @@ def _render_reference_system_fields(
     index: int,
     *,
     session_scope: str,
+    location: dict | None = None,
 ) -> None:
-    """Generation fields; saving moves them into the referenced ``heating_systems[]`` entry."""
+    """Generation fields; saving moves them into the referenced ``heating_systems[]`` entry.
+
+    With ``location`` the heat-load hint of the house sits below the heating power.
+    """
     st.markdown(_reference_system_heading(consumer, session_scope=session_scope))
     st.caption(
         "Die eingebaute Heizung. Weitere Heizsysteme für den Vergleich im Szenario-Explorer "
@@ -435,8 +545,22 @@ def _render_reference_system_fields(
             consumer,
             power_key=_scoped_key(session_scope, f"hc_heat_power_{index}"),
             min_on_key=_scoped_key(session_scope, f"hc_ta_min_qh_{index}"),
+            heat_load_hint=(
+                None
+                if location is None
+                else lambda: _render_house_heat_load_hint(session_scope, location)
+            ),
         )
     )
+    if item["heat_source"]["type"] != "heat_pump":
+        # The heating-surface power belongs to a heat pump (SUSI P7): after a switch to another
+        # source the loaded value must not travel into the new catalog entry.
+        from house_config.heating_systems import HEATING_SURFACE_KEY
+
+        item.pop(HEATING_SURFACE_KEY, None)
+        thermal.pop(HEATING_SURFACE_KEY, None)
+        if isinstance(item.get("thermal"), dict):
+            item["thermal"].pop(HEATING_SURFACE_KEY, None)
     # Form preview only (expander kWh/a, CSV scaling); saving drops it, the loader derives it.
     item["nominal_power_kw"] = _preview_input_power_kw(item)
     storage = _render_thermal_storage_fields(
@@ -450,6 +574,27 @@ def _render_reference_system_fields(
         parts = _render_heating_rod_fields(consumer, index, session_scope=session_scope)
         if parts:
             item["parts"] = parts
+
+
+def _heating_surface_ready(item: dict) -> bool:
+    """A heat pump needs its heating-surface power (> 0) before the year estimate can run;
+    the field above already warns while it is 0 (SUSI P7)."""
+    from house_config.heating_systems import HEATING_SURFACE_KEY
+
+    if item["heat_source"].get("type") != "heat_pump":
+        return True
+    return float(item.get(HEATING_SURFACE_KEY) or 0.0) > 0.0
+
+
+def _render_house_heat_load_hint(session_scope: str, location: dict) -> None:
+    from ui.house_config_profile_house_thermal import (
+        house_heating_state,
+        thermal_preview_fields,
+    )
+
+    render_heat_load_hint(
+        thermal_preview_fields(house_heating_state(session_scope)), location=location
+    )
 
 
 def _render_thermal_annual_fields(
@@ -482,14 +627,14 @@ def _render_thermal_annual_fields(
         default_azimuth=location["default_pv_azimuth"],
     )
     _render_reference_system_fields(
-        item, consumer, thermal, index, session_scope=session_scope
+        item, consumer, thermal, index, session_scope=session_scope, location=location
     )
     if _live_markers_enabled():
         st.caption(
             "WP-Bindings unter **Daemon Control → EHAL-Com** "
             "(Entity-Mapping, `flex.*`) pflegen."
         )
-    if item["nominal_power_kw"] > 0.0:
+    if item["nominal_power_kw"] > 0.0 and _heating_surface_ready(item):
         preview = {**thermal_preview_fields(house_heating_state(session_scope)), **item}
         _render_wp_annual_metric(preview, location=location)
     return item

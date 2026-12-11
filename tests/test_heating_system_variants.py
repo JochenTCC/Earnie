@@ -21,7 +21,8 @@ _HP = {
     "id": "heating_home",
     "label": "Erdwärmepumpe",
     "heat_source": {"type": "heat_pump", "heat_pump_type": "erde"},
-    "heating_power_kw": 8.17,  # 1.9 kW electric at the default JAZ 4.3
+    "heating_power_kw": 8.17,
+    "heating_surface_w_per_m2": 70.0,  # 1.9 kW electric at the default JAZ 4.3
 }
 _GAS = {"id": "gas", "label": "Gasbrennwert", "heat_source": {"type": "gas"}, "heating_power_kw": 2.85}
 

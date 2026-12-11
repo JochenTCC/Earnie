@@ -319,6 +319,7 @@ def _with_heating(plant: Path) -> None:
             "label": "Wärmepumpe",
             "heat_source": {"type": "heat_pump", "heat_pump_type": "erde"},
             "heating_power_kw": 8.0,
+            "heating_surface_w_per_m2": 70.0,
         },
         {"id": "gas", "label": "Gas", "heat_source": {"type": "gas"}, "heating_power_kw": 3.0},
     ]

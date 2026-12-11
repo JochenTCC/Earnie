@@ -7,6 +7,8 @@ from __future__ import annotations
 from datetime import date
 from typing import TYPE_CHECKING
 
+import pulp
+
 from optimizer.hp_store import HP_STORE_CONTEXT_KEY
 from optimizer.rod_store import STORE_BALANCE_CONTEXT_KEY
 from optimizer.thermal_flex_base import (
@@ -29,6 +31,7 @@ from optimizer.thermal_flex_store import (
     _add_hp_store_balance,
     _add_live_store_consumer,
     _add_rod_store_balance,
+    hp_day_cops,
 )
 
 if TYPE_CHECKING:
@@ -211,7 +214,16 @@ def _add_one_thermal_flex_consumer(
     if not daily_targets and not forced_indices:
         return {}
     eligible_set = _thermal_on_setup(model, matrix, schedule_indices, consumer, forced_indices)
+    hp_balance = ctx.get(HP_STORE_CONTEXT_KEY)
     day_run = {
+        # SE heat pump (SUSI P7): the day's floor is heat (electricity × the slot's COP), so a
+        # warm slot delivers the day's heat with less electricity.
+        "hp_balance": hp_balance,
+        "day_cops": (
+            hp_day_cops(matrix, range(min(schedule_indices), max(schedule_indices) + 1), hp_balance)
+            if hp_balance is not None and schedule_indices
+            else {}
+        ),
         "ctx": ctx,
         "daily_targets": daily_targets,
         "forced": bool(forced_indices),
@@ -281,18 +293,32 @@ def _add_thermal_day(
             prefix=f"{cid}_{day.isoformat()}",
             continuing=run["running_day"] is not None and day == run["running_day"],
         )
-    delivered = _add_rod_day_heat(
-        model,
-        matrix,
-        run["rods"],
-        day,
-        day_indices,
-        effective,
-        _delivery_energy_expr(model, consumer, day_indices),
-        run["rod_covered"],
-    )
+    balance = run["hp_balance"]
+    if balance is None:
+        delivered = _add_rod_day_heat(
+            model,
+            matrix,
+            run["rods"],
+            day,
+            day_indices,
+            effective,
+            _delivery_energy_expr(model, consumer, day_indices),
+            run["rod_covered"],
+        )
+        floor = effective
+    else:
+        # Heat: the pump's electricity × the slot's COP; the day's target × the day's COP.
+        floor = effective * run["day_cops"][day]
+        pump_heat = pulp.lpSum(
+            _delivery_energy_expr(model, consumer, [index]) * balance.cop[index]
+            for index in day_indices
+        )
+        delivered = _add_rod_day_heat(
+            model, matrix, run["rods"], day, day_indices, effective, pump_heat,
+            run["rod_covered"], day_heat_kwh=floor,
+        )
     model.prob += (
-        delivered >= effective,
+        delivered >= floor,
         f"{cid}_thermal_day_{day.isoformat()}",
     )
     return effective
@@ -338,8 +364,15 @@ def _add_rod_day_heat(
     effective: float,
     delivered,
     rod_covered: dict[str, set[int]],
+    *,
+    day_heat_kwh: float | None = None,
 ):
-    """Add the rods' heat to the day's delivery; each rod capped at the day's heat."""
+    """Add the rods' heat to the day's delivery; each rod capped at the day's heat.
+
+    ``delivered`` is the source's electricity (``day_heat_kwh`` None: rod heat enters as
+    electricity at the parent's efficiency) or its heat (``day_heat_kwh``: the day's heat,
+    SE heat pump with a COP per slot; rod heat enters as heat).
+    """
     for rod in rods:
         # Rod heat (η = 1) replaces heat-pump electricity × JAZ; capped at the day's heat.
         eff = float(rod["parent_heat_efficiency"])
@@ -351,9 +384,14 @@ def _add_rod_day_heat(
         if not rod_indices:
             continue
         rod_kwh = _rod_energy_expr(model, rod, rod_indices)
-        delivered = delivered + rod_kwh * (1.0 / eff)
+        if day_heat_kwh is None:
+            delivered = delivered + rod_kwh * (1.0 / eff)
+            cap = effective * eff
+        else:
+            delivered = delivered + rod_kwh
+            cap = day_heat_kwh
         model.prob += (
-            rod_kwh <= effective * eff,
+            rod_kwh <= cap,
             f"{rod['id']}_rod_cap_{day.isoformat()}",
         )
         rod_covered.setdefault(str(rod["id"]), set()).update(rod_indices)

@@ -29,7 +29,7 @@ def _profile() -> dict:
                 "nominal_power_kw": 2.0,
                 "living_area_m2": 120.0,
                 "building_class": 3,
-                "heat_source": {"type": "heat_pump", "heat_pump_type": "luft"},
+                "heat_source": {"type": "heat_pump", "heat_pump_type": "luft"}, "heating_surface_w_per_m2": 70.0,
                 "persons": 2,
                 "solar_thermal_area_m2": 0.0,
             }
@@ -120,7 +120,7 @@ def test_thermal_annual_kwh_from_archive(monkeypatch):
         "longitude": 10.0,
         "living_area_m2": 120.0,
         "building_class": 3,
-        "heat_source": {"type": "heat_pump", "heat_pump_type": "luft"},
+        "heat_source": {"type": "heat_pump", "heat_pump_type": "luft"}, "heating_surface_w_per_m2": 70.0,
         "persons": 2,
         "heat_storage": {
             "volume_liters": 800.0,
@@ -159,7 +159,7 @@ def test_thermal_annual_heat_kwh_is_input_energy_times_efficiency(monkeypatch):
     heat_pump = {"type": "heat_pump", "heat_pump_type": "luft"}
     gas = {"type": "gas"}
     # Same thermal heating power (8 kW) for both sources.
-    hp_thermal = {**base, "heat_source": heat_pump,
+    hp_thermal = {**base, "heat_source": heat_pump, "heating_surface_w_per_m2": 70.0,
                   "nominal_power_kw": 8.0 / heat_source_efficiency(heat_pump)}
     gas_thermal = {**base, "heat_source": gas,
                    "nominal_power_kw": 8.0 / heat_source_efficiency(gas)}
@@ -171,9 +171,11 @@ def test_thermal_annual_heat_kwh_is_input_energy_times_efficiency(monkeypatch):
 
     assert year == 2024
     assert hp_heat > 0.0
-    assert hp_heat == pytest.approx(hp_electric * heat_source_efficiency(heat_pump), rel=1e-3)
+    # SUSI P7: the heat pump's COP follows the hour; the default curve is scaled so that the
+    # year's SPF is close to the JAZ (heat weights before the simulation, design § 5).
+    assert hp_heat / hp_electric == pytest.approx(heat_source_efficiency(heat_pump), rel=0.05)
     assert gas_heat == pytest.approx(gas_fuel * heat_source_efficiency(gas), rel=1e-3)
-    assert gas_heat == pytest.approx(hp_heat, rel=1e-3)
+    assert gas_heat == pytest.approx(hp_heat, rel=0.02)
 
 
 def test_strip_assets_reference_has_no_zero_kwp_pv_surface():
@@ -234,7 +236,7 @@ def _heat_pump_consumer() -> dict:
         "timezone_name": "Europe/Vienna",
         "living_area_m2": 150.0,
         "building_class": 2,
-        "heat_source": {"type": "heat_pump", "heat_pump_type": "erde"},
+        "heat_source": {"type": "heat_pump", "heat_pump_type": "erde"}, "heating_surface_w_per_m2": 70.0,
         "persons": 2,
         "target_temp_c": 21.5,
         "heating_limit_c": 15.0,

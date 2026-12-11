@@ -71,6 +71,9 @@ def _copy_house_year_result(result: HouseYearResult) -> HouseYearResult:
         annual_space_heat_kwh=result.annual_space_heat_kwh,
         hourly_cooling_electric_kw=list(result.hourly_cooling_electric_kw),
         annual_cooling_kwh=result.annual_cooling_kwh,
+        daily_heat_kwh=list(result.daily_heat_kwh),
+        hourly_cop=list(result.hourly_cop),
+        heat_pump_cop_scale=result.heat_pump_cop_scale,
     )
 
 
@@ -127,8 +130,14 @@ def _simulate_house_year(
     hourly_solar_gain_kw=None,
     cooling: dict | None = None,
     heating_booked: bool = True,
+    heat_pump_cop: dict | None = None,
 ) -> HouseYearResult:
     """Year simulation with house RC, gains, optional heat storage and air conditioning.
+
+    ``heat_pump_cop`` (``optimizer.heat_pump_default_cop.heat_pump_cop_spec``, heat pumps
+    only): the COP follows the outdoor temperature hour by hour (SUSI P7); the default curve is
+    scaled so the year's SPF matches ``heat_efficiency`` (the JAZ). None keeps the constant
+    efficiency (every other heat source).
 
     Without an H override, H is calibrated so the simulated annual space heat (after solar and
     internal gains) equals HWB × BGF; the Grundlast part of the internal gains is solved in the
@@ -140,7 +149,40 @@ def _simulate_house_year(
     call_kwargs = dict(locals())  # the call's keyword arguments (before any other local)
     _check_house_year_inputs(call_kwargs)
     day_rows, sim_common, annual_heat = _house_year_setup(call_kwargs)
-    return _calibrate_house_year(call_kwargs, day_rows, sim_common, annual_heat)
+    result = _calibrate_house_year(call_kwargs, day_rows, sim_common, annual_heat)
+    return _with_hourly_cop(result, call_kwargs, day_rows, sim_common, annual_heat)
+
+
+def _with_hourly_cop(
+    result: HouseYearResult, kw: dict, day_rows: list, sim_common: dict, annual_heat: float
+) -> HouseYearResult:
+    """Attach the plant's COP per hour (heat pumps, SUSI P7); unchanged for other sources."""
+    cop = sim_common["cop"]
+    if cop is None:
+        return result
+    from dataclasses import replace
+
+    from optimizer.heat_pump_default_cop import hourly_cop_profile, space_heat_weights
+
+    ambient = _flat_ambient_from_day_rows(day_rows)
+    space = space_heat_weights(
+        ambient,
+        heating_limit_c=float(kw["heating_limit_c"]),
+        target_temp_c=float(kw["target_temp_c"]),
+        annual_space_heat_kwh=annual_heat,
+    )
+    profile = hourly_cop_profile(
+        cop,
+        ambient,
+        space_heat_kwh=space,
+        hot_water_kwh_per_hour=float(sim_common["ww_day"]) / 24.0,
+    )
+    from optimizer.heat_pump_default_cop import SPEC_COP_POINTS
+
+    own_points = bool(kw["heat_pump_cop"].get(SPEC_COP_POINTS))
+    return replace(
+        result, hourly_cop=profile, heat_pump_cop_scale=None if own_points else cop.scale
+    )
 
 
 def _check_house_year_inputs(kw: dict) -> None:
@@ -200,7 +242,26 @@ def _house_year_setup(kw: dict) -> tuple[list, dict, float]:
         solar_thermal_tilt_deg=float(kw["solar_thermal_tilt_deg"]),
         solar_thermal_azimuth_deg=float(kw["solar_thermal_azimuth_deg"]),
     )
+    sim_common["cop"] = _house_year_cop(kw, day_rows, sim_common, annual_heat)
     return day_rows, sim_common, annual_heat
+
+
+def _house_year_cop(kw: dict, day_rows: list, sim_common: dict, annual_heat: float):
+    """``HourlyCop`` of a heat pump over the run's climate (SUSI P7); None without a spec."""
+    spec = kw["heat_pump_cop"]
+    if spec is None:
+        return None
+    from optimizer.heat_pump_default_cop import hourly_cop
+
+    return hourly_cop(
+        spec,
+        jaz=float(kw["heat_efficiency"]),
+        ambient_c=_flat_ambient_from_day_rows(day_rows),
+        heating_limit_c=float(kw["heating_limit_c"]),
+        target_temp_c=float(kw["target_temp_c"]),
+        annual_space_heat_kwh=annual_heat,
+        hot_water_kwh_per_hour=float(sim_common["ww_day"]) / 24.0,
+    )
 
 
 def _house_year_gains(kw: dict, day_rows: list) -> tuple[list[float], bool, float, float | None]:

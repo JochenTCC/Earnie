@@ -687,7 +687,7 @@ def test_house_profile_hwb_normalization(tmp_path, monkeypatch):
                                 "living_area_m2": 120,
                                 "building_class": 3,
                                 "hwb_kwh_m2": 62.0,
-                                "heat_source": {"type": "heat_pump", "heat_pump_type": "luft"},
+                                "heat_source": {"type": "heat_pump", "heat_pump_type": "luft"}, "heating_surface_w_per_m2": 70.0,
                                 "persons": 2,
                             }
                         ],
@@ -745,7 +745,7 @@ def test_consumer_expander_title_includes_type_label():
         "label": "WP",
         "type": "thermal_annual",
         "nominal_power_kw": 5.0,
-        "heat_source": {"type": "heat_pump", "heat_pump_type": "luft"},
+        "heat_source": {"type": "heat_pump", "heat_pump_type": "luft"}, "heating_surface_w_per_m2": 70.0,
     }
     import ui.house_config_profile_form as form
 
@@ -953,7 +953,7 @@ def test_profile_accepts_thermal_on_second_consumer(tmp_path):
                             {
                                 "id": "heat2",
                                 "type": "thermal_annual",
-                                "heat_source": {"type": "heat_pump", "heat_pump_type": "luft"},
+                                "heat_source": {"type": "heat_pump", "heat_pump_type": "luft"}, "heating_surface_w_per_m2": 70.0,
                                 "living_area_m2": 100,
                             },
                         ],
@@ -983,12 +983,12 @@ def test_profile_rejects_two_thermal_annual_consumers(tmp_path):
                             {
                                 "id": "heat",
                                 "type": "thermal_annual",
-                                "heat_source": {"type": "heat_pump", "heat_pump_type": "luft"},
+                                "heat_source": {"type": "heat_pump", "heat_pump_type": "luft"}, "heating_surface_w_per_m2": 70.0,
                             },
                             {
                                 "id": "heat2",
                                 "type": "thermal_annual",
-                                "heat_source": {"type": "heat_pump", "heat_pump_type": "luft"},
+                                "heat_source": {"type": "heat_pump", "heat_pump_type": "luft"}, "heating_surface_w_per_m2": 70.0,
                             },
                         ],
                     }
@@ -1028,7 +1028,7 @@ def test_flatten_consumer_for_edit_merges_thermal_without_building_fields():
         {
             "id": "heat",
             "type": "thermal_annual",
-            "heat_source": {"type": "heat_pump", "heat_pump_type": "luft"},
+            "heat_source": {"type": "heat_pump", "heat_pump_type": "luft"}, "heating_surface_w_per_m2": 70.0,
             "thermal": {
                 "living_area_m2": 150.0,
                 "building_class": 2,
@@ -1741,7 +1741,7 @@ def test_upsert_thermal_profile_roundtrip(tmp_path, monkeypatch):
                             "nominal_power_kw": 6.0,
                             "living_area_m2": 165.0,
                             "building_class": 2,
-                            "heat_source": {"type": "heat_pump", "heat_pump_type": "erde"},
+                            "heat_source": {"type": "heat_pump", "heat_pump_type": "erde"}, "heating_surface_w_per_m2": 70.0,
                             "persons": 3,
                             "hwb_kwh_m2": 58.0,
                             "solar_thermal_area_m2": 8.0,

@@ -100,8 +100,10 @@ def test_heat_demand_stays_with_a_fuel_source() -> None:
     assert "Strombedarf mit diesem Heizsystem (kWh/a)" not in metrics
     fuel = metrics["Brennstoffbedarf mit diesem Heizsystem (kWh/a Endenergie)"]
     heat = metrics["Geschätzter Wärmebedarf (kWh_th/a)"]
-    # Same heating power and no storage: the delivered heat does not depend on the source.
-    assert heat == pytest.approx(heat_pump, abs=1.0)
+    # Same heating power and no storage: the delivered heat hardly depends on the source. The
+    # heat pump's heat output follows its COP by temperature (SUSI P7), so in the coldest hours
+    # it delivers a little less than the gas boiler.
+    assert heat == pytest.approx(heat_pump, rel=0.02)
     # Gas, default Nutzungsgrad 0.95: fuel = heat / 0.95.
     assert fuel == pytest.approx(heat / 0.95, abs=1.0)
 

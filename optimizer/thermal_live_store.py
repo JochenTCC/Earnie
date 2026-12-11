@@ -153,9 +153,8 @@ class LiveStorePlan:
     @property
     def band_released(self) -> bool:
         """The band above the setpoint reaches ``get_temperature_heat_storage_max`` (P5)."""
-        return (
-            self.efficiency.by_temperature and self.target_mapped and self.store_max_c is not None
-        )
+        # SUSI P7 (D3): only the user's own COP points open the band, never the default curve.
+        return self.efficiency.own_curve and self.target_mapped and self.store_max_c is not None
 
     def hourly_draw_at_min_kw(self) -> list[float]:
         """Net draw per hour [kW] plus the store's loss at the band minimum (store level model)."""
@@ -469,7 +468,7 @@ def plan_live_store_for_thermal_consumer(
         solar_source=solar_source,
         band_source=live_band.source,
         feedback=feedback,
-        efficiency=resolve_live_efficiency(consumer, feedback),
+        efficiency=resolve_live_efficiency(consumer, feedback, house_profile=house_profile),
         target_mapped=bool(marker_set_store_target(consumer)),
     )
 

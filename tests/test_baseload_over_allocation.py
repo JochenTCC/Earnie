@@ -175,7 +175,7 @@ def _thermal_profile_raw() -> dict:
                 "nominal_power_kw": 1.9,
                 "living_area_m2": 150.0,
                 "building_class": 2,
-                "heat_source": {"type": "heat_pump", "heat_pump_type": "erde"},
+                "heat_source": {"type": "heat_pump", "heat_pump_type": "erde"}, "heating_surface_w_per_m2": 70.0,
                 "persons": 2,
                 "hwb_kwh_m2": 40.0,
             },

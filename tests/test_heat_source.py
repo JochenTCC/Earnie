@@ -265,6 +265,7 @@ def _thermal_consumer(heat_source: dict, *, nominal: float = 1.6) -> dict:
         "living_area_m2": 157.0,
         "building_class": 2,
         "heat_source": heat_source,
+        **({"heating_surface_w_per_m2": 70.0} if heat_source.get("type") == "heat_pump" else {}),
         "persons": 2,
         "target_temp_c": 21.5,
         "heating_limit_c": 15.0,

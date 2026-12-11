@@ -87,6 +87,11 @@
           "minimum": 1,
           "description": "Mindestlaufzeit in Viertelstunden, nur für elektrische Wärmequellen (Wärmepumpe, Stromheizung); ohne Angabe der thermal_annual-Standard aus house_profiles.schema.json."
         },
+        "heating_surface_w_per_m2": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Nur Wärmepumpen, Pflicht: Heizflächenleistung bei Normaußentemperatur (W/m²). Ergibt die Vorlauftemperatur der COP-Kennlinie: W/m² / 3 + 31,7 °C. Vorschläge: Fußbodenheizung 25, Niedertemperatur-Heizkörper 70, Heizkörper Bestand 85."
+        },
         "heat_storage": { "$ref": "./house_profiles.schema.json#/definitions/heat_storage" },
         "parts": {
           "type": "array",

@@ -29,7 +29,7 @@ def _pump(**extra) -> dict:
         "nominal_power_kw": 1.6,
         "living_area_m2": 157.0,
         "building_class": 2,
-        "heat_source": {"type": "heat_pump", "heat_pump_type": "erde"},
+        "heat_source": {"type": "heat_pump", "heat_pump_type": "erde"}, "heating_surface_w_per_m2": 70.0,
         "persons": 2,
         "target_temp_c": 21.5,
         "heating_limit_c": 15.0,
@@ -124,7 +124,7 @@ def test_a_store_leaks_toward_the_middle_of_its_normal_band() -> None:
     pump = _pump(
         heat_storage={"volume_liters": 500.0, "tolerance_c": 4.0, "heat_loss_kw_per_k": 0.002}
     )
-    balance = hp_store_balance("wp_heating", pump, [0.0] * 4, 4.0, start_levels_kwh=None)
+    balance = hp_store_balance("wp_heating", pump, [0.0] * 4, [4.0] * 4, start_levels_kwh=None)
     c = capacity_kwh_per_k_from_volume(500.0)
 
     assert balance.leak_per_slot == pytest.approx(0.25 * 0.002 / c)
@@ -134,7 +134,7 @@ def test_a_store_leaks_toward_the_middle_of_its_normal_band() -> None:
     above = next_hp_level_kwh(balance, balance.leak_ref_kwh + 1.0, 0.0, 0)
     assert balance.leak_ref_kwh < above < balance.leak_ref_kwh + 1.0
     house_only = hp_store_balance(
-        "wp_heating", _pump(house_tolerance_c=0.5), [0.0] * 4, 4.0, start_levels_kwh=None
+        "wp_heating", _pump(house_tolerance_c=0.5), [0.0] * 4, [4.0] * 4, start_levels_kwh=None
     )
     assert house_only.leak_per_slot == 0.0
 
@@ -146,8 +146,8 @@ def test_no_store_and_no_living_area_fails_loud() -> None:
 
 def test_a_window_starts_in_the_middle_of_the_band_or_at_the_carried_level() -> None:
     pump = _pump(house_tolerance_c=0.5)
-    fresh = hp_store_balance("wp_heating", pump, [0.5] * 4, 4.0, start_levels_kwh=None)
-    carried = hp_store_balance("wp_heating", pump, [0.5] * 4, 4.0, start_levels_kwh={"wp_heating": 1.0})
+    fresh = hp_store_balance("wp_heating", pump, [0.5] * 4, [4.0] * 4, start_levels_kwh=None)
+    carried = hp_store_balance("wp_heating", pump, [0.5] * 4, [4.0] * 4, start_levels_kwh={"wp_heating": 1.0})
 
     assert fresh.start_kwh == pytest.approx(fresh.capacity_kwh / 2.0)
     assert carried.start_kwh == pytest.approx(1.0)
@@ -157,7 +157,7 @@ def test_a_window_starts_in_the_middle_of_the_band_or_at_the_carried_level() -> 
 def test_the_booked_level_stays_inside_the_band() -> None:
     from optimizer.hp_store import HpStoreBalance
 
-    balance = HpStoreBalance(capacity_kwh=3.0, start_kwh=1.0, efficiency=4.0, drain_kwh=[0.5, 2.0])
+    balance = HpStoreBalance(capacity_kwh=3.0, start_kwh=1.0, cop=[4.0, 4.0], drain_kwh=[0.5, 2.0])
     assert next_hp_level_kwh(balance, 1.0, 5.0, 0) == 3.0
     assert next_hp_level_kwh(balance, 1.0, 0.0, 1) == 0.0
     assert next_hp_level_kwh(balance, 1.0, 1.0, 0) == pytest.approx(1.5)
@@ -216,7 +216,7 @@ def test_levels_after_window_follow_the_booked_heat(monkeypatch) -> None:
     from simulation import anchor_step
 
     consumer = planning_thermal_to_milp(_pump())
-    balance = HpStoreBalance(capacity_kwh=10.0, start_kwh=5.0, efficiency=4.0, drain_kwh=[1.0, 1.0])
+    balance = HpStoreBalance(capacity_kwh=10.0, start_kwh=5.0, cop=[4.0, 4.0], drain_kwh=[1.0, 1.0])
     seen: list[dict] = []
 
     def fake_contexts(_matrix, _consumers, _override):

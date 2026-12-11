@@ -135,6 +135,7 @@ def _write_id_only_config(config_dir, *, battery_wear_enabled: bool = False) -> 
                         "id": "heating_efh",
                         "heat_source": {"type": "heat_pump", "heat_pump_type": "luft"},
                         "heating_power_kw": 10.5,
+                        "heating_surface_w_per_m2": 70.0,
                     }
                 ],
             }

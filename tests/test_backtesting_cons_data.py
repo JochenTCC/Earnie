@@ -99,7 +99,7 @@ def test_expected_ids_match_house_profile_synthesis(tmp_path, monkeypatch):
                 "id": "wp_heating",
                 "type": "thermal_annual",
                 "nominal_power_kw": 1.6,
-                "heat_source": {"type": "heat_pump", "heat_pump_type": "luft"},
+                "heat_source": {"type": "heat_pump", "heat_pump_type": "luft"}, "heating_surface_w_per_m2": 70.0,
             },
             {"id": "ev", "type": "ev", "nominal_power_kw": 3.5},
             {

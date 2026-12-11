@@ -88,11 +88,13 @@ def _stash_sunrise_full_horizon_flex(
     ``flex_indices``), so the SA₀→SA₁ part and the trailing SA₂ slot carry no
     flex. Energy there would never reach the booked series.
     """
-    from simulation.plausibility import plausibility_flex_kwh
+    from simulation.plausibility import PLAUSIBILITY_HP_COP_KEY, plausibility_flex_kwh
 
     delivered = plausibility_flex_kwh(
         _delivered_flex_kwh_from_rows(full_chart_rows, flexible_consumers=flexible_consumers),
         flexible_consumers,
+        rows=full_chart_rows,
+        hp_cop=meta.get(PLAUSIBILITY_HP_COP_KEY),
     )
     meta["plausibility_optimized_flex_kwh"] = round(
         sum(float(v) for v in delivered.values()), 3
@@ -115,6 +117,38 @@ def _stash_sunrise_full_horizon_flex(
             + ", ".join(unbooked[:5])
             + ("…" if len(unbooked) > 5 else "")
         )
+
+
+def _stash_heat_pump_cop(
+    meta: dict, matrix: list[dict], flexible_consumers: list, scenario_params: dict
+) -> None:
+    """Slot COP and model electricity of each SE heat pump store for the plausibility check.
+
+    The MILP books a heat pump's heat with the slot's COP (SUSI P7); the check converts the
+    delivered heat back to book electricity with the year model's COP (``plausibility_flex_kwh``).
+    """
+    from simulation.plausibility import PLAUSIBILITY_HP_COP_KEY
+
+    pumps = [consumer for consumer in flexible_consumers if is_thermal_flex_consumer(consumer)]
+    if not pumps or not matrix:
+        return
+    with planning_scenario_scope(scenario_params):
+        contexts = _resolve_thermal_flex_contexts(matrix, pumps, None)
+    stash: dict[str, dict[str, list[float]]] = {}
+    for pump in pumps:
+        balance = (contexts.get(str(pump["id"])) or {}).get(HP_STORE_CONTEXT_KEY)
+        if balance is None:
+            continue
+        stash[str(pump["id"])] = {
+            naive_backtesting_slot(row["slot_datetime"]).isoformat(): [
+                balance.cop[index],
+                balance.drain_kwh[index] / balance.cop[index],
+            ]
+            for index, row in enumerate(matrix)
+            if row.get("slot_datetime") is not None
+        }
+    if stash:
+        meta[PLAUSIBILITY_HP_COP_KEY] = stash
 
 
 @dataclass
@@ -348,7 +382,8 @@ def hp_store_levels_after_window(
 ) -> dict[str, float]:
     """Band level per heat pump after a booked window (``optimizer.hp_store``), like the SoC.
 
-    The booked heat (pump × JAZ plus its rods) fills the level, the year model's heat empties it.
+    The booked heat (pump × the slot's COP plus its rods) fills the level, the year model's heat
+    empties it.
     """
     pumps = [consumer for consumer in consumers if is_thermal_flex_consumer(consumer)]
     if not pumps:
@@ -368,7 +403,8 @@ def hp_store_levels_after_window(
         ]
         level = balance.start_kwh
         for slot, row in enumerate(book_rows):
-            heat_kwh = sum(float(row.get(column, 0.0) or 0.0) for column in columns) * dt_h * balance.efficiency
+            pump_kwh = sum(float(row.get(column, 0.0) or 0.0) for column in columns) * dt_h
+            heat_kwh = pump_kwh * balance.cop[slot]
             heat_kwh += sum(float(row.get(column, 0.0) or 0.0) for column in rod_columns) * dt_h
             level = next_hp_level_kwh(balance, level, heat_kwh, slot)
         after[str(pump["id"])] = level
@@ -429,6 +465,7 @@ def _simulate_anchor_step(
             import_peak_by_month=import_peak_by_month,
         )
     flexible_consumers = _flexible_consumers_from_scenario(scenario_params)
+    _stash_heat_pump_cop(plan.meta, plan.matrix, flexible_consumers, scenario_params)
     if horizon_mode == SUNRISE_WINDOW:
         _stash_sunrise_full_horizon_flex(plan.meta, chart_rows, flexible_consumers)
         new_soc = _sunrise_book_end_soc(chart_rows, plan.meta)

@@ -23,6 +23,9 @@ class ThermalParameters:
     house_heat_loss_kw_per_k: float | None
     # Where H comes from: calibrated on the reference year, or a config override.
     house_heat_loss_source: str | None
+    # Heat pump without own COP points (SUSI P7): the factor that scales the default curve to
+    # the JAZ over the reference year; None for other sources, own points and no living area.
+    heat_pump_cop_scale: float | None = None
 
 
 def thermal_with_geo(thermal: dict, house_profile: dict | None) -> dict:
@@ -116,6 +119,7 @@ def _derive_house_parameters(
         round(sum(result.daily_electric_kwh), 3),
         float(result.house_heat_loss_kw_per_k),
         SOURCE_OVERRIDE if override is not None else SOURCE_YEAR_SIM,
+        heat_pump_cop_scale=result.heat_pump_cop_scale,
     )
 
 

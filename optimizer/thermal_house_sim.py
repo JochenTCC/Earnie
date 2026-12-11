@@ -44,8 +44,15 @@ def _step_hour_with_store(
     jaz: float,
     gain_kw: float = 0.0,
     target_temp_c: float | None = None,
-) -> tuple[float, float, float, float]:
-    """One hour with store: returns (store_temp, house_temp, electric_kwh, space_heat_kwh)."""
+    cop=None,
+) -> tuple[float, float, float, float, float]:
+    """One hour with store: (store_temp, house_temp, electric_kwh, space_heat_kwh, heat_kwh).
+
+    With ``cop`` (``HourlyCop``, SUSI P7) the heat pump's heat output and its efficiency
+    follow the outdoor temperature: the space draw is the pump's electric power × the space
+    COP of the hour, and the store's efficiency is the heat-weighted COP of space heat and hot
+    water. ``heat_kwh`` is the heat the generator put into the store.
+    """
     from optimizer.thermal_coupled import step_coupled_hour
 
     request = house_requests_heat(
@@ -56,7 +63,11 @@ def _step_hour_with_store(
         band_min_c=house_band_min,
         gain_kw=gain_kw,
     )
+    if cop is not None:
+        max_heat_kw = wp_kw * cop.space(ambient_c)
     space_kw = max_heat_kw if request else 0.0
+    if cop is not None:
+        jaz = cop.mixed(ambient_c, space_kw, ww_kw)
     result = step_coupled_hour(
         store_temp,
         ambient_c,
@@ -78,7 +89,7 @@ def _step_hour_with_store(
     )
     if target_temp_c is not None:
         next_house = vent_house_temp(next_house, ambient_c, target_temp_c)
-    return result.temp_c, next_house, result.electric_kwh, space_kw
+    return result.temp_c, next_house, result.electric_kwh, space_kw, result.electric_kwh * jaz
 
 
 def _step_hour_direct_wp(
@@ -200,6 +211,7 @@ def _split_input_energy(
         annual_space_heat_kwh=result.annual_space_heat_kwh,
         hourly_cooling_electric_kw=result.hourly_cooling_electric_kw,
         annual_cooling_kwh=result.annual_cooling_kwh,
+        daily_heat_kwh=result.daily_heat_kwh,
     )
 
 
@@ -231,8 +243,14 @@ def _heat_hour(
     solar_hours,
     hour: int,
     gain: float,
-) -> tuple[float, float, float, float]:
-    """One heating hour: (store_temp, house_temp, electric_kwh, space_heat_kwh)."""
+) -> tuple[float, float, float, float, float]:
+    """One heating hour: (store_temp, house_temp, electric_kwh, space_heat_kwh, heat_kwh).
+
+    ``heat_kwh`` is the heat the source delivered (space heat and hot water, into the store
+    when there is one); with ``p["cop"]`` it is the electricity × the hour's COP (SUSI P7),
+    else the input energy × the constant efficiency.
+    """
+    cop = p["cop"]
     if p["storage"] is not None and p["store_band"] is not None:
         return _step_hour_with_store(
             store_temp=store_temp,
@@ -251,22 +269,28 @@ def _heat_hour(
             jaz=p["jaz"],
             gain_kw=gain,
             target_temp_c=p["target_temp_c"],
+            cop=cop,
         )
+    if cop is None:
+        max_heat, ww_electric = p["max_heat"], p["ww_electric_kw"]
+    else:
+        max_heat = p["wp_kw"] * cop.space(ambient)
+        ww_electric = p["ww_kw"] / cop.hot_water(ambient)
     house_temp, electric = _step_hour_direct_wp(
         house_temp=house_temp,
         ambient_c=ambient,
         house_c=p["house_c"],
         house_h=p["house_h"],
         house_band_min=p["band_min"],
-        max_heat_kw=p["max_heat"],
+        max_heat_kw=max_heat,
         wp_kw=p["wp_kw"],
-        ww_electric_kw=p["ww_electric_kw"],
+        ww_electric_kw=ww_electric,
         gain_kw=gain,
         target_temp_c=p["target_temp_c"],
     )
     # The heat pump ran this hour iff it drew more than the warm-water share.
-    space = p["max_heat"] if electric > p["ww_electric_kw"] + 1e-12 else 0.0
-    return store_temp, house_temp, electric, space
+    space = max_heat if electric > ww_electric + 1e-12 else 0.0
+    return store_temp, house_temp, electric, space, space + p["ww_kw"]
 
 
 def _simulate_rows(
@@ -285,16 +309,20 @@ def _simulate_rows(
     start_house_temp_c: float | None,
     start_store_temp_c: float | None,
     cooling: dict | None = None,
+    cop=None,
 ) -> HouseYearResult:
     """Hour loop over (day, ambient[24], collector kW[24]) rows with gains per hour.
 
     With ``cooling`` the air conditioning takes the house back to its setpoint after each hour.
+    With ``cop`` (``HourlyCop``, SUSI P7) the heat pump's COP follows the outdoor temperature
+    each hour instead of the constant ``jaz``.
     """
     ww_kw = ww_day / 24.0
     house_temp = float(
         start_house_temp_c if start_house_temp_c is not None else target_temp_c
     )
     daily_out: list[float] = []
+    daily_heat: list[float] = []
     house_temps: list[float] = []
     store_temps: list[float] = []
     space_heat = 0.0
@@ -315,6 +343,7 @@ def _simulate_rows(
         "wp_kw": wp_kw,
         "jaz": jaz,
         "target_temp_c": target_temp_c,
+        "cop": cop,
     }
     with_store = storage is not None and store_band is not None
     cooling_electric: list[float] = []
@@ -322,8 +351,9 @@ def _simulate_rows(
     hour_index = 0
     for _day, amb, solar_hours in day_rows:
         day_electric = 0.0
+        day_heat = 0.0
         for hour in range(24):
-            store_temp, house_temp, electric, space = _heat_hour(
+            store_temp, house_temp, electric, space, heat = _heat_hour(
                 params,
                 store_temp,
                 house_temp,
@@ -337,6 +367,7 @@ def _simulate_rows(
                 store_temps.append(store_temp)
             space_heat += space
             day_electric += electric
+            day_heat += heat
             if cooling is not None:
                 house_temp, cold = cool_house_temp(
                     house_temp,
@@ -348,6 +379,7 @@ def _simulate_rows(
                 cooling_electric.append(cold / float(cooling["seer"]))
             house_temps.append(house_temp)
         daily_out.append(round(day_electric, 3))
+        daily_heat.append(round(day_heat, 3))
     return HouseYearResult(
         daily_out,
         house_temps,
@@ -356,4 +388,5 @@ def _simulate_rows(
         annual_space_heat_kwh=round(space_heat, 3),
         hourly_cooling_electric_kw=cooling_electric,
         annual_cooling_kwh=round(cold_total, 3),
+        daily_heat_kwh=daily_heat,
     )

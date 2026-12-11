@@ -66,8 +66,9 @@ def forced_charge_ids(model: Any, matrix: list, curtail_kw: float) -> list[str]:
     """Heat pumps whose present run is a forced charge (SG-Ready state 4, HeatControl P5).
 
     Design § 7: the generator runs now while the buy price of the slot is negative or the
-    plan curtails PV surplus in it. Only with the COP curve: without it the energy above the
-    setpoint is not priced, and state 4 would let the controller charge beyond the plan.
+    plan curtails PV surplus in it. Only with the user's own COP curve: without it the energy
+    above the setpoint is not priced, and state 4 would let the controller charge beyond the
+    plan; the default curve (SUSI P7, D3) is an estimate and does not open it either.
     """
     plans = getattr(model, "live_store_plans", None) or {}
     if not matrix or not plans:
@@ -78,7 +79,7 @@ def forced_charge_ids(model: Any, matrix: list, curtail_kw: float) -> list[str]:
     return sorted(
         cid
         for cid, plan in plans.items()
-        if cid in planned and plan.efficiency.by_temperature and planned_run_kw(model, cid)
+        if cid in planned and plan.efficiency.own_curve and planned_run_kw(model, cid)
     )
 
 

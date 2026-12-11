@@ -351,7 +351,7 @@ def test_consumer_annual_kwh_flat_thermal():
         "type": "thermal_annual",
         "living_area_m2": 120.0,
         "building_class": 3,
-        "heat_source": {"type": "heat_pump", "heat_pump_type": "luft"},
+        "heat_source": {"type": "heat_pump", "heat_pump_type": "luft"}, "heating_surface_w_per_m2": 70.0,
         "nominal_power_kw": 3.0,
         "persons": 2,
     }
@@ -364,7 +364,7 @@ def test_consumer_annual_kwh_thermal_without_power_fails_loud():
         "type": "thermal_annual",
         "living_area_m2": 120.0,
         "building_class": 3,
-        "heat_source": {"type": "heat_pump", "heat_pump_type": "luft"},
+        "heat_source": {"type": "heat_pump", "heat_pump_type": "luft"}, "heating_surface_w_per_m2": 70.0,
         "persons": 2,
     }
     with pytest.raises(ValueError, match="Leistung des Wärmeerzeugers fehlt"):
@@ -808,7 +808,7 @@ def test_house_profile_save_preserves_loxone_bindings(tmp_path, monkeypatch):
         "nominal_power_kw": 1.6,
         "living_area_m2": 157.0,
         "building_class": 2,
-        "heat_source": {"type": "heat_pump", "heat_pump_type": "erde"},
+        "heat_source": {"type": "heat_pump", "heat_pump_type": "erde"}, "heating_surface_w_per_m2": 70.0,
         "persons": 2,
         "loxone_inputs": {"power_name": "Ernie_WP_P_act"},
         "loxone_outputs": {"enable_name": "Ernie_WP_Freigabe"},
@@ -839,7 +839,7 @@ def test_house_profile_save_preserves_loxone_bindings(tmp_path, monkeypatch):
         "nominal_power_kw": 1.6,
         "living_area_m2": 157.0,
         "building_class": 2,
-        "heat_source": {"type": "heat_pump", "heat_pump_type": "erde"},
+        "heat_source": {"type": "heat_pump", "heat_pump_type": "erde"}, "heating_surface_w_per_m2": 70.0,
         "persons": 2,
     }
     merged = [
@@ -1184,7 +1184,7 @@ def test_merge_empty_base_uses_historical_chart_color_indices():
                 "nominal_power_kw": 1.6,
                 "living_area_m2": 120.0,
                 "building_class": 2,
-                "heat_source": {"type": "heat_pump", "heat_pump_type": "erde"},
+                "heat_source": {"type": "heat_pump", "heat_pump_type": "erde"}, "heating_surface_w_per_m2": 70.0,
                 "persons": 2,
                 "target_temp_c": 21.5,
                 "heating_limit_c": 15.0,
@@ -1687,7 +1687,8 @@ def test_live_scenario_resolves_entity_refs(tmp_path, monkeypatch):
             "heating_systems": [{
                 "id": "heating_efh",
                 "heat_source": {"type": "heat_pump", "heat_pump_type": "luft"},
-                "heating_power_kw": 10.5
+                "heating_power_kw": 10.5,
+                "heating_surface_w_per_m2": 70.0
             }]
         }
         """.strip(),

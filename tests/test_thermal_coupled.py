@@ -166,7 +166,7 @@ def test_no_storage_uses_house_rc_not_legacy_open_loop():
         {
             "living_area_m2": 120.0,
             "building_class": 3,
-            "heat_source": {"type": "heat_pump", "heat_pump_type": "luft"},
+            "heat_source": {"type": "heat_pump", "heat_pump_type": "luft"}, "heating_surface_w_per_m2": 70.0,
             "persons": 2,
             "latitude": 48.2,
             "longitude": 11.0,
@@ -329,6 +329,7 @@ def test_profiles_normalize_heat_storage():
                     "id": "hs",
                     "heat_source": {"type": "heat_pump", "heat_pump_type": "luft"},
                     "heating_power_kw": 10.5,
+                    "heating_surface_w_per_m2": 70.0,
                     "heat_storage": _storage(volume_liters=1000.0),
                 }
             ]

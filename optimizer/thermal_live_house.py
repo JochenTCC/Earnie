@@ -47,6 +47,9 @@ def plan_live_house_horizon(
 ) -> LiveHousePlan:
     """House RC + WP over the horizon, same hourly rules as the year sim without store.
 
+    A heat pump's heating power and hot water follow the hour's COP (SUSI P7,
+    ``thermal_live_cop.live_hourly_cop``); every other source keeps its efficiency.
+
     Start = target temperature (no indoor sensor; spec section 7 Q2). Envelope H
     from ``ThermalParameters`` (calibrated with gains). ``gain_kw_by_hour``: solar + internal
     gains per hour (``optimizer.thermal_live_gains``, SUSI P2); None only for callers without a
@@ -77,26 +80,38 @@ def plan_live_house_horizon(
     tol_raw = thermal.get("house_tolerance_c")
     tol = DEFAULT_HOUSE_TOLERANCE_C if tol_raw in (None, "") else max(0.05, float(tol_raw))
     house_c = house_capacity_kwh_per_k(living, thermal.get("building_mass"))
+    from optimizer.thermal_live_cop import live_hourly_cop
+
+    # SUSI P7: a heat pump's heat output and hot water follow the hour's COP.
+    cop = live_hourly_cop(consumer, house_profile)
     house_temp = target
     electric_by_hour: list[float] = []
     house_temps: list[float] = []
     gains = list(gain_kw_by_hour or [])
     for hour, ambient in enumerate(ambient_forecast_c):
+        space_cop, hot_water_cop = _hour_cops(cop, jaz, float(ambient))
         house_temp, electric = _step_hour_direct_wp(
             house_temp=house_temp,
             ambient_c=float(ambient),
             house_c=house_c,
             house_h=float(house_h),
             house_band_min=target - tol,
-            max_heat_kw=wp_kw * jaz,
+            max_heat_kw=wp_kw * space_cop,
             wp_kw=wp_kw,
-            ww_electric_kw=ww_kw / jaz if jaz > 0 else 0.0,
+            ww_electric_kw=ww_kw / hot_water_cop if hot_water_cop > 0 else 0.0,
             gain_kw=float(gains[hour]) if hour < len(gains) else 0.0,
             target_temp_c=target,
         )
         electric_by_hour.append(float(electric))
         house_temps.append(float(house_temp))
     return LiveHousePlan(electric_by_hour, house_temps, gain_source)
+
+
+def _hour_cops(cop, jaz: float, ambient_c: float) -> tuple[float, float]:
+    """(space heat, hot water) efficiency of the hour: the heat pump's COP, else the JAZ."""
+    if cop is None:
+        return jaz, jaz
+    return cop.space(ambient_c), cop.hot_water(ambient_c)
 
 
 def _plan_live_legacy_ww(

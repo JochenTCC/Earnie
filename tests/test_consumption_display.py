@@ -65,11 +65,8 @@ def test_modeled_thermal_annual_prefers_open_meteo_collector(monkeypatch):
     monkeypatch.setattr(cp, "daily_electric_kwh", fake_daily)
     monkeypatch.setattr(
         cp,
-        "_thermal_annual_daily_from_archive",
-        lambda consumer: fake_daily(
-            hourly_temperature_c="temps",
-            hourly_collector_wm2="wm2",
-        ),
+        "_thermal_annual_archive_kwargs",
+        lambda consumer: {"hourly_temperature_c": "temps", "hourly_collector_wm2": "wm2"},
     )
     consumer = {
         "id": "wp",
@@ -78,7 +75,7 @@ def test_modeled_thermal_annual_prefers_open_meteo_collector(monkeypatch):
         "thermal": {
             "living_area_m2": 100.0,
             "building_class": 3,
-            "heat_source": {"type": "heat_pump", "heat_pump_type": "erde"},
+            "heat_source": {"type": "heat_pump", "heat_pump_type": "erde"}, "heating_surface_w_per_m2": 70.0,
             "persons": 2,
             "latitude": 47.4,
             "longitude": 9.7,
@@ -134,7 +131,7 @@ def test_modeled_thermal_annual_archive_requests_collector(monkeypatch):
         "thermal": {
             "living_area_m2": 157.0,
             "building_class": 3,
-            "heat_source": {"type": "heat_pump", "heat_pump_type": "erde"},
+            "heat_source": {"type": "heat_pump", "heat_pump_type": "erde"}, "heating_surface_w_per_m2": 70.0,
             "persons": 2,
             "latitude": 47.4,
             "longitude": 9.74,
@@ -685,7 +682,7 @@ def test_modeled_temperature_series_passes_collector_irradiance(monkeypatch):
                 "thermal": {
                     "living_area_m2": 100.0,
                     "building_class": 3,
-                    "heat_source": {"type": "heat_pump", "heat_pump_type": "luft"},
+                    "heat_source": {"type": "heat_pump", "heat_pump_type": "luft"}, "heating_surface_w_per_m2": 70.0,
                     "persons": 2,
                     "latitude": 48.2,
                     "longitude": 11.0,

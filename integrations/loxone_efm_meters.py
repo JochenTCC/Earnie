@@ -548,6 +548,9 @@ def _new_efm_consumer(*, consumer_id: str, label: str) -> dict[str, Any]:
     elif hk_type == "thermal_annual":
         # Building fields live at the house (see apply_consumer_imports).
         consumer["heat_source"] = {"type": "heat_pump", "heat_pump_type": "luft"}
+        # SUSI P7: flow temperature of the COP curve; low-temperature radiators (house
+        # default class 3), to be checked in the Hauskonfigurator like the other stub values.
+        consumer["heating_surface_w_per_m2"] = 70.0
     return consumer
 
 

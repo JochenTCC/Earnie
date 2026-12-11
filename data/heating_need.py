@@ -288,14 +288,30 @@ def daily_fuel_kwh(**kwargs) -> list[float]:
 
 
 def daily_heat_kwh(**kwargs) -> list[float]:
-    """Wärme der Wärmequelle pro Kalendertag (kWh_th) = Eingangsenergie × JAZ bzw. Nutzungsgrad.
+    """Wärme der Wärmequelle pro Kalendertag (kWh_th).
 
     Raumwärme und Warmwasser abzüglich Solarthermie, inklusive Speicherverlust; für jede
-    Wärmequelle (elektrisch oder Brennstoff).
+    Wärmequelle (elektrisch oder Brennstoff). Mit Hausmodell (Wohnfläche > 0) die Wärme, die
+    das Modell je Stunde gebucht hat (bei der Wärmepumpe mit dem COP der Stunde, SUSI P7);
+    im HDD-Pfad ohne Wohnfläche Eingangsenergie × JAZ bzw. Nutzungsgrad.
     """
+    if float(kwargs["living_area_m2"]) > 0.0:
+        return list(house_year_for_params(**kwargs).daily_heat_kwh)
     daily, _fuel = _daily_input_kwh(**kwargs)
     efficiency = float(kwargs["heat_efficiency"])
     return [round(value * efficiency, 3) for value in daily]
+
+
+def hourly_heat_pump_cop(**kwargs) -> list[float] | None:
+    """The heat pump's COP per hour of the year model (SUSI P7), same keywords as ``daily_heat_kwh``.
+
+    None where the year has no COP by the hour: every heat source but a heat pump
+    (``heat_pump_cop`` not set) and the HDD path without living area, which only knows the
+    constant efficiency.
+    """
+    if kwargs.get("heat_pump_cop") is None or float(kwargs["living_area_m2"]) <= 0.0:
+        return None
+    return list(house_year_for_params(**kwargs).hourly_cop)
 
 
 def house_year_for_params(
@@ -326,6 +342,7 @@ def house_year_for_params(
     internal_gains: dict | None = None,
     solar_gains: dict | None = None,
     hourly_solar_gain_kw: pd.Series | None = None,
+    heat_pump_cop: dict | None = None,
     cooling: dict | None = None,
     heating_booked: bool = True,
 ) -> "HouseYearResult":
@@ -364,6 +381,7 @@ def house_year_for_params(
         internal_gains=internal_gains,
         solar_gains=solar_gains,
         hourly_solar_gain_kw=hourly_solar_gain_kw,
+        heat_pump_cop=heat_pump_cop,
         cooling=cooling,
         heating_booked=heating_booked,
     )
@@ -397,6 +415,7 @@ def _daily_input_kwh(
     internal_gains: dict | None = None,
     solar_gains: dict | None = None,
     hourly_solar_gain_kw: pd.Series | None = None,
+    heat_pump_cop: dict | None = None,
 ) -> tuple[list[float], bool]:
     """Eingangsenergie der Wärmequelle pro Tag (Wärme / Nutzungsgrad) und ob sie Brennstoff ist."""
     if float(living_area_m2) > 0.0:
@@ -427,6 +446,7 @@ def _daily_input_kwh(
             internal_gains=internal_gains,
             solar_gains=solar_gains,
             hourly_solar_gain_kw=hourly_solar_gain_kw,
+            heat_pump_cop=heat_pump_cop,
         )
         if heat_electric:
             return result.daily_electric_kwh, False
@@ -547,6 +567,7 @@ def weekly_electric_kwh(
     internal_gains: dict | None = None,
     solar_gains: dict | None = None,
     hourly_solar_gain_kw: pd.Series | None = None,
+    heat_pump_cop: dict | None = None,
 ) -> list[float]:
     """Elektrischer WP-Bedarf pro Kalenderwoche (kWh)."""
     daily = daily_electric_kwh(
@@ -576,6 +597,7 @@ def weekly_electric_kwh(
         internal_gains=internal_gains,
         solar_gains=solar_gains,
         hourly_solar_gain_kw=hourly_solar_gain_kw,
+        heat_pump_cop=heat_pump_cop,
     )
     return weekly_sums_from_daily(daily)
 
@@ -630,6 +652,12 @@ def heating_params_from_thermal(thermal: dict) -> dict:
     hp_raw = thermal.get("nominal_power_kw")
     if hp_raw not in (None, ""):
         params["hp_electric_kw"] = float(hp_raw)
+    from optimizer.heat_pump_default_cop import heat_pump_cop_spec
+
+    # SUSI P7: a heat pump's COP follows the outdoor and flow temperature hour by hour.
+    cop_spec = heat_pump_cop_spec(thermal)
+    if cop_spec is not None:
+        params["heat_pump_cop"] = cop_spec
     return params
 
 
@@ -657,6 +685,7 @@ def estimate_annual_kwh(
     internal_gains: dict | None = None,
     solar_gains: dict | None = None,
     hourly_solar_gain_kw: pd.Series | None = None,
+    heat_pump_cop: dict | None = None,
 ) -> float:
     if living_area_m2 <= 0:
         return 0.0
@@ -683,6 +712,7 @@ def estimate_annual_kwh(
         internal_gains=internal_gains,
         solar_gains=solar_gains,
         hourly_solar_gain_kw=hourly_solar_gain_kw,
+        heat_pump_cop=heat_pump_cop,
     )
     return round(sum(weekly), 3)
 

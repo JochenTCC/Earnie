@@ -156,6 +156,8 @@ def _write_reference(**fields) -> None:
     doc = json.loads(path.read_text(encoding="utf-8"))
     entry = next(e for e in doc["heating_systems"] if e["id"] == "heating_test_home")
     entry.update(fields)
+    if entry["heat_source"]["type"] != "heat_pump":
+        entry.pop("heating_surface_w_per_m2", None)  # heat pumps only (SUSI P7)
     path.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
     clear_components_doc_cache()
 

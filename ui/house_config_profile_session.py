@@ -133,6 +133,8 @@ def _default_consumer() -> dict:
         "type": "thermal_annual",
         "heating_power_kw": 10.0,
         "heat_source": {"type": "heat_pump", "heat_pump_type": "luft"},
+        # SUSI P7: low-temperature radiators (house default class 3); shown in the form.
+        "heating_surface_w_per_m2": 70.0,
     }
 
 def _default_additional_consumer() -> dict:

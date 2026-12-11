@@ -79,20 +79,16 @@ def thermal_daily_heat_kwh_for_date(
     *,
     climate: ModeledClimateContext | None = None,
 ) -> float:
-    """Delivered heat (kWh) of the day = input energy (power or fuel) × efficiency."""
-    from data.heating_need import daily_electric_kwh, daily_fuel_kwh
-    from house_config.heat_source import (
-        consumer_heat_source,
-        heat_source_efficiency,
-        heat_source_is_electric,
-    )
+    """Delivered heat (kWh) of the day from the year model.
 
-    heat_source = consumer_heat_source(consumer)
-    daily_fn = daily_electric_kwh if heat_source_is_electric(heat_source) else daily_fuel_kwh
-    input_kwh = _thermal_daily_for_date(
-        consumer, profile, day, climate=climate, daily_fn=daily_fn
+    A heat pump's COP follows the hour (SUSI P7), so the heat is the model's own day sum, not
+    the day's electricity × the JAZ.
+    """
+    from data.heating_need import daily_heat_kwh
+
+    return _thermal_daily_for_date(
+        consumer, profile, day, climate=climate, daily_fn=daily_heat_kwh
     )
-    return input_kwh * heat_source_efficiency(heat_source)
 
 
 def thermal_daily_fuel_kwh_for_date(
@@ -297,10 +293,36 @@ def _heat_source_context(run: dict, consumer: dict, source: dict) -> dict:
             str(consumer["id"]),
             source,
             slot_energy,
-            _heat_source_efficiency(source),
+            _slot_aligned_cop(source, matrix, climate=run["climate"]),
             start_levels_kwh=run["hp_store_start_kwh"],
         )
     return ctx
+
+
+def _slot_aligned_cop(
+    source: dict,
+    matrix: list,
+    *,
+    climate: ModeledClimateContext | None = None,
+) -> list[float]:
+    """Heat per kWh of electricity per matrix slot, aligned like ``_slot_aligned_thermal_energy_kwh``.
+
+    A heat pump with the year model's COP by the hour gets that hour's COP (SUSI P7); every
+    other electric source, and a heat pump whose modeled electricity has no hourly COP
+    (profile CSV, HDD path), its constant efficiency. A slot without a time (no modeled
+    energy either) carries the constant efficiency too; it never moves heat.
+    """
+    from data.consumption_profiles import modeled_heat_pump_cop_for_slots
+
+    efficiency = _heat_source_efficiency(source)
+    slot_dts = [row.get("slot_datetime") for row in matrix]
+    hourly = modeled_heat_pump_cop_for_slots(
+        source, [slot_dt for slot_dt in slot_dts if slot_dt is not None], climate=climate
+    )
+    if hourly is None:
+        return [efficiency] * len(matrix)
+    values = iter(hourly)
+    return [efficiency if slot_dt is None else next(values) for slot_dt in slot_dts]
 
 
 def _heat_source_is_electric(source: dict) -> bool:
