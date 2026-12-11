@@ -111,20 +111,8 @@ def _window_default(direction: str) -> float:
     return float(props[direction]["default"])
 
 
-def normalize_solar_gains(raw: Any, *, label: str) -> dict[str, Any]:
-    """Validated ``thermal.solar_gains`` (missing block = schema default, i.e. off)."""
-    where = f"{label}: thermal.{SOLAR_GAINS_KEY}"
-    if raw is None:
-        raw = {}
-    if not isinstance(raw, dict):
-        raise ValueError(f"{where} muss ein Objekt sein.")
-    extra = sorted(set(raw) - {"enabled", "window_area_m2", "g_value", "frame_shading_factor"})
-    if extra:
-        raise ValueError(f"{where} enthält unbekannte Felder {', '.join(extra)}.")
-    enabled = raw.get("enabled", _solar_default("enabled"))
-    if not isinstance(enabled, bool):
-        raise ValueError(f"{where}.enabled muss true oder false sein.")
-    windows_raw = raw.get("window_area_m2") or {}
+def _normalize_window_areas(windows_raw: Any, *, where: str) -> dict[str, float]:
+    """``window_area_m2`` per direction (s, e, w, n); missing = schema default."""
     if not isinstance(windows_raw, dict):
         raise ValueError(f"{where}.window_area_m2 muss ein Objekt sein.")
     unknown = sorted(set(windows_raw) - set(WINDOW_DIRECTIONS))
@@ -140,6 +128,23 @@ def normalize_solar_gains(raw: Any, *, label: str) -> dict[str, Any]:
         if area < 0.0:
             raise ValueError(f"{where}.window_area_m2.{direction} muss >= 0 sein (ist {area:g}).")
         windows[direction] = area
+    return windows
+
+
+def normalize_solar_gains(raw: Any, *, label: str) -> dict[str, Any]:
+    """Validated ``thermal.solar_gains`` (missing block = schema default, i.e. off)."""
+    where = f"{label}: thermal.{SOLAR_GAINS_KEY}"
+    if raw is None:
+        raw = {}
+    if not isinstance(raw, dict):
+        raise ValueError(f"{where} muss ein Objekt sein.")
+    extra = sorted(set(raw) - {"enabled", "window_area_m2", "g_value", "frame_shading_factor"})
+    if extra:
+        raise ValueError(f"{where} enthält unbekannte Felder {', '.join(extra)}.")
+    enabled = raw.get("enabled", _solar_default("enabled"))
+    if not isinstance(enabled, bool):
+        raise ValueError(f"{where}.enabled muss true oder false sein.")
+    windows = _normalize_window_areas(raw.get("window_area_m2") or {}, where=where)
     g_raw = raw.get("g_value")
     frame_raw = raw.get("frame_shading_factor")
     g_value = _fraction(

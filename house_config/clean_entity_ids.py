@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any
 
 from house_config.entity_id_lock import (
     ID_LOCKED_KEY,
@@ -98,6 +99,19 @@ def _rewrite_scenarios(scenarios: dict, mapping: dict[str, str], *, list_key: st
     return changed
 
 
+def _rewrite_consumer_powerstation_ref(consumer: Any, mapping: dict[str, str]) -> bool:
+    if not isinstance(consumer, dict):
+        return False
+    rec = consumer.get("appliance_recommendation")
+    if not isinstance(rec, dict):
+        return False
+    old = str(rec.get("powerstation_id") or "").strip()
+    if old not in mapping:
+        return False
+    rec["powerstation_id"] = mapping[old]
+    return True
+
+
 def _rewrite_house_powerstation_refs(house: dict, mapping: dict[str, str]) -> bool:
     changed = False
     for profile in house.get("profiles") or []:
@@ -105,14 +119,7 @@ def _rewrite_house_powerstation_refs(house: dict, mapping: dict[str, str]) -> bo
             continue
         # Stored profiles keep their consumers under ``consumers``.
         for consumer in profile.get("consumers") or []:
-            if not isinstance(consumer, dict):
-                continue
-            rec = consumer.get("appliance_recommendation")
-            if not isinstance(rec, dict):
-                continue
-            old = str(rec.get("powerstation_id") or "").strip()
-            if old in mapping:
-                rec["powerstation_id"] = mapping[old]
+            if _rewrite_consumer_powerstation_ref(consumer, mapping):
                 changed = True
     return changed
 

@@ -201,6 +201,24 @@ def resolve_id_on_save(
         new_id = slug_id(label_s or seed, existing=taken_ids)
         return new_id, False, seed
 
+    return _resolve_existing_id(
+        label_s=label_s,
+        stable=stable,
+        existing=existing,
+        taken_ids=taken_ids,
+        provisional_from_ui=provisional_from_ui,
+    )
+
+
+def _resolve_existing_id(
+    *,
+    label_s: str,
+    stable: str,
+    existing: dict | None,
+    taken_ids: set[str],
+    provisional_from_ui: str,
+) -> tuple[str, bool, str]:
+    """``resolve_id_on_save`` for an entity that already has a stable id."""
     locked = is_id_locked(existing)
     if locked:
         return stable, True, ""

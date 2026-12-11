@@ -121,29 +121,36 @@ def _loxone_specs() -> dict[str, LoxoneConversionSpec]:
     return out
 
 
+def _openems_entry_spec(entry: Any) -> OpenemsConversionSpec | None:
+    """OpenEMS conversion of one role ``ehal_fields`` entry; None without a usable block."""
+    if not isinstance(entry, dict):
+        return None
+    block = entry.get("openems")
+    if not isinstance(block, dict):
+        return None
+    field = str(entry.get("field") or "").strip()
+    if not field:
+        return None
+    return OpenemsConversionSpec(
+        field=field,
+        unit=str(block.get("unit") or "W"),
+        ehal_unit=str(block.get("ehal_unit") or "W"),
+        factor=float(block.get("factor", 1)),
+        sign=float(block["sign"]),
+        clamp_min=_optional_float(block.get("clamp_min")),
+        clamp_max=_optional_float(block.get("clamp_max")),
+    )
+
+
 @lru_cache(maxsize=1)
 def _openems_specs() -> dict[str, OpenemsConversionSpec]:
     out: dict[str, OpenemsConversionSpec] = {}
     for role_id in list_device_roles():
         doc = load_device_role(role_id)
         for entry in doc.get("ehal_fields") or []:
-            if not isinstance(entry, dict):
-                continue
-            block = entry.get("openems")
-            if not isinstance(block, dict):
-                continue
-            field = str(entry.get("field") or "").strip()
-            if not field:
-                continue
-            out[field] = OpenemsConversionSpec(
-                field=field,
-                unit=str(block.get("unit") or "W"),
-                ehal_unit=str(block.get("ehal_unit") or "W"),
-                factor=float(block.get("factor", 1)),
-                sign=float(block["sign"]),
-                clamp_min=_optional_float(block.get("clamp_min")),
-                clamp_max=_optional_float(block.get("clamp_max")),
-            )
+            spec = _openems_entry_spec(entry)
+            if spec is not None:
+                out[spec.field] = spec
     return out
 
 

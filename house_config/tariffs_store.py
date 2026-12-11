@@ -177,7 +177,7 @@ def resolve_supplier_id(
     return sid
 
 
-def _normalize_dach_fields(raw: dict, spec: dict) -> None:
+def _normalize_land_currency(raw: dict, spec: dict) -> None:
     if "land" in raw and raw["land"] is not None:
         land = str(raw["land"]).strip().upper()
         if land not in VALID_LANDS:
@@ -188,6 +188,23 @@ def _normalize_dach_fields(raw: dict, spec: dict) -> None:
         if currency not in VALID_CURRENCIES:
             raise ValueError(f"currency muss EUR oder CHF sein, nicht {raw['currency']!r}.")
         spec["currency"] = currency
+
+
+def _normalize_settlement_mtu_and_notes(raw: dict, spec: dict) -> None:
+    if "settlement_mtu" in raw and raw["settlement_mtu"] is not None:
+        settlement_mtu = str(raw["settlement_mtu"]).strip().lower()
+        if settlement_mtu not in ("15min", "60min"):
+            raise ValueError(
+                f"settlement_mtu muss '15min' oder '60min' sein, nicht {raw['settlement_mtu']!r}."
+            )
+        spec["settlement_mtu"] = settlement_mtu
+    notes = raw.get("notes")
+    if notes is not None and str(notes).strip():
+        spec["notes"] = str(notes).strip()
+
+
+def _normalize_dach_fields(raw: dict, spec: dict) -> None:
+    _normalize_land_currency(raw, spec)
     for key in (
         "settlement_fee_cent_kwh",
         "markup_percent",
@@ -201,16 +218,7 @@ def _normalize_dach_fields(raw: dict, spec: dict) -> None:
             spec[key] = value
     if "prices_include_vat" in raw:
         spec["prices_include_vat"] = bool(raw["prices_include_vat"])
-    if "settlement_mtu" in raw and raw["settlement_mtu"] is not None:
-        settlement_mtu = str(raw["settlement_mtu"]).strip().lower()
-        if settlement_mtu not in ("15min", "60min"):
-            raise ValueError(
-                f"settlement_mtu muss '15min' oder '60min' sein, nicht {raw['settlement_mtu']!r}."
-            )
-        spec["settlement_mtu"] = settlement_mtu
-    notes = raw.get("notes")
-    if notes is not None and str(notes).strip():
-        spec["notes"] = str(notes).strip()
+    _normalize_settlement_mtu_and_notes(raw, spec)
 
 
 def _copy_spot_export_fee_fields(raw: dict, spec: dict) -> None:

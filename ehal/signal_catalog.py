@@ -424,25 +424,32 @@ def _wallbox_kinds() -> tuple[str, ...]:
     return tuple(dict.fromkeys(role + sorted(EVCS_KINDS)))
 
 
-def _wallbox_use(house: dict) -> tuple[set[str], set[str]]:
-    """(wallboxes an EV of an active profile uses, those of them open to dynamic EVs)."""
-    from house_config.wallboxes import (
-        assigned_wallbox_id,
-        dynamic_wallbox_ids,
-        iter_house_evs,
-    )
-
+def _active_fixed_wallbox_ids(house: dict) -> set[str]:
+    """Fixed wallboxes of the EVs in the active ``consumers`` of every profile."""
     used: set[str] = set()
-    dynamic: set[str] = set()
     profiles = house.get("profiles") or {}
     for profile in profiles.values() if isinstance(profiles, dict) else profiles:
-        if not isinstance(profile, dict):
-            continue
-        for consumer in profile.get("consumers") or []:
-            if isinstance(consumer, dict) and str(consumer.get("type") or "") == "ev":
-                fixed = assigned_wallbox_id(consumer)
-                if fixed:
-                    used.add(fixed)
+        if isinstance(profile, dict):
+            _add_fixed_wallbox_ids(profile.get("consumers") or [], used)
+    return used
+
+
+def _add_fixed_wallbox_ids(consumers: list, used: set[str]) -> None:
+    from house_config.wallboxes import assigned_wallbox_id
+
+    for consumer in consumers:
+        if isinstance(consumer, dict) and str(consumer.get("type") or "") == "ev":
+            fixed = assigned_wallbox_id(consumer)
+            if fixed:
+                used.add(fixed)
+
+
+def _wallbox_use(house: dict) -> tuple[set[str], set[str]]:
+    """(wallboxes an EV of an active profile uses, those of them open to dynamic EVs)."""
+    from house_config.wallboxes import dynamic_wallbox_ids, iter_house_evs
+
+    used = _active_fixed_wallbox_ids(house)
+    dynamic: set[str] = set()
     for _pid, ev in iter_house_evs(house):
         dynamic.update(i for i in dynamic_wallbox_ids(ev) if i)
     return used | dynamic, dynamic

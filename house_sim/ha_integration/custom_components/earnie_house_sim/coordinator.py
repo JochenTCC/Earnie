@@ -141,23 +141,32 @@ class HouseSimCoordinator(DataUpdateCoordinator[PhysicsState]):
             ),
             evcs_power_w=float(raw.get("evcs_power_w", self.physics.evcs_power_w)),
         )
-        saved_evcs = raw.get("evcs")
-        if self.has_wallbox_model and isinstance(saved_evcs, dict):
-            params = self.package.house_params
-            try:
-                evcs = evcs_state_from_dict(
-                    saved_evcs,
-                    wallboxes=parse_wallboxes(params),
-                    evs=parse_evs(params),
-                )
-            except ValueError as exc:
-                raise HomeAssistantError(
-                    f"earnie_house_sim: saved wallbox state does not fit the archetype "
-                    f"({exc}); remove and re-add the integration"
-                ) from exc
-            self.physics = replace(
-                self.physics, evcs=evcs, evcs_power_w=evcs.total_power_w
+        self._restore_saved_evcs(raw.get("evcs"))
+        self._restore_saved_controls(raw)
+        # Do not integrate downtime as one jump after restart.
+        self._last_tick_monotonic = None
+
+    def _restore_saved_evcs(self, saved_evcs: Any) -> None:
+        if not (self.has_wallbox_model and isinstance(saved_evcs, dict)):
+            return
+        params = self.package.house_params
+        try:
+            evcs = evcs_state_from_dict(
+                saved_evcs,
+                wallboxes=parse_wallboxes(params),
+                evs=parse_evs(params),
             )
+        except ValueError as exc:
+            raise HomeAssistantError(
+                f"earnie_house_sim: saved wallbox state does not fit the archetype "
+                f"({exc}); remove and re-add the integration"
+            ) from exc
+        self.physics = replace(
+            self.physics, evcs=evcs, evcs_power_w=evcs.total_power_w
+        )
+
+    def _restore_saved_controls(self, raw: dict[str, Any]) -> None:
+        """Switch, select and setpoint values from the saved document."""
         for key, value in dict(raw.get("switch_states") or {}).items():
             self.switch_states[str(key)] = bool(value)
         for key, value in dict(raw.get("select_states") or {}).items():
@@ -169,8 +178,6 @@ class HouseSimCoordinator(DataUpdateCoordinator[PhysicsState]):
                     self.setpoints[str(key)] = float(value)
                 except (TypeError, ValueError):
                     continue
-        # Do not integrate downtime as one jump after restart.
-        self._last_tick_monotonic = None
 
     async def async_persist(self) -> None:
         doc: dict[str, Any] = {

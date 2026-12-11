@@ -45,6 +45,24 @@ def _text(value: Any) -> str:
     return str(value or "").strip()
 
 
+def _merged_bare_bindings(consumer: dict, keys: list[str], conflicts: list[str]) -> dict:
+    """``consumer``'s bindings with ``keys`` moved to the bare kind; clashes go to ``conflicts``."""
+    bindings = dict(consumer["ehal_bindings"])
+    for key in keys:
+        kind = field_kind(key)
+        qualified_value = _text(bindings.pop(key))
+        bare_value = _text(bindings.get(kind))
+        if qualified_value and bare_value and qualified_value != bare_value:
+            conflicts.append(
+                f"Verbraucher '{consumer.get('id')}': {kind} ist zweimal gemappt "
+                f"('{bare_value}' und '{qualified_value}' unter {key}). Bitte im "
+                "EHAL-Mapping einen der beiden Merker entfernen."
+            )
+            continue
+        bindings[kind] = bare_value or qualified_value
+    return bindings
+
+
 def migrate_house_bare_bindings(house: dict) -> tuple[dict, bool, list[str]]:
     """Return ``(house, changed, conflicts)``; on conflicts the input is returned unchanged."""
     out = copy.deepcopy(house)
@@ -57,20 +75,7 @@ def migrate_house_bare_bindings(house: dict) -> tuple[dict, bool, list[str]]:
             keys = _qualified_bare_keys(consumer)
             if not keys:
                 continue
-            bindings = dict(consumer["ehal_bindings"])
-            for key in keys:
-                kind = field_kind(key)
-                qualified_value = _text(bindings.pop(key))
-                bare_value = _text(bindings.get(kind))
-                if qualified_value and bare_value and qualified_value != bare_value:
-                    conflicts.append(
-                        f"Verbraucher '{consumer.get('id')}': {kind} ist zweimal gemappt "
-                        f"('{bare_value}' und '{qualified_value}' unter {key}). Bitte im "
-                        "EHAL-Mapping einen der beiden Merker entfernen."
-                    )
-                    continue
-                bindings[kind] = bare_value or qualified_value
-            consumer["ehal_bindings"] = bindings
+            consumer["ehal_bindings"] = _merged_bare_bindings(consumer, keys, conflicts)
             changed = True
     if conflicts:
         return house, False, conflicts

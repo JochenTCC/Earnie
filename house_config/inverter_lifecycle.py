@@ -167,6 +167,12 @@ def inverter_refs_blocking_delete(
     """Human-readable refs that still point at inverter_id."""
     target = str(inverter_id or "").strip()
     exclude = str(exclude_battery_id or "").strip()
+    return _battery_refs(batteries, target=target, exclude=exclude) + _pv_refs(
+        pv_systems, target=target
+    )
+
+
+def _battery_refs(batteries: list[dict], *, target: str, exclude: str) -> list[str]:
     refs: list[str] = []
     for bat in batteries:
         if not isinstance(bat, dict):
@@ -176,6 +182,11 @@ def inverter_refs_blocking_delete(
             continue
         if str(bat.get("inverter_id") or "").strip() == target:
             refs.append(f"Batterie '{bid}'")
+    return refs
+
+
+def _pv_refs(pv_systems: list[dict], *, target: str) -> list[str]:
+    refs: list[str] = []
     for pv in pv_systems:
         if not isinstance(pv, dict):
             continue

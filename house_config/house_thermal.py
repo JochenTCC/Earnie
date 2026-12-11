@@ -90,6 +90,21 @@ def _number(block: dict, key: str) -> float:
     return float(house_thermal_default(key) if value in (None, "") else value)
 
 
+def _add_building_class_overrides(raw: dict, out: dict[str, Any], *, label: str) -> None:
+    for key in ("hwb_kwh_m2", "house_heat_loss_kw_per_k"):
+        # Optional overrides of the building-class value: present means > 0.
+        value = raw.get(key)
+        if value in (None, ""):
+            continue
+        number = float(value)
+        if not math.isfinite(number) or number <= 0.0:
+            raise ValueError(
+                f"{label}: thermal.{key} muss > 0 sein (ist {value!r}); Feld leer lassen, "
+                "um den Wert der Gebäudeklasse zu verwenden."
+            )
+        out[key] = number
+
+
 def normalize_house_thermal(raw: Any, *, label: str) -> dict[str, Any]:
     """Validated house ``thermal`` block (documented schema defaults for missing fields)."""
     from house_config.house_gains import (
@@ -142,18 +157,7 @@ def normalize_house_thermal(raw: Any, *, label: str) -> dict[str, Any]:
         "absent_mode_enabled": _bool_field(raw, "absent_mode_enabled", label=label),
         "absent_temp_reduction_c": reduction,
     }
-    for key in ("hwb_kwh_m2", "house_heat_loss_kw_per_k"):
-        # Optional overrides of the building-class value: present means > 0.
-        value = raw.get(key)
-        if value in (None, ""):
-            continue
-        number = float(value)
-        if not math.isfinite(number) or number <= 0.0:
-            raise ValueError(
-                f"{label}: thermal.{key} muss > 0 sein (ist {value!r}); Feld leer lassen, "
-                "um den Wert der Gebäudeklasse zu verwenden."
-            )
-        out[key] = number
+    _add_building_class_overrides(raw, out, label=label)
     gross = normalize_gross_floor_area(raw.get(GROSS_FLOOR_AREA_KEY), label=label)
     if gross is not None:
         out[GROSS_FLOOR_AREA_KEY] = gross

@@ -224,6 +224,21 @@ def _normalize_earnie_role(
         spec.pop("appliance_recommendation", None)
         return
 
+    _apply_manual_role(
+        spec, raw, schedule, consumer_id=consumer_id, profile_id=profile_id, index=index
+    )
+
+
+def _apply_manual_role(
+    spec: dict,
+    raw: dict,
+    schedule: dict,
+    *,
+    consumer_id: str,
+    profile_id: str,
+    index: int,
+) -> None:
+    """earnie_role=manual: planning horizon and the normalized appliance recommendation."""
     from settings import appliances as appliance_settings
 
     shift = float(schedule.get("start_shift_h", 0.0) or 0.0)
@@ -374,6 +389,38 @@ def _normalized_nominal_power_kw(raw: dict, consumer_type: str, consumer_id: str
     return float(value)
 
 
+def _copy_id_lock_fields(raw: dict, spec: dict) -> None:
+    if "id_locked" in raw:
+        spec["id_locked"] = bool(raw.get("id_locked"))
+    provisional = str(raw.get("id_provisional_label") or "").strip()
+    if provisional and not spec.get("id_locked", True):
+        spec["id_provisional_label"] = provisional
+
+
+def _normalize_generic_consumer(
+    raw: dict,
+    spec: dict,
+    *,
+    consumer_id: str,
+    profile_id: str,
+    index: int,
+) -> None:
+    spec["schedule"] = _normalize_schedule(raw.get("schedule"), consumer=raw)
+    # CSV-backed or schedule-less generics keep the configured annual_kwh.
+    spec["annual_kwh"] = generic_annual_kwh({**spec, "annual_kwh": raw.get("annual_kwh")})
+    if _is_pool_filter_consumer(spec):
+        # MILP Sollstunden path — no earnie_role overlay (dm4.pool_filter).
+        _copy_pool_filter_milp_fields(raw, spec)
+    else:
+        _normalize_earnie_role(
+            spec,
+            raw,
+            consumer_id=consumer_id,
+            profile_id=profile_id,
+            index=index,
+        )
+
+
 def _normalize_consumer(
     raw: dict,
     index: int,
@@ -420,26 +467,11 @@ def _normalize_consumer(
     default_power = _documented_default_power_kw(raw, consumer_type, consumer_id)
     if default_power is not None:
         spec[NOMINAL_POWER_DEFAULT_KEY] = default_power
-    if "id_locked" in raw:
-        spec["id_locked"] = bool(raw.get("id_locked"))
-    provisional = str(raw.get("id_provisional_label") or "").strip()
-    if provisional and not spec.get("id_locked", True):
-        spec["id_provisional_label"] = provisional
+    _copy_id_lock_fields(raw, spec)
     if consumer_type == "generic":
-        spec["schedule"] = _normalize_schedule(raw.get("schedule"), consumer=raw)
-        # CSV-backed or schedule-less generics keep the configured annual_kwh.
-        spec["annual_kwh"] = generic_annual_kwh({**spec, "annual_kwh": raw.get("annual_kwh")})
-        if _is_pool_filter_consumer(spec):
-            # MILP Sollstunden path — no earnie_role overlay (dm4.pool_filter).
-            _copy_pool_filter_milp_fields(raw, spec)
-        else:
-            _normalize_earnie_role(
-                spec,
-                raw,
-                consumer_id=consumer_id,
-                profile_id=profile_id,
-                index=index,
-            )
+        _normalize_generic_consumer(
+            raw, spec, consumer_id=consumer_id, profile_id=profile_id, index=index
+        )
     elif consumer_type == "ev":
         _normalize_ev_consumer(
             raw, spec, profile_id=profile_id, index=index

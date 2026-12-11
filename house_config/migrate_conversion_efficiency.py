@@ -53,17 +53,8 @@ def _eta_inv_for_battery(
     return float(inv["efficiency"])
 
 
-def migrate_components_conversion_efficiency(doc: dict) -> tuple[dict, bool]:
-    """Return (new_doc, changed). Idempotent when every inverter has efficiency."""
-    if not isinstance(doc, dict):
-        raise ValueError("components.json muss ein Objekt sein.")
-    if not needs_conversion_efficiency_migration(doc):
-        return doc, False
-
-    out = dict(doc)
-    inverters_raw = list(out.get("inverters") or [])
-    batteries_raw = list(out.get("batteries") or [])
-
+def _inverters_with_efficiency(inverters_raw: list) -> list[dict]:
+    """Copies of the inverter dicts; a missing ``efficiency`` gets the default η_inv."""
     new_inverters: list[dict] = []
     for inv in inverters_raw:
         if not isinstance(inv, dict):
@@ -72,14 +63,16 @@ def migrate_components_conversion_efficiency(doc: dict) -> tuple[dict, bool]:
         if "efficiency" not in inv_out:
             inv_out["efficiency"] = DEFAULT_INVERTER_EFFICIENCY
         new_inverters.append(inv_out)
+    return new_inverters
 
-    inv_by_id = {
-        str(i.get("id") or "").strip(): i
-        for i in new_inverters
-        if str(i.get("id") or "").strip()
-    }
-    primary = primary_house_battery(batteries_raw)
 
+def _batteries_with_split_efficiency(
+    batteries_raw: list,
+    *,
+    inv_by_id: dict[str, dict],
+    primary: dict | None,
+) -> list[dict]:
+    """Copies of the battery dicts with ``battery_efficiency`` = η_old / η_inv."""
     new_batteries: list[dict] = []
     for bat in batteries_raw:
         if not isinstance(bat, dict):
@@ -94,6 +87,32 @@ def migrate_components_conversion_efficiency(doc: dict) -> tuple[dict, bool]:
         )
         bat_out["battery_efficiency"] = _clamp_eta(eta_old / eta_inv)
         new_batteries.append(bat_out)
+    return new_batteries
+
+
+def migrate_components_conversion_efficiency(doc: dict) -> tuple[dict, bool]:
+    """Return (new_doc, changed). Idempotent when every inverter has efficiency."""
+    if not isinstance(doc, dict):
+        raise ValueError("components.json muss ein Objekt sein.")
+    if not needs_conversion_efficiency_migration(doc):
+        return doc, False
+
+    out = dict(doc)
+    inverters_raw = list(out.get("inverters") or [])
+    batteries_raw = list(out.get("batteries") or [])
+
+    new_inverters = _inverters_with_efficiency(inverters_raw)
+
+    inv_by_id = {
+        str(i.get("id") or "").strip(): i
+        for i in new_inverters
+        if str(i.get("id") or "").strip()
+    }
+    primary = primary_house_battery(batteries_raw)
+
+    new_batteries = _batteries_with_split_efficiency(
+        batteries_raw, inv_by_id=inv_by_id, primary=primary
+    )
 
     out["inverters"] = new_inverters
     out["batteries"] = new_batteries

@@ -214,41 +214,54 @@ def normalize_parts(
     out: list[dict[str, Any]] = []
     seen: set[str] = set()
     for index, part in enumerate(raw_parts):
-        where = f"{label}: parts[{index}]"
-        if not isinstance(part, dict):
-            raise ValueError(f"{where} muss ein Objekt sein.")
-        part_id = str(part.get("id") or "").strip()
-        part_type = str(part.get("type") or "").strip().lower()
-        if part_type not in PART_TYPES:
-            raise ValueError(
-                f"{where}: type '{part_type}' unbekannt (erlaubt: {', '.join(PART_TYPES)})."
-            )
-        if part_id != HEATING_ROD_PART_ID:
-            raise ValueError(f"{where}: id muss '{HEATING_ROD_PART_ID}' sein (ist '{part_id}').")
-        if part_id in seen:
-            raise ValueError(f"{where}: id '{part_id}' doppelt.")
-        seen.add(part_id)
-        extra = sorted(set(part) - {"id", "type", "nominal_power_kw", "internal_gain_factor"})
-        if extra:
-            raise ValueError(f"{where}: unbekannte Felder {', '.join(extra)}.")
-        if not has_heat_storage:
-            raise ValueError(
-                f"{where}: Heizstab nur mit Wärmespeicher (heat_storage). Ohne Speicher "
-                "die Hauptquelle „electric_direct“ (Stromheizung) wählen."
-            )
         out.append(
-            {
-                "id": part_id,
-                "type": part_type,
-                "nominal_power_kw": _positive(
-                    part.get("nominal_power_kw"), f"{where}.nominal_power_kw"
-                ),
-                "internal_gain_factor": normalize_part_gain_factor(
-                    part.get("internal_gain_factor"), label=where
-                ),
-            }
+            _normalize_part(
+                part,
+                where=f"{label}: parts[{index}]",
+                seen=seen,
+                has_heat_storage=has_heat_storage,
+            )
         )
     return out
+
+
+def _normalize_part(
+    part: Any,
+    *,
+    where: str,
+    seen: set[str],
+    has_heat_storage: bool,
+) -> dict[str, Any]:
+    """One validated ``parts[]`` entry; adds its id to ``seen``."""
+    if not isinstance(part, dict):
+        raise ValueError(f"{where} muss ein Objekt sein.")
+    part_id = str(part.get("id") or "").strip()
+    part_type = str(part.get("type") or "").strip().lower()
+    if part_type not in PART_TYPES:
+        raise ValueError(
+            f"{where}: type '{part_type}' unbekannt (erlaubt: {', '.join(PART_TYPES)})."
+        )
+    if part_id != HEATING_ROD_PART_ID:
+        raise ValueError(f"{where}: id muss '{HEATING_ROD_PART_ID}' sein (ist '{part_id}').")
+    if part_id in seen:
+        raise ValueError(f"{where}: id '{part_id}' doppelt.")
+    seen.add(part_id)
+    extra = sorted(set(part) - {"id", "type", "nominal_power_kw", "internal_gain_factor"})
+    if extra:
+        raise ValueError(f"{where}: unbekannte Felder {', '.join(extra)}.")
+    if not has_heat_storage:
+        raise ValueError(
+            f"{where}: Heizstab nur mit Wärmespeicher (heat_storage). Ohne Speicher "
+            "die Hauptquelle „electric_direct“ (Stromheizung) wählen."
+        )
+    return {
+        "id": part_id,
+        "type": part_type,
+        "nominal_power_kw": _positive(part.get("nominal_power_kw"), f"{where}.nominal_power_kw"),
+        "internal_gain_factor": normalize_part_gain_factor(
+            part.get("internal_gain_factor"), label=where
+        ),
+    }
 
 
 def heating_rod_part(consumer: dict[str, Any]) -> dict[str, Any] | None:

@@ -151,29 +151,38 @@ def _normalize_region(raw: dict, land: str) -> str:
     return region
 
 
-def _profile_geo_and_csv_fields(raw: dict) -> dict:
-    annual_kwh = float(raw.get("annual_kwh", 0.0) or 0.0)
-    total_profile_csv = str(raw.get("total_profile_csv", "") or "").strip()
-    pv_profile_csv = str(raw.get("pv_profile_csv", "") or "").strip()
-    battery_profile_csv = str(raw.get("battery_profile_csv", "") or "").strip()
-    grid_profile_csv = str(raw.get("grid_profile_csv", "") or "").strip()
+def _historical_csv_source(raw: dict, profile_label: str) -> str:
     historical_csv_source = str(raw.get("historical_csv_source", "") or "").strip().lower()
-    profile_label = str(raw.get("id", "") or "").strip() or "?"
     if not historical_csv_source:
-        historical_csv_source = "separate"
-    elif historical_csv_source not in ("separate", "energiemonitor", "balance"):
+        return "separate"
+    if historical_csv_source not in ("separate", "energiemonitor", "balance"):
         raise ValueError(
             f"profiles '{profile_label}': historical_csv_source "
             f"{raw.get('historical_csv_source')!r} ist unbekannt "
             "(erlaubt: separate, energiemonitor, balance)."
         )
+    return historical_csv_source
+
+
+def _profile_land(raw: dict, profile_label: str) -> str:
     land_raw = str(raw.get("land", "") or "").strip().upper()
     if land_raw and land_raw not in {"AT", "DE", "CH"}:
         raise ValueError(
             f"profiles '{profile_label}': land {raw.get('land')!r} ist unbekannt "
             "(erlaubt: AT, DE, CH)."
         )
-    land = land_raw or "AT"
+    return land_raw or "AT"
+
+
+def _profile_geo_and_csv_fields(raw: dict) -> dict:
+    annual_kwh = float(raw.get("annual_kwh", 0.0) or 0.0)
+    total_profile_csv = str(raw.get("total_profile_csv", "") or "").strip()
+    pv_profile_csv = str(raw.get("pv_profile_csv", "") or "").strip()
+    battery_profile_csv = str(raw.get("battery_profile_csv", "") or "").strip()
+    grid_profile_csv = str(raw.get("grid_profile_csv", "") or "").strip()
+    profile_label = str(raw.get("id", "") or "").strip() or "?"
+    historical_csv_source = _historical_csv_source(raw, profile_label)
+    land = _profile_land(raw, profile_label)
     latitude = _float_field_or_default(raw, "latitude", profile_default("latitude"))
     longitude = _float_field_or_default(raw, "longitude", profile_default("longitude"))
     if "netznutzung_arbeitspreis_cent_kwh" in raw:

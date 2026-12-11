@@ -42,6 +42,18 @@ def sunrise_book_windows(scenario_params: dict):
     return provider
 
 
+def _consumer_deviation_detail(rows: list[tuple[str, float, float]], n_windows: int) -> str:
+    """Message part naming the flex consumers whose plan target misses the reference."""
+    lines = []
+    # The absolute threshold is defined per year; scale it to the number of windows.
+    min_abs = _CONSUMER_MIN_ABS_KWH * n_windows / 365.0
+    for cid, reference_kwh, spec_kwh in rows:
+        delta = spec_kwh - reference_kwh
+        if abs(delta) >= min_abs and abs(delta) / max(reference_kwh, 1.0) >= _CONSUMER_MIN_REL:
+            lines.append(f"{cid}: Plan-Ziel {spec_kwh:.0f} statt {reference_kwh:.0f} kWh ({delta:+.0f})")
+    return ("; ".join(lines) + ". ") if lines else ""
+
+
 def profile_spec_vs_reference(
     profile: dict,
     anchors: list[datetime],
@@ -121,14 +133,7 @@ def profile_spec_vs_reference(
     if abs(deviation) <= tolerance:
         return result
 
-    lines = []
-    # The absolute threshold is defined per year; scale it to the number of windows.
-    min_abs = _CONSUMER_MIN_ABS_KWH * len(anchors) / 365.0
-    for cid, reference_kwh, spec_kwh in rows:
-        delta = spec_kwh - reference_kwh
-        if abs(delta) >= min_abs and abs(delta) / max(reference_kwh, 1.0) >= _CONSUMER_MIN_REL:
-            lines.append(f"{cid}: Plan-Ziel {spec_kwh:.0f} statt {reference_kwh:.0f} kWh ({delta:+.0f})")
-    detail = ("; ".join(lines) + ". ") if lines else ""
+    detail = _consumer_deviation_detail(rows, len(anchors))
     result["status"] = "deviation"
     result["message"] = (
         f"Optimierungs-Last ({spec_total:.0f} kWh) weicht um {deviation:+.1%} von der "
