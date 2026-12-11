@@ -21,7 +21,7 @@ Im **Szenario-Explorer** (Verbrauchsdaten / cons_data) gilt für die PV-Linien:
 | `type` | enum | `components.json` → `batteries[]` | `house` (Default) oder `powerstation` (Reserve; Anbindung über ein manuelles Gerät mit `mode: reserve`) |
 | `backing` / `role` / `attached_consumer_ids` | – | `components.json` → Powerstation | Nur bei `type: powerstation`: `virtual`\|`physical` bzw. `single_use`\|`standby_backup`. `attached_consumer_ids` (Liste) ist optional; die Zuordnung ist auch über manuelle Geräte mit `mode: reserve` + `powerstation_id` möglich. Die Zuordnung gilt für das Hausprofil des Ist-Szenarios: Beim Speichern dieses Profils übernimmt Earnie dessen Reserve-Geräte in die Liste, und wechselt das Ist-Szenario auf ein anderes Hausprofil, baut Earnie die Liste aus dessen Reserve-Geräten neu auf. Das Speichern eines anderen Hausprofils ändert die Powerstation nicht. Im Hauskonfigurator → Batterien bietet **Angeschlossene Verbraucher** nur die manuellen Geräte des Live-Profils an; eine Änderung dort schreibt nur in dieses Profil, die Reserve-Verknüpfungen anderer Hausprofile bleiben gespeichert. Ohne Ist-Szenario mit gültigem Hausprofil lehnt Earnie eine Änderung der angeschlossenen Verbraucher mit einer Meldung ab, und beim Speichern eines Hausprofils mit Reserve-Geräten erscheint ein Hinweis, dass die Powerstation nicht geändert wurde. Ältere Konfigurationen: `attached_consumer_id` entspricht dem ersten Listenelement. |
 | `inverter_id` | – | `components.json` → `batteries[]` / `pv_systems[]` | Referenz auf `inverters[].id`. Pflicht für Hausbatterien, physische Powerstations und alle PV-Felder. Virtuelle Powerstations haben **keinen** Wechselrichter. |
-| `kwp` | kWp | `components.json` → `pv_systems[]` | Installierte PV-Leistung je Anlage; die Summe ergibt `pv_kwp` |
+| `kwp` | kWp | `components.json` → `pv_systems[]` | Installierte PV-Leistung je Anlage; die Summe ergibt `pv_kwp`. Earnie warnt bei unplausiblen Werten, siehe [Plausibilität der PV-Leistung](#plausibilität-der-pv-leistung) |
 | `pv_tilt` | ° | `components.json` → `pv_systems[]` | Dachneigung **je Anlage** (bei mehreren Anlagen gibt es keine gemeinsame Neigung). Nachkommastellen sind erlaubt (z. B. `17.5`) |
 | `pv_azimuth` | ° | `components.json` → `pv_systems[]` | Ausrichtung je Anlage: `0` = Süd, `-90` = Ost, `90` = West |
 | `latitude`, `longitude` | ° | `house_profiles.json` (über das Szenario) | Standort für die PV-Prognose (Forecast.Solar / Open-Meteo) |
@@ -135,6 +135,15 @@ Diese Rolle ist für Dauerläufer ohne einzelnen Lauf-Auslöser gedacht (PC, Rou
 - **Harte Voraussetzung:** Die physische Standby-Backup-Batterie braucht die Capability `supports_ess_source_select` und ein Mapping von `ess.<id>.set_ess_source_select`. Bei EcoFlow ist das der HA-Switch `switch.<device>_grid_bypass`; bei `ehal.backend=loxone` ein Pattern-B-Merker mit Bridge zu HA, siehe [EcoFlow Delta 3](../dev/done/ecoflow-delta3-loxone.md) (Lab-Anleitung). Anlage und Hausspeicher haben kein Feld für die Quellenwahl.
 - **Quellenwahl und Ladegrenzen:** Beide brauchen an der physischen Powerstation jeweils ein **eigenes** Pattern-B-Binding. Sie greifen **nicht** auf die Mappings der Hausbatterie zurück, da sonst deren Lade-/Entladegrenzen überschrieben würden.
 - **Reserve-Größe:** angeschlossene Last × teure Stunden im Horizont. Ein Lernen der Energie pro Lauf wie bei `single_use` gibt es hier nicht.
+
+### Plausibilität der PV-Leistung
+
+Die Leistung eines PV-Felds steht in **kWp**. Wer sie in Wp einträgt (7140 statt 7,14), lässt Earnie mit der tausendfachen Leistung planen. Earnie warnt deshalb in zwei Fällen:
+
+- Ein einzelnes PV-Feld hat mehr als **100 kWp**.
+- Die PV-Felder an einem Wechselrichter haben zusammen mehr als das **2-Fache** seiner max. PV-Eingangsleistung (`max_pv_input_kw`). Ohne diesen Wert am Wechselrichter gibt es den Vergleich nicht.
+
+Die Warnung steht im Hauskonfigurator im Tab **PV-Felder**, für das geöffnete Feld und für alle gespeicherten Felder. Beim Start des Optimierer-Diensts steht sie zusätzlich im Log (`PV-Startup-Prüfung`). Earnie ändert den Wert nicht und rechnet mit ihm weiter; Speichern bleibt möglich, denn große Anlagen sind zulässig.
 
 ### Live-PV-Leistung
 

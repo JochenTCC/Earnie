@@ -488,6 +488,7 @@ if __name__ == "__main__":
         prepare_loxone_push_inbox_for_startup,
         run_live_scenario_entity_check_on_startup,
         run_loxone_verify_on_startup,
+        run_pv_power_plausibility_on_startup,
         run_tariff_plausibility_on_startup,
     )
     from integrations.ehal_request_http import start_ehal_request_http
@@ -497,6 +498,7 @@ if __name__ == "__main__":
     # Clock-skew diagnostics from Date headers of responses the cycle receives anyway.
     install_requests_hook()
     run_tariff_plausibility_on_startup()
+    run_pv_power_plausibility_on_startup()
     run_live_scenario_entity_check_on_startup()
     prepare_loxone_push_inbox_for_startup(
         start_http_fn=lambda: start_ehal_request_http(config.get_ehal_http_port()),

@@ -216,7 +216,7 @@ Wechselrichter werden im Tab **Wechselrichter** gepflegt (Typ, AC-Anschluss netz
 
 Im Komponenten-Katalog unter PV-Felder:
 
-- **Leistung:** installierte Leistung in **kWp**.
+- **Leistung:** installierte Leistung in **kWp** (nicht Wp: 7140 Wp sind 7,14 kWp). Bei einem Feld über 100 kWp oder einer kWp-Summe über dem 2-Fachen der max. PV-Eingangsleistung des Wechselrichters zeigt Earnie eine Warnung, siehe [Plausibilität der PV-Leistung](../konfiguration/batterie-pv.md#plausibilität-der-pv-leistung).
 - **Ausrichtung:** Dachneigung und Azimut (Süd ≈ 0°, Ost negativ, West positiv).
 - **Wechselrichter:** der zugeordnete Wechselrichter (`inverter_id`). **Neuen Wechselrichter für dieses PV-Feld anlegen** legt einen Hybrid-Wechselrichter mit Vorschlagswerten an, speichert ihn sofort und wählt ihn aus; er steht danach im Tab **Wechselrichter** und lässt sich dort anpassen.
 

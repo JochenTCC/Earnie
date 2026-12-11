@@ -12,6 +12,7 @@ from house_config.entity_id_lock import (
 from house_config.id_slug import slug_id
 from house_config.label_uniqueness import allocate_unique_label
 from house_config.inverter import INVERTER_TYPE_BATTERY
+from house_config.pv_power_plausibility import pv_power_warnings
 from ui.house_config_io import (
     get_live_scenario_refs,
     list_inverters,
@@ -416,6 +417,22 @@ def _render_pv_fields(ctx: dict) -> dict:
     }
 
 
+def _render_pv_power_warnings(fields: dict, *, stable_id: str) -> None:
+    """Warn about implausible kWp (likely Wp): the array in the form and all stored arrays.
+
+    Warning only; saving stays possible and the value is never corrected.
+    """
+    current = {
+        "id": stable_id,
+        "label": str(fields["label"] or "").strip(),
+        "pv_kwp": float(fields["kwp"] or 0),
+        "inverter_id": str(fields.get("inverter_id") or "").strip(),
+    }
+    stored = [pv for pv in list_pv_systems() if not stable_id or pv["id"] != stable_id]
+    for message in pv_power_warnings([*stored, current], list_inverters()):
+        st.warning(message)
+
+
 def _persist_pv_form(
     fields: dict,
     *,
@@ -471,6 +488,7 @@ def render_pv_planning_tab() -> None:
     ready = not blockers
     if not ready:
         warn_not_saved("PV-Feld", blockers)
+    _render_pv_power_warnings(fields, stable_id=stable_id)
     taken = {sid for sid in ctx["system_ids"] if sid != stable_id}
     entity_id = stable_id.strip() or slug_id(label or "pv_anlage", existing=taken)
     _persist_pv_form(

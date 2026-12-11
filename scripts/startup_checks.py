@@ -6,6 +6,8 @@ import os
 import sys
 from collections.abc import Callable
 
+from house_config.components_store import load_components_document
+from house_config.pv_power_plausibility import pv_power_warnings
 from house_config.tariff_plausibility import (
     collect_tariff_plausibility_errors,
     format_tariff_plausibility_errors,
@@ -14,6 +16,7 @@ from integrations.loxone_connectivity import loxone_env_configured, verify_loxon
 from runtime_store.env_vars import read_env
 from runtime_store.persist_paths import (
     resolve_backtesting_scenarios_json_path,
+    resolve_components_json_path,
     resolve_grid_fees_json_path,
     resolve_house_profiles_json_path,
     resolve_tariffs_json_path,
@@ -265,6 +268,16 @@ def run_tariff_plausibility_on_startup() -> None:
     logger.error("%s Optimierung startet trotzdem.", message)
 
 
+def run_pv_power_plausibility_on_startup() -> None:
+    """Log a warning per implausible PV power in components.json (likely Wp entered as kWp).
+
+    Warning only (decided 2026-12-11): the values stay as entered and the optimization starts.
+    """
+    components = load_components_document(resolve_components_json_path())
+    for message in pv_power_warnings(components["pv_systems"], components["inverters"]):
+        logger.warning("PV-Startup-Prüfung: %s", message)
+
+
 def main() -> int:
     """CLI-Einstieg (gleiche Logik wie beim Worker-Start)."""
     import config as cfg
@@ -274,6 +287,7 @@ def main() -> int:
     cfg.reinit_config()
     logger_config.setup_logging(log_file=log_file(), level=logging.INFO)
     run_tariff_plausibility_on_startup()
+    run_pv_power_plausibility_on_startup()
     run_live_scenario_entity_check_on_startup()
     run_loxone_verify_on_startup()
     return 0
