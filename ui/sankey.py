@@ -454,6 +454,63 @@ def _create_live_flow_sankey(
     return fig
 
 
+@st.cache_data(ttl=600, show_spinner=False)
+def _flow_reference_kw() -> float | None:
+    """Peak of the total flow in the last 7 days (re-read every 10 min, not on each refresh)."""
+    from runtime_store.power_flow_peak import peak_source_flow_kw
+
+    return peak_source_flow_kw()
+
+
+def _apply_flow_scale(
+    fig: go.Figure,
+    data: dict,
+    *,
+    reference_kw: float | None,
+    consumer_count: int,
+    phone: bool,
+) -> str:
+    """Shrink the Sankey to the total flow's share of ``reference_kw``; returns the caption.
+
+    Without a reference the figure keeps its full height and the caption says so. Desktop and
+    tablet: the trace shrinks inside the unchanged box (``domain.y``); phones: the figure height.
+    """
+    from runtime_store.power_flow_peak import source_flow_kw
+    from ui import sankey_scale
+
+    total_kw = source_flow_kw(data["pv"], data["grid"], data["battery"])
+    if reference_kw is None:
+        return sankey_scale.scale_caption(total_kw, None)
+    full_height = int(fig.layout.height)
+    floor = sankey_scale.floor_fraction(full_height, consumer_count=consumer_count)
+    fraction = sankey_scale.flow_fraction(total_kw, reference_kw, floor=floor)
+    if phone:
+        fig.update_layout(height=int(round(full_height * fraction)))
+    else:
+        fig.update_traces(domain={"y": sankey_scale.domain_y(fraction)})
+    return sankey_scale.scale_caption(total_kw, reference_kw)
+
+
+def _scale_live_flow_sankey(fig: go.Figure, data: dict, snapshot: dict | None) -> str | None:
+    """Apply the flow scale with the log's 7-day peak; ``None`` (error shown) if the log is unreadable."""
+    from runtime_store.optimization_history import HistoryReadError
+    from ui.history_read_error import show_history_read_error
+    from ui.s2_viewport import is_phone_request
+
+    try:
+        reference_kw = _flow_reference_kw()
+    except HistoryReadError as exc:
+        show_history_read_error(exc, what="Höhe des Energiefluss-Diagramms")
+        return None
+    return _apply_flow_scale(
+        fig,
+        data,
+        reference_kw=reference_kw,
+        consumer_count=len(_sankey_breakdown_consumers()) if snapshot else 0,
+        phone=is_phone_request(),
+    )
+
+
 def dead_telemetry_warning_text() -> str:
     """Warning when PV, grid, battery and house all read exactly 0 kW."""
     label = backend_label(active_ehal_backend())
@@ -526,12 +583,16 @@ def _render_live_power_flow_body(current_soc: float | None) -> None:
     )
     from ui.chart_aspect import render_plotly_with_aspect
 
-    # Width:height from ui.chart_aspect_ratios.sankey; never lower than the height its
-    # consumers need (phones: that height).
+    # Box: width:height from ui.chart_aspect_ratios.sankey, never lower than the height the
+    # consumers need. Inside it the Sankey takes the share of the 7-day peak that flows now.
+    box_min_height = int(fig.layout.height)
+    caption = _scale_live_flow_sankey(fig, data, snapshot)
     render_plotly_with_aspect(
         fig,
         chart_id="sankey",
-        min_height_px=int(fig.layout.height),
+        min_height_px=box_min_height,
         width="stretch",
         key="live_power_flow_sankey",
     )
+    if caption:
+        st.caption(caption)
