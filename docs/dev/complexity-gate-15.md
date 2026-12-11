@@ -1,6 +1,6 @@
 # Plan: cognitive complexity gate value 25 → 15
 
-Draft 2026-12-10, decided 2026-12-11 (§ 4). Backlog item **Lower the gate value towards 15** (under **SonarCloud code smells — the daemon
+Draft 2026-12-10, decided 2026-12-11 (§ 4), done 2026-12-11 (§ 5). Backlog item **Lower the gate value towards 15** (under **SonarCloud code smells — the daemon
 cycle and the gate value**, `backlog/Backlog.md`). Metric, scope and the transition rule are in the skill
 `quality-gate` § 4; this document plans how to get from the transition to the target.
 
@@ -175,6 +175,12 @@ Order of work: ratchet guard → wave 1 → wave 2 → wave 3 → § 3.6.
 - **2026-12-11, wave 2:** 69 functions in 39 files (plus the two generated `house_sim` `_core` copies) split to ≤ 15,
   six parallel groups; baseline 195 → 126, nothing over 20. Three files that were already over 600 code lines
   before the wave were split into sibling modules with re-exports (backlog item). Wave 3: 126 functions at 16–20.
+- **2026-12-11, wave 3:** 126 functions in 101 files split to ≤ 15 in a parallel session (eight groups by package);
+  five files over 600 code lines split into sibling modules with re-exports. Nothing over 15 left.
+- **2026-12-11, § 3.6 done:** baseline file and the `--ratchet` / `--update-baseline` / `--allow-moves` options
+  removed; `tests/test_cognitive_complexity_gate.py` replaces the ratchet test and fails on any function over 15;
+  the transition paragraph in the skill `quality-gate` § 4 is gone. Open: the SonarCloud `S3776` check after the
+  push (backlog).
 
 ## Appendix A. Wave 1 (27 files, 66 functions)
 

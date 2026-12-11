@@ -1,4 +1,0 @@
-{
-  "_comment": "Functions still over cognitive complexity 15 (docs/dev/complexity-gate-15.md). Only shrinks: python -m scripts.check_cognitive_complexity --update-baseline [--allow-moves].",
-  "functions": {}
-}

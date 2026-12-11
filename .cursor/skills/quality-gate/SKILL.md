@@ -88,28 +88,25 @@ Limits (from project Python structure rules):
 | Function body LOC (no blanks/comments; docstrings excluded) | ≤ 60 | **80** |
 | Core packages (`optimizer/`, `data/`, `runtime_store/`, plus `house_config/`, `settings/`, `simulation/`, `ehal/`, `integrations/`) | ≤ 300 file LOC | **600** |
 | UI (`ui/`) | ≤ 400 file LOC | **600** |
-| Function cognitive complexity (SonarSource metric, = SonarCloud `python:S3776`) | ≤ 15 | **25** in the gate (transition, below) |
+| Function cognitive complexity (SonarSource metric, = SonarCloud `python:S3776`) | ≤ 15 | **15** |
 
-**Function limits (decided 2026-11-23, maintainer):** 60 is the target, 80 the hard limit (was 40 / 60). Linear Streamlit form renders, normalizers and payload builders between 61 and 80 read better in one piece; the real signal for a split is complexity (cognitive complexity, below). Exempt: the MILP constraint blocks `_create_grid_battery_vars` and `_add_slot_power_balance_and_soc` in `optimizer/milp_horizon.py`.
+**Function limits (decided 2026-11-23, maintainer):** 60 is the target, 80 the hard limit (was 40 / 60). Linear Streamlit form renders, normalizers and payload builders between 61 and 80 read better in one piece; the real signal for a split is complexity (cognitive complexity, below). Exempt: the MILP constraint blocks `_create_grid_battery_vars` in `optimizer/milp_horizon.py` and `_add_slot_power_balance_and_soc` in `optimizer/milp_power_balance.py`.
 
 **Complexity = SonarCloud's metric (decided 2026-11-26, maintainer):** one complexity KPI, cognitive complexity ≤ 15, the same rule and threshold SonarCloud reports as `python:S3776` (built-in profile, threshold not configurable). It replaces the former "cyclomatic ≤ 10, nesting ≤ 3": nesting is part of the metric (each nesting level adds to the score). Measure locally with `complexipy` (dev extra; matched SonarCloud on 250 of 252 functions, the rest +1):
 
 ```powershell
 $env:PYTHONIOENCODING='utf-8'; $env:PYTHONUTF8='1'; .venv\Scripts\python.exe -m scripts.check_cognitive_complexity            # all over 15
-$env:PYTHONIOENCODING='utf-8'; $env:PYTHONUTF8='1'; .venv\Scripts\python.exe -m scripts.check_cognitive_complexity --max 20   # gate
 ```
 
 - **Scope** comes from `sonar-project.properties`, so the check and Sonar cannot drift: `scripts/`, `studies/`, `tools/` are exempt (`cc*` multicriteria entries), tests and the other `sonar.exclusions` are skipped. `data/` and `runtime_store/` are measured locally although Sonar does not analyse them. Change the scope only in `sonar-project.properties`.
-- **New or changed functions:** ≤ 15, no exceptions (SonarCloud flags them on the PR as new code).
-- **Existing functions (transition):** functions **over the gate value (20)** are in-gate work like the LOC limits; 16–20 are split when the function is touched for other work (backlog item **SonarCloud code smells — the daemon cycle and the gate value**). Gate value 30 until 2026-12-10, 25 since (maintainer decision 2026-12-10: 31 functions at 26–30 then); next steps 20, then 15. Since 2026-12-11 (maintainer) the steps follow the waves in [`docs/dev/complexity-gate-15.md`](../../../docs/dev/complexity-gate-15.md), run as chores between the gates: each function is split once straight to ≤ 15, and the gate value drops at the end of a wave, not only in a quality gate. Waves 1 and 2 done 2026-12-11: gate value 20, nothing over 20; wave 3 (everything over 15) is next, then the gate value is 15.
-- **Ratchet** (since 2026-12-11): `scripts/cognitive_complexity_baseline.json` lists the functions still over 15; `tests/test_cognitive_complexity_ratchet.py` (normal suite) fails on a new or grown function over 15 and on a stale entry. After a split run `python -m scripts.check_cognitive_complexity --update-baseline` (only shrinks; `--allow-moves` for a function moved to another file); `--ratchet` runs the check by hand. Never raise an entry.
+- **Every function ≤ 15, no exceptions** (since 2026-12-11; the transition with gate values 30 → 25 → 20 and the baseline ratchet ended with wave 3 of [`docs/dev/complexity-gate-15.md`](../../../docs/dev/complexity-gate-15.md)). `tests/test_cognitive_complexity_gate.py` checks it in the normal suite (pre-commit, CI SonarCloud workflow); a new module is measured once it is staged (`git ls-files`). A function over 15 is split before the commit, not deferred.
 - No suppression comments: a false positive is marked in SonarCloud.
 
 **Do not defer mega-file splits.** Files over the hard limit, and functions **> 80** LOC in those packages, are in-gate work. Do not copy 2.4.r’s “deferred mega-file splits” (`optimizer/simulation.py`, `simulation/engine.py`, `integrations/loxone_*.py`, `house_config/planning_flex_bridge.py`, or later equivalents).
 
 How to split:
 
-1. Measure (count code LOC, not blank/comment-only lines). List every file over 600 and every function > 80 in core/UI, and every function over the gate value (`scripts.check_cognitive_complexity --max 20`).
+1. Measure (count code LOC, not blank/comment-only lines). List every file over 600 and every function > 80 in core/UI, and every function over cognitive complexity 15 (`scripts.check_cognitive_complexity`).
 2. Split in bounded steps: **≤ 3 files per step**, public import facades unchanged where callers rely on them (same pattern as `config.py` → `settings/config_loaders.py`).
 3. Ask only about **order / API surface** if a split would change call sites across many packages — not whether to skip the split.
 4. Re-run pytest (`-m scripts.run_pytest`) for the touched packages after each step.
