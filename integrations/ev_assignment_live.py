@@ -203,22 +203,20 @@ def _picks() -> list[Pick]:
 # --------------------------------------------------------------------------- tick
 
 
-def tick(now: datetime | None = None, *, wake: bool = False) -> StepResult | None:
-    """One engine step; ``None`` when no EV is dynamic (the overlay is then empty)."""
-    from house_config.wallboxes import require_plug_signals
-    from runtime_store.ev_assignments import set_live_assignments, write_assignments_snapshot
+def _clear_engine() -> None:
+    """No dynamic EV: drop the engine and install an empty overlay."""
+    from runtime_store.ev_assignments import set_live_assignments
 
     global _engine, _spec_key, _wallboxes
-    evs, wallboxes = _dynamic_setup()
-    # A binding removed while the daemon runs: the cycle fails loud (main loop logs it).
-    require_plug_signals(wallboxes)
-    if not evs:
-        _engine = None
-        _spec_key = None
-        _wallboxes = {}
-        set_live_assignments({})
-        return None
-    wallbox_specs, ev_specs = _specs(evs, wallboxes)
+    _engine = None
+    _spec_key = None
+    _wallboxes = {}
+    set_live_assignments({})
+
+
+def _ensure_engine(wallbox_specs: list[WallboxSpec], ev_specs: list[EvSpec]) -> AssignmentEngine:
+    """The running engine; a new one (assignments dropped) when the specs changed."""
+    global _engine, _spec_key
     key = (tuple(wallbox_specs), tuple(ev_specs))
     if _engine is None or key != _spec_key:
         if _engine is not None and _engine.assignments():
@@ -228,28 +226,54 @@ def tick(now: datetime | None = None, *, wake: bool = False) -> StepResult | Non
             )
         _engine = AssignmentEngine(wallbox_specs, ev_specs, _settings)
         _spec_key = key
+    return _engine
+
+
+def _publish_changed_snapshot(
+    engine_: AssignmentEngine, ev_obs: dict[str, EvObservation], stamp: datetime
+) -> None:
+    """Persist and log the assignment snapshot after a change."""
+    from runtime_store.ev_assignments import write_assignments_snapshot
+
+    write_assignments_snapshot(engine_.snapshot(ev_obs), updated_at=stamp.isoformat())
+    for row in engine_.snapshot(ev_obs):
+        logger.info(
+            "EV-Zuordnung %s: %s%s%s",
+            row["wallbox_id"],
+            row["status"],
+            f" → {row['ev_id']} ({row['evidence']})" if row["ev_id"] else "",
+            f" — {row['note']}" if row["note"] else "",
+        )
+
+
+def tick(now: datetime | None = None, *, wake: bool = False) -> StepResult | None:
+    """One engine step; ``None`` when no EV is dynamic (the overlay is then empty)."""
+    from house_config.wallboxes import require_plug_signals
+    from runtime_store.ev_assignments import set_live_assignments
+
+    global _wallboxes
+    evs, wallboxes = _dynamic_setup()
+    # A binding removed while the daemon runs: the cycle fails loud (main loop logs it).
+    require_plug_signals(wallboxes)
+    if not evs:
+        _clear_engine()
+        return None
+    wallbox_specs, ev_specs = _specs(evs, wallboxes)
+    engine_ = _ensure_engine(wallbox_specs, ev_specs)
     _wallboxes = wallboxes
     stamp = now or datetime.now(timezone.utc)
     plugged = {wid: _read_wallbox_plugged(w) for wid, w in wallboxes.items()}
     ev_obs = {str(ev["id"]): _read_ev(ev) for ev in evs}
     from runtime_store.shadow.hooks import should_invoke_setpoint_writes
 
-    result = _engine.step(
+    result = engine_.step(
         stamp, plugged, ev_obs, _picks(), allow_test=should_invoke_setpoint_writes()
     )
     for write in result.writes:
         _write_test(write)
-    set_live_assignments(_engine.assignments(), free_wallbox_ids=_engine.free_wallboxes())
+    set_live_assignments(engine_.assignments(), free_wallbox_ids=engine_.free_wallboxes())
     if result.changed:
-        write_assignments_snapshot(_engine.snapshot(ev_obs), updated_at=stamp.isoformat())
-        for row in _engine.snapshot(ev_obs):
-            logger.info(
-                "EV-Zuordnung %s: %s%s%s",
-                row["wallbox_id"],
-                row["status"],
-                f" → {row['ev_id']} ({row['evidence']})" if row["ev_id"] else "",
-                f" — {row['note']}" if row["note"] else "",
-            )
+        _publish_changed_snapshot(engine_, ev_obs, stamp)
     if wake and result.assignment_changed:
         from integrations.ehal_request_http import signal_optimize_request
 

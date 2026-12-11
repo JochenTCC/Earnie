@@ -42,18 +42,13 @@ def push_safe_setpoints_on_startup() -> None:
         raise
 
 
-def _push_safe_setpoints_network() -> None:
-    backend = "HA" if live.is_ha_backend() else "OpenEMS"
-    logger.info(
-        "Startup: sende sichere EHAL-Sollwerte (ESS Automatik, EVCS 0 A) an %s...",
-        backend,
-    )
+def _push_safe_ess_network(backend: str) -> Any:
+    """Safe ESS setpoints (with the startup min SoC); returns the ESS write error or ``None``."""
     from integrations.ehal_live_ess_min_soc import (
         finish_from_ha_records,
         plan_startup_cycle_logged,
     )
 
-    err_ess: Any = None
     # Device minimum SoC: written once at startup when it differs (design ess-min-soc).
     min_soc_cycle = plan_startup_cycle_logged()
     min_soc_pct = min_soc_cycle.write_pct if min_soc_cycle else None
@@ -62,30 +57,36 @@ def _push_safe_setpoints_network() -> None:
         telemetry = live._startup_ess_limit_telemetry(live.config.get_battery_params())
     except StartupEssLimitsMissing as exc:
         logger.error("Startup: ESS-Sollwerte an %s nicht gesendet: %s", backend, exc)
-        err_ess = {"message": str(exc)}
-        min_soc_cycle = None
+        return {"message": str(exc)}
+    if telemetry is None:
+        err_ess, ess_records = live.write_ess_setpoints_from_control(0, 0.0, **extra)
     else:
-        if telemetry is None:
-            err_ess, ess_records = live.write_ess_setpoints_from_control(0, 0.0, **extra)
-        else:
-            err_ess, ess_records = live.write_ess_setpoints_from_control(
-                0, 0.0, telemetry=telemetry, **extra
-            )
-        if min_soc_cycle is not None:
-            finish_from_ha_records(min_soc_cycle, ess_records)
+        err_ess, ess_records = live.write_ess_setpoints_from_control(
+            0, 0.0, telemetry=telemetry, **extra
+        )
+    if min_soc_cycle is not None:
+        finish_from_ha_records(min_soc_cycle, ess_records)
+    return err_ess
+
+
+def _push_safe_setpoints_network() -> None:
+    backend = "HA" if live.is_ha_backend() else "OpenEMS"
+    logger.info(
+        "Startup: sende sichere EHAL-Sollwerte (ESS Automatik, EVCS 0 A) an %s...",
+        backend,
+    )
+    err_ess = _push_safe_ess_network(backend)
     err_evcs, _evcs_records = live.write_evcs_max_current_from_consumers({})
     err_inv, _inv_records = live.write_inv_ac_limits_from_plan(plant_curtail_kw=0.0)
     if err_ess is None and err_evcs is None and err_inv is None:
         live.clear_write_error()
         logger.info("Startup: sichere EHAL-Sollwerte an %s gesendet.", backend)
         return
-    parts: list[str] = []
-    if err_ess is not None:
-        parts.append(str(err_ess.get("message") or "ESS"))
-    if err_evcs is not None:
-        parts.append(str(err_evcs.get("message") or "EVCS"))
-    if err_inv is not None:
-        parts.append(str(err_inv.get("message") or "INV"))
+    parts = [
+        str(err.get("message") or label)
+        for err, label in ((err_ess, "ESS"), (err_evcs, "EVCS"), (err_inv, "INV"))
+        if err is not None
+    ]
     logger.error(
         "Startup: sichere EHAL-Sollwerte an %s teilweise fehlgeschlagen: %s",
         backend,

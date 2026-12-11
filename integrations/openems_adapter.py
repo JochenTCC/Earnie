@@ -127,25 +127,40 @@ def evcs_amps_to_watts(amps: float, *, voltage_v: float, phases: int) -> float:
     return float(amps) * float(voltage_v) * max(1, int(phases))
 
 
-def _openems_inv_limit_channels() -> dict[str, tuple[str, str]]:
-    """``inv.{id}.set_inv_ac_power_limit`` → (component, channel) from components."""
-    from ehal.inverter_fields import binding_address, inv_field
-
-    out: dict[str, tuple[str, str]] = {}
+def _components_inverters() -> list:
+    """``inverters`` of the components document; empty without a path or on a load error."""
     try:
         from house_config.components_store import load_components_document
         from runtime_store.persist_paths import resolve_components_json_path
 
         path = resolve_components_json_path()
         if not path:
-            return out
+            return []
         doc = load_components_document(path)
     except Exception:  # noqa: BLE001 — capability probe must stay usable
-        return out
+        return []
     raw = doc.get("inverters") if isinstance(doc, dict) else []
-    if not isinstance(raw, list):
-        return out
-    for inv in raw:
+    return raw if isinstance(raw, list) else []
+
+
+def _split_channel_address(addr: str) -> tuple[str, str] | None:
+    """``component/channel`` → stripped parts; ``None`` without both."""
+    if not addr or "/" not in addr:
+        return None
+    component, channel = addr.split("/", 1)
+    component = component.strip()
+    channel = channel.strip()
+    if component and channel:
+        return component, channel
+    return None
+
+
+def _openems_inv_limit_channels() -> dict[str, tuple[str, str]]:
+    """``inv.{id}.set_inv_ac_power_limit`` → (component, channel) from components."""
+    from ehal.inverter_fields import binding_address, inv_field
+
+    out: dict[str, tuple[str, str]] = {}
+    for inv in _components_inverters():
         if not isinstance(inv, dict):
             continue
         inv_id = str(inv.get("id") or "").strip()
@@ -154,16 +169,11 @@ def _openems_inv_limit_channels() -> dict[str, tuple[str, str]]:
         bindings = inv.get("ehal_bindings")
         bind_map = bindings if isinstance(bindings, dict) else {}
         field = inv_field(inv_id, "set_inv_ac_power_limit")
-        addr = binding_address(bind_map, inv_id, "set_inv_ac_power_limit")
-        if not addr:
-            continue
-        if "/" not in addr:
-            continue
-        component, channel = addr.split("/", 1)
-        component = component.strip()
-        channel = channel.strip()
-        if component and channel:
-            out[field] = (component, channel)
+        parts = _split_channel_address(
+            binding_address(bind_map, inv_id, "set_inv_ac_power_limit")
+        )
+        if parts is not None:
+            out[field] = parts
     return out
 
 

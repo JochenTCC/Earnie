@@ -132,43 +132,57 @@ def get_ha_adapter() -> HaAdapter:
         return _ha_adapter
 
 
-def _standby_source_select_merker() -> str:
-    """Entity-scoped Quellenwahl Merker from the physical standby_backup battery."""
-    from ehal.ess_fields import binding_address
-    from house_config.powerstation import (
-        BACKING_PHYSICAL,
-        ROLE_STANDBY_BACKUP,
-        ehal_mappable_batteries,
-        is_powerstation,
-    )
-
+def _components_batteries() -> list | None:
+    """``batteries`` of the components document; ``None`` without a path or on a load error."""
     try:
         from house_config.components_store import load_components_document
         from runtime_store.persist_paths import resolve_components_json_path
 
         path = resolve_components_json_path()
         if not path:
-            return ""
+            return None
         doc = load_components_document(path)
         raw = doc.get("batteries") if isinstance(doc, dict) else []
     except Exception:  # noqa: BLE001
+        return None
+    return raw if isinstance(raw, list) else []
+
+
+def _standby_battery_merker(bat: dict) -> str:
+    """Quellenwahl Merker of one physical standby_backup powerstation, else empty."""
+    from ehal.ess_fields import binding_address
+    from house_config.powerstation import (
+        BACKING_PHYSICAL,
+        ROLE_STANDBY_BACKUP,
+        is_powerstation,
+    )
+
+    if not is_powerstation(bat):
         return ""
-    for bat in ehal_mappable_batteries(raw if isinstance(raw, list) else []):
-        if not is_powerstation(bat):
-            continue
-        if str(bat.get("role") or "") != ROLE_STANDBY_BACKUP:
-            continue
-        if str(bat.get("backing") or "") != BACKING_PHYSICAL:
-            continue
-        bid = str(bat.get("id") or "").strip()
-        if not bid:
-            continue
-        bindings = bat.get("ehal_bindings")
-        addr = binding_address(
-            bindings if isinstance(bindings, dict) else {},
-            bid,
-            "set_ess_source_select",
-        )
+    if str(bat.get("role") or "") != ROLE_STANDBY_BACKUP:
+        return ""
+    if str(bat.get("backing") or "") != BACKING_PHYSICAL:
+        return ""
+    bid = str(bat.get("id") or "").strip()
+    if not bid:
+        return ""
+    bindings = bat.get("ehal_bindings")
+    return binding_address(
+        bindings if isinstance(bindings, dict) else {},
+        bid,
+        "set_ess_source_select",
+    )
+
+
+def _standby_source_select_merker() -> str:
+    """Entity-scoped Quellenwahl Merker from the physical standby_backup battery."""
+    from house_config.powerstation import ehal_mappable_batteries
+
+    raw = _components_batteries()
+    if raw is None:
+        return ""
+    for bat in ehal_mappable_batteries(raw):
+        addr = _standby_battery_merker(bat)
         if addr:
             return addr
     return ""

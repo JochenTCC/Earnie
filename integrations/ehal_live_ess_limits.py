@@ -64,6 +64,30 @@ def _read_limit_for_battery(bat: dict, kind: str) -> float | None:
     return _read_limit_from_address(address, kind)
 
 
+def _read_limit_ha(addr: str, kind: str) -> float | None:
+    from integrations.ha_push_read import PushReadError, read_push_ehal_value
+
+    try:
+        adapter = live.get_ha_adapter()
+        sign = dict(getattr(adapter.cfg, "sign", {}) or {})
+        value = float(read_push_ehal_value(addr, sign=sign, adapter_field=addr))
+        # Same lower bound as the plant path (``_NONNEG_TELEMETRY``): a negative
+        # device max charge / discharge power is 0 W.
+        return max(0.0, value) if kind in _NONNEG_TELEMETRY else value
+    except PushReadError:
+        return None
+
+
+def _read_limit_loxone(addr: str, kind: str) -> float | None:
+    from ehal.field_registry import apply_loxone_read, loxone_spec
+
+    raw = live.loxone_client.fetch_loxone_generic_value(addr)
+    spec = loxone_spec(kind)
+    if spec is not None:
+        return apply_loxone_read(raw, spec)
+    return None if raw is None else float(raw)
+
+
 def _read_limit_from_address(address: str, kind: str) -> float | None:
     addr = str(address or "").strip()
     if not addr:
@@ -72,25 +96,9 @@ def _read_limit_from_address(address: str, kind: str) -> float | None:
         if live.is_openems_backend():
             return None
         if live.is_ha_backend():
-            from integrations.ha_push_read import PushReadError, read_push_ehal_value
-
-            try:
-                adapter = live.get_ha_adapter()
-                sign = dict(getattr(adapter.cfg, "sign", {}) or {})
-                value = float(read_push_ehal_value(addr, sign=sign, adapter_field=addr))
-                # Same lower bound as the plant path (``_NONNEG_TELEMETRY``): a negative
-                # device max charge / discharge power is 0 W.
-                return max(0.0, value) if kind in _NONNEG_TELEMETRY else value
-            except PushReadError:
-                return None
+            return _read_limit_ha(addr, kind)
         if live.is_loxone_backend() or not live.is_ehal_network_backend():
-            from ehal.field_registry import apply_loxone_read, loxone_spec
-
-            raw = live.loxone_client.fetch_loxone_generic_value(addr)
-            spec = loxone_spec(kind)
-            if spec is not None:
-                return apply_loxone_read(raw, spec)
-            return None if raw is None else float(raw)
+            return _read_limit_loxone(addr, kind)
     except (
         OpenemsHttpError,
         HaHttpError,

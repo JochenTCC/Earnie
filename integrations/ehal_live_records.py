@@ -73,6 +73,15 @@ def _last_skipped_messages(adapter: Any) -> dict[str, str]:
     return dict(getter()) if callable(getter) else {}
 
 
+def _write_succeeded(field: str, error: EhalWriteError | None, failed: set) -> bool:
+    """No error: written. Error with failed fields: only those failed. Else all failed."""
+    if error is None:
+        return True
+    if failed:
+        return field not in failed
+    return False
+
+
 def build_ehal_write_records(
     fields: dict[str, float],
     *,
@@ -109,12 +118,7 @@ def build_ehal_write_records(
                 }
             )
             continue
-        if error is None:
-            ok = True
-        elif failed:
-            ok = field not in failed
-        else:
-            ok = False
+        ok = _write_succeeded(field, error, failed)
         rows.append(
             {
                 "field": field,

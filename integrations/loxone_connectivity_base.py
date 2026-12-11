@@ -144,6 +144,34 @@ def _read_push_inbox_check(label: str, io_name: str) -> LoxoneCheck:
     )
 
 
+_EV_SCHEDULE_LOXONE_KEYS = (
+    "plugged_in_name",
+    "actual_soc_name",
+    "ready_by_time_name",
+    "battery_capacity_kwh_name",
+    "nominal_power_kw_name",
+    "sens_evcs_connected",
+    "sens_evcs_soc_act",
+    "get_evcs_ready_by_time",
+)
+
+
+def _has_ev_schedule_marker(sched: dict) -> bool:
+    lox = sched.get("loxone") if isinstance(sched.get("loxone"), dict) else {}
+    return any(str(lox.get(key) or "").strip() for key in _EV_SCHEDULE_LOXONE_KEYS)
+
+
+def _has_evcs_binding(consumer: dict) -> bool:
+    bindings = consumer.get("ehal_bindings")
+    if not isinstance(bindings, dict):
+        return False
+    return any(
+        str(key or "").startswith(("sens_evcs_", "get_evcs_", "set_evcs_"))
+        and str(value or "").strip()
+        for key, value in bindings.items()
+    )
+
+
 def _is_ev_consumer(consumer: dict) -> bool:
     """True for EV — ``type`` may be missing after planning→MILP bridge."""
     if consumer.get("type") == "ev":
@@ -153,28 +181,9 @@ def _is_ev_consumer(consumer: dict) -> bool:
         return False
     if sched.get("enabled"):
         return True
-    lox = sched.get("loxone") if isinstance(sched.get("loxone"), dict) else {}
-    for key in (
-        "plugged_in_name",
-        "actual_soc_name",
-        "ready_by_time_name",
-        "battery_capacity_kwh_name",
-        "nominal_power_kw_name",
-        "sens_evcs_connected",
-        "sens_evcs_soc_act",
-        "get_evcs_ready_by_time",
-    ):
-        if str(lox.get(key) or "").strip():
-            return True
-    bindings = consumer.get("ehal_bindings")
-    if isinstance(bindings, dict):
-        for key, value in bindings.items():
-            name = str(key or "")
-            if name.startswith(("sens_evcs_", "get_evcs_", "set_evcs_")) and str(
-                value or ""
-            ).strip():
-                return True
-    return False
+    if _has_ev_schedule_marker(sched):
+        return True
+    return _has_evcs_binding(consumer)
 
 
 def _consumer_has_live_read_marker(consumer: dict) -> bool:
@@ -216,23 +225,29 @@ def _has_thermal_annual_read_marker(consumer: dict) -> bool:
     )
 
 
+def _profile_consumers_with_live_reads() -> dict[str, dict]:
+    """House-profile consumers with a live-read marker, by id."""
+    by_id: dict[str, dict] = {}
+    resolved = config.CONFIG.get_resolved_runtime_settings()
+    profile = resolved.get("_house_profile") if isinstance(resolved, dict) else None
+    if not isinstance(profile, dict):
+        return by_id
+    for consumer in profile.get("consumers") or []:
+        if not isinstance(consumer, dict):
+            continue
+        cid = str(consumer.get("id") or "").strip()
+        if cid and _consumer_has_live_read_marker(consumer):
+            by_id[cid] = consumer
+    return by_id
+
+
 def _consumers_for_live_reads() -> list[dict]:
     """House-profile consumers first (keep ``ehal_bindings``), then flex-only rows.
 
     Planning→MILP bridge drops ``type`` / ``ehal_bindings``; Live-Lesen must use
     the house-profile record when both exist (e.g. greenfield EV mappings).
     """
-    by_id: dict[str, dict] = {}
-    resolved = config.CONFIG.get_resolved_runtime_settings()
-    profile = resolved.get("_house_profile") if isinstance(resolved, dict) else None
-    if isinstance(profile, dict):
-        for consumer in profile.get("consumers") or []:
-            if not isinstance(consumer, dict):
-                continue
-            cid = str(consumer.get("id") or "").strip()
-            if cid and _consumer_has_live_read_marker(consumer):
-                by_id[cid] = consumer
-
+    by_id = _profile_consumers_with_live_reads()
     for consumer in config.get_flexible_consumers():
         cid = str(consumer.get("id") or "").strip()
         if not cid or cid in by_id:

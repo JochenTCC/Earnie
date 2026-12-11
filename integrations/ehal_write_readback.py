@@ -69,30 +69,39 @@ def _read_back_loxone(field: str) -> Any | None:
     if kind == "set_ess_mode":
         return _coerce_ess_mode_echo(raw)
     if kind == "set_evcs_mode":
-        try:
-            code = int(float(raw))
-        except (TypeError, ValueError):
-            return None
-        for name, val in EVCS_MODE_VALUES.items():
-            if int(val) == code:
-                return name
-        return None
+        return _coerce_evcs_mode_echo(raw)
     try:
         numeric = float(raw)
     except (TypeError, ValueError):
         return None
     if kind in LOXONE_KW_WRITE_FIELDS:
-        # Ledger stores the wire (kW) value from publish; probe compares in W.
-        from ehal.field_registry import apply_loxone_read, loxone_spec
-
-        spec = loxone_spec(kind)
-        if spec is None:
-            raise KeyError(f"no loxone conversion for echo field {kind!r}")
-        converted = apply_loxone_read(numeric, spec)
-        if converted is None:
-            raise ValueError(f"loxone echo omitted for {kind} raw={numeric!r}")
-        return converted
+        return _loxone_kw_echo(kind, numeric)
     return numeric
+
+
+def _coerce_evcs_mode_echo(raw: Any) -> str | None:
+    """Published ``set_evcs_mode`` code → mode name (``None`` for an unknown code)."""
+    try:
+        code = int(float(raw))
+    except (TypeError, ValueError):
+        return None
+    for name, val in EVCS_MODE_VALUES.items():
+        if int(val) == code:
+            return name
+    return None
+
+
+def _loxone_kw_echo(kind: str, numeric: float) -> float:
+    """Ledger stores the wire (kW) value from publish; probe compares in W."""
+    from ehal.field_registry import apply_loxone_read, loxone_spec
+
+    spec = loxone_spec(kind)
+    if spec is None:
+        raise KeyError(f"no loxone conversion for echo field {kind!r}")
+    converted = apply_loxone_read(numeric, spec)
+    if converted is None:
+        raise ValueError(f"loxone echo omitted for {kind} raw={numeric!r}")
+    return converted
 
 
 def _coerce_ess_mode_echo(raw: Any) -> int | None:

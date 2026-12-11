@@ -88,25 +88,28 @@ def exchange_id_for_plant_read(field: str) -> str | None:
     return qualified_plant_id(kind)
 
 
-def _inverter_limit_write_map() -> dict[str, str]:
-    """Entity-scoped ``inv.{id}.set_inv_ac_power_limit`` → Merker (capability + P5 writes)."""
-    from ehal.inverter_fields import binding_address, inv_field
-
-    out: dict[str, str] = {}
+def _components_inverters() -> list:
+    """``inverters`` of the components document; empty without a path or on a load error."""
     try:
         from house_config.components_store import load_components_document
         from runtime_store.persist_paths import resolve_components_json_path
 
         path = resolve_components_json_path()
         if not path:
-            return out
+            return []
         doc = load_components_document(path)
     except Exception:  # noqa: BLE001 — capability probe must stay usable
-        return out
+        return []
     raw = doc.get("inverters") if isinstance(doc, dict) else []
-    if not isinstance(raw, list):
-        return out
-    for inv in raw:
+    return raw if isinstance(raw, list) else []
+
+
+def _inverter_limit_write_map() -> dict[str, str]:
+    """Entity-scoped ``inv.{id}.set_inv_ac_power_limit`` → Merker (capability + P5 writes)."""
+    from ehal.inverter_fields import binding_address, inv_field
+
+    out: dict[str, str] = {}
+    for inv in _components_inverters():
         if not isinstance(inv, dict):
             continue
         inv_id = str(inv.get("id") or "").strip()
@@ -402,32 +405,7 @@ class LoxoneAdapter:
         self._last_skipped = []
 
         self._write_ess_setpoints(doc, failed, messages)
-        if "set_ess_mode" in doc and not self.cfg.control_cmd_name:
-            self._skip("set_ess_mode")
-        elif "set_ess_mode" in doc:
-            ok, msg = self._try_marker_write(
-                self.cfg.control_cmd_name,
-                float(doc["set_ess_mode"]),
-                field="set_ess_mode",
-            )
-            if not ok:
-                failed.append("set_ess_mode")
-                messages.append(msg)
-
-        if "set_ess_source_select" in doc:
-            if not self._supports_ess_source_select:
-                self._skip("set_ess_source_select")
-            else:
-                select_val = 1.0 if float(doc["set_ess_source_select"]) >= 0.5 else 0.0
-                ok, msg = self._try_marker_write(
-                    self.cfg.ess_source_select_name,
-                    select_val,
-                    field="set_ess_source_select",
-                )
-                if not ok:
-                    failed.append("set_ess_source_select")
-                    messages.append(msg)
-
+        self._write_ess_mode_and_source(doc, failed, messages)
 
         if not failed:
             self._last_write_error = None
@@ -438,6 +416,51 @@ class LoxoneAdapter:
             message="; ".join(messages),
             hub_status=None,
             retryable=True,
+        )
+
+    def _write_or_fail(
+        self,
+        marker_name: str,
+        value: float,
+        *,
+        field: str,
+        name: str,
+        failed: list[str],
+        messages: list[str],
+    ) -> None:
+        """Publish one setpoint; on failure record ``name`` and the message."""
+        ok, msg = self._try_marker_write(marker_name, value, field=field)
+        if not ok:
+            failed.append(name)
+            messages.append(msg)
+
+    def _write_ess_mode_and_source(
+        self, doc: dict[str, Any], failed: list[str], messages: list[str]
+    ) -> None:
+        if "set_ess_mode" in doc and not self.cfg.control_cmd_name:
+            self._skip("set_ess_mode")
+        elif "set_ess_mode" in doc:
+            self._write_or_fail(
+                self.cfg.control_cmd_name,
+                float(doc["set_ess_mode"]),
+                field="set_ess_mode",
+                name="set_ess_mode",
+                failed=failed,
+                messages=messages,
+            )
+        if "set_ess_source_select" not in doc:
+            return
+        if not self._supports_ess_source_select:
+            self._skip("set_ess_source_select")
+            return
+        select_val = 1.0 if float(doc["set_ess_source_select"]) >= 0.5 else 0.0
+        self._write_or_fail(
+            self.cfg.ess_source_select_name,
+            select_val,
+            field="set_ess_source_select",
+            name="set_ess_source_select",
+            failed=failed,
+            messages=messages,
         )
 
     def _write_ess_setpoints(
@@ -461,31 +484,32 @@ class LoxoneAdapter:
         ):
             if field_name not in doc or not supported:
                 continue
-            ok, msg = self._try_marker_write(
+            self._write_or_fail(
                 marker_name,
                 require_loxone_write(field_name, doc[field_name]),
                 field=field_name,
+                name=field_name,
+                failed=failed,
+                messages=messages,
             )
-            if not ok:
-                failed.append(field_name)
-                messages.append(msg)
-        if "set_grid_export_power_limit" in doc:
-            if not self.cfg.grid_export_limit_out_name:
-                self._skip("set_grid_export_power_limit")
-            else:
-                from ehal.qualified_ids import qualified_plant_id
+        if "set_grid_export_power_limit" not in doc:
+            return
+        if not self.cfg.grid_export_limit_out_name:
+            self._skip("set_grid_export_power_limit")
+            return
+        from ehal.qualified_ids import qualified_plant_id
 
-                ok, msg = self._try_marker_write(
-                    self.cfg.grid_export_limit_out_name,
-                    require_loxone_write(
-                        "set_grid_export_power_limit",
-                        doc["set_grid_export_power_limit"],
-                    ),
-                    field=qualified_plant_id("set_grid_export_power_limit"),
-                )
-                if not ok:
-                    failed.append("set_grid_export_power_limit")
-                    messages.append(msg)
+        self._write_or_fail(
+            self.cfg.grid_export_limit_out_name,
+            require_loxone_write(
+                "set_grid_export_power_limit",
+                doc["set_grid_export_power_limit"],
+            ),
+            field=qualified_plant_id("set_grid_export_power_limit"),
+            name="set_grid_export_power_limit",
+            failed=failed,
+            messages=messages,
+        )
 
     def write_evcs_setpoints(
         self,
@@ -517,35 +541,19 @@ class LoxoneAdapter:
         current_marker, mode_marker = self._evcs_markers.get(charger_id, ("", ""))
         failed: list[str] = []
         messages: list[str] = []
-        if "set_evcs_max_current" in doc:
-            if not current_marker:
-                self._skip("set_evcs_max_current")
-            else:
-                ok, msg = self._try_marker_write(
-                    current_marker,
-                    float(doc["set_evcs_max_current"]),
-                    field=qualified_charger_id(charger_id, "set_evcs_max_current"),
-                )
-                if not ok:
-                    failed.append("set_evcs_max_current")
-                    messages.append(msg)
+        if "set_evcs_max_current" in doc and not current_marker:
+            self._skip("set_evcs_max_current")
+        elif "set_evcs_max_current" in doc:
+            self._write_or_fail(
+                current_marker,
+                float(doc["set_evcs_max_current"]),
+                field=qualified_charger_id(charger_id, "set_evcs_max_current"),
+                name="set_evcs_max_current",
+                failed=failed,
+                messages=messages,
+            )
         if "set_evcs_mode" in doc:
-            mode_l = str(doc["set_evcs_mode"] or "").strip().lower()
-            if not mode_marker:
-                self._skip("set_evcs_mode")
-            elif mode_l not in EVCS_MODE_VALUES:
-                failed.append("set_evcs_mode")
-                messages.append(f"Unsupported set_evcs_mode: {doc['set_evcs_mode']!r}")
-            else:
-                # Publish ``set_evcs_mode`` (off=0, pv=1, now=2) via status.json.
-                ok, msg = self._try_marker_write(
-                    mode_marker,
-                    EVCS_MODE_VALUES[mode_l],
-                    field=qualified_charger_id(charger_id, "set_evcs_mode"),
-                )
-                if not ok:
-                    failed.append("set_evcs_mode")
-                    messages.append(msg)
+            self._write_evcs_mode(charger_id, doc, mode_marker, failed, messages)
         if not failed:
             return None
         return self._record_write_error(
@@ -554,6 +562,33 @@ class LoxoneAdapter:
             hub_status=None,
             retryable=True,
         )
+
+    def _write_evcs_mode(
+        self,
+        charger_id: str,
+        doc: dict[str, Any],
+        mode_marker: str,
+        failed: list[str],
+        messages: list[str],
+    ) -> None:
+        from ehal.qualified_ids import qualified_charger_id
+
+        mode_l = str(doc["set_evcs_mode"] or "").strip().lower()
+        if not mode_marker:
+            self._skip("set_evcs_mode")
+        elif mode_l not in EVCS_MODE_VALUES:
+            failed.append("set_evcs_mode")
+            messages.append(f"Unsupported set_evcs_mode: {doc['set_evcs_mode']!r}")
+        else:
+            # Publish ``set_evcs_mode`` (off=0, pv=1, now=2) via status.json.
+            self._write_or_fail(
+                mode_marker,
+                EVCS_MODE_VALUES[mode_l],
+                field=qualified_charger_id(charger_id, "set_evcs_mode"),
+                name="set_evcs_mode",
+                failed=failed,
+                messages=messages,
+            )
 
     def _read_or_derive_consumers(
         self,

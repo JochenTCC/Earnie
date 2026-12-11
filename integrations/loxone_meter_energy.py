@@ -161,8 +161,6 @@ def read_plant_energy_readings(
     now: Any = None,
 ) -> dict[str, dict[str, float]]:
     """``{pv|grid: {total[, total_neg]}}`` from fresh inbox counters."""
-    from ehal.qualified_ids import qualified_plant_id
-
     bindings = (
         (plant or {}).get("ehal_bindings")
         if isinstance((plant or {}).get("ehal_bindings"), dict)
@@ -175,19 +173,32 @@ def read_plant_energy_readings(
         if total is not None:
             readings[CHANNEL_PV] = {"total": float(total)}
     if energy_binding_activated(bindings, FIELD_GRID_IMPORT):
-        grid: dict[str, float] = {}
-        import_id = qualified_plant_id(FIELD_GRID_IMPORT)
-        total = _read_counter(import_id, read_counter=read_counter, now=now)
-        if total is not None:
-            grid["total"] = float(total)
-        if energy_binding_activated(bindings, FIELD_GRID_EXPORT):
-            export_id = qualified_plant_id(FIELD_GRID_EXPORT)
-            total_neg = _read_counter(export_id, read_counter=read_counter, now=now)
-            if total_neg is not None:
-                grid["total_neg"] = float(total_neg)
+        grid = _read_grid_energy(bindings, read_counter=read_counter, now=now)
         if "total" in grid:
             readings[CHANNEL_GRID] = grid
     return readings
+
+
+def _read_grid_energy(
+    bindings: dict[str, Any],
+    *,
+    read_counter: Callable[..., float | None] | None,
+    now: Any,
+) -> dict[str, float]:
+    """``{total[, total_neg]}`` of the grid meter (import, export when activated)."""
+    from ehal.qualified_ids import qualified_plant_id
+
+    grid: dict[str, float] = {}
+    import_id = qualified_plant_id(FIELD_GRID_IMPORT)
+    total = _read_counter(import_id, read_counter=read_counter, now=now)
+    if total is not None:
+        grid["total"] = float(total)
+    if energy_binding_activated(bindings, FIELD_GRID_EXPORT):
+        export_id = qualified_plant_id(FIELD_GRID_EXPORT)
+        total_neg = _read_counter(export_id, read_counter=read_counter, now=now)
+        if total_neg is not None:
+            grid["total_neg"] = float(total_neg)
+    return grid
 
 
 def _consumer_has_shared_meter(consumer: dict[str, Any]) -> bool:
@@ -306,6 +317,40 @@ def _flex_power_sources(flex_kw: dict[str, Any] | None) -> dict[str, str]:
     return {str(key): "mean" for key in (flex_kw or {})}
 
 
+def _flex_counter_delta(
+    out: dict[str, Any],
+    fid: str,
+    open_read: Any,
+    end_read: Any,
+    *,
+    bipolar_cfg: dict[str, Any] | None,
+    dt_h: float,
+    mean_kw: Any,
+) -> float | None:
+    """ΔkWh of one flex meter, ``None`` when missing or rejected (noted in ``out``)."""
+    if not isinstance(open_read, dict) or not isinstance(end_read, dict):
+        return None
+    if counter_readings_too_coarse(*_channel_readings(open_read, end_read)):
+        _note_coarse_counter(out, f"flex:{fid}")
+        return None
+    bipolar = bool((bipolar_cfg or {}).get("bidirectional"))
+    delta = channel_delta_kwh(open_read, end_read, bipolar=bipolar)
+    if delta is None:
+        return None
+    if _channel_jump_implausible(open_read, end_read, dt_h=dt_h):
+        _note_implausible_counter(out, f"flex:{fid}", open_read, end_read)
+        return None
+    if _counter_disagrees(
+        out,
+        f"flex:{fid}",
+        counter_kw=delta / dt_h,
+        mean_kw=mean_kw,
+        judge=mean_judges_counter(out),
+    ):
+        return None
+    return delta
+
+
 def _overlay_flex_counters(
     out: dict[str, Any],
     *,
@@ -324,26 +369,16 @@ def _overlay_flex_counters(
     cfg = flex_meter_config or {}
     for consumer_id, open_read in flex_open.items():
         fid = str(consumer_id)
-        end_read = flex_end.get(consumer_id)
-        if not isinstance(open_read, dict) or not isinstance(end_read, dict):
-            continue
-        if counter_readings_too_coarse(*_channel_readings(open_read, end_read)):
-            _note_coarse_counter(out, f"flex:{fid}")
-            continue
-        bipolar = bool((cfg.get(fid) or {}).get("bidirectional"))
-        delta = channel_delta_kwh(open_read, end_read, bipolar=bipolar)
-        if delta is None:
-            continue
-        if _channel_jump_implausible(open_read, end_read, dt_h=dt_h):
-            _note_implausible_counter(out, f"flex:{fid}", open_read, end_read)
-            continue
-        if _counter_disagrees(
+        delta = _flex_counter_delta(
             out,
-            f"flex:{fid}",
-            counter_kw=delta / dt_h,
+            fid,
+            open_read,
+            flex_end.get(consumer_id),
+            bipolar_cfg=cfg.get(fid),
+            dt_h=dt_h,
             mean_kw=flex_kw.get(fid),
-            judge=mean_judges_counter(out),
-        ):
+        )
+        if delta is None:
             continue
         flex_kw[fid] = round(delta / dt_h, 3)
         flex_energy[fid] = round(delta, 4)
@@ -568,6 +603,28 @@ def _has_export_register(start: Any, end: Any) -> bool:
     return all(isinstance(read, dict) and "total_neg" in read for read in (start, end))
 
 
+def _checked_channel_delta(
+    out: dict[str, Any],
+    channel: str,
+    start: dict[str, float] | None,
+    end: dict[str, float] | None,
+    *,
+    bipolar: bool,
+    dt_h: float,
+) -> float | None:
+    """Plant channel ΔkWh; ``None`` when missing, too coarse or implausible (noted in ``out``)."""
+    delta = channel_delta_kwh(start, end, bipolar=bipolar)
+    if delta is None:
+        return None
+    if counter_readings_too_coarse(*_channel_readings(start, end)):
+        _note_coarse_counter(out, channel)
+        return None
+    if _channel_jump_implausible(start, end, dt_h=dt_h):
+        _note_implausible_counter(out, channel, start, end)
+        return None
+    return delta
+
+
 def overlay_counter_on_closed(
     closed: dict[str, Any],
     *,
@@ -597,19 +654,14 @@ def overlay_counter_on_closed(
     }
     open_r = open_readings or {}
     end_r = end_readings or {}
-    pv_delta = channel_delta_kwh(
-        open_r.get(CHANNEL_PV), end_r.get(CHANNEL_PV), bipolar=False
+    pv_delta = _checked_channel_delta(
+        out,
+        CHANNEL_PV,
+        open_r.get(CHANNEL_PV),
+        end_r.get(CHANNEL_PV),
+        bipolar=False,
+        dt_h=dt_h,
     )
-    if pv_delta is not None and counter_readings_too_coarse(
-        *_channel_readings(open_r.get(CHANNEL_PV), end_r.get(CHANNEL_PV))
-    ):
-        _note_coarse_counter(out, CHANNEL_PV)
-        pv_delta = None
-    if pv_delta is not None and _channel_jump_implausible(
-        open_r.get(CHANNEL_PV), end_r.get(CHANNEL_PV), dt_h=dt_h
-    ):
-        _note_implausible_counter(out, CHANNEL_PV, open_r.get(CHANNEL_PV), end_r.get(CHANNEL_PV))
-        pv_delta = None
     judge = mean_judges_counter(closed)
     if pv_delta is not None and _counter_disagrees(
         out, CHANNEL_PV, counter_kw=pv_delta / dt_h, mean_kw=closed.get("pv_kw"), judge=judge
@@ -619,21 +671,14 @@ def overlay_counter_on_closed(
         out["pv_energy_kwh"] = round(pv_delta, 4)
         out["pv_kw"] = round(pv_delta / dt_h, 3)
         sources["pv"] = "counter"
-    grid_delta = channel_delta_kwh(
-        open_r.get(CHANNEL_GRID), end_r.get(CHANNEL_GRID), bipolar=True
+    grid_delta = _checked_channel_delta(
+        out,
+        CHANNEL_GRID,
+        open_r.get(CHANNEL_GRID),
+        end_r.get(CHANNEL_GRID),
+        bipolar=True,
+        dt_h=dt_h,
     )
-    if grid_delta is not None and counter_readings_too_coarse(
-        *_channel_readings(open_r.get(CHANNEL_GRID), end_r.get(CHANNEL_GRID))
-    ):
-        _note_coarse_counter(out, CHANNEL_GRID)
-        grid_delta = None
-    if grid_delta is not None and _channel_jump_implausible(
-        open_r.get(CHANNEL_GRID), end_r.get(CHANNEL_GRID), dt_h=dt_h
-    ):
-        _note_implausible_counter(
-            out, CHANNEL_GRID, open_r.get(CHANNEL_GRID), end_r.get(CHANNEL_GRID)
-        )
-        grid_delta = None
     # The grid is judged like PV. Field data (maintainer's house, 2748 quarter hours of
     # gapless 30-s samples rebuilt from the Prod push feed, 2026-11-12..12-10): the spread
     # between counter and sample mean stays below 0.29 kW, no slot trips the check

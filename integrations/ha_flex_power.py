@@ -96,6 +96,41 @@ def _source(consumer: dict) -> tuple[str, str, str] | None:
     return None
 
 
+def _shared_qids(sources: dict[str, tuple[str, str, str]]) -> dict[str, list[str]]:
+    """Push signals read by more than one consumer (warned: they get no power)."""
+    by_qid: dict[str, list[str]] = {}
+    for cid, (_kind, _key, qid) in sources.items():
+        by_qid.setdefault(qid, []).append(cid)
+    shared = {qid: cids for qid, cids in by_qid.items() if len(cids) > 1}
+    if shared:
+        logger.warning(
+            "HA consumer power: %s share one push signal; they get no power in the slot log.",
+            "; ".join(f"{qid}: {', '.join(cids)}" for qid, cids in sorted(shared.items())),
+        )
+    return shared
+
+
+def _measured_kw(
+    consumer: dict,
+    source: tuple[str, str, str],
+    *,
+    read_value: ReadValue,
+    apply_sign: ApplySign,
+) -> float | None:
+    """kW of one consumer from its source, ``None`` without a measured value."""
+    kind, key, qid = source
+    value, state = read_value(qid)
+    if value is None:
+        return None
+    if kind == KIND_ACTIVE:
+        if state not in MEASURED_DIGITAL_STATES:
+            return None
+        return round(float(consumer["nominal_power_kw"]) if float(value) >= 0.5 else 0.0, 3)
+    if state not in MEASURED_POWER_STATES:
+        return None
+    return round(pushed_power_kw(apply_sign(float(value), key), qid), 3)
+
+
 def read_ha_flex_chart_kw(
     consumers: list[dict],
     *,
@@ -112,31 +147,15 @@ def read_ha_flex_chart_kw(
         source = _source(consumer)
         if source is not None:
             sources[str(consumer["id"])] = source
-    by_qid: dict[str, list[str]] = {}
-    for cid, (_kind, _key, qid) in sources.items():
-        by_qid.setdefault(qid, []).append(cid)
-    shared = {qid: cids for qid, cids in by_qid.items() if len(cids) > 1}
-    if shared:
-        logger.warning(
-            "HA consumer power: %s share one push signal; they get no power in the slot log.",
-            "; ".join(f"{qid}: {', '.join(cids)}" for qid, cids in sorted(shared.items())),
-        )
+    shared = _shared_qids(sources)
     by_id = {str(c["id"]): c for c in consumers}
     out: dict[str, float] = {}
-    for cid, (kind, key, qid) in sources.items():
-        if qid in shared:
+    for cid, source in sources.items():
+        if source[2] in shared:
             continue
-        value, state = read_value(qid)
-        if value is None:
-            continue
-        if kind == KIND_ACTIVE:
-            if state not in MEASURED_DIGITAL_STATES:
-                continue
-            out[cid] = round(float(by_id[cid]["nominal_power_kw"]) if float(value) >= 0.5 else 0.0, 3)
-            continue
-        if state not in MEASURED_POWER_STATES:
-            continue
-        out[cid] = round(pushed_power_kw(apply_sign(float(value), key), qid), 3)
+        kw = _measured_kw(by_id[cid], source, read_value=read_value, apply_sign=apply_sign)
+        if kw is not None:
+            out[cid] = kw
     return out
 
 
