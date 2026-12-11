@@ -46,9 +46,17 @@ IMAGE_DIRS = (
 )
 IMAGE_TOP_FILES = ("logger_config.py", "app.py", "main.py", "config.py", "version.py")
 
-# Repo packages outside the image that dev scripts under scripts/ may import
-# (offline tools; never run by the app or the daemon).
-DEV_SCRIPT_ONLY_PACKAGES = {"tests", "house_sim", "tools"}
+# Dev scripts under scripts/ that import repo packages left out of the image
+# (offline tools; never run by the app or the daemon). Named one by one, so a
+# runtime script gaining such an import still fails the check.
+DEV_SCRIPT_IMPORTS_OUTSIDE_IMAGE = {
+    "scripts/ab_se_commit_hours.py": {"tests"},
+    "scripts/ab_se_trivial_fast_path.py": {"tests"},
+    "scripts/ha_testbed_build.py": {"house_sim"},
+    "scripts/ha_testbed_check.py": {"house_sim"},
+    "scripts/house_sim_archetype_gen.py": {"house_sim"},
+    "scripts/validate_tariffs.py": {"tools"},
+}
 
 # Shadow-only UI module: may be imported lazily inside an ``is_shadow_mode()`` branch.
 LAZY_ONLY = {"ui.shadow_banner"}
@@ -133,7 +141,7 @@ def test_shipped_code_imports_only_packages_in_the_image():
             top = _local_top_level(module)
             if top is None or top in shipped_tops:
                 continue
-            if rel.startswith("scripts/") and top in DEV_SCRIPT_ONLY_PACKAGES:
+            if top in DEV_SCRIPT_IMPORTS_OUTSIDE_IMAGE.get(rel, ()):
                 continue
             missing.append(f"{rel}: {module}")
     assert not missing, (
