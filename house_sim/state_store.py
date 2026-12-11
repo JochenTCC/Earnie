@@ -27,6 +27,43 @@ def _entity_domain(entity_id: str) -> str:
     return str(entity_id).split(".", 1)[0].strip().lower()
 
 
+def _apply_select_option(
+    current: dict[str, Any], entity_id: str, data: dict[str, Any]
+) -> tuple[int, str]:
+    """``select.select_option`` on the stored state object (caller holds the lock)."""
+    attrs = current.get("attributes") or {}
+    option = data.get("option")
+    if option is None:
+        return 400, "Missing option"
+    options = attrs.get("options")
+    # Like HA: an option outside the entity's list is rejected.
+    if isinstance(options, list) and str(option) not in [str(o) for o in options]:
+        return 400, f"Invalid option {option!r} for {entity_id}"
+    current["state"] = str(option)
+    return 200, "ok"
+
+
+def _apply_set_value(
+    current: dict[str, Any], entity_id: str, data: dict[str, Any]
+) -> tuple[int, str]:
+    """``number`` / ``input_number`` ``set_value`` on the stored state (caller holds the lock)."""
+    attrs = current.get("attributes") or {}
+    if "value" not in data:
+        return 400, "Missing value"
+    # Like HA: number/input_number reject values outside min/max.
+    try:
+        value = float(data["value"])
+    except (TypeError, ValueError):
+        return 400, f"Non-numeric value for {entity_id}"
+    lo, hi = attrs.get("min"), attrs.get("max")
+    if (lo is not None and value < float(lo)) or (
+        hi is not None and value > float(hi)
+    ):
+        return 400, f"Value {value} out of range [{lo}, {hi}] for {entity_id}"
+    current["state"] = str(data["value"])
+    return 200, "ok"
+
+
 class StateStore:
     """Thread-safe map of entity_id → HA state object."""
 
@@ -114,32 +151,9 @@ class StateStore:
             current = self._states.get(entity_id)
             if current is None:
                 return 404, f"Unknown entity {entity_id}"
-
-            attrs = current.get("attributes") or {}
             if service_l == "select_option":
-                option = data.get("option")
-                if option is None:
-                    return 400, "Missing option"
-                options = attrs.get("options")
-                # Like HA: an option outside the entity's list is rejected.
-                if isinstance(options, list) and str(option) not in [str(o) for o in options]:
-                    return 400, f"Invalid option {option!r} for {entity_id}"
-                current["state"] = str(option)
-            else:
-                if "value" not in data:
-                    return 400, "Missing value"
-                # Like HA: number/input_number reject values outside min/max.
-                try:
-                    value = float(data["value"])
-                except (TypeError, ValueError):
-                    return 400, f"Non-numeric value for {entity_id}"
-                lo, hi = attrs.get("min"), attrs.get("max")
-                if (lo is not None and value < float(lo)) or (
-                    hi is not None and value > float(hi)
-                ):
-                    return 400, f"Value {value} out of range [{lo}, {hi}] for {entity_id}"
-                current["state"] = str(data["value"])
-            return 200, "ok"
+                return _apply_select_option(current, entity_id, data)
+            return _apply_set_value(current, entity_id, data)
 
     def _apply_huawei_force(
         self, service_l: str, data: dict[str, Any]

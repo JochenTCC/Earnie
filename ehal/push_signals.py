@@ -160,6 +160,54 @@ def _name(name: object) -> str:
     return "" if name is None else str(name)
 
 
+_Entry = tuple[str, str, str, str, str]
+
+
+def _plant_entries(house: dict) -> list[_Entry]:
+    bindings = (house.get("plant") or {}).get("ehal_bindings") or {}
+    return [("plant", "plant", "", str(field), _name(name)) for field, name in bindings.items()]
+
+
+def _consumer_entries(consumer: dict) -> list[_Entry]:
+    cid = str(consumer.get("id") or "")
+    ctype = str(consumer.get("type") or "")
+    return [
+        ("consumer", cid, ctype, str(field), _name(name))
+        for field, name in (consumer.get("ehal_bindings") or {}).items()
+    ]
+
+
+def _profile_entries(house: dict) -> list[_Entry]:
+    entries: list[_Entry] = []
+    profiles = house.get("profiles") or {}
+    for profile in profiles.values() if isinstance(profiles, dict) else profiles:
+        for consumer in profile.get("consumers", []):
+            entries.extend(_consumer_entries(consumer))
+        entries.extend(_rod_entries(profile))
+    return entries
+
+
+def _charger_entries(house: dict, components: dict) -> list[_Entry]:
+    # Wallboxes open to dynamic EVs: ``evcs.<Wallbox>.*`` (multi-EV M3).
+    from house_config.wallboxes import dynamic_charger_consumers
+
+    return [
+        ("consumer", charger["id"], "ev", str(field), _name(name))
+        for charger in dynamic_charger_consumers(house, components)
+        for field, name in charger["ehal_bindings"].items()
+    ]
+
+
+def _component_entries(components: dict) -> list[_Entry]:
+    entries: list[_Entry] = []
+    for kind, key in (("battery", "batteries"), ("inverter", "inverters"), ("pv_system", "pv_systems")):
+        for component in components.get(key, []):
+            cid = str(component.get("id") or "")
+            for field, name in (component.get("ehal_bindings") or {}).items():
+                entries.append((kind, cid, "", str(field), _name(name)))
+    return entries
+
+
 def binding_entries(house: dict, components: dict) -> list[tuple[str, str, str, str, str]]:
     """``(kind, id, type, field, name)`` of every EHAL binding in the saved docs.
 
@@ -167,29 +215,28 @@ def binding_entries(house: dict, components: dict) -> list[tuple[str, str, str, 
     PV systems; one list for the Signal list and the push binding index
     (``ehal.loxone_push_source.binding_sources_from_docs``).
     """
-    entries: list[tuple[str, str, str, str, str]] = []
-    for field, name in ((house.get("plant") or {}).get("ehal_bindings") or {}).items():
-        entries.append(("plant", "plant", "", str(field), _name(name)))
-    profiles = house.get("profiles") or {}
-    for profile in profiles.values() if isinstance(profiles, dict) else profiles:
-        for consumer in profile.get("consumers", []):
-            cid = str(consumer.get("id") or "")
-            ctype = str(consumer.get("type") or "")
-            for field, name in (consumer.get("ehal_bindings") or {}).items():
-                entries.append(("consumer", cid, ctype, str(field), _name(name)))
-        entries.extend(_rod_entries(profile))
-    # Wallboxes open to dynamic EVs: ``evcs.<Wallbox>.*`` (multi-EV M3).
-    from house_config.wallboxes import dynamic_charger_consumers
+    return [
+        *_plant_entries(house),
+        *_profile_entries(house),
+        *_charger_entries(house, components),
+        *_component_entries(components),
+    ]
 
-    for charger in dynamic_charger_consumers(house, components):
-        for field, name in charger["ehal_bindings"].items():
-            entries.append(("consumer", charger["id"], "ev", str(field), _name(name)))
-    for kind, key in (("battery", "batteries"), ("inverter", "inverters"), ("pv_system", "pv_systems")):
-        for component in components.get(key, []):
-            cid = str(component.get("id") or "")
-            for field, name in (component.get("ehal_bindings") or {}).items():
-                entries.append((kind, cid, "", str(field), _name(name)))
-    return entries
+
+def _unique_title(base: str, used_titles: set[str]) -> str:
+    """``base``, or ``base_2``, ``base_3`` ... when already used; records the result."""
+    title = base
+    suffix = 2
+    while title in used_titles:
+        title, suffix = f"{base}_{suffix}", suffix + 1
+    used_titles.add(title)
+    return title
+
+
+def _merge_duplicate(signals: list[Signal], seen: int, ehal_id: str, name: str) -> None:
+    """A later binding of an already listed ID names its Merker when the first had none."""
+    if name and signals[seen].old_name == ehal_id:
+        signals[seen] = replace(signals[seen], old_name=name)
 
 
 def _signals_from_entries(
@@ -217,21 +264,15 @@ def _signals_from_entries(
         # (``evcs.<id>.set_evcs_max_current``, added by the dm4 migration) are one signal.
         seen = index_by_id.get(ehal_id)
         if seen is not None:
-            if name and signals[seen].old_name == ehal_id:
-                signals[seen] = replace(signals[seen], old_name=name)
+            _merge_duplicate(signals, seen, ehal_id, name)
             continue
         index_by_id[ehal_id] = len(signals)
-        title = base = title_fn(ehal_id)
-        suffix = 2
-        while title in used_titles:
-            title, suffix = f"{base}_{suffix}", suffix + 1
-        used_titles.add(title)
         signals.append(
             Signal(
                 group=_group_for(kind, entity_id),
                 ehal_id=ehal_id,
                 old_name=name or ehal_id,
-                title=title,
+                title=_unique_title(title_fn(ehal_id), used_titles),
                 digital=is_digital_id(ehal_id),
             )
         )

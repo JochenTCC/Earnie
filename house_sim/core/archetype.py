@@ -70,21 +70,18 @@ def load_archetype_from_roots(
     return load_archetype(name, fixtures_dir=roots[name])
 
 
-def load_archetype(name: str, *, fixtures_dir: Path | None = None) -> ArchetypePackage:
-    root = (fixtures_dir or FIXTURES_DIR) / name
-    if not root.is_dir():
-        raise FileNotFoundError(f"Archetype fixture not found: {root}")
-
+def _load_entities(root: Path) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """``(entities, devices)`` from ``entities.json`` (list or ``{entities, devices}``)."""
     entities_doc = _read_json(root / "entities.json")
     if isinstance(entities_doc, dict):
-        entities = list(entities_doc.get("entities") or [])
-        devices = list(entities_doc.get("devices") or [])
-    elif isinstance(entities_doc, list):
-        entities = list(entities_doc)
-        devices = []
-    else:
-        raise ValueError(f"entities.json must be a list or {{entities: [...]}}: {root}")
+        return list(entities_doc.get("entities") or []), list(entities_doc.get("devices") or [])
+    if isinstance(entities_doc, list):
+        return list(entities_doc), []
+    raise ValueError(f"entities.json must be a list or {{entities: [...]}}: {root}")
 
+
+def _load_ehal_map(root: Path) -> tuple[dict[str, str], dict[str, str]]:
+    """``(ehal_entities, ehal_sign)`` from ``ehal.ha.entities.json``."""
     map_doc = _read_json(root / "ehal.ha.entities.json")
     if not isinstance(map_doc, dict):
         raise ValueError("ehal.ha.entities.json must be an object")
@@ -99,11 +96,11 @@ def load_archetype(name: str, *, fixtures_dir: Path | None = None) -> ArchetypeP
         if isinstance(sign_raw, dict)
         else {}
     )
+    return ehal_entities, ehal_sign
 
-    house_params = _read_json(root / "house_params.json")
-    if not isinstance(house_params, dict):
-        raise ValueError("house_params.json must be an object")
 
+def _load_pv_series(root: Path) -> list[float]:
+    """PV series (kW) from ``pv_series.json`` (list or ``{kw: [...]}``); empty raises."""
     pv_doc = _read_json(root / "pv_series.json")
     if isinstance(pv_doc, dict):
         series = list(pv_doc.get("kw") or pv_doc.get("pv_kw") or [])
@@ -114,6 +111,22 @@ def load_archetype(name: str, *, fixtures_dir: Path | None = None) -> ArchetypeP
     pv_series_kw = [float(x) for x in series]
     if not pv_series_kw:
         raise ValueError(f"pv_series.json is empty: {root}")
+    return pv_series_kw
+
+
+def load_archetype(name: str, *, fixtures_dir: Path | None = None) -> ArchetypePackage:
+    root = (fixtures_dir or FIXTURES_DIR) / name
+    if not root.is_dir():
+        raise FileNotFoundError(f"Archetype fixture not found: {root}")
+
+    entities, devices = _load_entities(root)
+    ehal_entities, ehal_sign = _load_ehal_map(root)
+
+    house_params = _read_json(root / "house_params.json")
+    if not isinstance(house_params, dict):
+        raise ValueError("house_params.json must be an object")
+
+    pv_series_kw = _load_pv_series(root)
 
     return ArchetypePackage(
         name=name,
@@ -270,17 +283,10 @@ def _evcs_entity_values(
     return out
 
 
-def physics_entity_values(
+def _telemetry_entity_values(
     package: ArchetypePackage, physics: dict[str, Any]
 ) -> dict[str, tuple[float | str, str]]:
-    """Physics → ``{entity_id: (value in entity unit and vendor sign, unit)}``.
-
-    Honors each entity's ``unit_of_measurement`` (W/kW, Wh/kWh) and the Golden
-    Map ``sign`` (``negate`` = vendor sign is inverse to EHAL). With a wallbox
-    model, wallbox and EV entities come from ``house_params`` instead of the
-    flat ``sens_evcs_active_power`` mapping; text states (plug, status, vehicle)
-    carry the unit ``""``.
-    """
+    """Flat EHAL telemetry fields (``TELEMETRY_PROJECTION``) in entity unit and sign."""
     out: dict[str, tuple[float | str, str]] = {}
     entities = package.ehal_entities
     wallbox_model = has_wallbox_model(package.house_params)
@@ -295,7 +301,14 @@ def physics_entity_values(
         if field_name != "sens_ess_soc" and package.ehal_sign.get(field_name) == "negate":
             value = -value
         out[entity_id] = (value, unit)
+    return out
 
+
+def _battery_energy_values(
+    package: ArchetypePackage, physics: dict[str, Any]
+) -> dict[str, tuple[float | str, str]]:
+    """Sim-only battery charge / discharge kWh counters."""
+    out: dict[str, tuple[float | str, str]] = {}
     for direction in ("charge", "discharge"):
         entity_id = battery_energy_entity_id(package, direction)
         phys_key = f"ess_{direction}_energy_kwh"
@@ -305,19 +318,44 @@ def physics_entity_values(
                 base_to_native(float(physics[phys_key]), quantity="energy", unit=unit),
                 unit,
             )
+    return out
 
+
+def _derived_entity_values(
+    package: ArchetypePackage, physics: dict[str, Any]
+) -> dict[str, tuple[float | str, str]]:
+    """Entities of ``house_params.derived_entities`` (unsigned split channels)."""
+    out: dict[str, tuple[float | str, str]] = {}
     derived_map = package.house_params.get("derived_entities")
-    if isinstance(derived_map, dict) and derived_map:
-        derived = _derived_physics(physics)
-        for entity_id, key in derived_map.items():
-            key = str(key)
-            if key not in DERIVED_QUANTITY:
-                raise ValueError(f"Unknown derived physics key {key!r} for {entity_id}")
-            unit = entity_unit(package, str(entity_id))
-            out[str(entity_id)] = (
-                base_to_native(derived[key], quantity=DERIVED_QUANTITY[key], unit=unit),
-                unit,
-            )
+    if not (isinstance(derived_map, dict) and derived_map):
+        return out
+    derived = _derived_physics(physics)
+    for entity_id, key in derived_map.items():
+        key = str(key)
+        if key not in DERIVED_QUANTITY:
+            raise ValueError(f"Unknown derived physics key {key!r} for {entity_id}")
+        unit = entity_unit(package, str(entity_id))
+        out[str(entity_id)] = (
+            base_to_native(derived[key], quantity=DERIVED_QUANTITY[key], unit=unit),
+            unit,
+        )
+    return out
+
+
+def physics_entity_values(
+    package: ArchetypePackage, physics: dict[str, Any]
+) -> dict[str, tuple[float | str, str]]:
+    """Physics → ``{entity_id: (value in entity unit and vendor sign, unit)}``.
+
+    Honors each entity's ``unit_of_measurement`` (W/kW, Wh/kWh) and the Golden
+    Map ``sign`` (``negate`` = vendor sign is inverse to EHAL). With a wallbox
+    model, wallbox and EV entities come from ``house_params`` instead of the
+    flat ``sens_evcs_active_power`` mapping; text states (plug, status, vehicle)
+    carry the unit ``""``.
+    """
+    out = _telemetry_entity_values(package, physics)
+    out.update(_battery_energy_values(package, physics))
+    out.update(_derived_entity_values(package, physics))
     out.update(_evcs_entity_values(package, physics))
     return out
 

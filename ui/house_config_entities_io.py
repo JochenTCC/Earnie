@@ -93,6 +93,43 @@ def _replace_entity_in_list(items: list, save_spec: dict, ids: set[str]) -> list
     return out
 
 
+def _entity_by_id(items: list, entity_id: str) -> dict | None:
+    """First dict entry of ``items`` whose stripped id is ``entity_id``."""
+    return next(
+        (
+            item
+            for item in items
+            if isinstance(item, dict) and str(item.get("id", "")).strip() == entity_id
+        ),
+        None,
+    )
+
+
+def _pv_inverter_id(raw_spec: dict, existing: dict | None) -> str:
+    """Inverter of the PV system: form value, else the stored one; none raises."""
+    inverter_id = str(raw_spec.get("inverter_id") or "").strip()
+    if not inverter_id and isinstance(existing, dict):
+        inverter_id = str(existing.get("inverter_id") or "").strip()
+    if not inverter_id:
+        raise ValueError("PV-Feld: inverter_id fehlt.")
+    return inverter_id
+
+
+def _refresh_inverters_required(data: dict) -> None:
+    """Re-activate inverter required keys (sens_inv_power_pv) after PV attach/detach."""
+    from house_config.required_signal_activation import activate_inverter_required
+
+    invs = list(data.get("inverters") or [])
+    refreshed: list[dict] = []
+    for inv in invs:
+        if not isinstance(inv, dict):
+            continue
+        refreshed.append(
+            activate_inverter_required(inv, pv_systems=data.get("pv_systems") or [])
+        )
+    data["inverters"] = refreshed
+
+
 def upsert_pv_system(
     raw_spec: dict,
     *,
@@ -111,14 +148,7 @@ def upsert_pv_system(
     data = _load_components_document()
     systems = list(data.get("pv_systems") or [])
     old_id = str(stable_id or "").strip()
-    existing = next(
-        (
-            item
-            for item in systems
-            if isinstance(item, dict) and str(item.get("id", "")).strip() == old_id
-        ),
-        None,
-    )
+    existing = _entity_by_id(systems, old_id)
     taken = {str(item.get("id", "")) for item in systems if item.get("id")}
     label = str(raw_spec.get("label", "")).strip()
     entity_id, id_locked, provisional = resolve_id_on_save(
@@ -130,11 +160,7 @@ def upsert_pv_system(
         force_from_label=force_id_from_label,
     )
     assert_unique_label(label or entity_id, systems, exclude_id=old_id or entity_id)
-    inverter_id = str(raw_spec.get("inverter_id") or "").strip()
-    if not inverter_id and isinstance(existing, dict):
-        inverter_id = str(existing.get("inverter_id") or "").strip()
-    if not inverter_id:
-        raise ValueError("PV-Feld: inverter_id fehlt.")
+    inverter_id = _pv_inverter_id(raw_spec, existing)
     bindings_src = _pv_bindings_src(
         raw_spec, existing, old_id=old_id, entity_id=entity_id
     )
@@ -153,23 +179,11 @@ def upsert_pv_system(
     if not id_locked and provisional:
         save_spec[ID_PROVISIONAL_LABEL_KEY] = provisional
     normalize_pv_system(save_spec, 0)  # validate before persist
-    from house_config.required_signal_activation import (
-        activate_inverter_required,
-        activate_pv_system_required,
-    )
+    from house_config.required_signal_activation import activate_pv_system_required
 
     save_spec = activate_pv_system_required(save_spec)
     data["pv_systems"] = _replace_entity_in_list(systems, save_spec, {entity_id, old_id})
-    # Re-activate inverter required keys (sens_inv_power_pv) after PV attach/detach.
-    invs = list(data.get("inverters") or [])
-    refreshed: list[dict] = []
-    for inv in invs:
-        if not isinstance(inv, dict):
-            continue
-        refreshed.append(
-            activate_inverter_required(inv, pv_systems=data.get("pv_systems") or [])
-        )
-    data["inverters"] = refreshed
+    _refresh_inverters_required(data)
     from ui import house_config_io as _io
 
     # Components first (validated on save), then the scenarios; one reinit for both.
@@ -205,6 +219,32 @@ def _inverter_bindings_src(
     return bindings_src
 
 
+def _raw_or_existing(raw_spec: dict, existing: dict | None, key: str):
+    """``raw_spec[key]``, or the stored value when the form sends none / ``""``."""
+    value = raw_spec.get(key)
+    if value in (None, "") and isinstance(existing, dict):
+        value = existing.get(key)
+    return value
+
+
+def _inverter_optional_fields(raw_spec: dict, existing: dict | None) -> dict:
+    """Optional inverter keys: power limits, ``regulates_on``, ``owned_by`` (in this order)."""
+    fields: dict = {}
+    for field in ("max_ac_power_kw", "max_pv_input_kw", "max_ac_charge_kw"):
+        if field in raw_spec and raw_spec[field] not in (None, ""):
+            fields[field] = float(raw_spec[field])
+    # No form edits regulates_on: keep what the payload or the stored entry carries.
+    regulates_on = _raw_or_existing(raw_spec, existing, "regulates_on")
+    if regulates_on not in (None, ""):
+        fields["regulates_on"] = regulates_on
+    owned_by = str(raw_spec.get("owned_by") or "").strip()
+    if not owned_by and isinstance(existing, dict):
+        owned_by = str(existing.get("owned_by") or "").strip()
+    if owned_by:
+        fields["owned_by"] = owned_by
+    return fields
+
+
 def _inverter_save_spec(
     raw_spec: dict,
     existing: dict | None,
@@ -217,9 +257,7 @@ def _inverter_save_spec(
     from house_config.entity_id_lock import ID_LOCKED_KEY
     from house_config.inverter import DEFAULT_INVERTER_EFFICIENCY
 
-    efficiency_raw = raw_spec.get("efficiency")
-    if efficiency_raw in (None, "") and isinstance(existing, dict):
-        efficiency_raw = existing.get("efficiency")
+    efficiency_raw = _raw_or_existing(raw_spec, existing, "efficiency")
     if efficiency_raw in (None, ""):
         efficiency_raw = DEFAULT_INVERTER_EFFICIENCY
     save_spec: dict = {
@@ -233,20 +271,7 @@ def _inverter_save_spec(
         "efficiency": float(efficiency_raw),
         ID_LOCKED_KEY: id_locked,
     }
-    for field in ("max_ac_power_kw", "max_pv_input_kw", "max_ac_charge_kw"):
-        if field in raw_spec and raw_spec[field] not in (None, ""):
-            save_spec[field] = float(raw_spec[field])
-    # No form edits regulates_on: keep what the payload or the stored entry carries.
-    regulates_on = raw_spec.get("regulates_on")
-    if regulates_on in (None, "") and isinstance(existing, dict):
-        regulates_on = existing.get("regulates_on")
-    if regulates_on not in (None, ""):
-        save_spec["regulates_on"] = regulates_on
-    owned_by = str(raw_spec.get("owned_by") or "").strip()
-    if not owned_by and isinstance(existing, dict):
-        owned_by = str(existing.get("owned_by") or "").strip()
-    if owned_by:
-        save_spec["owned_by"] = owned_by
+    save_spec.update(_inverter_optional_fields(raw_spec, existing))
     return save_spec
 
 
@@ -360,10 +385,38 @@ def delete_inverter(entity_id: str) -> None:
     data["inverters"] = remaining
     _save_components_document(data)
 
+def _scenario_settings(doc: dict):
+    """Settings dicts of the scenario entries (entries without dict settings skipped)."""
+    for scenario in doc.get("scenarios") or []:
+        if not isinstance(scenario, dict):
+            continue
+        settings = scenario.get("settings")
+        if isinstance(settings, dict):
+            yield settings
+
+
+def _scrub_pv_id_from_scenarios(doc: dict, target: str) -> bool:
+    """Drop ``target`` from every scenario's PV list; ``True`` when one changed."""
+    from house_config.entity_resolution import normalize_pv_system_ids
+
+    changed = False
+    for settings in _scenario_settings(doc):
+        ids = normalize_pv_system_ids(settings)
+        if target not in ids:
+            continue
+        cleaned = [pv_id for pv_id in ids if pv_id != target]
+        settings.pop("pv_system_id", None)
+        if cleaned:
+            settings["pv_system_ids"] = cleaned
+        else:
+            settings.pop("pv_system_ids", None)
+        changed = True
+    return changed
+
+
 def delete_pv_system(entity_id: str) -> None:
     """Remove a PV system from components.json and scrub scenario references."""
     from ui import house_config_io as _io
-    from house_config.entity_resolution import normalize_pv_system_ids
 
     target = str(entity_id or "").strip()
     if not target:
@@ -376,28 +429,27 @@ def delete_pv_system(entity_id: str) -> None:
     data["pv_systems"] = remaining
 
     doc = _io.load_backtesting_scenarios_raw()
-    changed = False
-    for scenario in doc.get("scenarios") or []:
-        if not isinstance(scenario, dict):
-            continue
-        settings = scenario.get("settings")
-        if not isinstance(settings, dict):
-            continue
-        ids = normalize_pv_system_ids(settings)
-        if target not in ids:
-            continue
-        cleaned = [pv_id for pv_id in ids if pv_id != target]
-        settings.pop("pv_system_id", None)
-        if cleaned:
-            settings["pv_system_ids"] = cleaned
-        else:
-            settings.pop("pv_system_ids", None)
-        changed = True
+    changed = _scrub_pv_id_from_scenarios(doc, target)
     # Components first (validated on save), then the scenarios; one reinit for both.
     with _io.deferred_reinit():
         _save_components_document(data)
         if changed:
             _io.save_backtesting_scenarios(doc)
+
+
+def _renamed_id_list(raw_ids: list, old_id: str, new_id: str) -> tuple[list[str], list[str]]:
+    """``(before, cleaned)``: stripped non-empty ids, and those with ``old_id`` renamed, deduped."""
+    before = [str(item or "").strip() for item in raw_ids if str(item or "").strip()]
+    after = [new_id if item == old_id else item for item in before]
+    # Dedupe while preserving order.
+    seen: set[str] = set()
+    cleaned: list[str] = []
+    for item in after:
+        if item in seen:
+            continue
+        seen.add(item)
+        cleaned.append(item)
+    return before, cleaned
 
 
 def _rewrite_id_list_in_scenarios(key: str, old_id: str, new_id: str) -> bool:
@@ -408,25 +460,11 @@ def _rewrite_id_list_in_scenarios(key: str, old_id: str, new_id: str) -> bool:
         return False
     doc = _io.load_backtesting_scenarios_raw()
     changed = False
-    for scenario in doc.get("scenarios") or []:
-        if not isinstance(scenario, dict):
-            continue
-        settings = scenario.get("settings")
-        if not isinstance(settings, dict):
-            continue
+    for settings in _scenario_settings(doc):
         raw_ids = settings.get(key)
         if not isinstance(raw_ids, list):
             continue
-        before = [str(item or "").strip() for item in raw_ids if str(item or "").strip()]
-        after = [new_id if item == old_id else item for item in before]
-        # Dedupe while preserving order.
-        seen: set[str] = set()
-        cleaned: list[str] = []
-        for item in after:
-            if item in seen:
-                continue
-            seen.add(item)
-            cleaned.append(item)
+        before, cleaned = _renamed_id_list(raw_ids, old_id, new_id)
         if cleaned == before:
             continue
         settings[key] = cleaned

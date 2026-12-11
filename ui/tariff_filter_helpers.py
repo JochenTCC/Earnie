@@ -82,6 +82,23 @@ def types_present(
     return sorted(types)
 
 
+def _land_matches(item: dict, land_key: str | None) -> bool:
+    if land_key is None:
+        return True
+    return str(item.get("land") or "").strip().upper() == land_key
+
+
+def _type_matches(
+    item: dict, type_key: str | None, kind: Literal["import", "export"] | None
+) -> bool:
+    if type_key is None:
+        return True
+    item_type = str(item.get("type") or "").strip().lower()
+    if kind == "export":
+        return _export_type_matches(item_type, type_key)
+    return item_type == type_key
+
+
 def filter_tariffs(
     tariffs: list[dict],
     *,
@@ -92,21 +109,11 @@ def filter_tariffs(
     """Filter by land and/or type. None / empty means no restriction on that axis."""
     land_key = (land or "").strip().upper() or None
     type_key = (tariff_type or "").strip().lower() or None
-    result: list[dict] = []
-    for item in tariffs:
-        if land_key is not None:
-            item_land = str(item.get("land") or "").strip().upper()
-            if item_land != land_key:
-                continue
-        if type_key is not None:
-            item_type = str(item.get("type") or "").strip().lower()
-            if kind == "export":
-                if not _export_type_matches(item_type, type_key):
-                    continue
-            elif item_type != type_key:
-                continue
-        result.append(item)
-    return result
+    return [
+        item
+        for item in tariffs
+        if _land_matches(item, land_key) and _type_matches(item, type_key, kind)
+    ]
 
 
 def with_current_tariff(

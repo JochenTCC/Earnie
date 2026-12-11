@@ -567,81 +567,98 @@ def _baseline_delta_cell(
     return format_euro(total_eur - float(totals[base_id]), signed=True)
 
 
+def _annual_cost_context(meta: dict, baseline: SeBaseline | None) -> dict:
+    """Values every row of the Gesamtkosten table shares."""
+    summary = meta.get("summary", {})
+    totals = _totals_with_fuel(meta, summary.get("total_eur", {}))
+    return {
+        "totals": totals,
+        "show_fuel": any(
+            float((block or {}).get("fuel_kwh") or 0.0) > 0.0
+            for block in (meta.get("heat_fuel") or {}).values()
+        ),
+        "labels": meta.get("labels", {}),
+        "ref_id": meta.get("reference_id", HISTORICAL_REFERENCE_ID),
+        "booked": _booked(meta),
+        "live_id": _resolve_live_scenario_id(meta),
+        "live_ref_kwh": _live_reference_kwh(meta),
+        "baseline": baseline,
+        "delta_column": (
+            baseline.column if baseline is not None else _DELTA_COLUMN_WITHOUT_BASELINE
+        ),
+        # Hidden switch: without ``rule_reference`` the table has no Standard-Regeln column.
+        "rule_reference": is_rule_reference_enabled(),
+    }
+
+
+def _annual_kwh_cells(scenario_id: str, booked) -> tuple[float | None, dict]:
+    """Jahres Verbrauch, Speicher-Standby and Gesamtverbrauch cells of one row."""
+    kwh_value = jahres_verbrauch_kwh(scenario_id, booked_consumption=booked)
+    standby = jahres_standby_kwh(scenario_id, booked_consumption=booked)
+    total_cell = _format_kwh(kwh_value + (standby or 0.0)) if kwh_value is not None else _DASH
+    return kwh_value, {
+        "Jahres Verbrauch [kWh]": _format_kwh(kwh_value),
+        "Speicher-Standby [kWh]": _format_kwh(standby) if standby else _DASH,
+        "Gesamtverbrauch [kWh]": total_cell,
+    }
+
+
+def _annual_comparison_cells(meta: dict, scenario_id: str, total_eur: float, ctx: dict) -> dict:
+    """Standard-Regeln (when enabled) and Δ cells; dashes for a reference row."""
+    totals = ctx["totals"]
+    rule_reference = ctx["rule_reference"]
+    if scenario_id == ctx["ref_id"] or is_scenario_reference_id(scenario_id):
+        return {
+            **({_STANDARD_RULES_COLUMN: _DASH} if rule_reference else {}),
+            ctx["delta_column"]: _DASH,
+        }
+    delta_cell = _baseline_delta_cell(
+        meta, scenario_id, total_eur, totals, ctx["baseline"], ctx["live_id"]
+    )
+    return {
+        **(
+            {_STANDARD_RULES_COLUMN: _standard_rules_saving_cell(meta, scenario_id, totals)}
+            if rule_reference
+            else {}
+        ),
+        ctx["delta_column"]: delta_cell,
+    }
+
+
+def _annual_cost_row(meta: dict, scenario_id: str, ctx: dict) -> dict:
+    """One Gesamtkosten row (column order as shown in the table)."""
+    total_eur = ctx["totals"][scenario_id]
+    booked = ctx["booked"]
+    kwh_value, kwh_cells = _annual_kwh_cells(scenario_id, booked)
+    hinweis = _annual_cost_hinweis(
+        scenario_id,
+        live_id=ctx["live_id"],
+        ref_id=ctx["ref_id"],
+        compare_kwh=_consumption_vs_live_reference(meta, scenario_id, kwh_value),
+        live_ref_kwh=ctx["live_ref_kwh"],
+        booked=booked,
+        ladder_report=(meta.get("ladder_report") or {}).get(scenario_id),
+        soc_hint=_soc_correction_hint(meta, scenario_id) if ctx["rule_reference"] else [],
+    )
+    comparison = _annual_comparison_cells(meta, scenario_id, total_eur, ctx)
+    return {
+        "Szenario": ctx["labels"].get(scenario_id, scenario_id),
+        **kwh_cells,
+        **_heat_fuel_cells(meta, scenario_id, show_fuel=ctx["show_fuel"]),
+        "Jahres Kosten [€]": format_euro(total_eur),
+        **comparison,
+        "Hinweis": hinweis,
+    }
+
+
 def build_annual_cost_rows(meta: dict, baseline: SeBaseline | None) -> list[dict]:
     """Gesamtkosten rows; Jahres Verbrauch / Standby from the booked series of every row.
 
     ``baseline``: what the Δ column compares every optimized scenario with
     (``ui.backtesting_baseline``); ``None`` leaves it empty.
     """
-    summary = meta.get("summary", {})
-    totals = _totals_with_fuel(meta, summary.get("total_eur", {}))
-    show_fuel = any(
-        float((block or {}).get("fuel_kwh") or 0.0) > 0.0
-        for block in (meta.get("heat_fuel") or {}).values()
-    )
-    labels = meta.get("labels", {})
-    ref_id = meta.get("reference_id", HISTORICAL_REFERENCE_ID)
-    booked = _booked(meta)
-    live_id = _resolve_live_scenario_id(meta)
-    live_ref_kwh = _live_reference_kwh(meta)
-    delta_column = baseline.column if baseline is not None else _DELTA_COLUMN_WITHOUT_BASELINE
-    # Hidden switch: without ``rule_reference`` the table has no Standard-Regeln column.
-    rule_reference = is_rule_reference_enabled()
-
-    rows: list[dict] = []
-    for scenario_id in _annual_cost_row_order(meta, totals):
-        total_eur = totals[scenario_id]
-        label = labels.get(scenario_id, scenario_id)
-        kwh_value = jahres_verbrauch_kwh(scenario_id, booked_consumption=booked)
-        kwh_cell = _format_kwh(kwh_value)
-        standby = jahres_standby_kwh(scenario_id, booked_consumption=booked)
-        standby_cell = _format_kwh(standby) if standby else _DASH
-        total_cell = (
-            _format_kwh(kwh_value + (standby or 0.0)) if kwh_value is not None else _DASH
-        )
-        hinweis = _annual_cost_hinweis(
-            scenario_id,
-            live_id=live_id,
-            ref_id=ref_id,
-            compare_kwh=_consumption_vs_live_reference(meta, scenario_id, kwh_value),
-            live_ref_kwh=live_ref_kwh,
-            booked=booked,
-            ladder_report=(meta.get("ladder_report") or {}).get(scenario_id),
-            soc_hint=_soc_correction_hint(meta, scenario_id) if rule_reference else [],
-        )
-        is_reference = scenario_id == ref_id or is_scenario_reference_id(scenario_id)
-        if is_reference:
-            rows.append(
-                {
-                    "Szenario": label,
-                    "Jahres Verbrauch [kWh]": kwh_cell,
-                    "Speicher-Standby [kWh]": standby_cell,
-                    "Gesamtverbrauch [kWh]": total_cell,
-                    **_heat_fuel_cells(meta, scenario_id, show_fuel=show_fuel),
-                    "Jahres Kosten [€]": format_euro(total_eur),
-                    **({_STANDARD_RULES_COLUMN: _DASH} if rule_reference else {}),
-                    delta_column: _DASH,
-                    "Hinweis": hinweis,
-                }
-            )
-            continue
-
-        delta_cell = _baseline_delta_cell(meta, scenario_id, total_eur, totals, baseline, live_id)
-        rows.append(
-            {
-                "Szenario": label,
-                "Jahres Verbrauch [kWh]": kwh_cell,
-                "Speicher-Standby [kWh]": standby_cell,
-                "Gesamtverbrauch [kWh]": total_cell,
-                **_heat_fuel_cells(meta, scenario_id, show_fuel=show_fuel),
-                "Jahres Kosten [€]": format_euro(total_eur),
-                **(
-                    {_STANDARD_RULES_COLUMN: _standard_rules_saving_cell(meta, scenario_id, totals)}
-                    if rule_reference
-                    else {}
-                ),
-                delta_column: delta_cell,
-                "Hinweis": hinweis,
-            }
-        )
-    return rows
+    ctx = _annual_cost_context(meta, baseline)
+    return [
+        _annual_cost_row(meta, scenario_id, ctx)
+        for scenario_id in _annual_cost_row_order(meta, ctx["totals"])
+    ]

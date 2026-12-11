@@ -501,6 +501,26 @@ def evcs_telemetry(
     return out
 
 
+def _check_plug(connected: dict[str, str], wallbox_id: str, ev_id: str) -> None:
+    """Raise when the wallbox holds another EV or the EV sits at another wallbox."""
+    occupant = connected.get(wallbox_id)
+    if occupant is not None and occupant != ev_id:
+        raise ValueError(f"Wallbox {wallbox_id!r} already has EV {occupant!r} plugged in")
+    for other_wallbox, other_ev in connected.items():
+        if other_ev == ev_id and other_wallbox != wallbox_id:
+            raise ValueError(f"EV {ev_id!r} is already plugged into {other_wallbox!r}")
+
+
+def _event_soc_pct(event: EvcsEvent) -> float | None:
+    """SoC (%) carried by a plug event, validated to 0..100; ``None`` when absent."""
+    if event.soc_pct is None:
+        return None
+    value = float(event.soc_pct)
+    if not 0.0 <= value <= 100.0:
+        raise ValueError("soc_pct must be within 0..100")
+    return value
+
+
 def apply_events(
     state: EvcsState,
     events: list[EvcsEvent],
@@ -521,21 +541,10 @@ def apply_events(
             continue
         if event.ev_id not in ev_ids:
             raise ValueError(f"Unknown EV {event.ev_id!r}")
-        occupant = connected.get(event.wallbox_id)
-        if occupant is not None and occupant != event.ev_id:
-            raise ValueError(
-                f"Wallbox {event.wallbox_id!r} already has EV {occupant!r} plugged in"
-            )
-        for other_wallbox, other_ev in connected.items():
-            if other_ev == event.ev_id and other_wallbox != event.wallbox_id:
-                raise ValueError(
-                    f"EV {event.ev_id!r} is already plugged into {other_wallbox!r}"
-                )
+        _check_plug(connected, event.wallbox_id, event.ev_id)
         connected[event.wallbox_id] = event.ev_id
-        if event.soc_pct is not None:
-            value = float(event.soc_pct)
-            if not 0.0 <= value <= 100.0:
-                raise ValueError("soc_pct must be within 0..100")
+        value = _event_soc_pct(event)
+        if value is not None:
             soc[event.ev_id] = value
     return replace(state, ev_at_wallbox=connected, ev_soc_pct=soc)
 

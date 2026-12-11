@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import logging
 from dataclasses import dataclass
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import date, datetime, time, timedelta
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -12,8 +12,25 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 import requests
 
-import config
+import config  # noqa: F401  (tests patch emf.config.get_planning_timezone)
 from data import opendata_session
+from data.eu_market_time import (  # noqa: F401  (re-exported)
+    _dedupe_hourly_mean,
+    month_ranges,
+    normalize_hour_slot,
+    planning_timezone,
+)
+from data.eu_weather_features import (  # noqa: F401  (re-exported)
+    EU_WEATHER_VARS,
+    WEATHER_GRID,
+    WeatherGridPoint,
+    _fetch_open_meteo_archive_month,
+    _fetch_open_meteo_forecast_grid,
+    _fetch_open_meteo_forecast_point,
+    _hourly_frame_from_open_meteo_payload,
+    _weighted_eu_weather_from_points,
+    fetch_eu_weather_hourly,
+)
 from opendata import ApiUnreachableError, energy_charts, open_meteo  # noqa: F401  (ApiUnreachableError re-exported)
 
 AT_BIDDING_ZONE = "AT"
@@ -28,7 +45,6 @@ class EuPowerIncompleteError(RuntimeError):
     """
 
 
-EU_WEATHER_VARS = ("wind_speed_10m", "shortwave_radiation")
 WIND_PRODUCTION_NAMES = frozenset({"Wind onshore", "Wind offshore"})
 SOLAR_PRODUCTION_NAME = "Solar"
 LOAD_PRODUCTION_NAME = "Load"
@@ -65,67 +81,6 @@ COUNTRY_TIMEZONES: dict[str, str] = {
 }
 
 
-@dataclass(frozen=True)
-class WeatherGridPoint:
-    """Kapazitätsnaher Gitterpunkt für EU-Wetter-Mittelung."""
-
-    name: str
-    latitude: float
-    longitude: float
-    wind_weight: float
-    solar_weight: float
-
-
-WEATHER_GRID: tuple[WeatherGridPoint, ...] = (
-    WeatherGridPoint("de", 51.0, 10.5, 0.30, 0.28),
-    WeatherGridPoint("fr", 46.5, 2.5, 0.10, 0.12),
-    WeatherGridPoint("es", 40.0, -3.5, 0.08, 0.15),
-    WeatherGridPoint("it", 42.5, 12.5, 0.05, 0.10),
-    WeatherGridPoint("nl", 52.2, 5.5, 0.12, 0.05),
-    WeatherGridPoint("pl", 52.0, 19.5, 0.08, 0.06),
-    WeatherGridPoint("at", 47.5, 14.0, 0.02, 0.04),
-    WeatherGridPoint("be", 50.5, 4.5, 0.03, 0.03),
-    WeatherGridPoint("dk", 56.0, 10.0, 0.10, 0.02),
-    WeatherGridPoint("se", 62.0, 15.0, 0.08, 0.03),
-    WeatherGridPoint("cz", 49.8, 15.5, 0.02, 0.04),
-    WeatherGridPoint("pt", 39.5, -8.0, 0.02, 0.08),
-)
-
-
-def planning_timezone() -> ZoneInfo:
-    return ZoneInfo(config.get_planning_timezone())
-
-
-def normalize_hour_slot(moment: datetime) -> datetime:
-    tz = planning_timezone()
-    if moment.tzinfo is None:
-        aligned = moment.replace(tzinfo=tz)
-    else:
-        aligned = moment.astimezone(tz)
-    return aligned.replace(minute=0, second=0, microsecond=0)
-
-
-def month_ranges(start: date, end: date) -> list[tuple[date, date]]:
-    """Teilt [start, end) in Monatsblöcke für API-Abrufe."""
-    if end <= start:
-        raise ValueError("end muss nach start liegen.")
-    ranges: list[tuple[date, date]] = []
-    cursor = start.replace(day=1)
-    while cursor < end:
-        next_month = (cursor.replace(day=28) + timedelta(days=4)).replace(day=1)
-        chunk_end = min(next_month, end)
-        chunk_start = max(cursor, start)
-        if chunk_start < chunk_end:
-            ranges.append((chunk_start, chunk_end))
-        cursor = next_month
-    return ranges
-
-
-def _dedupe_hourly_mean(frame: pd.DataFrame | pd.Series) -> pd.DataFrame | pd.Series:
-    """Mittelt doppelte Stunden-Slots."""
-    if frame.index.has_duplicates:
-        return frame.groupby(level=0).mean()
-    return frame
 
 
 def _public_power_hourly(payload: dict[str, Any]) -> pd.DataFrame:
@@ -398,6 +353,45 @@ class CountryShares:
         )
 
 
+def _month_hour_sums(
+    frames: dict[str, pd.DataFrame], base: str
+) -> tuple[pd.DataFrame, pd.Series, pd.Series]:
+    """Per (month, hour): sums per country, row counts and EU total of column ``base``."""
+    table = pd.DataFrame({c: frames[c][base] for c in GENERATION_COUNTRIES}).dropna()
+    months = sorted(set(table.index.month))
+    if months != list(range(1, 13)):
+        raise ValueError(
+            f"Länderanteile: {base} deckt nur die Monate {months} ab (alle 12 nötig)."
+        )
+    table["_month"] = table.index.month
+    table["_hour"] = table.index.hour
+    grouped = table.groupby(["_month", "_hour"])
+    sums = grouped[list(GENERATION_COUNTRIES)].sum()
+    return sums, grouped.size(), sums.sum(axis=1)
+
+
+def _share_cell(
+    sums: pd.DataFrame,
+    counts: pd.Series,
+    total: pd.Series,
+    *,
+    base: str,
+    country: str,
+    month: int,
+    hour: int,
+) -> float:
+    """Share of ``country`` in one (month, hour) bucket; 0.0 below the bucket mean floor."""
+    key = (month, hour)
+    if key not in total.index:
+        raise ValueError(
+            f"Länderanteile: {base} ohne Daten für Monat {month}, Stunde {hour}."
+        )
+    eu_sum = float(total.loc[key])
+    if abs(eu_sum) / int(counts.loc[key]) < _MIN_BUCKET_MEAN_MW:
+        return 0.0
+    return round(float(sums.loc[key, country]) / eu_sum, 6)
+
+
 def compute_country_shares(
     frames: dict[str, pd.DataFrame],
     *,
@@ -414,35 +408,15 @@ def compute_country_shares(
         raise ValueError(f"Länderanteile: keine Daten für {', '.join(missing_countries)}.")
     shares: dict[str, dict[str, list[list[float]]]] = {c: {} for c in GENERATION_COUNTRIES}
     for base, _eu in EU_POWER_COLUMNS:
-        table = pd.DataFrame({c: frames[c][base] for c in GENERATION_COUNTRIES}).dropna()
-        months = sorted(set(table.index.month))
-        if months != list(range(1, 13)):
-            raise ValueError(
-                f"Länderanteile: {base} deckt nur die Monate {months} ab (alle 12 nötig)."
-            )
-        table["_month"] = table.index.month
-        table["_hour"] = table.index.hour
-        grouped = table.groupby(["_month", "_hour"])
-        sums = grouped[list(GENERATION_COUNTRIES)].sum()
-        counts = grouped.size()
-        total = sums.sum(axis=1)
+        sums, counts, total = _month_hour_sums(frames, base)
         for country in GENERATION_COUNTRIES:
-            rows: list[list[float]] = []
-            for month in range(1, 13):
-                row: list[float] = []
-                for hour in range(24):
-                    key = (month, hour)
-                    if key not in total.index:
-                        raise ValueError(
-                            f"Länderanteile: {base} ohne Daten für Monat {month}, Stunde {hour}."
-                        )
-                    eu_sum = float(total.loc[key])
-                    if abs(eu_sum) / int(counts.loc[key]) < _MIN_BUCKET_MEAN_MW:
-                        row.append(0.0)
-                    else:
-                        row.append(round(float(sums.loc[key, country]) / eu_sum, 6))
-                rows.append(row)
-            shares[country][base] = rows
+            shares[country][base] = [
+                [
+                    _share_cell(sums, counts, total, base=base, country=country, month=month, hour=hour)
+                    for hour in range(24)
+                ]
+                for month in range(1, 13)
+            ]
     return CountryShares(
         range_start=range_start.isoformat(),
         range_end=range_end.isoformat(),
@@ -557,88 +531,6 @@ def fetch_at_day_ahead_hourly(start: date, end: date) -> pd.Series:
     return merged.loc[mask].sort_index()
 
 
-def _fetch_open_meteo_archive_month(
-    point: WeatherGridPoint,
-    start: date,
-    end: date,
-) -> pd.DataFrame:
-    # One UTC day earlier: the first local hours of ``start`` belong to the previous UTC day.
-    payload = open_meteo.archive(
-        opendata_session.session(),
-        latitude=point.latitude,
-        longitude=point.longitude,
-        start_date=start - timedelta(days=1),
-        end_date=end - timedelta(days=1),
-        hourly=EU_WEATHER_VARS,
-        cached=True,
-    )
-    hourly = payload.get("hourly") or {}
-    times = hourly.get("time") or []
-    wind = hourly.get("wind_speed_10m") or []
-    radiation = hourly.get("shortwave_radiation") or []
-    if not times or len(times) != len(wind) or len(times) != len(radiation):
-        raise ValueError(f"Open-Meteo unvollständig für {point.name}.")
-    tz = planning_timezone()
-    index = pd.DatetimeIndex(
-        [
-            normalize_hour_slot(datetime.fromisoformat(str(ts)).replace(tzinfo=timezone.utc).astimezone(tz))
-            for ts in times
-        ]
-    )
-    frame = pd.DataFrame(
-        {
-            "wind_speed_kmh": wind,
-            "shortwave_radiation_wm2": radiation,
-        },
-        index=index,
-    )
-    first = datetime.combine(start, datetime.min.time(), tzinfo=tz)
-    stop = datetime.combine(end, datetime.min.time(), tzinfo=tz)
-    return frame.loc[(frame.index >= first) & (frame.index < stop)]
-
-
-def _weighted_eu_weather_from_points(
-    point_frames: dict[str, pd.DataFrame],
-) -> pd.DataFrame:
-    """Kapazitätsgewichteter EU-Mittelwert aus pro-Gitterpunkt-Frames."""
-    wind_sum = None
-    solar_sum = None
-    wind_weight_total = sum(p.wind_weight for p in WEATHER_GRID)
-    solar_weight_total = sum(p.solar_weight for p in WEATHER_GRID)
-    for point in WEATHER_GRID:
-        point_frame = point_frames.get(point.name)
-        if point_frame is None or point_frame.empty:
-            raise ValueError(f"EU-Wetterdaten fehlen für Gitterpunkt {point.name}.")
-        point_frame = _dedupe_hourly_mean(point_frame)
-        weighted_wind = point_frame["wind_speed_kmh"] * point.wind_weight
-        weighted_solar = point_frame["shortwave_radiation_wm2"] * point.solar_weight
-        if wind_sum is None:
-            wind_sum = weighted_wind
-            solar_sum = weighted_solar
-        else:
-            wind_sum = wind_sum.add(weighted_wind, fill_value=0.0)
-            solar_sum = solar_sum.add(weighted_solar, fill_value=0.0)
-    if wind_sum is None or solar_sum is None:
-        raise ValueError("EU-Wetterdaten konnten nicht geladen werden.")
-    result = pd.DataFrame(index=wind_sum.index)
-    result["eu_wind_speed_kmh"] = wind_sum / wind_weight_total
-    result["eu_shortwave_radiation_wm2"] = solar_sum / solar_weight_total
-    return result.sort_index()
-
-
-def fetch_eu_weather_hourly(start: date, end: date) -> pd.DataFrame:
-    """Kapazitätsgewichteter EU-Mittelwert Wind und Einstrahlung (Archiv)."""
-    point_frames: dict[str, pd.DataFrame] = {}
-    for point in WEATHER_GRID:
-        frames: list[pd.DataFrame] = []
-        for chunk_start, chunk_end in month_ranges(start, end):
-            frames.append(_fetch_open_meteo_archive_month(point, chunk_start, chunk_end))
-        point_frames[point.name] = pd.concat(frames)
-    result = _weighted_eu_weather_from_points(point_frames)
-    mask = (result.index.date >= start) & (result.index.date < end)
-    return result.loc[mask].sort_index()
-
-
 def _forecast_days_for_range(start: date, end: date) -> int:
     """Open-Meteo forecast_days covering [start, end)."""
     tz = planning_timezone()
@@ -647,68 +539,6 @@ def _forecast_days_for_range(start: date, end: date) -> int:
     last_needed = end - timedelta(days=1)
     days_ahead = (last_needed - today).days + 1
     return max(1, min(16, days_ahead))
-
-
-def _hourly_frame_from_open_meteo_payload(payload: dict[str, Any]) -> pd.DataFrame:
-    hourly = payload.get("hourly") or {}
-    times = hourly.get("time") or []
-    wind = hourly.get("wind_speed_10m") or []
-    radiation = hourly.get("shortwave_radiation") or []
-    if not times or len(times) != len(wind) or len(times) != len(radiation):
-        raise ValueError("Open-Meteo Forecast unvollständig.")
-    tz = planning_timezone()
-    index = pd.DatetimeIndex(
-        [
-            normalize_hour_slot(datetime.fromisoformat(str(ts)).replace(tzinfo=timezone.utc).astimezone(tz))
-            for ts in times
-        ]
-    )
-    return pd.DataFrame(
-        {
-            "wind_speed_kmh": wind,
-            "shortwave_radiation_wm2": radiation,
-        },
-        index=index,
-    )
-
-
-def _fetch_open_meteo_forecast_point(
-    point: WeatherGridPoint,
-    *,
-    forecast_days: int,
-) -> pd.DataFrame:
-    payload = open_meteo.forecast(
-        opendata_session.session(),
-        latitude=point.latitude,
-        longitude=point.longitude,
-        forecast_days=forecast_days,
-        hourly=EU_WEATHER_VARS,
-    )
-    try:
-        return _hourly_frame_from_open_meteo_payload(payload)
-    except ValueError as exc:
-        raise ValueError(f"{exc} ({point.name})") from exc
-
-
-def _fetch_open_meteo_forecast_grid(*, forecast_days: int) -> dict[str, pd.DataFrame]:
-    """One multi-location Open-Meteo call for the full EU weather grid."""
-    payload = open_meteo.forecast(
-        opendata_session.session(),
-        latitude=[p.latitude for p in WEATHER_GRID],
-        longitude=[p.longitude for p in WEATHER_GRID],
-        forecast_days=forecast_days,
-        hourly=EU_WEATHER_VARS,
-    )
-    locations = payload if isinstance(payload, list) else [payload]
-    if len(locations) != len(WEATHER_GRID):
-        raise ValueError(
-            f"Open-Meteo Forecast: erwartet {len(WEATHER_GRID)} Standorte, "
-            f"erhalten {len(locations)}."
-        )
-    return {
-        point.name: _hourly_frame_from_open_meteo_payload(loc)
-        for point, loc in zip(WEATHER_GRID, locations, strict=True)
-    }
 
 
 def fetch_eu_weather_forecast_hourly(start: date, end: date) -> pd.DataFrame:

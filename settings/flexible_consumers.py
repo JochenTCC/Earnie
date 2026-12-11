@@ -126,23 +126,40 @@ def target_kwh_from_day_schedule(
     return target_kwh_from_rest_soc(consumer, rest_soc, capacity_kwh=capacity_kwh)
 
 
+def _schedule_has_rest_soc(sched: dict) -> bool:
+    """A battery capacity and a ``daily_rest_soc`` on weekdays or weekends."""
+    capacity = float(sched.get("battery_capacity_kwh", 0.0) or 0.0)
+    if not capacity > 0:  # NaN counts as no capacity
+        return False
+    return any(
+        (sched.get(day_key) or {}).get("daily_rest_soc") is not None
+        for day_key in ("weekday", "weekend")
+    )
+
+
+def _schedule_daily_target(consumer: dict, target_source: str) -> bool | None:
+    """Answer from an enabled ``charging_schedule``; ``None`` = decide by the other rules."""
+    sched = consumer.get("charging_schedule")
+    if not (sched and sched.get("enabled")):
+        return None
+    if target_source == "historical":
+        return bool(consumer.get("path_historical_log"))
+    if target_source == "loxone":
+        return True
+    if _schedule_has_rest_soc(sched):
+        return True
+    return None
+
+
 def consumer_has_daily_target(consumer: dict) -> bool:
     if consumer.get("generic_flex_window"):
         return True
     target_source = consumer.get("daily_target_source", "config")
     if target_source in ("thermal_annual", "heating_rod"):
         return True
-    sched = consumer.get("charging_schedule")
-    if sched and sched.get("enabled"):
-        if target_source == "historical":
-            return bool(consumer.get("path_historical_log"))
-        if target_source == "loxone":
-            return True
-        capacity = float(sched.get("battery_capacity_kwh", 0.0) or 0.0)
-        if capacity > 0:
-            for day_key in ("weekday", "weekend"):
-                if (sched.get(day_key) or {}).get("daily_rest_soc") is not None:
-                    return True
+    from_schedule = _schedule_daily_target(consumer, target_source)
+    if from_schedule is not None:
+        return from_schedule
     if target_source in ("historical", "loxone", "loxone_remaining_hours", "thermal"):
         return True
     return float(consumer.get("daily_target_kwh", 0.0) or 0.0) > 0
