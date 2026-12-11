@@ -14,28 +14,28 @@
   "metrics": {
     "status_optimal": 1,
     "n_slots": 192,
-    "cost_euro": 10.99375,
-    "import_kwh": 43.975,
+    "cost_euro": 11.798750000000002,
+    "import_kwh": 47.19500000000001,
     "export_kwh": 0.0,
     "battery_throughput_kwh": 1.895,
     "plausibility_failures": 0.0,
     "peak_import_kw": 7.36,
     "capacity_charge_eur": 0.0,
-    "consumer_kwh_wp": 20.285
+    "consumer_kwh_wp": 23.485
   },
   "plan": {
     "plan_hash": null,
     "diff_slots": null
   },
   "baseline": {
-    "git_sha": "b722f1cfcf82f27832c2f6879998dbf948908876",
-    "recorded_at": "2026-12-11T19:10:33Z",
+    "git_sha": "f71742b1dd388c0abb9326cbee32cbf82883703f",
+    "recorded_at": "2026-12-11T22:12:12Z",
     "source": "update-golden"
   },
   "inputs": {
     "files": {
       "fixtures/backtesting_scenarios.json": "bb7bc335ef4482ee",
-      "fixtures/components.json": "68a4175b360ec479",
+      "fixtures/components.json": "e542dad64fd2cd50",
       "fixtures/config.json": "baa554596553a69b",
       "fixtures/cons_data.csv": "865c6c59585a3c10",
       "fixtures/cons_data.meta.json": "518b553dbff2d5c2",
@@ -56,14 +56,14 @@
     },
     "series": {
       "pv_kw": "23d951c0edcd8d55",
-      "baseload_kw": "e181bfd0f8e5ae65",
+      "baseload_kw": "5e3fd5ad7fc8a8a4",
       "k_act": "fa22dd4f7e53cbfc",
       "k_push_act": "8ead31b0410d1073"
     },
     "sums": {
       "n_slots": 192.0,
       "pv_kwh": 14.563,
-      "baseload_kwh": 3.888,
+      "baseload_kwh": 3.936,
       "k_act_mean": 25.0
     }
   }
