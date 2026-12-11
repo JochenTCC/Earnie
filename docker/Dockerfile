@@ -54,6 +54,7 @@ COPY opendata/ opendata/
 # not only share/config/. Omitting share/ehal breaks live EHAL JSON Schema validation.
 COPY share/ share/
 COPY live_cycle/ live_cycle/
+COPY setup_assistant/ setup_assistant/
 COPY logger_config.py app.py main.py config.py ./
 COPY --from=shadow-client / ./
 RUN mkdir -p earnie_env/runtime

@@ -42,8 +42,13 @@ IMAGE_DIRS = (
     "ehal",
     "opendata",
     "live_cycle",
+    "setup_assistant",
 )
 IMAGE_TOP_FILES = ("logger_config.py", "app.py", "main.py", "config.py", "version.py")
+
+# Repo packages outside the image that dev scripts under scripts/ may import
+# (offline tools; never run by the app or the daemon).
+DEV_SCRIPT_ONLY_PACKAGES = {"tests", "house_sim", "tools"}
 
 # Shadow-only UI module: may be imported lazily inside an ``is_shadow_mode()`` branch.
 LAZY_ONLY = {"ui.shadow_banner"}
@@ -85,6 +90,56 @@ def _imported_modules(tree: ast.AST) -> list[tuple[str, bool]]:
             for alias in node.names:
                 found.append((f"{node.module}.{alias.name}", id(node) in top_level))
     return found
+
+
+def _dockerfile_copied_dirs() -> set[str]:
+    """Top-level directories that ``COPY <dir>/ <dir>/`` puts into the image."""
+    text = (REPO_ROOT / "docker" / "Dockerfile").read_text(encoding="utf-8")
+    dirs: set[str] = set()
+    for line in text.splitlines():
+        parts = line.split()
+        if len(parts) == 3 and parts[0] == "COPY" and parts[1].endswith("/") and parts[1] == parts[2]:
+            dirs.add(parts[1].rstrip("/"))
+    return dirs
+
+
+def _local_top_level(module: str) -> str | None:
+    """Top-level name of ``module`` when it is a package or module of this repo."""
+    top = module.split(".", 1)[0]
+    if (REPO_ROOT / top).is_dir() and any((REPO_ROOT / top).glob("*.py")):
+        return top
+    if (REPO_ROOT / f"{top}.py").is_file():
+        return top
+    return None
+
+
+def test_image_dirs_match_dockerfile_copies():
+    """IMAGE_DIRS is the list the import checks walk; it must be what the image holds."""
+    assert set(IMAGE_DIRS) <= _dockerfile_copied_dirs()
+
+
+def test_shipped_code_imports_only_packages_in_the_image():
+    """A new top-level package must be copied by docker/Dockerfile.
+
+    Seen 2026-12-11: ``setup_assistant/`` was missing in the COPY list, and the
+    2.9.0-dev.1 image failed at app start with ``ModuleNotFoundError``.
+    """
+    shipped_tops = set(_dockerfile_copied_dirs()) | {f[: -len(".py")] for f in IMAGE_TOP_FILES}
+    shipped = set(_shipped_files())
+    missing: list[str] = []
+    for rel in sorted(shipped):
+        tree = ast.parse((REPO_ROOT / rel).read_text(encoding="utf-8"), filename=rel)
+        for module, _module_level in _imported_modules(tree):
+            top = _local_top_level(module)
+            if top is None or top in shipped_tops:
+                continue
+            if rel.startswith("scripts/") and top in DEV_SCRIPT_ONLY_PACKAGES:
+                continue
+            missing.append(f"{rel}: {module}")
+    assert not missing, (
+        "Shipped code imports repo packages that docker/Dockerfile does not copy:\n"
+        + "\n".join(sorted(set(missing)))
+    )
 
 
 def test_excluded_files_exist_and_are_in_dockerignore():
