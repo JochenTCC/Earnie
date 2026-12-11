@@ -641,7 +641,9 @@ def test_physical_max_export_kw_from_inverters():
 
 
 def _hs_model(levels):
-    plan = SimpleNamespace(charge_max_c=55.04, start_temp_c=40.0)
+    plan = SimpleNamespace(
+        charge_max_c=55.04, start_temp_c=40.0, band=SimpleNamespace(tolerance_c=2.0)
+    )
     return SimpleNamespace(
         planned_consumers=[{"id": "wp1"}, {"id": "wp2"}, {"id": "wp3"}],
         live_store_plans={"wp1": plan, "wp2": plan, "wp3": plan, "other": plan},
@@ -659,7 +661,8 @@ def test_heat_storage_targets(monkeypatch):
     )
     lv = SimpleNamespace(levels={1: "x", 0: "y"}, level_kwh=lambda slot: 3.5 + slot)
     model = _hs_model({"wp1": (None, lv), "wp3": (None, lv)})
-    assert hst.heat_storage_targets(model, forced=("wp3", "wp2")) == {"wp1": 48.0, "wp2": 0.0, "wp3": 55.0}
+    # Sent: the end of the run minus the tolerance (2 K).
+    assert hst.heat_storage_targets(model, forced=("wp3", "wp2")) == {"wp1": 46.0, "wp2": 0.0, "wp3": 53.0}
     assert calls == [(2, 4.5), (0, None), (1, 3.5)]
     with pytest.raises(ValueError, match="Ladeziel wp3: Speicherstand fehlt im MILP."):
         hst.heat_storage_targets(_hs_model({"wp1": (None, lv)}))

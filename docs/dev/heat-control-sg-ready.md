@@ -605,6 +605,69 @@ and as the reference for the observability.
 maximum exist. The check of `τ_store = C / H` against the P1 recording (standstill periods)
 is a separate validation once a few weeks of data exist; it does not block the build.
 
+### 8.7 Run control with the controller (decided 2026-12-11)
+
+**Finding.** On the reference plant (Live data 2026-12-03..12-11) Earnie took the store target
+back after each planned slot, while the controller ends a charge only when its request sensor
+reaches the target. The slot clock won: 13 of 35 started runs ended inside their last slot,
+S5 reached the target in 15, and the controller started again on its own soon after. Since 2.8
+the heat pump starts about 8 times a day instead of about 5 (2.7), the median run is one slot.
+Three causes in the code: (1) the target falls to 0 as soon as slot 0 of a new plan has no run;
+(2) the heat pump is on/off with a fixed heat per slot, so holding a narrow band is a knapsack
+(band slack, long solves); (3) the pulse limit per day holds only for the rest of the day in each
+cycle: starts already made today, Earnie's or the controller's own, are not counted, so with a
+new plan every 15 min the limit binds nothing.
+
+**Decision (maintainer, 2026-12-11).** Applies to a Live heat pump with a store plan; items 1
+and 2 only where the store target signal is mapped (level 2).
+
+1. **Hold the target until the controller ends the charge.** A run that has started (the heat
+   pump ran in the closed slot and the previous cycle sent a target) is held: the plan must keep
+   the heat pump on until the store level reaches the level of the held target. In the MILP: an
+   AND chain `f[t] = f[t−1] ∧ on[t]` (`f[−1] = 1`, continuous, exact on binaries) and
+   `level[t−1] ≥ L_held − capacity · (on[t] + 1 − f[t−1])`, i.e. the first slot off the held run
+   needs the level at the target. No new binary. The hold lasts at most `HOLD_MAX_SLOTS` slots
+   (a target the controller does not reach, e.g. during a hot-water priority, must not bind the
+   plan for ever); the plan may extend the run, so the target sent is the planned end of the run
+   and never below the held one. A hold that ends by the limit is logged.
+2. **Partial last slot.** The heat pump gets a power variable `p[t]` with
+   `p[t] ≤ P · on[t]` and `p[t] ≥ P · (on[t] + on[t+1] − 1)`: every slot of a run is full except
+   its last, which may carry any energy up to a full slot. It is priced with that energy at the
+   slot's price. The target sent is the planned store temperature at the end of the run, as
+   before (`heat_storage_target.store_charge_target_c`). The controller ends the charge at the
+   target, which is what the partial slot models; it also takes the knapsack out of the band.
+3. **Minimum run per start** from the existing field „Mindestlaufzeit (Viertelstunden)“ of the
+   heating system (`min_on_quarterhours`, already a constraint on the number of on-slots). With
+   the partial last slot the first `min_on_quarterhours` slots of a run are full:
+   `p[t + N − 1] ≥ P · (on[t] − on[t−1])`, so a run lasts at least N slots. Reference plant: 2
+   (30 min; manufacturers recommend 20–30 min for a brine heat pump). The controller keeps its
+   own 10 min.
+4. **The pulse limit counts today's starts.** Starts are counted from the measured power of the
+   closed slots (a slot above `HP_RUN_THRESHOLD_KW` after one below it, the definition of the
+   check), Earnie's and the controller's own alike; the limit of the plan for today is
+   `max_pulses_per_day − starts so far`, and a heat pump running now continues its counted run.
+   The same counter is the metric *starts per day* (median run length, observability).
+5. **Levels 0 and 1** (no target): no hold and no partial slot, the controller charges to its own
+   setpoint once it runs (D3 of 8.6 stays). Minimum run (3) and the counted pulse limit (4)
+   apply.
+
+6. **The controller's hysteresis** (added the same day, maintainer): the band's tolerance is the
+   controller's switch difference on both sides (`ThermalBand`: requests heat below setpoint −
+   tolerance, ends at setpoint + tolerance; reference plant: UVR `HZ_ANF` −2 / +2 K, Loxone
+   passes Earnie's value unchanged). So Earnie sends **the planned end of the run minus the
+   tolerance** (`heat_storage_target.controller_target_c`), and a held run ends at the sent value
+   plus the tolerance. A charge the controller starts is at least `2 · tolerance · C` of heat, so
+   every planned start (target mapped) takes at least that much electricity at the store's lowest
+   COP (`heat_pump_run_control.add_minimum_start_heat`); a run the controller would not start is
+   not planned. No new parameter: the tolerance is `heat_storage.tolerance_c` or the backend's
+   `get_temperature_heat_storage_tolerance`, and it must match the controller.
+
+**Check after the rollout:** the median run per day (`heat_control.runs`). Reference plant: 4 K ×
+1.03 kWh/K ≈ 4.1 kWh per charge, ≈ 45–50 min at the data sheet's ≈ 5.5 kW of heat. Only if the
+median stays below about 30 min, widen the switch differences in the controller and set
+`tolerance_c` to the same value (a wider hysteresis keeps the store hotter on average, at a
+lower COP).
+
 ## 9. Translation in the smart home
 
 ### 9.1 Generic recipe

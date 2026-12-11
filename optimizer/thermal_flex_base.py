@@ -149,8 +149,8 @@ def add_max_pulses_per_day_constraints(
     prefix: str,
     continuing: bool = False,
 ) -> None:
-    """Begrenzt Block-Starts pro Kalendertag."""
-    if max_pulses <= 0 or not day_indices:
+    """Begrenzt Block-Starts pro Kalendertag (``max_pulses`` 0: keine neuen Starts)."""
+    if max_pulses < 0 or not day_indices:
         return
     sorted_idx = sorted(day_indices)
     starts: list = []

@@ -2,6 +2,11 @@
 
 Archive of completed work. Open todos → [Backlog.md](Backlog.md) · Bugfixes → [Backlog-Bugfixes.md](Backlog-Bugfixes.md).
 
+### HeatControl starts per day as a metric (2026-12-11)
+
+- [x] **HeatControl — starts per day as a metric** `[qual]` *(from the reference-plant check of 2026-12-11)*: the number of heat pump starts and the run lengths per day are nowhere recorded; the check had to rebuild them from `closed_interval.flex_kw`. Add a daily count of starts and the median run length per heat pump to the observability (and the day close), so any change of HeatControl shows its effect. **Done when:** the value is recorded per day and a test covers the count on a synthetic day.
+  - **Done (2026-12-11):** counted from `closed_interval.flex_kw` per heat pump (`optimizer/heat_pump_runs.py`, `runtime_store/heat_pump_run_store.py`, file `heat_pump_runs.json`); `thermal_observability[].heat_control.runs` holds today and the previous day (`starts`, `runs`, `median_run_min`), the day change is logged; the same counter feeds the pulse limit of § 8.7. Test `tests/test_heat_pump_runs.py::test_starts_and_runs_of_a_synthetic_day`. User docs `docs/konfiguration/flexible-verbraucher.md` (Historie).
+
 ### Doc review checklist since v2.3.2 closed (2026-12-11)
 
 - [x] **Doc review checklist (since `v2.3.2`)** `[dev]`: the old checklist of the official docs, kept outside this repo since the 2.7 cycle, is closed; every row was done. Its passes are archived here: Priority 1 user docs since `v2.3.2` (handbook, EHAL-Com, Loxone signals, LoxBerry, adapter choice, HA / evcc, OpenEMS lab, landing pages), 2.5.0 quarter-hour MILP wording (2026-08-16), 2.6.0 HA / HouseSim / entity-scoped (2026-09-25), the doc↔code sync passes alpha.9 and alpha.11 (2026-09-29). Its last part, the full review before 2.7.0-alpha (2026-10-17), was finished in [`docs/dev/done/doc-review-checklist-2.7.0.md`](../docs/dev/done/doc-review-checklist-2.7.0.md); later releases keep their own checklist under `docs/dev/done/`.

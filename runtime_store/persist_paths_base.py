@@ -242,6 +242,10 @@ def capacity_peak_store_file() -> str:
     return runtime_path("capacity_peaks.json")
 
 
+def heat_pump_runs_file() -> str:
+    return runtime_path("heat_pump_runs.json")
+
+
 def import_cap_report_file() -> str:
     return runtime_path("import_cap_report.json")
 

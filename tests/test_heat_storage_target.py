@@ -195,7 +195,15 @@ def test_targets_from_model_read_the_level_after_the_run():
         live_store_plans={"waermepumpe": _plan()},
         live_store_levels={"waermepumpe": (None, levels)},
     )
-    assert heat_storage_targets(model) == {"waermepumpe": pytest.approx(39.0)}
+    # The run ends at 39 °C; the controller ends a charge at its value + tolerance (2 K).
+    assert heat_storage_targets(model) == {"waermepumpe": pytest.approx(37.0)}
+
+
+def test_the_controller_gets_the_end_of_the_run_minus_its_tolerance():
+    from optimizer.heat_storage_target import NO_TARGET_C, controller_target_c
+
+    assert controller_target_c(_plan(), 38.0) == 36.0
+    assert controller_target_c(_plan(), NO_TARGET_C) == NO_TARGET_C
 
 
 @pytest.mark.parametrize(
@@ -225,5 +233,6 @@ def test_observability_gets_target_and_deviation():
         "operating_mode": 6,
         "deviation": "fault",
         "store_level": None,
+        "runs": {"today": None, "previous_day": None},
     }
     assert "heat_control" not in items[1]

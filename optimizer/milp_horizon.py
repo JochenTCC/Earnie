@@ -320,6 +320,7 @@ def _add_consumer_var_block(
             rem,
             ev_params,
             continue_on=bool(continue_on.get(cid, False)),
+            charge_kw=block.consumer_milp_charge_kw[cid],
         )
     return block
 

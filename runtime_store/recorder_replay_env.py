@@ -173,6 +173,7 @@ def _write_start_state_files(env_root: Path, start_state: dict[str, Any]) -> Non
         ("flexible_consumers_state", "flexible_consumers_state.json"),
         ("pv_counter_state", "pv_counter_state.json"),
         ("run_state", "optimizer_run_state.json"),
+        ("heat_pump_runs", "heat_pump_runs.json"),
     )
     for key, filename in mapping:
         payload = start_state.get(key)

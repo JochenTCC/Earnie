@@ -43,7 +43,9 @@ from live_cycle.inputs import (
     read_cycle_inputs,
     resolve_consumers,
 )
+from live_cycle import heat_pump_runs
 from live_cycle.prepare import prepare_plan_inputs
+from runtime_store.planning_clock import planning_now as run_planning_now
 from live_cycle.control import derive_control, solve_cycle
 from live_cycle.writes import (
     dispatch_setpoints,
@@ -124,6 +126,7 @@ def _finalize_previous_interval() -> dict | None:
     _last_closed_interval = power_interval_sampler.finalize_closed_interval(previous_slot)
     if _last_closed_interval is not None:
         _record_month_peak(_last_closed_interval)
+        heat_pump_runs.book_closed_interval(_last_closed_interval)
     return _last_closed_interval
 
 
@@ -382,6 +385,10 @@ def _main_cycle(
         return False
     current_soc = plausible_soc(inputs, plausibility_interval)
     consumers = resolve_consumers(inputs)
+    # Before the recorder's start state: a replay sees the same heat pump run state.
+    heat_pump_runs.mark_cycle_start(
+        consumers.live_consumers, inputs.flex_kw_for_matrix, run_planning_now()
+    )
     recorder_token = begin_recording(inputs, current_soc, consumers.targets)
     with timing.phase("prepare"):
         prepared = prepare_plan_inputs(inputs, consumers, current_soc, recorder_token)
@@ -405,6 +412,7 @@ def _main_cycle(
             solved.consumer_pv_follow,
         )
         writes = dispatch_setpoints(control, solved, prepared, powerstation.writes)
+        heat_pump_runs.record_sent_targets(control.heat_storage_targets, run_planning_now())
         from optimizer.powerstation_live import update_reserve_fill_basis
         from optimizer.slot_duration import DEFAULT_DT_H
 

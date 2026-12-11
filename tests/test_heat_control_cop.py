@@ -520,8 +520,10 @@ def test_forced_charge_targets_the_upper_end_of_the_band():
 
     plan = _cop_plan(store_max_c=60.0, target_mapped=True)
     model = _run_model(plan)
-    assert heat_storage_targets(model)[_CID] == pytest.approx(_BAND.setpoint_c)
-    assert heat_storage_targets(model, [_CID])[_CID] == pytest.approx(60.0)
+    # The controller gets the end of the run minus the band's tolerance (design § 8.7).
+    tolerance = _BAND.tolerance_c
+    assert heat_storage_targets(model)[_CID] == pytest.approx(_BAND.setpoint_c - tolerance)
+    assert heat_storage_targets(model, [_CID])[_CID] == pytest.approx(60.0 - tolerance)
 
 
 def test_state_4_is_written_for_a_forced_heat_pump():

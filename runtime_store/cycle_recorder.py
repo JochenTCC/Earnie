@@ -225,7 +225,11 @@ def _collect_start_state(
     charging_contexts: dict | None,
     targets: dict | None,
 ) -> dict[str, Any]:
-    from runtime_store.persist_paths import consumer_state_file, pv_counter_state_file
+    from runtime_store.persist_paths import (
+        consumer_state_file,
+        heat_pump_runs_file,
+        pv_counter_state_file,
+    )
     from runtime_store import run_state
 
     return {
@@ -233,6 +237,8 @@ def _collect_start_state(
         "soc_percent_by_ess": _json_safe(soc_percent_by_ess or {}),
         "flexible_consumers_state": _read_json_file(consumer_state_file()),
         "pv_counter_state": _read_json_file(pv_counter_state_file()),
+        # HeatControl § 8.7: starts today, running now, held store target.
+        "heat_pump_runs": _read_json_file(heat_pump_runs_file()),
         "run_state": run_state.load_run_state(),
         "charging_contexts": _json_safe(charging_contexts or {}),
         "targets": _json_safe(targets or {}),

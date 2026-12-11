@@ -375,7 +375,9 @@ morning window.
   the plan still counts with a constant efficiency and would charge hot too often. With
   the switch-off difference of 2.5 K at S5 the high value is `setpoint_c` minus 2.5 K, so
   that a charge ends at the configured setpoint. Since 2026-12-03 the switch-off difference
-  is 2.0 K, so the high value has to be `setpoint_c` minus 2.0 K. Hot water is not affected (own request,
+  is 2.0 K, so the high value has to be `setpoint_c` minus 2.0 K. Earnie's store target goes
+  to the controller unchanged (maintainer, 2026-12-11); Earnie sends the planned end minus the
+  tolerance (`tolerance_c` = 2.0 K = the switch differences of `HZ_ANF`, design § 8.7). Hot water is not affected (own request,
   sensor S3). Set in Loxone on 2026-11-15; the values of section 3.4 show the state before. With a floor heating
   setpoint of 31.5 °C at 1 °C outside, the low value lies above the floor heating curve on
   most days: it acts as the permanent boost that section 5 advises against, and is to be

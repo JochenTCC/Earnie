@@ -2,6 +2,7 @@
 from thermal_flex_context)."""
 from __future__ import annotations
 
+import logging
 from dataclasses import replace
 from datetime import date
 from typing import TYPE_CHECKING
@@ -24,6 +25,8 @@ from optimizer.thermal_store_model import add_store_level
 
 if TYPE_CHECKING:
     from optimizer.milp_horizon import MilpHorizonModel
+
+logger = logging.getLogger(__name__)
 
 
 def _add_fuel_parent_rod_caps(
@@ -236,6 +239,9 @@ def _add_live_store_consumer(
     level = _add_live_store_level(
         model, matrix, schedule_indices, consumer, rods, store, book, on_at
     )
+    if plan.target_mapped and cid in model.consumer_p:
+        _add_live_start_heat(model, plan, cid, store, running_day is not None)
+        _add_live_held_run(model, plan, cid, on_vars, store, level, book, eligible_set)
     if model.live_store_levels is None:
         model.live_store_levels = {}
     model.live_store_levels[cid] = (store, level)
@@ -290,18 +296,90 @@ def _add_live_store_pulses(
     eligible_set: set[int],
     running_day: date | None,
 ) -> None:
-    """The heat pump's pulse limit per day still applies beside the Live store level."""
+    """The heat pump's pulse limit per day still applies beside the Live store level.
+
+    On the plan's first day it counts the starts measured so far today, the controller's own
+    included (HeatControl § 8.7, item 4).
+    """
+    from optimizer.heat_pump_run_control import pulse_budget_today
+    from runtime_store import heat_pump_run_store
+    from runtime_store.planning_clock import planning_now
+
     cid = str(consumer["id"])
     on_vars = model.consumer_on[cid]
     max_pulses = _max_pulses_per_day(consumer)
+    starts_today = heat_pump_run_store.plan_run_inputs(cid, planning_now()).starts_today
+    first_day = matrix[0]["date"] if matrix else None
     days = sorted({matrix[index]["date"] for index in eligible_set})
     for day in days:
         day_indices = [i for i in _indices_for_date(matrix, day) if i in eligible_set]
+        budget = (
+            pulse_budget_today(max_pulses, starts_today) if day == first_day else max_pulses
+        )
         add_max_pulses_per_day_constraints(
             model.prob,
             on_vars,
             day_indices,
-            max_pulses=max_pulses,
+            max_pulses=budget,
             prefix=f"{cid}_{day.isoformat()}",
             continuing=running_day is not None and day == running_day,
         )
+
+
+def _add_live_start_heat(model: MilpHorizonModel, plan, cid: str, store, continuing: bool) -> None:
+    """A planned start charges at least the controller's hysteresis (§ 8.7, start condition)."""
+    from optimizer.heat_pump_run_control import add_minimum_start_heat, start_heat_electric_kwh
+
+    add_minimum_start_heat(
+        model.prob,
+        cid,
+        model.consumer_on[cid],
+        model.consumer_p[cid],
+        float(model.consumer_milp_charge_kw[cid]),
+        float(model.dt_h),
+        start_heat_electric_kwh(store, plan.band.tolerance_c, plan.capacity_kwh_per_k),
+        continuing=continuing,
+    )
+
+
+def _add_live_held_run(
+    model: MilpHorizonModel,
+    plan,
+    cid: str,
+    on_vars: list,
+    store,
+    level,
+    book: list[int],
+    eligible_set: set[int],
+) -> None:
+    """A started run keeps going until the store reaches the target it was sent (§ 8.7, 1)."""
+    from optimizer.heat_pump_run_control import add_held_run, hold_slots
+    from optimizer.heat_pump_runs import HOLD_MAX_MINUTES
+    from runtime_store import heat_pump_run_store
+    from runtime_store.planning_clock import planning_now
+
+    inputs = heat_pump_run_store.plan_run_inputs(cid, planning_now())
+    if inputs.held_target_c is None:
+        return
+    slots = hold_slots(inputs.held_minutes, float(model.dt_h), HOLD_MAX_MINUTES)
+    if slots <= 0:
+        logger.warning(
+            "Wärmepumpe %s: Lauf seit %.0f min, Ladeziel %.1f °C nicht erreicht; der Plan hält "
+            "ihn nicht länger (Grenze %.0f min).",
+            cid,
+            inputs.held_minutes,
+            inputs.held_target_c,
+            HOLD_MAX_MINUTES,
+        )
+        return
+    window: list[int] = []
+    for slot in book[:slots]:
+        if slot not in eligible_set:
+            break
+        window.append(slot)
+    # The controller ends the held charge at the sent value + its tolerance (§ 8.7).
+    held_end_c = min(inputs.held_target_c + float(plan.band.tolerance_c), plan.charge_max_c)
+    held_level = (held_end_c - plan.band.min_c) * plan.capacity_kwh_per_k
+    add_held_run(
+        model, cid, on_vars, level, store.start_kwh, held_level, store.capacity_kwh, window
+    )

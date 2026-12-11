@@ -18,6 +18,7 @@ from typing import Any
 logger = logging.getLogger(__name__)
 
 NO_TARGET_C = 0.0
+_SLOT_MINUTES = 15.0
 _RUN_EPS_KW = 1e-3
 
 # Operating modes (ehal.heat_fields.OPERATING_MODES) in which a planned run cannot happen.
@@ -92,10 +93,24 @@ def _level_after_run(levels: dict, cid: str, run: list[float]) -> float:
     return level_vars.level_kwh(last_slot)
 
 
-def heat_storage_targets(model: Any, forced: tuple[str, ...] | list[str] = ()) -> dict[str, float]:
-    """Charge target per heat pump with a Live store plan (empty outside Live).
+def controller_target_c(plan: Any, end_c: float) -> float:
+    """Value sent for a charge that should end at ``end_c`` (design § 8.7).
 
-    A heat pump in ``forced`` (state 4) gets the upper end of its band as the target.
+    The controller works with the band's hysteresis on its charge sensor: it requests heat
+    below setpoint − tolerance and ends the charge at setpoint + tolerance (``ThermalBand``).
+    So a charge ends at ``end_c`` when the controller gets ``end_c − tolerance``.
+    """
+    if end_c <= NO_TARGET_C:
+        return NO_TARGET_C
+    return round(float(end_c) - float(plan.band.tolerance_c), 1)
+
+
+def heat_storage_targets(model: Any, forced: tuple[str, ...] | list[str] = ()) -> dict[str, float]:
+    """Target sent per heat pump with a Live store plan (empty outside Live).
+
+    The planned end of the present run, minus the controller's tolerance
+    (``controller_target_c``). A heat pump in ``forced`` (state 4) ends at the upper end of
+    its band.
     """
     plans = getattr(model, "live_store_plans", None) or {}
     levels = getattr(model, "live_store_levels", None) or {}
@@ -106,15 +121,17 @@ def heat_storage_targets(model: Any, forced: tuple[str, ...] | list[str] = ()) -
             continue
         run = planned_run_kw(model, cid)
         level_after = _level_after_run(levels, cid, run) if run else None
-        target = store_charge_target_c(plan, len(run), level_after)
+        end = store_charge_target_c(plan, len(run), level_after)
         if run and cid in forced:
-            target = round(float(plan.charge_max_c), 1)
+            end = round(float(plan.charge_max_c), 1)
+        target = controller_target_c(plan, end)
         out[cid] = target
         if target > 0:
             logger.info(
-                "Ladeziel %s: %.1f °C (Start %.1f °C, Band bis %.1f °C)",
+                "Ladeziel %s: %.1f °C (Ladeende %.1f °C, Start %.1f °C, Band bis %.1f °C)",
                 cid,
                 target,
+                end,
                 plan.start_temp_c,
                 plan.charge_max_c,
             )
@@ -175,9 +192,13 @@ def attach_targets_to_observability(
     consumer_powers: dict[str, float],
     levels: dict[str, dict] | None = None,
 ) -> None:
-    """Add ``heat_control`` (target, planned run, deviation, planned store level) to the
-    heat-storage items."""
+    """Add ``heat_control`` (target, planned run, deviation, planned store level, starts and
+    run lengths per day) to the heat-storage items."""
     from ehal.heat_fields import KIND_OPERATING_MODE
+    from runtime_store import heat_pump_run_store
+    from runtime_store.planning_clock import planning_now
+
+    now = planning_now()
 
     for item in observability or []:
         if not isinstance(item, dict) or item.get("kind") != "heat_storage":
@@ -199,4 +220,6 @@ def attach_targets_to_observability(
             "operating_mode": mode,
             "deviation": deviation,
             "store_level": (levels or {}).get(cid),
+            # HeatControl § 8.7: measured starts and runs (today so far, previous day).
+            "runs": heat_pump_run_store.day_metrics(cid, now, _SLOT_MINUTES),
         }

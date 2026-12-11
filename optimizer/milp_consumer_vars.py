@@ -194,7 +194,10 @@ def _add_consumer_power_variables(
     eauto_milp_params: dict[str, float] | None,
     *,
     continue_on: bool = False,
+    charge_kw: float | None = None,
 ) -> None:
+    from .heat_pump_run_control import add_partial_slot_power, partial_last_slot_applies
+
     cid = consumer["id"]
     consumer_on[cid] = [
         pulp.LpVariable(f"{cid}_on_{t}", cat=pulp.LpBinary)
@@ -206,9 +209,23 @@ def _add_consumer_power_variables(
         consumer_on[cid],
         consumer["min_on_quarterhours"],
         cid,
-        on_before_horizon=generic_continuing,
+        # A heat pump running at the plan start (HeatControl § 8.7) continues its run: its
+        # minimum run is not asked again; generic flex also forces slot 0.
+        on_before_horizon=continue_on,
         force_on_at_start=generic_continuing,
     )
+    if partial_last_slot_applies(consumer, matrix):
+        if charge_kw is None:
+            raise ValueError(f"Wärmepumpe {cid}: MILP-Leistung fehlt für den Teilslot.")
+        consumer_p[cid] = add_partial_slot_power(
+            prob,
+            str(cid),
+            consumer_on[cid],
+            float(charge_kw),
+            min_on_slots=_min_on_hours(consumer),
+            continuing=continue_on,
+        )
+        return
     if not milp_uses_power_setpoint(
         consumer, matrix, remaining_kwh, eauto_milp_params
     ):

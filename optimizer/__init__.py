@@ -332,12 +332,26 @@ def get_generic_flex_continue_on(
     charging_contexts: dict[str, dict] | None = None,
     consumers: list | None = None,
 ) -> dict[str, bool]:
-    """Offene generic-min_on-Blöcke für den nächsten MILP-Schritt (Live-Pfad)."""
+    """Consumers that run on at the plan start (Live path).
+
+    Generic flex: an open min_on block. House heat pump: running at the cycle start
+    (``heat_pump_run_store``, HeatControl § 8.7), so the plan continues its run instead of
+    counting a new start.
+    """
+    from runtime_store import heat_pump_run_store
+
     from .generic_flex_run import continue_on_from_state
+    from .thermal_flex_base import is_thermal_flex_consumer
 
     active = _active_consumers(consumers)
     state = _load_consumer_state(charging_contexts, active)
-    return continue_on_from_state(state, active)
+    result = continue_on_from_state(state, active)
+    now = planning_now()
+    for consumer in active:
+        if is_thermal_flex_consumer(consumer):
+            cid = str(consumer["id"])
+            result[cid] = heat_pump_run_store.plan_run_inputs(cid, now).running_now
+    return result
 
 
 def _book_active_consumer_deliveries(
