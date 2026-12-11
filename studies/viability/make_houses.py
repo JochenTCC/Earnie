@@ -232,8 +232,9 @@ def _profile(house: DerivedHouse, params: dict, annual_kwh: float, appliances: l
     return doc
 
 
-def _components(house: DerivedHouse, params: dict, *, performance_ratio: float) -> tuple[dict, list[str], list[str]]:
-    """Earnie's backtest PV is irradiance × kWp without losses; ``kwp`` × PR models them."""
+def _components(house: DerivedHouse, params: dict) -> tuple[dict, list[str], list[str]]:
+    """Nominal kWp; Earnie's PV model takes module temperature and the template's
+    ``dc_loss_fraction`` into account (SUSI P3b), η_inv acts on the inverter."""
     assumptions = params["annahmen"]
     doc = _load(SHARE / "components.example.json")
     battery_template, pv_template = doc["batteries"][0], doc["pv_systems"][0]
@@ -264,8 +265,8 @@ def _components(house: DerivedHouse, params: dict, *, performance_ratio: float) 
         system = copy.deepcopy(pv_template)
         system.update(
             id=f"pv_{name}",
-            label=f"{kwp:g} kWp {name} (PR {performance_ratio:g})",
-            kwp=round(kwp * performance_ratio, 3),
+            label=f"{kwp:g} kWp {name}",
+            kwp=round(kwp, 3),
             pv_tilt=assumptions["pv_neigung_grad"],
             pv_azimuth=azimuth,
         )
@@ -360,9 +361,7 @@ def write_pack(house: DerivedHouse, params: dict, root: Path, *, annual_kwh: flo
     _dump(config_dir / "config.json", config)
     appliances = build_appliances(house, params, config_dir)
     _dump(config_dir / "house_profiles.json", _profile(house, params, annual_kwh or house.demand_kwh, appliances))
-    components, battery_ids, pv_ids = _components(
-        house, params, performance_ratio=params["annahmen"]["pv_performance_ratio"]
-    )
+    components, battery_ids, pv_ids = _components(house, params)
     _dump(config_dir / "components.json", components)
     scenarios = _load(SHARE / "backtesting_scenarios.minimal.json")
     scenarios.update(params["solver"])

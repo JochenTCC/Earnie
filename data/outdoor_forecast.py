@@ -27,9 +27,11 @@ HOURLY_TEMP_VAR = "temperature_2m"
 HOURLY_TILTED_VAR = "global_tilted_irradiance"
 
 _CACHE: dict[tuple[float, float, int], tuple[datetime, list[tuple[datetime, float]]]] = {}
-# (lat, lon, forecast_days, tilt, azimuth, horizon token) → (fetched_at, hourly W/m²)
+# (lat, lon, forecast_days, tilt, azimuth, horizon token)
+#   → (fetched_at, hourly W/m², hourly °C of the same request)
 _TILTED_CACHE: dict[
-    tuple[float, float, int, int, int, str], tuple[datetime, list[tuple[datetime, float]]]
+    tuple[float, float, int, int, int, str],
+    tuple[datetime, list[tuple[datetime, float]], list[tuple[datetime, float]]],
 ] = {}
 _CACHE_TTL = timedelta(minutes=30)
 # Longest series fetched while a cycle is open (recorder). None outside a cycle.
@@ -69,6 +71,8 @@ class IrradianceFetchFailedWhenRecorded(IrradianceNotRecorded):
 
 _HOURS_KEY = "hours"
 _READS_KEY = "reads"
+# Air temperature of the same request, recorded when the PV model read it (SUSI P3b).
+_TEMPERATURE_KEY = "temperature_c"
 
 
 class _IrradianceReplay:
@@ -339,6 +343,62 @@ def get_hourly_tilted_irradiance_forecast_wm2(
 ) -> list[float]:
     """Hourly global tilted irradiance (W/m²) for one surface over ``horizon`` hours.
 
+    See :func:`_tilted_forecast`.
+    """
+    return _tilted_forecast(
+        horizon=horizon,
+        tilt_deg=tilt_deg,
+        azimuth_deg=azimuth_deg,
+        latitude=latitude,
+        longitude=longitude,
+        start=start,
+        shading=shading,
+        with_temperature=False,
+    )[0]
+
+
+def get_hourly_tilted_pv_forecast_inputs(
+    *,
+    horizon: int,
+    tilt_deg: float,
+    azimuth_deg: float,
+    latitude: float,
+    longitude: float,
+    start: datetime | None = None,
+    shading=None,
+) -> tuple[list[float], list[float]]:
+    """Tilted irradiance (W/m²) and air temperature (°C) per hour from the same request, for
+    the PV temperature model (SUSI P3b). Both are recorded for the replay; a recording made
+    before the temperature was recorded raises :class:`RecordedIrradianceMissing`.
+    """
+    wm2, temps = _tilted_forecast(
+        horizon=horizon,
+        tilt_deg=tilt_deg,
+        azimuth_deg=azimuth_deg,
+        latitude=latitude,
+        longitude=longitude,
+        start=start,
+        shading=shading,
+        with_temperature=True,
+    )
+    assert temps is not None
+    return wm2, temps
+
+
+def _tilted_forecast(
+    *,
+    horizon: int,
+    tilt_deg: float,
+    azimuth_deg: float,
+    latitude: float,
+    longitude: float,
+    start: datetime | None,
+    shading,
+    with_temperature: bool,
+) -> tuple[list[float], list[float] | None]:
+    """Hourly global tilted irradiance (W/m²) for one surface over ``horizon`` hours, plus the
+    air temperature of the same request when ``with_temperature``.
+
     Same Open-Meteo conventions as the archive path (``tilt``/``azimuth`` rounded
     to whole degrees, azimuth 0° = south). One request also carries
     ``temperature_2m`` and seeds the outdoor-temperature cache for the location.
@@ -360,7 +420,10 @@ def get_hourly_tilted_irradiance_forecast_wm2(
     surface_key = tilted_surface_key(tilt, azimuth, shading)
     served = _irradiance_serve.get()
     if served is not None:
-        return _irradiance_from_recording(served, surface_key, start_dt, horizon)
+        wm2 = _irradiance_from_recording(served, surface_key, start_dt, horizon)
+        if not with_temperature:
+            return wm2, None
+        return wm2, _temperatures_from_recording(served, surface_key, start_dt, horizon)
     try:
         forecast_days = _required_forecast_days(start_dt, horizon)
 
@@ -373,7 +436,7 @@ def get_hourly_tilted_irradiance_forecast_wm2(
         if cached and cache_entry_fresh(
             cached[0].timestamp(), _CACHE_TTL.total_seconds(), now_epoch=now.timestamp()
         ):
-            hourly = cached[1]
+            hourly, hourly_temp = cached[1], cached[2]
         else:
             record_cycle_event(EVENT_WEATHER_FETCH)
             if shading is None:
@@ -408,20 +471,28 @@ def get_hourly_tilted_irradiance_forecast_wm2(
                     payload_transform=_shade,
                 )
             hourly = series[HOURLY_TILTED_VAR]
-            _TILTED_CACHE[cache_key] = (now, hourly)
-            _CACHE[(round(lat, 4), round(lon, 4), forecast_days)] = (now, series[HOURLY_TEMP_VAR])
+            hourly_temp = series[HOURLY_TEMP_VAR]
+            _TILTED_CACHE[cache_key] = (now, hourly, hourly_temp)
+            _CACHE[(round(lat, 4), round(lon, 4), forecast_days)] = (now, hourly_temp)
         vector = _map_to_horizon(
             hourly,
             start_dt,
             horizon,
             series_label=f"Einstrahlung ({HOURLY_TILTED_VAR}, Fläche {surface_key})",
         )
+        temps = (
+            _map_to_horizon(hourly_temp, start_dt, horizon, series_label="Temperatur")
+            if with_temperature
+            else None
+        )
     except Exception:
         # The caller takes its archive path; the replay must take it too (review 2026-11-30).
         _note_irradiance_read(surface_key, start_dt, horizon, ok=False)
         raise
-    _note_irradiance_read(surface_key, start_dt, horizon, ok=True, vector=vector)
-    return vector
+    _note_irradiance_read(
+        surface_key, start_dt, horizon, ok=True, vector=vector, temperatures=temps
+    )
+    return vector, temps
 
 
 def tilted_surface_key(tilt: int, azimuth: int, shading=None) -> str:
@@ -441,8 +512,10 @@ def _note_irradiance_read(
     *,
     ok: bool,
     vector: list[float] | None = None,
+    temperatures: list[float] | None = None,
 ) -> None:
-    """Record one read (start, horizon, outcome) and, when it succeeded, its hours."""
+    """Record one read (start, horizon, outcome) and, when it succeeded, its hours (and the
+    air temperature of the same request when the PV model asked for it)."""
     bucket = _capture.get()
     if bucket is None:
         return
@@ -454,6 +527,10 @@ def _note_irradiance_read(
     )
     for offset, value in enumerate(vector or []):
         surface[_HOURS_KEY][_hour_key(start, offset)] = float(value)
+    if temperatures is not None:
+        by_hour = surface.setdefault(_TEMPERATURE_KEY, {})
+        for offset, value in enumerate(temperatures):
+            by_hour[_hour_key(start, offset)] = float(value)
 
 
 def _recorded_read_ok(
@@ -522,6 +599,28 @@ def _irradiance_from_recording(
             raise RecordedIrradianceMissing(
                 f"start_state.tilted_irradiance, Fläche {surface_key}: keine Einstrahlung "
                 f"für {key} (Replay fragt {horizon} h ab {start_key})"
+            )
+        vector.append(float(by_hour[key]))
+    return vector
+
+
+def _temperatures_from_recording(
+    served: _IrradianceReplay, surface_key: str, start: datetime, horizon: int
+) -> list[float]:
+    """Recorded air temperature of the PV read; fail loud when the cycle did not record it."""
+    by_hour = served.recorded[surface_key].get(_TEMPERATURE_KEY)
+    if not isinstance(by_hour, dict):
+        raise RecordedIrradianceMissing(
+            f"start_state.tilted_irradiance, Fläche {surface_key}: keine Lufttemperatur "
+            "aufgezeichnet (Zyklus vor dem PV-Temperaturmodell aufgezeichnet)"
+        )
+    vector: list[float] = []
+    for offset in range(horizon):
+        key = _hour_key(start, offset)
+        if key not in by_hour:
+            raise RecordedIrradianceMissing(
+                f"start_state.tilted_irradiance, Fläche {surface_key}: keine Lufttemperatur "
+                f"für {key} (Replay fragt {horizon} h ab {_hour_key(start, 0)})"
             )
         vector.append(float(by_hour[key]))
     return vector

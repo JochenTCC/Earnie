@@ -91,6 +91,7 @@ def _write_live_pack(config_dir: Path, tariffs: dict) -> None:
                         "id": "roof",
                         "label": "Roof",
                         "kwp": 10.0,
+                        "dc_loss_fraction": 0.1,
                         "pv_tilt": 30.0,
                         "pv_azimuth": 180.0,
                         "inverter_id": "wr_main",

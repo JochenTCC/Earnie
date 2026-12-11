@@ -250,6 +250,7 @@ def test_upsert_pv_locks_after_bezeichnung_change(components_env):
             "label": "Dach Süd copy",
             "id_provisional_label": "Dach Süd copy",
             "kwp": 10.0,
+            "dc_loss_fraction": 0.1,
             "pv_tilt": 18.0,
             "pv_azimuth": 0.0,
             "inverter_id": "wr_main",
@@ -266,6 +267,7 @@ def test_upsert_pv_locks_after_bezeichnung_change(components_env):
         {
             "label": "Carport Ost",
             "kwp": 10.0,
+            "dc_loss_fraction": 0.1,
             "pv_tilt": 18.0,
             "pv_azimuth": -90.0,
             "inverter_id": "wr_main",

@@ -119,6 +119,7 @@ def test_resolve_pv_into_settings_multi():
             "id": "a",
             "label": "A",
             "pv_kwp": 4.0,
+            "dc_loss_fraction": 0.1,
             "pv_tilt": 20.0,
             "pv_azimuth": 0.0,
         },
@@ -126,6 +127,7 @@ def test_resolve_pv_into_settings_multi():
             "id": "b",
             "label": "B",
             "pv_kwp": 6.0,
+            "dc_loss_fraction": 0.1,
             "pv_tilt": 30.0,
             "pv_azimuth": -90.0,
         },
@@ -1677,6 +1679,7 @@ def test_live_scenario_resolves_entity_refs(tmp_path, monkeypatch):
                 "id": "roof",
                 "label": "Dach",
                 "kwp": 10.0,
+                "dc_loss_fraction": 0.1,
                 "pv_tilt": 30,
                 "pv_azimuth": 180,
                 "inverter_id": "wr_main"

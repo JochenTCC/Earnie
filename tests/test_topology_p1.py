@@ -318,7 +318,7 @@ def test_resolve_components_still_works_with_regulates_on():
     components = {
         "inverters": [_hybrid()],
         "batteries": [_house_bat(id="bat")],
-        "pv_systems": [{"id": "pv", "kwp": 6.0, "inverter_id": "wr_main"}],
+        "pv_systems": [{"id": "pv", "kwp": 6.0, "dc_loss_fraction": 0.1, "inverter_id": "wr_main"}],
     }
     resolved = resolve_components_into_settings(
         {"battery_ids": ["bat"], "pv_system_ids": ["pv"]},

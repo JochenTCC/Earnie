@@ -66,7 +66,13 @@ def build_synthetic(
     ensure_baseload_not_over_allocated(
         house_profile, context="cons_data-Generierung"
     )
-    climate = ModeledClimateContext.for_house_profile(house_profile, kwp=kwp)
+    from data.modeled_climate import planning_dc_loss_fraction
+
+    climate = ModeledClimateContext.for_house_profile(
+        house_profile,
+        kwp=kwp,
+        dc_loss_fraction=planning_dc_loss_fraction(config.get_planning_pv_systems()),
+    )
     df = build_synthetic_dataframe_from_house_profile(
         house_profile,
         start=start,

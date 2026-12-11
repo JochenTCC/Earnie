@@ -206,7 +206,9 @@ def _climate_ctx():
         lat=47.0,
         lon=15.0,
         timezone="Europe/Vienna",
-        pv_systems=[ModeledPvSystem(id="pv", label="PV", surface=surface, kwp=10.0)],
+        pv_systems=[
+            ModeledPvSystem(id="pv", label="PV", surface=surface, kwp=10.0, dc_loss_fraction=0.0)
+        ],
     )
     return ctx, surface
 
@@ -341,7 +343,7 @@ def test_review_data_15_temperature_chart_bundle_uses_horizon():
 def test_review_data_16_planning_pv_system_missing_field_raises(missing):
     from data.modeled_climate import _planning_systems_from_scenario
 
-    item = {"id": "roof", "pv_kwp": 8.0, "pv_tilt": 20.0, "pv_azimuth": 0.0}
+    item = {"id": "roof", "pv_kwp": 8.0, "dc_loss_fraction": 0.1, "pv_tilt": 20.0, "pv_azimuth": 0.0}
     item.pop(missing)
     with pytest.raises(ValueError, match=missing):
         _planning_systems_from_scenario({"_planning_pv_systems": [item]})
@@ -350,7 +352,7 @@ def test_review_data_16_planning_pv_system_missing_field_raises(missing):
 def test_review_data_16_planning_pv_system_non_dict_raises():
     from data.modeled_climate import _planning_systems_from_scenario
 
-    good = {"id": "roof", "pv_kwp": 8.0, "pv_tilt": 20.0, "pv_azimuth": 0.0}
+    good = {"id": "roof", "pv_kwp": 8.0, "dc_loss_fraction": 0.1, "pv_tilt": 20.0, "pv_azimuth": 0.0}
     with pytest.raises(ValueError, match="PV-Anlage"):
         _planning_systems_from_scenario({"_planning_pv_systems": [good, "east"]})
 

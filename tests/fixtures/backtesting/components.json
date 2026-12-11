@@ -48,6 +48,7 @@
             "kwp": 6.0,
             "pv_tilt": 18,
             "pv_azimuth": 28,
+            "dc_loss_fraction": 0.1,
             "inverter_id": "wr_main",
             "ehal_bindings": {}
         }

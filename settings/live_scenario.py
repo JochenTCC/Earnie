@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from typing import Any, Callable
 
+from house_config.pv_losses import DEFAULT_PV_DC_LOSS_FRACTION
 from settings.json_io import read_json_dict, write_json_dict
 
 RUNTIME_REF_KEYS = frozenset({
@@ -235,6 +236,8 @@ def get_planning_pv_systems(
             "pv_kwp": float(pv_kwp),
             "pv_tilt": float(pv_tilt or 0.0),
             "pv_azimuth": float(pv_azimuth or 0.0),
+            # Scalar PV without a component: the documented default (SUSI P3b).
+            "dc_loss_fraction": DEFAULT_PV_DC_LOSS_FRACTION,
         }
     ]
 

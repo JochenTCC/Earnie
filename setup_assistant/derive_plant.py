@@ -11,6 +11,8 @@ import math
 from dataclasses import dataclass
 from typing import Any
 
+from house_config.pv_losses import DEFAULT_PV_DC_LOSS_FRACTION
+
 from setup_assistant.proposal import (
     ORIGIN_ANSWER,
     ORIGIN_CALCULATED,
@@ -91,6 +93,7 @@ def _pv(
         "kwp": kwp,
         "pv_tilt": tilt,
         "pv_azimuth": azimuth,
+        "dc_loss_fraction": DEFAULT_PV_DC_LOSS_FRACTION,
     }
     prefix = "Geplant: " if planned else ""
     items = [

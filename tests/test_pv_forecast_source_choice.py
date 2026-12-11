@@ -32,7 +32,7 @@ def _reset(monkeypatch):
 
 def _one(primary: str):
     return pf._forecast_one_system(
-        **SYSTEM, target_hours=HOURS, shading=None, primary=primary
+        **SYSTEM, dc_loss_fraction=0.1, target_hours=HOURS, shading=None, primary=primary
     )
 
 
@@ -114,8 +114,8 @@ def test_status_names_the_primary_and_only_real_substitutes(monkeypatch):
         pf.config,
         "get_planning_pv_systems",
         lambda: [
-            {"id": "sued", "pv_kwp": 5.7, "pv_tilt": 18.0, "pv_azimuth": 26.0},
-            {"id": "nord", "pv_kwp": 6.8, "pv_tilt": 18.0, "pv_azimuth": -154.0},
+            {"id": "sued", "pv_kwp": 5.7, "dc_loss_fraction": 0.1, "pv_tilt": 18.0, "pv_azimuth": 26.0},
+            {"id": "nord", "pv_kwp": 6.8, "dc_loss_fraction": 0.1, "pv_tilt": 18.0, "pv_azimuth": -154.0},
         ],
     )
 

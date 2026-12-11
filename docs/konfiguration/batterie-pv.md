@@ -24,6 +24,7 @@ Im **Szenario-Explorer** (Verbrauchsdaten / cons_data) gilt für die PV-Linien:
 | `kwp` | kWp | `components.json` → `pv_systems[]` | Installierte PV-Leistung je Anlage; die Summe ergibt `pv_kwp`. Earnie warnt bei unplausiblen Werten, siehe [Plausibilität der PV-Leistung](#plausibilität-der-pv-leistung) |
 | `pv_tilt` | ° | `components.json` → `pv_systems[]` | Dachneigung **je Anlage** (bei mehreren Anlagen gibt es keine gemeinsame Neigung). Nachkommastellen sind erlaubt (z. B. `17.5`) |
 | `pv_azimuth` | ° | `components.json` → `pv_systems[]` | Ausrichtung je Anlage: `0` = Süd, `-90` = Ost, `90` = West |
+| `dc_loss_fraction` | 0–1 | `components.json` → `pv_systems[]` | DC-Verluste je Anlage außer der Modultemperatur: Verschmutzung, Mismatch, DC-Kabel, Alterung. Pflicht, Standard `0.1` (10 %); im Hauskonfigurator „DC-Verluste (%)“. Siehe [PV-Ertrag aus der Einstrahlung](#pv-ertrag-aus-der-einstrahlung) |
 | `latitude`, `longitude` | ° | `house_profiles.json` (über das Szenario) | Standort für die PV-Prognose (Forecast.Solar / Open-Meteo) |
 | `horizon_source`, `horizon` | – / ° | `house_profiles.json` | Horizont am Standort (Gelände, Gebäude, Bäume), siehe [Horizont](#horizont). Ohne die Felder rechnet Earnie mit freiem Horizont. |
 | `k_push_cent` | Cent/kWh | `tariffs.json` (Export-Tarif) | **Einspeisevergütung** |
@@ -160,7 +161,7 @@ Die Live-PV-Leistung (AC-Summe der Anlage) leitet Earnie aus den netzgekoppelten
 Earnie kennt zwei Quellen für die PV-Prognose:
 
 - **forecast.solar** mit Neigung, Ausrichtung und kWp des Felds, bei eingeschaltetem Horizont auch mit der Horizontlinie (siehe *Horizont* unten). Earnie fragt höchstens alle 15 min neu ab und hält ein Rate-Limit (HTTP 429) ein. Dazwischen nutzt es die letzte Antwort. Diese liegt auch in `runtime/pv_forecast_cache.json` und überbrückt so einen Neustart, solange sie höchstens 6 h alt ist. forecast.solar liefert die Leistung **zum** jeweiligen Zeitpunkt (volle Stunden sowie Sonnenauf- und -untergang). Earnie nimmt für jeden Slot den Mittelwert dieses Verlaufs über die Dauer des Slots. Damit stimmt die Slot-Energie mit der Stundenenergie von forecast.solar überein, auch in der Stunde von Sonnenauf- und -untergang.
-- **Open-Meteo-Einstrahlung** (`global_tilted_irradiance`, Wettermodell `best_match`: Open-Meteo wählt das passende Modell für den Standort) für Neigung und Ausrichtung des Felds. Die Leistung ist Einstrahlung / 1000 W/m² × kWp, wie im Backtesting.
+- **Open-Meteo-Einstrahlung** (`global_tilted_irradiance`, Wettermodell `best_match`: Open-Meteo wählt das passende Modell für den Standort) für Neigung und Ausrichtung des Felds, mit der Lufttemperatur (`temperature_2m`) aus derselben Abfrage. Die Leistung rechnet Earnie wie im Szenarien-Explorer, siehe [PV-Ertrag aus der Einstrahlung](#pv-ertrag-aus-der-einstrahlung). forecast.solar liefert die Leistung aus einem eigenen Modell; darauf rechnet Earnie keine DC-Verluste.
 
 Welche Quelle zuerst gilt, legt die **Hauptquelle der PV-Prognose** fest: Hauskonfigurator → Gruppe „Sonne & Horizont“ → „Anlagenweit“ (`plant.pv_forecast_source` in `house_profiles.json`, Werte `forecast_solar` oder `open_meteo`, ohne Eintrag forecast.solar). Die Einstellung gilt für alle Profile. Je PV-Feld geht Earnie so vor:
 
@@ -169,6 +170,18 @@ Welche Quelle zuerst gilt, legt die **Hauptquelle der PV-Prognose** fest: Hausko
 3. **Abbruch des Zyklus**, wenn auch die andere Quelle nicht antwortet. Earnie plant dann nicht mit erfundenen PV-Werten, sondern meldet einen Fehler und versucht es im nächsten Zyklus erneut, wie bei fehlenden Day-Ahead-Preisen.
 
 Die Quelle je PV-Feld steht im Laufzustand (`optimizer_run_state.json`, Feld `pv_forecast_sources`: `forecast_solar`, `open_meteo` oder `none` bei 0 kWp), die Hauptquelle im Feld `pv_forecast_primary`.
+
+### PV-Ertrag aus der Einstrahlung
+
+Wo Earnie den PV-Ertrag aus der Open-Meteo-Einstrahlung rechnet (Szenarien-Explorer, Jahresmodell, Prognose-Modus und PV-Prognose aus Open-Meteo im Live-Betrieb), gilt je PV-Feld und Stunde:
+
+**DC-Leistung = Einstrahlung / 1000 W/m² × kWp × Temperaturfaktor × (1 − `dc_loss_fraction`)**
+
+- **Temperaturfaktor** (Modell des Energieinstituts Vorarlberg, SUSI): Die Module sind 30 K wärmer als die Luft. Je Kelvin über 25 °C Modultemperatur sinkt die Leistung um 0,47 %. Bei 15 °C Lufttemperatur ist das Modul 45 °C warm, die Leistung liegt 9,4 % unter der Nennleistung; bei −5 °C liegt sie genau bei der Nennleistung.
+- **DC-Verluste** (`dc_loss_fraction`, Standard 10 %): Verschmutzung, Mismatch, DC-Kabel und Alterung.
+- **Wechselrichter:** Die Verluste des Wechselrichters kommen danach mit seinem Wirkungsgrad η_inv (`inverters[].efficiency`) dazu.
+
+Für ein 30°-Süddach in Vorarlberg (47,2° N) ergab das Wetterjahr 2025 so rund 1300 kWh je kWp auf der DC-Seite und rund 1250 kWh je kWp nach dem Wechselrichter (η_inv 0,96). Kennen Sie den echten Jahresertrag Ihrer Anlage, passen Sie die DC-Verluste so an, dass der Szenarien-Explorer ihn trifft.
 
 <a id="schnee-schalter"></a>
 

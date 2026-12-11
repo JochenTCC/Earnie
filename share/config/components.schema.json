@@ -258,7 +258,8 @@
       "description": "PV-Feld für Prognose und Backtesting.",
       "required": [
         "id",
-        "kwp"
+        "kwp",
+        "dc_loss_fraction"
       ],
       "properties": {
         "id": {
@@ -278,6 +279,12 @@
         "pv_azimuth": {
           "type": "number",
           "description": "0=Süd, -90=Ost, 90=West."
+        },
+        "dc_loss_fraction": {
+          "type": "number",
+          "minimum": 0,
+          "exclusiveMaximum": 1,
+          "description": "DC-Verluste außer Modultemperatur (Verschmutzung, Mismatch, Kabel, Alterung) als Anteil; Standard 0.10. Wechselrichterverluste stehen bei inverters[].efficiency."
         },
         "id_locked": {
           "type": "boolean",

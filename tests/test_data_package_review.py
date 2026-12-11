@@ -29,7 +29,12 @@ def test_open_meteo_pv_vector_accepts_aware_live_slots(monkeypatch, vienna):
     base = datetime.now().replace(minute=0, second=0, microsecond=0) - timedelta(hours=2)
 
     def fake_fetch(lat, lon, *, forecast_days, hourly_vars, extra_params=None, payload_transform=None):
-        return {var: [(base + timedelta(hours=i), 500.0) for i in range(72)] for var in hourly_vars}
+        # −5 °C air = STC cell temperature, so the PV model leaves 500 W/m² × 10 kWp at 5 kW.
+        values = {of.HOURLY_TEMP_VAR: -5.0}
+        return {
+            var: [(base + timedelta(hours=i), values.get(var, 500.0)) for i in range(72)]
+            for var in hourly_vars
+        }
 
     monkeypatch.setattr(of, "_fetch_open_meteo_hourly_vars", fake_fetch)
     of._TILTED_CACHE.clear()
@@ -37,7 +42,8 @@ def test_open_meteo_pv_vector_accepts_aware_live_slots(monkeypatch, vienna):
     slots = [now + timedelta(minutes=15 * i) for i in range(8)]
 
     vector = pf._open_meteo_pv_vector(
-        lat=47.0, lon=9.7, tilt=30, azimuth=0, kwp=10.0, target_hours=slots, shading=None
+        lat=47.0, lon=9.7, tilt=30, azimuth=0, kwp=10.0, dc_loss_fraction=0.0,
+        target_hours=slots, shading=None,
     )
 
     assert vector == [5.0] * 8

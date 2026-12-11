@@ -38,8 +38,11 @@ from data.open_meteo_climate_series import (  # noqa: F401
     _surface_wm2_column,
     _tilted_request,
     _unique_surfaces,
+    DEFAULT_PV_DC_LOSS_FRACTION,
     irradiance_wm2_to_pv_kw,
     irradiance_wm2_to_thermal_kwh,
+    pv_temperature_factor,
+    validate_dc_loss_fraction,
     utc_hourly_index_to_local_naive,
 )
 
@@ -284,67 +287,6 @@ def fetch_hourly_tilted_irradiance_day1_forecast_wm2_series(
             **transform,
         )
         chunks.append(payload[HOURLY_VAR_DAY1_FORECAST])
-    return _concat_hourly_chunks(chunks)
-
-
-def _fetch_pv_kw_chunk(
-    *,
-    lat: float,
-    lon: float,
-    tilt: float,
-    azimuth: float,
-    kwp: float,
-    timezone: str,
-    start: date,
-    end: date,
-) -> pd.Series:
-    payload = _fetch_hourly_archive_chunk(
-        lat=lat,
-        lon=lon,
-        timezone=timezone,
-        start=start,
-        end=end,
-        hourly_vars=HOURLY_VAR,
-        extra_params={
-            "tilt": int(round(tilt)),
-            "azimuth": int(round(azimuth)),
-        },
-    )
-    irradiance = payload[HOURLY_VAR]
-    return irradiance.apply(lambda value: irradiance_wm2_to_pv_kw(value, kwp))
-
-
-def fetch_hourly_pv_kw_series(
-    start: date,
-    end: date,
-    *,
-    lat: float,
-    lon: float,
-    tilt: float,
-    azimuth: float,
-    kwp: float,
-    timezone: str,
-) -> pd.Series:
-    """Stündliche PV-Leistung (kW) aus Open-Meteo global_tilted_irradiance."""
-    if end < start:
-        raise ValueError("Open-Meteo PV: end muss nicht vor start liegen.")
-    if kwp <= 0.0:
-        return pd.Series(dtype=float)
-
-    chunks: list[pd.Series] = []
-    for chunk_start, chunk_end in month_ranges(start, end + timedelta(days=1)):
-        chunks.append(
-            _fetch_pv_kw_chunk(
-                lat=lat,
-                lon=lon,
-                tilt=tilt,
-                azimuth=azimuth,
-                kwp=kwp,
-                timezone=timezone,
-                start=chunk_start,
-                end=chunk_end,
-            )
-        )
     return _concat_hourly_chunks(chunks)
 
 

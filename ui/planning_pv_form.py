@@ -12,6 +12,7 @@ from house_config.entity_id_lock import (
 from house_config.id_slug import slug_id
 from house_config.label_uniqueness import allocate_unique_label
 from house_config.inverter import INVERTER_TYPE_BATTERY
+from house_config.pv_losses import DEFAULT_PV_DC_LOSS_FRACTION
 from house_config.pv_power_plausibility import pv_power_warnings
 from ui.house_config_io import (
     get_live_scenario_refs,
@@ -84,6 +85,7 @@ def new_pv_system_template(
         "pv_kwp": float(source.get("pv_kwp", source.get("kwp", 10.0))),
         "pv_tilt": float(source.get("pv_tilt", source.get("tilt", 18.0))),
         "pv_azimuth": float(source.get("pv_azimuth", source.get("azimuth", 0.0))),
+        "dc_loss_fraction": float(source["dc_loss_fraction"]),
         "inverter_id": str(source.get("inverter_id") or "").strip()
         or _default_pv_inverter_id(),
     }
@@ -193,12 +195,14 @@ def _seed_pv_widget_state(
             existing.get("pv_azimuth", existing.get("azimuth", default_azimuth))
         )
         inverter_id = str(existing.get("inverter_id") or "").strip() or _default_pv_inverter_id()
+        dc_loss = float(existing["dc_loss_fraction"])
     else:
         label = allocate_unique_label("Dach Süd", list_pv_systems())
         kwp = 10.0
         tilt = float(default_tilt)
         azimuth = float(default_azimuth)
         inverter_id = _default_pv_inverter_id()
+        dc_loss = DEFAULT_PV_DC_LOSS_FRACTION
         _seed_pv_defaults_profile(session_scope, profiles, default_profile)
 
     st.session_state[_scoped_key(session_scope, "planning_pv_label")] = label
@@ -207,6 +211,9 @@ def _seed_pv_widget_state(
     st.session_state[_scoped_key(session_scope, "planning_pv_tilt")] = tilt
     st.session_state[_scoped_key(session_scope, "planning_pv_azimuth")] = azimuth
     st.session_state[_scoped_key(session_scope, "planning_pv_inverter_id")] = inverter_id
+    st.session_state[_scoped_key(session_scope, "planning_pv_dc_loss_percent")] = round(
+        dc_loss * 100.0, 2
+    )
 
 
 def _pv_widget_state_missing(session_scope: str) -> bool:
@@ -402,6 +409,19 @@ def _render_pv_fields(ctx: dict) -> dict:
         help="0 = Süd, -90 = Ost, 90 = West",
         key=_scoped_key(session_scope, "planning_pv_azimuth"),
     )
+    dc_loss_percent = labeled_number_input(
+        "DC-Verluste (%)",
+        min_value=0.0,
+        max_value=50.0,
+        step=1.0,
+        format="%g",
+        help=(
+            "Verschmutzung, Mismatch, DC-Kabel und Alterung. Die Modultemperatur rechnet "
+            "Earnie aus der Lufttemperatur, die Wechselrichterverluste stehen beim "
+            "Wechselrichter. Standard 10 %."
+        ),
+        key=_scoped_key(session_scope, "planning_pv_dc_loss_percent"),
+    )
     current_inv = str(
         ctx["existing"].get("inverter_id")
         or st.session_state.get(_scoped_key(session_scope, "planning_pv_inverter_id"))
@@ -413,6 +433,7 @@ def _render_pv_fields(ctx: dict) -> dict:
         "kwp": kwp,
         "tilt": tilt,
         "azimuth": azimuth,
+        "dc_loss_percent": dc_loss_percent,
         "inverter_id": inverter_id,
     }
 

@@ -124,6 +124,7 @@ def _write_id_only_config(config_dir, *, battery_wear_enabled: bool = False) -> 
                         "id": "roof",
                         "label": "Dach",
                         "kwp": 10.0,
+                        "dc_loss_fraction": 0.1,
                         "pv_tilt": 30,
                         "pv_azimuth": 180,
                         "inverter_id": "wr_main",

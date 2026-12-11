@@ -605,7 +605,7 @@ def _pv_scenario(systems: list[tuple[float, float, float]]) -> dict:
     return {
         "pv_kwp": sum(kwp for kwp, _tilt, _az in systems),
         "_planning_pv_systems": [
-            {"id": f"pv{i}", "pv_kwp": kwp, "pv_tilt": tilt, "pv_azimuth": az}
+            {"id": f"pv{i}", "pv_kwp": kwp, "dc_loss_fraction": 0.1, "pv_tilt": tilt, "pv_azimuth": az}
             for i, (kwp, tilt, az) in enumerate(systems)
         ],
     }

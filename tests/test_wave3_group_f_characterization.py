@@ -467,22 +467,25 @@ def test_surfaces_collectors_and_windows_dedup(monkeypatch):
 def test_planning_systems_from_list(monkeypatch):
     params = {
         "_planning_pv_systems": [
-            {"id": " ", "label": "", "pv_tilt": "20", "pv_azimuth": 10, "pv_kwp": 5},
-            {"pv_tilt": 30, "pv_azimuth": -90, "pv_kwp": "3.5"},
-            {"id": "west", "label": " West ", "pv_tilt": 30, "pv_azimuth": 90, "pv_kwp": 2},
+            {"id": " ", "label": "", "pv_tilt": "20", "pv_azimuth": 10, "pv_kwp": 5, "dc_loss_fraction": 0.1},
+            {"pv_tilt": 30, "pv_azimuth": -90, "pv_kwp": "3.5", "dc_loss_fraction": "0.05"},
+            {"id": "west", "label": " West ", "pv_tilt": 30, "pv_azimuth": 90, "pv_kwp": 2, "dc_loss_fraction": 0},
         ]
     }
     out = mc._planning_systems_from_scenario(params)
-    assert [(s.id, s.label, s.surface.tilt_deg, s.surface.azimuth_deg, s.kwp) for s in out] == [
-        ("pv_0", "pv_0", 20.0, 10.0, 5.0),
-        ("pv_1", "pv_1", 30.0, -90.0, 3.5),
-        ("west", "West", 30.0, 90.0, 2.0),
+    assert [
+        (s.id, s.label, s.surface.tilt_deg, s.surface.azimuth_deg, s.kwp, s.dc_loss_fraction)
+        for s in out
+    ] == [
+        ("pv_0", "pv_0", 20.0, 10.0, 5.0, 0.1),
+        ("pv_1", "pv_1", 30.0, -90.0, 3.5, 0.05),
+        ("west", "West", 30.0, 90.0, 2.0, 0.0),
     ]
 
 
 def test_planning_systems_non_dict_item_raises():
     with pytest.raises(ValueError) as err:
-        mc._planning_systems_from_scenario({"_planning_pv_systems": [{"pv_tilt": 1, "pv_azimuth": 1, "pv_kwp": 1}, "x"]})
+        mc._planning_systems_from_scenario({"_planning_pv_systems": [{"pv_tilt": 1, "pv_azimuth": 1, "pv_kwp": 1, "dc_loss_fraction": 0.1}, "x"]})
     assert str(err.value) == "PV-Anlage Nr. 2 in _planning_pv_systems ist kein Objekt ('x')."
 
 
@@ -500,12 +503,12 @@ def test_planning_systems_legacy_fallback(monkeypatch):
 
     monkeypatch.setattr(mc, "pv_surface_from_profile", surface)
     out = mc._planning_systems_from_scenario(
-        {"_planning_pv_systems": [], "_house_profile": "nope", "pv_kwp": "4", "pv_tilt": "25"}
+        {"_planning_pv_systems": [], "_house_profile": "nope", "pv_kwp": "4", "dc_loss_fraction": 0.1, "pv_tilt": "25"}
     )
     assert [(s.id, s.label, s.kwp, s.surface.tilt_deg) for s in out] == [("pv", "PV", 4.0, 1.0)]
     prof = {"a": 1}
     out = mc._planning_systems_from_scenario(
-        {"_planning_pv_systems": "x", "_house_profile": prof, "pv_kwp": None, "pv_azimuth": 7}
+        {"_planning_pv_systems": "x", "_house_profile": prof, "pv_kwp": None, "dc_loss_fraction": 0.1, "pv_azimuth": 7}
     )
     assert out == []
     assert seen == [(None, 25.0, None), (prof, None, 7.0)]

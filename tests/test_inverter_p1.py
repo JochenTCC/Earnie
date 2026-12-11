@@ -85,6 +85,7 @@ def test_resolve_planning_inverters():
             {
                 "id": "pv",
                 "kwp": 6.0,
+                "dc_loss_fraction": 0.1,
                 "inverter_id": "wr_main",
             }
         ],

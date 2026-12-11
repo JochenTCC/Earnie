@@ -118,6 +118,7 @@ def test_renamed_powerstation_keeps_its_builtin_inverter(components_env, monkeyp
         {
             "label": "Balkon",
             "kwp": 0.8,
+            "dc_loss_fraction": 0.1,
             "pv_tilt": 30.0,
             "pv_azimuth": 0.0,
             "inverter_id": old_inv,
@@ -230,6 +231,7 @@ def test_fractional_pv_angles_are_kept(session):
         "id": "pv",
         "label": "Dach",
         "pv_kwp": 6.0,
+        "dc_loss_fraction": 0.1,
         "pv_tilt": 17.5,
         "pv_azimuth": -12.5,
         "inverter_id": "wr_main",

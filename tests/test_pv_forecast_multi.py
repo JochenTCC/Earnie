@@ -26,14 +26,16 @@ def test_get_hourly_pv_forecast_sums_systems(monkeypatch):
     monkeypatch.setattr(
         "data.pv_forecast.config.get_planning_pv_systems",
         lambda: [
-            {"id": "a", "label": "A", "pv_kwp": 4.0, "pv_tilt": 20.0, "pv_azimuth": 0.0},
-            {"id": "b", "label": "B", "pv_kwp": 6.0, "pv_tilt": 30.0, "pv_azimuth": -90.0},
+            {"id": "a", "label": "A", "pv_kwp": 4.0, "dc_loss_fraction": 0.1, "pv_tilt": 20.0, "pv_azimuth": 0.0},
+            {"id": "b", "label": "B", "pv_kwp": 6.0, "dc_loss_fraction": 0.1, "pv_tilt": 30.0, "pv_azimuth": -90.0},
         ],
     )
 
     calls: list[str] = []
 
-    def fake_forecast_one(*, lat, lon, tilt, azimuth, kwp, target_hours, shading, primary):
+    def fake_forecast_one(
+        *, lat, lon, tilt, azimuth, kwp, dc_loss_fraction, target_hours, shading, primary
+    ):
         calls.append((float(tilt), float(azimuth), float(kwp)))
         return [float(kwp), float(kwp) * 0.5], pv_forecast.SOURCE_FORECAST_SOLAR
 

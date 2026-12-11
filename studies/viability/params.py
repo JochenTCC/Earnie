@@ -38,7 +38,7 @@ EPEX_DAY_AHEAD_PUBLISH_HOUR = 12
 _EPS = 1e-9
 _APPLIANCE_KEYS = {"kwh_je_lauf", "dauer_h"}
 _ASSUMPTIONS = {
-    "standort", "netzbereich", "pv_neigung_grad", "pv_performance_ratio", "akku_leistung_c",
+    "standort", "netzbereich", "pv_neigung_grad", "akku_leistung_c",
     "akku_zell_wirkungsgrad", "akku_verschleiss_eur_pro_kwh", "ev_km_pro_jahr", "ev_kwh_pro_100km", "ev_akku_kwh",
     "ev_ziel_soc_prozent", "wallbox_kw", "wallbox_min_kw", "wallbox_phasen", "solltemperatur_c",
     "heizgrenze_c", "absenkung_c", "heizstab_kw", "kollektor_neigung_grad",

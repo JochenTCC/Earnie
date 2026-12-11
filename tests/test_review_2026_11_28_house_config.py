@@ -175,7 +175,7 @@ def test_b4_mappable_batteries_reraises_component_load_errors(broken_components)
 
 
 def _pv_raw(**fields) -> dict:
-    return {"id": "dach", "kwp": 5.0, "inverter_id": "wr", **fields}
+    return {"id": "dach", "kwp": 5.0, "dc_loss_fraction": 0.1, "inverter_id": "wr", **fields}
 
 
 def test_b5_pv_null_label_and_binding():
@@ -651,6 +651,7 @@ def _d1_params(profile_id: str, *, land: str = "AT", area: str = "AT-VBG", vat: 
 
     return {
         "pv_kwp": 0.0,
+        "dc_loss_fraction": 0.1,
         "_house_profile": {"id": profile_id, "land": land},
         TARED_PRICING_KEY: {
             "land": land,

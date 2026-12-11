@@ -163,6 +163,7 @@ def test_per_step_detect_apply_smoke(tmp_path):
         "dm6.scenario_own_reference_removal": "v5_pre_heat_source",
         "dm6.consumer_bare_bindings": "v5_pre_heat_source",
         "dm6.wallbox_charger_keys": "v6_pre_wallbox_charger_keys",
+        "dm6.pv_dc_loss": "v6_pre_wallbox_charger_keys",
         "tf1.tariff_format": "v4_pre_tariff_track",
         "tf1.grid_area_levies": "v5_pre_grid_levies",
     }

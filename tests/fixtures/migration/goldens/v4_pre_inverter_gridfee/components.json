@@ -134,7 +134,8 @@
             "pv_tilt": 18.0,
             "pv_azimuth": -154.0,
             "inverter_id": "wr_main",
-            "ehal_bindings": {}
+            "ehal_bindings": {},
+            "dc_loss_fraction": 0.1
         },
         {
             "id": "dach_sued",
@@ -143,7 +144,8 @@
             "pv_tilt": 18.0,
             "pv_azimuth": 26.0,
             "inverter_id": "wr_main",
-            "ehal_bindings": {}
+            "ehal_bindings": {},
+            "dc_loss_fraction": 0.1
         }
     ],
     "earnie_data_model": 6,

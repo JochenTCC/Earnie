@@ -326,8 +326,12 @@ def _pv_source(monkeypatch, wm2: pd.Series, *, actual_kw: float = 2.0, kwp: floa
     from data.modeled_climate import ModeledClimateContext, ModeledPvSystem
     from data.open_meteo_solar_archive import TiltedSurface
 
-    systems = [ModeledPvSystem("a", "A", TiltedSurface(30.0, 0.0), kwp)] if kwp else []
+    # No DC loss and −5 °C air (STC cell temperature): the PV model leaves GTI / 1000 × kWp.
+    systems = [ModeledPvSystem("a", "A", TiltedSurface(30.0, 0.0), kwp, 0.0)] if kwp else []
     climate = ModeledClimateContext(lat=47.0, lon=9.0, timezone="Europe/Vienna", pv_systems=systems)
+    monkeypatch.setattr(
+        climate, "archive_temperature_c", lambda _year: pd.Series(-5.0, index=wm2.index)
+    )
     monkeypatch.setattr(ModeledClimateContext, "from_scenario", classmethod(lambda cls, _p: climate))
     monkeypatch.setattr(
         "data.open_meteo_solar_archive.fetch_hourly_tilted_irradiance_day1_forecast_wm2_series",

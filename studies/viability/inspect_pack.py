@@ -1,7 +1,6 @@
 """Print what Earnie derives from the pack in ``EARNIE_ENV_PATH`` as one JSON line.
 
-Runs in a process of its own, since ``config`` binds to one pack at import. Points use the
-nominal kWp: the pack's ``kwp`` is the effective one, nominal × performance ratio.
+Runs in a process of its own, since ``config`` binds to one pack at import.
 """
 from __future__ import annotations
 
@@ -12,7 +11,6 @@ from pathlib import Path
 import config
 from house_config.baseload import consumer_annual_kwh, profile_baseload_kwh
 from house_config.earnie_points import compute_earnie_points
-from studies.viability import params as params_mod
 
 
 def main() -> None:
@@ -24,11 +22,6 @@ def main() -> None:
     }
     components_path = Path(os.environ["EARNIE_ENV_PATH"]) / "config" / "components.json"
     components = json.loads(components_path.read_text(encoding="utf-8"))
-    ratio = float(params_mod.load()["annahmen"]["pv_performance_ratio"])
-    nominal = {
-        **components,
-        "pv_systems": [{**s, "kwp": float(s["kwp"]) / ratio} for s in components["pv_systems"]],
-    }
     print(
         json.dumps(
             {
@@ -37,7 +30,7 @@ def main() -> None:
                 "baseload_kwh": round(float(profile_baseload_kwh(profile)), 1),
                 "consumers": consumers,
                 "consumers_kwh": round(sum(consumers.values()), 1),
-                "points": compute_earnie_points(nominal, profile),
+                "points": compute_earnie_points(components, profile),
             }
         )
     )

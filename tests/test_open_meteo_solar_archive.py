@@ -14,9 +14,11 @@ from opendata import ApiUnreachableError
 
 
 def test_irradiance_wm2_to_pv_kw_scales_with_kwp():
-    assert archive.irradiance_wm2_to_pv_kw(500.0, 10.0) == pytest.approx(5.0)
-    assert archive.irradiance_wm2_to_pv_kw(None, 10.0) == 0.0
-    assert archive.irradiance_wm2_to_pv_kw(500.0, 0.0) == 0.0
+    # −5 °C air is 25 °C cell (STC) and no DC loss: kW = GTI / 1000 × kWp.
+    stc = {"air_temperature_c": -5.0, "dc_loss_fraction": 0.0}
+    assert archive.irradiance_wm2_to_pv_kw(500.0, 10.0, **stc) == pytest.approx(5.0)
+    assert archive.irradiance_wm2_to_pv_kw(None, 10.0, **stc) == 0.0
+    assert archive.irradiance_wm2_to_pv_kw(500.0, 0.0, **stc) == 0.0
 
 
 def test_irradiance_wm2_to_thermal_kwh_scales_with_area_and_eta():
@@ -37,44 +39,10 @@ def test_climate_bundle_pv_and_thermal_at_slot():
         temperature_c=pd.Series([22.0], index=index),
         tilted_wm2={surface: pd.Series([500.0], index=pd.DatetimeIndex([datetime(2024, 7, 13, 14, 0)]))},
     )
-    assert bundle.pv_kw_at(surface, 10.0, datetime(2024, 7, 13, 13, 0)) == pytest.approx(5.0)
+    assert bundle.pv_kw_at(
+        surface, 10.0, datetime(2024, 7, 13, 13, 0), dc_loss_fraction=0.0
+    ) == pytest.approx(round(5.0 * archive.pv_temperature_factor(22.0), 3))
     assert bundle.thermal_kwh_at(surface, 8.0, datetime(2024, 7, 13, 13, 0)) == pytest.approx(1.6)
-
-
-def test_fetch_hourly_pv_kw_series_parses_archive_payload(monkeypatch):
-    def _fake_get(url, params, timeout):
-        assert url == archive.OPEN_METEO_ARCHIVE
-        assert params["hourly"] == "global_tilted_irradiance"
-        class Resp:
-            status_code = 200
-            url = archive.OPEN_METEO_ARCHIVE
-
-            def raise_for_status(self):
-                return None
-
-            def json(self):
-                return {
-                    "hourly": {
-                        "time": ["2024-07-13T07:00", "2024-07-13T11:00"],
-                        "global_tilted_irradiance": [333.8, 666.8],
-                    }
-                }
-
-        return Resp()
-
-    monkeypatch.setattr(requests, "get", _fake_get)
-    series = archive.fetch_hourly_pv_kw_series(
-        date(2024, 7, 13),
-        date(2024, 7, 13),
-        lat=48.0,
-        lon=10.0,
-        tilt=20.0,
-        azimuth=-10.0,
-        kwp=10.0,
-        timezone="Europe/Berlin",
-    )
-    assert series[datetime(2024, 7, 13, 9, 0)] == pytest.approx(3.338)
-    assert series[datetime(2024, 7, 13, 13, 0)] == pytest.approx(6.668)
 
 
 def test_build_open_meteo_climate_bundle_parses_payload(monkeypatch):
@@ -85,8 +53,8 @@ def test_build_open_meteo_climate_bundle_parses_payload(monkeypatch):
         if hourly_var == archive.HOURLY_TEMP_VAR:
             payload = {
                 "hourly": {
-                    "time": ["2024-07-13T07:00", "2024-07-13T11:00"],
-                    "temperature_2m": [18.0, 24.0],
+                    "time": ["2024-07-13T07:00", "2024-07-13T10:00", "2024-07-13T11:00"],
+                    "temperature_2m": [18.0, 21.0, 24.0],
                 }
             }
         else:
@@ -120,8 +88,14 @@ def test_build_open_meteo_climate_bundle_parses_payload(monkeypatch):
     assert dates == [date(2024, 7, 13)]
     assert temps[0] == pytest.approx(21.0)
     # 800 W/m² stamped 13:00 local (11:00 UTC) is the mean of 12:00-13:00: slot 12:00.
-    assert bundle.pv_kw_at(surface, 10.0, datetime(2024, 7, 13, 12, 0)) == pytest.approx(8.0)
-    assert bundle.pv_kw_at(surface, 10.0, datetime(2024, 7, 13, 13, 0)) == 0.0
+    slot = datetime(2024, 7, 13, 12, 0)
+    factor = archive.pv_temperature_factor(bundle._temperature_c_at(slot))
+    assert bundle.pv_kw_at(surface, 10.0, slot, dc_loss_fraction=0.0) == pytest.approx(
+        round(8.0 * factor, 3)
+    )
+    assert bundle.pv_kw_at(
+        surface, 10.0, datetime(2024, 7, 13, 13, 0), dc_loss_fraction=0.0
+    ) == 0.0
 
 
 def test_archive_payload_is_requested_in_utc_and_converted_per_date():
@@ -460,22 +434,26 @@ def test_archive_and_forecast_read_the_same_gti_stamp_per_slot(monkeypatch):
 
     def fake_forecast(*, horizon, start, **_kwargs):
         offset = int((start - first_stamp).total_seconds() // 3600)
-        return [float(v) for v in gti.iloc[offset : offset + horizon]]
+        return [float(v) for v in gti.iloc[offset : offset + horizon]], [20.0] * horizon
 
-    monkeypatch.setattr(outdoor_forecast, "get_hourly_tilted_irradiance_forecast_wm2", fake_forecast)
+    monkeypatch.setattr(outdoor_forecast, "get_hourly_tilted_pv_forecast_inputs", fake_forecast)
     slots = [datetime(2024, 7, 13, h, 0) for h in range(6, 19)]
 
     forecast = pf._open_meteo_pv_vector(
-        lat=47.0, lon=9.7, tilt=30.0, azimuth=0.0, kwp=10.0, target_hours=slots, shading=None
+        lat=47.0, lon=9.7, tilt=30.0, azimuth=0.0, kwp=10.0, dc_loss_fraction=0.1,
+        target_hours=slots, shading=None,
     )
     bundle = archive.OpenMeteoClimateBundle(
         temperature_c=pd.Series(20.0, index=gti.index), tilted_wm2={surface: gti}
     )
-    archived = [bundle.pv_kw_at(surface, 10.0, slot) for slot in slots]
+    archived = [bundle.pv_kw_at(surface, 10.0, slot, dc_loss_fraction=0.1) for slot in slots]
 
     assert archived == pytest.approx(forecast)
-    # slot 12:00 = mean 12:00-13:00 = value stamped 13:00 (index 8 -> 800 W/m² -> 8 kW)
-    assert archived[slots.index(datetime(2024, 7, 13, 12, 0))] == pytest.approx(8.0)
+    # slot 12:00 = mean 12:00-13:00 = value stamped 13:00 (index 8 -> 800 W/m² -> 8 kW STC),
+    # with 20 °C air and 10 % DC loss (SUSI P3b)
+    assert archived[slots.index(datetime(2024, 7, 13, 12, 0))] == pytest.approx(
+        round(8.0 * archive.pv_temperature_factor(20.0) * 0.9, 3)
+    )
 
 
 class _SlowArchive:

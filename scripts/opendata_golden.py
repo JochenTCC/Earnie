@@ -106,9 +106,6 @@ def cases() -> dict[str, Callable[[], Any]]:
         "site_climate_bundle": lambda: archive.build_open_meteo_climate_bundle(
             WINDOW[0], WINDOW[1], timezone="Europe/Vienna", surfaces=_surfaces(), use_cache=False, **SITE
         ),
-        "site_pv_kw": lambda: archive.fetch_hourly_pv_kw_series(
-            WINDOW[0], WINDOW[1], tilt=30.0, azimuth=0.0, kwp=10.0, timezone="Europe/Vienna", **SITE
-        ),
         "site_outdoor_forecast": lambda: outdoor.get_hourly_outdoor_forecast_c(
             horizon=48, latitude=SITE["lat"], longitude=SITE["lon"], start=start
         ),

@@ -9,6 +9,10 @@ import pytest
 
 from data.modeled_climate import ModeledClimateContext
 from data.open_meteo_solar_archive import OpenMeteoClimateBundle, TiltedSurface
+from data.open_meteo_climate_series import pv_temperature_factor
+
+# SUSI P3b: 22 °C air (cell 52 °C) and the default DC loss 10 %.
+_LOSS_22C = pv_temperature_factor(22.0) * 0.9
 
 
 def _profile() -> dict:
@@ -43,7 +47,7 @@ def test_pv_kw_at_uses_seeded_bundle():
     )
     climate = ModeledClimateContext.for_house_profile(_profile(), kwp=10.0)
     climate.seed_year_bundle(2024, bundle)
-    assert climate.pv_kw_at(slot) == pytest.approx(8.0)
+    assert climate.pv_kw_at(slot) == pytest.approx(round(8.0 * _LOSS_22C, 3))
 
 
 def test_from_scenario_overrides_pv_tilt():
@@ -82,6 +86,7 @@ def test_from_scenario_sums_multiple_pv_systems():
                 "id": "a",
                 "label": "Süd",
                 "pv_kwp": 10.0,
+                "dc_loss_fraction": 0.1,
                 "pv_tilt": 20.0,
                 "pv_azimuth": 0.0,
             },
@@ -89,6 +94,7 @@ def test_from_scenario_sums_multiple_pv_systems():
                 "id": "b",
                 "label": "Ost",
                 "pv_kwp": 5.0,
+                "dc_loss_fraction": 0.1,
                 "pv_tilt": 30.0,
                 "pv_azimuth": -90.0,
             },
@@ -97,10 +103,11 @@ def test_from_scenario_sums_multiple_pv_systems():
     climate = ModeledClimateContext.from_scenario(scenario)
     climate.seed_year_bundle(2024, bundle)
     assert climate.pv_kwp == 15.0
-    assert climate.pv_kw_at(slot) == pytest.approx(10.0)  # 8 + 2
+    a_kw, b_kw = round(8.0 * _LOSS_22C, 3), round(2.0 * _LOSS_22C, 3)
+    assert climate.pv_kw_at(slot) == pytest.approx(a_kw + b_kw)
     by_system = climate.pv_kw_by_system_for_slots([slot])
-    assert by_system["a"][0] == pytest.approx(8.0)
-    assert by_system["b"][0] == pytest.approx(2.0)
+    assert by_system["a"][0] == pytest.approx(a_kw)
+    assert by_system["b"][0] == pytest.approx(b_kw)
 
 
 def test_thermal_annual_kwh_from_archive(monkeypatch):
@@ -186,6 +193,7 @@ def test_strip_assets_reference_has_no_zero_kwp_pv_surface():
                 "id": "roof",
                 "label": "roof",
                 "pv_kwp": 10.0,
+                "dc_loss_fraction": 0.1,
                 "pv_tilt": 18.0,
                 "pv_azimuth": -154.0,
             }

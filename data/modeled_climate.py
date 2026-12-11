@@ -17,11 +17,13 @@ from data.heating_need import (
 )
 from data.heating_need_pwm import weekly_flat_hourly_profile_from_daily
 from data.open_meteo_solar_archive import (
+    DEFAULT_PV_DC_LOSS_FRACTION,
     OpenMeteoClimateBundle,
     TiltedSurface,
     build_open_meteo_climate_bundle,
     build_open_meteo_climate_bundle_for_year,
     last_full_archive_year,
+    validate_dc_loss_fraction,
 )
 from data.solar_horizon import HorizonProfile, horizon_from_profile
 
@@ -119,6 +121,8 @@ class ModeledPvSystem:
     label: str
     surface: TiltedSurface
     kwp: float
+    # DC losses besides temperature (SUSI P3b); components carry it as ``dc_loss_fraction``.
+    dc_loss_fraction: float
 
 
 def _planning_pv_field(item: dict, pv_id: str, key: str) -> float:
@@ -147,11 +151,18 @@ def _planning_system_from_item(index: int, item: object) -> ModeledPvSystem:
             azimuth_deg=_planning_pv_field(item, pv_id, "pv_azimuth"),
         ),
         kwp=_planning_pv_field(item, pv_id, "pv_kwp"),
+        dc_loss_fraction=validate_dc_loss_fraction(
+            item.get("dc_loss_fraction"), where=f"PV-Anlage '{pv_id}'"
+        ),
     )
 
 
 def _legacy_planning_systems(scenario_params: dict) -> list[ModeledPvSystem]:
-    """One system from the scalar ``pv_kwp`` / ``pv_tilt`` / ``pv_azimuth`` keys."""
+    """One system from the scalar ``pv_kwp`` / ``pv_tilt`` / ``pv_azimuth`` keys.
+
+    Without a PV component there is no ``dc_loss_fraction``: the system takes the documented
+    default :data:`DEFAULT_PV_DC_LOSS_FRACTION`.
+    """
     profile = scenario_params.get("_house_profile")
     if not isinstance(profile, dict):
         profile = None
@@ -177,6 +188,7 @@ def _legacy_planning_systems(scenario_params: dict) -> list[ModeledPvSystem]:
             label="PV",
             surface=surface,
             kwp=kwp,
+            dc_loss_fraction=DEFAULT_PV_DC_LOSS_FRACTION,
         )
     ]
 
@@ -198,6 +210,7 @@ def _single_system(
     kwp: float,
     pv_tilt: float | None = None,
     pv_azimuth: float | None = None,
+    dc_loss_fraction: float,
     system_id: str = "pv",
     label: str = "PV",
 ) -> list[ModeledPvSystem]:
@@ -213,8 +226,27 @@ def _single_system(
                 pv_azimuth=pv_azimuth,
             ),
             kwp=float(kwp),
+            dc_loss_fraction=validate_dc_loss_fraction(
+                dc_loss_fraction, where=f"PV-Anlage '{system_id}'"
+            ),
         )
     ]
+
+
+def planning_dc_loss_fraction(planning_pv_systems: list[dict]) -> float:
+    """kWp-weighted ``dc_loss_fraction`` of resolved PV systems, for paths that model the plant
+    as one surface; :data:`DEFAULT_PV_DC_LOSS_FRACTION` when there is no PV component."""
+    total_kwp = 0.0
+    weighted = 0.0
+    for index, item in enumerate(planning_pv_systems or []):
+        pv_id = str(item.get("id") or f"pv_{index}")
+        kwp = float(item.get("pv_kwp") or 0.0)
+        loss = validate_dc_loss_fraction(item.get("dc_loss_fraction"), where=f"PV-Anlage '{pv_id}'")
+        total_kwp += kwp
+        weighted += kwp * loss
+    if total_kwp <= 0.0:
+        return DEFAULT_PV_DC_LOSS_FRACTION
+    return weighted / total_kwp
 
 
 def _hours_in_year(year: int) -> int:
@@ -302,7 +334,15 @@ class ModeledClimateContext:
         return horizon_from_profile(self.house_profile)
 
     @classmethod
-    def for_house_profile(cls, profile: dict, *, kwp: float) -> ModeledClimateContext:
+    def for_house_profile(
+        cls,
+        profile: dict,
+        *,
+        kwp: float,
+        dc_loss_fraction: float = DEFAULT_PV_DC_LOSS_FRACTION,
+    ) -> ModeledClimateContext:
+        """One PV surface of ``kwp`` on the profile's roof; ``dc_loss_fraction`` as the PV
+        systems' :func:`planning_dc_loss_fraction` (the default when there is no component)."""
         lat = float(profile["latitude"])
         lon = float(profile["longitude"])
         timezone = str(profile.get("timezone_name") or config.get_planning_timezone())
@@ -310,7 +350,9 @@ class ModeledClimateContext:
             lat=lat,
             lon=lon,
             timezone=timezone,
-            pv_systems=_single_system(profile=profile, kwp=kwp),
+            pv_systems=_single_system(
+                profile=profile, kwp=kwp, dc_loss_fraction=dc_loss_fraction
+            ),
             house_profile=profile,
         )
 
@@ -324,7 +366,11 @@ class ModeledClimateContext:
             lat=lat,
             lon=lon,
             timezone=timezone,
-            pv_systems=_single_system(profile=None, kwp=resolved_kwp),
+            pv_systems=_single_system(
+                profile=None,
+                kwp=resolved_kwp,
+                dc_loss_fraction=planning_dc_loss_fraction(config.get_planning_pv_systems()),
+            ),
             house_profile=None,
         )
 
@@ -410,12 +456,18 @@ class ModeledClimateContext:
             )
         return _reference_year_slot(slot_dt, reference_year)
 
+    def archive_temperature_c(self, year: int) -> pd.Series:
+        """Hourly archive air temperature of calendar ``year`` (local wall clock)."""
+        return self._bundle_for_calendar_year(year).temperature_c
+
     def pv_kw_at(self, slot_dt: datetime) -> float:
         slot_dt = self._archive_slot(slot_dt, what="PV")
         bundle = self._bundle_for_calendar_year(slot_dt.year)
         total = 0.0
         for system in self.pv_systems:
-            total += bundle.pv_kw_at(system.surface, system.kwp, slot_dt)
+            total += bundle.pv_kw_at(
+                system.surface, system.kwp, slot_dt, dc_loss_fraction=system.dc_loss_fraction
+            )
         return total
 
     def pv_kw_for_slots(self, slot_datetimes: list[datetime]) -> list[float]:
@@ -440,7 +492,12 @@ class ModeledClimateContext:
             bundle = by_year[year]
             for system in self.pv_systems:
                 result[system.id].append(
-                    bundle.pv_kw_at(system.surface, system.kwp, slot_dt)
+                    bundle.pv_kw_at(
+                        system.surface,
+                        system.kwp,
+                        slot_dt,
+                        dc_loss_fraction=system.dc_loss_fraction,
+                    )
                 )
         return result
 

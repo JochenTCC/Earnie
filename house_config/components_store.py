@@ -287,6 +287,7 @@ def _serialize_pv_system(spec: dict) -> dict:
         "kwp": spec["pv_kwp"],
         "pv_tilt": spec["pv_tilt"],
         "pv_azimuth": spec["pv_azimuth"],
+        "dc_loss_fraction": spec["dc_loss_fraction"],
         "inverter_id": str(spec.get("inverter_id") or "").strip(),
     }
     bindings = spec.get("ehal_bindings")

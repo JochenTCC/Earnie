@@ -50,6 +50,7 @@ def _components(*, eta_inv: float | None = 0.97, eta_batt: float = 0.97) -> dict
                 "id": "pv1",
                 "label": "PV",
                 "kwp": 10.0,
+                "dc_loss_fraction": 0.1,
                 "pv_tilt": 30.0,
                 "pv_azimuth": 0.0,
                 "inverter_id": "wr_main",

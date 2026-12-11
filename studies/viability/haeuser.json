@@ -5,7 +5,6 @@
     "standort": [47.24, 9.6],
     "netzbereich": "AT-VBG",
     "pv_neigung_grad": 30,
-    "pv_performance_ratio": 0.8,
     "akku_leistung_c": 0.5,
     "_akku_zell_wirkungsgrad": "Annahme: einfacher Weg der Zelle. Mit dem Wechselrichter (0,97) ergibt das rund 90 % fuer Laden und Entladen zusammen.",
     "akku_zell_wirkungsgrad": 0.98,

@@ -49,6 +49,7 @@ def test_save_and_load_roundtrip(tmp_path):
                     "id": "pv",
                     "label": "Dach",
                     "kwp": 9.0,
+                    "dc_loss_fraction": 0.1,
                     "pv_tilt": 30,
                     "pv_azimuth": 0,
                     "inverter_id": "wr_main",

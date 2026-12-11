@@ -5,6 +5,7 @@ from house_config.battery_control import (
     DEFAULT_BATTERY_CONTROL,
 )
 from house_config.import_cap import IMPORT_CAP_KEY, IMPORT_CAP_MARGIN_KEY
+from house_config.pv_losses import validate_dc_loss_fraction
 from house_config.inverter import (
     AC_GRID_TIED,
     DEFAULT_AC_CONNECTION,
@@ -112,11 +113,24 @@ def planning_pv_entry(pv: dict) -> dict:
         "pv_kwp": float(pv["pv_kwp"]),
         "pv_tilt": float(pv["pv_tilt"]),
         "pv_azimuth": float(pv["pv_azimuth"]),
+        "dc_loss_fraction": float(pv["dc_loss_fraction"]),
     }
     inv_id = str(pv.get("inverter_id") or "").strip()
     if inv_id:
         entry["inverter_id"] = inv_id
     return entry
+
+
+def _pv_dc_loss_fraction(raw: dict, index: int, pv_id: str) -> float:
+    if "dc_loss_fraction" not in raw:
+        raise ValueError(
+            f"pv_systems[{index}] ('{pv_id}'): dc_loss_fraction fehlt — Konfiguration "
+            "migrieren (Schritt dm6.pv_dc_loss): Streamlit-Seite „Konfigurations-Migration“ "
+            "oder python -m scripts.migrate_config --config-dir <config>."
+        )
+    return validate_dc_loss_fraction(
+        raw["dc_loss_fraction"], where=f"pv_systems[{index}] ('{pv_id}')"
+    )
 
 
 def normalize_pv_system(raw: dict, index: int) -> dict:
@@ -145,6 +159,7 @@ def normalize_pv_system(raw: dict, index: int) -> dict:
         "pv_kwp": kwp,
         "pv_tilt": float(raw.get("pv_tilt", raw.get("tilt", 0.0))),
         "pv_azimuth": float(raw.get("pv_azimuth", raw.get("azimuth", 0.0))),
+        "dc_loss_fraction": _pv_dc_loss_fraction(raw, index, pv_id),
         "inverter_id": inverter_id,
         "ehal_bindings": {
             str(k): "" if v is None else str(v).strip()

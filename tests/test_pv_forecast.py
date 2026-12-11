@@ -27,8 +27,8 @@ def reset_pv_forecast_state(tmp_path, monkeypatch):
     monkeypatch.setattr(pf, "_primary_pv_source", lambda: pf.SOURCE_FORECAST_SOLAR)
     # No real Open-Meteo calls: a dark sky unless a test patches its own irradiance.
     monkeypatch.setattr(
-        "data.outdoor_forecast.get_hourly_tilted_irradiance_forecast_wm2",
-        lambda **kwargs: [0.0] * kwargs["horizon"],
+        "data.outdoor_forecast.get_hourly_tilted_pv_forecast_inputs",
+        lambda **kwargs: ([0.0] * kwargs["horizon"], [0.0] * kwargs["horizon"]),
     )
     yield
 
@@ -285,8 +285,8 @@ def test_cooldown_is_per_system_so_every_system_refreshes(
     The other system kept its stale cache (missing the next day) for hours.
     """
     systems_mock.return_value = [
-        {"id": "south", "pv_kwp": 5.7, "pv_tilt": 18.0, "pv_azimuth": 26.0},
-        {"id": "north", "pv_kwp": 6.8, "pv_tilt": 18.0, "pv_azimuth": -154.0},
+        {"id": "south", "pv_kwp": 5.7, "dc_loss_fraction": 0.1, "pv_tilt": 18.0, "pv_azimuth": 26.0},
+        {"id": "north", "pv_kwp": 6.8, "dc_loss_fraction": 0.1, "pv_tilt": 18.0, "pv_azimuth": -154.0},
     ]
     get_mock.return_value = _ok_response()
     pf.get_hourly_pv_forecast_by_system_for_hours(_target_hours())
@@ -469,18 +469,20 @@ def test_open_meteo_vector_uses_orientation_and_preceding_hour_mean():
 
     def fake_gti(**kwargs):
         calls.append(kwargs)
-        # Stamps start, start+1h, …: mean of the hour ending at the stamp.
-        return [0.0, 500.0, 1000.0, 250.0][: kwargs["horizon"]]
+        # Stamps start, start+1h, …: mean of the hour ending at the stamp. −5 °C air is the
+        # STC cell temperature (SUSI P3b), so with no DC loss kW = GTI / 1000 × kWp.
+        return [0.0, 500.0, 1000.0, 250.0][: kwargs["horizon"]], [-5.0] * kwargs["horizon"]
 
     base = datetime(2026, 10, 30, 10, 0)
     targets = [base, base + timedelta(minutes=15), base + timedelta(hours=1), base + timedelta(hours=2)]
-    with patch("data.outdoor_forecast.get_hourly_tilted_irradiance_forecast_wm2", side_effect=fake_gti):
+    with patch("data.outdoor_forecast.get_hourly_tilted_pv_forecast_inputs", side_effect=fake_gti):
         vector = pf._open_meteo_pv_vector(
             lat=51.0,
             lon=10.0,
             tilt=18.0,
             azimuth=-154.0,
             kwp=6.8,
+            dc_loss_fraction=0.0,
             target_hours=targets,
             shading=None,
         )
@@ -508,7 +510,7 @@ def test_no_forecast_solar_and_no_open_meteo_raises(get_mock, _config_mock, _tim
     get_mock.return_value = _http_500_response()
 
     with patch(
-        "data.outdoor_forecast.get_hourly_tilted_irradiance_forecast_wm2",
+        "data.outdoor_forecast.get_hourly_tilted_pv_forecast_inputs",
         side_effect=RuntimeError("offline"),
     ):
         with pytest.raises(pf.PvForecastUnavailableError, match="offline"):
@@ -521,8 +523,8 @@ def test_no_forecast_solar_and_no_open_meteo_raises(get_mock, _config_mock, _tim
 @patch("data.pv_forecast.config.get_planning_pv_systems")
 def test_open_meteo_only_for_system_without_forecast_solar(systems_mock, _config_mock):
     systems_mock.return_value = [
-        {"id": "south", "pv_kwp": 5.7, "pv_tilt": 18.0, "pv_azimuth": 26.0},
-        {"id": "north", "pv_kwp": 6.8, "pv_tilt": 18.0, "pv_azimuth": -154.0},
+        {"id": "south", "pv_kwp": 5.7, "dc_loss_fraction": 0.1, "pv_tilt": 18.0, "pv_azimuth": 26.0},
+        {"id": "north", "pv_kwp": 6.8, "dc_loss_fraction": 0.1, "pv_tilt": 18.0, "pv_azimuth": -154.0},
     ]
 
     def fake_fetch(url, kwp):
@@ -654,9 +656,9 @@ def test_open_meteo_substitute_shades_with_the_same_horizon(
 
     def fake_gti(**kwargs):
         shading_seen.append(kwargs["shading"])
-        return [0.0] * kwargs["horizon"]
+        return [0.0] * kwargs["horizon"], [0.0] * kwargs["horizon"]
 
-    with patch("data.outdoor_forecast.get_hourly_tilted_irradiance_forecast_wm2", side_effect=fake_gti):
+    with patch("data.outdoor_forecast.get_hourly_tilted_pv_forecast_inputs", side_effect=fake_gti):
         pf.get_hourly_pv_forecast_for_hours(_target_hours())
 
     assert shading_seen == [horizon]

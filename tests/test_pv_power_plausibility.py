@@ -8,7 +8,7 @@ from scripts import startup_checks as sc
 
 
 def _pv(pv_id: str, kwp: float, inverter_id: str = "wr") -> dict:
-    return {"id": pv_id, "label": pv_id.upper(), "pv_kwp": kwp, "inverter_id": inverter_id}
+    return {"id": pv_id, "label": pv_id.upper(), "pv_kwp": kwp, "dc_loss_fraction": 0.1, "inverter_id": inverter_id}
 
 
 def test_plausible_plant_has_no_warning():
@@ -89,7 +89,7 @@ def _form_warnings(monkeypatch, fields: dict, *, stable_id: str, stored: list[di
 
 
 def test_form_warns_for_the_value_in_the_form_not_the_stored_one(monkeypatch):
-    fields = {"label": "Dach Süd", "kwp": 7140.0, "inverter_id": "wr"}
+    fields = {"label": "Dach Süd", "kwp": 7140.0, "dc_loss_fraction": 0.1, "inverter_id": "wr"}
     shown = _form_warnings(
         monkeypatch, fields, stable_id="sued", stored=[_pv("sued", 7.14)], inverters=[{"id": "wr"}]
     )
@@ -98,7 +98,7 @@ def test_form_warns_for_the_value_in_the_form_not_the_stored_one(monkeypatch):
 
 
 def test_form_shows_warnings_of_other_stored_arrays(monkeypatch):
-    fields = {"label": "Neu", "kwp": 5.0, "inverter_id": "wr"}
+    fields = {"label": "Neu", "kwp": 5.0, "dc_loss_fraction": 0.1, "inverter_id": "wr"}
     shown = _form_warnings(
         monkeypatch, fields, stable_id="", stored=[_pv("west", 4200.0)], inverters=[{"id": "wr"}]
     )
@@ -107,7 +107,7 @@ def test_form_shows_warnings_of_other_stored_arrays(monkeypatch):
 
 
 def test_form_sums_the_form_value_with_the_stored_arrays_per_inverter(monkeypatch):
-    fields = {"label": "Ost", "kwp": 15.0, "inverter_id": "wr"}
+    fields = {"label": "Ost", "kwp": 15.0, "dc_loss_fraction": 0.1, "inverter_id": "wr"}
     shown = _form_warnings(
         monkeypatch,
         fields,
@@ -120,7 +120,7 @@ def test_form_sums_the_form_value_with_the_stored_arrays_per_inverter(monkeypatc
 
 
 def test_form_is_silent_for_a_plausible_plant(monkeypatch):
-    fields = {"label": "Dach Süd", "kwp": 7.14, "inverter_id": "wr"}
+    fields = {"label": "Dach Süd", "kwp": 7.14, "dc_loss_fraction": 0.1, "inverter_id": "wr"}
     shown = _form_warnings(
         monkeypatch, fields, stable_id="sued", stored=[_pv("sued", 7.14)], inverters=[{"id": "wr"}]
     )
@@ -148,7 +148,7 @@ def test_startup_check_reads_the_stored_components_file(tmp_path, monkeypatch, c
                 ],
                 "batteries": [],
                 "pv_systems": [
-                    {"id": "sued", "label": "Süd", "kwp": 7140.0, "pv_tilt": 30, "pv_azimuth": 0, "inverter_id": "wr"}
+                    {"id": "sued", "label": "Süd", "kwp": 7140.0, "dc_loss_fraction": 0.1, "pv_tilt": 30, "pv_azimuth": 0, "inverter_id": "wr"}
                 ],
             }
         ),

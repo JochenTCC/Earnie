@@ -134,6 +134,7 @@ def test_upsert_pv_and_battery_persist(tmp_path, monkeypatch):
         {
             "label": "Dach Süd",
             "kwp": 9.5,
+            "dc_loss_fraction": 0.1,
             "pv_tilt": 30,
             "pv_azimuth": 0,
             "inverter_id": "wr_main",
@@ -283,6 +284,7 @@ def test_upsert_pv_rejects_duplicate_label(tmp_path, monkeypatch):
                         "id": "dach_sued",
                         "label": "Dach Süd",
                         "kwp": 10.0,
+                        "dc_loss_fraction": 0.1,
                         "pv_tilt": 18.0,
                         "pv_azimuth": 0.0,
                         "inverter_id": "wr_main",
@@ -297,6 +299,7 @@ def test_upsert_pv_rejects_duplicate_label(tmp_path, monkeypatch):
             {
                 "label": "dach süd",
                 "kwp": 5.0,
+                "dc_loss_fraction": 0.1,
                 "pv_tilt": 20,
                 "pv_azimuth": 0,
                 "inverter_id": "wr_main",
@@ -1106,6 +1109,7 @@ def test_sync_pv_session_reseeds_when_widget_keys_missing():
         "id": "dach_sued",
         "label": "Dach Süd",
         "pv_kwp": 6.0,
+        "dc_loss_fraction": 0.1,
         "pv_tilt": 18.0,
         "pv_azimuth": 26.0,
     }
@@ -1409,6 +1413,7 @@ def test_seed_pv_widget_state_uses_existing_kwp():
     existing = {
         "label": "Dach Süd",
         "pv_kwp": 6.0,
+        "dc_loss_fraction": 0.1,
         "pv_tilt": 18,
         "pv_azimuth": 26,
     }
@@ -1470,6 +1475,7 @@ def test_new_pv_system_template_clones_last_selected():
             "id": "live_pv",
             "label": "Dach Süd",
             "pv_kwp": 8.0,
+            "dc_loss_fraction": 0.1,
             "pv_tilt": 20.0,
             "pv_azimuth": -15.0,
         },
@@ -1477,6 +1483,7 @@ def test_new_pv_system_template_clones_last_selected():
             "id": "ost",
             "label": "Dach Ost",
             "pv_kwp": 4.5,
+            "dc_loss_fraction": 0.1,
             "pv_tilt": 30.0,
             "pv_azimuth": -90.0,
         },
@@ -1495,11 +1502,12 @@ def test_new_pv_system_template_label_collision_gets_suffix():
     from ui.planning_pv_form import new_pv_system_template
 
     systems = [
-        {"id": "a", "label": "Dach Süd", "pv_kwp": 10.0, "pv_tilt": 18, "pv_azimuth": 0},
+        {"id": "a", "label": "Dach Süd", "pv_kwp": 10.0, "dc_loss_fraction": 0.1, "pv_tilt": 18, "pv_azimuth": 0},
         {
             "id": "b",
             "label": "Dach Süd copy",
             "pv_kwp": 5.0,
+            "dc_loss_fraction": 0.1,
             "pv_tilt": 18,
             "pv_azimuth": 0,
         },
@@ -1516,6 +1524,7 @@ def test_new_pv_system_template_unknown_source_falls_back_to_live():
             "id": "live_pv",
             "label": "Live PV",
             "pv_kwp": 12.0,
+            "dc_loss_fraction": 0.1,
             "pv_tilt": 22.0,
             "pv_azimuth": 5.0,
         }
@@ -1532,7 +1541,7 @@ def test_new_pv_system_template_without_source_returns_empty():
 
     assert new_pv_system_template([], source_id="x", live_pv_ids=["y"]) == {}
     systems = [
-        {"id": "a", "label": "A", "pv_kwp": 1.0, "pv_tilt": 10, "pv_azimuth": 0}
+        {"id": "a", "label": "A", "pv_kwp": 1.0, "dc_loss_fraction": 0.1, "pv_tilt": 10, "pv_azimuth": 0}
     ]
     assert new_pv_system_template(systems, source_id="", live_pv_ids=[]) == {}
 

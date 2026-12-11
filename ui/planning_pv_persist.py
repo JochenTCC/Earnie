@@ -51,6 +51,7 @@ def _pv_save_payload(fields: dict) -> dict:
         "kwp": fields["kwp"],
         "pv_tilt": float(fields["tilt"]),
         "pv_azimuth": float(fields["azimuth"]),
+        "dc_loss_fraction": round(float(fields["dc_loss_percent"]) / 100.0, 4),
         "inverter_id": str(fields.get("inverter_id") or "").strip(),
     }
     provisional = str(

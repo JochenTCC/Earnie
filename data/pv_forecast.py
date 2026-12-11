@@ -13,6 +13,7 @@ import requests
 from datetime import datetime, timedelta
 from typing import List, Optional
 import config
+from house_config.pv_losses import DEFAULT_PV_DC_LOSS_FRACTION
 from runtime_store.cycle_duration_stats import (
     EVENT_PV_FORECAST_FETCH,
     record_event as record_cycle_event,
@@ -410,25 +411,27 @@ def _open_meteo_pv_vector(
     tilt: float,
     azimuth: float,
     kwp: float,
+    dc_loss_fraction: float,
     target_hours: list,
     shading,
 ) -> list[float]:
-    """PV kW per target slot from Open-Meteo ``global_tilted_irradiance`` (forecast).
+    """PV DC kW per target slot from Open-Meteo ``global_tilted_irradiance`` (forecast).
 
     Same orientation convention as forecast.solar (azimuth 0° = south, -90° = east).
     Hourly GTI is the mean of the preceding hour, so slot hour ``h`` takes the value
-    stamped ``h + 1`` (as ``scripts/pv_forecast_compare.py``). kW = GTI / 1000 × kWp
-    (``irradiance_wm2_to_pv_kw``, same conversion as the Open-Meteo archive path).
+    stamped ``h + 1`` (as ``scripts/pv_forecast_compare.py``) with the air temperature
+    stamped ``h``. Conversion ``irradiance_wm2_to_pv_kw`` (SUSI temperature model and
+    ``dc_loss_fraction``), the same as the Open-Meteo archive path.
     ``shading``: the Live profile's manual horizon (SUSI P3a) or None.
     """
     from data.open_meteo_solar_archive import irradiance_wm2_to_pv_kw
-    from data.outdoor_forecast import get_hourly_tilted_irradiance_forecast_wm2
+    from data.outdoor_forecast import get_hourly_tilted_pv_forecast_inputs
     from optimizer.slot_duration import floor_to_hour_slot
 
     start = floor_to_hour_slot(min(target_hours))
     end = floor_to_hour_slot(max(target_hours))
     wall_hours = int((end - start).total_seconds() // 3600) + 1
-    wm2 = get_hourly_tilted_irradiance_forecast_wm2(
+    wm2, temps = get_hourly_tilted_pv_forecast_inputs(
         horizon=wall_hours + 1,
         tilt_deg=tilt,
         azimuth_deg=azimuth,
@@ -438,7 +441,12 @@ def _open_meteo_pv_vector(
         shading=shading,
     )
     kw_by_hour = {
-        start + timedelta(hours=i): irradiance_wm2_to_pv_kw(wm2[i + 1], kwp)
+        start + timedelta(hours=i): irradiance_wm2_to_pv_kw(
+            wm2[i + 1],
+            kwp,
+            air_temperature_c=temps[i],
+            dc_loss_fraction=dc_loss_fraction,
+        )
         for i in range(wall_hours)
     }
     return [kw_by_hour[floor_to_hour_slot(dt)] for dt in target_hours]
@@ -495,6 +503,7 @@ def _forecast_one_system(
     tilt: float,
     azimuth: float,
     kwp: float,
+    dc_loss_fraction: float,
     target_hours: list,
     shading,
     primary: str,
@@ -508,6 +517,9 @@ def _forecast_one_system(
     its own PVGIS terrain horizon and the URL is the one from before SUSI P3a-2; with it the
     URL carries ``?horizon=`` (which replaces that terrain horizon) and Open-Meteo shades
     the beam with the same line.
+
+    ``dc_loss_fraction`` acts on the Open-Meteo path only: forecast.solar returns power from
+    its own model and gets no loss of Earnie's on top.
     """
     from house_config.pv_forecast_source import substitute_source
 
@@ -525,7 +537,9 @@ def _forecast_one_system(
     )
     attempts = {
         SOURCE_FORECAST_SOLAR: _forecast_solar_vector,
-        SOURCE_OPEN_METEO: _open_meteo_attempt,
+        SOURCE_OPEN_METEO: lambda **kw: _open_meteo_attempt(
+            dc_loss_fraction=dc_loss_fraction, **kw
+        ),
     }
     if primary not in attempts:
         raise ValueError(f"Unbekannte PV-Prognosequelle {primary!r}.")
@@ -581,6 +595,15 @@ def _sum_vectors(vectors: list[list[float]], length: int) -> list[float]:
     return total
 
 
+def _system_dc_loss_fraction(system: dict) -> float:
+    """``dc_loss_fraction`` of a resolved PV system; the documented default for the scalar
+    ``PV_KWP`` system, which has no component."""
+    from house_config.pv_losses import validate_dc_loss_fraction
+
+    sid = str(system.get("id") or "pv")
+    return validate_dc_loss_fraction(system.get("dc_loss_fraction"), where=f"PV-Anlage '{sid}'")
+
+
 def _planning_pv_systems_for_forecast() -> list[dict]:
     systems = config.get_planning_pv_systems()
     if systems:
@@ -595,6 +618,8 @@ def _planning_pv_systems_for_forecast() -> list[dict]:
             "pv_kwp": kwp,
             "pv_tilt": float(config.get("PV_TILT", cast=float) or 0.0),
             "pv_azimuth": float(config.get("PV_AZIMUTH", cast=float) or 0.0),
+            # No PV component: the documented default (SUSI P3b).
+            "dc_loss_fraction": DEFAULT_PV_DC_LOSS_FRACTION,
         }
     ]
 
@@ -639,6 +664,7 @@ def get_hourly_pv_forecast_by_system_for_hours(
             tilt=float(system.get("pv_tilt", 0.0) or 0.0),
             azimuth=float(system.get("pv_azimuth", 0.0) or 0.0),
             kwp=float(system.get("pv_kwp", 0.0) or 0.0),
+            dc_loss_fraction=_system_dc_loss_fraction(system),
             target_hours=target_hours,
             shading=shading,
             primary=primary,

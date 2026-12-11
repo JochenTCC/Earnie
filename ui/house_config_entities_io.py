@@ -171,6 +171,7 @@ def upsert_pv_system(
         "kwp": float(raw_spec["kwp"]),
         "pv_tilt": float(raw_spec.get("pv_tilt", 25.0)),
         "pv_azimuth": float(raw_spec.get("pv_azimuth", 0.0)),
+        "dc_loss_fraction": raw_spec["dc_loss_fraction"],
         "inverter_id": inverter_id,
         ID_LOCKED_KEY: id_locked,
     }

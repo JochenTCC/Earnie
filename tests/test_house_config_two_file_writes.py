@@ -66,6 +66,7 @@ def _pv_spec(label: str, **extra) -> dict:
     return {
         "label": label,
         "kwp": 8.0,
+        "dc_loss_fraction": 0.1,
         "pv_tilt": 20.0,
         "pv_azimuth": 0.0,
         "inverter_id": "wr_main",

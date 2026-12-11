@@ -34,6 +34,16 @@ def parse_plan_forecast(raw: str | None) -> tuple[str, ...] | None:
     return tuple(name for name in PLAN_ALL if name in names)
 
 
+def _temperature_at(temperature: pd.Series, stamp: pd.Timestamp) -> float | None:
+    """Archive air temperature at ``stamp`` (first of a repeated autumn hour); None if absent."""
+    if stamp not in temperature.index:
+        return None
+    value = temperature.loc[stamp]
+    if isinstance(value, pd.Series):
+        value = value.iloc[0]
+    return None if pd.isna(value) else float(value)
+
+
 class PvForecastSource:
     """PV as forecast 24 h earlier, scaled per calendar month to the booked PV's total.
 
@@ -51,10 +61,12 @@ class PvForecastSource:
 
     def _raw_month_kw(self, first: date, last: date) -> pd.Series:
         from data.open_meteo_solar_archive import (
-            REFERENCE_WM2,
             fetch_hourly_tilted_irradiance_day1_forecast_wm2_series,
+            irradiance_wm2_to_pv_kw,
         )
 
+        # Same PV model as the booked PV (SUSI P3b): air temperature from the archive.
+        temperature = self._climate.archive_temperature_c(first.year)
         total: pd.Series | None = None
         for system in self._climate.pv_systems:
             wm2 = fetch_hourly_tilted_irradiance_day1_forecast_wm2_series(
@@ -67,7 +79,21 @@ class PvForecastSource:
                 timezone=self._climate.timezone,
                 horizon=self._climate.horizon,
             )
-            kw = wm2 / REFERENCE_WM2 * float(system.kwp)
+            kw = pd.Series(
+                [
+                    float("nan")
+                    if pd.isna(value)
+                    else irradiance_wm2_to_pv_kw(
+                        value,
+                        float(system.kwp),
+                        air_temperature_c=_temperature_at(temperature, stamp),
+                        dc_loss_fraction=system.dc_loss_fraction,
+                    )
+                    for stamp, value in wm2.items()
+                ],
+                index=wm2.index,
+                dtype=float,
+            )
             total = kw if total is None else total + kw
         if total is None:
             hours = pd.date_range(first, last + timedelta(days=1), freq="h", inclusive="left")

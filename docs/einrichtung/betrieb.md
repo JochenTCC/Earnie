@@ -74,6 +74,8 @@ Ebenfalls in Datenmodell 6 entfernt **`dm6.scenario_own_reference_removal`** den
 
 Ohne die Wallbox-Migration lädt Earnie Hausprofile mit `nominal_power_kw` oder `min_power_kw` am E-Auto nicht; die Meldung verweist auf den Assistenten. Details: [E-Auto und Wallbox](../konfiguration/flexible-verbraucher.md#e-auto-und-wallbox-ladestrom).
 
+**`dm6.pv_dc_loss`** schreibt an jedes PV-Feld in `components.json` die DC-Verluste `dc_loss_fraction: 0.1` (10 %). Earnie rechnet die Open-Meteo-Einstrahlung mit der Modultemperatur und diesen Verlusten in PV-Leistung um. **Die Ergebnisse ändern sich einmal:** Der modellierte PV-Ertrag im Szenarien-Explorer, im Jahresmodell und in der PV-Prognose aus Open-Meteo sinkt um rund 15–20 %. Die Prognose von forecast.solar bleibt gleich. Ohne den Schritt lädt Earnie `components.json` nicht. Details: [PV-Ertrag aus der Einstrahlung](../konfiguration/batterie-pv.md#pv-ertrag-aus-der-einstrahlung).
+
 ### Loxone: alte Merkernamen behalten oder leeren
 
 Beim Wechsel von Datenmodell 3 (offizielle 2.6) auf 4 fragt der Assistent bei Loxone-Installationen, ob die alten **Merkernamen** in den Bindungen erhalten bleiben sollen. Earnie braucht sie nicht mehr: Lesen läuft per Push mit der EHAL-ID, Schreiben über `status.json` mit der EHAL-ID.

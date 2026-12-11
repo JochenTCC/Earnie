@@ -105,6 +105,7 @@ def _components_doc(
                 "id": "pv",
                 "label": "Dach",
                 "kwp": kwp,
+                "dc_loss_fraction": 0.1,
                 "pv_tilt": tilt,
                 "pv_azimuth": azimuth,
                 "inverter_id": "wr_main",

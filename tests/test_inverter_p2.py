@@ -98,6 +98,7 @@ def test_upsert_inverter_and_pv_battery_link(components_env):
         {
             "label": "Dach Süd",
             "kwp": 6.0,
+            "dc_loss_fraction": 0.1,
             "pv_tilt": 18.0,
             "pv_azimuth": 0.0,
             "inverter_id": "wr_main",

@@ -306,6 +306,7 @@ def test_seed_pv_new_without_profiles(monkeypatch):
         ("__new____planning_pv_tilt", 25.0),
         ("__new____planning_pv_azimuth", 0.0),
         ("__new____planning_pv_inverter_id", "inv_default"),
+        ("__new____planning_pv_dc_loss_percent", 10.0),
     ]
 
 
@@ -326,7 +327,7 @@ def test_seed_pv_existing_unlocked_and_locked(monkeypatch):
     session = _seed_pv(
         monkeypatch,
         "pv1",
-        {"id": "pv1", "label": "Ost", "kwp": 5, "tilt": 30, "pv_azimuth": -90, "inverter_id": " ", "id_locked": False},
+        {"id": "pv1", "label": "Ost", "kwp": 5, "dc_loss_fraction": 0.1, "tilt": 30, "pv_azimuth": -90, "inverter_id": " ", "id_locked": False},
         {"p": {}},
         {"default_pv_azimuth": 10},
     )
@@ -337,11 +338,12 @@ def test_seed_pv_existing_unlocked_and_locked(monkeypatch):
         ("pv1__planning_pv_tilt", 30.0),
         ("pv1__planning_pv_azimuth", -90.0),
         ("pv1__planning_pv_inverter_id", "inv_default"),
+        ("pv1__planning_pv_dc_loss_percent", 10.0),
     ]
     session = _seed_pv(
         monkeypatch,
         "pv2",
-        {"id": "pv2", "label": "W", "pv_kwp": 3, "inverter_id": "inv9", "azimuth": 45},
+        {"id": "pv2", "label": "W", "pv_kwp": 3, "dc_loss_fraction": 0.1, "inverter_id": "inv9", "azimuth": 45},
         {},
         {"default_pv_tilt": 12},
     )
@@ -351,6 +353,7 @@ def test_seed_pv_existing_unlocked_and_locked(monkeypatch):
         ("pv2__planning_pv_tilt", 12.0),
         ("pv2__planning_pv_azimuth", 45.0),
         ("pv2__planning_pv_inverter_id", "inv9"),
+        ("pv2__planning_pv_dc_loss_percent", 10.0),
     ]
 
 

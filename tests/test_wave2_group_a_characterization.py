@@ -822,7 +822,7 @@ def test_upsert_pv_system_inverter_fallbacks(monkeypatch):
     _patch_io(monkeypatch, fake)
     doc = {
         "pv_systems": [
-            {"id": "pv_alt", "label": "PV Alt", "kwp": 5.0, "inverter_id": "wr_main", "id_locked": True}
+            {"id": "pv_alt", "label": "PV Alt", "kwp": 5.0, "dc_loss_fraction": 0.1, "inverter_id": "wr_main", "id_locked": True}
         ],
         "inverters": ["junk", {"id": "wr_main", "label": "WR", "type": "hybrid"}],
     }
@@ -832,7 +832,7 @@ def test_upsert_pv_system_inverter_fallbacks(monkeypatch):
         ent, "_rewrite_id_list_in_scenarios", lambda *args: rewrites.append(args) or True
     )
     new_id = ent.upsert_pv_system(
-        {"label": "PV Alt", "kwp": "6", "inverter_id": " "}, stable_id="pv_alt"
+        {"label": "PV Alt", "kwp": "6", "dc_loss_fraction": 0.1, "inverter_id": " "}, stable_id="pv_alt"
     )
     assert new_id == "pv_alt"
     assert len(saved) == 1
@@ -840,7 +840,9 @@ def test_upsert_pv_system_inverter_fallbacks(monkeypatch):
     assert [inv["id"] for inv in out["inverters"]] == ["wr_main"]
     pv = out["pv_systems"][0]
     assert pv["inverter_id"] == "wr_main"
-    assert list(pv)[:7] == ["id", "label", "kwp", "pv_tilt", "pv_azimuth", "inverter_id", "id_locked"]
+    assert list(pv)[:8] == [
+        "id", "label", "kwp", "pv_tilt", "pv_azimuth", "dc_loss_fraction", "inverter_id", "id_locked"
+    ]
     assert (pv["kwp"], pv["pv_tilt"], pv["pv_azimuth"]) == (6.0, 25.0, 0.0)
     assert rewrites == []
     with pytest.raises(ValueError, match="^PV-Feld: inverter_id fehlt.$"):

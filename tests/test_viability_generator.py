@@ -426,7 +426,9 @@ def test_fuel_pack_passes_the_loader_with_more_than_two_scenarios(params, tmp_pa
     assert schedules["ev1"]["weekday"]["car_available_from_hour"] == 18
     assert schedules["ev2"]["weekday"]["car_available_from_hour"] == 9
     components = json.loads((root / "pack/config/components.json").read_text(encoding="utf-8"))
-    assert sum(s["kwp"] for s in components["pv_systems"]) == pytest.approx(house.pv_kwp * 0.8, abs=0.01)
+    # Nominal kWp; the losses are the PV model's (SUSI P3b), no performance ratio on kWp.
+    assert sum(s["kwp"] for s in components["pv_systems"]) == pytest.approx(house.pv_kwp, abs=0.01)
+    assert {s["dc_loss_fraction"] for s in components["pv_systems"]} == {0.1}
     assert [s["pv_azimuth"] for s in components["pv_systems"]] == [-90, 90]
 
 

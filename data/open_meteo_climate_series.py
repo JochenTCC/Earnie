@@ -14,6 +14,10 @@ import pandas as pd
 
 from data.eu_market_features import month_ranges
 from data.solar_horizon import DNI_VAR, HorizonProfile, shade_hourly_payload
+from house_config.pv_losses import (  # noqa: F401  (re-exported)
+    DEFAULT_PV_DC_LOSS_FRACTION,
+    validate_dc_loss_fraction,
+)
 
 
 HOURLY_VAR = "global_tilted_irradiance"
@@ -36,10 +40,43 @@ class TiltedSurface:
     azimuth_deg: float
 
 
-def irradiance_wm2_to_pv_kw(irradiance_wm2: float | None, kwp: float) -> float:
+# PV DC model of SUSI P3b (Energieinstitut Vorarlberg, SUSI): module power falls by 0.47 %
+# per kelvin of cell temperature above STC 25 °C; cell temperature = air temperature + 30 K.
+PV_TEMPERATURE_COEFFICIENT_PER_K = -0.0047
+PV_CELL_OVER_AIR_K = 30.0
+PV_STC_CELL_C = 25.0
+def pv_temperature_factor(air_temperature_c: float) -> float:
+    """SUSI temperature factor of the module power at air temperature ``air_temperature_c``."""
+    cell_c = float(air_temperature_c) + PV_CELL_OVER_AIR_K
+    return 1.0 + PV_TEMPERATURE_COEFFICIENT_PER_K * (cell_c - PV_STC_CELL_C)
+
+
+def irradiance_wm2_to_pv_kw(
+    irradiance_wm2: float | None,
+    kwp: float,
+    *,
+    air_temperature_c: float | None,
+    dc_loss_fraction: float,
+) -> float:
+    """PV DC power (kW) from tilted irradiance: STC power × SUSI temperature factor × (1 − DC loss).
+
+    Inverter losses are not part of this value: η_inv of the PV system's inverter acts on it
+    downstream (``optimizer/milp_inverter.py``). ``air_temperature_c`` may be None only when
+    there is no irradiance (night); with irradiance a missing temperature is an error.
+    """
     if irradiance_wm2 is None or kwp <= 0.0:
         return 0.0
-    return round(max(0.0, float(irradiance_wm2) / REFERENCE_WM2 * kwp), 3)
+    wm2 = float(irradiance_wm2)
+    if wm2 <= 0.0:
+        return 0.0
+    if air_temperature_c is None or pd.isna(air_temperature_c):
+        raise ValueError(
+            f"PV-Modell: Lufttemperatur fehlt bei {wm2:g} W/m² Einstrahlung "
+            "(temperature_2m aus Open-Meteo)."
+        )
+    loss = validate_dc_loss_fraction(dc_loss_fraction, where="PV-Modell")
+    stc_kw = wm2 / REFERENCE_WM2 * kwp
+    return round(max(0.0, stc_kw * pv_temperature_factor(air_temperature_c) * (1.0 - loss)), 3)
 
 
 def irradiance_wm2_to_thermal_kwh(
@@ -272,11 +309,38 @@ class OpenMeteoClimateBundle:
         # No stamp h + 1 inside the window: its last hour or the skipped spring hour (night).
         return None
 
-    def pv_kw_at(self, surface: TiltedSurface, kwp: float, slot: datetime) -> float:
+    def _temperature_c_at(self, slot: datetime) -> float | None:
+        """Air temperature stamped at slot hour ``h`` (instantaneous value); None if absent."""
+        hour = self._slot_key(slot)
+        if hour not in self.temperature_c.index:
+            return None
+        value = self.temperature_c.loc[hour]
+        if isinstance(value, pd.Series):
+            # The repeated autumn hour appears twice on the wall clock: take the first.
+            value = value.iloc[0]
+        return None if pd.isna(value) else float(value)
+
+    def pv_kw_at(
+        self,
+        surface: TiltedSurface,
+        kwp: float,
+        slot: datetime,
+        *,
+        dc_loss_fraction: float,
+    ) -> float:
+        """PV DC kW of slot hour ``h``: GTI of the hour (stamp ``h + 1``) with the air
+        temperature stamped ``h`` (SUSI P3b)."""
         if kwp <= 0.0:
             return 0.0
         wm2 = self._irradiance_wm2_at(surface, slot)
-        return irradiance_wm2_to_pv_kw(wm2, kwp)
+        if wm2 is None or wm2 <= 0.0:
+            return 0.0
+        return irradiance_wm2_to_pv_kw(
+            wm2,
+            kwp,
+            air_temperature_c=self._temperature_c_at(slot),
+            dc_loss_fraction=dc_loss_fraction,
+        )
 
     def thermal_kwh_at(
         self,
