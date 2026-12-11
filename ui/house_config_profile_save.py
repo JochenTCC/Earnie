@@ -122,21 +122,27 @@ def _merge_passthrough_consumer_fields(original: dict, edited: dict) -> dict:
             continue
         value = original[key]
         merged[key] = dict(value) if isinstance(value, dict) else value
-    orig_sched = original.get("charging_schedule")
-    if isinstance(orig_sched, dict):
-        sched = dict(merged.get("charging_schedule") or {})
-        sched_updated = False
-        loxone = orig_sched.get("loxone")
-        if isinstance(loxone, dict) and "loxone" not in sched:
-            sched["loxone"] = dict(loxone)
-            sched_updated = True
-        milp = orig_sched.get("milp")
-        if isinstance(milp, dict) and milp and "milp" not in sched:
-            sched["milp"] = dict(milp)
-            sched_updated = True
-        if sched_updated:
-            merged["charging_schedule"] = sched
+    _merge_passthrough_charging_schedule(original, merged)
     return merged
+
+
+def _merge_passthrough_charging_schedule(original: dict, merged: dict) -> None:
+    """Carry the stored ``loxone`` / ``milp`` schedule blocks the form does not render."""
+    orig_sched = original.get("charging_schedule")
+    if not isinstance(orig_sched, dict):
+        return
+    sched = dict(merged.get("charging_schedule") or {})
+    sched_updated = False
+    loxone = orig_sched.get("loxone")
+    if isinstance(loxone, dict) and "loxone" not in sched:
+        sched["loxone"] = dict(loxone)
+        sched_updated = True
+    milp = orig_sched.get("milp")
+    if isinstance(milp, dict) and milp and "milp" not in sched:
+        sched["milp"] = dict(milp)
+        sched_updated = True
+    if sched_updated:
+        merged["charging_schedule"] = sched
 
 
 def _rewrite_renamed_consumer_bindings(
@@ -346,6 +352,30 @@ def _perform_house_profile_save(
         st.rerun()
     return profile_id
 
+def _new_profile_unchanged(session_scope: str, payload: dict) -> bool:
+    """True while a "— neu —" draft still equals its first-rendered defaults.
+
+    "— neu —" shows editable defaults; do not create a profile until the user
+    changed something relative to them.
+    """
+    baseline = st.session_state.setdefault(
+        _NEW_PROFILE_BASELINE_PREFIX + session_scope, payload_fingerprint(payload)
+    )
+    return baseline == payload_fingerprint(payload)
+
+
+def _grid_fee_choice_missing(location: dict) -> bool:
+    """True while the grid fee area (or the own work price) is not chosen yet."""
+    netznutzung = location.get("netznutzung") or {}
+    if not netznutzung.get("area_id"):
+        # Data model 5: no implicit "no grid fee" — the form shows a warning until chosen.
+        return True
+    from house_config.own_grid_fee import OWN_AREA, OWN_BASE_KEY
+
+    # Own work price missing: the form shows an error until the user enters one.
+    return netznutzung.get("area_id") == OWN_AREA and netznutzung.get(OWN_BASE_KEY) is None
+
+
 def _render_house_profile_save(
     *,
     session_scope: str,
@@ -393,22 +423,9 @@ def _render_house_profile_save(
         existing=existing,
     )
 
-    if is_new:
-        # "— neu —" shows editable defaults; do not create a profile until the user
-        # changed something relative to them.
-        baseline = st.session_state.setdefault(
-            _NEW_PROFILE_BASELINE_PREFIX + session_scope, payload_fingerprint(payload)
-        )
-        if baseline == payload_fingerprint(payload):
-            return
-    netznutzung = location.get("netznutzung") or {}
-    if not netznutzung.get("area_id"):
-        # Data model 5: no implicit "no grid fee" — the form shows a warning until chosen.
+    if is_new and _new_profile_unchanged(session_scope, payload):
         return
-    from house_config.own_grid_fee import OWN_AREA, OWN_BASE_KEY
-
-    if netznutzung.get("area_id") == OWN_AREA and netznutzung.get(OWN_BASE_KEY) is None:
-        # Own work price missing: the form shows an error until the user enters one.
+    if _grid_fee_choice_missing(location):
         return
 
     def _save() -> None:

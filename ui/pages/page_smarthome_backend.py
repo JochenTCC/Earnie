@@ -292,6 +292,40 @@ def _render_bridge_ha_shortcut() -> None:
     render_ha_connection_form(form_key="sb_ha_bridge_form")
 
 
+def _initial_scan(*, auto_scan: bool) -> bool:
+    """First passive scan; False when the page waits for the scan button instead."""
+    if not auto_scan:
+        if st.button("Im Netzwerk nach Backends suchen", key="sb_start_scan_button"):
+            with st.spinner("Suche nach Loxone / Home Assistant im Netzwerk…"):
+                st.session_state[_SESSION_RESULTS] = _run_scan(active=False)
+            st.rerun()
+        _render_manual_selection()
+        return False
+    with st.spinner("Suche nach Loxone / Home Assistant im Netzwerk…"):
+        st.session_state[_SESSION_RESULTS] = _run_scan(active=False)
+    return True
+
+
+def _render_active_scan_offer() -> None:
+    """Empty passive scan: offer the active OpenEMS port scan (needs a LAN subnet)."""
+    can_active = resolve_scan_hosts() is not None
+    st.caption(
+        "Zusätzlich per aktivem Portscan nach OpenEMS suchen? Kann im "
+        "Heimnetz Firewall-/IDS-Warnungen auslösen (z. B. UniFi)."
+    )
+    if can_active and st.button(
+        "Erweiterte Suche (inkl. OpenEMS-Portscan)", key="sb_active_scan_button"
+    ):
+        with st.spinner("Erweiterte Suche inkl. OpenEMS-Portscan…"):
+            st.session_state[_SESSION_RESULTS] = _run_scan(active=True)
+        st.session_state[_SESSION_RAN_ACTIVE] = True
+        st.rerun()
+    elif not can_active:
+        st.caption(
+            "Erweiterte Suche erst nach Angabe von `EARNIE_LAN_SUBNET` möglich."
+        )
+
+
 def _render_discovery_flow(*, auto_scan: bool = True) -> None:
     """Scan + pick a backend.
 
@@ -304,16 +338,8 @@ def _render_discovery_flow(*, auto_scan: bool = True) -> None:
         _render_credentials_step(chosen)
         return
 
-    if _SESSION_RESULTS not in st.session_state:
-        if not auto_scan:
-            if st.button("Im Netzwerk nach Backends suchen", key="sb_start_scan_button"):
-                with st.spinner("Suche nach Loxone / Home Assistant im Netzwerk…"):
-                    st.session_state[_SESSION_RESULTS] = _run_scan(active=False)
-                st.rerun()
-            _render_manual_selection()
-            return
-        with st.spinner("Suche nach Loxone / Home Assistant im Netzwerk…"):
-            st.session_state[_SESSION_RESULTS] = _run_scan(active=False)
+    if _SESSION_RESULTS not in st.session_state and not _initial_scan(auto_scan=auto_scan):
+        return
 
     results = st.session_state[_SESSION_RESULTS]
     _render_scan_results(results)
@@ -323,22 +349,7 @@ def _render_discovery_flow(*, auto_scan: bool = True) -> None:
         _render_bridge_ha_shortcut()
 
     if not results and not st.session_state.get(_SESSION_RAN_ACTIVE):
-        can_active = resolve_scan_hosts() is not None
-        st.caption(
-            "Zusätzlich per aktivem Portscan nach OpenEMS suchen? Kann im "
-            "Heimnetz Firewall-/IDS-Warnungen auslösen (z. B. UniFi)."
-        )
-        if can_active and st.button(
-            "Erweiterte Suche (inkl. OpenEMS-Portscan)", key="sb_active_scan_button"
-        ):
-            with st.spinner("Erweiterte Suche inkl. OpenEMS-Portscan…"):
-                st.session_state[_SESSION_RESULTS] = _run_scan(active=True)
-            st.session_state[_SESSION_RAN_ACTIVE] = True
-            st.rerun()
-        elif not can_active:
-            st.caption(
-                "Erweiterte Suche erst nach Angabe von `EARNIE_LAN_SUBNET` möglich."
-            )
+        _render_active_scan_offer()
 
     if st.button("Neu scannen", key="sb_rescan_button"):
         st.session_state.pop(_SESSION_RESULTS, None)

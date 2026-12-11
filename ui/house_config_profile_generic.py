@@ -222,6 +222,32 @@ def _render_manual_assist_mode(
     return str(mode)
 
 
+def _render_powerstation_choice_hint(powerstations: list[dict], selected: object) -> None:
+    """Warning / error / virtual hint below the Powerstation select."""
+    if not powerstations:
+        st.warning(
+            "Keine Powerstation in components.json — unter "
+            "**Hauskonfigurator → Batterien** Typ „Powerstation“ wählen und "
+            "speichern (Verbraucher-Zuordnung kann danach hier erfolgen)."
+        )
+    elif not selected:
+        st.error("Modus Energiereserve erfordert eine Powerstation.")
+    else:
+        chosen = next(
+            (b for b in powerstations if str(b.get("id")) == selected),
+            None,
+        )
+        if (
+            chosen is not None
+            and str(chosen.get("backing") or "virtual").strip().lower()
+            == "virtual"
+        ):
+            st.caption(
+                "Virtuelle Powerstation: mehrere manuelle Geräte können dieselbe "
+                "Energiereserve (Carve-out) nutzen."
+            )
+
+
 def _render_manual_powerstation_id(
     consumer: dict,
     index: int,
@@ -256,28 +282,7 @@ def _render_manual_powerstation_id(
         format_func=lambda value: labels.get(value, value or "—"),
         key=_scoped_key(session_scope, f"hc_powerstation_{index}"),
     )
-    if not powerstations:
-        st.warning(
-            "Keine Powerstation in components.json — unter "
-            "**Hauskonfigurator → Batterien** Typ „Powerstation“ wählen und "
-            "speichern (Verbraucher-Zuordnung kann danach hier erfolgen)."
-        )
-    elif not selected:
-        st.error("Modus Energiereserve erfordert eine Powerstation.")
-    else:
-        chosen = next(
-            (b for b in powerstations if str(b.get("id")) == selected),
-            None,
-        )
-        if (
-            chosen is not None
-            and str(chosen.get("backing") or "virtual").strip().lower()
-            == "virtual"
-        ):
-            st.caption(
-                "Virtuelle Powerstation: mehrere manuelle Geräte können dieselbe "
-                "Energiereserve (Carve-out) nutzen."
-            )
+    _render_powerstation_choice_hint(powerstations, selected)
     return str(selected or "").strip()
 
 

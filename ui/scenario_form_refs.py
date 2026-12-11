@@ -89,13 +89,18 @@ def drop_missing_refs(stored_settings: dict, missing: dict[str, list[str]]) -> d
         bid = str(out.pop("battery_id") or "").strip()
         out["battery_ids"] = [bid] if bid else []
     for field, ids in missing.items():
-        if field in _REF_SELECT_FIELDS:
-            if str(out.get(field) or "").strip() in ids:
-                out.pop(field, None)
-            continue
-        kept = [ref for ref in (out.get(field) or []) if str(ref or "").strip() not in ids]
-        if kept:
-            out[field] = kept
-        else:
-            out.pop(field, None)
+        _drop_field_refs(out, field, ids)
     return out
+
+
+def _drop_field_refs(out: dict, field: str, ids: list[str]) -> None:
+    """Remove the missing ``ids`` of one reference field from ``out`` (in place)."""
+    if field in _REF_SELECT_FIELDS:
+        if str(out.get(field) or "").strip() in ids:
+            out.pop(field, None)
+        return
+    kept = [ref for ref in (out.get(field) or []) if str(ref or "").strip() not in ids]
+    if kept:
+        out[field] = kept
+    else:
+        out.pop(field, None)

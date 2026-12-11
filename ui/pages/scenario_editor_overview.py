@@ -130,6 +130,31 @@ _COLUMNS = [0.9, 3.0, 1.6, 2.2, 2.4, 2.4, 1.5]
 _HEADERS = ["Pos.", "Bezeichnung", "Aktiv im Explorer", "Hausprofil", "Bezug", "Einspeisung", "Status"]
 
 
+def _render_position_cell(
+    col, scenario: dict, sid: str, position: int, positions: list[int], *, is_live: bool
+) -> None:
+    """Pos. column: fixed caption for Live (or a single movable row), else a selectbox."""
+    if is_live or len(positions) < 2:
+        col.caption(f"{position} · fest" if is_live else str(position))
+        return
+    # Seeded from the file every run (allowed: the widget has not rendered yet).
+    st.session_state[POSITION_KEY_PREFIX + sid] = position
+    col.selectbox(
+        f"Position {scenario.get('label') or sid}",
+        options=positions,
+        key=POSITION_KEY_PREFIX + sid,
+        on_change=_queue_position,
+        args=(sid,),
+        label_visibility="collapsed",
+    )
+
+
+def _profile_cell_text(settings: dict, catalogs: dict) -> str:
+    profile_id = str(settings.get("house_profile_id") or "").strip()
+    profile = catalogs["profiles"].get(profile_id)
+    return entity_human_label(profile) if profile else (profile_id or "—")
+
+
 def _render_row(
     scenario: dict,
     position: int,
@@ -143,19 +168,7 @@ def _render_row(
     is_live = sid == live_id
     settings = dict(scenario.get("settings") or {})
     cols = st.columns(_COLUMNS, vertical_alignment="center")
-    if is_live or len(positions) < 2:
-        cols[0].caption(f"{position} · fest" if is_live else str(position))
-    else:
-        # Seeded from the file every run (allowed: the widget has not rendered yet).
-        st.session_state[POSITION_KEY_PREFIX + sid] = position
-        cols[0].selectbox(
-            f"Position {scenario.get('label') or sid}",
-            options=positions,
-            key=POSITION_KEY_PREFIX + sid,
-            on_change=_queue_position,
-            args=(sid,),
-            label_visibility="collapsed",
-        )
+    _render_position_cell(cols[0], scenario, sid, position, positions, is_live=is_live)
     cols[1].button(
         str(scenario.get("label") or sid),
         key=OPEN_KEY_PREFIX + sid,
@@ -178,9 +191,7 @@ def _render_row(
             "vorhandene Explorer-Ergebnisse werden dadurch ungültig."
         ),
     )
-    profile_id = str(settings.get("house_profile_id") or "").strip()
-    profile = catalogs["profiles"].get(profile_id)
-    cols[3].write(entity_human_label(profile) if profile else (profile_id or "—"))
+    cols[3].write(_profile_cell_text(settings, catalogs))
     cols[4].write(
         _entity_label(catalogs["import_tariffs"], str(settings.get("import_tariff_id") or "").strip())
     )

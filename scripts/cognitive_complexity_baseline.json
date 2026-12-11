@@ -94,23 +94,6 @@
     "runtime_store/recorder_config_pack.py::expand_packed_configs": 16,
     "runtime_store/registry_entitlement.py::_verify_sig_for_status": 17,
     "runtime_store/savings_ledger.py::close_day": 17,
-    "simulation/load_consistency.py::profile_spec_vs_reference": 16,
-    "ui/house_config_profile_consumers.py::_render_consumer_form_body": 19,
-    "ui/house_config_profile_csv.py::_render_digital_csv_scale_prompt": 19,
-    "ui/house_config_profile_ev.py::_render_wallbox_choice": 16,
-    "ui/house_config_profile_generic.py::_render_manual_powerstation_id": 16,
-    "ui/house_config_profile_save.py::_merge_passthrough_consumer_fields": 19,
-    "ui/house_config_profile_save.py::_render_house_profile_save": 17,
-    "ui/house_config_profile_thermal_annual.py::_render_heat_source_fields": 18,
-    "ui/pages/page_config_migration.py::_render_questions": 16,
-    "ui/pages/page_config_migration.py::_render_report_view": 17,
-    "ui/pages/page_smarthome_backend.py::_render_discovery_flow": 16,
-    "ui/pages/scenario_editor_overview.py::_render_row": 16,
-    "ui/planning_battery_state.py::_battery_seed_from_existing": 20,
-    "ui/planning_battery_state.py::new_battery_template": 17,
-    "ui/planning_inverter_form.py::_seed_inv_widget_state": 20,
-    "ui/planning_pv_form.py::_seed_pv_widget_state": 16,
-    "ui/scenario_form_refs.py::drop_missing_refs": 18,
-    "ui/setup_readiness.py::standby_backup_readiness_messages": 18
+    "simulation/load_consistency.py::profile_spec_vs_reference": 16
   }
 }

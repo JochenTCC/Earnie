@@ -182,6 +182,24 @@ def _widget_key(question_id: str) -> str:
     return f"{_ANS_KEY_PREFIX}{question_id}"
 
 
+def _question_label(question: Question) -> str:
+    label = question.prompt_de
+    if not question.required:
+        label = f"{label} (optional)"
+    return label
+
+
+def _render_choice_question(question: Question, label: str, key: str) -> Any:
+    # Required choices start empty: no silent default (runner checks answers).
+    return st.selectbox(
+        label,
+        options=list(question.choices),
+        index=None if question.required else 0,
+        placeholder="Bitte wählen",
+        key=key,
+    )
+
+
 def _render_questions(questions: tuple[Question, ...]) -> Answers:
     if not questions:
         return {}
@@ -189,23 +207,14 @@ def _render_questions(questions: tuple[Question, ...]) -> Answers:
     answers: Answers = {}
     for question in questions:
         key = _widget_key(question.id)
-        label = question.prompt_de
-        if not question.required:
-            label = f"{label} (optional)"
+        label = _question_label(question)
         if question.kind == "bool":
             answers[question.id] = st.checkbox(label, key=key)
         elif question.kind == "choice":
             if not question.choices:
                 st.error(f"Frage `{question.id}` hat keine Auswahloptionen.")
                 continue
-            # Required choices start empty: no silent default (runner checks answers).
-            answers[question.id] = st.selectbox(
-                label,
-                options=list(question.choices),
-                index=None if question.required else 0,
-                placeholder="Bitte wählen",
-                key=key,
-            )
+            answers[question.id] = _render_choice_question(question, label, key)
         elif question.kind == "str":
             answers[question.id] = st.text_input(label, key=key)
         elif question.kind == "number":
@@ -326,6 +335,36 @@ def _render_daemon_state(daemon: dict[str, Any]) -> None:
         )
 
 
+def _render_applied_steps(applied: list) -> None:
+    if not applied:
+        return
+    st.subheader("Durchgeführte Schritte")
+    for step_id in applied:
+        step = STEP_BY_ID.get(str(step_id))
+        title = step.title_de if step is not None else step_id
+        st.markdown(f"- {title} (`{step_id}`)")
+
+
+def _continue_to_app() -> None:
+    """„Weiter zur App“: start main.py, leave the report and rerun into the app."""
+    from runtime_store.main_daemon import DaemonError
+
+    from ui.flash import flash
+
+    try:
+        continue_after_migration()
+    except DaemonError as exc:
+        # Leave the report anyway: the Optimierer-Dienst page named here is only
+        # reachable from the app, so staying would trap the user on this page.
+        flash(
+            "error",
+            f"main.py konnte nicht gestartet werden: {exc} — unter "
+            "**Optimierer-Dienst** erneut starten oder den Container neu starten.",
+        )
+    _clear_report_session()
+    st.rerun()
+
+
 def _render_report_view() -> None:
     payload = _report_from_session()
     if payload is None:
@@ -337,13 +376,7 @@ def _render_report_view() -> None:
     backup = payload.get("backup_dir") or ""
     if backup:
         st.markdown(f"**Backup:** `{backup}`")
-    applied = payload.get("applied_step_ids") or []
-    if applied:
-        st.subheader("Durchgeführte Schritte")
-        for step_id in applied:
-            step = STEP_BY_ID.get(str(step_id))
-            title = step.title_de if step is not None else step_id
-            st.markdown(f"- {title} (`{step_id}`)")
+    _render_applied_steps(payload.get("applied_step_ids") or [])
     written = payload.get("written_files") or []
     if written:
         st.caption("Geschriebene Dateien: " + ", ".join(f"`{n}`" for n in written))
@@ -352,22 +385,7 @@ def _render_report_view() -> None:
 
     _render_daemon_state(payload.get("daemon") or {})
     if st.button("Weiter zur App", type="primary", key="cfg_mig_continue"):
-        from runtime_store.main_daemon import DaemonError
-
-        from ui.flash import flash
-
-        try:
-            continue_after_migration()
-        except DaemonError as exc:
-            # Leave the report anyway: the Optimierer-Dienst page named here is only
-            # reachable from the app, so staying would trap the user on this page.
-            flash(
-                "error",
-                f"main.py konnte nicht gestartet werden: {exc} — unter "
-                "**Optimierer-Dienst** erneut starten oder den Container neu starten.",
-            )
-        _clear_report_session()
-        st.rerun()
+        _continue_to_app()
 
 
 def _render_log_tail() -> None:

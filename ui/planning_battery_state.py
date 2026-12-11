@@ -35,25 +35,22 @@ _SESSION_TEMPLATE_SOURCE_KEY = "planning_battery_template_source"
 _SESSION_PROVISIONAL_LABEL_KEY = "planning_battery_provisional_label"
 
 
-def new_battery_template(
-    batteries: list[dict],
-    *,
-    source_id: str = "",
-    live_battery_id: str = "",
-) -> dict:
-    """Defaults for a new battery — clone last selected (else Live), else {}."""
+def _template_source(
+    batteries: list[dict], *, source_id: str, live_battery_id: str
+) -> dict | None:
+    """Battery the new-battery template clones: ``source_id``, else the Live battery."""
     by_id = {
         str(item.get("id", "")).strip(): item
         for item in batteries
         if isinstance(item, dict) and str(item.get("id", "")).strip()
     }
-    source = by_id.get(str(source_id or "").strip()) or by_id.get(
+    return by_id.get(str(source_id or "").strip()) or by_id.get(
         str(live_battery_id or "").strip()
     )
-    if source is None:
-        return {}
 
-    source_label = str(source.get("label") or source.get("id") or "Batterie").strip()
+
+def _template_power_kw(source: dict) -> tuple[float, float]:
+    """Charge / discharge kW of the template; a one-sided pair takes the set value twice."""
     from house_config.entity_resolution import split_battery_max_power_kw
 
     charge_kw, discharge_kw = split_battery_max_power_kw(source, battery_id="template")
@@ -63,6 +60,24 @@ def new_battery_template(
         both = charge_kw or discharge_kw
         charge_kw = both
         discharge_kw = both
+    return charge_kw, discharge_kw
+
+
+def new_battery_template(
+    batteries: list[dict],
+    *,
+    source_id: str = "",
+    live_battery_id: str = "",
+) -> dict:
+    """Defaults for a new battery — clone last selected (else Live), else {}."""
+    source = _template_source(
+        batteries, source_id=source_id, live_battery_id=live_battery_id
+    )
+    if source is None:
+        return {}
+
+    source_label = str(source.get("label") or source.get("id") or "Batterie").strip()
+    charge_kw, discharge_kw = _template_power_kw(source)
     return {
         "label": allocate_unique_label(f"{source_label} copy", batteries),
         "battery_capacity_kwh": float(source.get("battery_capacity_kwh", 5.0)),
@@ -117,19 +132,24 @@ def _clear_scoped_widget_keys(session_scope: str) -> None:
             del st.session_state[key]
 
 
-def _battery_seed_from_existing(existing: dict) -> dict:
-    """Widget seed values of a stored battery entry."""
-    from house_config.entity_resolution import split_battery_max_power_kw
-
-    max_charge, max_discharge = split_battery_max_power_kw(existing)
+def _seed_control(existing: dict) -> str:
     control = str(existing.get("control") or DEFAULT_BATTERY_CONTROL).strip().lower()
     if control not in BATTERY_CONTROL_VALUES:
         control = DEFAULT_BATTERY_CONTROL
+    return control
+
+
+def _seed_regulates_on(existing: dict) -> str:
     regulates_on = str(
         existing.get("regulates_on") or REGULATES_ON_GRID
     ).strip().lower()
     if regulates_on not in (REGULATES_ON_GRID, REGULATES_ON_NONE):
         regulates_on = REGULATES_ON_GRID
+    return regulates_on
+
+
+def _seed_attached_ids(existing: dict) -> list[str]:
+    """Attached consumer ids; the legacy singular field when the list is empty."""
     attached_ids = [
         str(cid).strip()
         for cid in (existing.get("attached_consumer_ids") or [])
@@ -139,6 +159,17 @@ def _battery_seed_from_existing(existing: dict) -> dict:
         singular = str(existing.get("attached_consumer_id") or "").strip()
         if singular:
             attached_ids = [singular]
+    return attached_ids
+
+
+def _battery_seed_from_existing(existing: dict) -> dict:
+    """Widget seed values of a stored battery entry."""
+    from house_config.entity_resolution import split_battery_max_power_kw
+
+    max_charge, max_discharge = split_battery_max_power_kw(existing)
+    control = _seed_control(existing)
+    regulates_on = _seed_regulates_on(existing)
+    attached_ids = _seed_attached_ids(existing)
     wear = existing.get("battery_wear") or {}
     return {
         "label": str(existing.get("label", "5 kWh Speicher")),

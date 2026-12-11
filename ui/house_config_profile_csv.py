@@ -170,36 +170,63 @@ def _render_digital_csv_scale_prompt(
     )
     col_yes, col_no = st.columns(2)
     with col_yes:
-        if st.button(
-            "Ja, mit Nennleistung multiplizieren",
-            key=_scoped_key(session_scope, f"hc_digital_yes_{index}"),
-        ):
-            if nominal_power_kw <= 0.0:
-                st.error("Nennleistung muss > 0 kW sein, um zu skalieren.")
-            else:
-                try:
-                    _ensure_consumer_csv_normalized(
-                        path, digital_scale_kw=nominal_power_kw
-                    )
-                    st.session_state[decision_key] = "yes"
-                    st.success(
-                        f"CSV mit {format_decimal(nominal_power_kw, 3)} kW skaliert und gespeichert."
-                    )
-                    st.rerun()
-                except (ValueError, OSError) as exc:
-                    st.error(f"Skalierung fehlgeschlagen: {exc}")
+        _render_digital_scale_yes_button(
+            path,
+            index=index,
+            session_scope=session_scope,
+            nominal_power_kw=nominal_power_kw,
+            decision_key=decision_key,
+        )
     with col_no:
-        if st.button(
-            "Nein, Werte unverändert lassen",
-            key=_scoped_key(session_scope, f"hc_digital_no_{index}"),
-        ):
+        _render_digital_scale_no_button(
+            path, index=index, session_scope=session_scope, decision_key=decision_key
+        )
+
+
+def _render_digital_scale_yes_button(
+    path: str,
+    *,
+    index: int,
+    session_scope: str,
+    nominal_power_kw: float,
+    decision_key: str,
+) -> None:
+    """„Ja“: scale the digital CSV by the nominal power and remember the decision."""
+    if st.button(
+        "Ja, mit Nennleistung multiplizieren",
+        key=_scoped_key(session_scope, f"hc_digital_yes_{index}"),
+    ):
+        if nominal_power_kw <= 0.0:
+            st.error("Nennleistung muss > 0 kW sein, um zu skalieren.")
+        else:
             try:
-                _ensure_consumer_csv_normalized(path)
-                _drop_raw_upload(path)
-                st.session_state[decision_key] = "no"
+                _ensure_consumer_csv_normalized(
+                    path, digital_scale_kw=nominal_power_kw
+                )
+                st.session_state[decision_key] = "yes"
+                st.success(
+                    f"CSV mit {format_decimal(nominal_power_kw, 3)} kW skaliert und gespeichert."
+                )
                 st.rerun()
             except (ValueError, OSError) as exc:
-                st.error(f"Normalisierung fehlgeschlagen: {exc}")
+                st.error(f"Skalierung fehlgeschlagen: {exc}")
+
+
+def _render_digital_scale_no_button(
+    path: str, *, index: int, session_scope: str, decision_key: str
+) -> None:
+    """„Nein“: keep the 0/1 values as uploaded and remember the decision."""
+    if st.button(
+        "Nein, Werte unverändert lassen",
+        key=_scoped_key(session_scope, f"hc_digital_no_{index}"),
+    ):
+        try:
+            _ensure_consumer_csv_normalized(path)
+            _drop_raw_upload(path)
+            st.session_state[decision_key] = "no"
+            st.rerun()
+        except (ValueError, OSError) as exc:
+            st.error(f"Normalisierung fehlgeschlagen: {exc}")
 
 def _consumer_csv_keys(session_scope: str, index: int) -> dict[str, str]:
     """Session/widget keys for one consumer CSV block (stable naming)."""

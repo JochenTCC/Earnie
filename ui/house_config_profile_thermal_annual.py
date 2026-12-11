@@ -51,15 +51,42 @@ def _heat_source_select_start(existing: dict) -> tuple[str, str]:
     return source_type, hp_type
 
 
+def _render_fuel_price_field(
+    heat_source: dict,
+    existing: dict,
+    index: int,
+    *,
+    same_type: bool,
+    session_scope: str,
+) -> None:
+    """Optional own fuel price of a fuel heat source (written into ``heat_source``)."""
+    from house_config.heat_source import fuel_price_in_unit, fuel_unit, heat_source_defaults
+
+    source_type = heat_source["type"]
+    unit = _FUEL_UNIT_LABELS[str(fuel_unit(heat_source))]
+    default_price = fuel_price_in_unit({"type": source_type})
+    as_of = heat_source_defaults()["fuel_price_as_of"]
+    own_price = labeled_checkbox(
+        f"Eigener Brennstoffpreis (Standard {format_general(default_price)} {unit}, Stand {as_of})",
+        value=same_type and existing.get("fuel_price") not in (None, ""),
+        key=_scoped_key(session_scope, f"hc_fuel_price_use_{index}_{source_type}"),
+    )
+    if own_price:
+        heat_source["fuel_price"] = labeled_number_input(
+            f"Brennstoffpreis ({unit})",
+            min_value=0.01,
+            value=float((existing.get("fuel_price") if same_type else None) or default_price),
+            step=0.5,
+            key=_scoped_key(session_scope, f"hc_fuel_price_{index}_{source_type}"),
+        )
+
+
 def _render_heat_source_fields(thermal: dict, index: int, *, session_scope: str) -> dict:
     """Heat source (SUSI P1): type, heat-pump kind, optional efficiency / fuel price."""
     from house_config.heat_source import (
         HEAT_PUMP_TYPES,
         HEAT_SOURCE_TYPES,
         default_efficiency,
-        fuel_price_in_unit,
-        fuel_unit,
-        heat_source_defaults,
         heat_source_is_electric,
     )
 
@@ -107,22 +134,9 @@ def _render_heat_source_fields(thermal: dict, index: int, *, session_scope: str)
             key=_scoped_key(session_scope, f"hc_heat_eff_{index}_{source_type}"),
         )
     if not heat_source_is_electric(heat_source):
-        unit = _FUEL_UNIT_LABELS[str(fuel_unit(heat_source))]
-        default_price = fuel_price_in_unit({"type": source_type})
-        as_of = heat_source_defaults()["fuel_price_as_of"]
-        own_price = labeled_checkbox(
-            f"Eigener Brennstoffpreis (Standard {format_general(default_price)} {unit}, Stand {as_of})",
-            value=same_type and existing.get("fuel_price") not in (None, ""),
-            key=_scoped_key(session_scope, f"hc_fuel_price_use_{index}_{source_type}"),
+        _render_fuel_price_field(
+            heat_source, existing, index, same_type=same_type, session_scope=session_scope
         )
-        if own_price:
-            heat_source["fuel_price"] = labeled_number_input(
-                f"Brennstoffpreis ({unit})",
-                min_value=0.01,
-                value=float((existing.get("fuel_price") if same_type else None) or default_price),
-                step=0.5,
-                key=_scoped_key(session_scope, f"hc_fuel_price_{index}_{source_type}"),
-            )
     return heat_source
 
 

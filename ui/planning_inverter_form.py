@@ -177,29 +177,56 @@ def _optional_kw(existing: dict, field: str) -> float | None:
     return float(existing[field])
 
 
-def _seed_inv_widget_state(session_scope: str, existing: dict) -> None:
+def _inv_seed_values(existing: dict) -> tuple:
+    """(label, type, ac, control, max_ac, max_pv, max_charge, efficiency) to seed from."""
     if existing:
-        label = str(existing.get("label", "Haupt-Wechselrichter"))
-        inv_type = str(existing.get("type") or DEFAULT_INVERTER_TYPE).strip().lower()
-        ac = str(existing.get("ac_connection") or DEFAULT_AC_CONNECTION).strip().lower()
-        control = str(existing.get("control") or DEFAULT_INVERTER_CONTROL).strip().lower()
-        max_ac = _optional_kw(existing, "max_ac_power_kw")
-        max_pv = _optional_kw(existing, "max_pv_input_kw")
-        max_charge = _optional_kw(existing, "max_ac_charge_kw")
-        efficiency = float(
-            existing["efficiency"]
-            if existing.get("efficiency") not in (None, "")
-            else DEFAULT_INVERTER_EFFICIENCY
+        return (
+            str(existing.get("label", "Haupt-Wechselrichter")),
+            str(existing.get("type") or DEFAULT_INVERTER_TYPE).strip().lower(),
+            str(existing.get("ac_connection") or DEFAULT_AC_CONNECTION).strip().lower(),
+            str(existing.get("control") or DEFAULT_INVERTER_CONTROL).strip().lower(),
+            _optional_kw(existing, "max_ac_power_kw"),
+            _optional_kw(existing, "max_pv_input_kw"),
+            _optional_kw(existing, "max_ac_charge_kw"),
+            float(
+                existing["efficiency"]
+                if existing.get("efficiency") not in (None, "")
+                else DEFAULT_INVERTER_EFFICIENCY
+            ),
         )
-    else:
-        label = allocate_unique_label("Haupt-Wechselrichter", list_inverters())
-        inv_type = DEFAULT_INVERTER_TYPE
-        ac = DEFAULT_AC_CONNECTION
-        control = DEFAULT_INVERTER_CONTROL
-        max_ac = None
-        max_pv = None
-        max_charge = None
-        efficiency = DEFAULT_INVERTER_EFFICIENCY
+    return (
+        allocate_unique_label("Haupt-Wechselrichter", list_inverters()),
+        DEFAULT_INVERTER_TYPE,
+        DEFAULT_AC_CONNECTION,
+        DEFAULT_INVERTER_CONTROL,
+        None,
+        None,
+        None,
+        DEFAULT_INVERTER_EFFICIENCY,
+    )
+
+
+def _seed_inv_provisional_label(session_scope: str, existing: dict, label: str) -> None:
+    """Bezeichnung seed for the deferred id lock (new / unlocked inverters)."""
+    if session_scope == "__new__" or (existing and not is_id_locked(existing)):
+        if existing:
+            seed = str(existing.get(ID_PROVISIONAL_LABEL_KEY) or label).strip()
+        else:
+            seed = str(label).strip()
+        st.session_state[_SESSION_PROVISIONAL_LABEL_KEY] = seed
+
+
+def _seed_inv_widget_state(session_scope: str, existing: dict) -> None:
+    (
+        label,
+        inv_type,
+        ac,
+        control,
+        max_ac,
+        max_pv,
+        max_charge,
+        efficiency,
+    ) = _inv_seed_values(existing)
     if inv_type not in _TYPE_VALUES:
         inv_type = DEFAULT_INVERTER_TYPE
     if ac not in _AC_VALUES:
@@ -207,12 +234,7 @@ def _seed_inv_widget_state(session_scope: str, existing: dict) -> None:
     if control not in _INV_CONTROL_LABELS_DE:
         control = DEFAULT_INVERTER_CONTROL
     st.session_state[_scoped_key(session_scope, "planning_inv_label")] = label
-    if session_scope == "__new__" or (existing and not is_id_locked(existing)):
-        if existing:
-            seed = str(existing.get(ID_PROVISIONAL_LABEL_KEY) or label).strip()
-        else:
-            seed = str(label).strip()
-        st.session_state[_SESSION_PROVISIONAL_LABEL_KEY] = seed
+    _seed_inv_provisional_label(session_scope, existing, label)
     st.session_state[_scoped_key(session_scope, "planning_inv_type")] = _TYPE_LABELS_DE[
         inv_type
     ]

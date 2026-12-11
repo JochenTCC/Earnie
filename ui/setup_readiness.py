@@ -502,13 +502,6 @@ def standby_backup_readiness_messages(
     house_doc: dict | None = None,
 ) -> list[str]:
     """German operator warnings for physical standby_backup without Quellenwahl."""
-    from house_config.powerstation import (
-        BACKING_PHYSICAL,
-        ROLE_STANDBY_BACKUP,
-        is_powerstation,
-    )
-    from ehal.ess_fields import binding_address, ess_field
-
     components = components_doc or _read_json_document(resolve_components_json_path())
     _ = house_doc  # API compat; plant-flat Quellenwahl no longer consulted
     batteries = components.get("batteries")
@@ -516,25 +509,39 @@ def standby_backup_readiness_messages(
         return []
     messages: list[str] = []
     for bat in batteries:
-        if not isinstance(bat, dict) or not is_powerstation(bat):
-            continue
-        if str(bat.get("role") or "") != ROLE_STANDBY_BACKUP:
-            continue
-        bid = str(bat.get("id") or "").strip() or "?"
-        if str(bat.get("backing") or "") != BACKING_PHYSICAL:
-            messages.append(
-                f"Powerstation „{bid}“: Standby-Backup ist nur mit Backing „Physisch“ aktiv "
-                "(virtuell wird übersprungen)."
-            )
-            continue
-        bindings = bat.get("ehal_bindings")
-        addr = ""
-        if isinstance(bindings, dict):
-            addr = binding_address(bindings, bid, "set_ess_source_select")
-        if not addr:
-            messages.append(
-                f"Powerstation „{bid}“ (Standby-Backup): Mapping für "
-                f"`{ess_field(bid, 'set_ess_source_select')}` / Quellenwahl fehlt — "
-                "Funktion nicht verfügbar."
-            )
+        message = _standby_backup_message(bat)
+        if message is not None:
+            messages.append(message)
     return messages
+
+
+def _standby_backup_message(bat: object) -> str | None:
+    """Warning for one standby_backup powerstation; None when it needs none."""
+    from house_config.powerstation import (
+        BACKING_PHYSICAL,
+        ROLE_STANDBY_BACKUP,
+        is_powerstation,
+    )
+    from ehal.ess_fields import binding_address, ess_field
+
+    if not isinstance(bat, dict) or not is_powerstation(bat):
+        return None
+    if str(bat.get("role") or "") != ROLE_STANDBY_BACKUP:
+        return None
+    bid = str(bat.get("id") or "").strip() or "?"
+    if str(bat.get("backing") or "") != BACKING_PHYSICAL:
+        return (
+            f"Powerstation „{bid}“: Standby-Backup ist nur mit Backing „Physisch“ aktiv "
+            "(virtuell wird übersprungen)."
+        )
+    bindings = bat.get("ehal_bindings")
+    addr = ""
+    if isinstance(bindings, dict):
+        addr = binding_address(bindings, bid, "set_ess_source_select")
+    if addr:
+        return None
+    return (
+        f"Powerstation „{bid}“ (Standby-Backup): Mapping für "
+        f"`{ess_field(bid, 'set_ess_source_select')}` / Quellenwahl fehlt — "
+        "Funktion nicht verfügbar."
+    )

@@ -332,13 +332,7 @@ def _render_consumer_form_body(
     consumer = _seed_ev_defaults_on_type_switch(
         consumer, index, session_scope=session_scope
     )
-    # Seed Bezeichnung for deferred id lock (new / unlocked entities).
-    if not str(consumer.get("id") or "").strip() or not is_id_locked(consumer):
-        seed = str(
-            consumer.get(ID_PROVISIONAL_LABEL_KEY) or consumer.get("label") or ""
-        ).strip()
-        if seed and not str(consumer.get(ID_PROVISIONAL_LABEL_KEY) or "").strip():
-            consumer[ID_PROVISIONAL_LABEL_KEY] = seed
+    _seed_consumer_provisional_label(consumer)
     c_type, c_label, nominal, force_id = _render_consumer_identity_fields(
         consumer, index, consumers=consumers, session_scope=session_scope
     )
@@ -387,22 +381,42 @@ def _render_consumer_form_body(
         )
     )
     if c_type != "thermal_annual":
-        st.markdown("**Betrieb**")
-        item["absent_mode_enabled"] = labeled_checkbox(
-            "Inaktiv wenn abwesend",
-            value=bool(consumer.get("absent_mode_enabled", False)),
-            key=_scoped_key(session_scope, f"hc_absent_opt_in_{index}"),
-            help=(
-                "Bei wirksamem Abwesenheitsmodus (Live): Verbraucher ohne "
-                "Live-Optimierung. Die Heizungs-Absenkung steht in der Gruppe "
-                "„Heizung“ (Regelung)."
-            ),
-        )
-        # Last field of every consumer form (all types except „Haus Wärme“).
-        item[INTERNAL_GAIN_FACTOR_KEY] = _render_internal_gain_factor(
-            consumer, c_type, index, session_scope=session_scope
+        _render_consumer_operation_fields(
+            consumer, item, c_type, index, session_scope=session_scope
         )
     return item
+
+
+def _seed_consumer_provisional_label(consumer: dict) -> None:
+    """Seed Bezeichnung for deferred id lock (new / unlocked entities)."""
+    if str(consumer.get("id") or "").strip() and is_id_locked(consumer):
+        return
+    seed = str(
+        consumer.get(ID_PROVISIONAL_LABEL_KEY) or consumer.get("label") or ""
+    ).strip()
+    if seed and not str(consumer.get(ID_PROVISIONAL_LABEL_KEY) or "").strip():
+        consumer[ID_PROVISIONAL_LABEL_KEY] = seed
+
+
+def _render_consumer_operation_fields(
+    consumer: dict, item: dict, c_type: str, index: int, *, session_scope: str
+) -> None:
+    """Group „Betrieb“: absent-mode opt-in and internal gain (all types but „Haus Wärme“)."""
+    st.markdown("**Betrieb**")
+    item["absent_mode_enabled"] = labeled_checkbox(
+        "Inaktiv wenn abwesend",
+        value=bool(consumer.get("absent_mode_enabled", False)),
+        key=_scoped_key(session_scope, f"hc_absent_opt_in_{index}"),
+        help=(
+            "Bei wirksamem Abwesenheitsmodus (Live): Verbraucher ohne "
+            "Live-Optimierung. Die Heizungs-Absenkung steht in der Gruppe "
+            "„Heizung“ (Regelung)."
+        ),
+    )
+    # Last field of every consumer form (all types except „Haus Wärme“).
+    item[INTERNAL_GAIN_FACTOR_KEY] = _render_internal_gain_factor(
+        consumer, c_type, index, session_scope=session_scope
+    )
 
 
 def _form_power_kw(item: dict) -> float:
