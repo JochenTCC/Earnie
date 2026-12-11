@@ -26,6 +26,7 @@ Damit zeigen Cursor und VS Code für viele Felder **Hover-Beschreibungen** aus [
 | `earnie_env/config/user_tariffs.json` | Eigene Tarife (Benutzertarife) aus der Seite **Tarife**, siehe [Preise](preise.md#benutzertarife-usertariffsjson) |
 | `earnie_env/config/grid_fees.json` | Netzbereiche (Arbeitspreis, Zeitregeln, feste Beträge, leistungsabhängiges Netzentgelt); Seed aus dem öffentlichen [`share/config/grid_fees.json`](../../share/config/grid_fees.json) |
 | `earnie_env/config/user_grid_fees.json` | Eigene Netzbereiche (Eigener Arbeitspreis), siehe [Preise](preise.md#eigener-arbeitspreis-benutzer-netzbereich) |
+| `earnie_env/config/setup_assistant.json` | Antworten des [Einrichtungsassistenten](einrichtungsassistent.md); liegt neben `house_profiles.json` |
 | `earnie_env/config/house_profiles.json` | Standort (Geo/Zeitzone), Arbeitspreis der Netznutzung, Planungs-Verbraucher (EV, WP, Waschmaschine, …); Referenz über `house_profile_id` |
 | `earnie_env/config/backtesting_scenarios.json` | **Alle** Szenarien (Live und Varianten) im einheitlichen `settings`-Format |
 | `scenario_explorer_conf` | Szenario-Explorer / Backtesting: `cons_data.csv` und Preisquelle; der Zeitraum ergibt sich aus den Monaten in `cons_data` |

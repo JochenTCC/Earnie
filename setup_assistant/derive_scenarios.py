@@ -1,0 +1,92 @@
+"""Comparison scenarios next to the Ist-Szenario (design § 5.5, decision D7).
+
+- „planen“ PV: the reference plus the planned PV system.
+- „planen“ battery: the reference plus the planned battery (and the planned PV, if planned too).
+- A fixed import price (own price or a catalog tariff that is not dynamic): the reference with
+  the country's dynamic tariff (type defaults ``planning.dynamic_import_tariff_by_land``).
+
+Ids and labels are the assistant's own; ``apply`` replaces only those (``created.scenario_ids``).
+"""
+from __future__ import annotations
+
+from typing import Any
+
+from house_config.tariffs_store import USER_EXPORT_CENT_KEY, USER_IMPORT_CENT_KEY
+from setup_assistant.proposal import ORIGIN_ANSWER, ORIGIN_TYPE_DEFAULT, Card, Item, fmt_number
+
+# The card sums up steps PV und Batterie and Strom; it has no single step to go back to.
+STEP_SCENARIOS = "vorschlag"
+REFERENCE_TEXT = "Ihr Haus heute: Hausprofil, vorhandene Anlagen, Ihre Tarife"
+
+
+def _settings(reference: dict[str, Any], **changes: Any) -> dict[str, Any]:
+    settings = {key: (list(value) if isinstance(value, list) else value) for key, value in reference.items()}
+    if "export_tariff_id" in changes:
+        # The reference without PV exports at a fixed 0 Cent; the planned PV brings its tariff.
+        settings.pop(USER_EXPORT_CENT_KEY, None)
+    settings.update(changes)
+    return settings
+
+
+def derive_scenarios(
+    reference: dict[str, Any],
+    *,
+    pv_planned: dict[str, Any] | None,
+    battery_planned: dict[str, Any] | None,
+    planned_export: dict[str, Any] | None,
+    import_is_dynamic: bool,
+    land: str,
+    defaults: dict[str, Any],
+    tariff_labels: dict[tuple[str, str], str],
+) -> tuple[list[dict[str, Any]], Card]:
+    """(scenario entries ``{"id", "label", "settings"}``, card Szenarien)."""
+    scenarios: list[dict[str, Any]] = []
+    items = [Item("Ist-Szenario", REFERENCE_TEXT, ORIGIN_ANSWER)]
+    pv_ids = list(reference.get("pv_system_ids") or [])
+    with_pv = dict(planned_export or {})
+    if pv_planned is not None:
+        label = f"Mit PV {fmt_number(pv_planned['kwp'], 1)} kWp"
+        scenarios.append(
+            {
+                "id": "einrichtung_mit_pv",
+                "label": label,
+                "settings": _settings(
+                    reference, pv_system_ids=[*pv_ids, pv_planned["id"]], **with_pv
+                ),
+            }
+        )
+        items.append(Item(label, "Ist-Szenario mit der geplanten PV-Anlage", ORIGIN_ANSWER))
+    if battery_planned is not None:
+        label = f"Mit Batterie {fmt_number(battery_planned['battery_capacity_kwh'], 1)} kWh"
+        changes: dict[str, Any] = {"battery_ids": [battery_planned["id"]]}
+        text = "Ist-Szenario mit der geplanten Batterie"
+        if pv_planned is not None:
+            label += f" und PV {fmt_number(pv_planned['kwp'], 1)} kWp"
+            changes.update(pv_system_ids=[*pv_ids, pv_planned["id"]], **with_pv)
+            text += " und der geplanten PV-Anlage"
+        scenarios.append(
+            {"id": "einrichtung_mit_batterie", "label": label, "settings": _settings(reference, **changes)}
+        )
+        items.append(Item(label, text, ORIGIN_ANSWER))
+    if not import_is_dynamic:
+        tariff_id = defaults["planning"]["dynamic_import_tariff_by_land"][land]
+        key = ("import", tariff_id)
+        if key not in tariff_labels:
+            raise ValueError(
+                f"Dynamischer Tarif '{tariff_id}' für {land} steht nicht im Tarifkatalog."
+            )
+        settings = _settings(reference, import_tariff_id=tariff_id)
+        settings.pop(USER_IMPORT_CENT_KEY, None)
+        scenarios.append(
+            {"id": "einrichtung_dynamischer_tarif", "label": "Mit dynamischem Tarif", "settings": settings}
+        )
+        items.append(
+            Item(
+                "Mit dynamischem Tarif",
+                f"Ist-Szenario mit {tariff_labels[key]}",
+                ORIGIN_TYPE_DEFAULT,
+                "Ihr Bezugstarif ist ein Festpreis; der Vergleich zeigt, was ein stündlicher "
+                "Börsenpreis bringt",
+            )
+        )
+    return scenarios, Card(STEP_SCENARIOS, "Szenarien", tuple(items))

@@ -20,7 +20,7 @@ from simulation.backtesting_progress import (
 from simulation.engine import HISTORICAL_REFERENCE_ID, plan_per_scenario_reference_tasks
 from simulation.horizon_mode import DEFAULT_HORIZON_MODE, FIXED_24H, SUNRISE_WINDOW
 from ui.backtesting_charts import scenario_monthly_cost_chart
-from ui.backtesting_cons_data import render_cons_data_section
+from ui.backtesting_cons_data import cons_data_ready, render_cons_data_section
 from ui.backtesting_deviation_list import render_deviation_list
 from ui.backtesting_results_helpers import (
     build_annual_cost_rows,
@@ -164,7 +164,14 @@ def render_backtesting_block() -> None:
             st.error(f"Szenario-Explorer-Log konnte nicht geladen werden: {exc}")
             log_exists = False
 
-    cons_ready = render_cons_data_section(run_active=active_backtesting_run() is not None)
+    from ui.setup_assistant_run import first_result_requested
+
+    run_active = active_backtesting_run() is not None
+    if first_result_requested() and not run_active and not cons_data_ready():
+        from ui.backtesting_cons_data import generate_for_first_result
+
+        generate_for_first_result()
+    cons_ready = render_cons_data_section(run_active=run_active)
     _warn_if_house_profile_imports_short_for_se()
 
     render_configured_scenarios()

@@ -26,6 +26,7 @@ from runtime_store.persist_paths import (
     resolve_deviation_rules_json_path,
     resolve_grid_fees_json_path,
     resolve_house_profiles_json_path,
+    resolve_setup_assistant_json_path,
     resolve_tariffs_json_path,
     resolve_uploads_dir,
     resolve_user_grid_fees_json_path,
@@ -43,6 +44,7 @@ PACK_JSON_FILES: tuple[tuple[str, Any], ...] = (
     ("house_profiles.json", resolve_house_profiles_json_path),
     ("tariffs.json", resolve_tariffs_json_path),
     ("user_tariffs.json", resolve_user_tariffs_json_path),
+    ("setup_assistant.json", resolve_setup_assistant_json_path),
 )
 
 MANIFEST_NAME = "earnie_config_pack.json"

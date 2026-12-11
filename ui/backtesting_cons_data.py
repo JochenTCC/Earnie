@@ -113,6 +113,23 @@ def _render_cons_data_generate_button(*, run_active: bool) -> None:
             st.rerun()
 
 
+def generate_for_first_result() -> bool:
+    """Generate the cons data for „Jetzt rechnen“ of the setup assistant; False on an error
+    (shown, and the request is dropped so the page does not try again on every rerun)."""
+    from ui.setup_assistant_run import clear_first_result_request
+
+    with st.status("Verbrauchsdaten für das erste Ergebnis …", expanded=True) as status:
+        try:
+            regenerate_consumption_baseline(progress_bar_report())
+        except Exception as exc:
+            status.update(label="Generierung fehlgeschlagen", state="error")
+            st.error(f"Generierung fehlgeschlagen: {exc}")
+            clear_first_result_request()
+            return False
+        status.update(label="Verbrauchsdaten generiert", state="complete")
+    return cons_data_ready()
+
+
 def _pv_scenario_context() -> tuple[list | None, str | None]:
     """Szenarien + Live-ID für die PV-Overlays; (None, None) mit Hinweis, wenn nicht auflösbar."""
     try:

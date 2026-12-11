@@ -52,6 +52,7 @@ Der Szenario-Explorer lässt sich ohne Installation online ausprobieren:
 ### Konfiguration (`earnie_env/config/`)
 
 - [Überblick](konfiguration/overview.md) – Aufbau der Datei, Szenarien, Dateipfade
+- [Einrichtungsassistent](konfiguration/einrichtungsassistent.md) – Haus in wenigen Schritten anlegen: Ort, Haushalt, Haushaltsgeräte, E-Auto, Heizung, PV, Batterie, Stromtarif
 - [Speichern / Laden](konfiguration/speichern-laden.md) – `earnie_env`, Auto-Save, ZIP-Export/Import
 - [PV & Batterie](konfiguration/batterie-pv.md) – Ist-Szenario, Entitäts-Referenzen
 - [Flexible Verbraucher](konfiguration/flexible-verbraucher.md) – Pool, E-Auto und Wallbox, Heizsystem (Wärmepumpe, Heizstab, Wärmespeicher), Klimaanlage, manuelle Geräte, Abwesenheit

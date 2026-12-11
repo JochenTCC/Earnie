@@ -93,6 +93,11 @@ def _has_house_profile_in_doc(doc: dict) -> bool:
     return False
 
 
+def has_house_profile() -> bool:
+    """At least one house profile exists (the setup assistant is the start page until then)."""
+    return _has_house_profile_in_doc(_read_json_document(resolve_house_profiles_json_path()))
+
+
 def _default_house_profile_id_from_doc(doc: dict) -> str:
     """Erstes Hausprofil — Default für Runtime-Szenario."""
     for profile_id, _profile in _iter_profiles_from_doc(doc):
@@ -121,17 +126,18 @@ def missing_house_config_items_for(
     components_path: str,
     house_profiles_path: str,
 ) -> list[str]:
-    """Fehlende Schritte im Hauskonfigurator (Hausprofil, Batterie)."""
+    """Fehlende Schritte im Hauskonfigurator: ein Hausprofil.
+
+    PV und Batterie sind optional — ein Haus ohne Batterie ist eine gültige Anlage
+    (``components_path`` bleibt für die gleiche Signatur der ``*_for``-Prüfungen).
+    """
     profiles_doc = _read_json_document(house_profiles_path)
     if not needs_planning_onboarding_from_profiles(profiles_doc):
         return []
 
     missing: list[str] = []
     if not _has_house_profile_in_doc(profiles_doc):
-        missing.append("Hausprofil anlegen (Hauskonfigurator → Hausprofil)")
-    components_doc = _read_json_document(components_path)
-    if not components_doc.get("batteries"):
-        missing.append("Batterie anlegen (Hauskonfigurator → Batterien)")
+        missing.append("Hausprofil anlegen (Einrichtung oder Hauskonfigurator → Hausprofil)")
     return missing
 
 
@@ -306,7 +312,7 @@ def is_planning_ready_for(
 
 
 def missing_house_config_items() -> list[str]:
-    """Fehlende Schritte im Hauskonfigurator (Hausprofil, Batterie, PV optional)."""
+    """Fehlende Schritte im Hauskonfigurator (Hausprofil; PV und Batterie optional)."""
     return missing_house_config_items_for(
         _read_json_document(resolve_config_json_path()),
         components_path=resolve_components_json_path(),
@@ -342,7 +348,7 @@ def is_house_config_ready() -> bool:
 
 
 def is_runtime_scenario_ready() -> bool:
-    """Runtime-Szenario vollständig (Batterie, Tarife, Hausprofil)."""
+    """Runtime-Szenario vollständig (Tarife, Hausprofil; Batterie optional)."""
     if not needs_planning_onboarding():
         return True
     return not missing_runtime_scenario_items()

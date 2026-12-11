@@ -301,9 +301,10 @@ def test_cloud_restricted_nav_hauskonfigurator_only(tmp_path, monkeypatch):
     titles = [spec.title for spec in specs]
     defaults = [spec for spec in specs if spec.default]
 
-    assert titles == ["Hauskonfigurator"]
+    assert titles == ["Einrichtung", "Hauskonfigurator"]
     assert len(defaults) == 1
-    assert defaults[0].title == "Hauskonfigurator"
+    # An empty demo session starts in the setup assistant (SetupAssistant P1).
+    assert defaults[0].title == "Einrichtung"
 
 
 def test_render_intro_dismissed(monkeypatch):

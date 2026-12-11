@@ -20,6 +20,7 @@ NAV_DOC_PAGE_KEYS: frozenset[str] = frozenset(
         "devices",
         "consumer-analysis",
         "price-forecast",
+        "setup",
         "house-config",
         "scenario-editor",
         "tariffs",
@@ -94,6 +95,12 @@ PAGE_DOCS: dict[str, PageDocs] = {
         primary=_handbook(
             "Analyse Verbrauch & Kosten (Benutzer-Handbuch)",
             "analyse-verbrauch-kosten",
+        ),
+    ),
+    "setup": PageDocs(
+        primary=_handbook("Einrichtungsassistent (Benutzer-Handbuch)", "einrichtungsassistent"),
+        secondaries=(
+            DocLink("Einrichtungsassistent", "docs/konfiguration/einrichtungsassistent.md"),
         ),
     ),
     "house-config": PageDocs(

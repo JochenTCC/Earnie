@@ -106,14 +106,19 @@ In dieser Phase wird das Haus so abgebildet, dass Earnie **Vergleichsszenarien**
 
 Empfohlene Reihenfolge:
 
-1. **Hauskonfigurator:** Haus, Verbraucher, Wechselrichter, PV-Felder, Speicher und Wallboxen anlegen.
-2. **Szenarienkonfigurator:** Varianten bilden (mit/ohne Speicher, anderer Tarif, …).
-3. **Live-Szenario zuweisen:** festlegen, welche Bausteine als Basis gelten.
-4. **Szenario-Explorer:** Verbrauch erzeugen, Rechnung starten, Ergebnisse auswerten.
+1. **Einrichtung:** Haus in wenigen Schritten anlegen (Ort, Haushalt, Geräte, E-Auto, PV, Batterie, Stromtarif); der Assistent legt Hausprofil, Komponenten und Ist-Szenario an.
+2. **Hauskonfigurator:** weitere Verbraucher (Heizung, E-Auto, Pool), Wallboxen und Details ergänzen; ohne Assistent hier Haus, Wechselrichter, PV-Felder und Speicher anlegen.
+3. **Szenarienkonfigurator:** Varianten bilden (mit/ohne Speicher, anderer Tarif, …).
+4. **Ist-Szenario zuweisen:** festlegen, welche Bausteine als Basis gelten (das übernimmt die Einrichtung).
+5. **Szenario-Explorer:** Verbrauch erzeugen, Rechnung starten, Ergebnisse auswerten.
 
 > **Hinweis:** Ein eigenes Szenario ohne PV und Batterie ist nicht nötig. Diese Referenz rechnet der Szenario-Explorer mit, solange unter **Referenzen berechnen** das Kreuz **Historisch** gesetzt ist (Standard).
 
 
+
+### Einrichtungsassistent
+
+Unter **Konfiguration → Einrichtung** fragt Earnie in sieben Schritten nach Ort, Haushalt, Haushaltsgeräten (Waschmaschine, Trockner, Geschirrspüler), E-Auto (Größe, Strecken, Ladezeiten, Wallbox), Heizung (Wärmequelle, Wohnfläche, Gebäudezustand), PV-Anlage und Batterie sowie Stromtarif und zeigt dann einen Vorschlag. Jeder Wert trägt seine Herkunft: **Ihre Angabe**, **Typ-Vorgabe** oder **berechnet**. PV-Anlage und Batterie lassen sich auch „planen“: Earnie rechnet sie dann in Vergleichsszenarien, bei einem Festpreis zusätzlich „Mit dynamischem Tarif“. Mit **Übernehmen** legt Earnie Hausprofil mit Geräten, E-Auto und Heizung, Wechselrichter, PV-Feld, Batterie, Wallbox, Heizsystem, das Ist-Szenario und die Vergleichsszenarien an; **Jetzt rechnen** startet danach das erste Ergebnis im Szenario-Explorer. Solange noch kein Hausprofil existiert, ist die Einrichtung die Startseite. Details: [Einrichtungsassistent](../konfiguration/einrichtungsassistent.md).
 
 ### Hauskonfigurator
 
@@ -567,8 +572,8 @@ Details: [Betrieb](../einrichtung/betrieb.md)
 ## Kurz-Checkliste: vom ersten Start zum Go-Live
 
 1. Installieren (Docker oder Greenfield) und die Oberfläche öffnen.
-2. **Hauskonfigurator:** Profil, Wärme, Auto, Pool, Geräte, PV und Batterie anlegen.
-3. **Szenarienkonfigurator:** Live-Szenario und Vergleichsvarianten bilden.
+2. **Einrichtung** und **Hauskonfigurator:** Haus, PV und Batterie über den Assistenten anlegen, dann Wärme, Auto, Pool und Geräte ergänzen.
+3. **Szenarienkonfigurator:** Ist-Szenario und Vergleichsvarianten bilden.
 4. **Szenario-Explorer:** Verbrauch prüfen, Rechnung starten, Ergebnisse bewerten.
 5. **Smarthome-Backend:** Backend wählen und Zugang speichern ([Smarthome-Backend wählen](../einrichtung/smarthome-backend-wahl.md)). Danach auf **EHAL-Com** die Vorlagen aus der Signalliste exportieren, Lesen und Schreiben im Smarthome-Backend einrichten und die Verbindung prüfen ([EHAL-Com](#ehal-com)).
 6. Ist-Szenario und EHAL-Com prüfen, dann auf **Optimierer-Dienst** von Silent auf Loud umschalten.

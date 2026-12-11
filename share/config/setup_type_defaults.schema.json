@@ -1,0 +1,816 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Earnie setup assistant type defaults",
+  "description": "Type defaults of the setup assistant (docs/dev/setup-assistant.md). Every block names its source.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format_version",
+    "pv",
+    "inverter",
+    "battery",
+    "appliances",
+    "ev",
+    "planning",
+    "heating"
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "description": {
+      "type": "string"
+    },
+    "format_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "pv": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source",
+        "tilt_deg"
+      ],
+      "properties": {
+        "source": {
+          "type": "string",
+          "minLength": 1
+        },
+        "tilt_deg": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "flat",
+            "normal",
+            "steep"
+          ],
+          "properties": {
+            "flat": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 90
+            },
+            "normal": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 90
+            },
+            "steep": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 90
+            }
+          }
+        }
+      }
+    },
+    "inverter": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source",
+        "efficiency",
+        "dc_ac_ratio"
+      ],
+      "properties": {
+        "source": {
+          "type": "string",
+          "minLength": 1
+        },
+        "efficiency": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1
+        },
+        "dc_ac_ratio": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      }
+    },
+    "battery": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source",
+        "c_rate",
+        "efficiency",
+        "min_soc_percent",
+        "max_soc_percent"
+      ],
+      "properties": {
+        "source": {
+          "type": "string",
+          "minLength": 1
+        },
+        "c_rate": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "efficiency": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1
+        },
+        "min_soc_percent": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "max_soc_percent": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        }
+      }
+    },
+    "appliances": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source",
+        "age_class",
+        "types"
+      ],
+      "properties": {
+        "source": {
+          "type": "string",
+          "minLength": 1
+        },
+        "age_class": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "new",
+            "up_to_10_years",
+            "older"
+          ],
+          "properties": {
+            "new": {
+              "type": "string",
+              "enum": [
+                "A",
+                "B",
+                "C",
+                "D",
+                "E",
+                "F",
+                "G"
+              ]
+            },
+            "up_to_10_years": {
+              "type": "string",
+              "enum": [
+                "A",
+                "B",
+                "C",
+                "D",
+                "E",
+                "F",
+                "G"
+              ]
+            },
+            "older": {
+              "type": "string",
+              "enum": [
+                "A",
+                "B",
+                "C",
+                "D",
+                "E",
+                "F",
+                "G"
+              ]
+            }
+          }
+        },
+        "types": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "washing_machine",
+            "dryer",
+            "dishwasher"
+          ],
+          "properties": {
+            "washing_machine": {
+              "$ref": "#/definitions/appliance"
+            },
+            "dryer": {
+              "$ref": "#/definitions/appliance"
+            },
+            "dishwasher": {
+              "$ref": "#/definitions/appliance"
+            }
+          }
+        }
+      }
+    },
+    "ev": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source",
+        "adac_wallbox_efficiency",
+        "sizes",
+        "target_soc_percent",
+        "min_rest_soc_percent",
+        "weekend",
+        "car",
+        "connections",
+        "voltage_v"
+      ],
+      "properties": {
+        "source": {
+          "type": "string",
+          "minLength": 1
+        },
+        "adac_wallbox_efficiency": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1
+        },
+        "sizes": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "small",
+            "compact",
+            "suv",
+            "van"
+          ],
+          "properties": {
+            "small": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "usable_capacity_kwh",
+                "adac_kwh_100km"
+              ],
+              "properties": {
+                "usable_capacity_kwh": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "adac_kwh_100km": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                }
+              }
+            },
+            "compact": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "usable_capacity_kwh",
+                "adac_kwh_100km"
+              ],
+              "properties": {
+                "usable_capacity_kwh": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "adac_kwh_100km": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                }
+              }
+            },
+            "suv": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "usable_capacity_kwh",
+                "adac_kwh_100km"
+              ],
+              "properties": {
+                "usable_capacity_kwh": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "adac_kwh_100km": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                }
+              }
+            },
+            "van": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "usable_capacity_kwh",
+                "adac_kwh_100km"
+              ],
+              "properties": {
+                "usable_capacity_kwh": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "adac_kwh_100km": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                }
+              }
+            }
+          }
+        },
+        "target_soc_percent": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "min_rest_soc_percent": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 99
+        },
+        "weekend": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "car_available_from_hour",
+            "ready_by_hour"
+          ],
+          "properties": {
+            "car_available_from_hour": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 23
+            },
+            "ready_by_hour": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 23
+            }
+          }
+        },
+        "car": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "phases",
+            "min_current_a",
+            "max_current_a"
+          ],
+          "properties": {
+            "phases": {
+              "type": "integer",
+              "enum": [
+                1,
+                3
+              ]
+            },
+            "min_current_a": {
+              "type": "number",
+              "minimum": 6,
+              "maximum": 63
+            },
+            "max_current_a": {
+              "type": "number",
+              "minimum": 6,
+              "maximum": 63
+            }
+          }
+        },
+        "connections": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "socket",
+            "wallbox_3_7",
+            "wallbox_11",
+            "wallbox_22"
+          ],
+          "properties": {
+            "socket": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "phases",
+                "max_current_a",
+                "charging_efficiency"
+              ],
+              "properties": {
+                "phases": {
+                  "type": "integer",
+                  "enum": [
+                    1,
+                    3
+                  ]
+                },
+                "max_current_a": {
+                  "type": "number",
+                  "minimum": 6,
+                  "maximum": 63
+                },
+                "charging_efficiency": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "maximum": 1
+                }
+              }
+            },
+            "wallbox_3_7": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "phases",
+                "max_current_a",
+                "charging_efficiency"
+              ],
+              "properties": {
+                "phases": {
+                  "type": "integer",
+                  "enum": [
+                    1,
+                    3
+                  ]
+                },
+                "max_current_a": {
+                  "type": "number",
+                  "minimum": 6,
+                  "maximum": 63
+                },
+                "charging_efficiency": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "maximum": 1
+                }
+              }
+            },
+            "wallbox_11": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "phases",
+                "max_current_a",
+                "charging_efficiency"
+              ],
+              "properties": {
+                "phases": {
+                  "type": "integer",
+                  "enum": [
+                    1,
+                    3
+                  ]
+                },
+                "max_current_a": {
+                  "type": "number",
+                  "minimum": 6,
+                  "maximum": 63
+                },
+                "charging_efficiency": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "maximum": 1
+                }
+              }
+            },
+            "wallbox_22": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "phases",
+                "max_current_a",
+                "charging_efficiency"
+              ],
+              "properties": {
+                "phases": {
+                  "type": "integer",
+                  "enum": [
+                    1,
+                    3
+                  ]
+                },
+                "max_current_a": {
+                  "type": "number",
+                  "minimum": 6,
+                  "maximum": 63
+                },
+                "charging_efficiency": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "maximum": 1
+                }
+              }
+            }
+          }
+        },
+        "voltage_v": {
+          "type": "number",
+          "minimum": 100,
+          "maximum": 400
+        }
+      }
+    },
+    "planning": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source",
+        "pv_kwp_per_mwh",
+        "pv_round_kwp",
+        "battery_kwh_per_mwh",
+        "battery_max_kwh_per_kwp",
+        "battery_round_kwh",
+        "dynamic_import_tariff_by_land"
+      ],
+      "properties": {
+        "source": {
+          "type": "string",
+          "minLength": 1
+        },
+        "pv_kwp_per_mwh": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "pv_round_kwp": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "battery_kwh_per_mwh": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "battery_max_kwh_per_kwp": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "battery_round_kwh": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "dynamic_import_tariff_by_land": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "AT",
+            "DE",
+            "CH"
+          ],
+          "properties": {
+            "AT": {
+              "type": "string",
+              "minLength": 1
+            },
+            "DE": {
+              "type": "string",
+              "minLength": 1
+            },
+            "CH": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      }
+    },
+    "heating": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source",
+        "full_load_hours_by_class",
+        "building_class_by_age",
+        "power_round_kw"
+      ],
+      "properties": {
+        "source": {
+          "type": "string",
+          "minLength": 1
+        },
+        "full_load_hours_by_class": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "1",
+            "2",
+            "3",
+            "4"
+          ],
+          "properties": {
+            "1": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "2": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "3": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "4": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
+          }
+        },
+        "building_class_by_age": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "passive",
+            "new",
+            "existing",
+            "old"
+          ],
+          "properties": {
+            "passive": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4
+            },
+            "new": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4
+            },
+            "existing": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4
+            },
+            "old": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4
+            }
+          }
+        },
+        "power_round_kw": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      }
+    }
+  },
+  "definitions": {
+    "appliance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "duration_h",
+        "kwh_per_run",
+        "runs_per_week_by_persons",
+        "start_by_at_home"
+      ],
+      "properties": {
+        "duration_h": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 24
+        },
+        "kwh_per_run": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "A",
+            "B",
+            "C",
+            "D",
+            "E",
+            "F",
+            "G"
+          ],
+          "properties": {
+            "A": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "B": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "C": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "D": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "E": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "F": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "G": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
+          }
+        },
+        "runs_per_week_by_persons": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5"
+          ],
+          "properties": {
+            "1": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "2": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "3": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "4": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "5": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
+        "start_by_at_home": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "yes",
+            "partly",
+            "no"
+          ],
+          "properties": {
+            "yes": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "start_hour",
+                "start_shift_h"
+              ],
+              "properties": {
+                "start_hour": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 23
+                },
+                "start_shift_h": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 12
+                }
+              }
+            },
+            "partly": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "start_hour",
+                "start_shift_h"
+              ],
+              "properties": {
+                "start_hour": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 23
+                },
+                "start_shift_h": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 12
+                }
+              }
+            },
+            "no": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "start_hour",
+                "start_shift_h"
+              ],
+              "properties": {
+                "start_hour": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 23
+                },
+                "start_shift_h": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 12
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

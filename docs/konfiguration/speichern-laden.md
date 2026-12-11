@@ -29,6 +29,7 @@ Enthaltene Dateien:
 | `user_tariffs.json` | Benutzertarife von der Seite **Tarife** (nur wenn vorhanden) |
 | `grid_fees.json` | Netzentgeltkatalog |
 | `user_grid_fees.json` | Benutzer-Netzbereiche, z. B. eigener Arbeitspreis eines Hausprofils (nur wenn vorhanden) |
+| `setup_assistant.json` | Antworten des [Einrichtungsassistenten](einrichtungsassistent.md) (nur wenn vorhanden) |
 | `deviation_rules.json` | Soll/Ist-Regeln |
 | `uploads/*` | Profil-CSVs |
 
@@ -40,7 +41,7 @@ Darunter liegt im selben Menü das **Support-Paket** für Support-Anfragen (Konf
 
 Die Dateien gehören zu einem von zwei Versions-Tracks:
 
-- **Earnie-Datenmodell** (`earnie_data_model`, aktuell `6`): Manifest (`earnie_config_pack.json`), `config.json`, `backtesting_scenarios.json`, `components.json`, `house_profiles.json`, `deviation_rules.json`.
+- **Earnie-Datenmodell** (`earnie_data_model`, aktuell `6`): Manifest (`earnie_config_pack.json`), `config.json`, `backtesting_scenarios.json`, `components.json`, `house_profiles.json`, `deviation_rules.json`, `setup_assistant.json`.
 - **Tarifformat** (`tariff_format`, aktuell `1`, Format der Tarifdateien): `tariffs.json`, `user_tariffs.json`, `grid_fees.json`, `user_grid_fees.json`. Diese Dateien tragen nie `earnie_data_model`.
 
 Beim Import prüft Earnie Manifest und jede Datei:

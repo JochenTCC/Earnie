@@ -1,0 +1,219 @@
+{
+  "$schema": "./setup_type_defaults.schema.json",
+  "description": "Type defaults of the setup assistant (epic SetupAssistant, design docs/dev/setup-assistant.md). A value here is shown in the proposal as „Typ-Vorgabe“ and can be changed in the expert forms after „Übernehmen“. A missing key is an error, never a fallback.",
+  "format_version": 1,
+  "pv": {
+    "source": "Roof pitch bands of the interview (flat / normal / steep) as typical roof angles: flat roofs carry mounting frames of about 10°, most pitched roofs in AT/DE/CH lie between 30° and 40°, steep roofs about 50° (planning practice, rounded).",
+    "tilt_deg": {
+      "flat": 10,
+      "normal": 35,
+      "steep": 50
+    }
+  },
+  "inverter": {
+    "source": "Efficiency: European efficiency of current string and hybrid inverters, 96–98 % on data sheets, rounded to 0.97 (also the value of the inverter example in components.example.json). DC/AC ratio: common planning practice of 1.0–1.3; 1.1 keeps clipping small. The AC power is at least the battery power, because a hybrid inverter discharges the battery through the same AC output.",
+    "efficiency": 0.97,
+    "dc_ac_ratio": 1.1
+  },
+  "battery": {
+    "source": "Charge and discharge power 0.5 C: typical of home lithium batteries (e.g. 5 kW at 10 kWh). One-way efficiency 0.95 (round trip about 0.9 with the inverter). SoC band 10–100 %: a reserve of 10 % as most home batteries keep it by default.",
+    "c_rate": 0.5,
+    "efficiency": 0.95,
+    "min_soc_percent": 10,
+    "max_soc_percent": 100
+  },
+  "appliances": {
+    "source": "Checked 2026-12-11 (SetupAssistant P2a). kWh per run, washing machine (7 kg): EU Delegated Regulation 2019/2014, Annex II (classes A EEIW <= 52, B <= 60, C <= 69, D <= 80, E <= 91, F <= 102, G > 102) and Annex IV (SCEW = -0.0025 c^2 + 0.0846 c + 0.392 = 0.862 kWh at c = 7 kg); value = class middle EEIW (A 48, G 108) x SCEW / 100, i.e. the eco 40-60 label energy. Dishwasher (13 place settings): EU Delegated Regulation 2019/2017, Annex II (A EEI < 32, B < 38, C < 44, D < 50, E < 56, F < 62, G >= 62) and Annex IV (SPEC = 0.025 ps + 1.35 = 1.675 kWh); value = class middle EEI (A 29, G 65) x SPEC / 100. Text read at legislation.gov.uk (eur/2019/2014 and eur/2019/2017, annexes as adopted). Dryer (8 kg): EU Delegated Regulation 2023/2534, Annex II (A EEI <= 43, B <= 50, C <= 60, D <= 70, E <= 85, F <= 100, G > 100); its SEC formula could not be read, so the values are anchored on the EU Commission product page (energy-efficient-products.ec.europa.eu, tumble dryers, Ecodesign Impact Accounting 2024): heat-pump dryers 1.0 kWh/cycle, taken as class B, scaled by the class middle EEI; G = 2.7 kWh/cycle of condenser and vented dryers with a heating element. Label energy is the eco programme; the IKW (Zahlen zum Waschen in Deutschland 2014) gives 0.78 kWh per real wash of the 2014 stock (between class E and F here), which supports the age band 'older' = F. Runs per week: washing calibrated on IKW 2014 (90 washes per person and year, 'clearly more in 1-person households, clearly fewer in larger ones'; the household mix of the same sheet gives 7.1 of 7.3 billion washes a year with these values); dishwasher 220 cycles per year per machine (EU27 2020, EU Commission product page, dishwashers), about 4 a week for the 2-person household, spread over persons by assumption; dryer 107 cycles per year per dryer (EU27 2020, same source for tumble dryers), about 2 a week, by persons by assumption. Assumptions without a source: age band -> class (new B, up to 10 years D, older F), run length 2 h, start hours and shift windows by presence during the day, the class B anchor of the dryer.",
+    "age_class": {
+      "new": "B",
+      "up_to_10_years": "D",
+      "older": "F"
+    },
+    "types": {
+      "washing_machine": {
+        "duration_h": 2.0,
+        "kwh_per_run": {
+          "A": 0.41,
+          "B": 0.48,
+          "C": 0.56,
+          "D": 0.64,
+          "E": 0.74,
+          "F": 0.83,
+          "G": 0.93
+        },
+        "runs_per_week_by_persons": {
+          "1": 3,
+          "2": 3,
+          "3": 4,
+          "4": 5,
+          "5": 6
+        },
+        "start_by_at_home": {
+          "yes": {
+            "start_hour": 10,
+            "start_shift_h": 4
+          },
+          "partly": {
+            "start_hour": 14,
+            "start_shift_h": 4
+          },
+          "no": {
+            "start_hour": 18,
+            "start_shift_h": 2
+          }
+        }
+      },
+      "dryer": {
+        "duration_h": 2.0,
+        "kwh_per_run": {
+          "A": 0.86,
+          "B": 1.0,
+          "C": 1.18,
+          "D": 1.4,
+          "E": 1.67,
+          "F": 1.99,
+          "G": 2.7
+        },
+        "runs_per_week_by_persons": {
+          "1": 2,
+          "2": 2,
+          "3": 2,
+          "4": 3,
+          "5": 4
+        },
+        "start_by_at_home": {
+          "yes": {
+            "start_hour": 13,
+            "start_shift_h": 4
+          },
+          "partly": {
+            "start_hour": 16,
+            "start_shift_h": 4
+          },
+          "no": {
+            "start_hour": 20,
+            "start_shift_h": 2
+          }
+        }
+      },
+      "dishwasher": {
+        "duration_h": 2.0,
+        "kwh_per_run": {
+          "A": 0.49,
+          "B": 0.59,
+          "C": 0.69,
+          "D": 0.79,
+          "E": 0.89,
+          "F": 0.99,
+          "G": 1.09
+        },
+        "runs_per_week_by_persons": {
+          "1": 2,
+          "2": 4,
+          "3": 5,
+          "4": 6,
+          "5": 7
+        },
+        "start_by_at_home": {
+          "yes": {
+            "start_hour": 13,
+            "start_shift_h": 4
+          },
+          "partly": {
+            "start_hour": 20,
+            "start_shift_h": 6
+          },
+          "no": {
+            "start_hour": 20,
+            "start_shift_h": 6
+          }
+        }
+      }
+    }
+  },
+  "ev": {
+    "source": "Checked 2026-12-11 (SetupAssistant P3). Sizes: medians of the ADAC table 'ADAC Tests ab 1/26' (adac.de, Stromverbrauch Elektroautos ADAC Test, status 11/26), consumption = 'Benötigte Energie pro Vollladung' / ADAC range, which includes the charging losses at the wallbox; usable battery = 'nutzbar'. small: Renault Twingo, Kia EV2, Nissan Micra (18.5 kWh/100 km, 42.2 kWh); compact: VW ID.3, MG4, Nissan Leaf, Kia EV4, Tesla Model 3 Basis (17.6, 60.0); suv: Tesla Model Y, Toyota C-HR+, BMW iX3 40, Mini Countryman, Suzuki e Vitara, Audi Q4, Mercedes GLC, Volvo EX60, Kia EV5, Peugeot e-5008 (19.6, 81.4); van: Kia PV5 Passenger only (23.9, 71.2, one model). consumption_kwh_100km is the car's own consumption (battery side) = ADAC value x adac_wallbox_efficiency. Charging efficiency by connection: ADAC Ladeverluste study (06.08.2026), medians of five cars: household socket 2.3 kW 14.2 % loss, 3 x 6 A 4.1 kW 9.4 %, 11 kW wallbox 6.9 %; 22 kW measured on one car only (6.7 %), taken as 11 kW; 3.7 kW single phase not measured, taken as the 4.1 kW value. Assumptions without a source: target SoC 80 % for daily charging, minimum rest SoC 10 %, weekend hours (car back at 14 h, ready at 9 h), the car charges AC with 3 phases 16 A (11 kW on-board charger), minimum current 6 A.",
+    "adac_wallbox_efficiency": 0.931,
+    "sizes": {
+      "small": {
+        "usable_capacity_kwh": 42.2,
+        "adac_kwh_100km": 18.5
+      },
+      "compact": {
+        "usable_capacity_kwh": 60.0,
+        "adac_kwh_100km": 17.6
+      },
+      "suv": {
+        "usable_capacity_kwh": 81.4,
+        "adac_kwh_100km": 19.6
+      },
+      "van": {
+        "usable_capacity_kwh": 71.2,
+        "adac_kwh_100km": 23.9
+      }
+    },
+    "target_soc_percent": 80.0,
+    "min_rest_soc_percent": 10.0,
+    "weekend": {
+      "car_available_from_hour": 14,
+      "ready_by_hour": 9
+    },
+    "car": {
+      "phases": 3,
+      "min_current_a": 6.0,
+      "max_current_a": 16.0
+    },
+    "connections": {
+      "socket": {
+        "phases": 1,
+        "max_current_a": 10.0,
+        "charging_efficiency": 0.858
+      },
+      "wallbox_3_7": {
+        "phases": 1,
+        "max_current_a": 16.0,
+        "charging_efficiency": 0.906
+      },
+      "wallbox_11": {
+        "phases": 3,
+        "max_current_a": 16.0,
+        "charging_efficiency": 0.931
+      },
+      "wallbox_22": {
+        "phases": 3,
+        "max_current_a": 32.0,
+        "charging_efficiency": 0.931
+      }
+    },
+    "voltage_v": 230.0
+  },
+  "planning": {
+    "source": "Checked 2026-12-11 (SetupAssistant P4). HTW Berlin, Orth et al., 'Empfehlungen zur Auslegung von Solarstromspeichern' (2|2022, solar.htw-berlin.de): PV at least 0.5 kW per 1000 kWh/a; usable battery at most 1.5 kWh per 1 kW PV and at most 1.5 kWh per 1000 kWh/a. The same text warns that the '1-to-1 rule' gives too small PV systems. Earnie's sizes for 'planen' are assumptions inside these bounds: PV 1.5 kWp per 1000 kWh/a (rounded to 0.5 kWp), battery 1.0 kWh per 1000 kWh/a (rounded to 1 kWh), capped at 1.5 kWh per kWp. Dynamic tariff per country for the comparison 'mit dynamischem Tarif': a catalog spot tariff chosen by Earnie (no ranking implied).",
+    "pv_kwp_per_mwh": 1.5,
+    "pv_round_kwp": 0.5,
+    "battery_kwh_per_mwh": 1.0,
+    "battery_max_kwh_per_kwp": 1.5,
+    "battery_round_kwh": 1.0,
+    "dynamic_import_tariff_by_land": {
+      "AT": "awattar_at",
+      "DE": "de_tibber_tibber_dynamic",
+      "CH": "ch_ekz_elektrizitaetswerke_des_kantons_zuerich_dynamischer_tarif"
+    }
+  },
+  "heating": {
+    "source": "Checked 2026-12-11 (SetupAssistant P5a). Building age band -> Earnie building class 1-4 (Passivhaus / Neubau / Bestand / Altbau, specific heat demand 15 / 45 / 80 / 130 kWh/m2a from data/heating_need.py) and hot water 2 kWh per person and day are Earnie's existing model values. Heating power without the user's value = annual space-heating demand / full-load hours. Full-load hours of space heating: nPro, 'Raumwärmebedarf in Quartieren' (npro.energy/main/de/load-profiles/heating/space-heating, read 2026-12-11): 'Für ältere Wohngebäude liegen diese bei rund 1800 h/a' and 'Bei Wohngebäuden mit hohem Dämmstandard (Passivhaus oder Niedrigenergiehaus) liegen die Vollbenutzungsstunden bei rund 1000 h/a'; the page lists as sources the Leitfaden Energienutzungsplan (Bayerisches Staatsministerium für Umwelt und Gesundheit, 2011) and Recknagel, Taschenbuch für Heizung + Klimatechnik 2017/2018. Classes 1-2 take 1000 h, classes 3-4 take 1800 h (assignment by Earnie). For comparison, VDI 2067 Blatt 2 is quoted with 2100 h/a for single-family houses (energie-experten.org, seen only as a page summary, not used).",
+    "full_load_hours_by_class": {
+      "1": 1000,
+      "2": 1000,
+      "3": 1800,
+      "4": 1800
+    },
+    "building_class_by_age": {
+      "passive": 1,
+      "new": 2,
+      "existing": 3,
+      "old": 4
+    },
+    "power_round_kw": 0.5
+  }
+}

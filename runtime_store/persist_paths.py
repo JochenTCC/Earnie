@@ -549,6 +549,13 @@ def resolve_house_profiles_json_path() -> str:
     )
 
 
+def resolve_setup_assistant_json_path() -> str:
+    """Pfad zu setup_assistant.json (Antworten des Einrichtungsassistenten): neben house_profiles.json."""
+    return os.path.join(
+        os.path.dirname(resolve_house_profiles_json_path()), "setup_assistant.json"
+    )
+
+
 def bundled_components_example_file() -> str:
     return os.path.join(bundled_config_dir(), "components.example.json")
 

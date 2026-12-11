@@ -568,6 +568,26 @@ def _render_dynamic_ev_notice(scenarios: dict[str, dict]) -> None:
             )
 
 
+def _start_requested_first_result(*, cons_data_ready: bool, horizon_mode: str) -> None:
+    """„Jetzt rechnen“ of the setup assistant: the run of the main button, started once."""
+    from ui.setup_assistant_run import (
+        FIRST_RESULT_STATUS,
+        clear_first_result_request,
+        first_result_requested,
+    )
+
+    if not first_result_requested() or active_backtesting_run() is not None:
+        return
+    clear_first_result_request()
+    if not cons_data_ready:
+        st.error(
+            "Das erste Ergebnis kann nicht starten: Es gibt keine passenden Verbrauchsdaten "
+            "(siehe Abschnitt oben)."
+        )
+        return
+    _execute_backtesting_run(status_label=FIRST_RESULT_STATUS, horizon_mode=horizon_mode)
+
+
 def render_backtesting_run_controls(
     *,
     log_exists: bool,
@@ -589,6 +609,7 @@ def render_backtesting_run_controls(
     _render_season_mirror_toggle()
     horizon_mode, horizon_stale = _render_horizon_select(log_exists, meta)
     _render_reference_boxes(meta)
+    _start_requested_first_result(cons_data_ready=cons_data_ready, horizon_mode=horizon_mode)
     _render_worker_and_pv_notice()
     _render_run_buttons(
         label=label,

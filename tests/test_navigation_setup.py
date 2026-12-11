@@ -91,12 +91,14 @@ def test_restricted_navigation_shows_only_setup_pages(tmp_path, monkeypatch):
     titles = [spec.title for spec in specs]
 
     assert titles == [
+        "Einrichtung",
         "Hauskonfigurator",
         "Smarthome-Backend",
     ]
     defaults = [spec for spec in specs if spec.default]
     assert len(defaults) == 1
-    assert defaults[0].title == "Hauskonfigurator"
+    # No house profile yet: the setup assistant is the start page (SetupAssistant P1).
+    assert defaults[0].title == "Einrichtung"
 
 
 def test_restricted_navigation_defaults_to_smarthome_backend_when_live_environment(
@@ -162,6 +164,7 @@ def test_restricted_navigation_shows_daemon_pages_once_sb_configured(tmp_path, m
     titles = [spec.title for spec in specs]
 
     assert titles == [
+        "Einrichtung",
         "Hauskonfigurator",
         "Smarthome-Backend",
         "EHAL-Com",
@@ -307,6 +310,7 @@ def test_scenario_editor_after_house_config_ready(tmp_path, monkeypatch):
     titles = [spec.title for spec in specs]
 
     assert titles == [
+        "Einrichtung",
         "Hauskonfigurator",
         "Szenarienkonfigurator",
         "Tarife",

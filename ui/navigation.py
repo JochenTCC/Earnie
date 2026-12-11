@@ -19,6 +19,7 @@ from dataclasses import dataclass, replace
 from typing import Callable
 
 from ui.setup_readiness import (
+    has_house_profile,
     is_betrieb_unlocked,
     is_planning_ready,
     is_scenario_editor_unlocked,
@@ -71,10 +72,25 @@ def wrap_offline_stub(
     return _wrapped
 
 
-def _konfiguration_core_specs(*, house_config_default: bool) -> list[PageSpec]:
-    from ui.pages import page_house_config, page_scenario_editor, page_tariffs
+def _konfiguration_core_specs(
+    *, house_config_default: bool, setup_default: bool = False
+) -> list[PageSpec]:
+    from ui.pages import (
+        page_house_config,
+        page_scenario_editor,
+        page_setup_assistant,
+        page_tariffs,
+    )
 
     specs = [
+        PageSpec(
+            page_setup_assistant.render,
+            "Einrichtung",
+            "🧭",
+            SECTION_KONFIGURATION,
+            "setup",
+            default=setup_default,
+        ),
         PageSpec(
             page_house_config.render,
             "Hauskonfigurator",
@@ -148,11 +164,16 @@ def _append_konfiguration_and_echtzeit(
     enabled_mode_keys: list[str],
     *,
     house_config_default: bool,
+    setup_default: bool = False,
     force_echtzeit: bool = False,
     scenario_explorer: PageSpec | None = None,
     smarthome_backend_default: bool = False,
 ) -> None:
-    specs.extend(_konfiguration_core_specs(house_config_default=house_config_default))
+    specs.extend(
+        _konfiguration_core_specs(
+            house_config_default=house_config_default, setup_default=setup_default
+        )
+    )
     show_daemon = force_echtzeit or "live_environment" in enabled_mode_keys
     if scenario_explorer is not None:
         specs.append(scenario_explorer)
@@ -185,14 +206,17 @@ def _restricted_page_specs(enabled_mode_keys: list[str]) -> list[PageSpec]:
     # everything else (house-profile appliance wiring benefits from having
     # entities available), so land on Smarthome-Backend first. Otherwise
     # (e.g. scenario_explorer-only planning/demo setups, no real hardware
-    # expected) keep Hauskonfigurator as the landing page — matches the
-    # documented Cloud-Demo behaviour ("Start im Hauskonfigurator").
+    # expected) land on the setup assistant („Einrichtung“) while no house profile
+    # exists, then on the Hauskonfigurator (Cloud demo: „Start in der Einrichtung“).
     live_environment_active = "live_environment" in enabled_mode_keys
+    planning_start = not live_environment_active
+    profile_exists = has_house_profile()
     specs: list[PageSpec] = []
     _append_konfiguration_and_echtzeit(
         specs,
         enabled_mode_keys,
-        house_config_default=not live_environment_active,
+        house_config_default=planning_start and profile_exists,
+        setup_default=planning_start and not profile_exists,
         force_echtzeit=not is_cloud_demo(),
         smarthome_backend_default=live_environment_active,
     )
@@ -304,10 +328,12 @@ def build_page_specs(enabled_mode_keys: list[str]) -> list[PageSpec]:
             is_default=not any(s.default for s in specs),
         )
 
+    # Without another start page the house configurator is it (not the first page of the
+    # section, which is the setup assistant).
     _append_konfiguration_and_echtzeit(
         specs,
         enabled_mode_keys,
-        house_config_default=False,
+        house_config_default=not any(s.default for s in specs) and scenario_explorer is None,
         scenario_explorer=scenario_explorer,
     )
     return _ensure_one_default(specs)

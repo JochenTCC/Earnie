@@ -178,7 +178,7 @@ def _house_config_tab(page: Ui, name: str) -> None:
 def _open_app(page: Page, url: str) -> Ui:
     page.goto(url)
     ui = _app_frame(page) if _IS_REMOTE else page
-    expect(_widget(ui, "house_profile_select")).to_be_visible(timeout=_STEP_TIMEOUT_MS)
+    expect(ui.locator("[data-testid='stSidebarNav']")).to_be_visible(timeout=_STEP_TIMEOUT_MS)
     _wait_until_idle(ui)
     return ui
 
@@ -214,6 +214,10 @@ def _open_empty_demo(page: Page, url: str) -> Ui:
         "Diese Session startet mit einer leeren", timeout=_STEP_TIMEOUT_MS
     )
     _click(ui, _widget(ui, "earnie_cloud_intro_dismiss").get_by_role("button"))
+    # An empty session starts in the setup assistant („Einrichtung“); this journey fills the
+    # forms of the house configurator by hand.
+    _go_to(ui, "Hauskonfigurator")
+    expect(_widget(ui, "house_profile_select")).to_be_visible(timeout=_STEP_TIMEOUT_MS)
     return ui
 
 

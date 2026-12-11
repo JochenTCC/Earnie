@@ -91,10 +91,11 @@ def test_missing_house_config_items_lists_gaps(tmp_path, monkeypatch):
 
     missing = setup_readiness.missing_house_config_items()
 
-    assert missing == ["Hausprofil anlegen (Hauskonfigurator → Hausprofil)"]
+    assert missing == ["Hausprofil anlegen (Einrichtung oder Hauskonfigurator → Hausprofil)"]
 
 
-def test_missing_house_config_items_lists_battery_gap(tmp_path, monkeypatch):
+def test_house_without_battery_is_house_config_ready(tmp_path, monkeypatch):
+    """A plant without battery is valid (SetupAssistant P1): no battery gap is listed."""
     config_dir = _bind_config_paths(tmp_path, monkeypatch)
     _write(config_dir / "config.json", _minimal_config())
     _write(config_dir / "components.json", _empty_components())
@@ -115,7 +116,7 @@ def test_missing_house_config_items_lists_battery_gap(tmp_path, monkeypatch):
 
     missing = setup_readiness.missing_house_config_items()
 
-    assert missing == ["Batterie anlegen (Hauskonfigurator → Batterien)"]
+    assert missing == []
 
 
 def test_missing_runtime_scenario_items_lists_gaps(tmp_path, monkeypatch):

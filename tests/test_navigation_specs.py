@@ -23,6 +23,7 @@ _PREDICATES = {
     "betrieb": (navigation, "is_betrieb_unlocked"),
     "planning": (navigation, "is_planning_ready"),
     "editor": (navigation, "is_scenario_editor_unlocked"),
+    "profile": (navigation, "has_house_profile"),
 }
 
 

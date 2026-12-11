@@ -92,23 +92,16 @@ def render_cloud_demo_intro() -> None:
 
     st.info(
         "**Willkommen beim Earnie Online Szenario-Explorer**\n\n"
-        "Diese Session startet mit einer **leeren** Hauskonfiguration.\n"
-        "Legen Sie zuerst im **Hauskonfigurator** Profil, Batterie und optional PV an."
-        "Im Hausprofil können Sie (und sollten sie auch) beliebig viele Verbraucher anlegen mit dem typischen Nutzungsverhalten:\n"
-        "- Haus Wärme: Wenn Sie Ihr Haus mit einer Wärmepumpe heizen\n"
-        "- E-Auto: Für Ihr E-Auto\n"
-        "- Temperatur: Für Pool oder andere beheizbare Geräte\n"
-        "- Allgemein: Für sonstige Geräte\n\n"
-        "Danach können Sie im **Szenarienkonfigurator** die Komponeneten zu Szenarien kombinieren - mit verschiedenen Tarifen\n"
-        "Im **Szenarien-Explorer** können Sie die Szenarien testen und optimieren.\n\n"
-        "Ihre Eingaben gelten nur für **diese Browser-Sitzung** und werden nicht "
-        "mit anderen Besuchern geteilt. Sie können die Daten mit **Konfiguration Speichern / laden** lokal sichern und zu einem späteren Zeitpunkt hier wieder verwenden.\n\n"
+        "Diese Session startet mit einer **leeren** Hauskonfiguration. Die **Einrichtung** "
+        "fragt in wenigen Schritten nach Ort, Haushalt, Geräten, E-Auto, Heizung, PV-Anlage (auch geplant), Batterie und Stromtarif "
+        "und legt daraus Ihr Haus an; danach rechnen Sie im **Szenario-Explorer**.\n\n"
+        "Ihre Eingaben gelten nur für **diese Browser-Sitzung** und werden nicht mit anderen "
+        "Besuchern geteilt. Unter **Sichern & Übertragen** sichern Sie sie lokal und laden "
+        "sie später wieder.\n\n"
         "Earnie zählt anonym, wie oft die Online-Demo geöffnet wird: eine Zahl pro Sitzung, "
         "ohne Angaben zu Ihnen oder Ihrer Konfiguration. "
-        f"Details stehen in der [Datenschutzerklärung]({PRIVACY_URL}).\n\n"
-        f"Weitere Informationen erhalten Sie im "
-        f"[Benutzer-Handbuch]({MANUAL_URL}). "
-        "Der Link ist auch unter **Info** zu finden."
+        f"Details stehen in der [Datenschutzerklärung]({PRIVACY_URL}). "
+        f"Mehr im [Benutzer-Handbuch]({MANUAL_URL}) (auch unter **Info**)."
     )
     if st.button("Verstanden", key="earnie_cloud_intro_dismiss"):
         st.session_state[SESSION_INTRO_DISMISSED_KEY] = True
