@@ -166,6 +166,14 @@ def _sum_hourly_series(series_list: list[list[float]]) -> list[float]:
     return [sum(series[index] for series in series_list) for index in range(length)]
 
 
+def _scenario_plans_pv(settings: object, pv_id: str) -> bool:
+    planning = settings.get("_planning_pv_systems") if isinstance(settings, dict) else None
+    return isinstance(planning, list) and any(
+        isinstance(item, dict) and str(item.get("id") or "").strip() == pv_id
+        for item in planning
+    )
+
+
 def _scenario_settings_for_pv(
     scenarios: dict[str, dict],
     pv_id: str,
@@ -174,44 +182,25 @@ def _scenario_settings_for_pv(
 ) -> dict | None:
     if prefer_scenario_id and prefer_scenario_id in scenarios:
         settings = scenarios[prefer_scenario_id]
-        planning = settings.get("_planning_pv_systems") if isinstance(settings, dict) else None
-        if isinstance(planning, list) and any(
-            isinstance(item, dict) and str(item.get("id") or "").strip() == pv_id
-            for item in planning
-        ):
+        if _scenario_plans_pv(settings, pv_id):
             return settings
     for settings in scenarios.values():
-        if not isinstance(settings, dict):
-            continue
-        planning = settings.get("_planning_pv_systems")
-        if not isinstance(planning, list):
-            continue
-        if any(
-            isinstance(item, dict) and str(item.get("id") or "").strip() == pv_id
-            for item in planning
-        ):
+        if _scenario_plans_pv(settings, pv_id):
             return settings
     return None
 
 
-def with_modeled_pv_from_all_scenarios(
-    bundle: ConsumptionSeriesBundle,
-    scenarios: dict[str, dict] | None,
-    *,
-    live_scenario_id: str | None = None,
-) -> ConsumptionSeriesBundle:
-    """Attach per-PV series plus unique config sums across scenarios."""
-    if not scenarios or not bundle.timestamps:
-        return bundle
-    unique = collect_unique_planning_pv(scenarios)
-    if not unique:
-        return bundle
-
+def _modeled_pv_by_system(
+    timestamps: list[str],
+    unique: list[dict],
+    scenarios: dict[str, dict],
+    live_scenario_id: str | None,
+) -> tuple[dict[str, list[float]], dict[str, str]]:
     from datetime import datetime
 
     from data.modeled_climate import ModeledClimateContext
 
-    slots = [datetime.strptime(ts, "%Y-%m-%d %H:%M:%S") for ts in bundle.timestamps]
+    slots = [datetime.strptime(ts, "%Y-%m-%d %H:%M:%S") for ts in timestamps]
     by_system: dict[str, list[float]] = {}
     labels: dict[str, str] = {}
     for pv in unique:
@@ -234,7 +223,25 @@ def with_modeled_pv_from_all_scenarios(
             raise ValueError(f"PV-Feld '{pv_id}': keine modellierte PV-Leistung berechnet.")
         by_system[pv_id] = values
         labels[pv_id] = str(pv.get("label") or pv_id)
+    return by_system, labels
 
+
+def with_modeled_pv_from_all_scenarios(
+    bundle: ConsumptionSeriesBundle,
+    scenarios: dict[str, dict] | None,
+    *,
+    live_scenario_id: str | None = None,
+) -> ConsumptionSeriesBundle:
+    """Attach per-PV series plus unique config sums across scenarios."""
+    if not scenarios or not bundle.timestamps:
+        return bundle
+    unique = collect_unique_planning_pv(scenarios)
+    if not unique:
+        return bundle
+
+    by_system, labels = _modeled_pv_by_system(
+        bundle.timestamps, unique, scenarios, live_scenario_id
+    )
     if not by_system:
         return bundle
 
@@ -257,6 +264,15 @@ def with_modeled_pv_from_all_scenarios(
     )
 
 
+def _scenario_house_pv_csv(settings: object) -> str:
+    if not isinstance(settings, dict):
+        return ""
+    house = settings.get("_house_profile")
+    if not isinstance(house, dict):
+        return ""
+    return str(house.get("pv_profile_csv", "") or "").strip()
+
+
 def _resolve_pv_profile_csv_path(
     profile: dict | None,
     scenarios: dict[str, dict] | None,
@@ -267,13 +283,9 @@ def _resolve_pv_profile_csv_path(
             return path
     if scenarios:
         for settings in scenarios.values():
-            if not isinstance(settings, dict):
-                continue
-            house = settings.get("_house_profile")
-            if isinstance(house, dict):
-                path = str(house.get("pv_profile_csv", "") or "").strip()
-                if path:
-                    return path
+            path = _scenario_house_pv_csv(settings)
+            if path:
+                return path
     return ""
 
 

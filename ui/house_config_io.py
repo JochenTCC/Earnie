@@ -460,18 +460,24 @@ def resync_powerstation_links_from_live_profile() -> str | None:
     return None
 
 
+def _scenario_id_if_using_house_profile(item: object, target: str) -> str | None:
+    if not isinstance(item, dict):
+        return None
+    settings = item.get("settings") if isinstance(item.get("settings"), dict) else {}
+    if str(settings.get("house_profile_id", "") or "").strip() != target:
+        return None
+    return str(item.get("id", "") or "").strip() or "?"
+
+
 def _scenario_ids_using_house_profile(profile_id: str) -> tuple[list[str], bool]:
     target = str(profile_id or "").strip()
     live_id = str(config.get_live_scenario_id() or "").strip()
     used_by: list[str] = []
     live_hit = False
     for item in load_backtesting_scenarios_raw().get("scenarios") or []:
-        if not isinstance(item, dict):
+        sid = _scenario_id_if_using_house_profile(item, target)
+        if sid is None:
             continue
-        settings = item.get("settings") if isinstance(item.get("settings"), dict) else {}
-        if str(settings.get("house_profile_id", "") or "").strip() != target:
-            continue
-        sid = str(item.get("id", "") or "").strip() or "?"
         used_by.append(sid)
         if live_id and sid == live_id:
             live_hit = True

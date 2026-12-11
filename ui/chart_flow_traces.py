@@ -112,6 +112,20 @@ FLOW_BALANCE_TRACE_ORDER: tuple[str, ...] = (
 
 
 
+def _flow_row_slot_start(row: pd.Series | None) -> datetime | None:
+    if row is None or "slot_datetime" not in row.index:
+        return None
+    slot_start = parse_chart_row_slot_datetime(row.to_dict())
+    if slot_start is not None:
+        return slot_start
+    raw_slot = row["slot_datetime"]
+    if hasattr(raw_slot, "to_pydatetime"):
+        return raw_slot.to_pydatetime()
+    if isinstance(raw_slot, datetime):
+        return raw_slot
+    return None
+
+
 def flow_balance_plotly_trace_specs(
     slots: Sequence[FlowBalanceSlot],
     *,
@@ -136,15 +150,7 @@ def flow_balance_plotly_trace_specs(
         x_val = x_values[local_index]
         time_label = uhrzeit[local_index]
         row = df.iloc[index] if df is not None else None
-        slot_start = None
-        if row is not None and "slot_datetime" in row.index:
-            slot_start = parse_chart_row_slot_datetime(row.to_dict())
-            if slot_start is None:
-                raw_slot = row["slot_datetime"]
-                if hasattr(raw_slot, "to_pydatetime"):
-                    slot_start = raw_slot.to_pydatetime()
-                elif isinstance(raw_slot, datetime):
-                    slot_start = raw_slot
+        slot_start = _flow_row_slot_start(row)
         bar_width_ms = (
             axis.bar_width_ms(FLOW_BALANCE_BAR_WIDTH_FRACTION, index)
             if axis is not None

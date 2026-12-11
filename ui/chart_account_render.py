@@ -306,6 +306,24 @@ def _add_ledger_labels(
     if not ledger:
         return
     start, end = times[0], times[-1]
+    _add_closed_day_labels(fig, ledger, start, end, period=period)
+    correction = ledger.get("soc_correction_euro")
+    open_start = ledger.get("open_day_start")
+    if period or correction is None or open_start is None or not view.has_past:
+        return
+    if not (datetime.fromisoformat(open_start) < end and datetime.fromisoformat(ledger["open_day_end"]) > start):
+        return
+    fig.add_annotation(
+        x=times[view.anchor], y=0.93, xref="x", yref="paper", yanchor="top",
+        xanchor="left" if view.has_future else "right",
+        text=f"SoC: {soc_correction_text(correction)}", showarrow=False,
+        font=dict(**_LABEL_FONT, color=saving_color(correction)),
+    )
+
+
+def _add_closed_day_labels(
+    fig: go.Figure, ledger: dict, start: datetime, end: datetime, *, period: bool
+) -> None:
     for day in ledger.get("closed_days") or []:
         day_start = max(datetime.fromisoformat(day["day_start"]), start)
         day_end = min(datetime.fromisoformat(day["day_end"]), end)
@@ -327,18 +345,6 @@ def _add_ledger_labels(
             yanchor="top", text=text, showarrow=False,
             font=dict(**_LABEL_FONT, color=saving_color(day["saving_adjusted_eur"])),
         )
-    correction = ledger.get("soc_correction_euro")
-    open_start = ledger.get("open_day_start")
-    if period or correction is None or open_start is None or not view.has_past:
-        return
-    if not (datetime.fromisoformat(open_start) < end and datetime.fromisoformat(ledger["open_day_end"]) > start):
-        return
-    fig.add_annotation(
-        x=times[view.anchor], y=0.93, xref="x", yref="paper", yanchor="top",
-        xanchor="left" if view.has_future else "right",
-        text=f"SoC: {soc_correction_text(correction)}", showarrow=False,
-        font=dict(**_LABEL_FONT, color=saving_color(correction)),
-    )
 
 
 def plan_soc_correction_eur(savings_view: dict, *, anchor: int) -> float | None:

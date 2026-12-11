@@ -167,6 +167,22 @@ class GapRun:
     baseline: tuple[float, ...]
 
 
+def _gap_sign(view: AccountView, k: int) -> bool | None:
+    value = view.gap[k]
+    if abs(value) < 1e-9:
+        return None
+    return value > 0
+
+
+def _crossing_point(view: AccountView, k: int) -> tuple[float, float, float]:
+    """Sign change inside the slot k-1 → k: the lines cross there."""
+    previous_diff = view.optimized[k - 1] - view.baseline[k - 1]
+    diff = view.optimized[k] - view.baseline[k]
+    fraction = previous_diff / (previous_diff - diff) if previous_diff != diff else 0.5
+    cross_value = view.optimized[k - 1] + fraction * (view.optimized[k] - view.optimized[k - 1])
+    return (k - 1 + fraction, cross_value, cross_value)
+
+
 def gap_runs(view: AccountView) -> list[GapRun]:
     """Split the area between the lines where the lines cross, coloured by the gap's sign.
 
@@ -191,14 +207,8 @@ def gap_runs(view: AccountView) -> list[GapRun]:
         current = []
         sign = None
 
-    def point_sign(k: int) -> bool | None:
-        value = view.gap[k]
-        if abs(value) < 1e-9:
-            return None
-        return value > 0
-
     for k in range(len(view.optimized)):
-        here = point_sign(k)
+        here = _gap_sign(view, k)
         point = (float(k), view.optimized[k], view.baseline[k])
         if here is None:
             if sign is not None:
@@ -213,12 +223,7 @@ def gap_runs(view: AccountView) -> list[GapRun]:
         if here == sign:
             current.append(point)
             continue
-        # Sign change inside the slot k-1 → k: the lines cross there.
-        previous_diff = view.optimized[k - 1] - view.baseline[k - 1]
-        diff = view.optimized[k] - view.baseline[k]
-        fraction = previous_diff / (previous_diff - diff) if previous_diff != diff else 0.5
-        cross_value = view.optimized[k - 1] + fraction * (view.optimized[k] - view.optimized[k - 1])
-        crossing = (k - 1 + fraction, cross_value, cross_value)
+        crossing = _crossing_point(view, k)
         current.append(crossing)
         close()
         sign = here

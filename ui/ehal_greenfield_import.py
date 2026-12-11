@@ -166,6 +166,14 @@ def render_greenfield_import_section() -> None:
     grid_area_id, area_ok = _render_new_profile_grid_area()
     access_ok = access_ok and area_ok
 
+    clicked = _render_import_buttons(show_onboarding, wizard=wizard, access_ok=access_ok)
+    if not clicked:
+        _render_last_import_result()
+        return
+    _run_import(grid_area_id)
+
+
+def _render_import_buttons(show_onboarding: bool, *, wizard: bool, access_ok: bool) -> bool:
     if show_onboarding:
         import_col, dismiss_col = st.columns(2)
         with import_col:
@@ -186,14 +194,15 @@ def render_greenfield_import_section() -> None:
             type="primary" if wizard else "secondary",
             disabled=not access_ok,
         )
-    if not clicked:
-        if st.session_state.pop(_SESSION_FLASH_OK, None):
-            st.success(_IMPORT_SAVED_FLASH)
-        report = st.session_state.get(_SESSION_LAST_REPORT)
-        if isinstance(report, dict):
-            _show_report(report)
-        return
-    _run_import(grid_area_id)
+    return clicked
+
+
+def _render_last_import_result() -> None:
+    if st.session_state.pop(_SESSION_FLASH_OK, None):
+        st.success(_IMPORT_SAVED_FLASH)
+    report = st.session_state.get(_SESSION_LAST_REPORT)
+    if isinstance(report, dict):
+        _show_report(report)
 
 
 def _render_new_profile_grid_area() -> tuple[str | None, bool]:

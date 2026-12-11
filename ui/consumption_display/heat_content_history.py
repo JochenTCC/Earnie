@@ -202,7 +202,14 @@ def measured_heat_content_for_timestamps(
     # Inclusive end of the last hour so :15/:45 samples still map into that hour.
     window_end = _hour_key(max(valid)) + timedelta(hours=1) - timedelta(microseconds=1)
     by_hour = _load_entries_by_hour(window_start, window_end)
+    return _q_meas_by_key(moments, keys, by_hour)
 
+
+def _q_meas_by_key(
+    moments: list[datetime | None],
+    keys: list[str],
+    by_hour: dict[datetime, dict[str, dict[str, float]]],
+) -> dict[str, list[float | None]]:
     result: dict[str, list[float | None]] = {key: [] for key in keys}
     for moment in moments:
         hour = _hour_key(moment) if moment is not None else None

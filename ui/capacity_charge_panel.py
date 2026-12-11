@@ -432,9 +432,7 @@ def _render_observe_figures(panel: CapacityPanel) -> None:
     st.caption(" ".join(parts))
 
 
-def _render_cap(panel: CapacityPanel) -> None:
-    cap = panel.cap
-    assert cap is not None
+def _render_cap_messages(panel: CapacityPanel) -> None:
     if panel.observe:
         st.info(
             "Beobachtungsmodus: Earnie plant und steuert ohne die Bezugsgrenze und zeigt hier, "
@@ -449,6 +447,12 @@ def _render_cap(panel: CapacityPanel) -> None:
             st.error(error)
     for note in panel.cap_notes:
         st.info(note)
+
+
+def _render_cap(panel: CapacityPanel) -> None:
+    cap = panel.cap
+    assert cap is not None
+    _render_cap_messages(panel)
     if panel.planning_limit_kw is None:
         st.caption(f"Bezugsgrenze {_kw(cap.cap_kw)}, Sicherheitsmarge {_kw(cap.margin_kw)}.")
         return
@@ -468,12 +472,7 @@ def _render_cap(panel: CapacityPanel) -> None:
     st.caption(text)
 
 
-def _render_report(panel: CapacityPanel) -> None:
-    report = panel.plan_report
-    if report is not None and (report.get("mode") == MODE_OBSERVE) != panel.observe:
-        # The mode was just switched; the next cycle writes a report of the new mode.
-        report = None
-    plan_name = "Der Vergleichsplan mit Grenze" if panel.observe else "Der Plan"
+def _render_plan_status(report: dict[str, Any] | None, plan_name: str) -> None:
     if report is None:
         st.caption("Noch kein Bericht des Optimierer-Dienstes zur Bezugsgrenze.")
     elif not report["planned"]:
@@ -491,6 +490,9 @@ def _render_report(panel: CapacityPanel) -> None:
         )
     else:
         st.caption(f"{plan_name} ab {_slot(report['first_slot'])} hält die Bezugsgrenze.")
+
+
+def _render_month_events(panel: CapacityPanel) -> None:
     if panel.interventions:
         last = panel.interventions[-1]
         st.caption(
@@ -504,9 +506,11 @@ def _render_report(panel: CapacityPanel) -> None:
             f"{what} über der Grenze in {_month_label(panel.month)}: {len(panel.measured)} "
             f"Viertelstunde(n), zuletzt {_slot(last['slot'])} ({CAUSE_LABELS_DE[last['cause']]})."
         )
-    plan_slots = (report or {}).get("slots") or []
-    if not plan_slots and not panel.measured and not panel.interventions:
-        return
+
+
+def _render_report_details(
+    panel: CapacityPanel, report: dict[str, Any] | None, plan_slots: list, plan_name: str
+) -> None:
     with st.expander("Details zur Bezugsgrenze"):
         if panel.interventions:
             st.markdown("**Wo Earnie eingegriffen hätte**")
@@ -522,6 +526,20 @@ def _render_report(panel: CapacityPanel) -> None:
         elif panel.measured:
             st.markdown("**Gemessen**")
             st.dataframe(_measured_rows(panel.measured), hide_index=True, width="stretch")
+
+
+def _render_report(panel: CapacityPanel) -> None:
+    report = panel.plan_report
+    if report is not None and (report.get("mode") == MODE_OBSERVE) != panel.observe:
+        # The mode was just switched; the next cycle writes a report of the new mode.
+        report = None
+    plan_name = "Der Vergleichsplan mit Grenze" if panel.observe else "Der Plan"
+    _render_plan_status(report, plan_name)
+    _render_month_events(panel)
+    plan_slots = (report or {}).get("slots") or []
+    if not plan_slots and not panel.measured and not panel.interventions:
+        return
+    _render_report_details(panel, report, plan_slots, plan_name)
 
 
 def render_capacity_panel(panel: CapacityPanel) -> None:

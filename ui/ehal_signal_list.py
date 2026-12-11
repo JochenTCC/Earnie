@@ -70,28 +70,29 @@ def _table_records(
 ) -> list[dict[str, str]]:
     resolved = backend if backend is not None else active_ehal_backend()
     show_hub = resolved == BACKEND_LOXONE
-    out: list[dict[str, str]] = []
-    for row in rows:
-        symbol = _MATCH_SYMBOL.get(row.match_kind, "·")
-        req = ", ".join(row.required_by) if row.required_by else _DASH
-        units = units_for_field(
-            row.ehal_id, "loxone" if show_hub else "ha"
-        )
-        rec: dict[str, str] = {
-            "Richtung": "Lesen" if row.direction == "read" else "Schreiben",
-            "EHAL-ID": row.ehal_id,
-            "Bedeutung": f"{row.entity_label} — {row.meaning}",
-            "Pflicht": "Pflicht" if row.is_required else "optional",
-            "aktiviert": "ja" if row.is_activated else "nein",
-        }
-        if show_hub:
-            rec["Hub-Einheit"] = units.hub_unit or _DASH
-        rec["EHAL-Einheit"] = units.ehal_unit or _DASH
-        rec["Benötigt von"] = req
-        rec["Match"] = f"{symbol} {row.match_text}"
-        rec["Gruppe"] = row.group
-        out.append(rec)
-    return out
+    return [_table_record(row, show_hub=show_hub) for row in rows]
+
+
+def _table_record(row: SignalRow, *, show_hub: bool) -> dict[str, str]:
+    symbol = _MATCH_SYMBOL.get(row.match_kind, "·")
+    req = ", ".join(row.required_by) if row.required_by else _DASH
+    units = units_for_field(
+        row.ehal_id, "loxone" if show_hub else "ha"
+    )
+    rec: dict[str, str] = {
+        "Richtung": "Lesen" if row.direction == "read" else "Schreiben",
+        "EHAL-ID": row.ehal_id,
+        "Bedeutung": f"{row.entity_label} — {row.meaning}",
+        "Pflicht": "Pflicht" if row.is_required else "optional",
+        "aktiviert": "ja" if row.is_activated else "nein",
+    }
+    if show_hub:
+        rec["Hub-Einheit"] = units.hub_unit or _DASH
+    rec["EHAL-Einheit"] = units.ehal_unit or _DASH
+    rec["Benötigt von"] = req
+    rec["Match"] = f"{symbol} {row.match_text}"
+    rec["Gruppe"] = row.group
+    return rec
 
 
 _TOGGLE_ERROR_KEY = "ehal_sig_opt_error"

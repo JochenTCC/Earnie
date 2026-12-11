@@ -460,6 +460,58 @@ def _confirm_write_test_dialog() -> None:
     _render_execute_confirm(action=action, values=values, has_force=has_force)
 
 
+def _run_manual_write(
+    values: dict, *, force: bool, max_kw: float, ev_a: Any
+) -> None:
+    error, clamped = write_probes(
+        values,
+        force_ess_active=force,
+        max_power_kw=max_kw,
+        ev_nominal_a=ev_a,
+    )
+    if error is None:
+        from integrations.ehal_write import published_fetched_at
+
+        fetched = published_fetched_at()
+        suffix = (
+            f"; Miniserver fetched at {fetched}" if fetched else ""
+        )
+        st.session_state[_SESSION_RESULT] = {
+            "kind": "manual_ok",
+            "values": clamped,
+            "message": (
+                "Schreiben OK (published): "
+                + ", ".join(f"{k}={v!r}" for k, v in clamped.items())
+                + suffix
+            ),
+        }
+    else:
+        st.session_state[_SESSION_RESULT] = {
+            "kind": "manual_err",
+            "values": clamped,
+            "message": str(error.get("message") or error),
+        }
+
+
+def _run_roundtrip(
+    values: dict, *, force: bool, wait_s: float, max_kw: float, ev_a: Any
+) -> None:
+    result = roundtrip_batch(
+        values,
+        force_ess_active=force,
+        wait_s=wait_s,
+        restore=True,
+        max_power_kw=max_kw,
+        ev_nominal_a=ev_a,
+    )
+    st.session_state[_SESSION_RESULT] = {
+        "kind": f"roundtrip_{result.status.value}",
+        "values": result.written,
+        "echoes": result.echoes,
+        "message": result.message,
+    }
+
+
 def _execute_pending() -> None:
     pending = st.session_state.get(_SESSION_PENDING) or {}
     action = str(pending.get("action") or "")
@@ -472,51 +524,11 @@ def _execute_pending() -> None:
 
     try:
         if action == "manual":
-            error, clamped = write_probes(
-                values,
-                force_ess_active=force,
-                max_power_kw=max_kw,
-                ev_nominal_a=ev_a,
-            )
-            if error is None:
-                from integrations.ehal_write import published_fetched_at
-
-                fetched = published_fetched_at()
-                suffix = (
-                    f"; Miniserver fetched at {fetched}" if fetched else ""
-                )
-                st.session_state[_SESSION_RESULT] = {
-                    "kind": "manual_ok",
-                    "values": clamped,
-                    "message": (
-                        "Schreiben OK (published): "
-                        + ", ".join(f"{k}={v!r}" for k, v in clamped.items())
-                        + suffix
-                    ),
-                }
-            else:
-                st.session_state[_SESSION_RESULT] = {
-                    "kind": "manual_err",
-                    "values": clamped,
-                    "message": str(error.get("message") or error),
-                }
+            _run_manual_write(values, force=force, max_kw=max_kw, ev_a=ev_a)
             return
 
         if action == "roundtrip":
-            result = roundtrip_batch(
-                values,
-                force_ess_active=force,
-                wait_s=wait_s,
-                restore=True,
-                max_power_kw=max_kw,
-                ev_nominal_a=ev_a,
-            )
-            st.session_state[_SESSION_RESULT] = {
-                "kind": f"roundtrip_{result.status.value}",
-                "values": result.written,
-                "echoes": result.echoes,
-                "message": result.message,
-            }
+            _run_roundtrip(values, force=force, wait_s=wait_s, max_kw=max_kw, ev_a=ev_a)
     except WriteTestSilentError as exc:
         st.session_state[_SESSION_RESULT] = {"kind": "silent", "message": str(exc)}
     except WriteTestClampError as exc:

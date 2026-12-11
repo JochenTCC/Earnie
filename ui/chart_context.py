@@ -534,6 +534,21 @@ def _slot_durations(starts: list[datetime]) -> list[timedelta]:
     return gaps + [gaps[-1]]
 
 
+def _matrix_rows_on_axis(
+    hourly_values: list[float], matrix: list[dict], chart: UiChartWindow
+) -> list[tuple[datetime, float]]:
+    rows: list[tuple[datetime, float]] = []
+    first_slot = _first_chart_slot(chart)
+    for index, row in enumerate(matrix):
+        slot = _row_slot(row)
+        if slot is None or not (first_slot <= slot <= chart.end):
+            continue
+        if index < len(hourly_values):
+            rows.append((slot, float(hourly_values[index])))
+    rows.sort(key=lambda item: item[0])
+    return rows
+
+
 def align_hourly_increments_to_display_slots(
     hourly_values: list[float],
     matrix: list[dict],
@@ -549,15 +564,7 @@ def align_hourly_increments_to_display_slots(
     than the matrix, e.g. four quarter-hour rows on one hourly slot). Rows outside the
     display axis are dropped, so Σ result = Σ of the rows that lie on the axis.
     """
-    rows: list[tuple[datetime, float]] = []
-    first_slot = _first_chart_slot(chart)
-    for index, row in enumerate(matrix):
-        slot = _row_slot(row)
-        if slot is None or not (first_slot <= slot <= chart.end):
-            continue
-        if index < len(hourly_values):
-            rows.append((slot, float(hourly_values[index])))
-    rows.sort(key=lambda item: item[0])
+    rows = _matrix_rows_on_axis(hourly_values, matrix, chart)
     display = list(slot_datetimes)
     display_ends = [
         start + length for start, length in zip(display, _slot_durations(display))

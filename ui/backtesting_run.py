@@ -619,24 +619,43 @@ def _render_imported_pv_run_notice(scenarios: dict[str, dict]) -> None:
             f"(Fallback: synthetisches PV aus Wetterdaten): {names}."
         )
 
-def _warn_if_house_profile_imports_short_for_se() -> None:
-    """One-line reminder when live house-profile imports are too short for SE."""
-    from house_config.consumption_csv import (
-        load_hourly_profile_csv,
-        profile_csv_adequate_for_se,
-        shared_import_span_hours,
-    )
+def _live_house_profile_for_se() -> dict | None:
+    """House profile of the Live scenario (inline or by id); ``None`` without scenarios."""
     from ui.house_config_io import load_house_profiles
 
     scenarios, error = try_get_backtesting_scenarios()
     if error or not scenarios:
-        return
+        return None
     live = scenarios.get(config.get_live_scenario_id()) or next(iter(scenarios.values()), {})
     profile = live.get("_house_profile") if isinstance(live, dict) else None
     if not isinstance(profile, dict):
         profiles = load_house_profiles().get("profiles", {})
         hid = str((live or {}).get("house_profile_id", "") or "").strip()
         profile = profiles.get(hid, {}) if hid else {}
+    return profile
+
+
+def _warn_if_import_span_short_for_se(v_path: str, p_path: str) -> None:
+    from house_config.consumption_csv import load_hourly_profile_csv, shared_import_span_hours
+
+    try:
+        v_rows = load_hourly_profile_csv(v_path)
+        p_rows = load_hourly_profile_csv(p_path) if p_path else None
+    except (OSError, ValueError) as exc:
+        st.warning(f"Hausprofil-CSV-Import nicht lesbar: {exc}")
+        return
+    if shared_import_span_hours(v_rows, p_rows) < 8760:
+        st.caption(
+            "Hausprofil-CSV-Import kürzer als 12 Monate — nur visuelle Kontrolle; "
+            "Szenario-Explorer rechnet mit synthetischen Werten."
+        )
+
+
+def _warn_if_house_profile_imports_short_for_se() -> None:
+    """One-line reminder when live house-profile imports are too short for SE."""
+    from house_config.consumption_csv import profile_csv_adequate_for_se
+
+    profile = _live_house_profile_for_se()
     if not isinstance(profile, dict):
         return
     v_path = str(profile.get("total_profile_csv", "") or "").strip()
@@ -651,14 +670,4 @@ def _warn_if_house_profile_imports_short_for_se() -> None:
         return
     if not v_path:
         return
-    try:
-        v_rows = load_hourly_profile_csv(v_path)
-        p_rows = load_hourly_profile_csv(p_path) if p_path else None
-    except (OSError, ValueError) as exc:
-        st.warning(f"Hausprofil-CSV-Import nicht lesbar: {exc}")
-        return
-    if shared_import_span_hours(v_rows, p_rows) < 8760:
-        st.caption(
-            "Hausprofil-CSV-Import kürzer als 12 Monate — nur visuelle Kontrolle; "
-            "Szenario-Explorer rechnet mit synthetischen Werten."
-        )
+    _warn_if_import_span_short_for_se(v_path, p_path)
