@@ -62,6 +62,7 @@ alwaysApply: true
 * **Support upload (`SupportUpload`, 2.+1):** P1 (smaller debug dump), P2 (upload with codes + contract), P3 (UI send + client encryption), P4 (fetch into intake + retention check), P5 (one-click registration + upload without code)
 * **Predictive heat control (`HeatControl`, 2.+1):** P1 (feedback signals), P2 (operating state), P3 (store target), P4 (two leaky stores), P5 (COP by temperature), P6 (building as a store), P7 (scheduled demand study), P8 (ready-by temperature)
 * **Parameter relevance (`ParamRelevance`, 2.+1):** P0 (inventory), P1 (sensitivity run + ranking), P2 (parameter metadata in the schema), P3 (self-identification candidates), P4 (tiered UI + wizards)
+* **MQTT backend (`MQTT`, 2.9):** P0 (decisions), P1 (southbound read), P2 (southbound write), P3 (Signal list + topic export), P4 (northbound state + plan), P5 (northbound tariff prices), P6 (docs + lab)
 
 ## 5. Commit & Chat Syntax
 

@@ -1,6 +1,6 @@
 # EHAL-Com Binding UX — Draft (epic `Binding`)
 
-**Status:** proposal 2026-10-07; **revised 2026-10-08 and 2026-10-18 (§0 is authoritative; where §1–§8 contradict it, §0 wins; within §0, §0.6 wins)**. Backlog entry: [Backlog.md](../../backlog/Backlog.md) → *Version 2.+1 - Enhance Auto Binding functionality*; Binding P5 → *Version 2.7*. Language: English (backlog rule); UI strings German later.
+**Status:** proposal 2026-10-07; **revised 2026-10-08 and 2026-10-18 (§0 is authoritative; where §1–§8 contradict it, §0 wins; within §0, §0.6 wins)**. Backlog: P0–P3 and P5 shipped with 2.7 (see [Backlog-Erledigt.md](../../backlog/Backlog-Erledigt.md)); the open phases P4 (import preview, discovery list) and P6 (Kennung rename cascade) were dropped from the backlog on 2026-12-11 and are kept here as reference only. Language: English (backlog rule); UI strings German later.
 
 **Terms:** **SB** = smarthome backend (Loxone / Home Assistant / OpenEMS / later MQTT). **EHAL ID** = identifier of a signal on the Earnie side (`ess.ecoflow_delta_3.sens_ess_power`). **SB name** = identifier of the same signal on the SB side (Loxone Merker / VI-VO title, HA `entity_id`). **Kennung** = the entity slug (`ecoflow_delta_3`) that both identifiers embed.
 
@@ -206,7 +206,7 @@ Order: **P0 → P1 → P2 → P3**; P4 after P1; P6 can start now (builds on the
 | Multi-EV / Wallboxes (2.+1) | EV fields are not entity-scoped today; the qualified ID in P1 must cover `evcs.{slug}` and a separate wallbox entity. |
 | Nested data models / **Pool nesting**, "Move Loxone markers to data model" | Pool-Filter merge changes `flex.pool_filter.*` and `Earnie_Pool_Filter_*`; the bare-title special cases in `loxone_status_json.py` are exactly what P1 removes. Land P6 rename cascade before the merge. |
 | **HA-Loxone-Bridge-Builder** (research) | Stays decoupled by its own decision (no shared code with Earnie). Its deferred "Loxone VI/VO XML" is not the P3 generator. |
-| **Add-on Version 1.0** (MQTT discovery) and "EHAL adaptation for MQTT" | Earnie-first for HA / MQTT: entity id / `unique_id` / topic = qualified ID (+ stable Kennung). MQTT is the easiest third backend for the same table. |
+| Epic **MQTT** (2.9; replaces "Add-on Version 1.0" and "EHAL adaptation for MQTT") | Earnie-first for HA / MQTT: entity id / `unique_id` / topic = qualified ID (+ stable Kennung). MQTT is the easiest third backend for the same table. |
 | **2.7.m** (archived) | Defined `Earnie_Batterie_<Slug>_…` and per-battery bindings; no generator / parser followed → P1. |
 | **2.7.i** Regression, HouseSim | Fixtures pin ids: rename cascade must keep them valid or re-record; HA golden maps stay valid (propose unchanged). |
 | Bugfix "NAS alpha `ess.15_kwh_speicher_copy_3.*`" | Symptom of dirty ids (uncommitted id-lock work) plus a physical powerstation without own Merker; **P2** red / yellow states make this visible. |

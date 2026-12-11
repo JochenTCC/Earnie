@@ -52,5 +52,5 @@ PV system ids appear in **config/scenarios**, not as history dict keys (plant `p
 
 ### Implications
 
-- **Session C (2.7.n-3):** consumer/EV `entity_id_lock` now; full “Kennung ändern” + alias/rewrite stays Binding P6 / 2.+1 — but alias **is** required when that cascade lands.
+- **Session C (2.7.n-3):** consumer/EV `entity_id_lock` now; full “Kennung ändern” + alias/rewrite was Binding P6 (dropped from the backlog 2026-12-11) — if a rename cascade is built later, the alias **is** still required.
 - **Inverter P1:** one-off migration creates new inverter ids and rewrites battery/PV `inverter_id` in config; history has no inverter keys yet → no history alias for inverter migration. Battery Kennung renames still need the path above before broad Kennung edit.
