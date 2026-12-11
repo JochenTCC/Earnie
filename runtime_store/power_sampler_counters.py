@@ -44,13 +44,21 @@ ENERGY_BOUNDARIES_KEY = "energy_boundaries"
 _COUNTER_KEYS = ("total", "total_neg")
 
 
-def _interpolate_channel(before: Any, after: dict[str, Any], share: float) -> dict[str, Any]:
+def _interpolate_channel(
+    before: Any, after: dict[str, Any], share: float, *, span_h: float
+) -> dict[str, Any]:
     """``after`` with its counters moved back to ``share`` of the way from ``before``.
 
     A counter too coarse for a quarter hour keeps its raw reading, so the coarse check still
-    sees it (an interpolated value shows fine decimals).
+    sees it (an interpolated value shows fine decimals). So does a counter that went back or
+    jumped implausibly (reset, rescale): split on the boundary, both slots would see half of
+    it; raw, only the ending slot does (review of 47f98f74).
     """
-    from integrations.loxone_meter_energy import counter_readings_too_coarse
+    from integrations.loxone_meter_energy import (
+        counter_delta_implausible,
+        counter_readings_too_coarse,
+        mono_delta_kwh,
+    )
 
     out = dict(after)
     if not isinstance(before, dict):
@@ -59,24 +67,28 @@ def _interpolate_channel(before: Any, after: dict[str, Any], share: float) -> di
         earlier, later = before.get(key), after.get(key)
         if earlier is None or later is None or counter_readings_too_coarse(earlier, later):
             continue
+        delta = mono_delta_kwh(earlier, later)
+        if delta is None or counter_delta_implausible(delta, dt_h=span_h):
+            continue
         out[key] = float(earlier) + (float(later) - float(earlier)) * share
     return out
 
 
 def _interpolate_readings(
-    before: dict[str, Any], after: dict[str, Any], share: float
+    before: dict[str, Any], after: dict[str, Any], share: float, *, span_h: float
 ) -> dict[str, Any]:
+    """``after`` interpolated back from ``before`` (``span_h`` hours earlier) by ``share``."""
     out: dict[str, Any] = {}
     for channel, read in after.items():
         if channel == "flex" and isinstance(read, dict):
             flex_before = before.get("flex") if isinstance(before.get("flex"), dict) else {}
             out["flex"] = {
-                cid: _interpolate_channel(flex_before.get(cid), flex_read, share)
+                cid: _interpolate_channel(flex_before.get(cid), flex_read, share, span_h=span_h)
                 for cid, flex_read in read.items()
                 if isinstance(flex_read, dict)
             }
         elif isinstance(read, dict):
-            out[channel] = _interpolate_channel(before.get(channel), read, share)
+            out[channel] = _interpolate_channel(before.get(channel), read, share, span_h=span_h)
         else:
             out[channel] = read
     return out
@@ -104,7 +116,7 @@ def _boundary_readings(
     if span > MAX_BOUNDARY_GAP_SEC:
         return None
     share = 1.0 if span <= 0 else (boundary - last_at).total_seconds() / span
-    return _interpolate_readings(last["readings"], readings, share)
+    return _interpolate_readings(last["readings"], readings, share, span_h=span / 3600.0)
 
 
 def _note_energy_reading(

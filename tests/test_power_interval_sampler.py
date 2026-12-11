@@ -802,10 +802,55 @@ def test_a_coarse_counter_is_not_interpolated_and_stays_detectable():
         {"pv": {"total": 923.0}, "grid": {"total": 2528.43, "total_neg": 594.75}},
         {"pv": {"total": 924.0}, "grid": {"total": 2528.53, "total_neg": 594.75}, "x": 1},
         0.5,
+        span_h=60 / 3600,
     )
     assert out["pv"] == {"total": 924.0}
     assert out["grid"]["total"] == pytest.approx(2528.48)
     assert out["x"] == 1
+
+
+def test_a_counter_jump_across_the_boundary_stays_in_one_slot(tmp_path: Path):
+    """Review of 47f98f74: a rescale (100 -> 1000 kWh) between the last tick before the
+    boundary and the first after it was split by the interpolation, so both slots saw half the
+    jump and fell back to the mean. Without interpolation only the ending slot sees it."""
+    state = tmp_path / "sampler.json"
+    start = datetime(2026, 12, 11, 18, 45, 0)
+    totals = {"value": 100.0}
+
+    def read_energy():
+        return {"pv": {"total": totals["value"]}}
+
+    def tick(offset: int) -> None:
+        assert sampler.tick(
+            now=start + timedelta(seconds=offset),
+            force=True,
+            state_path=str(state),
+            read_plant=lambda: _plant(pv=0.4, grid=0.0),
+            read_soc=lambda: 50.0,
+            read_flex_chart=lambda: {},
+            read_energy=read_energy,
+        )
+
+    for offset in range(-10, 900, 30):
+        totals["value"] = round(100.0 + 0.0001 * (offset + 10), 4)
+        tick(offset)
+    totals["value"] = 1000.1
+    tick(920)
+    first = sampler.finalize_closed_interval(
+        start, state_path=str(state), read_energy=read_energy, now=start + timedelta(seconds=989)
+    )
+    assert first["implausible_counters"] == ["pv"]
+    for offset in range(950, 1800, 30):
+        totals["value"] = round(1000.1 + 0.0001 * (offset - 920), 4)
+        tick(offset)
+    second = sampler.finalize_closed_interval(
+        start + timedelta(minutes=15),
+        state_path=str(state),
+        read_energy=read_energy,
+        now=start + timedelta(seconds=1820),
+    )
+    assert "implausible_counters" not in second
+    assert second["ist_power_source"]["pv"] == "counter"
 
 
 def test_counters_across_a_long_gap_keep_the_readings_as_they_are(tmp_path: Path):
