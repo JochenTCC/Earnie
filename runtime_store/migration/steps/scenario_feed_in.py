@@ -114,7 +114,7 @@ def _import_question(
         step_id=STEP_ID,
         prompt_de=(
             f"Szenario „{label}“ hat keinen Bezugstarif; bisher galt der Tarif "
-            "des Live-Szenarios. Bezugstarif wählen."
+            "des Ist-Szenarios. Bezugstarif wählen."
         ),
         kind="choice",
         required=True,

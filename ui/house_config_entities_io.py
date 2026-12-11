@@ -476,7 +476,7 @@ def _rewrite_id_list_in_scenarios(key: str, old_id: str, new_id: str) -> bool:
 
 
 def _live_scenario_settings_or_none() -> dict | None:
-    """Settings of the Live-Szenario; ``None`` when it does not exist (yet).
+    """Settings of the Ist-Szenario; ``None`` when it does not exist (yet).
 
     A missing live scenario is a real state (onboarding: no scenario file or no
     ``live`` entry yet; the setup checklist names it). Callers that need a scenario
@@ -497,7 +497,7 @@ def _live_scenario_settings_or_none() -> dict | None:
 
 
 def _live_scenario_settings() -> dict:
-    """Settings of the Live-Szenario; ``{}`` (no references) when it does not exist."""
+    """Settings of the Ist-Szenario; ``{}`` (no references) when it does not exist."""
     settings = _live_scenario_settings_or_none()
     return {} if settings is None else settings
 
@@ -517,7 +517,7 @@ def save_planning_tariff_selection(import_tariff_id: str, export_tariff_id: str)
     )
 
 def get_live_scenario_refs() -> dict:
-    """Entitäts-Referenzen des Live-Szenarios aus backtesting_scenarios.json."""
+    """Entitäts-Referenzen des Ist-Szenarios aus backtesting_scenarios.json."""
     from house_config.entity_resolution import (
         normalize_battery_ids,
         normalize_pv_system_ids,
@@ -539,19 +539,19 @@ def get_live_scenario_refs() -> dict:
         "import_tariff_id": str(settings.get("import_tariff_id", "") or "").strip(),
         "export_tariff_id": str(settings.get("export_tariff_id", "") or "").strip(),
         "house_profile_id": str(settings.get("house_profile_id", "") or "").strip(),
-        # True: there is no Live-Szenario; the empty references above mean "missing".
+        # True: there is no Ist-Szenario; the empty references above mean "missing".
         "live_scenario_missing": found is None,
     }
 
 
 def resolve_live_profile_id(house_doc: dict) -> str:
-    """House profile id of the Live-Szenario.
+    """House profile id of the Ist-Szenario.
 
     An empty ``house_profile_id`` means the first profile, the same default the
     daemon uses (``house_config.scenario_resolution._prepare_live_scenario_settings``).
     A ``house_profile_id`` that names no profile in ``house_doc`` returns ``""``:
     the optimizer rejects such a scenario, so callers must report it instead of
-    working on another profile. A missing Live-Szenario returns ``""`` as well
+    working on another profile. A missing Ist-Szenario returns ``""`` as well
     (there is no reference to default from).
     """
     refs = get_live_scenario_refs()
@@ -577,7 +577,7 @@ def resolve_live_profile_id(house_doc: dict) -> str:
 def upsert_scenario(scenario: dict) -> str | None:
     """Save ``scenario``; return a German warning for the UI or ``None``.
 
-    When the Live-Szenario now points at another house profile, the Powerstation
+    When the Ist-Szenario now points at another house profile, the Powerstation
     links are rebuilt from that profile (they belong to the live profile).
     """
     from ui import house_config_io as _io
@@ -628,7 +628,7 @@ def reorder_scenarios(ordered_non_live_ids: list[str]) -> None:
     live_id = str(config.get_live_scenario_id() or "").strip()
     requested = [str(sid).strip() for sid in ordered_non_live_ids if str(sid).strip()]
     if live_id and live_id in requested:
-        raise ValueError("Das Live-Szenario kann nicht umsortiert werden.")
+        raise ValueError("Das Ist-Szenario kann nicht umsortiert werden.")
     doc = _io.load_backtesting_scenarios_raw()
     scenarios = list(doc.get("scenarios", []))
     by_id = {
@@ -658,7 +658,7 @@ def set_scenario_enabled(scenario_id: str, enabled: bool) -> None:
     target = str(scenario_id or "").strip()
     live_id = str(config.get_live_scenario_id() or "").strip()
     if live_id and target == live_id and not enabled:
-        raise ValueError("Das Live-Szenario läuft im Szenario-Explorer immer mit.")
+        raise ValueError("Das Ist-Szenario läuft im Szenario-Explorer immer als Referenz-Szenario mit.")
     doc = _io.load_backtesting_scenarios_raw()
     scenarios = list(doc.get("scenarios", []))
     index = next(
@@ -679,7 +679,7 @@ def delete_scenario(scenario_id: str) -> None:
         raise ValueError("Szenario-ID fehlt.")
     live_id = str(config.get_live_scenario_id() or "").strip()
     if live_id and target == live_id:
-        raise ValueError("Das Live-Szenario kann nicht entfernt werden.")
+        raise ValueError("Das Ist-Szenario kann nicht entfernt werden.")
     doc = _io.load_backtesting_scenarios_raw()
     scenarios = list(doc.get("scenarios", []))
     remaining = [

@@ -1,4 +1,4 @@
-"""Gemeinsame Test-Config-Hilfen (2.0 P2: Live-Szenario statt runtime_settings)."""
+"""Gemeinsame Test-Config-Hilfen (2.0 P2: Ist-Szenario statt runtime_settings)."""
 from __future__ import annotations
 
 import json

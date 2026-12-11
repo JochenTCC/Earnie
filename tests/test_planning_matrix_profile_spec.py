@@ -597,7 +597,7 @@ def test_plan_per_scenario_reference_tasks_other_pv_gets_its_own_ref():
 def test_plan_per_scenario_reference_tasks_needs_live():
     from simulation.engine import plan_per_scenario_reference_tasks
 
-    with pytest.raises(ValueError, match="Live-Szenario 'live' fehlt"):
+    with pytest.raises(ValueError, match="Referenz-Szenario 'live' .Ist-Szenario. fehlt"):
         plan_per_scenario_reference_tasks({"other": _shared_tariff_pv()}, live_scenario_id="live")
 
 

@@ -185,7 +185,7 @@ def _render_row(
         on_change=_queue_enabled,
         args=(sid,),
         help=(
-            "Das Live-Szenario läuft im Szenario-Explorer immer mit."
+            "Das Ist-Szenario läuft im Szenario-Explorer immer als Referenz-Szenario mit."
             if is_live
             else "Nur aktive Szenarien rechnet der Szenario-Explorer. Wirkt sofort; "
             "vorhandene Explorer-Ergebnisse werden dadurch ungültig."

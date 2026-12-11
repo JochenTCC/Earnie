@@ -436,7 +436,7 @@ def _render_cap_messages(panel: CapacityPanel) -> None:
     if panel.observe:
         st.info(
             "Beobachtungsmodus: Earnie plant und steuert ohne die Bezugsgrenze und zeigt hier, "
-            "wo und wie er eingegriffen hätte. Umstellen im Szenario-Editor beim Live-Szenario "
+            "wo und wie er eingegriffen hätte. Umstellen im Szenario-Editor beim Ist-Szenario "
             "(„Im Live-Betrieb“: Danach planen)."
         )
     for error in panel.cap_errors:

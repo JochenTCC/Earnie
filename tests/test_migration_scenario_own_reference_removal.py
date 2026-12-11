@@ -66,6 +66,6 @@ def test_loader_rejects_a_leftover_key():
 def test_loader_rejects_a_disabled_live_scenario():
     from settings.live_scenario import ensure_live_scenario_enabled
 
-    with pytest.raises(ValueError, match="Live-Szenario 'live'"):
+    with pytest.raises(ValueError, match="Ist-Szenario 'live'"):
         ensure_live_scenario_enabled([{"id": "live", "enabled": False}], "live")
     ensure_live_scenario_enabled([{"id": "live", "enabled": True}, {"id": "b", "enabled": False}], "live")

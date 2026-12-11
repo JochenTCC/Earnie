@@ -797,7 +797,7 @@ def test_warn_short_imports(warn_env, scenarios, live, profiles, adequate, rows,
 _EXPECTED: dict[str, list] = {'test_render_cap_calls[overrides0]': [('info',
                                         ('Beobachtungsmodus: Earnie plant und steuert ohne die '
                                          'Bezugsgrenze und zeigt hier, wo und wie er eingegriffen '
-                                         'hätte. Umstellen im Szenario-Editor beim Live-Szenario '
+                                         'hätte. Umstellen im Szenario-Editor beim Ist-Szenario '
                                          '(„Im Live-Betrieb“: Danach planen).',),
                                         {}),
                                        ('warning',
@@ -834,7 +834,7 @@ _EXPECTED: dict[str, list] = {'test_render_cap_calls[overrides0]': [('info',
  'test_render_cap_calls[overrides5]': [('info',
                                         ('Beobachtungsmodus: Earnie plant und steuert ohne die '
                                          'Bezugsgrenze und zeigt hier, wo und wie er eingegriffen '
-                                         'hätte. Umstellen im Szenario-Editor beim Live-Szenario '
+                                         'hätte. Umstellen im Szenario-Editor beim Ist-Szenario '
                                          '(„Im Live-Betrieb“: Danach planen).',),
                                         {}),
                                        ('caption',
@@ -846,7 +846,7 @@ _EXPECTED: dict[str, list] = {'test_render_cap_calls[overrides0]': [('info',
  'test_render_cap_calls[overrides6]': [('info',
                                         ('Beobachtungsmodus: Earnie plant und steuert ohne die '
                                          'Bezugsgrenze und zeigt hier, wo und wie er eingegriffen '
-                                         'hätte. Umstellen im Szenario-Editor beim Live-Szenario '
+                                         'hätte. Umstellen im Szenario-Editor beim Ist-Szenario '
                                          '(„Im Live-Betrieb“: Danach planen).',),
                                         {}),
                                        ('caption',

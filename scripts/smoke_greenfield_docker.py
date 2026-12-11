@@ -202,7 +202,7 @@ def validate_greenfield_config(config_path: Path) -> tuple[bool, str]:
         if isinstance(entry, dict)
     }
     if live_id not in scenario_ids:
-        return False, f"Live-Szenario '{live_id}' fehlt in backtesting_scenarios.json"
+        return False, f"Ist-Szenario '{live_id}' fehlt in backtesting_scenarios.json"
     return True, f"config.json live_scenario_id={live_id!r}"
 
 

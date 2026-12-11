@@ -197,7 +197,7 @@ def _render_scenario_identity_fields(ctx: dict) -> str:
     session_scope = ctx["session_scope"]
     if existing and str(existing.get("id", "")).strip() == live_id:
         st.info(
-            "Dies ist das Live-Szenario. Die Bezeichnung kann nicht geändert werden."
+            "Dies ist das Ist-Szenario (im Szenario-Explorer das Referenz-Szenario). Die Bezeichnung kann nicht geändert werden."
         )
 
     is_live = bool(existing) and str(existing.get("id", "")).strip() == live_id
@@ -356,7 +356,7 @@ def _render_scenario_import_cap(ctx: dict, picks: dict) -> tuple[str, ...]:
         help=(
             "Beobachten: Earnie plant und steuert wie ohne Grenze und zeigt auf dem Monitor, wo und "
             "wie er eingegriffen hätte und was das gespart hätte. Danach planen: Earnie hält die "
-            "Grenze ein. Gilt nur, wenn dieses Szenario das Live-Szenario ist; die Szenario-"
+            "Grenze ein. Gilt nur, wenn dieses Szenario das Ist-Szenario ist; die Szenario-"
             "Simulation plant immer mit der Grenze."
         ),
     )

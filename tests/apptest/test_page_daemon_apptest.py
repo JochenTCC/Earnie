@@ -90,7 +90,7 @@ def test_earnie_points_view_shows_error_instead_of_number(monkeypatch):
     from ui import earnie_points_view
 
     def _boom():
-        raise ValueError("Live-Szenario hat kein house_profile_id.")
+        raise ValueError("Ist-Szenario hat kein house_profile_id.")
 
     monkeypatch.setattr(earnie_points_view, "compute_live_points", _boom)
     at = AppTest.from_function(_points_view_app).run()

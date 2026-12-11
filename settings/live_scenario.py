@@ -86,7 +86,7 @@ def get_battery_wear_cent_per_kwh(
     battery_ids = normalize_battery_ids(wear_settings)
     if battery_ids:
         raise ValueError(
-            f"Live-Szenario '{live_scenario_id}': battery_wear fehlt in batteries[] "
+            f"Ist-Szenario '{live_scenario_id}': battery_wear fehlt in batteries[] "
             "(Pflicht wenn battery_ids gesetzt)."
         )
     return 0.0
@@ -116,7 +116,7 @@ def _find_live_scenario_entry(scenarios: list, live_id: str, scenarios_path: str
         if isinstance(item, dict) and str(item.get("id", "") or "").strip() == live_id:
             return item
     raise ValueError(
-        f"Unbekanntes Live-Szenario '{live_id}' in '{scenarios_path}'."
+        f"Unbekanntes Ist-Szenario '{live_id}' in '{scenarios_path}'."
     )
 
 
@@ -141,7 +141,7 @@ def _apply_live_ref_updates(
         if key not in RUNTIME_REF_KEYS:
             raise KeyError(
                 f"Sicherheitsfehler: '{raw_key}' ist kein zulässiger "
-                f"Szenario-Referenzparameter (Live-Szenario '{live_id}')."
+                f"Szenario-Referenzparameter (Ist-Szenario '{live_id}')."
             )
         settings[key] = value
     if "pv_system_ids" in new_settings:
@@ -156,7 +156,7 @@ def update_live_scenario_settings(
     live_scenario_id: str,
     new_settings: dict,
 ) -> None:
-    """Persistiert Entitäts-Referenzen im Live-Szenario (backtesting_scenarios.json)."""
+    """Persistiert Entitäts-Referenzen im Ist-Szenario (backtesting_scenarios.json)."""
     doc = read_json_dict(backtesting_scenarios_path)
     scenarios = doc.get("scenarios")
     if not isinstance(scenarios, list):
@@ -167,7 +167,7 @@ def update_live_scenario_settings(
     settings = entry.get("settings")
     if not isinstance(settings, dict):
         raise ValueError(
-            f"Live-Szenario '{live_scenario_id}' benötigt ein 'settings'-Objekt."
+            f"Ist-Szenario '{live_scenario_id}' benötigt ein 'settings'-Objekt."
         )
     _apply_live_ref_updates(settings, new_settings, live_id=live_scenario_id)
     write_json_dict(backtesting_scenarios_path, doc)
@@ -209,7 +209,7 @@ def ensure_live_scenario_enabled(scenarios: list[dict], live_scenario_id: str) -
     for scenario in scenarios:
         if scenario.get("id") == live_scenario_id and scenario.get("enabled", True) is False:
             raise ValueError(
-                f"Kritischer Konfigurationsfehler: Das Live-Szenario '{live_scenario_id}' ist "
+                f"Kritischer Konfigurationsfehler: Das Ist-Szenario '{live_scenario_id}' ist "
                 "für den Szenario-Explorer deaktiviert, es läuft dort aber immer. Bitte die "
                 "Konfig-Migration ausführen (Assistent in der App oder "
                 "python -m scripts.migrate_config)."

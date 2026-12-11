@@ -306,7 +306,7 @@ def plan_per_scenario_reference_tasks(
     live_params = scenarios.get(live_scenario_id)
     if live_params is None and scenarios:
         raise ValueError(
-            f"Live-Szenario '{live_scenario_id}' fehlt unter den Szenarien des "
+            f"Referenz-Szenario '{live_scenario_id}' (Ist-Szenario) fehlt unter den Szenarien des "
             "Szenario-Explorers; es läuft dort immer."
         )
     baseline_fp = (

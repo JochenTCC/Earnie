@@ -150,7 +150,7 @@ def test_greenfield_bootstrap_creates_expected_files(tmp_path, monkeypatch):
 
 
 def test_config_minimal_live_scenario_id_only():
-    """2.0 P2: Bootstrap-Vorlage ohne runtime_settings; Live-Szenario in backtesting_scenarios.json."""
+    """2.0 P2: Bootstrap-Vorlage ohne runtime_settings; Ist-Szenario in backtesting_scenarios.json."""
     repo_root = Path(__file__).resolve().parents[1]
     minimal_path = repo_root / "share" / "config" / "config.minimal.json"
     minimal = json.loads(minimal_path.read_text(encoding="utf-8"))

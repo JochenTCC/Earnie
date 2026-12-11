@@ -1105,7 +1105,7 @@ _EXPECTED: dict = {'known_chart': {'all': [{'Verbrauch-Prognose (kW)': 3.0},
                                                               'timezone_name': 'Europe/Vienna'},),
                                                             {})]}},
  'prepare_live': {'heating': {'result': ('raise', 'ValueError',
-                                         'Live-Szenario: heating_system_ids ist nicht erlaubt — Live rechnet '
+                                         'Ist-Szenario: heating_system_ids ist nicht erlaubt — Live rechnet '
                                          'immer mit dem Referenz-Heizsystem des Hausprofils '
                                          '(Hauskonfigurator).'),
                               'calls': [],

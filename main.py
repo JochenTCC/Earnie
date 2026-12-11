@@ -550,8 +550,8 @@ if __name__ == "__main__":
             log_setup_gate_wait(
                 _setup_gate_state,
                 "planning_offline",
-                "Live-Szenario unvollständig (Planung offline). "
-                "Bitte in der Streamlit-UI (Port %s) das Live-Szenario im "
+                "Ist-Szenario unvollständig (Planung offline). "
+                "Bitte in der Streamlit-UI (Port %s) das Ist-Szenario im "
                 "Szenarienkonfigurator vervollständigen (Entitäts-Referenzen speichern). "
                 "Erneuter Versuch in %s Sekunden.",
                 config.get_ui_streamlit_port(),

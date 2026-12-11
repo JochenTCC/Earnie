@@ -44,8 +44,9 @@ def _import_cap_status(ctx: dict) -> str:
 def _render_scenarios_tab() -> None:
     live_id = config.get_live_scenario_id()
     st.caption(
-        "Live-Szenario ist die Baseline für Szenario-Explorer "
-        "und Echtzeit-Betrieb. Standort und Zeitzone kommen aus dem Hausprofil."
+        "Das Ist-Szenario bildet das Haus ab, wie es heute ist: Basis für den Live-Betrieb und "
+        "Referenz-Szenario im Szenario-Explorer. "
+        "Standort und Zeitzone kommen aus dem Hausprofil."
     )
     ctx = _prepare_scenario_tab(live_id)
     st.divider()

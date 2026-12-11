@@ -175,7 +175,7 @@ def test_saving_reserve_links_without_a_live_profile_warns_the_user(monkeypatch)
     live = next(p for p in _profiles() if p["id"] == "test_home")
     warning = upsert_house_profile(live)
     assert warning is not None
-    assert "kein Live-Szenario mit gültigem Hausprofil" in warning
+    assert "kein Ist-Szenario mit gültigem Hausprofil" in warning
     assert _attached(ps_id) == ["kuehl"]
 
 
@@ -188,7 +188,7 @@ def test_battery_form_link_change_without_a_live_profile_is_refused(monkeypatch)
     ps_id, _other = _setup()
     before = Path(os.environ["EARNIE_COMPONENTS_PATH"]).read_bytes()
     monkeypatch.setattr(house_config_entities_io, "resolve_live_profile_id", lambda _doc: "")
-    with pytest.raises(ValueError, match="kein Live-Szenario mit gültigem Hausprofil"):
+    with pytest.raises(ValueError, match="kein Ist-Szenario mit gültigem Hausprofil"):
         upsert_battery(
             {**_PS, "attached_consumer_ids": [], "attached_consumer_id": ""},
             stable_id=ps_id,
@@ -210,7 +210,7 @@ def test_profile_form_shows_the_missing_live_profile_warning(monkeypatch) -> Non
     assert not at.exception, [e.value for e in at.exception]
     assert next(p for p in _profiles() if p["id"] == "test_home")["annual_kwh"] == 4100.0
     warnings = [w.value for w in at.warning]
-    assert any("kein Live-Szenario mit gültigem Hausprofil" in w for w in warnings), warnings
+    assert any("kein Ist-Szenario mit gültigem Hausprofil" in w for w in warnings), warnings
     assert _attached(ps_id) == ["kuehl"]
 
 

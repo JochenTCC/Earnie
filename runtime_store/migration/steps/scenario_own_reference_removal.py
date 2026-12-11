@@ -74,7 +74,7 @@ STEP = MigrationStep(
     data_model=6,
     title_de=(
         "Szenario-Schalter „Eigene Referenz ohne Optimierung“ entfernen (Referenzen wählt "
-        "jetzt der Szenario-Explorer je Lauf); Live-Szenario ist im Szenario-Explorer immer aktiv"
+        "jetzt der Szenario-Explorer je Lauf); das Referenz-Szenario (Ist-Szenario) ist im Szenario-Explorer immer aktiv"
     ),
     files=(SCENARIOS_FILE,),
     detect=detect,

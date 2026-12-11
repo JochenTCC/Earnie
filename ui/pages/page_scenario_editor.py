@@ -1,4 +1,4 @@
-"""Szenarienkonfigurator: Live-Szenario und weitere Szenario-Explorer-Varianten."""
+"""Szenarienkonfigurator: Ist-Szenario und weitere Szenario-Explorer-Varianten."""
 from __future__ import annotations
 
 import streamlit as st
@@ -55,10 +55,10 @@ from ui.scenario_form_helpers import (
 )
 
 _HELP = (
-    "Live-Szenario (Pflicht für Echtzeit und Szenario-Explorer) und optionale "
+    "Ist-Szenario (Pflicht für Echtzeit und Szenario-Explorer) und optionale "
     "weitere Varianten. Batterie-Entitäten legst du im Hauskonfigurator an. "
     "Speichert Szenarien nach `config/backtesting_scenarios.json`. "
-    "Die Bezeichnung des Live-Szenarios ist fest; Entitäts-Referenzen sind editierbar."
+    "Die Bezeichnung des Ist-Szenarios ist fest; Entitäts-Referenzen sind editierbar."
 )
 
 _SESSION_SYNC_KEY = "scenario_editor_sync_id"

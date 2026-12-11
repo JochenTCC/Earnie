@@ -148,9 +148,9 @@ Die Region schlägt auch den **Netzbereich** vor. Jeder österreichische Katalog
 
 ## Bezugspreis (Live)
 
-Die Live-Optimierung löst die `import_tariff_id` des Live-Szenarios gegen `earnie_env/config/tariffs.json` auf (Seed aus öffentlichem [`share/config/tariffs.json`](../../share/config/tariffs.json)). Aufschläge stehen **am Tarif-Eintrag** (`settlement_fee_cent_kwh`, `markup_percent`, `vat_percent` / `prices_include_vat`).
+Die Live-Optimierung löst die `import_tariff_id` des Ist-Szenarios gegen `earnie_env/config/tariffs.json` auf (Seed aus öffentlichem [`share/config/tariffs.json`](../../share/config/tariffs.json)). Aufschläge stehen **am Tarif-Eintrag** (`settlement_fee_cent_kwh`, `markup_percent`, `vat_percent` / `prices_include_vat`).
 
-Die Preise je Slot berechnet die Tarif-Bibliothek [Earnie-TarEd](https://github.com/JochenTCC/Earnie-TarEd) – für Live und für den Szenario-Explorer dieselbe Rechnung. Jedes Szenario braucht dafür einen **Bezugs- und einen Einspeisetarif** (Katalog, Benutzertarif oder **Eigener Festpreis**). Ohne Tarif bricht die Berechnung mit einer Meldung ab; Earnie nimmt weder den Tarif des Live-Szenarios noch einen festen Ersatzwert. Ältere Szenarien mit `k_push_cent` / `feed_in_mode` ohne Einspeisetarif stellt der **Migrations-Wizard** um (Frage je Szenario).
+Die Preise je Slot berechnet die Tarif-Bibliothek [Earnie-TarEd](https://github.com/JochenTCC/Earnie-TarEd) – für Live und für den Szenario-Explorer dieselbe Rechnung. Jedes Szenario braucht dafür einen **Bezugs- und einen Einspeisetarif** (Katalog, Benutzertarif oder **Eigener Festpreis**). Ohne Tarif bricht die Berechnung mit einer Meldung ab; Earnie nimmt weder den Tarif des Ist-Szenarios noch einen festen Ersatzwert. Ältere Szenarien mit `k_push_cent` / `feed_in_mode` ohne Einspeisetarif stellt der **Migrations-Wizard** um (Frage je Szenario).
 
 ### Marktpreise abrufen
 
@@ -186,7 +186,7 @@ Das Hausprofil-Objekt `netznutzung` (siehe oben) gilt zusätzlich für **alle** 
 
 ## Einspeisevergütung (Live)
 
-Die Live-Optimierung löst die `export_tariff_id` des Live-Szenarios auf. Bei Typ `fixed` kommt `k_push_cent` aus dem Tarif-Eintrag in `tariffs.json`. Die Tarif-Referenz im Live-Szenario lässt sich im **Szenarienkonfigurator** ändern.
+Die Live-Optimierung löst die `export_tariff_id` des Ist-Szenarios auf. Bei Typ `fixed` kommt `k_push_cent` aus dem Tarif-Eintrag in `tariffs.json`. Die Tarif-Referenz im Ist-Szenario lässt sich im **Szenarienkonfigurator** ändern.
 
 **Eigener Festpreis:** Die Dropdowns Bezug und Einspeise im Szenarienkonfigurator enthalten den Eintrag **Eigener Festpreis**. Earnie speichert die Cent/kWh-Werte am Szenario in `backtesting_scenarios.json` (`user_import_cent_kwh` / `user_export_cent_kwh`, Tarif-ID `__user_fixed__`), also nicht in `tariffs.json`.
 
@@ -326,7 +326,7 @@ Für das **Backtesting** (Szenario-Explorer) legt `scenario_explorer_conf.price_
 
 ### Monatliche Fixtarife (Backtesting)
 
-Der Export-Tarif-Typ `monthly_table` in `tariffs.json` liefert die Monatswerte (`monthly_rates`). **Sunset-2-Sunset** (Produktiv) nutzt die aufgelöste Export-Tarif-Referenz aus dem Live-Szenario.
+Der Export-Tarif-Typ `monthly_table` in `tariffs.json` liefert die Monatswerte (`monthly_rates`). **Sunset-2-Sunset** (Produktiv) nutzt die aufgelöste Export-Tarif-Referenz aus dem Ist-Szenario.
 
 ### Preisreihe exportieren (`export_price_series`)
 

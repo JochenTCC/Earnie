@@ -1,7 +1,7 @@
 """Ebene 1 (T1, T3, T5, T8): Szenarienkonfigurator.
 
 Autosave (``auto_persist``) in ``backtesting_scenarios.json``. Getestet wird das
-Nicht-Live-Szenario ``entity_test``: Widget-Keys ``entity_test__<suffix>``, die
+Nicht-Ist-Szenario ``entity_test``: Widget-Keys ``entity_test__<suffix>``, die
 Auswahl erfolgt über die Zeilen der Übersicht (``open_scenario``).
 """
 from __future__ import annotations

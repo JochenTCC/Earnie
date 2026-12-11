@@ -1,4 +1,4 @@
-"""Tests für zentrale Live-Szenario-Auflösung in config.py (1.26.0 P2 / 2.0 P2)."""
+"""Tests für zentrale Ist-Szenario-Auflösung in config.py (1.26.0 P2 / 2.0 P2)."""
 from __future__ import annotations
 
 import json

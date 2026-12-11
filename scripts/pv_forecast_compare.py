@@ -249,7 +249,7 @@ def _planning_systems() -> tuple[float, float, str, list[PvSystem]]:
         for s in config.get_planning_pv_systems()
     ]
     if not systems:
-        raise SystemExit("Keine PV-Anlagen im Live-Szenario (config.get_planning_pv_systems leer).")
+        raise SystemExit("Keine PV-Anlagen im Ist-Szenario (config.get_planning_pv_systems leer).")
     lat = float(config.get("LATITUDE", cast=float))
     lon = float(config.get("LONGITUDE", cast=float))
     return lat, lon, config.get_planning_timezone(), systems

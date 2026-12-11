@@ -8,7 +8,7 @@ Diese Dateien liegen nur in der eigenen Installation. Für den Transfer zwischen
 
 Im **Hauskonfigurator** und im **Szenarienkonfigurator** schreibt Earnie gültige Änderungen automatisch auf die Festplatte. Einen eigenen Speichern-Button gibt es nicht. Unvollständige Formulare (z. B. mit leerer Bezeichnung) speichert Earnie nicht.
 
-Im Szenarienkonfigurator lassen sich gespeicherte Szenarien mit **Szenario entfernen …** löschen. Earnie fragt vorher nach; das Löschen lässt sich nicht rückgängig machen. Das aktuelle Live-Szenario lässt sich nicht löschen.
+Im Szenarienkonfigurator lassen sich gespeicherte Szenarien mit **Szenario entfernen …** löschen. Earnie fragt vorher nach; das Löschen lässt sich nicht rückgängig machen. Das aktuelle Ist-Szenario lässt sich nicht löschen.
 
 ## ZIP-Export / -Import (Sidebar)
 

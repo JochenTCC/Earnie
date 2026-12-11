@@ -1,4 +1,4 @@
-"""Live-Szenario house profile resolution (Tarife page, Loxone meter energy)."""
+"""Ist-Szenario house profile resolution (Tarife page, Loxone meter energy)."""
 from __future__ import annotations
 
 import json

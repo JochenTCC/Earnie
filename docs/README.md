@@ -53,7 +53,7 @@ Der Szenario-Explorer lässt sich ohne Installation online ausprobieren:
 
 - [Überblick](konfiguration/overview.md) – Aufbau der Datei, Szenarien, Dateipfade
 - [Speichern / Laden](konfiguration/speichern-laden.md) – `earnie_env`, Auto-Save, ZIP-Export/Import
-- [PV & Batterie](konfiguration/batterie-pv.md) – Live-Szenario, Entitäts-Referenzen
+- [PV & Batterie](konfiguration/batterie-pv.md) – Ist-Szenario, Entitäts-Referenzen
 - [Flexible Verbraucher](konfiguration/flexible-verbraucher.md) – Pool, E-Auto und Wallbox, Heizsystem (Wärmepumpe, Heizstab, Wärmespeicher), Klimaanlage, manuelle Geräte, Abwesenheit
 - [Wärmespeicher Schichtung / T_eq](konfiguration/waermespeicher-schichtung-teq.md) – aus Schichtfühlern die äquivalente Temperatur für Earnie bilden (Loxone-Formel, Gewichte)
 - [Historische Leistungsprofil-CSV](konfiguration/verbrauchs-csv.md) – Last-, PV- und Verbraucher-Profile, Normalisierung, Loxone-Import

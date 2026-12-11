@@ -162,7 +162,7 @@ def run_loxone_verify_on_startup() -> None:
 
 
 def run_live_scenario_entity_check_on_startup() -> None:
-    """Prüft, dass das Live-Szenario Entitäts-IDs enthält (kein Bootstrap-Minimalstand)."""
+    """Prüft, dass das Ist-Szenario Entitäts-IDs enthält (kein Bootstrap-Minimalstand)."""
     from house_config.scenario_resolution import find_scenario_settings, get_live_scenario_id
     from runtime_store.config_load import load_config_or_exit
 
@@ -178,8 +178,8 @@ def run_live_scenario_entity_check_on_startup() -> None:
         )
     except ValueError as exc:
         logger.error(
-            "Live-Szenario-Startup-Prüfung: %s "
-            "Bitte backtesting_scenarios.json mit dem Live-Szenario deployen.",
+            "Ist-Szenario-Startup-Prüfung: %s "
+            "Bitte backtesting_scenarios.json mit dem Ist-Szenario deployen.",
             exc,
         )
         if _env_flag("STRICT_TARIFF_VALIDATE"):
@@ -202,14 +202,14 @@ def run_live_scenario_entity_check_on_startup() -> None:
             missing.append(key)
     if not missing:
         logger.info(
-            "Live-Szenario-Startup-Prüfung: '%s' mit Entitäts-IDs vorhanden.",
+            "Ist-Szenario-Startup-Prüfung: '%s' mit Entitäts-IDs vorhanden.",
             scenario_id,
         )
         run_live_topology_check_on_startup()
         return
 
     message = (
-        f"Live-Szenario '{scenario_id}' unvollständig (Bootstrap-Minimalstand?): "
+        f"Ist-Szenario '{scenario_id}' unvollständig (Bootstrap-Minimalstand?): "
         f"fehlende IDs: {', '.join(missing)}. "
         "Bitte backtesting_scenarios.json und Komponenten-Sidecars prüfen."
     )

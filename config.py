@@ -507,7 +507,7 @@ class Config:
         self._load_all()
 
     def update_live_scenario_settings(self, new_settings: dict) -> None:
-        """Aktualisiert Entitäts-Referenzen im Live-Szenario (backtesting_scenarios.json)."""
+        """Aktualisiert Entitäts-Referenzen im Ist-Szenario (backtesting_scenarios.json)."""
         live_scenario.update_live_scenario_settings(
             backtesting_scenarios_path=self.backtesting_scenarios_path,
             live_scenario_id=self.get_live_scenario_id(),

@@ -515,7 +515,7 @@ Ein weiteres Szenario kann für die Haus-Wärme ein anderes Heizsystem aus dem K
 - **Heizstab:** Der Szenario-Explorer plant mit dem Heizsystem des Szenarios. Eine Variante mit Heizstab setzt ihn auch dann ein, wenn das Referenzsystem keinen hat; eine Variante ohne Heizstab plant keinen, auch wenn das Referenzsystem einen hat.
 - **Verbrauchswarnung:** Die Warnung „Verbrauch weicht >5% von Live-Referenz ab“ entfällt für Szenarien mit einem anderen Heizsystem als die Live-Referenz, weil sich deren Stromverbrauch gewollt ändert. Den Strom des Heizstabs rechnet Earnie vor dem Vergleich heraus.
 - **Kühlung über die Wärmepumpe:** Kühlt das Haus mit der Wärmepumpe (`cooling.type: heat_pump`), braucht auch die Variante eine Wärmepumpe. Bei ausgeschalteter Kühlung („Kühlung betrachten“ aus) prüft Earnie das nicht. Sonst lehnt Earnie eine Variante mit anderer Wärmequelle für dieses Haus mit einer Meldung ab, die Heizsystem und Verbraucher nennt.
-- **Live-Szenario:** Das Live-Szenario rechnet immer mit dem Referenzsystem. Statt der Auswahl zeigt der Szenarienkonfigurator dort die Zeile „Heizsystem: … (Referenzsystem, Änderung im Hauskonfigurator)“. Eine Auswahl `heating_system_ids` im Live-Szenario lehnt Earnie ab.
+- **Ist-Szenario:** Das Ist-Szenario rechnet immer mit dem Referenzsystem. Statt der Auswahl zeigt der Szenarienkonfigurator dort die Zeile „Heizsystem: … (Referenzsystem, Änderung im Hauskonfigurator)“. Eine Auswahl `heating_system_ids` im Ist-Szenario lehnt Earnie ab.
 - **Andere Häuser:** Eine Wärmepumpen-Variante ist auf die Heizlast eines Hauses ausgelegt. Earnie erlaubt sie trotzdem für ein anderes Haus und prüft die Auslegung derzeit nicht.
 
 ## E-Auto und Wallbox: Ladestrom
@@ -672,7 +672,7 @@ Waschmaschine, Trockner usw. sind **`generic`-Verbraucher** in `house_profiles.j
 | ---- | --------- |
 | `id`, `label` | Kennung und Anzeigename |
 | `appliance_recommendation.mode` | `advice` (Default) oder `reserve` |
-| `appliance_recommendation.powerstation_id` | Bei `reserve`: ID der Powerstation in `components.json`. Die Verknüpfung wirkt aus dem Hausprofil des Live-Szenarios; in einem anderen Hausprofil bleibt sie gespeichert, ändert die Powerstation aber nicht ([Batterie & PV](batterie-pv.md)). |
+| `appliance_recommendation.powerstation_id` | Bei `reserve`: ID der Powerstation in `components.json`. Die Verknüpfung wirkt aus dem Hausprofil des Ist-Szenarios; in einem anderen Hausprofil bleibt sie gespeichert, ändert die Powerstation aber nicht ([Batterie & PV](batterie-pv.md)). |
 | `appliance_recommendation.power_source` | `loxone` oder `manual` (Config-Enum; `loxone` = Live-Binding) |
 | `loxone_inputs.power_name` | Bei `power_source: loxone`: Legacy-Adresse für die Ist-Leistung (`known` und `manual`); Mapping bevorzugt über `ehal_bindings` |
 | `ehal_bindings.flex.{id}.sens_consumer_active` | Speicher-Schlüssel im Profil; im Live-/VO-Austausch: `consumer.{id}.sens_consumer_active` |

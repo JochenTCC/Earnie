@@ -374,8 +374,8 @@ def upsert_house_profile(profile: dict) -> str | None:
 def _no_live_profile_links_message(profile_label: str) -> str:
     return (
         f"Hausprofil „{profile_label}“: Die Energiereserve-Verknüpfungen wurden nicht an "
-        "die Powerstation übertragen, weil es kein Live-Szenario mit gültigem Hausprofil "
-        "gibt. Sie wirken erst aus dem Hausprofil des Live-Szenarios."
+        "die Powerstation übertragen, weil es kein Ist-Szenario mit gültigem Hausprofil "
+        "gibt. Sie wirken erst aus dem Hausprofil des Ist-Szenarios."
     )
 
 
@@ -410,7 +410,7 @@ def _sync_powerstations_from_live_profile(
     if not live_id and reserve_links_from_consumers(consumers):
         _LOG.warning(
             "Hausprofil '%s': Energiereserve-Verknüpfungen nicht an die Powerstation "
-            "übertragen — kein Live-Szenario mit gültigem Hausprofil.",
+            "übertragen — kein Ist-Szenario mit gültigem Hausprofil.",
             profile_id,
         )
         return _no_live_profile_links_message(profile_label or profile_id)
@@ -420,7 +420,7 @@ def _sync_powerstations_from_live_profile(
 def resync_powerstation_links_from_live_profile() -> str | None:
     """Rebuild the Powerstation links from the current live house profile.
 
-    Called when the Live-Szenario points at another house profile. Returns a German
+    Called when the Ist-Szenario points at another house profile. Returns a German
     warning for the UI when Powerstations exist but no live profile resolves (links
     unchanged), else ``None``.
     """
@@ -439,12 +439,12 @@ def resync_powerstation_links_from_live_profile() -> str | None:
     live_id = resolve_live_profile_id(doc)
     if not live_id:
         _LOG.warning(
-            "Powerstation-Verknüpfungen nicht neu aufgebaut — kein Live-Szenario mit "
+            "Powerstation-Verknüpfungen nicht neu aufgebaut — kein Ist-Szenario mit "
             "gültigem Hausprofil."
         )
         return (
             "Die Powerstation-Verknüpfungen wurden nicht neu aufgebaut, weil das "
-            "Live-Szenario auf kein gültiges Hausprofil zeigt."
+            "Ist-Szenario auf kein gültiges Hausprofil zeigt."
         )
     raw_profiles = doc.get("profiles") or {}
     profile = (
@@ -491,7 +491,7 @@ def delete_house_profile(profile_id: str) -> None:
         raise ValueError("Profil-ID fehlt.")
     used_by, live_hit = _scenario_ids_using_house_profile(target)
     if live_hit:
-        raise ValueError("Das Hausprofil des Live-Szenarios kann nicht entfernt werden.")
+        raise ValueError("Das Hausprofil des Ist-Szenarios kann nicht entfernt werden.")
     if used_by:
         raise ValueError(
             "Hausprofil wird noch von Szenarien verwendet: " + ", ".join(used_by) + "."

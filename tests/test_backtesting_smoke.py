@@ -91,7 +91,7 @@ def runtime_scenario_params() -> dict:
     scenarios = config.get_backtesting_scenarios()
     live_id = config.get_live_scenario_id()
     if live_id not in scenarios:
-        pytest.fail(f"config: Live-Szenario '{live_id}' fehlt in backtesting_scenarios.json")
+        pytest.fail(f"config: Ist-Szenario '{live_id}' fehlt in backtesting_scenarios.json")
     return dict(scenarios[live_id])
 
 

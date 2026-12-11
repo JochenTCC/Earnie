@@ -121,13 +121,13 @@ def require_runtime_house_profile() -> dict:
     profile_id = str(get_live_scenario_refs().get("house_profile_id", "") or "").strip()
     if not profile_id:
         raise ValueError(
-            "Das Live-Szenario hat kein Hausprofil. Verbrauchsdaten entstehen aus dem "
+            "Das Ist-Szenario hat kein Hausprofil. Verbrauchsdaten entstehen aus dem "
             "Hausprofil: zuerst im Szenarienkonfigurator ein Hausprofil für das "
-            "Live-Szenario wählen und speichern."
+            "Ist-Szenario wählen und speichern."
         )
     raise ValueError(
-        f"Das Hausprofil '{profile_id}' des Live-Szenarios wurde nicht gefunden. "
-        "Im Szenarienkonfigurator ein vorhandenes Hausprofil für das Live-Szenario wählen."
+        f"Das Hausprofil '{profile_id}' des Ist-Szenarios wurde nicht gefunden. "
+        "Im Szenarienkonfigurator ein vorhandenes Hausprofil für das Ist-Szenario wählen."
     )
 
 

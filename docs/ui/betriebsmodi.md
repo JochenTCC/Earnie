@@ -63,14 +63,14 @@ Chart- und Panel-Details: [Charts & Panels](charts.md).
 
 **Schnee-Schalter:** Unter dem Titel stehen nebeneinander je PV-Feld der Haken **❄️ <Feld> verschneit**, sofern die Temperaturprognose heute oder morgen Frost hat oder ein Feld markiert ist; sonst fehlt der Bereich. Haken setzen markiert das Feld als verschneit, Haken entfernen beendet den Schalter. Unter einem gesetzten Haken steht, seit wann das Feld markiert ist und bis wann die Planung ohne PV rechnet. Endet der Schalter von selbst, ist der Haken beim nächsten Neuladen weg, und eine Zeile nennt Uhrzeit und Grund. Ist der gespeicherte Zustand nicht lesbar, zeigt die Seite den Fehler und **Schnee-Schalter-Zustand zurücksetzen**. Regeln: [Schnee auf den Modulen](../konfiguration/batterie-pv.md#schnee-schalter).
 
-**Leistungsabhängiges Netzentgelt:** Hat das Live-Szenario eine **Bezugsgrenze** oder der Netzbereich im laufenden Monat ein **leistungsabhängiges Netzentgelt**, zeigt die Seite unter Chart 2 (Bereich „Earnie-Effekt“) den Abschnitt „Leistungsabhängiges Netzentgelt“:
+**Leistungsabhängiges Netzentgelt:** Hat das Ist-Szenario eine **Bezugsgrenze** oder der Netzbereich im laufenden Monat ein **leistungsabhängiges Netzentgelt**, zeigt die Seite unter Chart 2 (Bereich „Earnie-Effekt“) den Abschnitt „Leistungsabhängiges Netzentgelt“:
 
 - **Monatsspitze** (höchste gemessene Viertelstunde des Netzbezugs), **Abgerechnet** (Spitze, mindestens die Mindestleistung des Netzbereichs), **Bisher (brutto)** (Betrag des Monats mit der USt des Bezugstarifs) und **Nächstes kW** (was ein kW mehr Spitze diesen Monat kostet). Darunter stehen Messbeginn, Zeitpunkt der Spitze und fehlende Viertelstunden. Ist im Monat noch keine Viertelstunde gemessen, steht „unbekannt“ statt 0 und beim Betrag der Mindestbetrag. Earnie misst selbst; maßgeblich ist die Abrechnung des Netzbetreibers. Warum die gemessene Spitze trotz Plan über der Grenze liegen kann: [Leistungsabhängiges Netzentgelt und Bezugsgrenze](../konfiguration/preise.md#leistungsabhängiges-netzentgelt-und-bezugsgrenze).
 - Mit Bezugsgrenze: Grenze, Sicherheitsmarge und bis wohin geplant wird. Liegt die Spitze schon darüber, plant Earnie bis zur Spitze.
 - **Warnung**, wenn der letzte Plan die Grenze in Viertelstunden nicht halten kann: Anzahl, erste Viertelstunde und häufigste Ursache (Grundlast, Batterie oder Wechselrichter an der Leistungsgrenze, Batterie leer oder Reserve, Verbraucher muss sein Ziel erreichen, keine Ursache erkannt). Gemessene Viertelstunden über der Grenze nennt eine Zeile darunter, mit „Lastprognose“, wenn der Plan die Grenze hielt. Einzelheiten stehen im aufklappbaren Bereich „Details zur Bezugsgrenze“.
 - **Hinweise:** Grenze unter der Mindestleistung des Netzbereichs (Earnie plant trotzdem mit der eingegebenen Grenze), Grenze inaktiv bis zum Beginn des leistungsabhängigen Netzentgelts, oder der letzte Zyklus hat die Grenze nicht eingeplant (Automatikbetrieb oder Fenster ohne Optimierung).
 - **Beobachtungsmodus** (Bezugsgrenze mit „Im Live-Betrieb: Beobachten“): Ein Hinweis sagt, dass Earnie ohne die Grenze plant und steuert. Die Zahlen oben bleiben die gemessenen. Eine zweite Zeile vergleicht die Viertelstunden seit Beginn der Beobachtung: **Spitze ohne Earnie** (höchste gemessene Viertelstunde in dieser Zeit), **Spitze mit Earnie** (geschätzte Spitze derselben Viertelstunden, wenn Earnie die Grenze eingehalten hätte), **Ersparnis (geschätzt)** (Netzentgelt für die Spitze ohne Earnie minus Netzentgelt für die Spitze mit Earnie) und **Mehrkosten Energie** (was das Einhalten der Grenze im aktuellen Plan über den Planungshorizont an Strom mehr kostet, keine Monatssumme). Geschätzt wird je Viertelstunde: gemessener Bezug plus die Änderung, die ein zweiter Plan mit Grenze vorgesehen hätte. Dieser Vergleichsplan startet jedes Mal vom tatsächlichen Zustand von Batterie und Verbrauchern, die Werte sind also eine Schätzung. Darunter stehen der Beginn der Beobachtung und die Viertelstunden ohne Vergleich (Automatik, Modus gerade umgestellt); sie zählen in keiner der beiden Spitzen. Ist die Lastprognose einer Viertelstunde weit daneben, ist es auch die Schätzung. Die Warnung bezieht sich auf den Vergleichsplan, und die Zeile über der Grenze nennt die geschätzten Viertelstunden. Unter „Details zur Bezugsgrenze“ zeigt die Tabelle **Wo Earnie eingegriffen hätte** je Viertelstunde den gemessenen und den geschätzten Bezug, die Batterie ohne und mit Grenze und geänderte Verbraucher.
-- Lässt sich der Abschnitt nicht berechnen, etwa weil dem Netzbereich für den Monat ein leistungsabhängiges Netzentgelt fehlt oder dem Live-Szenario mit Bezugsgrenze die Wahl „Im Live-Betrieb“ fehlt, zeigt er den Fehler; der Rest der Seite bleibt bedienbar.
+- Lässt sich der Abschnitt nicht berechnen, etwa weil dem Netzbereich für den Monat ein leistungsabhängiges Netzentgelt fehlt oder dem Ist-Szenario mit Bezugsgrenze die Wahl „Im Live-Betrieb“ fehlt, zeigt er den Fehler; der Rest der Seite bleibt bedienbar.
 
 Eine **Nachrechnung** beliebiger Kalendertage bietet der Monitor nicht.
 
@@ -113,9 +113,9 @@ Der Plan ab Jetzt stammt aus dem **Produktiv-Durchlauf** (`main.py` → `live_op
 
 **Wenn `main.py` nicht läuft:** Ist der Snapshot höchstens 1 h alt, zeigt die Seite ihn mit einem Hinweis an. Bei älteren Snapshots ist optional eine **einmalige** UI-Simulation möglich (opt-in, im Normalbetrieb ohne forecast.solar).
 
-### Live-Szenario (Entitäts-Referenzen)
+### Ist-Szenario (Entitäts-Referenzen)
 
-Die Parameter für PV, Batterie und Einspeisung kommen über Entitäts-IDs aus dem **Live-Szenario**. Es liegt in `backtesting_scenarios.json` und wird über `live_scenario_id` in `config.json` gewählt; bearbeitet wird es auf der Seite **Szenarienkonfigurator**.
+Die Parameter für PV, Batterie und Einspeisung kommen über Entitäts-IDs aus dem **Ist-Szenario**. Es liegt in `backtesting_scenarios.json` und wird über `live_scenario_id` in `config.json` gewählt; bearbeitet wird es auf der Seite **Szenarienkonfigurator**.
 
 ### Panels
 
@@ -147,7 +147,7 @@ Die Seite hat **keine Cockpit-Parameter**. In der Hauptansicht werden nur Szenar
 - **Kostenvergleich:** Gesamt- und Monatskosten der optimierten Szenarien, verglichen mit Live und den gewählten Referenzen.
 - **Plausibilisierung:** Plausibilitätsprüfung und Stundenverläufe pro Monat.
 - **Season-Mirror (optional):** Mit `scenario_explorer_conf.season_mirror_to_last_month` werden Verbrauch und PV nach Kalendermonat auf die letzten 12 vollständigen Wanduhr-Monate gespiegelt. Die CSV bleibt unverändert; so gelten die aktuellen Tarife. Je Monat nimmt Earnie das jüngste Jahr, das alle Stunden des Monats enthält. Die Stunde, die am Tag der Sommerzeit-Umstellung fehlt (02:00 in der Planungszeitzone), zählt dabei nicht als Lücke; eine Zielstunde, die auf sie fällt, erhält den Wert von 01:00. Fehlt eine andere Stunde, nimmt Earnie ein älteres Jahr oder bricht mit einer Meldung ab.
-- **Szenarioauswahl:** Nur Szenarien mit `enabled` (Standard true) aus dem Szenarienkonfigurator erscheinen. Das Live-Szenario läuft immer; in der Übersicht des Szenarienkonfigurators ist „Aktiv im Explorer“ bei ihm gesperrt. Der Start der Verbrauchsdaten wird nur bei passendem Synthese-Fingerprint übernommen.
+- **Szenarioauswahl:** Nur Szenarien mit `enabled` (Standard true) aus dem Szenarienkonfigurator erscheinen. Das Referenz-Szenario (das Ist-Szenario des Live-Betriebs) läuft immer; in der Übersicht des Szenarienkonfigurators ist „Aktiv im Explorer“ bei ihm gesperrt. Der Start der Verbrauchsdaten wird nur bei passendem Synthese-Fingerprint übernommen.
 
 Der Szenario-Explorer hat keine Sonnenaufgang-Navigation wie der Monitor und führt das Produktiv-Log nicht mit ein. Für den täglichen Produktivbetrieb ist er nicht gedacht.
 
@@ -161,7 +161,7 @@ Der Szenario-Explorer hat keine Sonnenaufgang-Navigation wie der Monitor und fü
 
 | Kästchen | Was gerechnet wird |
 |---|---|
-| **Historisch** | eine Reihe: das Live-Szenario ohne PV und ohne Speicher, mit dem Tarif von Live |
+| **Historisch** | eine Reihe: das Referenz-Szenario ohne PV und ohne Speicher, mit seinem Tarif |
 | **Referenz ohne Speicher** | je Szenario: Tarif und PV des Szenarios, kein Speicher, Verbraucher zu ihren üblichen Zeiten |
 | **Wechselrichter-Eigenverbrauch (L1)** | je Szenario: der Speicher im Eigenverbrauchsmodus des Wechselrichters, ohne Preislogik, Verbraucher zu ihren üblichen Zeiten |
 

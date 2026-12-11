@@ -41,7 +41,7 @@ Diese Verzeichnisse liegen **außerhalb des Images** und überleben Image-Update
 
 | Mount (Host)                          | Inhalt                                                                                                                  |
 | ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `./earnie_env/config/config.json`                | System-Einstellungen (Smarthome-Backend, Oberfläche, Live-Szenario); wird nie überschrieben |
+| `./earnie_env/config/config.json`                | System-Einstellungen (Smarthome-Backend, Oberfläche, Ist-Szenario); wird nie überschrieben |
 | `./earnie_env/config/tariffs.json`               | Mitgelieferter Tarif-Katalog (Bezug/Einspeise); Sidecar neben `config.json`; nicht von Hand ändern                      |
 | `./earnie_env/config/user_tariffs.json`          | Eigene Tarife (Benutzertarife) aus der Seite **Tarife**                                                                 |
 | `./earnie_env/config/grid_fees.json`             | Netzentgelt-Katalog (Netzbereiche / Zeitregeln); Sidecar; Bootstrap aus `share/config/`                                 |

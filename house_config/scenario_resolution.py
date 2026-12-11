@@ -27,7 +27,7 @@ DEFAULT_LIVE_SCENARIO_ID = "live"
 
 
 def get_live_scenario_id(raw_config: dict) -> str:
-    """Live-Szenario-ID aus config.json (Standard: ``live``)."""
+    """Ist-Szenario-ID aus config.json (Standard: ``live``)."""
     raw = raw_config.get("live_scenario_id", DEFAULT_LIVE_SCENARIO_ID)
     scenario_id = str(raw or DEFAULT_LIVE_SCENARIO_ID).strip()
     return scenario_id or DEFAULT_LIVE_SCENARIO_ID
@@ -310,7 +310,7 @@ def _prepare_live_scenario_settings(
     prepared = dict(settings)
     if prepared.get(SCENARIO_HEATING_SYSTEM_IDS_KEY):
         raise ValueError(
-            "Live-Szenario: heating_system_ids ist nicht erlaubt — Live rechnet immer mit "
+            "Ist-Szenario: heating_system_ids ist nicht erlaubt — Live rechnet immer mit "
             "dem Referenz-Heizsystem des Hausprofils (Hauskonfigurator)."
         )
     if str(prepared.get("house_profile_id", "") or "").strip():
@@ -344,7 +344,7 @@ def resolve_live_scenario_settings(
     house_profiles_path: str,
 ) -> dict:
     """
-    Löst das Live-Szenario (live_scenario_id) für Echtzeit und Szenario-Explorer auf.
+    Löst das Ist-Szenario (live_scenario_id) für Echtzeit und Szenario-Explorer auf.
     Erfordert Entitäts-IDs im Szenario (keine flachen Legacy-Felder in config.json).
     """
     scenario_id = get_live_scenario_id(raw_config)

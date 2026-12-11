@@ -5,7 +5,7 @@ steuert, welche Seiten registriert werden: Live-Cockpit (Monitor, Manuelle Gerä
 braucht ``sunset2sunset``; Daemon Control braucht ``live_environment``;
 Szenario-Explorer und Preis-Prognose (Dev) folgen ihren Keys.
 Konfigurations-Seiten bleiben über Setup-Readiness gesteuert.
-Das Live-Szenario wird im Szenarienkonfigurator gepflegt (``live_scenario_id``).
+Das Ist-Szenario wird im Szenarienkonfigurator gepflegt (``live_scenario_id``).
 
 Nach Minimal-Bootstrap (Greenfield) sind bis zur vollständigen Planungs-
 Konfiguration nur Hauskonfigurator und ggf. Daemon Control sichtbar
@@ -31,8 +31,8 @@ SECTION_ECHTZEIT = "Daemon Control"
 
 _VA_OFFLINE_NOTICE = (
     "Analyse Verbrauch & Kosten ist ohne Live-Verbindung zur Smarthome-Steuerung "
-    "nicht verfügbar (EARNIE_OFFLINE oder unvollständiges Live-Szenario). "
-    "Bitte Live-Szenario im Szenarienkonfigurator vervollständigen bzw. "
+    "nicht verfügbar (EARNIE_OFFLINE oder unvollständiges Ist-Szenario). "
+    "Bitte Ist-Szenario im Szenarienkonfigurator vervollständigen bzw. "
     "Offline-Modus deaktivieren."
 )
 

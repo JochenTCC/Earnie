@@ -404,7 +404,7 @@ def test_delete_scenario_rejects_live(tmp_path, monkeypatch):
         encoding="utf-8",
     )
 
-    with pytest.raises(ValueError, match="Live-Szenario"):
+    with pytest.raises(ValueError, match="Ist-Szenario"):
         delete_scenario("live")
 
 
@@ -1910,7 +1910,7 @@ def test_delete_house_profile_rejects_live(tmp_path, monkeypatch):
     )
     _write_house_profile_delete_tree(config_dir, live_house_id="home")
 
-    with pytest.raises(ValueError, match="Live-Szenario"):
+    with pytest.raises(ValueError, match="Ist-Szenario"):
         delete_house_profile("home")
 
 

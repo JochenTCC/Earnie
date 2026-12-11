@@ -136,7 +136,7 @@ def power_limit_unknown_notice() -> str:
     """Why every power value is rejected: the maximum comes from the live scenario."""
     return (
         "Keine Batterie-Maximalleistung bekannt: Die Obergrenze für Leistungs-Sollwerte "
-        "kommt aus der Batterie des Live-Szenarios, und dieses ist unvollständig "
+        "kommt aus der Batterie des Ist-Szenarios, und dieses ist unvollständig "
         "(Batterie, Hausprofil und Tarife im **Szenarienkonfigurator** zuordnen). "
         "Bis dahin zeigt das Wertfeld „ungültig“ und Leistungswerte lassen sich nicht senden."
     )

@@ -23,7 +23,7 @@
     },
     "live_scenario_id": {
       "type": "string",
-      "description": "ID des Live-Szenarios in backtesting_scenarios.json (Standard: live)."
+      "description": "ID des Ist-Szenarios in backtesting_scenarios.json (Standard: live)."
     },
     "scenario_explorer_conf": {
       "$ref": "#/definitions/scenario_explorer_conf",
@@ -427,7 +427,7 @@
         },
         "energy_charts_bzn": {
           "type": "string",
-          "description": "Bidding Zone (z. B. DE-LU), wenn das Live-Szenario keine market_zone hat; wählt auch die Spalte der Energy-Charts-CSV."
+          "description": "Bidding Zone (z. B. DE-LU), wenn das Ist-Szenario keine market_zone hat; wählt auch die Spalte der Energy-Charts-CSV."
         },
         "export_price_series": {
           "type": "boolean",

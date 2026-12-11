@@ -89,7 +89,7 @@ def parse_import_cap_mode(settings: dict | None, *, required: bool) -> str | Non
     if mode is None:
         if required:
             raise ValueError(
-                f"{IMPORT_CAP_MODE_KEY} fehlt: mit einer Bezugsgrenze muss das Live-Szenario "
+                f"{IMPORT_CAP_MODE_KEY} fehlt: mit einer Bezugsgrenze muss das Ist-Szenario "
                 f"{MODE_OBSERVE!r} (nur beobachten) oder {MODE_OPTIMIZE!r} (danach planen) festlegen."
             )
         return None

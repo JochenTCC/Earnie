@@ -674,7 +674,7 @@ def sum_pv_forecast_by_system(
 def get_hourly_pv_forecast_for_hours(target_hours: list) -> List[float]:
     """
     PV-Prognose (kW) für die übergebenen Stunden-Slots.
-    Summiert forecast.solar-Abrufe über alle Live-Szenario-PV-Anlagen.
+    Summiert forecast.solar-Abrufe über alle Ist-Szenario-PV-Anlagen.
     """
     if not target_hours:
         raise ValueError("get_hourly_pv_forecast_for_hours erfordert mindestens eine Zielstunde.")

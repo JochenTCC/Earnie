@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-generate_cons_data.py – Erzeugt cons_data.csv aus dem Hausprofil des Live-Szenarios.
+generate_cons_data.py – Erzeugt cons_data.csv aus dem Hausprofil des Ist-Szenarios.
 
 Einmaliger Migrations-Job; laufende Pflege erfolgt über main.py (cons_data_store).
 

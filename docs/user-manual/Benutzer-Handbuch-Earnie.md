@@ -143,7 +143,7 @@ Ein **Hausprofil** beschreibt den Standort und wer bzw. was im Haus Strom verbra
 
 Zuerst das Profil anlegen, danach die Geräte ergänzen. Ohne Standort und ein sinnvolles Profil sind Jahresvergleiche wenig aussagekräftig.
 
-Ein Profil wird mit **Entfernen** rechts neben der Profilauswahl gelöscht. Das gilt nicht für das Profil des Live-Szenarios und für Profile, auf die noch andere Szenarien verweisen.
+Ein Profil wird mit **Entfernen** rechts neben der Profilauswahl gelöscht. Das gilt nicht für das Profil des Ist-Szenarios und für Profile, auf die noch andere Szenarien verweisen.
 
 Je mehr Spielraum Earnie beim Verschieben der Verbraucher bekommt, desto größer ist das Einsparpotenzial.
 
@@ -259,15 +259,15 @@ Typische Vergleiche:
 - Fixpreis gegenüber Spot-Tarif
 - ohne Batterie, aber mit PV, oder verschiedene Batteriegrößen
 
-**Live-Szenario:** Das Live-Szenario (ID `live`) ist die Basis für den späteren Produktivbetrieb. Alle weiteren Szenarien dienen nur der Analyse im Szenario-Explorer.
+**Ist-Szenario:** Das Ist-Szenario (ID `live`) bildet das Haus ab, wie es heute ist (Batterie, PV, Tarife, Heizsystem), und ist die Basis für den Live-Betrieb. Im Szenario-Explorer heißt dasselbe Szenario **Referenz-Szenario**: Mit ihm werden alle weiteren Szenarien verglichen. Hat sein Hausprofil gemessene CSV-Daten, ist es ein **vermessenes Referenz-Szenario**. Alle weiteren Szenarien dienen nur der Analyse im Szenario-Explorer.
 
 **Übersicht:** Oben steht eine Tabelle mit einer Zeile je Szenario: Position, Bezeichnung, **Aktiv im Explorer**, Hausprofil, Bezugs- und Einspeisetarif und Status (**Live**, **OK** oder **Verweis fehlt**, wenn das Szenario auf einen gelöschten Eintrag verweist).
 
 - **Öffnen:** Ein Klick auf die Bezeichnung öffnet das Szenario im Formular darunter; die offene Zeile ist hervorgehoben. Hat das offene Szenario ungespeicherte Änderungen, fragt Earnie vor dem Wechsel nach.
-- **Aktiv im Explorer:** Deaktivierte Varianten überspringt der Szenario-Explorer. Der Haken wirkt sofort, ohne das Szenario zu öffnen; vorhandene Ergebnisse werden dadurch ungültig. Das Live-Szenario ist immer aktiv, weil der Szenario-Explorer alle Varianten mit ihm vergleicht.
-- **Reihenfolge:** Die Positionsauswahl am Zeilenanfang setzt ein Szenario direkt an die gewählte Stelle; das Live-Szenario bleibt auf Position 1. In dieser Reihenfolge erscheinen die Szenarien später in Listen und Kostenvergleichen – das dient nur der Übersicht.
+- **Aktiv im Explorer:** Deaktivierte Varianten überspringt der Szenario-Explorer. Der Haken wirkt sofort, ohne das Szenario zu öffnen; vorhandene Ergebnisse werden dadurch ungültig. Das Ist-Szenario ist immer aktiv, weil der Szenario-Explorer alle Varianten mit ihm vergleicht.
+- **Reihenfolge:** Die Positionsauswahl am Zeilenanfang setzt ein Szenario direkt an die gewählte Stelle; das Ist-Szenario bleibt auf Position 1. In dieser Reihenfolge erscheinen die Szenarien später in Listen und Kostenvergleichen – das dient nur der Übersicht.
 - **Neues Szenario:** **„…“ duplizieren** legt eine Kopie des offenen Szenarios an, **Neu (leer)** ein Szenario ohne Einstellungen. Beide werden sofort gespeichert und geöffnet.
-- **Entfernen:** **Szenario entfernen …** am Ende des Formulars fragt vor dem Löschen nach. Das Live-Szenario lässt sich nicht entfernen.
+- **Entfernen:** **Szenario entfernen …** am Ende des Formulars fragt vor dem Löschen nach. Das Ist-Szenario lässt sich nicht entfernen.
 
 **Formular:** Das offene Szenario ist in aufklappbare Gruppen geteilt: **Bezeichnung**, **Komponenten** (Hausprofil, Batterien, PV-Felder, Heizsystem), **Tarife** und **Bezugsgrenze / Leistungsentgelt** (zugeklappt, der Titel zeigt die Grenze).
 
@@ -277,7 +277,7 @@ Welche Referenzen der Szenario-Explorer rechnet, wird dort für den ganzen Lauf 
 
 **Bezugsgrenze:** Optionale Grenze für den Netzbezug je Viertelstunde, gedacht für das leistungsabhängige Netzentgelt. Leer bedeutet keine Grenze. Der Plan zielt auf die Grenze minus eine **Sicherheitsmarge** (vorbelegt 0,5 kW). Sie fängt die üblichen Fehler von Lastprognose und Messung ab. Die Grenze wirkt nur in Monaten, in denen der Netzbereich ein leistungsabhängiges Netzentgelt hat, im Szenario-Explorer und im Live-Betrieb. Ist im laufenden Monat schon eine höhere Viertelstunde gemessen, plant Earnie bis zu dieser Höhe, weil sie ohnehin bezahlt wird. Ist der Monat noch ohne Messung, etwa direkt nach der Installation, hält der Plan die Grenze selbst. Kann Earnie nicht planen und schaltet in den Automatikbetrieb, gilt die Grenze nicht; das Protokoll und der [Monitor](#monitor) vermerken das. Der Monitor zeigt auch Monatsspitze, Betrag und Viertelstunden, in denen der Plan die Grenze nicht halten kann. Eine enge Grenze kann mehr kosten, als sie spart. Das zeigt ein Vergleich von Varianten mit verschiedenen Grenzen im Szenario-Explorer. Der Plan ist zuverlässig, aber keine Garantie: Earnie regelt nicht innerhalb der Viertelstunde nach, und Last, die die Prognose nicht kennt, kann die gemessene Spitze über die Grenze heben. Start je Netzbereich, Preise und Grenzen des Verfahrens: [Leistungsabhängiges Netzentgelt und Bezugsgrenze](../konfiguration/preise.md#leistungsabhängiges-netzentgelt-und-bezugsgrenze).
 
-**Im Live-Betrieb: Beobachten oder Danach planen.** Mit einer Bezugsgrenze legt das Szenario fest, was Earnie im Live-Betrieb damit tut. Vorgeschlagen ist **Beobachten**: Earnie plant und steuert wie ohne Grenze. Jede Viertelstunde rechnet er zusätzlich einen Plan mit Grenze, führt ihn aber nicht aus. Der [Monitor](#monitor) zeigt dann, wo und wie Earnie eingegriffen hätte, die geschätzte Monatsspitze und das leistungsabhängige Netzentgelt mit Earnie. So lässt sich die Grenze ohne Risiko ansehen, bevor sie steuert. **Danach planen** hält die Grenze ein, wie oben beschrieben. Die Wahl gilt nur für das Live-Szenario; der Szenario-Explorer plant immer mit der Grenze.
+**Im Live-Betrieb: Beobachten oder Danach planen.** Mit einer Bezugsgrenze legt das Szenario fest, was Earnie im Live-Betrieb damit tut. Vorgeschlagen ist **Beobachten**: Earnie plant und steuert wie ohne Grenze. Jede Viertelstunde rechnet er zusätzlich einen Plan mit Grenze, führt ihn aber nicht aus. Der [Monitor](#monitor) zeigt dann, wo und wie Earnie eingegriffen hätte, die geschätzte Monatsspitze und das leistungsabhängige Netzentgelt mit Earnie. So lässt sich die Grenze ohne Risiko ansehen, bevor sie steuert. **Danach planen** hält die Grenze ein, wie oben beschrieben. Die Wahl gilt nur für das Ist-Szenario; der Szenario-Explorer plant immer mit der Grenze.
 
 - Unter jedem gewählten Tarif steht eine **Vorschau**: Hinweise und Preiskurven, gerechnet mit Land, Region und Netzbereich des Hausprofils dieses Szenarios. Bitte die Werte auf Richtigkeit prüfen – für Vollständigkeit und Aktualität gibt es keine Garantie.
 - Eigene Tarife (**· Benutzertarif** in den Listen) entstehen auf der Seite [Tarife](#tarife-benutzertarife). **Benutzertarife verwalten** öffnet sie mit dem Hausprofil des Szenarios; ist ein Benutzertarif gewählt, öffnet **Benutzertarif bearbeiten** genau diesen. Beide Knöpfe sind gesperrt, solange das Szenario ungespeicherte Änderungen hat.
@@ -293,7 +293,7 @@ Nachrechnen: [Tarife und Preise nachrechnen](../referenz/tarife-quellen.md) (auf
 
 Unter **Konfiguration → Tarife** entstehen eigene Tarife, wenn der eigene Tarif nicht im Katalog steht: fester Preis, Spot-Tarif mit Aufschlag, Monatspreise oder Zeitfenster (zum Beispiel Nacht- oder Wochenendpreise). Die Seite erscheint zusammen mit dem Szenarienkonfigurator.
 
-- **Hausprofil:** Oben wird das Hausprofil gewählt. Land, Region, Zeitzone und Netzbereich kommen von dort und werden nur angezeigt; ändern lassen sie sich im Hauskonfigurator. Vorschau und Prüfungen rechnen mit diesen Werten. Vorgewählt ist das Hausprofil des Live-Szenarios. Fehlt das Live-Szenario oder verweist es auf ein Hausprofil, das es nicht gibt, zeigt die Seite eine Warnung und wählt das erste Hausprofil.
+- **Hausprofil:** Oben wird das Hausprofil gewählt. Land, Region, Zeitzone und Netzbereich kommen von dort und werden nur angezeigt; ändern lassen sie sich im Hauskonfigurator. Vorschau und Prüfungen rechnen mit diesen Werten. Vorgewählt ist das Hausprofil des Ist-Szenarios. Fehlt das Ist-Szenario oder verweist es auf ein Hausprofil, das es nicht gibt, zeigt die Seite eine Warnung und wählt das erste Hausprofil.
 - **Übersicht und Bearbeiten:** Oben schaltet **Ansicht** zwischen **Übersicht** und **Bearbeiten** um; daneben stehen **Neuer Bezugstarif** und **Neuer Einspeisetarif**, die das Formular in der Ansicht Bearbeiten öffnen. Die Seite startet in der Übersicht. Der Knopf **Benutzertarif bearbeiten** im Szenarienkonfigurator öffnet den Tarif direkt in der Ansicht Bearbeiten.
 - **Tariftabellen:** Die Übersicht hat einen Reiter für Bezug und einen für Einspeisung. Jeder listet die eigenen Tarife (Herkunft **Eigener**), die Tarife des Katalogs `tariffs.json` (**Katalog**) und, sobald geladen, Vorlagen aus der Tarifdatenbank (**Vorlage**). Die Parameter stehen als Spalten (Anbieter, Preisart, Basispreis bzw. Vergütung, Auf- und Abschläge, Grundgebühr, Prüfstatus); **Alle Spalten zeigen** ergänzt weitere. **Preise** rechnet die Preisspalten auf brutto oder netto um. Filter je Reiter: Land (startet mit dem Land des Hausprofils), Preisart, Herkunft, Suche in Bezeichnung und Anbieter, **Nur meine Region**.
 - **Auswählen und handeln:** Zeilen in der Tabelle anhaken, dann eine Aktion wählen. **Öffnen** (genau ein eigener Tarif) öffnet ihn zum Ändern. **Als Vorlage kopieren** (Katalogtarife oder Vorlagen) legt eigene Tarife an: eine einzelne Kopie öffnet sich ungespeichert in der Ansicht Bearbeiten, mehrere Kopien werden sofort gespeichert. **Löschen** gilt nur für eigene Tarife. **Vergleichen** zeigt ein bis fünf Tarife nebeneinander, mit den Parametern als Zeilen (**Nur Unterschiede** blendet gleiche aus) und der Preiskurve eines Tages. Eine Aktion, die nicht zur Auswahl passt, ist ausgegraut; der Mauszeiger darüber nennt den Grund.
@@ -314,10 +314,10 @@ Technik: [Benutzertarife](../konfiguration/preise.md#benutzertarife-usertariffsj
 
 Der Szenario-Explorer steht unter **Konfiguration → Szenario-Explorer**, sobald die Planungs-Konfiguration vollständig genug ist.
 
-Er vergleicht eigene Szenarien mit dem Live-Szenario und mit Referenzen über einen langen Zeitraum, typischerweise 12 Monate (für Tests auch kürzer, z. B. nur März):
+Er vergleicht eigene Szenarien mit dem Referenz-Szenario (dem Ist-Szenario) und mit weiteren Referenzen über einen langen Zeitraum, typischerweise 12 Monate (für Tests auch kürzer, z. B. nur März):
 
-- **Optimierte Szenarien:** mit Earnie-Planung (Batterie und flexible Verbraucher, sofern im Szenario vorhanden). Das Live-Szenario ist immer dabei.
-- **Historisch** (wählbar): das „nackte Haus“ ohne PV und ohne Speicher, mit den Tarifen des Live-Szenarios und ohne Lastverschiebung.
+- **Optimierte Szenarien:** mit Earnie-Planung (Batterie und flexible Verbraucher, sofern im Szenario vorhanden). Das Referenz-Szenario ist immer dabei.
+- **Historisch** (wählbar): das „nackte Haus“ ohne PV und ohne Speicher, mit den Tarifen des Referenz-Szenarios und ohne Lastverschiebung.
 - **Referenz ohne Speicher** (wählbar, je Szenario): Tarif und PV des Szenarios, ohne Speicher und ohne Lastverschiebung.
 - **Wechselrichter-Eigenverbrauch** (wählbar, je Szenario): der Speicher des Szenarios im Eigenverbrauchsmodus des Wechselrichters, ohne Preislogik und ohne Lastverschiebung.
 
@@ -360,7 +360,7 @@ Das Verbrauchsdiagramm zeigt die modellierte PV der Szenarien und braucht dafür
 
 > **Rechenzeit:** Earnie startet für jedes Szenario einen eigenen Prozess auf einem eigenen Prozessorkern. Auf Rechnern mit wenigen Kernen dauert die Rechnung entsprechend länger. Den Szenario-Explorer daher besser nicht auf der Hardware ausführen, die später den Live-Betrieb übernimmt.
 
-**Was rechnet die Zeile „Historisch“?** Die zuvor erzeugte Last mit den Tarifen des Live-Szenarios, **ohne** PV und **ohne** Batterie. Die **Referenz ohne Speicher** rechnet dieselbe Last mit Tarif und PV-Ertrag des jeweiligen Szenarios; ein Szenario ohne PV mit dem Tarif von Live nimmt dafür die Zeile Historisch. Batterie und Lastverschiebung gehören zur **optimierten** Variante, nicht zu diesen Zeilen.
+**Was rechnet die Zeile „Historisch“?** Die zuvor erzeugte Last mit den Tarifen des Referenz-Szenarios, **ohne** PV und **ohne** Batterie. Die **Referenz ohne Speicher** rechnet dieselbe Last mit Tarif und PV-Ertrag des jeweiligen Szenarios; ein Szenario ohne PV mit dem Tarif von Live nimmt dafür die Zeile Historisch. Batterie und Lastverschiebung gehören zur **optimierten** Variante, nicht zu diesen Zeilen.
 
 #### Ergebnisse des Szenario-Explorers
 
@@ -429,7 +429,7 @@ Das Backend wird auf der Seite **Daemon Control → Smarthome-Backend** gewählt
 
 ### Vorbereitung der Smarthome-Konfiguration
 
-Ausgangspunkt ist ein fertig konfiguriertes Haus: Hauskonfigurator und Live-Szenario legen fest, welche Signale Earnie für den Live-Betrieb braucht.
+Ausgangspunkt ist ein fertig konfiguriertes Haus: Hauskonfigurator und Ist-Szenario legen fest, welche Signale Earnie für den Live-Betrieb braucht.
 
 1. **Gegebenenfalls Benutzer bzw. Token** am Smarthome-Backend anlegen – mit Rechten zum Lesen und Schreiben der benötigten IOs bzw. Entities.
 2. **Signale aktivieren und Vorlagen exportieren:** Auf **Daemon Control → EHAL-Com** listet die **Signalliste** alle Signale des konfigurierten Hauses. Benötigte optionale Signale dort aktivieren, danach die Vorlagen für das Backend exportieren: bei Loxone eine ZIP mit VO- und VI-Vorlagen, bei Home Assistant ein YAML-Paket (Abschnitt **HA Push-Carrier**).
@@ -443,9 +443,9 @@ Die einzelnen Schritte und Prüfkriterien beschreibt der Abschnitt [EHAL-Com](#e
 
 Weitere Informationen: [Loxone-Anbindung](../einrichtung/loxone-anbindung.md) · [Home Assistant + evcc](../einrichtung/ha-evcc.md) · [EHAL-Com](../ui/ehal-com.md)
 
-### Live-Szenario (Szenarienkonfigurator)
+### Ist-Szenario (Szenarienkonfigurator)
 
-Unter **Konfiguration → Szenarienkonfigurator** werden das Live-Szenario und seine Bausteine gewählt (Hausprofil, Batterie, PV, Tarife). Die Bezeichnung des Live-Szenarios ist fest.
+Unter **Konfiguration → Szenarienkonfigurator** werden das Ist-Szenario und seine Bausteine gewählt (Hausprofil, Batterie, PV, Tarife). Die Bezeichnung des Ist-Szenarios ist fest.
 
 Details: [PV & Batterie](../konfiguration/batterie-pv.md) · [Überblick](../konfiguration/overview.md)
 
@@ -506,7 +506,7 @@ Der Monitor unter **Live-Cockpit → Monitor** (Sunset-2-Sunset) zeigt Vergangen
 
 **Schnee auf den Modulen:** Liegt Schnee auf der PV, setzt man beim betroffenen PV-Feld den Haken **❄️ <Feld> verschneit**. Die Haken erscheinen auf dem Monitor, wenn die Temperaturprognose heute oder morgen Frost hat oder ein Feld markiert ist. Earnie plant dieses Feld dann ohne PV-Ertrag, bis laut Temperaturprognose der erste Tag ohne Frost vorbei ist, und lädt bei Bedarf günstig aus dem Netz. Der Schalter endet von selbst, sobald die PV etwa 45 Minuten lang (3 Viertelstunden) wieder mindestens die Hälfte der Prognose liefert, nach einem ganzen Tag ohne Frost oder spätestens nach 14 Tagen; von Hand durch Entfernen des Hakens. Details: [Schnee auf den Modulen](../konfiguration/batterie-pv.md#schnee-schalter)
 
-**Leistungsabhängiges Netzentgelt:** Mit einer Bezugsgrenze im Live-Szenario oder einem leistungsabhängigen Netzentgelt des Netzbereichs im laufenden Monat zeigt der Monitor unter Chart 2 (Bereich „Earnie-Effekt“) die Monatsspitze, die abgerechnete Leistung (mindestens die Mindestleistung), den Betrag des Monats bisher (brutto) und was ein kW mehr Spitze diesen Monat kostet. Ist im Monat noch nichts gemessen, steht „unbekannt“, nie 0. Kann der letzte Plan die Grenze in einzelnen Viertelstunden nicht halten, erscheint eine Warnung mit Anzahl, erster Viertelstunde und Hauptursache; die Einzelheiten und gemessene Überschreitungen stehen unter „Details zur Bezugsgrenze“. Hinweise nennen eine Grenze unter der Mindestleistung, eine noch inaktive Grenze und Zyklen, die die Grenze nicht eingeplant haben. Im Beobachtungsmodus kommt eine zweite Zeile dazu: die gemessene und die geschätzte Spitze seit Beginn der Beobachtung (ohne und mit Earnie), die geschätzte Ersparnis beim leistungsabhängigen Netzentgelt zwischen beiden und die Mehrkosten für Strom im aktuellen Plan; die Details listen die Viertelstunden, in denen Earnie eingegriffen hätte. Der Wert ist Earnies eigene Messung; maßgeblich ist die Abrechnung des Netzbetreibers. Details: [Betriebsmodi](../ui/betriebsmodi.md#sunset-2-sunset-seite-monitor)
+**Leistungsabhängiges Netzentgelt:** Mit einer Bezugsgrenze im Ist-Szenario oder einem leistungsabhängigen Netzentgelt des Netzbereichs im laufenden Monat zeigt der Monitor unter Chart 2 (Bereich „Earnie-Effekt“) die Monatsspitze, die abgerechnete Leistung (mindestens die Mindestleistung), den Betrag des Monats bisher (brutto) und was ein kW mehr Spitze diesen Monat kostet. Ist im Monat noch nichts gemessen, steht „unbekannt“, nie 0. Kann der letzte Plan die Grenze in einzelnen Viertelstunden nicht halten, erscheint eine Warnung mit Anzahl, erster Viertelstunde und Hauptursache; die Einzelheiten und gemessene Überschreitungen stehen unter „Details zur Bezugsgrenze“. Hinweise nennen eine Grenze unter der Mindestleistung, eine noch inaktive Grenze und Zyklen, die die Grenze nicht eingeplant haben. Im Beobachtungsmodus kommt eine zweite Zeile dazu: die gemessene und die geschätzte Spitze seit Beginn der Beobachtung (ohne und mit Earnie), die geschätzte Ersparnis beim leistungsabhängigen Netzentgelt zwischen beiden und die Mehrkosten für Strom im aktuellen Plan; die Details listen die Viertelstunden, in denen Earnie eingegriffen hätte. Der Wert ist Earnies eigene Messung; maßgeblich ist die Abrechnung des Netzbetreibers. Details: [Betriebsmodi](../ui/betriebsmodi.md#sunset-2-sunset-seite-monitor)
 
 **Mit Earnie gespart:** Die Kachel unter der Überschrift „Earnie-Effekt“, über Chart 2, zeigt das Ergebnis aller abgeschlossenen Sonnenaufgangs-Tage seit Beginn der Zählung, mit Datum und Anzahl der Tage. Darunter steht der laufende Tag („Heute bisher (vorläufig)“) mit denselben Zahlen wie in Chart 2, sobald der Tag gebuchte Viertelstunden hat. War Earnie insgesamt teurer, heißt die Kachel „Mit Earnie mehr ausgegeben“.
 
@@ -571,7 +571,7 @@ Details: [Betrieb](../einrichtung/betrieb.md)
 3. **Szenarienkonfigurator:** Live-Szenario und Vergleichsvarianten bilden.
 4. **Szenario-Explorer:** Verbrauch prüfen, Rechnung starten, Ergebnisse bewerten.
 5. **Smarthome-Backend:** Backend wählen und Zugang speichern ([Smarthome-Backend wählen](../einrichtung/smarthome-backend-wahl.md)). Danach auf **EHAL-Com** die Vorlagen aus der Signalliste exportieren, Lesen und Schreiben im Smarthome-Backend einrichten und die Verbindung prüfen ([EHAL-Com](#ehal-com)).
-6. Live-Szenario und EHAL-Com prüfen, dann auf **Optimierer-Dienst** von Silent auf Loud umschalten.
+6. Ist-Szenario und EHAL-Com prüfen, dann auf **Optimierer-Dienst** von Silent auf Loud umschalten.
 7. Den Dienst dauerhaft laufen lassen, den Monitor beobachten und nachjustieren.
 
 Bei Fragen helfen die [Anwender-Dokumentation](../README.md) und die Hover-Hilfe zu `config.json` im Code-Editor (Schema). Bleibt etwas unklar, melden Sie sich gerne über die [Support-Kanäle](#support).

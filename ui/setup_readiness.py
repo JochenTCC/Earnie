@@ -163,7 +163,7 @@ def _missing_live_battery_items(live_settings: dict, components_path: str) -> li
     }
     # No battery is a valid plant; only a reference to a missing one is an error.
     if any(bat_id not in batteries for bat_id in battery_ids):
-        return ["Batterie für Live-Szenario wählen (Echtzeit-Umgebung)"]
+        return ["Batterie für Ist-Szenario wählen (Echtzeit-Umgebung)"]
     return []
 
 
@@ -235,7 +235,7 @@ def missing_runtime_scenario_items_for(
     house_profiles_path: str,
     backtesting_scenarios_path: str | None = None,
 ) -> list[str]:
-    """Fehlende Schritte für Live-Szenario und Echtzeit-Umgebung."""
+    """Fehlende Schritte für Ist-Szenario und Echtzeit-Umgebung."""
     profiles_doc = _read_json_document(house_profiles_path)
     if not needs_planning_onboarding_from_profiles(profiles_doc):
         return []
@@ -252,7 +252,7 @@ def missing_runtime_scenario_items_for(
         live_settings = find_scenario_settings(scenarios_path, live_id)
     except ValueError:
         missing.append(
-            f"Live-Szenario '{live_id}' anlegen (Szenarienkonfigurator → Szenarien)"
+            f"Ist-Szenario '{live_id}' anlegen (Szenarienkonfigurator → Szenarien)"
         )
         return missing
 
@@ -315,7 +315,7 @@ def missing_house_config_items() -> list[str]:
 
 
 def missing_runtime_scenario_items() -> list[str]:
-    """Fehlende Schritte in Echtzeit-Umgebung / Live-Szenario."""
+    """Fehlende Schritte in Echtzeit-Umgebung / Ist-Szenario."""
     return missing_runtime_scenario_items_for(
         _read_json_document(resolve_config_json_path()),
         components_path=resolve_components_json_path(),
@@ -349,7 +349,7 @@ def is_runtime_scenario_ready() -> bool:
 
 
 def is_live_configuration_complete() -> bool:
-    """Live-Szenario vollständig (Entitäts-Referenzen im Szenarienkonfigurator)."""
+    """Ist-Szenario vollständig (Entitäts-Referenzen im Szenarienkonfigurator)."""
     return is_runtime_scenario_ready()
 
 

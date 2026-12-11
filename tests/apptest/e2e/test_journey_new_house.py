@@ -275,7 +275,7 @@ def _check_live_scenario(page: Ui) -> None:
     """Szenarienkonfigurator: the live scenario takes the new profile and PV field and saves.
 
     Consumption data is built from the live scenario's house profile; without this visit the
-    generation stops with „Das Live-Szenario hat kein Hausprofil“.
+    generation stops with „Das Ist-Szenario hat kein Hausprofil“.
     """
     _go_to(page, "Szenarienkonfigurator")
     expect(_widget(page, "live__scenario_profile").get_by_role("combobox")).to_have_value(

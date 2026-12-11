@@ -277,7 +277,7 @@ def load_live_profile_consumers() -> list[dict[str, Any]]:
     if not profile_id:
         if profiles:
             logger.warning(
-                "Zählerenergie: house_profile_id des Live-Szenarios gibt es in "
+                "Zählerenergie: house_profile_id des Ist-Szenarios gibt es in "
                 "house_profiles.json nicht — keine Verbraucher-Zähler gelesen."
             )
         return []

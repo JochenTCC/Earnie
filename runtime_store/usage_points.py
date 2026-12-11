@@ -59,7 +59,7 @@ def _select_by_ids(items: list, wanted: list[str], *, section: str) -> list[dict
     missing = [item_id for item_id in wanted if item_id not in by_id]
     if missing:
         raise ValueError(
-            f"Live-Szenario verweist auf unbekannte {section}: {', '.join(missing)}."
+            f"Ist-Szenario verweist auf unbekannte {section}: {', '.join(missing)}."
         )
     return [by_id[item_id] for item_id in wanted]
 
@@ -85,13 +85,13 @@ def _live_profile(settings: dict, components: dict) -> dict:
     """House profile of the live scenario, with the heating systems the scenario picks."""
     profile_id = str(settings.get("house_profile_id") or "").strip()
     if not profile_id:
-        raise ValueError("Live-Szenario hat kein house_profile_id.")
+        raise ValueError("Ist-Szenario hat kein house_profile_id.")
     doc = load_house_profiles_document(resolve_house_profiles_json_path())
     profile = (doc.get("profiles") or {}).get(profile_id)
     if not isinstance(profile, dict):
-        raise ValueError(f"Live-Szenario verweist auf unbekanntes house_profile_id '{profile_id}'.")
+        raise ValueError(f"Ist-Szenario verweist auf unbekanntes house_profile_id '{profile_id}'.")
     picks = normalize_scenario_heating_system_ids(
-        settings.get(SCENARIO_HEATING_SYSTEM_IDS_KEY), label="Live-Szenario"
+        settings.get(SCENARIO_HEATING_SYSTEM_IDS_KEY), label="Ist-Szenario"
     )
     if not picks:
         return profile
@@ -99,7 +99,7 @@ def _live_profile(settings: dict, components: dict) -> dict:
         profile,
         picks,
         heating_systems_by_id(components),
-        label=f"Live-Szenario (Hausprofil '{profile_id}')",
+        label=f"Ist-Szenario (Hausprofil '{profile_id}')",
         foreign_references=foreign_reference_ids(doc, profile_id),
     )
 

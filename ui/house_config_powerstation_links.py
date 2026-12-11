@@ -98,8 +98,8 @@ def _strip_attached_from_other_powerstations(
 
 NO_LIVE_PROFILE_FOR_POWERSTATION = (
     "Angeschlossene Verbraucher der Powerstation nicht übernommen: Es gibt kein "
-    "Live-Szenario mit gültigem Hausprofil. Die Zuordnung gilt für das Hausprofil des "
-    "Live-Szenarios — zuerst das Live-Szenario mit einem Hausprofil anlegen."
+    "Ist-Szenario mit gültigem Hausprofil. Die Zuordnung gilt für das Hausprofil des "
+    "Ist-Szenarios — zuerst das Ist-Szenario mit einem Hausprofil anlegen."
 )
 
 

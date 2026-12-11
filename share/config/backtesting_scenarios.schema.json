@@ -70,7 +70,7 @@
         },
         "enabled": {
           "type": "boolean",
-          "description": "Wenn false, wird das Szenario im Szenario-Explorer nicht berechnet. Standard true wenn fehlend. Das Live-Szenario läuft immer und darf nicht false sein."
+          "description": "Wenn false, wird das Szenario im Szenario-Explorer nicht berechnet. Standard true wenn fehlend. Das Ist-Szenario läuft dort immer als Referenz-Szenario und darf nicht false sein."
         },
         "settings": {
           "type": "object",
@@ -142,7 +142,7 @@
             "import_cap_mode": {
               "type": "string",
               "enum": ["observe", "optimize"],
-              "description": "Nur Live: optimize = Earnie plant unter der Bezugsgrenze; observe = Earnie plant ohne sie und zeigt nur, wo und wie er eingegriffen hätte. Pflicht im Live-Szenario, sobald import_cap_kw gesetzt ist; die Szenario-Simulation plant immer mit der Grenze."
+              "description": "Nur Live: optimize = Earnie plant unter der Bezugsgrenze; observe = Earnie plant ohne sie und zeigt nur, wo und wie er eingegriffen hätte. Pflicht im Ist-Szenario, sobald import_cap_kw gesetzt ist; die Szenario-Simulation plant immer mit der Grenze."
             },
             "pv_tilt": {
               "type": "number"

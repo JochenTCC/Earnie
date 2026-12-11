@@ -31,7 +31,7 @@ def render_earnie_points() -> None:
     """Subheader, total and breakdown; a calculation error is shown, never hidden."""
     st.subheader("Earnie-Points dieser Anlage")
     st.caption(
-        "Grobe Größenkennzahl des **Live-Szenarios** (PV, Speicher, Wallboxen, "
+        "Grobe Größenkennzahl des **Ist-Szenarios** (PV, Speicher, Wallboxen, "
         "Wärmepumpen / Klimaanlagen, Heizstab, flexible Großverbraucher). Nur die Gesamtsumme "
         "kann Teil der Nutzungsstatistik sein. Regel: Betriebs-Doku, Abschnitt "
         "Nutzungsstatistik. Für private, nicht gewerbliche Selbst-Hoster ist Earnie bis "

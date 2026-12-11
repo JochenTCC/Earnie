@@ -406,7 +406,7 @@ _REFERENCE_BOX_LABELS = {
 }
 _REFERENCE_BOX_HELP = {
     REF_HISTORICAL: (
-        "Live-Szenario ohne PV und ohne Speicher, mit dem Tarif von Live. Eine Reihe für alle "
+        "Referenz-Szenario ohne PV und ohne Speicher, mit seinem Tarif. Eine Reihe für alle "
         "Szenarien."
     ),
     REF_L0: (

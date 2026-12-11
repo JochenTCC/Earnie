@@ -356,5 +356,5 @@ def test_power_limit_notice_names_the_live_scenario():
     from ui.ehal_write_test import power_limit_unknown_notice
 
     text = power_limit_unknown_notice()
-    assert "Live-Szenario" in text
+    assert "Ist-Szenario" in text
     assert "Szenarienkonfigurator" in text

@@ -426,7 +426,7 @@ def _profile_select_fallback_after_delete(
     return _NEW_PROFILE_OPTION
 
 def _default_existing_profile_id(profile_ids: list[str]) -> str:
-    """Prefer Live-Szenario id, then greenfield ``live``, then first profile."""
+    """Prefer Ist-Szenario id, then greenfield ``live``, then first profile."""
     if not profile_ids:
         return ""
     from ui.house_config_io import get_live_scenario_refs
