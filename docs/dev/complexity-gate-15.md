@@ -52,6 +52,8 @@ when it is touched anyway". Two weaknesses:
 
 ### 3.1 Ratchet guard first (one small commit)
 
+*Removed again in § 3.6 after wave 3 (§ 5); kept here as the plan that was followed.*
+
 A test that keeps the count from growing, run by the normal suite (pre-commit and the CI SonarCloud workflow,
 both have the dev extra):
 

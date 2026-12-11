@@ -66,10 +66,6 @@ from ui.form_layout import (
 )
 
 
-
-
-
-
 _PASSTHROUGH_CONSUMER_KEYS = (
     "loxone_inputs",
     "loxone_outputs",

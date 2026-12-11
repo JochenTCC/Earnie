@@ -53,65 +53,6 @@ from runtime_store.persist_paths_base import (  # noqa: F401  (re-exported)
 )
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 CONS_DATA_CSV = "cons_data.csv"
 CONS_DATA_CSV_LEGACY = "cons_data_hourly.csv"
 
@@ -260,8 +201,6 @@ def resolve_config_json_path() -> str:
     if os.path.isfile(legacy):
         return legacy
     return preferred
-
-
 
 
 # Process-wide memo for sidecar path resolution (skips repeated isfile on bind mounts).

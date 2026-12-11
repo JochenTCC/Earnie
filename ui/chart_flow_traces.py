@@ -82,36 +82,6 @@ FLOW_BALANCE_TRACE_ORDER: tuple[str, ...] = (
 )
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 def _flow_row_slot_start(row: pd.Series | None) -> datetime | None:
     if row is None or "slot_datetime" not in row.index:
         return None
@@ -315,8 +285,6 @@ def add_flow_balance_traces(
         )
         for trace in traces:
             fig.add_trace(trace)
-
-
 
 
 @dataclass(frozen=True)

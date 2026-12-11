@@ -119,14 +119,6 @@ def planning_pv_entry(pv: dict) -> dict:
     return entry
 
 
-
-
-
-
-
-
-
-
 def normalize_pv_system(raw: dict, index: int) -> dict:
     if not isinstance(raw, dict):
         raise ValueError(f"pv_systems[{index}] muss ein Objekt sein.")

@@ -483,7 +483,6 @@ def _build_milp_model(
     )
 
 
-
 SIMULTANEOUS_FLOW_TOL_KW = 1e-4
 
 

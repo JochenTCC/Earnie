@@ -67,8 +67,6 @@ _PASSTHROUGH_CONSUMER_KEYS = (
 )
 
 
-
-
 _EARNIE_ROLE_LABELS = {
     EARNIE_ROLE_KNOWN: "Bekannt (Grundlast)",
     EARNIE_ROLE_FLEX: "Gesteuert (Optimierung)",

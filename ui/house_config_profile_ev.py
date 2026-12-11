@@ -92,8 +92,6 @@ _PASSTHROUGH_CONSUMER_KEYS = (
 )
 
 
-
-
 # Car defaults of a new EV (1 phase, 6–16 A ≈ 1.4–3.7 kW at 230 V).
 DEFAULT_EV_PHASES = 1
 DEFAULT_EV_MIN_CURRENT_A = 6.0
@@ -101,7 +99,6 @@ DEFAULT_EV_MAX_CURRENT_A = 16.0
 # Voltage of a wallbox the EV form creates (editable on the Wallboxen tab) and of the
 # MILP suggestion while no wallbox is chosen.
 NEW_WALLBOX_VOLTAGE_V = 230.0
-
 
 
 def ev_preview_view(item: dict) -> dict:
@@ -219,7 +216,6 @@ def _apply_ev_default_widget_keys(
     )
     for suffix, value in values.items():
         st.session_state[_scoped_key(session_scope, suffix)] = value
-
 
 
 def _wallbox_select_key(index: int, session_scope: str) -> str:

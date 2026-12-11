@@ -16,5 +16,8 @@ def test_no_function_over_15():
     # ImportError: Windows Smart App Control may block complexipy's native extension
     # (same as test_check_cognitive_complexity); CI runs it in the SonarCloud workflow.
     pytest.importorskip("complexipy", exc_type=ImportError)
-    over = [f for f in cc.measure(cc.scope_files([])) if f.complexity > cc.DEFAULT_MAX]
+    files = cc.scope_files([])
+    # A broken scope (wrong cwd, exclusions matching everything) must not pass vacuously.
+    assert len(files) > 500, f"only {len(files)} files in scope"
+    over = [f for f in cc.measure(files) if f.complexity > cc.DEFAULT_MAX]
     assert not over, "\n".join(f"{f.complexity}  {f.path}:{f.line}  {f.name}" for f in over)

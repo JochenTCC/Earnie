@@ -24,7 +24,6 @@ if TYPE_CHECKING:
     from data.modeled_climate import ModeledClimateContext
 
 
-
 # (done share 0…1, slot being computed): progress of the hourly synthesis.
 SynthesisProgress = Callable[[float, datetime], None]
 

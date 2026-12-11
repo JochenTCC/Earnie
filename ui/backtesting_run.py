@@ -106,7 +106,6 @@ _CANCELLED_INFO = (
 )
 
 
-
 def validate_backtesting_config() -> str | None:
     """None wenn auflösbar, sonst Fehlermeldung für die UI."""
     from house_config.tariff_plausibility import (

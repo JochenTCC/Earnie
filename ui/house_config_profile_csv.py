@@ -70,8 +70,6 @@ _PASSTHROUGH_CONSUMER_KEYS = (
 )
 
 
-
-
 def _digital_csv_decision_key(session_scope: str, index: int, path: str) -> str:
     return _scoped_key(session_scope, f"hc_digital_csv_decision_{index}_{path}")
 

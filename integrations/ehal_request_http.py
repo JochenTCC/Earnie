@@ -37,7 +37,6 @@ def push_token() -> str:
     ).strip()
 
 
-
 TOKEN_PATH_PREFIX = "/t/"
 
 

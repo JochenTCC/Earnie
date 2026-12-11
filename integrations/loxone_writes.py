@@ -102,7 +102,6 @@ def _publish_setpoint_traced(
     )
 
 
-
 def _flex_output_marker_kinds(consumer: dict) -> tuple[tuple[str, str], ...]:
     """(Merker, field kind) of a consumer's flex/EV outputs, in match priority order."""
     return (
@@ -425,5 +424,3 @@ def send_flexible_consumer_enables(
             )
         )
     return records
-
-
