@@ -60,7 +60,7 @@ def _inverter_sum_warnings(pv_systems: list[dict], inverters: list[dict]) -> lis
 
 
 def pv_power_warnings(pv_systems: list[dict], inverters: list[dict]) -> list[str]:
-    """All warnings for the given ``pv_systems[]`` / ``inverters[]`` (normalized entries of ``load_components_document``)."""
+    """All warnings for the given ``pv_systems[]`` / ``inverters[]`` (entries of ``normalize_components_document``, with ``pv_kwp``)."""
     messages = [
         message
         for pv in pv_systems

@@ -6,7 +6,7 @@ import os
 import sys
 from collections.abc import Callable
 
-from house_config.components_store import load_components_document
+from house_config.components_store import load_components_document, normalize_components_document
 from house_config.pv_power_plausibility import pv_power_warnings
 from house_config.tariff_plausibility import (
     collect_tariff_plausibility_errors,
@@ -273,7 +273,8 @@ def run_pv_power_plausibility_on_startup() -> None:
 
     Warning only (decided 2026-12-11): the values stay as entered and the optimization starts.
     """
-    components = load_components_document(resolve_components_json_path())
+    # The stored document says ``kwp``; the check reads the normalized ``pv_kwp``.
+    components = normalize_components_document(load_components_document(resolve_components_json_path()))
     for message in pv_power_warnings(components["pv_systems"], components["inverters"]):
         logger.warning("PV-Startup-Prüfung: %s", message)
 

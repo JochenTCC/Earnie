@@ -58,6 +58,7 @@ def test_startup_check_logs_each_warning(monkeypatch, caplog):
     doc = {"pv_systems": [_pv("sued", 7140.0), _pv("west", 4200.0)], "inverters": [{"id": "wr"}]}
     monkeypatch.setattr(sc, "resolve_components_json_path", lambda: "components.json")
     monkeypatch.setattr(sc, "load_components_document", lambda path: doc)
+    monkeypatch.setattr(sc, "normalize_components_document", lambda d: d)
     with caplog.at_level(logging.WARNING, logger=sc.logger.name):
         sc.run_pv_power_plausibility_on_startup()
     warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
@@ -70,6 +71,7 @@ def test_startup_check_is_silent_for_a_plausible_plant(monkeypatch, caplog):
     doc = {"pv_systems": [_pv("sued", 7.14)], "inverters": [{"id": "wr", "max_pv_input_kw": 8.0}]}
     monkeypatch.setattr(sc, "resolve_components_json_path", lambda: "components.json")
     monkeypatch.setattr(sc, "load_components_document", lambda path: doc)
+    monkeypatch.setattr(sc, "normalize_components_document", lambda d: d)
     with caplog.at_level(logging.WARNING, logger=sc.logger.name):
         sc.run_pv_power_plausibility_on_startup()
     assert [r for r in caplog.records if r.levelno >= logging.WARNING] == []
@@ -123,3 +125,39 @@ def test_form_is_silent_for_a_plausible_plant(monkeypatch):
         monkeypatch, fields, stable_id="sued", stored=[_pv("sued", 7.14)], inverters=[{"id": "wr"}]
     )
     assert shown == []
+
+
+def test_startup_check_reads_the_stored_components_file(tmp_path, monkeypatch, caplog):
+    """The stored document says ``kwp``; the check must not need the normalized ``pv_kwp``."""
+    import json
+
+    path = tmp_path / "components.json"
+    path.write_text(
+        json.dumps(
+            {
+                "inverters": [
+                    {
+                        "id": "wr",
+                        "label": "WR",
+                        "type": "hybrid",
+                        "ac_connection": "grid_tied",
+                        "control": "full",
+                        "efficiency": 0.97,
+                        "max_pv_input_kw": 8.0,
+                    }
+                ],
+                "batteries": [],
+                "pv_systems": [
+                    {"id": "sued", "label": "Süd", "kwp": 7140.0, "pv_tilt": 30, "pv_azimuth": 0, "inverter_id": "wr"}
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(sc, "resolve_components_json_path", lambda: str(path))
+    with caplog.at_level(logging.WARNING, logger=sc.logger.name):
+        sc.run_pv_power_plausibility_on_startup()
+    warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+    assert len(warnings) == 2
+    assert "„Süd“: 7140 kWp" in warnings[0]
+    assert "max. PV-Eingangsleistung (8 kW)" in warnings[1]
