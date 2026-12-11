@@ -363,22 +363,28 @@ def reference_ids_by_profile(house_doc: Any) -> dict[str, dict[str, str]]:
     from house_config.house_thermal import INACTIVE_CONSUMERS_KEY
 
     for profile in _iter_raw_profiles(house_doc):
-        refs: dict[str, str] = {}
         # A house with „Heizung betrachten“ off keeps its reference system (normalized docs
         # park the consumer under ``inactive_consumers``).
         consumers = [
             *(profile.get("consumers") or []),
             *(profile.get(INACTIVE_CONSUMERS_KEY) or []),
         ]
-        for consumer in consumers:
-            if not isinstance(consumer, dict) or consumer.get("type") != "thermal_annual":
-                continue
-            sid = str(consumer.get(HEATING_SYSTEM_ID_KEY) or "").strip()
-            if sid:
-                refs[str(consumer.get("id") or "")] = sid
+        refs = _consumer_reference_ids(consumers)
         if refs:
             out[str(profile.get("id") or "")] = refs
     return out
+
+
+def _consumer_reference_ids(consumers: list) -> dict[str, str]:
+    """consumer_id → heating_system_id of the ``thermal_annual`` consumers that name one."""
+    refs: dict[str, str] = {}
+    for consumer in consumers:
+        if not isinstance(consumer, dict) or consumer.get("type") != "thermal_annual":
+            continue
+        sid = str(consumer.get(HEATING_SYSTEM_ID_KEY) or "").strip()
+        if sid:
+            refs[str(consumer.get("id") or "")] = sid
+    return refs
 
 
 def assert_reference_systems_unshared(house_doc: Any) -> None:
@@ -510,31 +516,42 @@ def merge_inline_reference_systems(
     ]
     for consumers, index in rows:
         consumer = consumers[index]
-        if not isinstance(consumer, dict) or consumer.get("type") != "thermal_annual":
-            continue
-        flat = dict(consumer)
-        thermal = flat.get("thermal")
-        if "heat_source" not in flat and not (
-            isinstance(thermal, dict) and "heat_source" in thermal
-        ):
+        if not _has_inline_generation(consumer):
             continue
         consumer_id = str(consumer.get("id") or "")
         system_id = str(
             consumer.get(HEATING_SYSTEM_ID_KEY) or refs.get(consumer_id) or ""
         ).strip() or reference_system_id(profile_id, taken)
         taken.add(system_id)
-        previous = next(
-            (item for item in out_catalog if isinstance(item, dict) and item.get("id") == system_id),
-            None,
+        consumers[index] = _replace_reference_entry(
+            consumer, out_catalog, system_id=system_id, profile_label=profile_label
         )
-        label = str((previous or {}).get("label") or f"Heizsystem {profile_label}")
-        item, entry = split_inline_heating_system(consumer, system_id=system_id, label=label)
-        consumers[index] = item
-        if previous is None:
-            out_catalog.append(entry)
-        else:
-            out_catalog[out_catalog.index(previous)] = entry
     return out_profile, out_catalog
+
+
+def _has_inline_generation(consumer: Any) -> bool:
+    """A ``thermal_annual`` consumer carrying ``heat_source`` inline (flat or in ``thermal``)."""
+    if not isinstance(consumer, dict) or consumer.get("type") != "thermal_annual":
+        return False
+    thermal = consumer.get("thermal")
+    return "heat_source" in consumer or (isinstance(thermal, dict) and "heat_source" in thermal)
+
+
+def _replace_reference_entry(
+    consumer: dict[str, Any], out_catalog: list[dict], *, system_id: str, profile_label: str
+) -> dict[str, Any]:
+    """Write the consumer's inline generation into catalog entry ``system_id``; return the item."""
+    previous = next(
+        (item for item in out_catalog if isinstance(item, dict) and item.get("id") == system_id),
+        None,
+    )
+    label = str((previous or {}).get("label") or f"Heizsystem {profile_label}")
+    item, entry = split_inline_heating_system(consumer, system_id=system_id, label=label)
+    if previous is None:
+        out_catalog.append(entry)
+    else:
+        out_catalog[out_catalog.index(previous)] = entry
+    return item
 
 
 # --- Reference-system change in the house configurator --------------------------------
@@ -655,6 +672,31 @@ def apply_scenario_heating_systems(
     inactive_ids = {
         str(c.get("id") or "") for c in profile.get(INACTIVE_CONSUMERS_KEY) or []
     }
+    _validate_scenario_picks(profile, picks, heating_systems, thermal_ids=thermal_ids,
+                             inactive_ids=inactive_ids, foreign=foreign, label=label)
+    effective = {
+        cid: sid
+        for cid, sid in picks.items()
+        if sid != thermal_ids[cid].get(HEATING_SYSTEM_ID_KEY)
+    }
+    if not effective:
+        return profile
+    out = copy.deepcopy(profile)
+    out[BASELOAD_REFERENCE_CONSUMERS_KEY] = copy.deepcopy(profile["consumers"])
+    out[HEATING_VARIANTS_KEY] = [
+        _swap_heating_system(consumer, effective[cid], profile, heating_systems, label=label)
+        for consumer in out["consumers"]
+        for cid in [str(consumer.get("id") or "")]
+        if cid in effective
+    ]
+    return out
+
+
+def _validate_scenario_picks(
+    profile: dict[str, Any], picks: dict[str, str], heating_systems: dict[str, dict[str, Any]],
+    *, thermal_ids: dict[str, dict[str, Any]], inactive_ids: set[str], foreign: set[str], label: str,
+) -> None:
+    """Fail loud on picks of unknown consumers or systems and other houses' references."""
     for consumer_id, system_id in picks.items():
         if consumer_id in inactive_ids:
             raise ValueError(
@@ -679,51 +721,36 @@ def apply_scenario_heating_systems(
                 "Referenzsystem und Varianten wählbar (Variante im Bereich „Heizsysteme“ "
                 "anlegen, z. B. als Kopie)."
             )
-    effective = {
-        cid: sid
-        for cid, sid in picks.items()
-        if sid != thermal_ids[cid].get(HEATING_SYSTEM_ID_KEY)
-    }
-    if not effective:
-        return profile
-    out = copy.deepcopy(profile)
+
+
+def _swap_heating_system(
+    consumer: dict[str, Any], system_id: str, profile: dict[str, Any],
+    heating_systems: dict[str, dict[str, Any]], *, label: str,
+) -> dict[str, Any]:
+    """Put variant ``system_id`` on ``consumer`` (baseload stays pinned); return the variant."""
     from house_config.house_cooling import (
-        COOLING_ENABLED_KEY,
-        COOLING_KEY,
-        require_heat_pump_for_cooling,
+        COOLING_ENABLED_KEY, COOLING_KEY, require_heat_pump_for_cooling,
     )
 
-    out[BASELOAD_REFERENCE_CONSUMERS_KEY] = copy.deepcopy(profile["consumers"])
-    variants: list[dict[str, Any]] = []
-    for consumer in out["consumers"]:
-        consumer_id = str(consumer.get("id") or "")
-        if consumer_id not in effective:
-            continue
-        reference_id = consumer[HEATING_SYSTEM_ID_KEY]
-        reference_heating = _reference_heating_params(consumer)
-        apply_heating_system(consumer, heating_systems[effective[consumer_id]])
-        if consumer.get(COOLING_KEY) and profile.get(COOLING_ENABLED_KEY):
-            # Heat-pump cooling needs a heat pump: re-check against the variant's source
-            # (only while cooling is on; a switched-off block is not used).
-            require_heat_pump_for_cooling(
-                consumer[COOLING_KEY],
-                label=f"{label}: Heizsystem '{effective[consumer_id]}' für '{consumer_id}'",
-                heat_source=consumer["thermal"]["heat_source"],
-            )
-        _pin_baseload_to_reference(consumer, reference_heating)
-        consumer[HEATING_SYSTEM_ID_KEY] = effective[consumer_id]
-        # A heat-pump meter CSV measures the reference system: the variant is modeled.
-        consumer["use_profile_csv"] = False
-        variants.append(
-            {
-                "consumer_id": consumer_id,
-                "reference_system_id": reference_id,
-                "system_id": effective[consumer_id],
-                "measured_heat_meter": _reference_has_own_meter(profile, consumer_id),
-            }
+    consumer_id = str(consumer.get("id") or "")
+    reference_id = consumer[HEATING_SYSTEM_ID_KEY]
+    reference_heating = _reference_heating_params(consumer)
+    apply_heating_system(consumer, heating_systems[system_id])
+    if consumer.get(COOLING_KEY) and profile.get(COOLING_ENABLED_KEY):
+        # Heat-pump cooling needs a heat pump: re-check against the variant's source
+        # (only while cooling is on; a switched-off block is not used).
+        require_heat_pump_for_cooling(
+            consumer[COOLING_KEY],
+            label=f"{label}: Heizsystem '{system_id}' für '{consumer_id}'",
+            heat_source=consumer["thermal"]["heat_source"],
         )
-    out[HEATING_VARIANTS_KEY] = variants
-    return out
+    _pin_baseload_to_reference(consumer, reference_heating)
+    consumer[HEATING_SYSTEM_ID_KEY] = system_id
+    # A heat-pump meter CSV measures the reference system: the variant is modeled.
+    consumer["use_profile_csv"] = False
+    measured = _reference_has_own_meter(profile, consumer_id)
+    return {"consumer_id": consumer_id, "reference_system_id": reference_id,
+            "system_id": system_id, "measured_heat_meter": measured}
 
 
 def _reference_heating_params(consumer: dict[str, Any]) -> dict[str, Any]:

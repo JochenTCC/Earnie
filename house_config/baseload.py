@@ -100,52 +100,77 @@ def _require_config_ready_for_climate(consumer: dict) -> None:
     )
 
 
+def _profile_csv_annual_kwh(consumer: dict) -> float:
+    stored = float(consumer.get("annual_kwh", 0.0) or 0.0)
+    if stored > 0.0:
+        return stored
+    path = str(consumer.get("profile_csv", "") or "").strip()
+    if not path:
+        return 0.0
+    from house_config.consumption_csv import estimate_annual_kwh_from_profile_csv
+
+    # No silent 0: unreadable or too short CSVs fail loud (message names the file).
+    return estimate_annual_kwh_from_profile_csv(path)
+
+
+def _ev_annual_kwh(consumer: dict) -> float:
+    from house_config.ev_profile import estimate_ev_annual_kwh
+
+    return estimate_ev_annual_kwh(consumer)
+
+
+def _thermal_annual_kwh(consumer: dict) -> float:
+    from house_config.heating_systems import consumer_input_power_kw
+
+    thermal = dict(consumer.get("thermal") or consumer)
+    if "nominal_power_kw" not in thermal:
+        thermal["nominal_power_kw"] = consumer_input_power_kw(consumer)
+    lat = thermal.get("latitude")
+    lon = thermal.get("longitude")
+    if lat is not None and lon is not None:
+        _require_config_ready_for_climate(consumer)
+        from optimizer.thermal_parameters import house_thermal_parameters
+
+        return house_thermal_parameters(thermal).annual_electric_kwh
+    from data.heating_need import estimate_annual_kwh, heating_params_from_thermal
+
+    return estimate_annual_kwh(**heating_params_from_thermal(thermal))
+
+
+def _generic_annual_kwh(consumer: dict) -> float:
+    from house_config.generic_schedule import generic_annual_kwh
+
+    return generic_annual_kwh(consumer)
+
+
+def _thermal_rc_annual_kwh(consumer: dict) -> float:
+    rc = consumer.get("thermal_rc") or consumer
+    lat = rc.get("latitude")
+    lon = rc.get("longitude")
+    if lat is not None and lon is not None:
+        _require_config_ready_for_climate(consumer)
+        from optimizer.thermal_parameters import thermal_rc_parameters
+
+        return thermal_rc_parameters(consumer).annual_electric_kwh
+    return float(consumer.get("annual_kwh", 0.0) or 0.0)
+
+
+# (type, estimator), compared with ``==`` in this order (no dict lookup: any type value).
+_ANNUAL_KWH_BY_TYPE = (
+    ("ev", _ev_annual_kwh),
+    ("thermal_annual", _thermal_annual_kwh),
+    ("generic", _generic_annual_kwh),
+    ("thermal_rc", _thermal_rc_annual_kwh),
+)
+
+
 def consumer_annual_kwh(consumer: dict) -> float:
     if consumer_uses_profile_csv(consumer):
-        stored = float(consumer.get("annual_kwh", 0.0) or 0.0)
-        if stored > 0.0:
-            return stored
-        path = str(consumer.get("profile_csv", "") or "").strip()
-        if not path:
-            return 0.0
-        from house_config.consumption_csv import estimate_annual_kwh_from_profile_csv
-
-        # No silent 0: unreadable or too short CSVs fail loud (message names the file).
-        return estimate_annual_kwh_from_profile_csv(path)
-    if consumer.get("type") == "ev":
-        from house_config.ev_profile import estimate_ev_annual_kwh
-
-        return estimate_ev_annual_kwh(consumer)
-    if consumer.get("type") == "thermal_annual":
-        from house_config.heating_systems import consumer_input_power_kw
-
-        thermal = dict(consumer.get("thermal") or consumer)
-        if "nominal_power_kw" not in thermal:
-            thermal["nominal_power_kw"] = consumer_input_power_kw(consumer)
-        lat = thermal.get("latitude")
-        lon = thermal.get("longitude")
-        if lat is not None and lon is not None:
-            _require_config_ready_for_climate(consumer)
-            from optimizer.thermal_parameters import house_thermal_parameters
-
-            return house_thermal_parameters(thermal).annual_electric_kwh
-        from data.heating_need import estimate_annual_kwh, heating_params_from_thermal
-
-        return estimate_annual_kwh(**heating_params_from_thermal(thermal))
-    if consumer.get("type") == "generic":
-        from house_config.generic_schedule import generic_annual_kwh
-
-        return generic_annual_kwh(consumer)
-    if consumer.get("type") == "thermal_rc":
-        rc = consumer.get("thermal_rc") or consumer
-        lat = rc.get("latitude")
-        lon = rc.get("longitude")
-        if lat is not None and lon is not None:
-            _require_config_ready_for_climate(consumer)
-            from optimizer.thermal_parameters import thermal_rc_parameters
-
-            return thermal_rc_parameters(consumer).annual_electric_kwh
-        return float(consumer.get("annual_kwh", 0.0) or 0.0)
+        return _profile_csv_annual_kwh(consumer)
+    ctype = consumer.get("type")
+    for type_name, estimate in _ANNUAL_KWH_BY_TYPE:
+        if ctype == type_name:
+            return estimate(consumer)
     return float(consumer.get("annual_kwh", 0.0) or 0.0)
 
 

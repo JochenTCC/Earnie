@@ -101,6 +101,23 @@ def _ensure_plant(house: dict) -> dict:
     return plant
 
 
+def _activate_missing_keys(
+    canonical: dict,
+    plant_bindings: dict[str, str],
+    ev_bindings: dict[str, str],
+    *,
+    has_ev: bool,
+) -> bool:
+    """Add each canonical key as an empty binding where missing (EV keys on the EV)."""
+    changed = False
+    for field in canonical:
+        target = ev_bindings if field in HA_EV_FIELDS and has_ev else plant_bindings
+        if field not in target:
+            target[field] = ""
+            changed = True
+    return changed
+
+
 def migrate_ha_entities_to_house(
     house_doc: dict | None,
     entities: dict | None,
@@ -126,17 +143,9 @@ def migrate_ha_entities_to_house(
     ev_bindings = _activation_map(
         ev_consumer.get("ehal_bindings") if ev_consumer else None
     )
-    changed = False
-
-    for field in canonical:
-        if field in HA_EV_FIELDS and ev_consumer is not None:
-            if field not in ev_bindings:
-                ev_bindings[field] = ""
-                changed = True
-        else:
-            if field not in plant_bindings:
-                plant_bindings[field] = ""
-                changed = True
+    changed = _activate_missing_keys(
+        canonical, plant_bindings, ev_bindings, has_ev=ev_consumer is not None
+    )
 
     if plant_bindings != _activation_map(plant.get("ehal_bindings")):
         plant["ehal_bindings"] = plant_bindings
@@ -231,6 +240,16 @@ def aggregate_ha_entities(
     _merge_plant_ess_bindings(out, plant_bindings, push=push)
     return canonicalize_ha_entity_keys(out, keep_empty=True)
 
+def _house_ev_consumers(house: dict) -> list[dict]:
+    """EV / wallbox consumers of every profile, in profile and consumer order."""
+    return [
+        consumer
+        for profile in _profiles_iterable(house)
+        for consumer in profile.get("consumers") or []
+        if isinstance(consumer, dict) and _is_ev_consumer(consumer)
+    ]
+
+
 def _ev_charger_entities(house: dict, bind) -> dict[str, str]:
     """Activated charger keys of every EV (pair view: the wallbox bindings merged in).
 
@@ -239,13 +258,11 @@ def _ev_charger_entities(house: dict, bind) -> dict[str, str]:
     from ehal.qualified_ids import charger_id_of_ev, field_kind, qualified_charger_id
     from house_config.wallboxes import dynamic_charger_consumers, is_dynamic_ev
 
-    chargers: list[dict] = []
-    for profile in _profiles_iterable(house):
-        for consumer in profile.get("consumers") or []:
-            if not (isinstance(consumer, dict) and _is_ev_consumer(consumer)):
-                continue
-            if not is_dynamic_ev(consumer):
-                chargers.append(consumer)
+    chargers = [
+        consumer
+        for consumer in _house_ev_consumers(house)
+        if not is_dynamic_ev(consumer)
+    ]
     chargers.extend(dynamic_charger_consumers(house))
     out: dict[str, str] = {}
     for consumer in chargers:
@@ -304,6 +321,15 @@ def _pv_systems_for_aggregate(components_doc: dict | None) -> list[dict]:
     ]
 
 
+def _set_or_drop(bindings: dict[str, str], fields, canonical: dict) -> None:
+    """Activate each of ``fields`` that is in ``canonical``; drop the others."""
+    for field in fields:
+        if field in canonical:
+            bindings[field] = ""
+        else:
+            bindings.pop(field, None)
+
+
 def apply_ha_entities_to_house(
     house_doc: dict | None,
     entities: dict[str, str] | None,
@@ -321,11 +347,7 @@ def apply_ha_entities_to_house(
 
     plant = _ensure_plant(house)
     plant_bindings = _activation_map(plant.get("ehal_bindings"))
-    for field in HA_PLANT_FIELDS:
-        if field in canonical:
-            plant_bindings[field] = ""
-        else:
-            plant_bindings.pop(field, None)
+    _set_or_drop(plant_bindings, HA_PLANT_FIELDS, canonical)
     for field in canonical:
         if is_ess_entity_scoped_field(field):
             plant_bindings[field] = ""
@@ -335,17 +357,10 @@ def apply_ha_entities_to_house(
         ev_bindings = _activation_map(ev_consumer.get("ehal_bindings"))
         for field in HA_EV_FIELDS:
             plant_bindings.pop(field, None)
-            if field in canonical:
-                ev_bindings[field] = ""
-            else:
-                ev_bindings.pop(field, None)
+        _set_or_drop(ev_bindings, HA_EV_FIELDS, canonical)
         ev_consumer["ehal_bindings"] = ev_bindings
     else:
-        for field in HA_EV_FIELDS:
-            if field in canonical:
-                plant_bindings[field] = ""
-            else:
-                plant_bindings.pop(field, None)
+        _set_or_drop(plant_bindings, HA_EV_FIELDS, canonical)
 
     plant["ehal_bindings"] = plant_bindings
     return house

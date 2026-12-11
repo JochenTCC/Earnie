@@ -15,25 +15,40 @@ from house_config.powerstation import (
 )
 
 
-def split_battery_max_power_kw(raw: dict, *, battery_id: str = "?", index: int = 0) -> tuple[float, float]:
-    """Resolve charge/discharge max kW; migrate legacy ``battery_max_power_kw``."""
-    charge_raw = raw.get("battery_max_charge_power_kw")
-    discharge_raw = raw.get("battery_max_discharge_power_kw")
-    legacy_raw = raw.get("battery_max_power_kw")
+def _optional_kw(value: object) -> float | None:
+    return float(value) if value is not None else None
+
+
+def _parse_battery_power_fields(
+    raw: dict, *, battery_id: str, index: int
+) -> tuple[float | None, float | None, float | None]:
+    """(charge, discharge, legacy) as floats or ``None``; invalid values fail loud."""
     try:
-        legacy = float(legacy_raw) if legacy_raw is not None else None
+        legacy = _optional_kw(raw.get("battery_max_power_kw"))
     except (TypeError, ValueError) as exc:
         raise ValueError(
             f"batteries[{index}] ('{battery_id}'): battery_max_power_kw ungültig."
         ) from exc
     try:
-        charge = float(charge_raw) if charge_raw is not None else None
-        discharge = float(discharge_raw) if discharge_raw is not None else None
+        charge = _optional_kw(raw.get("battery_max_charge_power_kw"))
+        discharge = _optional_kw(raw.get("battery_max_discharge_power_kw"))
     except (TypeError, ValueError) as exc:
         raise ValueError(
             f"batteries[{index}] ('{battery_id}'): "
             "battery_max_charge/discharge_power_kw ungültig."
         ) from exc
+    return charge, discharge, legacy
+
+
+def _fill_missing_battery_power(
+    charge: float | None,
+    discharge: float | None,
+    legacy: float | None,
+    *,
+    battery_id: str,
+    index: int,
+) -> tuple[float | None, float | None]:
+    """A missing side takes the other side, else the legacy value."""
     if charge is None and discharge is None:
         if legacy is None:
             raise ValueError(
@@ -41,12 +56,22 @@ def split_battery_max_power_kw(raw: dict, *, battery_id: str = "?", index: int =
                 "battery_max_charge_power_kw / battery_max_discharge_power_kw "
                 "(oder legacy battery_max_power_kw) fehlt."
             )
-        charge = legacy
-        discharge = legacy
-    elif charge is None:
-        charge = discharge if discharge is not None else legacy
-    elif discharge is None:
-        discharge = charge if charge is not None else legacy
+        return legacy, legacy
+    if charge is None:
+        return (discharge if discharge is not None else legacy), discharge
+    if discharge is None:
+        return charge, (charge if charge is not None else legacy)
+    return charge, discharge
+
+
+def split_battery_max_power_kw(raw: dict, *, battery_id: str = "?", index: int = 0) -> tuple[float, float]:
+    """Resolve charge/discharge max kW; migrate legacy ``battery_max_power_kw``."""
+    charge, discharge, legacy = _parse_battery_power_fields(
+        raw, battery_id=battery_id, index=index
+    )
+    charge, discharge = _fill_missing_battery_power(
+        charge, discharge, legacy, battery_id=battery_id, index=index
+    )
     if charge is None or discharge is None:
         raise ValueError(
             f"batteries[{index}] ('{battery_id}'): Lade-/Entladeleistung unvollständig."

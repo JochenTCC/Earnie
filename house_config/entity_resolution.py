@@ -512,6 +512,14 @@ def attach_inverter_efficiency_to_planning(
             )
 
 
+def _collect_inverter_ids(entries: list, inv_ids: list[str]) -> None:
+    """Append each entry's ``inverter_id`` to ``inv_ids`` (first occurrence order)."""
+    for entry in entries:
+        inv_id = str(entry.get("inverter_id") or "").strip()
+        if inv_id and inv_id not in inv_ids:
+            inv_ids.append(inv_id)
+
+
 def resolve_inverters_into_settings(
     settings: dict,
     *,
@@ -522,18 +530,8 @@ def resolve_inverters_into_settings(
     """Inject ``_planning_inverters`` for inverters referenced by selected assets."""
     out = dict(settings)
     inv_ids: list[str] = []
-    for bat in out.get("_planning_batteries") or []:
-        inv_id = str(bat.get("inverter_id") or "").strip()
-        if inv_id and inv_id not in inv_ids:
-            inv_ids.append(inv_id)
-    for bat in out.get("_planning_powerstations") or []:
-        inv_id = str(bat.get("inverter_id") or "").strip()
-        if inv_id and inv_id not in inv_ids:
-            inv_ids.append(inv_id)
-    for pv in out.get("_planning_pv_systems") or []:
-        inv_id = str(pv.get("inverter_id") or "").strip()
-        if inv_id and inv_id not in inv_ids:
-            inv_ids.append(inv_id)
+    for key in ("_planning_batteries", "_planning_powerstations", "_planning_pv_systems"):
+        _collect_inverter_ids(out.get(key) or [], inv_ids)
     planning: list[dict] = []
     for inv_id in inv_ids:
         if inv_id not in inverters:
