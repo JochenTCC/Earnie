@@ -218,13 +218,18 @@ def _booking_rows(
             )
         row = dict(prepared)
         if start <= index < stop:
-            row.update({key: actual[key] for key in _BOOKED_PRICE_FIELDS if key in actual})
-            for key in _BOOKED_KW_FIELDS:
-                if key in actual:
-                    added = float(prepared[key]) - float(raw[key])
-                    row[key] = float(actual[key]) + added if added else actual[key]
+            _book_actuals(row, raw, prepared, actual)
         rows.append(row)
     return rows
+
+
+def _book_actuals(row: dict, raw: dict, prepared: dict, actual: dict) -> None:
+    """Actual prices and kW into ``row``; the preparation's kW additions stay on top."""
+    row.update({key: actual[key] for key in _BOOKED_PRICE_FIELDS if key in actual})
+    for key in _BOOKED_KW_FIELDS:
+        if key in actual:
+            added = float(prepared[key]) - float(raw[key])
+            row[key] = float(actual[key]) + added if added else actual[key]
 
 
 def _house_soc_after_hold_slot(

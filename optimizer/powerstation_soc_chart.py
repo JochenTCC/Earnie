@@ -221,6 +221,27 @@ def initial_virtual_sim_entries(
     return entries
 
 
+def _discharge_virtual_reserves(
+    discharging: list[dict[str, Any]],
+    *,
+    discharge_kwh: float,
+    dt_h: float,
+) -> None:
+    """Split the plan's discharge over running reserves; without one, drain by runtime."""
+    if not discharging:
+        return
+    if discharge_kwh > 1e-9:
+        share = discharge_kwh / len(discharging)
+        for reserve in discharging:
+            _apply_slot_to_entry(reserve, discharged_kwh=share)
+        return
+    for reserve in discharging:
+        target = float(reserve.get("target_kwh") or 0.0)
+        runtime_h = max(0.25, target / max(0.1, target or 0.1))
+        step = target * min(1.0, float(dt_h) / max(runtime_h, float(dt_h)))
+        _apply_slot_to_entry(reserve, discharged_kwh=step)
+
+
 def simulate_virtual_reserve_soc_after_slot(
     *,
     battery_plan_kw: float,
@@ -249,16 +270,7 @@ def simulate_virtual_reserve_soc_after_slot(
         for r in virtual_entries
         if r.get("state") == STATE_DISCHARGING or r.get("trigger_active")
     ]
-    if discharging and discharge_kwh > 1e-9:
-        share = discharge_kwh / len(discharging)
-        for reserve in discharging:
-            _apply_slot_to_entry(reserve, discharged_kwh=share)
-    elif discharging:
-        for reserve in discharging:
-            target = float(reserve.get("target_kwh") or 0.0)
-            runtime_h = max(0.25, target / max(0.1, target or 0.1))
-            step = target * min(1.0, float(dt_h) / max(runtime_h, float(dt_h)))
-            _apply_slot_to_entry(reserve, discharged_kwh=step)
+    _discharge_virtual_reserves(discharging, discharge_kwh=discharge_kwh, dt_h=dt_h)
 
     return {
         str(r["powerstation_id"]): round(

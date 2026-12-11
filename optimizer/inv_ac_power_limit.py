@@ -107,6 +107,19 @@ def force_discharge_kw_by_inverter(battery_params: Sequence[dict]) -> dict[str, 
     return out
 
 
+def _inverter_id_by_battery_id(battery_params: Sequence[dict]) -> dict[str, str]:
+    """Battery id → inverter id (batteries with both ids set)."""
+    inv_by_bat: dict[str, str] = {}
+    for bat in battery_params:
+        if not isinstance(bat, dict):
+            continue
+        bat_id = str(bat.get("id") or "").strip()
+        inv_id = str(bat.get("inverter_id") or "").strip()
+        if bat_id and inv_id:
+            inv_by_bat[bat_id] = inv_id
+    return inv_by_bat
+
+
 def planned_discharge_kw_by_inverter(
     milp_plan: dict[str, Any] | None,
     *,
@@ -117,14 +130,7 @@ def planned_discharge_kw_by_inverter(
     ess_map = (milp_plan or {}).get("ess")
     if not isinstance(ess_map, dict):
         return out
-    inv_by_bat: dict[str, str] = {}
-    for bat in battery_params:
-        if not isinstance(bat, dict):
-            continue
-        bat_id = str(bat.get("id") or "").strip()
-        inv_id = str(bat.get("inverter_id") or "").strip()
-        if bat_id and inv_id:
-            inv_by_bat[bat_id] = inv_id
+    inv_by_bat = _inverter_id_by_battery_id(battery_params)
     for bat_id, powers in ess_map.items():
         if not isinstance(powers, dict):
             continue
@@ -228,16 +234,30 @@ def allocate_inv_ac_limits_kw(
             ),
         )
         discharge = max(0.0, float(planned_discharge_by_inverter.get(inv_id) or 0.0))
-        share = allocated.get(inv_id, 0.0)
-        if share <= CURTAIL_EPS_KW:
-            limit = unc
-        else:
-            usable_pv = max(0.0, base_pv_ac.get(inv_id, 0.0) - share)
-            limit = usable_pv + discharge
-            if unc is not None:
-                limit = min(float(limit), float(unc))
-        if limit is None:
-            limits[inv_id] = EXPORT_LIMIT_UNCONSTRAINED_W / 1000.0
-        else:
-            limits[inv_id] = max(0.0, float(limit))
+        limits[inv_id] = _inverter_limit_kw(
+            unc,
+            share=allocated.get(inv_id, 0.0),
+            base_pv_ac_kw=base_pv_ac.get(inv_id, 0.0),
+            discharge_kw=discharge,
+        )
     return limits
+
+
+def _inverter_limit_kw(
+    unc: float | None,
+    *,
+    share: float,
+    base_pv_ac_kw: float,
+    discharge_kw: float,
+) -> float:
+    """AC limit kW of one inverter: rating without curtail share, else PV left + discharge."""
+    if share <= CURTAIL_EPS_KW:
+        limit = unc
+    else:
+        usable_pv = max(0.0, base_pv_ac_kw - share)
+        limit = usable_pv + discharge_kw
+        if unc is not None:
+            limit = min(float(limit), float(unc))
+    if limit is None:
+        return EXPORT_LIMIT_UNCONSTRAINED_W / 1000.0
+    return max(0.0, float(limit))

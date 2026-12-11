@@ -332,8 +332,6 @@ def build_cycle_powerstation_fields(
     Charge from ``charge_kw_by_id`` (kW); discharge/active → 0 W; mode → 0;
     source_select from ``source_by_id`` (default grid). Unmapped kinds omitted.
     """
-    from ehal.ess_fields import ess_field
-
     sources = source_by_id or {}
     ids: set[str] = set(_physical_powerstation_ids())
     ids.update(str(k).strip() for k in (charge_kw_by_id or {}) if str(k).strip())
@@ -342,20 +340,33 @@ def build_cycle_powerstation_fields(
     fields: dict[str, float] = {}
     for ps_id in sorted(ids):
         charge_w = max(0.0, float(charge_kw_by_id.get(ps_id, 0.0))) * 1000.0
-        if _binding_for_ps(ps_id, "set_ess_charge_power_limit"):
-            fields[ess_field(ps_id, "set_ess_charge_power_limit")] = charge_w
-        if _binding_for_ps(ps_id, "set_ess_discharge_power_limit"):
-            fields[ess_field(ps_id, "set_ess_discharge_power_limit")] = 0.0
-        if _binding_for_ps(ps_id, "set_ess_mode"):
-            fields[ess_field(ps_id, "set_ess_mode")] = 0.0
-        if _binding_for_ps(ps_id, "set_ess_active_power"):
-            fields[ess_field(ps_id, "set_ess_active_power")] = 0.0
-        if _binding_for_ps(ps_id, "set_ess_source_select"):
-            sel = int(sources.get(ps_id, 0))
-            fields[ess_field(ps_id, "set_ess_source_select")] = (
-                1.0 if sel >= 1 else 0.0
-            )
+        _add_mapped_ps_fields(fields, ps_id, charge_w=charge_w, sources=sources)
     return fields
+
+
+def _add_mapped_ps_fields(
+    fields: dict[str, float],
+    ps_id: str,
+    *,
+    charge_w: float,
+    sources: dict[str, int],
+) -> None:
+    """Idle setpoints of one pack for each mapped ``set_*`` kind (in write order)."""
+    from ehal.ess_fields import ess_field
+
+    if _binding_for_ps(ps_id, "set_ess_charge_power_limit"):
+        fields[ess_field(ps_id, "set_ess_charge_power_limit")] = charge_w
+    if _binding_for_ps(ps_id, "set_ess_discharge_power_limit"):
+        fields[ess_field(ps_id, "set_ess_discharge_power_limit")] = 0.0
+    if _binding_for_ps(ps_id, "set_ess_mode"):
+        fields[ess_field(ps_id, "set_ess_mode")] = 0.0
+    if _binding_for_ps(ps_id, "set_ess_active_power"):
+        fields[ess_field(ps_id, "set_ess_active_power")] = 0.0
+    if _binding_for_ps(ps_id, "set_ess_source_select"):
+        sel = int(sources.get(ps_id, 0))
+        fields[ess_field(ps_id, "set_ess_source_select")] = (
+            1.0 if sel >= 1 else 0.0
+        )
 
 
 def planned_powerstation_loxone_sent(

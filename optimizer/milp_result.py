@@ -38,23 +38,30 @@ def _extract_milp_plan_at(model: MilpHorizonModel, hour_index: int) -> dict[str,
         plan["import_cap_slack_kw"] = _var_value_at(cap_slack, hour_index)
         # Limit of the slot: Automatik follows the plan's partial discharge (bat.import_cap_*).
         plan["import_cap_limit_kw"] = float(model.import_cap_limits[hour_index])
+    ess_map = _extract_ess_plan_at(model, hour_index)
+    if ess_map:
+        plan["ess"] = ess_map
+    return plan
+
+
+def _extract_ess_plan_at(model: MilpHorizonModel, hour_index: int) -> dict[str, dict[str, float]]:
+    """Per-ESS charge/discharge of the slot (empty without per-ESS variables)."""
     ess_ids = getattr(model, "ess_ids", None) or []
     charge_by = getattr(model, "p_charge_by_ess", None) or {}
     discharge_by = getattr(model, "p_discharge_by_ess", None) or {}
-    if ess_ids and charge_by and discharge_by:
-        ess_map: dict[str, dict[str, float]] = {}
-        for ess_id in ess_ids:
-            c_vars = charge_by.get(ess_id)
-            d_vars = discharge_by.get(ess_id)
-            if not c_vars or not d_vars:
-                continue
-            ess_map[ess_id] = {
-                "p_charge": _var_value_at(c_vars, hour_index),
-                "p_discharge": _var_value_at(d_vars, hour_index),
-            }
-        if ess_map:
-            plan["ess"] = ess_map
-    return plan
+    ess_map: dict[str, dict[str, float]] = {}
+    if not (ess_ids and charge_by and discharge_by):
+        return ess_map
+    for ess_id in ess_ids:
+        c_vars = charge_by.get(ess_id)
+        d_vars = discharge_by.get(ess_id)
+        if not c_vars or not d_vars:
+            continue
+        ess_map[ess_id] = {
+            "p_charge": _var_value_at(c_vars, hour_index),
+            "p_discharge": _var_value_at(d_vars, hour_index),
+        }
+    return ess_map
 
 
 def _extract_milp_plan(model: MilpHorizonModel) -> dict[str, float]:

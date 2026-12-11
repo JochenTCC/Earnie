@@ -196,6 +196,29 @@ def _seed_virtual_soc_for_chart(
     return entries
 
 
+def _advance_single_house_soc(
+    setup: _HorizonSetup,
+    chart_row: dict,
+    soc_by_ess: dict[str, float],
+    *,
+    end_soc: float | None,
+) -> None:
+    """Without plan SoCs: end-of-slot SoC of the only house battery (none for several)."""
+    house_ids = [
+        str(b.get("id") or "").strip()
+        for b in setup.batteries
+        if str(b.get("id") or "").strip()
+    ]
+    if len(house_ids) != 1:
+        return
+    # End-of-slot SoC for the controlled ESS (Steuerbefehl / plant battery).
+    # COL_SOC is start-of-slot — never write it back here.
+    if end_soc is not None:
+        soc_by_ess[house_ids[0]] = float(end_soc)
+    elif COL_SOC in chart_row and house_ids[0] not in soc_by_ess:
+        soc_by_ess[house_ids[0]] = float(chart_row[COL_SOC])
+
+
 def _advance_chart_soc_after_slot(
     setup: _HorizonSetup,
     chart_row: dict,
@@ -222,18 +245,7 @@ def _advance_chart_soc_after_slot(
         for ess_id, soc_val in planned_by.items():
             soc_by_ess[str(ess_id)] = float(soc_val)
     else:
-        house_ids = [
-            str(b.get("id") or "").strip()
-            for b in setup.batteries
-            if str(b.get("id") or "").strip()
-        ]
-        if len(house_ids) == 1:
-            # End-of-slot SoC for the controlled ESS (Steuerbefehl / plant battery).
-            # COL_SOC is start-of-slot — never write it back here.
-            if end_soc is not None:
-                soc_by_ess[house_ids[0]] = float(end_soc)
-            elif COL_SOC in chart_row and house_ids[0] not in soc_by_ess:
-                soc_by_ess[house_ids[0]] = float(chart_row[COL_SOC])
+        _advance_single_house_soc(setup, chart_row, soc_by_ess, end_soc=end_soc)
     if setup.standby_plans:
         advance_physical_standby_soc_after_slot(
             soc_by_ess,

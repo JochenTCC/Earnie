@@ -87,25 +87,36 @@ def _group_reserve_appliances(
     """
     groups: dict[str, list[dict]] = {}
     for appliance in appliances:
-        if str(appliance.get("mode") or "") != MODE_RESERVE:
-            continue
-        ps_id = str(appliance.get("powerstation_id") or "").strip()
-        if not ps_id:
-            continue
-        ps = ps_by_id.get(ps_id)
-        if ps is None or not is_powerstation(ps):
-            if not warn:
-                continue
+        ps_id = _single_use_reserve_ps_id(appliance, ps_by_id, warn=warn)
+        if ps_id:
+            groups.setdefault(ps_id, []).append(appliance)
+    return groups
+
+
+def _single_use_reserve_ps_id(
+    appliance: dict,
+    ps_by_id: dict[str, dict],
+    *,
+    warn: bool,
+) -> str | None:
+    """Powerstation id of a reserve appliance on a single_use pack, else None."""
+    if str(appliance.get("mode") or "") != MODE_RESERVE:
+        return None
+    ps_id = str(appliance.get("powerstation_id") or "").strip()
+    if not ps_id:
+        return None
+    ps = ps_by_id.get(ps_id)
+    if ps is None or not is_powerstation(ps):
+        if warn:
             logger.warning(
                 "Reserve appliance %s: powerstation_id '%s' fehlt oder ist keine Powerstation.",
                 appliance.get("id"),
                 ps_id,
             )
-            continue
-        if str(ps.get("role") or ROLE_SINGLE_USE) != ROLE_SINGLE_USE:
-            continue
-        groups.setdefault(ps_id, []).append(appliance)
-    return groups
+        return None
+    if str(ps.get("role") or ROLE_SINGLE_USE) != ROLE_SINGLE_USE:
+        return None
+    return ps_id
 
 
 def _reserve_target_for_group(
@@ -147,48 +158,66 @@ def collect_active_reserves(
 
     for ps_id, group in _group_reserve_appliances(appliances, ps_by_id).items():
         ps = ps_by_id[ps_id]
-        entry_preview = states.get(ps_id) or {}
-        learned_val = learned.get(ps_id)
-        if learned_val is None and entry_preview.get("learned_kwh") is not None:
-            learned_val = float(entry_preview["learned_kwh"])
+        learned_val = _learned_reserve_kwh(learned, states, ps_id)
         target = _reserve_target_for_group(
             group, ps=ps, learned_kwh=learned_val
         )
         entry = get_or_init_state(states, ps_id, target_kwh=target)
         dirty = True
-        appliance_ids = [
-            str(a.get("id") or "").strip()
-            for a in group
-            if str(a.get("id") or "").strip()
-        ]
-        active.append(
-            {
-                "powerstation_id": ps_id,
-                "appliance_id": appliance_ids[0] if appliance_ids else "",
-                "appliance_ids": appliance_ids,
-                "backing": str(ps.get("backing") or BACKING_VIRTUAL),
-                "role": str(ps.get("role") or ROLE_SINGLE_USE),
-                "state": entry["state"],
-                "stored_kwh": float(entry["stored_kwh"]),
-                "target_kwh": float(entry["target_kwh"]),
-                "trigger_active": bool(entry.get("trigger_active")),
-                "protected_kwh": protected_kwh_from_state(entry),
-                "asap_charge_kwh": asap_charge_kwh_from_state(entry),
-                "refill_kwh": asap_charge_kwh_from_state(entry),
-                "refill_opened_at": entry.get("refill_opened_at"),
-                "fill_basis_price": entry.get("fill_basis_price"),
-                "fill_basis_at": entry.get("fill_basis_at"),
-                "max_charge_power_kw": float(
-                    ps.get("battery_max_charge_power_kw")
-                    or ps.get("max_charge_power_kw")
-                    or 0.0
-                ),
-            }
-        )
+        active.append(_active_reserve_spec(ps_id, ps, group, entry))
 
     if dirty:
         save_reserve_states(states)
     return active
+
+
+def _learned_reserve_kwh(
+    learned: dict[str, float],
+    states: dict[str, dict[str, Any]],
+    ps_id: str,
+) -> float | None:
+    """Caller's learned kWh of the pack, else the one stored in its reserve state."""
+    learned_val = learned.get(ps_id)
+    entry_preview = states.get(ps_id) or {}
+    if learned_val is None and entry_preview.get("learned_kwh") is not None:
+        learned_val = float(entry_preview["learned_kwh"])
+    return learned_val
+
+
+def _active_reserve_spec(
+    ps_id: str,
+    ps: dict,
+    group: list[dict],
+    entry: dict[str, Any],
+) -> dict[str, Any]:
+    """Runtime reserve spec of one powerstation from its state entry."""
+    appliance_ids = [
+        str(a.get("id") or "").strip()
+        for a in group
+        if str(a.get("id") or "").strip()
+    ]
+    return {
+        "powerstation_id": ps_id,
+        "appliance_id": appliance_ids[0] if appliance_ids else "",
+        "appliance_ids": appliance_ids,
+        "backing": str(ps.get("backing") or BACKING_VIRTUAL),
+        "role": str(ps.get("role") or ROLE_SINGLE_USE),
+        "state": entry["state"],
+        "stored_kwh": float(entry["stored_kwh"]),
+        "target_kwh": float(entry["target_kwh"]),
+        "trigger_active": bool(entry.get("trigger_active")),
+        "protected_kwh": protected_kwh_from_state(entry),
+        "asap_charge_kwh": asap_charge_kwh_from_state(entry),
+        "refill_kwh": asap_charge_kwh_from_state(entry),
+        "refill_opened_at": entry.get("refill_opened_at"),
+        "fill_basis_price": entry.get("fill_basis_price"),
+        "fill_basis_at": entry.get("fill_basis_at"),
+        "max_charge_power_kw": float(
+            ps.get("battery_max_charge_power_kw")
+            or ps.get("max_charge_power_kw")
+            or 0.0
+        ),
+    }
 
 
 def virtual_protected_kwh(reserves: list[dict[str, Any]]) -> float:

@@ -1,6 +1,7 @@
 """House RC primitives: capacity, envelope H calibration, hour step (split from thermal_house)."""
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from house_config.profile_schema_defaults import house_thermal_default
@@ -193,6 +194,28 @@ def ideal_space_heat_kwh(
     return heat
 
 
+def _bracket_heat_loss(
+    heat_at: Callable[[float], float],
+    target: float,
+    start_h: float,
+) -> tuple[float, float, float, float]:
+    """``(lo_h, lo_q, hi_h, hi_q)`` with ``hi_q >= target``: double H from ``start_h``."""
+    lo_h, hi_h = 0.0, max(float(start_h), 1e-3)
+    lo_q, hi_q = heat_at(lo_h), heat_at(hi_h)
+    expansions = 0
+    while hi_q < target:
+        lo_h, lo_q = hi_h, hi_q
+        hi_h *= 2.0
+        hi_q = heat_at(hi_h)
+        expansions += 1
+        if expansions > 40:
+            raise RuntimeError(
+                f"Hausmodell: kein Verlustkoeffizient H erreicht {target:.0f} kWh Heizwärme "
+                "(Klima zu warm für den HWB?)."
+            )
+    return lo_h, lo_q, hi_h, hi_q
+
+
 def calibrate_house_heat_loss_with_gains(
     annual_heat_kwh: float,
     ambient_c: list[float],
@@ -220,19 +243,7 @@ def calibrate_house_heat_loss_with_gains(
             target_temp_c=target_temp_c,
         )
 
-    lo_h, hi_h = 0.0, max(float(start_h), 1e-3)
-    lo_q, hi_q = heat_at(lo_h), heat_at(hi_h)
-    expansions = 0
-    while hi_q < target:
-        lo_h, lo_q = hi_h, hi_q
-        hi_h *= 2.0
-        hi_q = heat_at(hi_h)
-        expansions += 1
-        if expansions > 40:
-            raise RuntimeError(
-                f"Hausmodell: kein Verlustkoeffizient H erreicht {target:.0f} kWh Heizwärme "
-                "(Klima zu warm für den HWB?)."
-            )
+    lo_h, lo_q, hi_h, hi_q = _bracket_heat_loss(heat_at, target, start_h)
     for _ in range(60):
         if abs(hi_q - target) <= CALIBRATION_REL_TOL * target * 0.2:
             return hi_h

@@ -281,13 +281,7 @@ def filter_feasible_consumers(
             consumer, deliverable_indices(consumer, capacity_indices), dt_h=dt_h
         )
         if target > max_deliverable + 1e-6 and verbose:
-            from .thermal_flex_context import is_thermal_flex_consumer
-
-            # Thermal_annual uses day/forced constraints, not this remaining delivery path.
-            if is_thermal_flex_consumer(consumer):
-                feasible.append(consumer)
-                continue
-            _log_infeasible_consumer_warning(
+            _warn_unreachable_target(
                 consumer,
                 target=target,
                 capacity_indices=capacity_indices,
@@ -297,6 +291,31 @@ def filter_feasible_consumers(
             )
         feasible.append(consumer)
     return feasible
+
+
+def _warn_unreachable_target(
+    consumer: dict,
+    *,
+    target: float,
+    capacity_indices: list[int],
+    eligible: list[int],
+    filters: dict[str, dict],
+    cid: str,
+) -> None:
+    """Best-effort warning for a target the horizon cannot deliver (consumer stays planned)."""
+    from .thermal_flex_context import is_thermal_flex_consumer
+
+    # Thermal_annual uses day/forced constraints, not this remaining delivery path.
+    if is_thermal_flex_consumer(consumer):
+        return
+    _log_infeasible_consumer_warning(
+        consumer,
+        target=target,
+        capacity_indices=capacity_indices,
+        eligible=eligible,
+        filters=filters,
+        cid=cid,
+    )
 
 
 def _parse_charging_deadline(value: datetime | str | None) -> datetime | None:
