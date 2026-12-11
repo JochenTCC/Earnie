@@ -82,6 +82,7 @@ Archive of completed work. Open todos → [Backlog.md](Backlog.md) · Bugfixes �
   - **Done:** check in UI and config load, tests for both cases, German user docs (`docs/konfiguration/`) name the limits.
   - **Decision (2026-12-11, maintainer):** warning, not an error (large plants stay possible, a running daemon is not stopped after an update); bounds: one array above 100 kWp, kWp sum per inverter above 2 × `max_pv_input_kw`.
   - **Done (2026-12-11):** `house_config/pv_power_plausibility.py`; the tab „PV-Felder“ warns for the array in the form and for all stored arrays (`ui/planning_pv_form.py::_render_pv_power_warnings`), the daemon start logs each warning (`scripts/startup_checks.py::run_pv_power_plausibility_on_startup`). The value is never corrected. Tests `tests/test_pv_power_plausibility.py`. User docs `docs/konfiguration/batterie-pv.md` (Plausibilität der PV-Leistung), handbook.
+  - **Review fix (2026-12-11, `59655cf0`, before the push):** the startup check read `pv_kwp` from the raw `components.json`, which stores `kwp`, and raised `KeyError` on every install with PV, stopping the daemon at startup. It now reads the normalized document; test with a real stored file in `tests/test_pv_power_plausibility.py`.
 
 ### SetupAssistant P0 — Concept (2026-12-11)
 
