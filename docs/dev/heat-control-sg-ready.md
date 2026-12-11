@@ -409,6 +409,9 @@ balance, so it needs no separate model.
 - **Sink segments:** band minimum to setpoint, above it steps of 5 K, at most four segments
   (wider steps above the setpoint when the band is larger). The sink temperature of a
   segment is its upper edge; there is no parameter for the spread between flow and store.
+  The user enters `sink_c` as store temperature instead: data-sheet points shifted down by
+  that spread (user docs § `cop_points`; reference plant 5 K since 2026-12-11, because the
+  flow points made hot charges about 13 % too cheap against cold ones).
 - **No binaries, with a bound instead of exactness** (`optimizer/thermal_store_model.py`).
   "Cost minimisation fills the efficient segments first" holds for filling only. When the
   store is drained, cost minimisation would keep the hot segments full and cycle the cheap

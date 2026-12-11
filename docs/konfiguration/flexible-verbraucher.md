@@ -315,7 +315,9 @@ Eine Wärmepumpe arbeitet schlechter, je heißer sie laden muss und je kälter i
 }
 ```
 
-- **Woher die Punkte kommen:** aus dem Datenblatt der Wärmepumpe (Normpunkte wie B0/W35: Sole 0 °C, Vorlauf 35 °C; bei Luft A2/W35) oder aus eigenen Messungen mit einem Wärmemengenzähler. `source_c` ist die Quellentemperatur, `sink_c` die Vorlauftemperatur.
+- **Woher die Punkte kommen:** aus dem Datenblatt der Wärmepumpe (Normpunkte wie B0/W35: Sole 0 °C, Vorlauf 35 °C; bei Luft A2/W35) oder aus eigenen Messungen mit einem Wärmemengenzähler. `source_c` ist die Quellentemperatur.
+- **`sink_c` ist die Speichertemperatur:** Earnie vergleicht `sink_c` mit der Temperatur, auf die der Speicher geladen wird. Das Datenblatt gibt dagegen die Vorlauftemperatur an, und der Vorlauf liegt beim Laden einige Kelvin über dem Speicher. Datenblattwerte deshalb um diese Differenz niedriger eintragen, zum Beispiel B0/W35 bei 5 K Differenz als `"sink_c": 30`. Ohne diese Verschiebung rechnet Earnie heißes Laden zu günstig.
+- **Speichermaximum:** `get_temperature_heat_storage_max` auf die Temperatur setzen, die der Speicher tatsächlich erreicht, nicht auf die höchste Vorlauftemperatur der Wärmepumpe. Ein zu hohes Maximum lässt Earnie Ladungen planen, die ihr Ziel nicht erreichen.
 - **Raster:** Jede Quellentemperatur braucht jede Senkentemperatur. Eine einzige Quellentemperatur mit mehreren Senkentemperaturen ist erlaubt; dann hängt der Wirkungsgrad nur von der Ladetemperatur ab.
 - **Zwischen den Punkten** rechnet Earnie linear, außerhalb gilt der Randwert. Earnie rechnet nicht über die Punkte hinaus.
 - **Absolute Werte:** Earnie nimmt die Punkte, wie sie eingetragen sind, und gleicht sie nicht an die JAZ an. Datenblattwerte sind oft etwas besser als der Betrieb; zeigt die Historie, dass der Speicher weniger Wärme bekommt als geplant, die Punkte entsprechend senken.
