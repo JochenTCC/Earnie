@@ -197,6 +197,14 @@ def render_generation_power_fields(
     return fields
 
 
+HEATING_ROD_HINT = (
+    "Der Heizstab hat keinen festen Jahresverbrauch und steht deshalb weder im "
+    "Jahresverbrauch noch in den Verbrauchsdaten. Wann er läuft, plant der Optimierer: "
+    "im Szenarien-Explorer (Ergebnisspalte „<Kennung des Verbrauchers>_heating_rod“), "
+    "im Live-Betrieb über die EHAL-Signale des Heizstabs (EHAL-Com)."
+)
+
+
 def _render_heating_rod_fields(
     consumer: dict, index: int, *, session_scope: str
 ) -> list[dict]:
@@ -222,12 +230,12 @@ def _render_heating_rod_fields(
         step=0.5,
         help=(
             "Lädt den Wärmespeicher mit Wirkungsgrad 1. Der Optimierer setzt ihn ein, "
-            "wenn Strom günstiger ist als Wärme aus der Hauptquelle (Planung im "
-            "Szenarien-Explorer; Live-Steuerung folgt mit eigenem EHAL-Binding)."
+            "wenn Strom günstiger ist als Wärme aus der Hauptquelle."
         ),
         ratios=WIDE_LABEL_RATIOS,
         key=_scoped_key(session_scope, f"hc_rod_kw_{index}"),
     )
+    st.caption(HEATING_ROD_HINT)
     return [
         {
             "id": HEATING_ROD_PART_ID,
