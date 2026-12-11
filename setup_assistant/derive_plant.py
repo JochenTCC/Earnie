@@ -202,6 +202,27 @@ def _inverter(
     return inverter, items
 
 
+def _hang_on_inverter(inverter: dict, *parts: dict | None) -> None:
+    for part in parts:
+        if part is not None:
+            part["inverter_id"] = inverter["id"]
+
+
+def _planned_note(values: dict[str, Any]) -> list[str]:
+    planned = [
+        label
+        for key, label in (("has_pv", "PV-Anlage"), ("has_battery", "Batterie"))
+        if values[key] == PLAN
+    ]
+    if not planned:
+        return []
+    return [
+        " und ".join(planned) + " geplant: Earnie rechnet sie nur in den Vergleichsszenarien, "
+        "nicht im Ist-Szenario. Ohne Ihre Angabe kommt die Größe aus einer Faustformel "
+        "innerhalb der Empfehlungen der HTW Berlin."
+    ]
+
+
 def derive_plant(
     answers: dict[str, dict[str, Any]], defaults: dict[str, Any], *, annual_kwh: float
 ) -> PlantProposal:
@@ -224,16 +245,8 @@ def derive_plant(
     if pv is not None or battery is not None:
         inverter, inverter_items = _inverter(pv, battery, defaults)
         items += inverter_items
-        for part in (pv, battery):
-            if part is not None:
-                part["inverter_id"] = inverter["id"]
-    planned = [label for key, label in (("has_pv", "PV-Anlage"), ("has_battery", "Batterie")) if values[key] == PLAN]
-    if planned:
-        notes.append(
-            " und ".join(planned) + " geplant: Earnie rechnet sie nur in den Vergleichsszenarien, "
-            "nicht im Ist-Szenario. Ohne Ihre Angabe kommt die Größe aus einer Faustformel "
-            "innerhalb der Empfehlungen der HTW Berlin."
-        )
+        _hang_on_inverter(inverter, pv, battery)
+    notes += _planned_note(values)
     pv_planned = pv if values["has_pv"] == PLAN else None
     battery_planned = battery if values["has_battery"] == PLAN else None
     card = Card(STEP_PV_BATTERIE, "PV und Batterie", tuple(items), notes=tuple(notes))

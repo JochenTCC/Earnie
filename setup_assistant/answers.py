@@ -167,6 +167,18 @@ def normalize_answers(raw: Any) -> dict[str, dict[str, Any]]:
     return out
 
 
+def _created_value(key: str, value: Any) -> str | list[str]:
+    if key in _CREATED_LISTS:
+        if not isinstance(value, list) or not all(
+            isinstance(item, str) and item.strip() for item in value
+        ):
+            raise ValueError(f"{FILE_NAME}: created.{key} muss eine Liste von Kennungen sein.")
+        return [item.strip() for item in value]
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"{FILE_NAME}: created.{key} muss eine Kennung sein.")
+    return value.strip()
+
+
 def normalize_created(raw: Any) -> dict[str, Any]:
     if not isinstance(raw, dict):
         raise ValueError(f"{FILE_NAME}: created muss ein Objekt sein.")
@@ -174,18 +186,8 @@ def normalize_created(raw: Any) -> dict[str, Any]:
     for key, value in raw.items():
         if key not in CREATED_KEYS:
             raise ValueError(f"{FILE_NAME}: unbekanntes Feld 'created.{key}'.")
-        if value is None:
-            continue
-        if key in _CREATED_LISTS:
-            if not isinstance(value, list) or not all(
-                isinstance(item, str) and item.strip() for item in value
-            ):
-                raise ValueError(f"{FILE_NAME}: created.{key} muss eine Liste von Kennungen sein.")
-            out[key] = [item.strip() for item in value]
-            continue
-        if not isinstance(value, str) or not value.strip():
-            raise ValueError(f"{FILE_NAME}: created.{key} muss eine Kennung sein.")
-        out[key] = value.strip()
+        if value is not None:
+            out[key] = _created_value(key, value)
     return out
 
 
@@ -278,21 +280,27 @@ def _valid_hour(value: Any) -> bool:
     return value is not None and 0 <= int(value) <= 23
 
 
+def _missing_ev_size(values: dict[str, Any]) -> list[str]:
+    size = values.get("size")
+    if not size:
+        return ["Größe des Autos wählen (oder eigene Werte)"]
+    if size != OWN_EV:
+        return []
+    missing: list[str] = []
+    if not _positive(values.get("capacity_kwh")):
+        missing.append("Nutzbare Akkukapazität in kWh angeben")
+    if not _positive(values.get("consumption_kwh_100km")):
+        missing.append("Verbrauch in kWh/100 km angeben")
+    return missing
+
+
 def _missing_eauto(values: dict[str, Any]) -> list[str]:
     has_ev = values.get("has_ev")
     if has_ev is None:
         return ["Angeben, ob zu Hause ein E-Auto geladen wird"]
     if has_ev != "yes":
         return []
-    missing: list[str] = []
-    size = values.get("size")
-    if not size:
-        missing.append("Größe des Autos wählen (oder eigene Werte)")
-    elif size == OWN_EV:
-        if not _positive(values.get("capacity_kwh")):
-            missing.append("Nutzbare Akkukapazität in kWh angeben")
-        if not _positive(values.get("consumption_kwh_100km")):
-            missing.append("Verbrauch in kWh/100 km angeben")
+    missing = _missing_ev_size(values)
     for key, label in (("km_workday", "einem Werktag"), ("km_weekend", "einem Wochenendtag")):
         km = values.get(key)
         if km is None or float(km) < 0.0:
@@ -324,36 +332,51 @@ def _missing_heizung(values: dict[str, Any]) -> list[str]:
     return missing
 
 
-def _missing_pv_battery(values: dict[str, Any]) -> list[str]:
-    missing: list[str] = []
+def _missing_pv_power(has_pv: str, kwp: Any) -> list[str]:
+    if has_pv == "yes" and not _positive(kwp):
+        return ["Leistung der PV-Anlage in kWp angeben"]
+    if has_pv == PLAN and kwp is not None and float(kwp) <= 0.0:
+        return ["Geplante PV-Leistung muss größer als 0 sein oder leer bleiben"]
+    return []
+
+
+def _missing_pv_pitch(values: dict[str, Any]) -> list[str]:
+    pitch = values.get("pitch")
+    if not pitch:
+        return ["Dachneigung wählen"]
+    if pitch == "custom":
+        tilt = values.get("tilt_deg")
+        if tilt is None or not 0.0 <= float(tilt) <= 90.0:
+            return ["Eigenen Neigungswinkel zwischen 0° und 90° angeben"]
+    return []
+
+
+def _missing_pv(values: dict[str, Any]) -> list[str]:
     has_pv = values.get("has_pv")
     if has_pv is None:
-        missing.append("Angeben, ob eine PV-Anlage vorhanden ist")
-    elif has_pv in ("yes", PLAN):
-        kwp = values.get("kwp")
-        if has_pv == "yes" and not _positive(kwp):
-            missing.append("Leistung der PV-Anlage in kWp angeben")
-        elif has_pv == PLAN and kwp is not None and float(kwp) <= 0.0:
-            missing.append("Geplante PV-Leistung muss größer als 0 sein oder leer bleiben")
-        if not values.get("direction"):
-            missing.append("Ausrichtung der Module wählen")
-        pitch = values.get("pitch")
-        if not pitch:
-            missing.append("Dachneigung wählen")
-        elif pitch == "custom":
-            tilt = values.get("tilt_deg")
-            if tilt is None or not 0.0 <= float(tilt) <= 90.0:
-                missing.append("Eigenen Neigungswinkel zwischen 0° und 90° angeben")
+        return ["Angeben, ob eine PV-Anlage vorhanden ist"]
+    if has_pv not in ("yes", PLAN):
+        return []
+    missing = _missing_pv_power(has_pv, values.get("kwp"))
+    if not values.get("direction"):
+        missing.append("Ausrichtung der Module wählen")
+    return missing + _missing_pv_pitch(values)
+
+
+def _missing_battery(values: dict[str, Any]) -> list[str]:
     has_battery = values.get("has_battery")
+    capacity = values.get("capacity_kwh")
     if has_battery is None:
-        missing.append("Angeben, ob eine Batterie vorhanden ist")
-    elif has_battery == "yes" and not _positive(values.get("capacity_kwh")):
-        missing.append("Nutzbare Kapazität der Batterie in kWh angeben")
-    elif has_battery == PLAN and values.get("capacity_kwh") is not None and float(
-        values["capacity_kwh"]
-    ) <= 0.0:
-        missing.append("Geplante Batterie muss größer als 0 kWh sein oder leer bleiben")
-    return missing
+        return ["Angeben, ob eine Batterie vorhanden ist"]
+    if has_battery == "yes" and not _positive(capacity):
+        return ["Nutzbare Kapazität der Batterie in kWh angeben"]
+    if has_battery == PLAN and capacity is not None and float(capacity) <= 0.0:
+        return ["Geplante Batterie muss größer als 0 kWh sein oder leer bleiben"]
+    return []
+
+
+def _missing_pv_battery(values: dict[str, Any]) -> list[str]:
+    return _missing_pv(values) + _missing_battery(values)
 
 
 def _missing_price(tariff_id: Any, cent: Any, *, label: str, positive: bool) -> list[str]:

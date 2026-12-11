@@ -1,6 +1,6 @@
 """The scenario Earnie runs live is called „Ist-Szenario“, in the Explorer „Referenz-Szenario“.
 
-No user-visible text and no German user doc says „Live-Szenario“ any more (decided
+No user-visible text and no German user doc uses the old name (decided
 2026-11-03, design docs/dev/heating-system-variants.md § Decision). Code identifiers
 (``live_scenario_id``) keep their names.
 """

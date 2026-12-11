@@ -147,21 +147,30 @@ def _place_components(
         id_map[spec["id"]] = own
         ids[created_key] = own
         new_created[created_key] = own
-        others = [item for item in items if item.get("id") != own]
-        assert_unique_label(spec["label"], others)
-        placed = {**spec, "id": own}
-        index = next((i for i, item in enumerate(items) if item.get("id") == own), None)
-        if index is None:
-            items.append(placed)
-        else:
-            items[index] = placed
-        out[list_key] = items
-    inverter_id = ids.get("inverter_id")
-    for list_key in ("batteries", "pv_systems"):
-        for item in out.get(list_key) or []:
-            if item.get("id") in ids.values() and inverter_id:
-                item["inverter_id"] = inverter_id
+        out[list_key] = _with_placed(items, spec, own)
+    _link_own_inverter(out, ids)
     return out
+
+
+def _with_placed(items: list[dict], spec: dict, own: str) -> list[dict]:
+    """``items`` with ``spec`` stored under ``own`` (replacing the entry with that id)."""
+    assert_unique_label(spec["label"], [item for item in items if item.get("id") != own])
+    placed = {**spec, "id": own}
+    index = next((i for i, item in enumerate(items) if item.get("id") == own), None)
+    if index is None:
+        return [*items, placed]
+    return [placed if i == index else item for i, item in enumerate(items)]
+
+
+def _link_own_inverter(components: dict, ids: dict[str, str]) -> None:
+    """The assistant's batteries and PV arrays hang on the assistant's inverter."""
+    inverter_id = ids.get("inverter_id")
+    if not inverter_id:
+        return
+    for list_key in ("batteries", "pv_systems"):
+        for item in components.get(list_key) or []:
+            if item.get("id") in ids.values():
+                item["inverter_id"] = inverter_id
 
 
 def _referenced_elsewhere(
@@ -382,6 +391,63 @@ class ApplyPlan:
     new_created: dict
 
 
+def _refuse_removal_in_use(
+    scenarios: list[dict], skip_ids: set[str], created: dict, new_created: dict
+) -> None:
+    """``ApplyError`` when a foreign scenario still uses a component the assistant removes."""
+    removed = {
+        key: created[key]
+        for key in _SCENARIO_REF_KEYS
+        if created.get(key) and key not in new_created
+    }
+    users = _referenced_elsewhere(scenarios, skip_ids, removed)
+    if users:
+        raise ApplyError(
+            "Die vom Assistenten angelegte Batterie bzw. PV-Anlage wird noch in den Szenarien "
+            + ", ".join(users)
+            + " verwendet. Entfernen Sie sie dort zuerst im Szenarienkonfigurator."
+        )
+
+
+def _with_profile(profiles_doc: dict, profiles: list[dict], profile: dict, index: int | None) -> dict:
+    new_profiles = list(profiles)
+    if index is None:
+        new_profiles.append(profile)
+    else:
+        new_profiles[index] = profile
+    out = {k: v for k, v in profiles_doc.items() if k != "profiles"}
+    out["profiles"] = new_profiles
+    return out
+
+
+def _with_live_settings(
+    scenarios: list[dict], live: dict | None, live_id: str, settings: dict
+) -> list[dict]:
+    if live is None:
+        return [*scenarios, {"id": live_id, "label": LIVE_SCENARIO_LABEL, "settings": settings}]
+    updated = {**live, "settings": settings}
+    return [updated if s.get("id") == live.get("id") else s for s in scenarios]
+
+
+def _check_documents(
+    paths: ApplyPaths, profiles_doc: dict, components: dict, profile_id: str
+) -> None:
+    """Validate what would be written (``ApplyError`` otherwise; nothing is written yet)."""
+    from opendata.http import ApiUnreachableError
+
+    try:
+        normalize_components_document(copy.deepcopy(components))
+        _check_profiles(paths.house_profiles, profiles_doc, components, profile_id)
+    except ValueError as exc:
+        raise ApplyError(f"Vorschlag ist ungültig, nichts gespeichert: {exc}") from exc
+    except ApiUnreachableError as exc:
+        # The heating's electricity per year needs the weather at the place (Open-Meteo).
+        raise ApplyError(
+            "Die Wetterdaten für die Heizung sind gerade nicht erreichbar, nichts gespeichert. "
+            f"Versuchen Sie es später noch einmal ({exc})."
+        ) from exc
+
+
 def plan_apply(proposal: Proposal, *, created: dict, paths: ApplyPaths) -> ApplyPlan:
     """Build and check the documents for ``proposal`` (``ApplyError`` when it cannot be written)."""
     if proposal.conflicts:
@@ -407,19 +473,8 @@ def plan_apply(proposal: Proposal, *, created: dict, paths: ApplyPaths) -> Apply
         new_components = _place_components(proposal, components, created, new_created, id_map)
     except ValueError as exc:
         raise ApplyError(str(exc)) from exc
-    removed = {
-        key: created[key]
-        for key in _SCENARIO_REF_KEYS
-        if created.get(key) and key not in new_created
-    }
     previous_scenarios = list(created.get("scenario_ids") or [])
-    users = _referenced_elsewhere(scenarios, {live_id, *previous_scenarios}, removed)
-    if users:
-        raise ApplyError(
-            "Die vom Assistenten angelegte Batterie bzw. PV-Anlage wird noch in den Szenarien "
-            + ", ".join(users)
-            + " verwendet. Entfernen Sie sie dort zuerst im Szenarienkonfigurator."
-        )
+    _refuse_removal_in_use(scenarios, {live_id, *previous_scenarios}, created, new_created)
     index = next((i for i, p in enumerate(profiles) if p.get("id") == profile_id), None)
     profile = _merged_profile(
         _assign_own_components(proposal.profile, new_created),
@@ -431,20 +486,9 @@ def plan_apply(proposal: Proposal, *, created: dict, paths: ApplyPaths) -> Apply
     own_grid = profile["netznutzung"].get("area_id") == OWN_AREA
     if own_grid:
         profile["netznutzung"] = stored_own_grid_fee(profile["netznutzung"], profile_id=profile_id)
-    new_profiles = list(profiles)
-    if index is None:
-        new_profiles.append(profile)
-    else:
-        new_profiles[index] = profile
-    new_profiles_doc = {k: v for k, v in profiles_doc.items() if k != "profiles"}
-    new_profiles_doc["profiles"] = new_profiles
-
+    new_profiles_doc = _with_profile(profiles_doc, profiles, profile, index)
     settings = _live_settings((live or {}).get("settings") or {}, proposal, new_created)
-    if live is None:
-        scenarios.append({"id": live_id, "label": LIVE_SCENARIO_LABEL, "settings": settings})
-    else:
-        live = {**live, "settings": settings}
-        scenarios = [live if s.get("id") == live.get("id") else s for s in scenarios]
+    scenarios = _with_live_settings(scenarios, live, live_id, settings)
     try:
         scenarios = _place_scenarios(
             scenarios,
@@ -457,20 +501,7 @@ def plan_apply(proposal: Proposal, *, created: dict, paths: ApplyPaths) -> Apply
     except ValueError as exc:
         raise ApplyError(str(exc)) from exc
     new_scenarios_doc = {**scenarios_doc, "scenarios": scenarios}
-
-    from opendata.http import ApiUnreachableError
-
-    try:
-        normalize_components_document(copy.deepcopy(new_components))
-        _check_profiles(paths.house_profiles, new_profiles_doc, new_components, profile_id)
-    except ValueError as exc:
-        raise ApplyError(f"Vorschlag ist ungültig, nichts gespeichert: {exc}") from exc
-    except ApiUnreachableError as exc:
-        # The heating's electricity per year needs the weather at the place (Open-Meteo).
-        raise ApplyError(
-            "Die Wetterdaten für die Heizung sind gerade nicht erreichbar, nichts gespeichert. "
-            f"Versuchen Sie es später noch einmal ({exc})."
-        ) from exc
+    _check_documents(paths, new_profiles_doc, new_components, profile_id)
     return ApplyPlan(
         proposal=proposal,
         old_profiles=profiles,

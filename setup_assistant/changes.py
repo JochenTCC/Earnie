@@ -104,32 +104,37 @@ def _component_changes(plan: ApplyPlan, created: dict) -> list[Change]:
     return changes
 
 
+def _live_change(old: dict[str, dict], new: dict[str, dict], live_id: str) -> list[Change]:
+    live_old, live_new = old.get(live_id), new[live_id]
+    if live_old is None:
+        return [Change("Ist-Szenario", live_new["label"], NEW)]
+    details = _field_changes(live_old.get("settings") or {}, live_new["settings"])
+    return [Change("Ist-Szenario", live_new["label"], CHANGED, details)] if details else []
+
+
+def _own_scenario_change(old_entry: dict | None, new_entry: dict) -> list[Change]:
+    if old_entry is None:
+        return [Change("Vergleichsszenario", new_entry["label"], NEW)]
+    details = _field_changes(
+        {"label": old_entry.get("label"), **(old_entry.get("settings") or {})},
+        {"label": new_entry["label"], **new_entry["settings"]},
+    )
+    return [Change("Vergleichsszenario", new_entry["label"], CHANGED, details)] if details else []
+
+
 def _scenario_changes(plan: ApplyPlan, created: dict) -> list[Change]:
     old = _by_id(plan.old_scenarios)
     new = _by_id(plan.scenarios_doc["scenarios"])
-    changes: list[Change] = []
-    live_old, live_new = old.get(plan.live_id), new[plan.live_id]
-    if live_old is None:
-        changes.append(Change("Ist-Szenario", live_new["label"], NEW))
-    else:
-        details = _field_changes(live_old.get("settings") or {}, live_new["settings"])
-        if details:
-            changes.append(Change("Ist-Szenario", live_new["label"], CHANGED, details))
+    changes = _live_change(old, new, plan.live_id)
     old_own = list(created.get("scenario_ids") or [])
     new_own = list(plan.new_created.get("scenario_ids") or [])
     for sid in new_own:
-        if sid not in old_own or sid not in old:
-            changes.append(Change("Vergleichsszenario", new[sid]["label"], NEW))
-            continue
-        details = _field_changes(
-            {"label": old[sid].get("label"), **(old[sid].get("settings") or {})},
-            {"label": new[sid]["label"], **new[sid]["settings"]},
-        )
-        if details:
-            changes.append(Change("Vergleichsszenario", new[sid]["label"], CHANGED, details))
-    for sid in old_own:
-        if sid not in new_own and sid in old:
-            changes.append(Change("Vergleichsszenario", old[sid].get("label", sid), REMOVED))
+        changes += _own_scenario_change(old.get(sid) if sid in old_own else None, new[sid])
+    changes += [
+        Change("Vergleichsszenario", old[sid].get("label", sid), REMOVED)
+        for sid in old_own
+        if sid not in new_own and sid in old
+    ]
     return changes
 
 
