@@ -2,6 +2,10 @@
 
 Archive of completed work. Open todos → [Backlog.md](Backlog.md) · Bugfixes → [Backlog-Bugfixes.md](Backlog-Bugfixes.md).
 
+### SE forecast mode: PV forecast one hour late (2026-12-11)
+
+- [x] **SE forecast mode planned the PV forecast one hour late (found 2026-12-11 in the code review of SUSI P3b)** `[bug]`: `simulation/forecast_mode.PvForecastSource` gave slot hour `h` the day-1 forecast GTI stamped `h`, which Open-Meteo stamps as the mean of the preceding hour; the booked PV (`OpenMeteoClimateBundle.pv_kw_at`) and the Live forecast read stamp `h + 1` since the archive fix of 2026-11-28. The per-month scaling to the booked PV fixed only the total, not the hour shift; the P3b temperature was paired with the wrong GTI hour for the same reason. Fix: `PvForecastSource._slot_kw` reads GTI stamped `h + 1` with the air temperature stamped `h`; a slot without a next stamp (end of the window, hour before the skipped spring hour) is night (0), a missing run stays NaN and fails loud as before. Tests: `tests/test_se_forecast_mode.py::test_pv_forecast_reads_the_archive_stamps_of_the_booked_pv` (new, red on the unfixed code); `test_pv_forecast_is_scaled_to_the_months_booked_total` encoded the old stamp and now expects slot 11 for stamp 12.
+
 ### SUSI P3b — PV temperature model (2026-12-11)
 
 - [x] **SUSI P3b — PV temperature model** `[feat]` *(planned for 2.9 on 2026-12-11, maintainer; before: prototype phase in Version 2.+1)*: SUSI DC temperature model (−0.47 %/K, cell = T_a + 30 K, `temperature_2m` from the Open-Meteo bundle) and `dc_loss_fraction` per PV system; inverter losses stay with the existing η_inv. **Supersedes** the former Version 2.+1 item *Backtest PV model: add a performance ratio per PV system* (same finding, viability study 2026-10-24: `irradiance_wm2_to_pv_kw` gives 1610 kWh/kWp·a for a 30° south roof at 47.2° N in 2025 versus roughly 1100–1300 in practice; default must be explicit; check the interplay with `data/pv_tuner.py` and the Adaptation epic); retire `--pv-pr` in `studies/viability` afterwards.

@@ -59,13 +59,34 @@ class PvForecastSource:
         self._climate = ModeledClimateContext.from_scenario(scenario_params)
         self._months: dict[tuple[int, int], pd.Series] = {}
 
+    @staticmethod
+    def _slot_kw(wm2: pd.Series, hour: pd.Timestamp, temperature: pd.Series, system) -> float:
+        """PV kW of slot hour ``h`` as the booked PV (``OpenMeteoClimateBundle.pv_kw_at``):
+        GTI stamped ``h + 1`` (mean of the preceding hour) with the air temperature stamped
+        ``h``. NaN where the run is not archived."""
+        from data.open_meteo_solar_archive import irradiance_wm2_to_pv_kw
+
+        following = hour + pd.Timedelta(hours=1)
+        if following not in wm2.index:
+            # Last hour of the window or the hour before the skipped spring hour: night,
+            # as in the archive; a missing run stays NaN.
+            return float("nan") if pd.isna(wm2.loc[hour]) else 0.0
+        value = wm2.loc[following]
+        if pd.isna(value):
+            return float("nan")
+        return irradiance_wm2_to_pv_kw(
+            float(value),
+            float(system.kwp),
+            air_temperature_c=_temperature_at(temperature, hour),
+            dc_loss_fraction=system.dc_loss_fraction,
+        )
+
     def _raw_month_kw(self, first: date, last: date) -> pd.Series:
         from data.open_meteo_solar_archive import (
             fetch_hourly_tilted_irradiance_day1_forecast_wm2_series,
-            irradiance_wm2_to_pv_kw,
         )
 
-        # Same PV model as the booked PV (SUSI P3b): air temperature from the archive.
+        # Same PV model and stamps as the booked PV (SUSI P3b): air temperature from the archive.
         temperature = self._climate.archive_temperature_c(first.year)
         total: pd.Series | None = None
         for system in self._climate.pv_systems:
@@ -79,17 +100,12 @@ class PvForecastSource:
                 timezone=self._climate.timezone,
                 horizon=self._climate.horizon,
             )
+            # The hour repeated in autumn shows up twice on the wall clock; the slots know one.
+            wm2 = wm2[~wm2.index.duplicated(keep="first")]
             kw = pd.Series(
                 [
-                    float("nan")
-                    if pd.isna(value)
-                    else irradiance_wm2_to_pv_kw(
-                        value,
-                        float(system.kwp),
-                        air_temperature_c=_temperature_at(temperature, stamp),
-                        dc_loss_fraction=system.dc_loss_fraction,
-                    )
-                    for stamp, value in wm2.items()
+                    self._slot_kw(wm2, hour, temperature, system)
+                    for hour in wm2.index
                 ],
                 index=wm2.index,
                 dtype=float,

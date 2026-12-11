@@ -322,7 +322,14 @@ class _FakePv:
         return [self.actual_kw] * len(slots)
 
 
-def _pv_source(monkeypatch, wm2: pd.Series, *, actual_kw: float = 2.0, kwp: float = 10.0):
+def _pv_source(
+    monkeypatch,
+    wm2: pd.Series,
+    *,
+    actual_kw: float = 2.0,
+    kwp: float = 10.0,
+    temperature: pd.Series | None = None,
+):
     from data.modeled_climate import ModeledClimateContext, ModeledPvSystem
     from data.open_meteo_solar_archive import TiltedSurface
 
@@ -330,7 +337,9 @@ def _pv_source(monkeypatch, wm2: pd.Series, *, actual_kw: float = 2.0, kwp: floa
     systems = [ModeledPvSystem("a", "A", TiltedSurface(30.0, 0.0), kwp, 0.0)] if kwp else []
     climate = ModeledClimateContext(lat=47.0, lon=9.0, timezone="Europe/Vienna", pv_systems=systems)
     monkeypatch.setattr(
-        climate, "archive_temperature_c", lambda _year: pd.Series(-5.0, index=wm2.index)
+        climate,
+        "archive_temperature_c",
+        lambda _year: pd.Series(-5.0, index=wm2.index) if temperature is None else temperature,
     )
     monkeypatch.setattr(ModeledClimateContext, "from_scenario", classmethod(lambda cls, _p: climate))
     monkeypatch.setattr(
@@ -350,7 +359,24 @@ def test_pv_forecast_is_scaled_to_the_months_booked_total(monkeypatch):
     source = _pv_source(monkeypatch, pd.Series(values, index=hours))
     planned = source.kw_for_slots([ts.to_pydatetime() for ts in hours])
     assert sum(planned) == pytest.approx(2.0 * len(hours), rel=1e-3)
-    assert planned[12] > 0.0 and planned[11] == 0.0
+    # Stamp 12 is the mean of 11-12 (preceding hour), so it belongs to slot 11 as in the archive.
+    assert planned[11] > 0.0 and planned[12] == 0.0
+
+
+def test_pv_forecast_reads_the_archive_stamps_of_the_booked_pv(monkeypatch):
+    """Slot h: GTI stamped h + 1 with the air temperature stamped h, like the booked PV."""
+    hours = _june_hours()
+    values = np.where(np.isin(hours.hour, [12, 14]), 500.0, 0.0)
+    # -5 °C gives the STC cell temperature (factor 1), 45 °C gives 1 - 0.0047 × 50 = 0.765.
+    temps = np.select([hours.hour == 11, hours.hour == 13], [-5.0, 45.0], 100.0)
+    source = _pv_source(
+        monkeypatch,
+        pd.Series(values, index=hours),
+        temperature=pd.Series(temps, index=hours),
+    )
+    planned = source.kw_for_slots([datetime(2026, 6, 2, h) for h in (11, 12, 13, 14)])
+    assert planned[1] == 0.0 and planned[3] == 0.0
+    assert planned[2] / planned[0] == pytest.approx(0.765, rel=1e-3)
 
 
 def test_pv_forecast_holds_the_hour_on_quarter_hour_slots(monkeypatch):
