@@ -1,6 +1,6 @@
 {
   "engine": {
-    "earnie_version": "2.8.0-dev.44",
+    "earnie_version": "2.9.0-dev.1",
     "solver": "highs",
     "solver_mode": "strict",
     "highspy": "1.15.1",
@@ -14,12 +14,12 @@
   "metrics": {
     "status_optimal": 1,
     "n_slots": 192,
-    "cost_euro": 10.368125,
-    "import_kwh": 41.4725,
+    "cost_euro": 10.99375,
+    "import_kwh": 43.975,
     "export_kwh": 0.0,
-    "battery_throughput_kwh": 1.9025,
+    "battery_throughput_kwh": 1.895,
     "plausibility_failures": 0.0,
-    "peak_import_kw": 7.34,
+    "peak_import_kw": 7.36,
     "capacity_charge_eur": 0.0,
     "consumer_kwh_wp": 20.285
   },
@@ -28,14 +28,14 @@
     "diff_slots": null
   },
   "baseline": {
-    "git_sha": "69c50cf4fa65df94eb7aed0024debe79bd90c14a",
-    "recorded_at": "2026-11-28T18:36:18Z",
+    "git_sha": "b722f1cfcf82f27832c2f6879998dbf948908876",
+    "recorded_at": "2026-12-11T19:10:33Z",
     "source": "update-golden"
   },
   "inputs": {
     "files": {
       "fixtures/backtesting_scenarios.json": "bb7bc335ef4482ee",
-      "fixtures/components.json": "ec06eec9361e36e3",
+      "fixtures/components.json": "68a4175b360ec479",
       "fixtures/config.json": "baa554596553a69b",
       "fixtures/cons_data.csv": "865c6c59585a3c10",
       "fixtures/cons_data.meta.json": "518b553dbff2d5c2",
@@ -55,14 +55,14 @@
       "case.inputs": "f15175fd1ff85886"
     },
     "series": {
-      "pv_kw": "72f5b4097db99488",
+      "pv_kw": "23d951c0edcd8d55",
       "baseload_kw": "e181bfd0f8e5ae65",
       "k_act": "fa22dd4f7e53cbfc",
       "k_push_act": "8ead31b0410d1073"
     },
     "sums": {
       "n_slots": 192.0,
-      "pv_kwh": 17.074,
+      "pv_kwh": 14.563,
       "baseload_kwh": 3.888,
       "k_act_mean": 25.0
     }
