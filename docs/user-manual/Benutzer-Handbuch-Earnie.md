@@ -499,7 +499,18 @@ Die Abschnitte folgen der Navigation: zuerst die Seiten unter **Betrieb** (Cockp
 
 ### Cockpit
 
-Das **Cockpit** unter **Betrieb → Cockpit** ist die Alltagsansicht für den Haushalt. Der Link **Zum Monitor** führt zur ausführlichen Ansicht mit allen Charts.
+Das **Cockpit** unter **Betrieb → Cockpit** ist die Alltagsansicht für den Haushalt. Es zeigt Karten untereinander, am Handy in einer Spalte. Der Link **Zum Monitor** unten führt zur ausführlichen Ansicht mit allen Charts.
+
+1. **Was Earnie gerade tut:** ein Satz mit Grund, z. B. „Die Sonne lädt gerade die Batterie.“, darunter die Uhrzeit des letzten Plans und ob Earnie die Anlage erreicht.
+2. **Energie gerade:** Sonne, Netz (Bezug oder Einspeisung), Batterie und Hausverbrauch, live gemessen.
+3. **Mit Earnie gespart:** dieselbe Zahl wie im Monitor, aus dem Ersparnis-Buch.
+4. **Batterie:** Ladestand und ob sie gerade lädt, das Haus versorgt oder wartet.
+5. **Je E-Auto:** angeschlossen oder nicht, Ladestand und eine geschätzte Reichweite („ca.“, mit 18 kWh je 100 km gerechnet), darunter die Eingaben.
+6. **Als Nächstes:** die nächsten Schritte aus dem Plan der kommenden 24 Stunden, z. B. „17 Uhr · 🔋 versorgt das Haus“.
+7. **Preis und Sonne:** der Preis jetzt, die günstigsten zwei Stunden der kommenden 24 Stunden, ein Farbstreifen (grün günstig, gelb mittel, rot teuer) und die geplante Sonnenenergie für den Rest von heute und für morgen.
+8. **Abwesenheit:** siehe unten.
+
+Fehlt ein Gerät, fehlt seine Karte. Ohne aktuellen Plan sagt der erste Satz das, und die Karten zu Preis und Plan bleiben leer. Kann Earnie einen Live-Wert nicht lesen, steht das auf der Karte.
 
 **Eingaben:** Im Cockpit lassen sich die Alltagswünsche einstellen, die sonst nur die Smarthome-Oberfläche anbietet. Je E-Auto:
 
@@ -512,7 +523,7 @@ Diese Eingaben gelten **nur bis zur nächsten Fertig-Zeit**. Darunter steht je E
 
 Unter jeder Eingabe steht, woher der gültige Wert kommt: „im Cockpit geändert … · gilt bis …“, „aus dem Smarthome“ oder „Standard aus dem Hausprofil“. Cockpit und Smarthome dürfen denselben Wert ändern; es gilt die **jüngste Änderung**. Ändert jemand den Wert danach im Smarthome, gilt wieder der Smarthome-Wert. Ändern beide fast gleichzeitig (innerhalb von 15 Minuten), gilt der Smarthome-Wert. Ein Neustart von Earnie schaltet nichts um. Die Smarthome-Oberfläche zeigt nach einer Cockpit-Änderung weiter ihren eigenen Wert an.
 
-**Abwesenheit:** **Ich bin verreist** mit **Zurück am** schaltet den Abwesenheitsmodus bis zum Rückkehrdatum ein (siehe [Abwesenheitsmodus](../konfiguration/flexible-verbraucher.md#abwesenheitsmodus-live)). Ein Rückkehrdatum ist Pflicht. Meldet das Smarthome Abwesenheit, gilt sie zusätzlich; aufheben lässt sie sich nur im Smarthome.
+**Abwesenheit:** **Ich bin verreist** mit **Zurück am** (Voreinstellung: in einer Woche) schaltet den Abwesenheitsmodus bis zum Rückkehrdatum ein (siehe [Abwesenheitsmodus](../konfiguration/flexible-verbraucher.md#abwesenheitsmodus-live)). Ein Rückkehrdatum ist Pflicht. Meldet das Smarthome Abwesenheit, gilt sie zusätzlich; aufheben lässt sie sich nur im Smarthome.
 
 Sind die gespeicherten Eingaben nicht lesbar, zeigt das Cockpit den Fehler und **Eingaben zurücksetzen**; Earnie plant bis dahin ohne die Cockpit-Werte.
 

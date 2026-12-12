@@ -1,0 +1,222 @@
+"""Card contents of the Cockpit prototype A „Auf einen Blick“ (epic Cockpit, phase P5).
+
+Pure functions, no Streamlit and no I/O, like ``ui.cockpit_status``: they read the plan
+slots of ``StatusFacts`` (from the current slot on) and live values the page passes in.
+
+- ``next_steps``: the next changes in the plan („17 Uhr 🔋 versorgt das Haus“).
+- ``price_view``: price now, cheapest two hours of the coming day, a strip in thirds.
+- ``pv_days``: planned sun energy for the rest of today and for tomorrow.
+- ``ev_reach_km``: estimated reach from SoC and capacity with a fixed consumption.
+- ``flow_lines``: the live power flow as a few plain lines (sun, grid, battery, house).
+
+Wording as in the status sentence: plain words, prices in ct, times of day. Only the flow
+and the PV energy show kW / kWh, as measured or planned amounts.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+
+from ui.cockpit_status import SLOT, PlanSlot, StatusFacts, _ct, _time
+
+# Placeholder until a house profile field per EV exists: kWh per 100 km (shown with „ca.“).
+EV_CONSUMPTION_KWH_PER_100KM = 18.0
+NEXT_STEPS_LOOKAHEAD = timedelta(hours=24)
+PRICE_DAY = timedelta(hours=24)
+CHEAP_WINDOW = timedelta(hours=2)
+_ACTIVE_KW = 0.1  # below this a device counts as idle (same order as the status rules)
+
+BATTERY_CHARGE = "charge"
+BATTERY_DISCHARGE = "discharge"
+BATTERY_IDLE = "idle"
+PRICE_LOW, PRICE_MID, PRICE_HIGH = "low", "mid", "high"
+
+
+# --- next steps -----------------------------------------------------------------------------
+
+
+def battery_mode(slot: PlanSlot) -> str:
+    if slot.battery_kw > _ACTIVE_KW:
+        return BATTERY_CHARGE
+    if slot.battery_kw < -_ACTIVE_KW:
+        return BATTERY_DISCHARGE
+    return BATTERY_IDLE
+
+
+def _battery_text(slot: PlanSlot) -> str | None:
+    mode = battery_mode(slot)
+    if mode == BATTERY_CHARGE:
+        if slot.grid_kw > _ACTIVE_KW:
+            return f"🔋 lädt günstig aus dem Netz ({_ct(slot.price_ct)})"
+        return "🔋 lädt mit Sonnenstrom"
+    if mode == BATTERY_DISCHARGE:
+        return "🔋 versorgt das Haus"
+    return None
+
+
+@dataclass(frozen=True)
+class NextStep:
+    start: datetime
+    text: str
+
+
+def _slot_state(slot: PlanSlot) -> tuple[str, bool, bool]:
+    return battery_mode(slot), slot.ev_kw > _ACTIVE_KW, slot.heat_kw > _ACTIVE_KW
+
+
+def _changes(prev: PlanSlot, slot: PlanSlot) -> list[str]:
+    """What starts in ``slot`` compared with ``prev``; ends are not listed."""
+    old_battery, old_ev, old_heat = _slot_state(prev)
+    battery, ev, heat = _slot_state(slot)
+    texts: list[str] = []
+    if battery != old_battery:
+        text = _battery_text(slot)
+        if text:
+            texts.append(text)
+    if ev and not old_ev:
+        texts.append("🚗 lädt")
+    if heat and not old_heat:
+        texts.append("♨️ Wärmepumpe heizt")
+    return texts
+
+
+def next_steps(facts: StatusFacts, *, limit: int = 3) -> list[NextStep]:
+    """The next ``limit`` starts within ``NEXT_STEPS_LOOKAHEAD``; empty without a plan."""
+    if facts.no_plan or not facts.slots:
+        return []
+    end = facts.slots[0].start + NEXT_STEPS_LOOKAHEAD
+    steps: list[NextStep] = []
+    for prev, slot in zip(facts.slots, facts.slots[1:]):
+        if slot.start >= end:
+            break
+        steps.extend(NextStep(slot.start, text) for text in _changes(prev, slot))
+        if len(steps) >= limit:
+            break
+    return steps[:limit]
+
+
+def step_label(step: NextStep, now: datetime) -> str:
+    return f"{_time(step.start, now)} · {step.text}"
+
+
+# --- prices ---------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class PriceView:
+    now_ct: float
+    cheapest_start: datetime | None  # start of the cheapest two hours, None if too few slots
+    cheapest_avg_ct: float | None
+    strip: tuple[tuple[datetime, float, str], ...]  # (start, ct, PRICE_LOW / MID / HIGH)
+
+
+def _thirds(prices: list[float]) -> tuple[float, float]:
+    ordered = sorted(prices)
+    n = len(ordered)
+    return ordered[n // 3], ordered[(2 * n) // 3]
+
+
+def _band(price: float, low_cut: float, high_cut: float) -> str:
+    if price < low_cut:
+        return PRICE_LOW
+    if price < high_cut:
+        return PRICE_MID
+    return PRICE_HIGH
+
+
+def _cheapest_window(slots: list[PlanSlot]) -> tuple[datetime, float] | None:
+    width = int(CHEAP_WINDOW / SLOT)
+    if len(slots) < width:
+        return None
+    best: tuple[datetime, float] | None = None
+    for i in range(len(slots) - width + 1):
+        avg = sum(s.price_ct for s in slots[i : i + width]) / width
+        if best is None or avg < best[1]:
+            best = (slots[i].start, avg)
+    return best
+
+
+def price_view(facts: StatusFacts) -> PriceView | None:
+    """Prices of the coming ``PRICE_DAY`` from the plan; ``None`` without a plan."""
+    if facts.no_plan or not facts.slots:
+        return None
+    end = facts.slots[0].start + PRICE_DAY
+    day = [s for s in facts.slots if s.start < end]
+    low_cut, high_cut = _thirds([s.price_ct for s in day])
+    strip = tuple((s.start, s.price_ct, _band(s.price_ct, low_cut, high_cut)) for s in day)
+    cheapest = _cheapest_window(day)
+    return PriceView(
+        now_ct=day[0].price_ct,
+        cheapest_start=cheapest[0] if cheapest else None,
+        cheapest_avg_ct=cheapest[1] if cheapest else None,
+        strip=strip,
+    )
+
+
+def price_line(view: PriceView, now: datetime) -> str:
+    text = f"Jetzt {_ct(view.now_ct)}"
+    if view.cheapest_start is not None and view.cheapest_avg_ct is not None:
+        end = view.cheapest_start + CHEAP_WINDOW
+        text += (
+            f" · am günstigsten {_time(view.cheapest_start, now)} bis {_time(end, now)}"
+            f" (ca. {_ct(view.cheapest_avg_ct)})"
+        )
+    return text
+
+
+# --- sun ------------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class PvDays:
+    today_rest_kwh: float
+    tomorrow_kwh: float | None  # None when the plan does not cover all of tomorrow
+
+
+def pv_days(facts: StatusFacts) -> PvDays | None:
+    if facts.no_plan or not facts.slots:
+        return None
+    today = facts.now.date()
+    tomorrow = today + timedelta(days=1)
+    hours = SLOT.total_seconds() / 3600.0
+    today_kwh = sum(s.pv_kw for s in facts.slots if s.start.date() == today) * hours
+    tomorrow_slots = [s for s in facts.slots if s.start.date() == tomorrow]
+    full_day = len(tomorrow_slots) >= int(timedelta(days=1) / SLOT) - 4  # DST days: 92 slots
+    tomorrow_kwh = sum(s.pv_kw for s in tomorrow_slots) * hours if full_day else None
+    return PvDays(today_rest_kwh=today_kwh, tomorrow_kwh=tomorrow_kwh)
+
+
+# --- EV ------------------------------------------------------------------------------------
+
+
+def ev_reach_km(soc_percent: float | None, capacity_kwh: float | None) -> int | None:
+    """Estimated reach, rounded to 10 km; ``None`` without SoC or capacity."""
+    if soc_percent is None or not capacity_kwh or capacity_kwh <= 0:
+        return None
+    energy = max(0.0, min(100.0, float(soc_percent))) / 100.0 * float(capacity_kwh)
+    return int(round(energy / EV_CONSUMPTION_KWH_PER_100KM * 100.0 / 10.0)) * 10
+
+
+# --- live flow ------------------------------------------------------------------------------
+
+
+def flow_lines(power: dict[str, float]) -> list[str]:
+    """Live power (``ehal_live.read_live_power_kw``: grid + = import, battery + = discharge)."""
+    from ui.number_format import format_decimal
+
+    def kw(value: float) -> str:
+        return f"{format_decimal(abs(value), 1)} kW"
+
+    lines = [f"☀️ Sonne {kw(power['pv'])}" if power["pv"] > _ACTIVE_KW else "☀️ Sonne: keine"]
+    grid = power["grid"]
+    if grid > _ACTIVE_KW:
+        lines.append(f"🔌 Netz: Bezug {kw(grid)}")
+    elif grid < -_ACTIVE_KW:
+        lines.append(f"🔌 Netz: Einspeisung {kw(grid)}")
+    battery = power["battery"]
+    if battery > _ACTIVE_KW:
+        lines.append(f"🔋 Batterie gibt {kw(battery)} ab")
+    elif battery < -_ACTIVE_KW:
+        lines.append(f"🔋 Batterie lädt mit {kw(battery)}")
+    lines.append(f"🏠 Haus braucht {kw(power['house'])}")
+    return lines

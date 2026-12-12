@@ -400,3 +400,13 @@ SANKEY_SOLL_PLACEHOLDER_LINK_COLOR = color_from_hsl(
 )
 _ALPHA_SANKEY_DEFAULT_LINK = 0.25
 SANKEY_DEFAULT_LINK_COLOR = color_from_hsl(0.0, 0.0, 70.0, _ALPHA_SANKEY_DEFAULT_LINK)
+
+
+# --- Cockpit price strip (P5): thirds of the coming day's prices ---------------------------
+
+_HSL_PRICE_LOW = (120.0, 45.0, 55.0)
+_HSL_PRICE_MID = (48.0, 85.0, 60.0)
+_HSL_PRICE_HIGH = (8.0, 60.0, 62.0)  # muted: red marks only the upper third
+COCKPIT_PRICE_LOW = color_from_hsl(*_HSL_PRICE_LOW)
+COCKPIT_PRICE_MID = color_from_hsl(*_HSL_PRICE_MID)
+COCKPIT_PRICE_HIGH = color_from_hsl(*_HSL_PRICE_HIGH)

@@ -195,9 +195,11 @@ def _on_reset_file() -> None:
         st.session_state[_ERROR_KEY] = str(exc)
 
 
-def _render_ev(state: dict, ev: dict, now: datetime) -> None:
+def render_ev_inputs(state: dict, ev: dict, now: datetime, *, heading: bool = True) -> None:
+    """Inputs E1–E3 and the weekly plan of one EV (P5: inside its card, without heading)."""
     cid = str(ev["id"])
-    st.subheader(f"🚗 {_ev_label(ev)}")
+    if heading:
+        st.subheader(f"🚗 {_ev_label(ev)}")
     st.caption("Nur bis zur nächsten Fertig-Zeit – danach gilt wieder der Wochenplan.")
     deadline, ready_origin = active_input(state, ev, store.KIND_READY_BY, now)
     limit, limit_origin = active_input(state, ev, store.KIND_LIMIT_SOC, now)
@@ -247,16 +249,19 @@ def _render_ev(state: dict, ev: dict, now: datetime) -> None:
     render_week_plan(ev)
 
 
-def _render_absence(state: dict, now: datetime) -> None:
+def render_absence_input(state: dict, now: datetime, *, heading: bool = True) -> None:
+    """Input E4 (P5: as its own card, without heading)."""
     from optimizer.absent_mode import resolve_absent_status
 
-    st.subheader("🏖️ Abwesenheit")
+    if heading:
+        st.subheader("🏖️ Abwesenheit")
     until = store.absence_until(state, now)
     st.session_state[_key("absent")] = until is not None
     if until is not None:
         st.session_state[_key("absent_until")] = until.date()
     elif _key("absent_until") not in st.session_state:
         st.session_state[_key("absent_until")] = now.date() + timedelta(days=7)
+    st.toggle("Ich bin verreist", key=_key("absent"), on_change=_on_absence)
     st.date_input(
         "Zurück am",
         key=_key("absent_until"),
@@ -264,7 +269,6 @@ def _render_absence(state: dict, now: datetime) -> None:
         format="DD.MM.YYYY",
         on_change=_on_absence if until is not None else None,
     )
-    st.toggle("Ich bin verreist", key=_key("absent"), on_change=_on_absence)
     if until is not None:
         st.caption(f"im Cockpit eingeschaltet · gilt bis {fmt_moment(until, now, is_end=False)}")
     status = resolve_absent_status()
@@ -275,9 +279,19 @@ def _render_absence(state: dict, now: datetime) -> None:
         )
 
 
-def render_cockpit_inputs() -> None:
-    """The input block of the Cockpit page."""
-    now = _now()
+def ev_consumers() -> list[dict]:
+    return _ev_consumers()
+
+
+def ev_label(ev: dict) -> str:
+    return _ev_label(ev)
+
+
+def load_inputs_state() -> dict | None:
+    """The inputs file for this run; ``None`` after showing its error and the reset button.
+
+    Also shows the error of the last write (callbacks put it in the session).
+    """
     error = st.session_state.get(_ERROR_KEY)
     try:
         state = store.load_state()
@@ -291,9 +305,22 @@ def render_cockpit_inputs() -> None:
             on_click=_on_reset_file,
             help="Ersetzt die Datei durch eine leere; alle Cockpit-Ausnahmen entfallen.",
         )
-        return
+        return None
     if error:
         st.error(error)
+    return state
+
+
+def inputs_now() -> datetime:
+    return _now()
+
+
+def render_cockpit_inputs() -> None:
+    """All inputs as one block (P3/P4 layout; the P5 page places them in cards)."""
+    now = _now()
+    state = load_inputs_state()
+    if state is None:
+        return
     for ev in _ev_consumers():
-        _render_ev(state, ev, now)
-    _render_absence(state, now)
+        render_ev_inputs(state, ev, now)
+    render_absence_input(state, now)
