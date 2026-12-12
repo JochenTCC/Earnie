@@ -3,9 +3,10 @@
 Drawn height = total flow / reference, between a floor that still fits the node labels and
 the full height. Total flow = sum of the sources (PV + grid import + battery discharge);
 reference = peak of the total flow in the Produktiv-Log of the last 7 days
-(``runtime_store.power_flow_peak``). The chart box keeps its size (the page does not jump on
-a refresh): on desktop and tablet only the Sankey trace shrinks inside it (``domain.y``),
-on phones (no aspect box) the figure height follows the same fraction.
+(``runtime_store.power_flow_peak``). Desktop and tablet: the aspect box itself shrinks by the
+fraction (``ui.chart_aspect.render_plotly_with_aspect(height_fraction=...)``), so no empty
+space stays below the Sankey; phones: the figure height follows the same fraction. The page
+below moves only when the fraction changes by a ``FRACTION_STEP``.
 """
 from __future__ import annotations
 
@@ -36,13 +37,6 @@ def flow_fraction(total_kw: float, reference_kw: float, *, floor: float) -> floa
     raw = max(0.0, float(total_kw)) / float(reference_kw)
     stepped = round(raw / FRACTION_STEP) * FRACTION_STEP
     return round(min(1.0, max(float(floor), stepped)), 4)
-
-
-def domain_y(fraction: float) -> list[float]:
-    """Vertical domain of the Sankey trace: ``fraction`` of the box, anchored at the top."""
-    if not 0.0 < fraction <= 1.0:
-        raise ValueError(f"Anteil muss in (0, 1] liegen (ist {fraction}).")
-    return [round(1.0 - fraction, 4), 1.0]
 
 
 def scale_caption(total_kw: float, reference_kw: float | None) -> str:

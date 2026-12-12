@@ -102,6 +102,11 @@ def test_desktop_chart_drops_its_height_and_stretches_into_its_box(captured, mon
     assert "min-height: 660px" in captured["markdown"][0]
 
 
+def test_height_fraction_outside_zero_to_one_is_rejected():
+    with pytest.raises(ValueError, match="Höhenanteil"):
+        chart_aspect.render_plotly_with_aspect(go.Figure(), chart_id="sankey", height_fraction=0.0)
+
+
 def test_phone_chart_keeps_its_own_height(captured, monkeypatch):
     monkeypatch.setattr(chart_aspect, "is_phone_request", lambda: True)
     fig = go.Figure()

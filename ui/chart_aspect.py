@@ -44,19 +44,25 @@ def render_plotly_with_aspect(
     chart_id: str,
     instance: str = "",
     min_height_px: int = DEFAULT_MIN_HEIGHT_PX,
+    height_fraction: float = 1.0,
     **plotly_kwargs,
 ) -> None:
     """``st.plotly_chart`` in the aspect box of *chart_id* (phones: the figure as it is).
 
-    The figure gets the viewer's separators here (``localized_figure``).
+    *height_fraction* (0…1] shrinks the box to that share of its aspect height and of
+    *min_height_px* (Monitor Sankey: share of the 7-day peak flow). The figure gets the
+    viewer's separators here (``localized_figure``).
     """
+    if not 0.0 < height_fraction <= 1.0:
+        raise ValueError(f"Höhenanteil muss in (0, 1] liegen (ist {height_fraction}).")
     if is_phone_request():
         st.plotly_chart(localized_figure(fig), **plotly_kwargs)
         return
     import config
 
-    ratio = config.get_ui_chart_aspect_ratio(chart_id)
+    ratio = config.get_ui_chart_aspect_ratio(chart_id) / height_fraction
     fig.update_layout(height=None)
-    st.markdown(aspect_css(chart_id, ratio, min_height_px=min_height_px), unsafe_allow_html=True)
+    min_px = int(round(min_height_px * height_fraction))
+    st.markdown(aspect_css(chart_id, ratio, min_height_px=min_px), unsafe_allow_html=True)
     with st.container(key=aspect_box_key(chart_id, instance)):
         st.plotly_chart(localized_figure(fig), height="stretch", **plotly_kwargs)
