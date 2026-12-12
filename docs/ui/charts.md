@@ -165,7 +165,7 @@ Chart 1, Chart 2 und das Energiefluss-Diagramm (Sankey) behalten auf Desktop und
 }
 ```
 
-Fehlt ein Wert, gilt 3 (also 3:1). Jeder Chart ist mindestens 320 px hoch, das Sankey mindestens so hoch, wie seine Verbraucher Platz brauchen. Eine Änderung wirkt beim nächsten Neuladen der Seite, ohne Neustart. Auf dem Smartphone behalten die Charts ihre feste Höhe (Chart 1 450 px, Chart 2 520 px, Sankey nach Anzahl der Verbraucher).
+Fehlt ein Wert, gilt 3 (also 3:1). Jeder Chart ist mindestens 320 px hoch, das Sankey mindestens so hoch, wie seine Verbraucher Platz brauchen. Das Sankey wird außerdem nach der aktuellen Gesamtleistung flacher (siehe [Energiefluss (Live-Sankey)](#energiefluss-live-sankey) unter „Höhe nach Gesamtleistung“). Eine Änderung wirkt beim nächsten Neuladen der Seite, ohne Neustart. Auf dem Smartphone behalten die Charts ihre feste Höhe (Chart 1 450 px, Chart 2 520 px, Sankey nach Anzahl der Verbraucher).
 
 ## Navigation nach Chart 1
 

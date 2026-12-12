@@ -55,7 +55,6 @@ def test_reference_must_be_positive():
         sankey_scale.flow_fraction(1.0, 0.0, floor=0.3)
 
 
-
 # --- 7-day peak from the Produktiv-Log --------------------------------------------------
 
 

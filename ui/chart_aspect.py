@@ -3,7 +3,8 @@
 ``ui.chart_aspect_ratios`` in config.json sets the ratio per chart (read on every rerun,
 so a change shows after the next page reload, no restart). On desktop and tablet the chart
 sits in a box whose height the browser derives from its width (CSS ``aspect-ratio``, at
-least ``min_height_px``); the figure drops its own height and stretches to the box. Phones
+least ``min_height_px``; both scaled by ``height_fraction`` when given); the figure drops
+its own height and stretches to the box. Phones
 keep the figure's own height: at 3:1 a chart would be about 120 px high there.
 """
 from __future__ import annotations
