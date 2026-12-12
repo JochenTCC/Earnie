@@ -2,6 +2,16 @@
 
 Archive of completed work. Open todos → [Backlog.md](Backlog.md) · Bugfixes → [Backlog-Bugfixes.md](Backlog-Bugfixes.md).
 
+### Cockpit P7 — Demo mode (2026-12-12)
+
+- [x] **Cockpit P7 — Demo mode** `[dev]`: P5 and P6 replay a recorded day (Prod dump or `house_sim`) with fixed clock times, for talks with households that have no Earnie; inputs change only the display; clearly labelled as an example house. **Done when:** both pages run in demo mode without a backend; inputs there never touch `runtime/cockpit_inputs.json` or the house profile.
+  - **Done (2026-12-12, `main`):** a made-up example day instead of a recorded one (decided 2026-12-12): a public repo cannot carry a day of a real house, and `house_sim` has no plan to show.
+    - `scripts/generate_cockpit_demo_day.py` writes `ui/assets/cockpit_example_day.json` from a fixed story: winter day at 17:30, PV, house battery (covers the evening, holds, recharges in the cheap night, covers the morning), heat pump (night and noon), one EV at 35 % charging at night to 80 %; fixed savings 312 €. The rows are wall-clock quarter hours placed on today (a DST spring night drops the skipped hour).
+    - `ui/cockpit_demo.py`: switch `EARNIE_COCKPIT_DEMO` (`1` on, unset / `0` off, anything else a `ValueError`), loader with validation, banner „Beispielhaus“, inputs and the EV's weekly plan in `st.session_state` (same validation as file and house profile: `validate_state`, `ev_week_plan.with_day_plan`).
+    - `page_home`, `page_home_day`, `cockpit_inputs_panel`, `cockpit_week_plan_panel` take clock, plan, live values, devices, savings and inputs from the demo in demo mode; no smarthome binding there; the links to the Monitor and the start page setting are left out. Origin labels, the ready-by marker and the status sentence follow the inputs; the plan bars do not (no re-planning).
+    - Tests: `tests/test_cockpit_demo.py` (switch, committed file equals the generator, story, DST nights, broken file), `tests/apptest/test_cockpit_demo_apptest.py` (4: both pages with every backend read raising, inputs, absence, weekly plan and the ready-by marker, inputs file absent and house profile unchanged). Looked at in the browser (phone width).
+    - Docs: handbook § Mein Tag (Beispielhaus), `docs/einrichtung/container.md` (variable), release notes draft.
+
 ### Cockpit P4 — Weekly calendar (2026-12-12)
 
 - [x] **Cockpit P4 — Weekly calendar** `[feat]`: Monday to Sunday with ready-by time and daily target, writes `charging_schedule.weekday` / `weekend` in the house profile (`ready_by_hour`, `daily_rest_soc`) with the same validation as the house configurator. In the Cockpit „nur morgen“ (P3, expires) and „jede Woche“ (P4, house profile) are clearly apart. **Done when:** a calendar change is in the house profile and the next plan; the house configurator shows the same values after reload; AppTest add / change / navigate away and back.

@@ -5,7 +5,8 @@ Two rows, „Werktage (Mo–Fr)“ and „Wochenende (Sa–So)“, the house pro
 the daily target (rest SoC). A change is permanent and goes to the house profile
 (``house_config.ev_week_plan``), unlike the inputs above it, which are exceptions until the
 next ready-by time (P3). The house file is the truth: each run seeds the widgets from it,
-writes run in ``on_change`` callbacks (rule ``streamlit-ui-state.mdc``).
+writes run in ``on_change`` callbacks (rule ``streamlit-ui-state.mdc``). In demo mode (P7)
+the plan of the example EV lives in the browser session (``ui/cockpit_demo.py``).
 """
 from __future__ import annotations
 
@@ -13,6 +14,7 @@ import streamlit as st
 
 import config
 from house_config import ev_week_plan as plan
+from ui import cockpit_demo as demo
 
 _ERROR_KEY = "cockpit_week_plan_error"
 _KEY = "cockpit_week::"
@@ -41,8 +43,11 @@ def _save(ev_id: str, day_key: str, **change) -> None:
     from runtime_store.shadow.errors import ConfigReadOnlyError
 
     try:
-        plan.save_day_plan(_house_path(), _active_profile_id(), ev_id, day_key, **change)
-        config.reload_config()
+        if demo.active():
+            demo.save_week_day_plan(ev_id, day_key, **change)
+        else:
+            plan.save_day_plan(_house_path(), _active_profile_id(), ev_id, day_key, **change)
+            config.reload_config()
         st.session_state.pop(_ERROR_KEY, None)
     except (ValueError, KeyError, OSError, ConfigReadOnlyError) as exc:
         st.session_state[_ERROR_KEY] = str(exc)
@@ -102,6 +107,16 @@ def _render_day(ev_id: str, day_key: str, block: dict | None) -> None:
         st.caption("Ohne Tagesziel gespeichert: kein tägliches Laden an diesem Tagtyp.")
 
 
+def _read_blocks(ev_id: str) -> dict[str, dict | None]:
+    if demo.active():
+        return {d: demo.week_day_plan(ev_id, d) for d in plan.DAY_KEYS}
+    from house_config.profiles_store import _read_json
+
+    raw = _read_json(_house_path())
+    profile_id = _active_profile_id()
+    return {d: plan.day_plan(raw, profile_id, ev_id, d) for d in plan.DAY_KEYS}
+
+
 def render_week_plan(ev: dict) -> None:
     """The weekly plan of one EV (house profile), below its exceptions."""
     ev_id = str(ev["id"])
@@ -114,11 +129,7 @@ def render_week_plan(ev: dict) -> None:
         if error:
             st.error(error)
         try:
-            from house_config.profiles_store import _read_json
-
-            raw = _read_json(_house_path())
-            profile_id = _active_profile_id()
-            blocks = {d: plan.day_plan(raw, profile_id, ev_id, d) for d in plan.DAY_KEYS}
+            blocks = _read_blocks(ev_id)
         except (ValueError, KeyError, OSError) as exc:
             st.error(f"Wochenplan nicht lesbar: {exc}")
             return

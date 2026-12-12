@@ -9,6 +9,9 @@ itself: the smarthome value shown is the one the daemon stored at its last tick.
 Exceptions expire: „Fertig um“ at the deadline, charge limit and „Jetzt laden“ at the
 deadline of the current charging cycle, absence at the return date. Below each EV the
 permanent weekly plan (P4, ``ui/cockpit_week_plan_panel.py``, house profile).
+
+Demo mode (P7, ``ui/cockpit_demo.py``): the same inputs act on a state in the browser
+session instead of the file, at the demo clock; no input is bound to a smarthome there.
 """
 from __future__ import annotations
 
@@ -20,6 +23,7 @@ import streamlit as st
 import config
 from optimizer import cockpit_inputs_resolve as rule
 from runtime_store import cockpit_inputs as store
+from ui import cockpit_demo as demo
 from ui.pv_snow_panel import fmt_moment
 
 _ERROR_KEY = "cockpit_inputs_error"
@@ -28,7 +32,21 @@ _LIMIT_STEPS = list(range(20, 101, 5))
 
 
 def _now() -> datetime:
+    if demo.active():
+        return demo.day().now
     return datetime.now(ZoneInfo(config.get_planning_timezone()))
+
+
+def read_state() -> dict:
+    """The inputs: the file, or the session state in demo mode (ValueError / OSError as the file)."""
+    return demo.inputs_state() if demo.active() else store.load_state()
+
+
+def _save_state(state: dict) -> None:
+    if demo.active():
+        demo.save_inputs_state(state)
+    else:
+        store.save_state(state)
 
 
 def _key(*parts: str) -> str:
@@ -36,6 +54,8 @@ def _key(*parts: str) -> str:
 
 
 def _ev_consumers() -> list[dict]:
+    if demo.active():
+        return demo.evs()
     from integrations.cockpit_inputs_live import ev_consumers
 
     return ev_consumers(config.get_flexible_consumers())
@@ -46,6 +66,8 @@ def _ev_label(ev: dict) -> str:
 
 
 def _bound(ev: dict, kind: str) -> bool:
+    if demo.active():
+        return False
     from settings import ehal_marker_resolve as markers
 
     marker = {
@@ -104,8 +126,7 @@ def next_deadline(clock: time, now: datetime) -> datetime:
 def _write(change) -> None:
     """Load fresh, apply ``change(state, now)``, save; errors go to the panel."""
     try:
-        state = store.load_state()
-        store.save_state(change(state, _now()))
+        _save_state(change(read_state(), _now()))
         st.session_state.pop(_ERROR_KEY, None)
     except (ValueError, OSError) as exc:
         st.session_state[_ERROR_KEY] = str(exc)
@@ -271,6 +292,8 @@ def render_absence_input(state: dict, now: datetime, *, heading: bool = True) ->
     )
     if until is not None:
         st.caption(f"im Cockpit eingeschaltet · gilt bis {fmt_moment(until, now, is_end=False)}")
+    if demo.active():
+        return
     status = resolve_absent_status()
     if status.get("ehal_live"):
         st.caption(
@@ -294,7 +317,7 @@ def load_inputs_state() -> dict | None:
     """
     error = st.session_state.get(_ERROR_KEY)
     try:
-        state = store.load_state()
+        state = read_state()
     except (ValueError, OSError) as exc:
         st.error(
             f"Die Cockpit-Eingaben sind nicht lesbar: {exc}. Earnie plant ohne sie weiter."

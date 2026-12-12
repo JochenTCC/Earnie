@@ -6,6 +6,10 @@ the power flow, what did it save, battery, each EV with its inputs (P3 / P4), wh
 next, price and sun, absence. A card is missing when its device is missing (no battery,
 no EV). Plan data come from the last live snapshot of the daemon; the battery and EV states
 and the power flow are read live. A failed read is named on its card, never replaced.
+
+Demo mode (P7, ``EARNIE_COCKPIT_DEMO=1``, ``ui/cockpit_demo.py``): every figure comes from
+the example day instead; the page shows the banner „Beispielhaus“ and leaves out the links
+to the Monitor and the start page setting.
 """
 from __future__ import annotations
 
@@ -17,6 +21,7 @@ import streamlit as st
 
 import config
 from ui import cockpit_cards as cards
+from ui import cockpit_demo as demo
 from ui import cockpit_inputs_panel as inputs
 from ui.cockpit_status import CockpitStatus, StatusFacts, cockpit_status, status_facts_from_snapshot
 from ui.help_hint import render_page_title_with_help
@@ -37,6 +42,8 @@ _PRICE_COLORS = {
 
 
 def _now() -> datetime:
+    if demo.active():
+        return demo.day().now
     return datetime.now(ZoneInfo(config.get_planning_timezone()))
 
 
@@ -44,6 +51,8 @@ def _now() -> datetime:
 
 
 def _read_live_power() -> dict[str, float] | None:
+    if demo.active():
+        return dict(demo.day().power)
     from integrations import ehal_live
 
     return ehal_live.read_live_power_kw()
@@ -57,6 +66,9 @@ def _absent() -> bool:
 
 def _plan_facts(now: datetime, *, connected: bool) -> tuple[StatusFacts, datetime | None]:
     """Facts from the last live snapshot and its completion time (``None`` without one)."""
+    if demo.active():
+        example = demo.day()
+        return example.facts(absent=demo.absent(now)), example.planned_at
     from runtime_store.live_display_loader import (
         is_persisted_display_fresh,
         load_live_display_snapshot,
@@ -78,9 +90,20 @@ def _plan_facts(now: datetime, *, connected: bool) -> tuple[StatusFacts, datetim
 
 
 def _has_house_battery() -> bool:
+    if demo.active():
+        return demo.day().battery_soc is not None
     from house_config.powerstation import primary_house_battery
 
     return primary_house_battery(config.get_batteries()) is not None
+
+
+def battery_soc() -> float | None:
+    """House battery SoC % read live; the example value in demo mode."""
+    if demo.active():
+        return demo.day().battery_soc
+    from integrations import ehal_live
+
+    return ehal_live.read_ess_soc()
 
 
 def _safe_read(what: str, ev: dict, read):
@@ -103,6 +126,9 @@ def _plugged(ev: dict) -> bool | None:
 
 def _ev_live(ev: dict) -> tuple[bool | None, float | None, float | None]:
     """(plugged in, SoC %, capacity kWh) read live; ``None`` without binding or on a failed read."""
+    if demo.active():
+        live = demo.ev_live(str(ev["id"]))
+        return live.plugged, live.soc_percent, live.capacity_kwh
     from integrations import ehal_live
     from optimizer.ev_soc_tracking import fetch_loxone_actual_soc_percent
 
@@ -143,13 +169,14 @@ def _render_savings_card(now: datetime) -> None:
     from ui.ledger_kpi import render_ledger_kpi
 
     with _card():
-        render_ledger_kpi(now, None)
+        if demo.active():
+            demo.render_savings(demo.day())
+        else:
+            render_ledger_kpi(now, None)
 
 
 def _render_battery_card(facts: StatusFacts) -> None:
-    from integrations import ehal_live
-
-    soc = ehal_live.read_ess_soc()
+    soc = battery_soc()
     with _card():
         mode = cards.battery_mode(facts.slots[0]) if facts.slots and not facts.no_plan else None
         state = {
@@ -225,6 +252,8 @@ def _render_absence_card(state: dict | None, now: datetime) -> None:
 def render() -> None:
     render_page_title_with_help(_PAGE_TITLE, _HELP, key="home_scope_help", page_docs_key="cockpit")
     now = _now()
+    if demo.active():
+        demo.render_banner(now)
     power = _read_live_power()
     facts, planned_at = _plan_facts(now, connected=power is not None)
     _render_status_card(cockpit_status(facts), planned_at, power is not None, now)
@@ -238,6 +267,8 @@ def render() -> None:
     _render_next_card(facts, now)
     _render_price_card(facts, now)
     _render_absence_card(state, now)
+    if demo.active():
+        return
     from ui.navigation import nav_page
 
     st.page_link(nav_page("monitor"), label="Zum Monitor (alle Charts)", icon="🔋")

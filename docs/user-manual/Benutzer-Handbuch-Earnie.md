@@ -543,6 +543,8 @@ Eine senkrechte Linie markiert „jetzt“. Eine Zeile fehlt, wenn es das Gerät
 
 Die Seiten haben feste Adressen: `/cockpit` und `/monitor`. Die Startseite öffnet zusätzlich unter der Adresse der App ohne Pfad.
 
+**Beispielhaus (Demo-Modus):** Zum Vorführen ohne eigene Anlage zeigen Cockpit und Mein Tag ein ausgedachtes Haus mit PV, Hausbatterie, Wärmepumpe und einem E-Auto an einem Wintertag. Die Uhr steht fest auf 17:30 Uhr am heutigen Tag. Ein blauer Hinweis **Beispielhaus** steht oben auf beiden Seiten. Alle Eingaben und der Wochenplan lassen sich bedienen: Herkunftszeile, Fertig-Marke und Status-Satz folgen ihnen, die Balken des Plans bleiben, denn Earnie plant im Beispielhaus nicht neu. Die Eingaben gelten nur im geöffneten Browser-Tab, nichts davon wird gespeichert. Der Link zum Monitor und die Startseiten-Wahl fehlen. Eingeschaltet wird der Demo-Modus mit der Umgebungsvariable `EARNIE_COCKPIT_DEMO=1` (siehe [Container](../einrichtung/container.md#beispielhaus-für-vorführungen)).
+
 ### Monitor
 
 ![Earnie Monitor](../assets/Live-Monitoring-Chart1-2.png)

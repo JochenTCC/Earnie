@@ -84,6 +84,10 @@ Auf **Smarthome-Backend** und **EHAL-Com** zeigt Earnie „Letzter Aufruf vom Mi
 
 `EARNIE_DEFAULT_START_PAGE` legt fest, mit welcher Seite Earnie öffnet, solange der Nutzer keine Startseite gewählt hat: `cockpit` (Alltagsansicht) oder `monitor` (ausführliche Ansicht mit allen Charts). Ohne Variable öffnet Earnie mit dem Monitor. Ein anderer Wert ist ein Konfigurationsfehler, den die Oberfläche anzeigt. Die Wahl des Nutzers (**Als Startseite verwenden** auf Cockpit oder Monitor, gespeichert als `ui.start_page` in `config.json`) geht der Variable vor. Details: [Benutzer-Handbuch → Cockpit](../user-manual/Benutzer-Handbuch-Earnie.md#cockpit).
 
+## Beispielhaus für Vorführungen
+
+`EARNIE_COCKPIT_DEMO=1` zeigt auf den Seiten Cockpit und Mein Tag ein ausgedachtes Beispielhaus statt der eigenen Anlage, zum Vorführen bei Haushalten ohne Earnie. Die Seiten lesen dann weder Anlage noch Plan noch Ersparnis-Buch, und Eingaben werden nicht gespeichert. `0` oder keine Variable schaltet den Demo-Modus aus; ein anderer Wert ist ein Konfigurationsfehler, den die Seiten anzeigen. Details: [Benutzer-Handbuch → Mein Tag](../user-manual/Benutzer-Handbuch-Earnie.md#mein-tag).
+
 ## Erstinstallation (NAS)
 
 1. Projektordner mit `docker/compose/synology_productive.yml` anlegen (auf der NAS oft als `compose.yaml` kopiert).
