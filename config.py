@@ -393,6 +393,18 @@ class Config:
     def get_ui_price_forecast_page_enabled(self) -> bool:
         return bool(self.get("UI_PRICE_FORECAST_PAGE_ENABLED", default=False))
 
+    def get_ui_start_page(self) -> str:
+        """``cockpit`` or ``monitor`` (``ui.start_page``, else ``EARNIE_DEFAULT_START_PAGE``)."""
+        value = self.get("UI_START_PAGE")
+        if value not in system_settings.START_PAGES:
+            raise RuntimeError(f"UI_START_PAGE not loaded from config.json (got {value!r}).")
+        return value
+
+    def set_ui_start_page(self, page: str) -> None:
+        """Store the user's start page in config.json (``ui.start_page``)."""
+        system_settings.set_ui_start_page(self.config_path, page)
+        self._load_all()
+
     def get_scenario_explorer_conf(self) -> dict:
         """Gibt den Block scenario_explorer_conf aus der JSON-Struktur zurück."""
         return live_scenario.scenario_explorer_conf_snapshot(self)
@@ -691,6 +703,14 @@ def get_ui_streamlit_port() -> int:
 
 def get_ui_price_forecast_page_enabled() -> bool:
     return CONFIG.get_ui_price_forecast_page_enabled()
+
+
+def get_ui_start_page() -> str:
+    return CONFIG.get_ui_start_page()
+
+
+def set_ui_start_page(page: str) -> None:
+    CONFIG.set_ui_start_page(page)
 
 
 def get_scenario_explorer_conf() -> dict:

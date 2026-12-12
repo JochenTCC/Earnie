@@ -80,6 +80,10 @@ LoxBerry setzt `EARNIE_LAN_SUBNET` bei Installation und Upgrade aus der Host-IP.
 
 Auf **Smarthome-Backend** und **EHAL-Com** zeigt Earnie „Letzter Aufruf vom Miniserver: vor X min von IP Y“. Damit lässt sich der Rückkanal ohne zusätzliche Werkzeuge prüfen.
 
+## Startseite der Oberfläche
+
+`EARNIE_DEFAULT_START_PAGE` legt fest, mit welcher Seite Earnie öffnet, solange der Nutzer keine Startseite gewählt hat: `cockpit` (Alltagsansicht) oder `monitor` (ausführliche Ansicht mit allen Charts). Ohne Variable öffnet Earnie mit dem Monitor. Ein anderer Wert ist ein Konfigurationsfehler, den die Oberfläche anzeigt. Die Wahl des Nutzers (**Als Startseite verwenden** auf Cockpit oder Monitor, gespeichert als `ui.start_page` in `config.json`) geht der Variable vor. Details: [Benutzer-Handbuch → Cockpit](../user-manual/Benutzer-Handbuch-Earnie.md#cockpit).
+
 ## Erstinstallation (NAS)
 
 1. Projektordner mit `docker/compose/synology_productive.yml` anlegen (auf der NAS oft als `compose.yaml` kopiert).

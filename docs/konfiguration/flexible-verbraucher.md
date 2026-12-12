@@ -600,7 +600,7 @@ Earnie rät nie. Es ordnet ein Auto nur mit einem dieser Belege zu, in dieser Re
 
 1. **Steckabgleich:** Die Wallbox meldet „angesteckt“, und innerhalb von 5 Minuten meldet genau ein in Frage kommendes Auto über sein eigenes Signal **Auto meldet angesteckt** (`ev.<Kennung>.sens_ev_connected`) dasselbe. Wurde zur selben Zeit noch eine andere Wallbox angesteckt, an der dieses Auto laden dürfte, gilt der Abgleich nicht.
 2. **Probeladung:** Earnie stellt die Wallbox für höchstens 2 Minuten auf den Mindeststrom und beobachtet die **Auto-Ladeleistung** (`ev.<Kennung>.sens_ev_charge_power`) der Kandidaten. Lädt genau ein Auto mit mindestens 500 W, ist es zugeordnet. Probeladungen laufen nacheinander, nie an zwei Wallboxen zugleich, und nicht, solange ein Kandidat „Sofort laden“ anfordert. Etwa 0,05 kWh je Probeladung.
-3. **Auswahl im Monitor:** Unter **Live-Cockpit → Monitor**, Abschnitt **Wallboxen**, wird das Auto für die angesteckte Wallbox ausgewählt.
+3. **Auswahl im Monitor:** Unter **Betrieb → Monitor**, Abschnitt **Wallboxen**, wird das Auto für die angesteckte Wallbox ausgewählt.
 
 Ein Auto ohne die beiden Signale lässt sich nur im Monitor zuordnen. Im Silent-Modus sendet Earnie keine Sollwerte, also auch keine Probeladung; dann bleiben Steckabgleich und Auswahl. Abstecken an der Wallbox beendet die Zuordnung sofort. Nach einem Neustart des Optimierer-Dienstes beginnt jede Zuordnung von vorn: Ein schon angestecktes Auto wird per Probeladung oder Auswahl neu erkannt.
 
@@ -739,7 +739,7 @@ Im Hausprofil (`house_profiles.json`, `type: generic`) legt `earnie_role` (Stand
 | ------------- | --------- | --------------- |
 | `known` | Geplante Laufzeiten werden zur **Grundlast** (`expected_p_act`) addiert; die MILP behandelt sie nicht als Flex-Last. | wird auf `0` gesetzt (fester Start) |
 | `flex` | Optimierbare Flex-Last (MILP) | Verschiebungsfenster (± h) |
-| `manual` | **Manuelles Gerät** auf **Live-Cockpit → Manuelle Geräte**; Modus `advice` (Start-Empfehlung) oder `reserve` (Powerstation). Im **Szenario-Explorer** optimiert die MILP es wie `flex` (CSV-Energie als Ziel, wenn „Von Basis-Last abziehen“ aktiv ist, sonst Schedule). **Live mit `advice`:** nur der aktive Nutzer-Tagesplan, kein Default-Wochen-Overlay. | Bei `advice`: **Empfehlungshorizont (h)**; bei `reserve`: Powerstation-Anbindung |
+| `manual` | **Manuelles Gerät** auf **Betrieb → Manuelle Geräte**; Modus `advice` (Start-Empfehlung) oder `reserve` (Powerstation). Im **Szenario-Explorer** optimiert die MILP es wie `flex` (CSV-Energie als Ziel, wenn „Von Basis-Last abziehen“ aktiv ist, sonst Schedule). **Live mit `advice`:** nur der aktive Nutzer-Tagesplan, kein Default-Wochen-Overlay. | Bei `advice`: **Empfehlungshorizont (h)**; bei `reserve`: Powerstation-Anbindung |
 
 Die Einstellung liegt im **Hauskonfigurator** unter „Earnie-Berücksichtigung“. Thermische Verbraucher (Pool, Wärmepumpe) und das E-Auto sind davon nicht betroffen.
 

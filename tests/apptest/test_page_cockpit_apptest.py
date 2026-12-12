@@ -38,3 +38,23 @@ def test_savings_tile_is_wired_into_the_monitor():
     at = AppTest.from_file(str(_SCRIPT)).run()
     texts = [item.value for item in at.caption] + [item.label for item in at.metric]
     assert any("Mit Earnie" in text for text in texts)
+
+
+def test_monitor_offers_start_page_button_when_cockpit_is_start_page(monkeypatch):
+    import config
+
+    saved: list[str] = []
+    monkeypatch.setattr(config, "get_ui_start_page", lambda: "cockpit")
+    monkeypatch.setattr(config, "set_ui_start_page", saved.append)
+    at = AppTest.from_file(str(_SCRIPT)).run()
+    at.button(key="start_page_choose_monitor").click().run()
+    assert not at.exception
+    assert saved == ["monitor"]
+
+
+def test_monitor_names_itself_when_it_is_start_page(monkeypatch):
+    import config
+
+    monkeypatch.setattr(config, "get_ui_start_page", lambda: "monitor")
+    at = AppTest.from_file(str(_SCRIPT)).run()
+    assert "Der Monitor ist deine Startseite." in [item.value for item in at.caption]

@@ -320,3 +320,52 @@ def load_ui_chart_debug_capture_dir(raw_config: dict) -> str:
             "Kritischer Konfigurationsfehler: ui.chart_debug_capture_dir darf nicht leer sein."
         )
     return path
+
+
+# Start page of the UI (Cockpit P1): ``ui.start_page`` in config.json, else the
+# packaging default ``EARNIE_DEFAULT_START_PAGE``, else the Monitor.
+START_PAGES = ("cockpit", "monitor")
+_START_PAGE_ENV = "EARNIE_DEFAULT_START_PAGE"
+
+
+def _validate_start_page(raw: object, source: str) -> str:
+    value = str(raw).strip().lower() if isinstance(raw, str) else None
+    if value not in START_PAGES:
+        allowed = " oder ".join(f"„{p}“" for p in START_PAGES)
+        raise ValueError(
+            f"Kritischer Konfigurationsfehler: {source} muss {allowed} sein, nicht {raw!r}."
+        )
+    return value
+
+
+def load_ui_start_page(raw_config: dict, environ: dict | None = None) -> str:
+    """Effective start page: the user's choice, else the packaging default, else Monitor.
+
+    An invalid environment value is an error even when the user chose a page, so a broken
+    packaging setting does not stay hidden until the choice is reset.
+    """
+    env = os.environ if environ is None else environ
+    raw_env = str(env.get(_START_PAGE_ENV) or "").strip()
+    packaging_default = (
+        _validate_start_page(raw_env, _START_PAGE_ENV) if raw_env else "monitor"
+    )
+    raw = raw_config.get("ui", {}).get("start_page")
+    if raw is None:
+        return packaging_default
+    return _validate_start_page(raw, "ui.start_page")
+
+
+def set_ui_start_page(config_path: str, page: str) -> None:
+    """Store the user's start page as ``ui.start_page`` in config.json."""
+    from settings.json_io import write_json_dict
+
+    value = _validate_start_page(page, "start_page")
+    raw = read_json_dict(config_path)
+    ui = raw.get("ui")
+    if ui is None:
+        ui = {}
+        raw["ui"] = ui
+    elif not isinstance(ui, dict):
+        raise ValueError("Kritischer Konfigurationsfehler: ui in config.json muss ein Objekt sein.")
+    ui["start_page"] = value
+    write_json_dict(config_path, raw)

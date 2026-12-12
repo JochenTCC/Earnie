@@ -1,7 +1,7 @@
 """Seiten-Registry für die native Menüstruktur (st.navigation / st.Page).
 
 Das Env-/Config-Gating (EARNIE_UI_MODES)
-steuert, welche Seiten registriert werden: Live-Cockpit (Monitor, Manuelle Geräte)
+steuert, welche Seiten registriert werden: Betrieb (Cockpit, Monitor, Manuelle Geräte)
 braucht ``sunset2sunset``; Daemon Control braucht ``live_environment``;
 Szenario-Explorer und Preis-Prognose (Dev) folgen ihren Keys.
 Konfigurations-Seiten bleiben über Setup-Readiness gesteuert.
@@ -10,8 +10,10 @@ Das Ist-Szenario wird im Szenarienkonfigurator gepflegt (``live_scenario_id``).
 Nach Minimal-Bootstrap (Greenfield) sind bis zur vollständigen Planungs-
 Konfiguration nur Hauskonfigurator und ggf. Daemon Control sichtbar
 (Szenarienkonfigurator nach Hausprofil). Danach wird Szenario-Explorer freigeschaltet;
-Live-Cockpit erst nach vollständiger Loxone-Merker-Konfiguration und wenn
-``sunset2sunset`` in EARNIE_UI_MODES steht.
+Betrieb erst nach vollständiger Loxone-Merker-Konfiguration und wenn
+``sunset2sunset`` in EARNIE_UI_MODES steht. Startseite im Betrieb ist Cockpit oder
+Monitor (``config.get_ui_start_page``: ``ui.start_page``, sonst
+``EARNIE_DEFAULT_START_PAGE``, sonst Monitor).
 """
 from __future__ import annotations
 
@@ -26,7 +28,7 @@ from ui.setup_readiness import (
     is_setup_navigation_restricted,
 )
 
-SECTION_BETRIEB = "Live-Cockpit"
+SECTION_BETRIEB = "Betrieb"
 SECTION_KONFIGURATION = "Konfiguration"
 SECTION_ECHTZEIT = "Daemon Control"
 
@@ -242,16 +244,26 @@ def _ensure_one_default(specs: list[PageSpec]) -> list[PageSpec]:
 
 
 def _betrieb_page_specs(enabled_mode_keys: list[str]) -> list[PageSpec]:
-    from ui.pages import page_cockpit, page_consumer_analysis, page_devices
+    import config
+    from ui.pages import page_cockpit, page_consumer_analysis, page_devices, page_home
 
+    start_page = config.get_ui_start_page()
     specs = [
+        PageSpec(
+            page_home.render,
+            "Cockpit",
+            "🏡",
+            SECTION_BETRIEB,
+            "cockpit",
+            default=start_page == "cockpit",
+        ),
         PageSpec(
             page_cockpit.render,
             "Monitor",
             "🔋",
             SECTION_BETRIEB,
-            "cockpit",
-            default=True,
+            "monitor",
+            default=start_page == "monitor",
         ),
         PageSpec(
             page_devices.render,
@@ -370,10 +382,8 @@ def _nav_pages_by_url() -> dict[str, object]:
     return st.session_state.setdefault(_NAV_PAGES_SESSION_KEY, {})
 
 
-def switch_to_page(url_path: str) -> None:
-    """Switch to a registered nav page by stable ``url_path`` (not a file path)."""
-    import streamlit as st
-
+def nav_page(url_path: str):
+    """The ``st.Page`` registered under the stable ``url_path`` (for ``st.page_link``)."""
     pages = _nav_pages_by_url()
     page = pages.get(url_path)
     if page is None:
@@ -382,7 +392,35 @@ def switch_to_page(url_path: str) -> None:
             f"Page {url_path!r} is not in the current navigation. "
             f"Available: {available}"
         )
-    st.switch_page(page)
+    return page
+
+
+def switch_to_page(url_path: str) -> None:
+    """Switch to a registered nav page by stable ``url_path`` (not a file path)."""
+    import streamlit as st
+
+    st.switch_page(nav_page(url_path))
+
+
+def _start_page_alias(spec: PageSpec, start_page):
+    """Hidden page at the start page's own ``url_path`` that switches to the start page.
+
+    Streamlit serves the start page only at ``/`` and ignores its ``url_path``; without the
+    alias a bookmark such as ``/monitor`` shows „Page not found“ while the Monitor is the
+    start page.
+    """
+    import streamlit as st
+
+    def _redirect() -> None:
+        st.switch_page(start_page)
+
+    return st.Page(
+        _redirect,
+        title=spec.title,
+        icon=spec.icon,
+        url_path=spec.url_path,
+        visibility="hidden",
+    )
 
 
 def build_navigation(enabled_mode_keys: list[str]):
@@ -405,6 +443,8 @@ def build_navigation(enabled_mode_keys: list[str]):
         )
         sections.setdefault(spec.section, []).append(page)
         pages_by_url[spec.url_path] = page
+        if spec.default:
+            sections[spec.section].append(_start_page_alias(spec, page))
     st.session_state[_NAV_PAGES_SESSION_KEY] = pages_by_url
     st.session_state[_NAV_SESSION_DEFAULT_KEY] = next(s.url_path for s in specs if s.default)
     return st.navigation(sections)

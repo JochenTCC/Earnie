@@ -1,4 +1,4 @@
-"""Cockpit-Seite: Sunset-2-Sunset-Produktivansicht (bestehender S-2-Block)."""
+"""Monitor page (``url_path`` ``monitor``): Sunset-2-Sunset view for experts."""
 from __future__ import annotations
 
 import streamlit as st
@@ -11,6 +11,7 @@ from ui.history_navigation import is_live_s2_window
 from ui.live_mode import render_optimization_savings_and_chart
 from ui.main_py_sync import poll_main_py_sync_if_pending
 from ui.runtime_config import reload_runtime_config
+from ui.start_page_control import render_start_page_control
 
 _PAGE_TITLE = "🔋 Monitor"
 _COCKPIT_HELP = (
@@ -43,7 +44,7 @@ def render() -> None:
         _PAGE_TITLE,
         _COCKPIT_HELP,
         key="cockpit_scope_help",
-        page_docs_key="cockpit",
+        page_docs_key="monitor",
     )
     _render_absent_mode_hint()
     from ui.ev_assignment_panel import render_ev_assignment_panel
@@ -62,3 +63,4 @@ def render() -> None:
     except HistoryReadError as exc:
         show_history_read_error(exc, what="Chart und Ersparnis")
     render_countdown_block()
+    render_start_page_control("monitor")

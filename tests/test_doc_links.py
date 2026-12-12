@@ -61,7 +61,7 @@ def test_get_page_docs_unknown_returns_none():
 
 
 def test_markdown_doc_link_format():
-    docs = get_page_docs("cockpit")
+    docs = get_page_docs("monitor")
     assert docs is not None
     md = markdown_doc_link(docs.primary)
     assert md.startswith("[")

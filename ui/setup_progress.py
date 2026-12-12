@@ -24,7 +24,7 @@ def render_setup_progress_notice() -> None:
             return
         st.sidebar.success(
             "Planungs-Konfiguration vollständig — Analyse ist freigeschaltet. "
-            "Live-Cockpit folgt nach korrekter Smarthome-Anbindung "
+            "Betrieb folgt nach korrekter Smarthome-Anbindung "
             "(**Daemon Control → EHAL-Com**)."
         )
         return

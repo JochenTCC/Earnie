@@ -8,7 +8,7 @@ Diese Seite beschreibt Charts und Panels der Seite **Monitor** (Sunset-2-Sunset;
 |---------|--------|
 | Kopf | Seitentitel mit **?** (Geltungsbereich des Modus: Sunset-2-Sunset bzw. Szenario-Explorer) |
 | Sidebar | Hinweise zu Env und Setup, Fortschritt der Ersteinrichtung, **Sichern & Übertragen** (Konfigurations-ZIP, Support-Paket); unten **Info / About** (Banner, Version, Kontakt). PV- und Batterie-Parameter liegen im **Szenarienkonfigurator** bzw. Hauskonfigurator, nicht in der Sidebar. |
-| Menü | `st.navigation` mit den Abschnitten Live-Cockpit, Konfiguration, Daemon Control |
+| Menü | `st.navigation` mit den Abschnitten Betrieb, Konfiguration, Daemon Control |
 | Charts | Reihenfolge: Chart 1 → Navigation ←/→ → Sankey → Chart 2 → Simulations-Tabelle → Energievergleich (Expander) |
 | Sankey | Live-Energiefluss unter Chart 1 (nach der Navigation). Anlagenwerte (Plant) kommen über das EHAL-Backend; Flex und EV-SoC siehe [Energiefluss](#energiefluss-live-sankey). |
 | Footer | Trennlinie, dann **Datenbasis** (Expander, Log-Pfad), dann Optimierungs-Takt / Countdown |
@@ -254,7 +254,7 @@ Sind PV, Netz, Batterie und Haus alle exakt 0 kW, zeichnet Earnie keinen Sankey,
 | **Optimierungs-Takt** | Viertelstunden; letzter Lauf von main.py bzw. App |
 | **Nächster main.py-Takt** | Countdown und **?** (Erklärung zur Synchronisation) |
 
-## Analyse Verbrauch & Kosten (Live-Cockpit)
+## Analyse Verbrauch & Kosten (Betrieb)
 
 **Kontostand mit und ohne Earnie** (oben): dieselbe Kontoansicht wie [Chart 2](#chart-2-kontostand-mit-und-ohne-earnie), für das gewählte 7- oder 28-Tage-Fenster und ganz aus dem Ersparnis-Buch (abgeschlossene Tage aus der Slot-Datei, der laufende Tag aus dem Buch-Zustand). Das Fenster liegt in der Vergangenheit, der Anker steht deshalb am Fensterende: **Gemeinsamer Start** (Standard) lässt beide Linien bei 0 € beginnen, der Abstand am Fensterende ist die Ersparnis des Zeitraums (Label **Zeitraum**); bei **Ist bei Jetzt** enden beide Linien dort. Der Umschalter ist unabhängig von dem im Monitor. Die y-Achse beginnt bei 0 € am Fensterstart, ihre Werte ändern sich also beim Blättern. Statt der Verbrauchskontrolle (links von Jetzt immer flach) zeigt das Panel darunter die **Ersparnis seit Fensterstart** auf eigener Skala, grün oder rot gefüllt; bei mehreren Wochen wäre der Abstand im oberen Panel sonst kaum zu sehen. Statt eines Ergebnis-Labels je Tag sind nur **unvollständige** Tage markiert; die SoC-Korrekturen der Tage, die ganz im Zeitraum liegen, nennt eine Zeile unter dem Chart. Orange Bereiche hat das Buch nicht gezählt (z. B. vor seinem Start).
 

@@ -16,17 +16,17 @@ Details zum Deployment: [Betrieb](../einrichtung/betrieb.md).
 
 | Key | Seite | Abschnitt | Produktivbetrieb |
 |-----|-------|-----------|------------------|
-| `sunset2sunset` | **Monitor**, **Manuelle Geräte** | Live-Cockpit | ja (Hauptansicht; ohne Key kein Abschnitt Live-Cockpit) |
+| `sunset2sunset` | **Cockpit**, **Monitor**, **Manuelle Geräte** | Betrieb | ja (Hauptansicht; ohne Key kein Abschnitt Betrieb) |
 | `scenario_explorer` | **Szenario-Explorer** | Konfiguration | optional (Entwicklung / Community Cloud) |
-| `live_environment` | **Smarthome-Backend**, **EHAL-Com**, **Optimierer-Dienst**, **Analyse Verbrauch & Kosten** (Live-Cockpit) | Daemon Control / Live-Cockpit | ja (ohne Key kein Live- und Daemon-Anteil) |
-| `price_forecast` | **Preis-Prognose (Dev)** | Live-Cockpit | nur Entwicklung |
+| `live_environment` | **Smarthome-Backend**, **EHAL-Com**, **Optimierer-Dienst**, **Analyse Verbrauch & Kosten** (Betrieb) | Daemon Control / Betrieb | ja (ohne Key kein Live- und Daemon-Anteil) |
+| `price_forecast` | **Preis-Prognose (Dev)** | Betrieb | nur Entwicklung |
 
-Beispiel Community Cloud (nur Szenario-Explorer): `EARNIE_UI_MODES=scenario_explorer`. Live-Cockpit und Daemon Control entfallen dann.
+Beispiel Community Cloud (nur Szenario-Explorer): `EARNIE_UI_MODES=scenario_explorer`. Betrieb und Daemon Control entfallen dann.
 
 Einige Seiten hängen nicht von `EARNIE_UI_MODES` ab:
 
 - **Hauskonfigurator** und **Szenarienkonfigurator:** Sie werden je nach Fortschritt der Einrichtung freigeschaltet (`ui/setup_readiness.py`).
-- **Analyse Verbrauch & Kosten:** Die Seite erscheint nur mit `live_environment` und nur im Abschnitt Live-Cockpit. Ohne Live-Verbindung zur Smarthome-Steuerung zeigt sie einen Hinweis statt der Analyse. Die Analyse nutzt rollierende **7-/28-Tage**-Charts (keine Kalenderwochen) und eine Kennzahl über die letzten **365 Tage** vorhandener Log-Daten.
+- **Analyse Verbrauch & Kosten:** Die Seite erscheint nur mit `live_environment` und nur im Abschnitt Betrieb. Ohne Live-Verbindung zur Smarthome-Steuerung zeigt sie einen Hinweis statt der Analyse. Die Analyse nutzt rollierende **7-/28-Tage**-Charts (keine Kalenderwochen) und eine Kennzahl über die letzten **365 Tage** vorhandener Log-Daten.
 
 Die Sidebar enthält oben den Knopf **Earnie unterstützen** (freiwillige Unterstützung über GitHub Sponsors, siehe [Benutzer-Handbuch](../user-manual/Benutzer-Handbuch-Earnie.md#earnie-unterstützen)), darunter **„Sichern & Übertragen“** und Setup-Hinweise. Dort liegen der Export und Import der Config-Sidecars und `uploads/` als ZIP (siehe [Speichern / Laden](../konfiguration/speichern-laden.md)) und das Support-Paket (siehe [Betrieb → Support-Paket](../einrichtung/betrieb.md#support-paket-debug-dump)).
 
@@ -41,7 +41,7 @@ Unten in der Sidebar liegt der Abschnitt **Info / About** mit folgenden Inhalten
 
 | Abschnitt | Seiten |
 |-----------|--------|
-| **Live-Cockpit** | Monitor, Manuelle Geräte, Analyse Verbrauch & Kosten (bei `live_environment`), Preis-Prognose (Dev) |
+| **Betrieb** | Cockpit, Monitor, Manuelle Geräte, Analyse Verbrauch & Kosten (bei `live_environment`), Preis-Prognose (Dev) |
 | **Konfiguration** | Hauskonfigurator, Szenarienkonfigurator, Tarife (zusammen mit dem Szenarienkonfigurator), Szenario-Explorer (wenn freigeschaltet) |
 | **Daemon Control** | Smarthome-Backend, EHAL-Com, Optimierer-Dienst |
 

@@ -106,6 +106,7 @@ def load_system_and_ui_params(
         "UI_PRICE_FORECAST_PAGE_ENABLED": system_settings.load_ui_bool(
             raw_config, "price_forecast_page_enabled", False
         ),
+        "UI_START_PAGE": system_settings.load_ui_start_page(raw_config),
         "SHADOW_FEED_ENABLED": system_settings.load_shadow_feed_enabled(
             local_settings, local_settings_path
         ),

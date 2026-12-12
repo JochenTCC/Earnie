@@ -279,6 +279,11 @@
         "price_forecast_page_enabled": {
           "type": "boolean",
           "description": "Sidebar-Modus „Preis-Prognose (Dev)“ (OLS-Evaluations-UI). Standard: false. Env EARNIE_UI_MODES hat Vorrang."
+        },
+        "start_page": {
+          "type": "string",
+          "enum": ["cockpit", "monitor"],
+          "description": "Startseite der Oberfläche, gewählt mit „Als Startseite verwenden“ auf Cockpit oder Monitor. Fehlt der Wert, gilt EARNIE_DEFAULT_START_PAGE, sonst der Monitor."
         }
       }
     },

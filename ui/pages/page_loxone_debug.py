@@ -30,7 +30,7 @@ _EHAL_COM_HELP = (
 )
 
 _COCKPIT_LOCKED_NOTICE = (
-    "**Live-Cockpit noch gesperrt:** Monitor und Manuelle Geräte erscheinen erst, "
+    "**Betrieb noch gesperrt:** Cockpit, Monitor und Manuelle Geräte erscheinen erst, "
     "wenn die Smarthome-Anbindung für den Live-Betrieb vollständig und korrekt "
     "konfiguriert ist. Prüfen Sie **Smarthome-Backend** (Anbindung), **Live-Lesen** "
     "und die Verbindungstests auf dieser Seite."
@@ -38,7 +38,7 @@ _COCKPIT_LOCKED_NOTICE = (
 
 
 def _render_cockpit_locked_notice() -> None:
-    """Explain why Live-Cockpit stays hidden after planning is ready."""
+    """Explain why Betrieb stays hidden after planning is ready."""
     if not needs_planning_onboarding():
         return
     if not is_planning_ready() or is_betrieb_unlocked():

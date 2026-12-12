@@ -17,6 +17,7 @@ BLOB_PREFIX = f"{OFFICIAL_REPO_URL.rstrip('/')}/blob/main"
 NAV_DOC_PAGE_KEYS: frozenset[str] = frozenset(
     {
         "cockpit",
+        "monitor",
         "devices",
         "consumer-analysis",
         "price-forecast",
@@ -78,6 +79,9 @@ def _handbook(label: str, fragment: str) -> DocLink:
 # Fragments match GitHub heading slugs (unicode kept; punctuation stripped).
 PAGE_DOCS: dict[str, PageDocs] = {
     "cockpit": PageDocs(
+        primary=_handbook("Cockpit (Benutzer-Handbuch)", "cockpit"),
+    ),
+    "monitor": PageDocs(
         primary=_handbook("Monitor (Benutzer-Handbuch)", "monitor"),
         secondaries=(
             DocLink(

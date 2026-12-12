@@ -495,7 +495,15 @@ Die Schritte 1–2 und 6–8 gelten für alle Backends. Bei Lesen und Schreiben 
 
 Im Produktivbetrieb läuft der Optimierer dauerhaft: unter Docker gemeinsam mit der Oberfläche, lokal über `python main.py`. Er rechnet im **15-Minuten-Takt** (oder sofort, wenn das Smarthome-Backend eine Optimierung anfordert) und plant in **Viertelstunden-Slots**.
 
-Die Abschnitte folgen der Navigation: zuerst die Seiten unter **Live-Cockpit** (Monitor, Manuelle Geräte, Analyse Verbrauch & Kosten), danach der Optimierer-Dienst unter **Daemon Control**.
+Die Abschnitte folgen der Navigation: zuerst die Seiten unter **Betrieb** (Cockpit, Monitor, Manuelle Geräte, Analyse Verbrauch & Kosten), danach der Optimierer-Dienst unter **Daemon Control**.
+
+### Cockpit
+
+Das **Cockpit** unter **Betrieb → Cockpit** ist die Alltagsansicht für den Haushalt. Der Link **Zum Monitor** führt zur ausführlichen Ansicht mit allen Charts.
+
+**Startseite:** Earnie öffnet mit dem Cockpit oder mit dem Monitor. Unten auf beiden Seiten steht, welche der beiden die Startseite ist; auf der anderen legt **Als Startseite verwenden** sie fest. Die Wahl gilt ab dem nächsten Öffnen von Earnie und steht in `config.json` unter `ui.start_page`. Ohne Wahl gilt die Voreinstellung der Installation (Umgebungsvariable `EARNIE_DEFAULT_START_PAGE`, siehe [Container](../einrichtung/container.md)), sonst der Monitor.
+
+Die Seiten haben feste Adressen: `/cockpit` und `/monitor`. Die Startseite öffnet zusätzlich unter der Adresse der App ohne Pfad.
 
 ### Monitor
 
@@ -505,7 +513,7 @@ Die Abschnitte folgen der Navigation: zuerst die Seiten unter **Live-Cockpit** (
 
 Gibt es E-Autos mit dynamischer Wallbox-Zuordnung, steht oben der Abschnitt **Wallboxen**: je Wallbox frei, angesteckt und noch nicht erkannt, Probeladung läuft, oder das zugeordnete Auto mit dem Beleg (Steckabgleich, Probeladung, Auswahl im Monitor). Bei einer angesteckten Wallbox wird das Auto aus der Liste gewählt und mit **Zuordnen** bestätigt; der Optimierer-Dienst übernimmt die Auswahl sofort. Ein dynamisches Auto, das noch nicht zugeordnet ist, plant Earnie mit **Prognose, wenn nicht angeschlossen** gegen die freien Wallboxen; Sollwerte bekommt es erst nach der Zuordnung.
 
-Der Monitor unter **Live-Cockpit → Monitor** (Sunset-2-Sunset) zeigt Vergangenheit, Gegenwart und Vorausschau in einem Cockpit. Am Desktop umfasst das Fenster SA₀→SA₂ (SA = Sonnenaufgang), auf dem Smartphone wird es in Abschnitte von Sonnenaufgang zu Sonnenaufgang geteilt. Chart 1, SoC-Linien und Sankey: [Charts & Panels](../ui/charts.md) · Modus: [Betriebsmodi](../ui/betriebsmodi.md)
+Der Monitor unter **Betrieb → Monitor** (Sunset-2-Sunset) zeigt Vergangenheit, Gegenwart und Vorausschau in einem Cockpit. Am Desktop umfasst das Fenster SA₀→SA₂ (SA = Sonnenaufgang), auf dem Smartphone wird es in Abschnitte von Sonnenaufgang zu Sonnenaufgang geteilt. Chart 1, SoC-Linien und Sankey: [Charts & Panels](../ui/charts.md) · Modus: [Betriebsmodi](../ui/betriebsmodi.md)
 
 **Abwesenheitsmodus:** Ist er wirksam (Earnie-Schalter und/oder Smarthome-Signal `sens_absent_mode`), erscheint oben der Hinweis „Abwesenheitsmodus aktiv“ mit der Quelle. Verbraucher mit der Option „Inaktiv wenn abwesend“ fallen dann aus der Live-Optimierung – außer der Haus-Wärme, die mit abgesenkter Temperatur weiterläuft. Die Energiereserven virtueller Powerstations hält Earnie in dieser Zeit nicht. Nach der Rückkehr lädt es sie preisoptimal wieder auf.
 
@@ -532,7 +540,7 @@ Ab **Jetzt** können zwei SoC-Verläufe zu sehen sein: **SoC** (Plan der Optimie
 
 ### Manuelle Geräte
 
-Die Seite **Live-Cockpit → Manuelle Geräte** zeigt alle Verbraucher mit der Rolle **manuell**. Im Hauskonfigurator wird je Gerät unter **Unterstützung** eine von zwei Varianten gewählt:
+Die Seite **Betrieb → Manuelle Geräte** zeigt alle Verbraucher mit der Rolle **manuell**. Im Hauskonfigurator wird je Gerät unter **Unterstützung** eine von zwei Varianten gewählt:
 
 - **Start-Empfehlung:** Sterne und optional ein Tagesplan. Geplante Läufe erscheinen in Chart 1.
 - **Energiereserve:** Status der Powerstation und Trigger. Die Reserve hält Earnie nur in den einzelnen Slots, in denen Strom aus der Batterie billiger ist als aus dem Netz; davor lädt er sie in den günstigsten Slots auf. Bei flachen Preisen hält er keine Reserve. Details: [Virtuelle Powerstation](../konfiguration/batterie-pv.md#virtuelle-powerstation-carve-out).
@@ -541,7 +549,7 @@ Die Seite **Live-Cockpit → Manuelle Geräte** zeigt alle Verbraucher mit der R
 
 ### Analyse Verbrauch & Kosten
 
-Die Seite **Live-Cockpit → Analyse Verbrauch & Kosten** gibt es nur im Live-Betrieb mit bestehender Smarthome-Verbindung (UI-Modus `live_environment`). Ganz oben steht der **Kontostand mit und ohne Earnie** für den gewählten Zeitraum, aus dem Ersparnis-Buch und in derselben Darstellung wie Chart 2 im Monitor: Zwei Linien zeigen den Kontostand seit Fensterstart, mit **Gemeinsamer Start** (Standard) beginnen beide bei 0 € (der Abstand am Ende ist die Ersparnis des Zeitraums), mit dem Umschalter **Ist bei Jetzt** enden beide am Fensterende. Weil bei mehreren Wochen die Gesamtkosten die Skala bestimmen, zeigt ein Panel darunter die **Ersparnis seit Fensterstart** allein: grün gespart, rot mehr ausgegeben. Unvollständige Tage sind markiert; die SoC-Korrekturen der abgeschlossenen Tage stecken in keinem Abstand, eine Zeile unter dem Chart nennt ihre Summe.
+Die Seite **Betrieb → Analyse Verbrauch & Kosten** gibt es nur im Live-Betrieb mit bestehender Smarthome-Verbindung (UI-Modus `live_environment`). Ganz oben steht der **Kontostand mit und ohne Earnie** für den gewählten Zeitraum, aus dem Ersparnis-Buch und in derselben Darstellung wie Chart 2 im Monitor: Zwei Linien zeigen den Kontostand seit Fensterstart, mit **Gemeinsamer Start** (Standard) beginnen beide bei 0 € (der Abstand am Ende ist die Ersparnis des Zeitraums), mit dem Umschalter **Ist bei Jetzt** enden beide am Fensterende. Weil bei mehreren Wochen die Gesamtkosten die Skala bestimmen, zeigt ein Panel darunter die **Ersparnis seit Fensterstart** allein: grün gespart, rot mehr ausgegeben. Unvollständige Tage sind markiert; die SoC-Korrekturen der abgeschlossenen Tage stecken in keinem Abstand, eine Zeile unter dem Chart nennt ihre Summe.
 
 Darunter wertet die Seite das Produktiv-Log aus:
 
