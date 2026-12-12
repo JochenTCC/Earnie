@@ -57,10 +57,11 @@ def _fill_missing_battery_power(
                 "(oder legacy battery_max_power_kw) fehlt."
             )
         return legacy, legacy
+    # Here at least one side is set, so the missing side mirrors the given one.
     if charge is None:
-        return (discharge if discharge is not None else legacy), discharge
+        return discharge, discharge
     if discharge is None:
-        return charge, (charge if charge is not None else legacy)
+        return charge, charge
     return charge, discharge
 
 

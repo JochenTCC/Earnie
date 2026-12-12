@@ -15,7 +15,7 @@ def _scenario_battery_ids(
     cleaned_bat = _cleaned_ids(battery_ids)
     if not cleaned_bat and battery_id:
         # Legacy kwarg from older call sites during transition
-        legacy = str(battery_id or "").strip()
+        legacy = str(battery_id).strip()
         if legacy:
             cleaned_bat = [legacy]
     return cleaned_bat
