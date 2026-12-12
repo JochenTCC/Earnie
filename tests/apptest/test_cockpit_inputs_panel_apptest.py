@@ -127,3 +127,24 @@ def test_return_date_left_over_from_an_ended_absence_is_reset(panel):
     at.run()
     assert not at.exception, at.exception
     assert at.date_input(key="cockpit_input::absent_until").value > inputs_now().date()
+
+
+def test_day_without_plan_shows_no_ready_time(panel, monkeypatch):
+    """Review risk: with no ready-by hour for today (day type switched off) „Fertig um“ showed
+    the current time labelled as house profile default."""
+    ev = {"id": "e_golf", "name": "Golf", "type": "ev",
+          "charging_schedule": {"enabled": True, "target_soc_percent": 80}}
+    monkeypatch.setattr(config, "get_flexible_consumers", lambda *a, **k: [ev])
+    at = _run()
+    assert at.time_input(key="cockpit_input::e_golf::ready").value is None
+    assert "Heute kein Ladeplan im Hausprofil" in _captions(at)
+
+
+def test_unread_smarthome_limit_disables_limit_and_charge_now(panel, monkeypatch):
+    """Review risk: an unread smarthome charge limit showed the slider at 20 % while „Jetzt
+    laden“ silently charged to 100 %."""
+    monkeypatch.setattr(ehal_marker_resolve, "marker_get_evcs_limit_soc", lambda _c: "limit_io")
+    at = _run()
+    assert at.select_slider(key="cockpit_input::e_golf::limit").disabled
+    assert at.toggle(key="cockpit_input::e_golf::now").disabled
+    assert "aus dem Smarthome (noch nicht gelesen)" in _captions(at)

@@ -15,6 +15,19 @@ Archive of completed work. Open todos → [Backlog.md](Backlog.md) · Bugfixes �
     - „Als Startseite verwenden“ in Shadow Mode showed a traceback: the refusal is shown as an error (`ui/start_page_control.py`; `tests/apptest/test_page_home_apptest.py`).
     - Without a plan „Als Nächstes“ said „ändert sich nichts“: the card is left out like the price card (`ui/pages/page_home.py`, handbook § Cockpit; `tests/apptest/test_cockpit_cards_apptest.py`).
 
+### Cockpit P1–P7 — Review risks and nits (2026-12-12)
+
+- [x] **Cockpit P1–P7 — Review risks and nits** `[fix]`: the risks and nits of the same review, decided one by one with the maintainer (2026-12-12); each fix has a test that fails on the old code.
+  - **Done (2026-12-12, `main`):**
+    - The daemon tick got a fixed-offset `now`; a text ready-by time read before and after the DST switch counted as a smarthome write and dropped an evening Cockpit exception: the tick works in the planning time zone (`integrations/cockpit_inputs_live.py`; `tests/test_cockpit_inputs_live.py`).
+    - Inputs showed values that do not apply: without a ready-by hour for today „Fertig um“ is empty („Heute kein Ladeplan im Hausprofil“); an unread smarthome charge limit disables the slider and „Jetzt laden“, which no longer falls back to 100 % (`ui/cockpit_inputs_panel.py`; `tests/apptest/test_cockpit_inputs_panel_apptest.py`).
+    - „Das Auto lädt ab …“ while every EV reads unplugged now adds „sobald es angesteckt ist“; the pages read the EV live values once per run for status and cards (`ui/cockpit_status.py` `ev_unplugged`, `ui/pages/page_home.py`, `page_home_day.py`; `tests/test_cockpit_status.py`, `tests/test_cockpit_pages_live.py`).
+    - The battery card and the battery row followed the component list; now the batteries the live scenario plans with (`_planning_batteries`) (`ui/pages/page_home.py`; `tests/test_cockpit_pages_live.py`).
+    - „Mein Tag“ savings tile names why there is no figure (ledger not running / unreadable) (`ui/pages/page_home_day.py`; `tests/apptest/test_page_home_day_apptest.py`).
+    - The ready-by marker sits at the local clock time (Plotly ignores offsets) (`ui/cockpit_day.py`; `tests/test_cockpit_day.py`).
+    - Docs: an invalid `EARNIE_DEFAULT_START_PAGE` stops the config load (UI and optimizer), not only the UI (`docs/einrichtung/container.md`).
+  - **Not changed:** grid purchase while the battery charges and the EV draws from the grid is told as „Batterie mit Netzstrom“ — correct, without the battery charge the grid purchase would be smaller by the charge power; writing the inputs file without a lock (window of milliseconds, no reproducible failure). Recorder / replay → own backlog item.
+
 ### Cockpit P7 — Demo mode (2026-12-12)
 
 - [x] **Cockpit P7 — Demo mode** `[dev]`: P5 and P6 replay a recorded day (Prod dump or `house_sim`) with fixed clock times, for talks with households that have no Earnie; inputs change only the display; clearly labelled as an example house. **Done when:** both pages run in demo mode without a backend; inputs there never touch `runtime/cockpit_inputs.json` or the house profile.

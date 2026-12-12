@@ -241,3 +241,20 @@ def test_tick_with_out_of_range_smarthome_value_keeps_cockpit_values(
     if not 0 <= limit <= 100:
         assert saved["signals"][LIMIT]["smarthome"] is None
         assert "außerhalb 0–100" in caplog.text
+
+
+def test_dst_switch_is_no_smarthome_write(runtime_file, smarthome, monkeypatch):
+    """Review risk: the daemon passed a fixed-offset ``now``; a text ready-by time read
+    before and after the switch to summer time parsed to two instants and counted as a
+    smarthome write, which dropped an evening Cockpit exception."""
+    import config
+
+    monkeypatch.setattr(config, "get_planning_timezone", lambda: "Europe/Vienna")
+    smarthome["ready"] = "Morgen, 06:00"
+    cockpit_inputs_live.run_daemon_tick([EV], datetime(2027, 3, 27, 22, 0, tzinfo=TZ))
+    smarthome["ready"] = "Heute, 06:00"
+    summer = timezone(timedelta(hours=2))
+    cockpit_inputs_live.run_daemon_tick([EV], datetime(2027, 3, 28, 4, 0, tzinfo=summer))
+    entry = store.load_state()["signals"][READY]["smarthome"]
+    assert entry["changed_at"] is None
+    assert datetime.fromisoformat(entry["value"]) == datetime(2027, 3, 28, 6, 0, tzinfo=summer)

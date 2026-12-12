@@ -87,6 +87,9 @@ class StatusFacts:
     absent: bool
     no_plan: str | None  # NO_PLAN_* of the snapshot, NO_PLAN_MISSING, or None
     slots: tuple[PlanSlot, ...]  # from the slot that contains ``now`` on; empty with no_plan
+    # Every EV reads „not plugged in“ (the page sets it from its live reads): the plan's EV
+    # charging then rests on the arrival forecast.
+    ev_unplugged: bool = False
 
 
 @dataclass(frozen=True)
@@ -379,9 +382,13 @@ def _rule_ev_waiting(facts: StatusFacts) -> CockpitStatus | None:
         reason = "Dann reicht die Sonne zum Laden."
     else:
         reason = "So ist das Auto rechtzeitig geladen."
-    return CockpitStatus(
-        "🚗", f"Das Auto lädt ab {_time(start.start, facts.now)}.", reason, "ev_waiting"
+    when = _time(start.start, facts.now)
+    sentence = (
+        f"Das Auto lädt ab {when}, sobald es angesteckt ist."
+        if facts.ev_unplugged
+        else f"Das Auto lädt ab {when}."
     )
+    return CockpitStatus("🚗", sentence, reason, "ev_waiting")
 
 
 def _rule_quiet(facts: StatusFacts) -> CockpitStatus:

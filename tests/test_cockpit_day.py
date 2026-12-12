@@ -82,3 +82,12 @@ def test_price_row_flat_price_is_one_band():
     """Review bug (also „Mein Tag“): a fixed price was drawn as 24 h „teuer“."""
     axis = _axis([_slot(i, price_ct=30.0) for i in range(96)])
     assert set(axis.price_band) == {cards.PRICE_MID}
+
+
+def test_ready_marker_sits_at_the_local_clock_time():
+    """Review nit: the marker kept the deadline's own offset; Plotly ignores offsets, so a
+    deadline in UTC was drawn an hour off."""
+    utc = (START + timedelta(hours=18)).astimezone(timezone.utc)
+    marker = day.ready_marker(utc, None, NOW)
+    assert marker.when.utcoffset() == NOW.utcoffset()
+    assert marker.when == utc

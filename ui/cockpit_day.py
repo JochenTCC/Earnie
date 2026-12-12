@@ -67,7 +67,7 @@ def ready_marker(deadline: datetime, limit_percent: float | None, now: datetime)
     text = f"⏰ {clock.hour}:{clock.minute:02d}"
     if limit_percent is not None:
         text += f" · {limit_percent:.0f} %"
-    return ReadyMarker(when=deadline, label=text)
+    return ReadyMarker(when=clock, label=text)  # local offset: Plotly ignores offsets
 
 
 def day_axis(

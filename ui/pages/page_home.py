@@ -14,6 +14,7 @@ to the Monitor and the start page setting.
 from __future__ import annotations
 
 import logging
+from dataclasses import replace
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -90,11 +91,10 @@ def _plan_facts(now: datetime, *, connected: bool) -> tuple[StatusFacts, datetim
 
 
 def _has_house_battery() -> bool:
+    """A battery the live scenario plans with (not every battery in the component list)."""
     if demo.active():
         return demo.day().battery_soc is not None
-    from house_config.powerstation import primary_house_battery
-
-    return primary_house_battery(config.get_batteries()) is not None
+    return bool(config.get_resolved_runtime_settings().get("_planning_batteries"))
 
 
 def battery_soc() -> float | None:
@@ -188,8 +188,19 @@ def _render_battery_card(facts: StatusFacts) -> None:
         st.markdown(f"**🔋 Batterie** · {level} {state}".rstrip())
 
 
-def _ev_line(ev: dict) -> str:
-    plugged, soc, capacity = _ev_live(ev)
+def ev_lives(evs: list[dict]) -> dict[str, tuple[bool | None, float | None, float | None]]:
+    """One live read per EV and page run, shared by the status sentence and the cards."""
+    return {str(ev["id"]): _ev_live(ev) for ev in evs}
+
+
+def with_plugs(facts: StatusFacts, lives: dict[str, tuple]) -> StatusFacts:
+    """Mark the facts when every EV reads „not plugged in“ (unknown counts as not known)."""
+    unplugged = bool(lives) and all(live[0] is False for live in lives.values())
+    return replace(facts, ev_unplugged=unplugged)
+
+
+def _ev_line(live: tuple[bool | None, float | None, float | None]) -> str:
+    plugged, soc, capacity = live
     parts = [{True: "angeschlossen", False: "nicht angeschlossen"}.get(plugged, "Stecker unbekannt")]
     if soc is not None:
         parts.append(f"{soc:.0f} %")
@@ -199,9 +210,9 @@ def _ev_line(ev: dict) -> str:
     return " · ".join(parts)
 
 
-def _render_ev_card(state: dict | None, ev: dict, now: datetime) -> None:
+def _render_ev_card(state: dict | None, ev: dict, now: datetime, live: tuple) -> None:
     with _card():
-        st.markdown(f"**🚗 {inputs.ev_label(ev)}** · {_ev_line(ev)}")
+        st.markdown(f"**🚗 {inputs.ev_label(ev)}** · {_ev_line(live)}")
         if state is not None:
             inputs.render_ev_inputs(state, ev, now, heading=False)
 
@@ -258,14 +269,17 @@ def render() -> None:
         demo.render_banner(now)
     power = _read_live_power()
     facts, planned_at = _plan_facts(now, connected=power is not None)
+    evs = inputs.ev_consumers()
+    lives = ev_lives(evs)
+    facts = with_plugs(facts, lives)
     _render_status_card(cockpit_status(facts), planned_at, power is not None, now)
     _render_flow_card(power)
     _render_savings_card(now)
     if _has_house_battery():
         _render_battery_card(facts)
     state = inputs.load_inputs_state()
-    for ev in inputs.ev_consumers():
-        _render_ev_card(state, ev, now)
+    for ev in evs:
+        _render_ev_card(state, ev, now, lives[str(ev["id"])])
     _render_next_card(facts, now)
     _render_price_card(facts, now)
     _render_absence_card(state, now)

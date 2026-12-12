@@ -169,7 +169,9 @@ def _on_charge_now(ev: dict) -> None:
 
     def change(state, now):
         limit, _origin = active_input(state, ev, store.KIND_LIMIT_SOC, now)
-        floor = int(limit if limit is not None else 100) if on else 0
+        if on and limit is None:
+            raise ValueError("„Jetzt laden“ braucht ein bekanntes Ladeziel.")
+        floor = int(limit) if on else 0
         qid = store.ev_qid(str(ev["id"]), store.KIND_SOC_MIN_IMMEDIATE)
         return store.set_cockpit(
             state, qid, floor, now=now, expires_at=_cycle_deadline(state, ev, now)
@@ -216,46 +218,64 @@ def _on_reset_file() -> None:
         st.session_state[_ERROR_KEY] = str(exc)
 
 
+def _render_ready(state: dict, ev: dict, now: datetime) -> rule.Origin:
+    """E1; an empty field when no ready-by time applies (no day plan for today)."""
+    key = _key(str(ev["id"]), "ready")
+    deadline, origin = active_input(state, ev, store.KIND_READY_BY, now)
+    known = isinstance(deadline, datetime)
+    st.session_state[key] = deadline.astimezone(now.tzinfo).time() if known else None
+    st.time_input(
+        "Fertig um", key=key, step=timedelta(minutes=15), on_change=_on_ready, args=(ev,)
+    )
+    if not known and origin.origin == rule.ORIGIN_HOUSE_PROFILE:
+        st.caption("Heute kein Ladeplan im Hausprofil")
+    else:
+        st.caption(origin_label(origin, now))
+    return origin
+
+
+def _render_limit(ev: dict, limit, origin: rule.Origin, now: datetime) -> None:
+    """E2; disabled while its smarthome value is not read yet (no made-up position)."""
+    key = _key(str(ev["id"]), "limit")
+    if limit is not None:
+        st.session_state[key] = min(_LIMIT_STEPS, key=lambda s: abs(s - int(limit)))
+    st.select_slider(
+        "Ladeziel (%)",
+        options=_LIMIT_STEPS,
+        key=key,
+        disabled=limit is None,
+        on_change=_on_limit,
+        args=(ev,),
+    )
+    st.caption(origin_label(origin, now))
+
+
+def _render_charge_now(state: dict, ev: dict, now: datetime, *, limit_known: bool) -> rule.Origin:
+    """E3; needs a known charge limit (it charges up to it)."""
+    key = _key(str(ev["id"]), "now")
+    floor, origin = active_input(state, ev, store.KIND_SOC_MIN_IMMEDIATE, now)
+    st.session_state[key] = bool(floor) and float(floor) > 0
+    st.toggle(
+        "⚡ Jetzt laden (bis zum Ladeziel, ohne auf günstigen Strom zu warten)",
+        key=key,
+        disabled=not limit_known,
+        on_change=_on_charge_now,
+        args=(ev,),
+    )
+    st.caption(origin_label(origin, now))
+    return origin
+
+
 def render_ev_inputs(state: dict, ev: dict, now: datetime, *, heading: bool = True) -> None:
     """Inputs E1–E3 and the weekly plan of one EV (P5: inside its card, without heading)."""
     cid = str(ev["id"])
     if heading:
         st.subheader(f"🚗 {_ev_label(ev)}")
     st.caption("Nur bis zur nächsten Fertig-Zeit – danach gilt wieder der Wochenplan.")
-    deadline, ready_origin = active_input(state, ev, store.KIND_READY_BY, now)
+    ready_origin = _render_ready(state, ev, now)
     limit, limit_origin = active_input(state, ev, store.KIND_LIMIT_SOC, now)
-    floor, floor_origin = active_input(state, ev, store.KIND_SOC_MIN_IMMEDIATE, now)
-
-    if isinstance(deadline, datetime):
-        st.session_state[_key(cid, "ready")] = deadline.astimezone(now.tzinfo).time()
-    st.time_input(
-        "Fertig um",
-        key=_key(cid, "ready"),
-        step=timedelta(minutes=15),
-        on_change=_on_ready,
-        args=(ev,),
-    )
-    st.caption(origin_label(ready_origin, now))
-
-    if limit is not None:
-        st.session_state[_key(cid, "limit")] = min(_LIMIT_STEPS, key=lambda s: abs(s - int(limit)))
-    st.select_slider(
-        "Ladeziel (%)",
-        options=_LIMIT_STEPS,
-        key=_key(cid, "limit"),
-        on_change=_on_limit,
-        args=(ev,),
-    )
-    st.caption(origin_label(limit_origin, now))
-
-    st.session_state[_key(cid, "now")] = bool(floor) and float(floor) > 0
-    st.toggle(
-        "⚡ Jetzt laden (bis zum Ladeziel, ohne auf günstigen Strom zu warten)",
-        key=_key(cid, "now"),
-        on_change=_on_charge_now,
-        args=(ev,),
-    )
-    st.caption(origin_label(floor_origin, now))
+    _render_limit(ev, limit, limit_origin, now)
+    floor_origin = _render_charge_now(state, ev, now, limit_known=limit is not None)
 
     if any(o.origin == rule.ORIGIN_COCKPIT for o in (ready_origin, limit_origin, floor_origin)):
         st.button(

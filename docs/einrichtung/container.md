@@ -82,7 +82,7 @@ Auf **Smarthome-Backend** und **EHAL-Com** zeigt Earnie „Letzter Aufruf vom Mi
 
 ## Startseite der Oberfläche
 
-`EARNIE_DEFAULT_START_PAGE` legt fest, mit welcher Seite Earnie öffnet, solange der Nutzer keine Startseite gewählt hat: `cockpit` (Alltagsansicht) oder `monitor` (ausführliche Ansicht mit allen Charts). Ohne Variable öffnet Earnie mit dem Monitor. Ein anderer Wert ist ein Konfigurationsfehler, den die Oberfläche anzeigt. Die Wahl des Nutzers (**Als Startseite verwenden** auf Cockpit oder Monitor, gespeichert als `ui.start_page` in `config.json`) geht der Variable vor. Details: [Benutzer-Handbuch → Cockpit](../user-manual/Benutzer-Handbuch-Earnie.md#cockpit).
+`EARNIE_DEFAULT_START_PAGE` legt fest, mit welcher Seite Earnie öffnet, solange der Nutzer keine Startseite gewählt hat: `cockpit` (Alltagsansicht) oder `monitor` (ausführliche Ansicht mit allen Charts). Ohne Variable öffnet Earnie mit dem Monitor. Ein anderer Wert ist ein Konfigurationsfehler wie ein ungültiger Eintrag in `config.json`: Earnie lädt die Konfiguration dann nicht, weder Oberfläche noch Optimierer laufen, bis der Wert korrigiert ist. Die Wahl des Nutzers (**Als Startseite verwenden** auf Cockpit oder Monitor, gespeichert als `ui.start_page` in `config.json`) geht der Variable vor. Details: [Benutzer-Handbuch → Cockpit](../user-manual/Benutzer-Handbuch-Earnie.md#cockpit).
 
 ## Beispielhaus für Vorführungen
 

@@ -74,3 +74,15 @@ def test_without_plan_says_so(page):
     assert not at.exception
     assert not at.get("plotly_chart")
     assert any("keine Zeitachse" in i.value for i in at.info)
+
+
+def test_unreadable_ledger_is_named_on_the_savings_tile(page, monkeypatch):
+    """Review nit: an unreadable savings ledger was shown as „hat noch keine Zahl“."""
+    from ui.ledger_kpi import NOTICE_UNREADABLE, LedgerKpiNotice
+
+    monkeypatch.setattr(
+        "ui.ledger_kpi.load_ledger_kpi", lambda: LedgerKpiNotice(NOTICE_UNREADABLE, is_warning=True)
+    )
+    at = AppTest.from_file(str(_SCRIPT)).run(timeout=30)
+    assert not at.exception, at.exception
+    assert NOTICE_UNREADABLE in [c.value for c in at.caption]

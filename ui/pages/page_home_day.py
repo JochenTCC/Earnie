@@ -85,19 +85,23 @@ def _savings_tile() -> None:
         st.metric("Gespart", euro_amount(example.savings_euro), help=since)
         return
     kpi = load_ledger_kpi()
-    if isinstance(kpi, LedgerKpiNotice) or kpi.total_euro is None:
+    if isinstance(kpi, LedgerKpiNotice):
+        st.metric("Gespart", "–")
+        st.caption(kpi.text)  # why there is no figure (not running, unreadable)
+        return
+    if kpi.total_euro is None:
         st.metric("Gespart", "–", help="Das Ersparnis-Buch hat noch keine Zahl.")
         return
     label = "Mehr ausgegeben" if saving_is_loss(kpi.total_euro) else "Gespart"
     st.metric(label, euro_amount(kpi.total_euro), help=f"seit {kpi.chain_start:%d.%m.%Y}")
 
 
-def _render_tiles(evs: list[dict]) -> None:
+def _render_tiles(evs: list[dict], lives: dict[str, tuple]) -> None:
     tiles = []
     if home._has_house_battery():
         tiles.append(("🔋 Batterie", home.battery_soc()))
     for ev in evs:
-        _plugged, soc, _capacity = home._ev_live(ev)
+        _plugged, soc, _capacity = lives[str(ev["id"])]
         tiles.append((f"🚗 {inputs.ev_label(ev)}", soc))
     columns = st.columns(len(tiles) + 1)
     for column, (label, soc) in zip(columns, tiles):
@@ -123,10 +127,12 @@ def render() -> None:
         demo.render_banner(now)
     power = home._read_live_power()
     facts, planned_at = home._plan_facts(now, connected=power is not None)
-    home._render_status_card(cockpit_status(facts), planned_at, power is not None, now)
     evs = inputs.ev_consumers()
+    lives = home.ev_lives(evs)
+    facts = home.with_plugs(facts, lives)
+    home._render_status_card(cockpit_status(facts), planned_at, power is not None, now)
     _render_axis(facts, evs, now)
-    _render_tiles(evs)
+    _render_tiles(evs, lives)
     _render_inputs(evs, now)
     from ui.navigation import nav_page
 

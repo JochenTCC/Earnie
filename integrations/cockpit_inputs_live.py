@@ -96,8 +96,12 @@ def read_smarthome(consumers: list[dict], now: datetime) -> dict[str, Reading]:
 
 def run_daemon_tick(consumers: list[dict], now: datetime) -> dict[str, Any]:
     """Observe, save and install the overlay; returns the winning Cockpit values (for the log)."""
-    if now.tzinfo is None:
-        now = now.astimezone()
+    # In the planning time zone, not a fixed offset: a text ready-by time read before and
+    # after a DST switch must parse to the same instant (naive ``now`` is host-local time).
+    import config
+    from zoneinfo import ZoneInfo
+
+    now = now.astimezone(ZoneInfo(config.get_planning_timezone()))
     try:
         base = store.load_state()
     except (ValueError, OSError) as exc:

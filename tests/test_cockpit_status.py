@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -207,6 +208,15 @@ def test_ev_waiting_for_sun():
     status = _status(_plan(_slot(price_ct=20.0), later))
     assert status.sentence == "Das Auto lädt ab 14 Uhr."
     assert status.reason == "Dann reicht die Sonne zum Laden."
+
+
+def test_ev_waiting_while_unplugged_says_it_must_be_plugged_in():
+    """Review risk: the plan charges from the arrival forecast; „Das Auto lädt ab 14 Uhr“
+    while the EV card says „nicht angeschlossen“ read as a contradiction."""
+    later = {4: {"ev_kw": 4.0, "pv_kw": 6.0, "grid_kw": 0.0, "price_ct": 20.0}}
+    facts = replace(_facts(_plan(_slot(price_ct=20.0), later)), ev_unplugged=True)
+    status = cockpit_status(facts)
+    assert status.sentence == "Das Auto lädt ab 14 Uhr, sobald es angesteckt ist."
 
 
 def test_ev_waiting_beyond_lookahead_is_ignored():
