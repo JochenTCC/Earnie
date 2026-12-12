@@ -7,7 +7,8 @@ value comes from (Cockpit, smarthome, house profile). The page never reads the s
 itself: the smarthome value shown is the one the daemon stored at its last tick.
 
 Exceptions expire: „Fertig um“ at the deadline, charge limit and „Jetzt laden“ at the
-deadline of the current charging cycle, absence at the return date.
+deadline of the current charging cycle, absence at the return date. Below each EV the
+permanent weekly plan (P4, ``ui/cockpit_week_plan_panel.py``, house profile).
 """
 from __future__ import annotations
 
@@ -197,6 +198,7 @@ def _on_reset_file() -> None:
 def _render_ev(state: dict, ev: dict, now: datetime) -> None:
     cid = str(ev["id"])
     st.subheader(f"🚗 {_ev_label(ev)}")
+    st.caption("Nur bis zur nächsten Fertig-Zeit – danach gilt wieder der Wochenplan.")
     deadline, ready_origin = active_input(state, ev, store.KIND_READY_BY, now)
     limit, limit_origin = active_input(state, ev, store.KIND_LIMIT_SOC, now)
     floor, floor_origin = active_input(state, ev, store.KIND_SOC_MIN_IMMEDIATE, now)
@@ -240,6 +242,9 @@ def _render_ev(state: dict, ev: dict, now: datetime) -> None:
             args=(ev,),
             help="Zurück zu den Werten aus dem Smarthome bzw. dem Hausprofil.",
         )
+    from ui.cockpit_week_plan_panel import render_week_plan
+
+    render_week_plan(ev)
 
 
 def _render_absence(state: dict, now: datetime) -> None:

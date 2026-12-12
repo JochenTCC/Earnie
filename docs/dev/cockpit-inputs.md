@@ -262,6 +262,8 @@ after the prototypes if users turn out to keep using both UIs.
   Szenarien-Explorer, tests) no overlay is installed and nothing is observed, the same split as
   `runtime_store/ev_assignments.py`. The UI reads the file only to show values and origins.
 
+**Weekly plan (P4)** is not an input of this rule: it is permanent and lives in the house profile. `house_config/ev_week_plan.py` changes one day type (`weekday` / `weekend`: on / off, `ready_by_hour`, `daily_rest_soc`) of one EV of the active profile and saves through `save_house_profiles_document` (same normalization as the house configurator; Shadow Mode refuses). The data model has two day types, not seven: decided 2026-12-12, seven single days would need a migration and stay out of scope. `ui/cockpit_week_plan_panel.py` shows the two rows below the exceptions of each EV; the house configurator re-seeds from the file stamp, the daemon reloads the config each cycle.
+
 ## 11. Tests
 
 Unit tests of the pure rule (`tests/test_cockpit_inputs_resolve.py`), no Streamlit, fixed clocks:

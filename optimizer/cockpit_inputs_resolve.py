@@ -82,6 +82,37 @@ def _is_roll_over(kind: str, old: Any, new: Any, now: datetime) -> bool:
     return kind == store.KIND_READY_BY and old <= now < new
 
 
+def _drop_expired(signals: dict[str, Any], now: datetime, events: list[str]) -> None:
+    for qid, entry in signals.items():
+        cockpit = entry["cockpit"]
+        if cockpit is not None and now >= store.parse_ts(cockpit["expires_at"], what="expires_at"):
+            entry["cockpit"] = None
+            events.append(f"{qid}: Cockpit-Wert abgelaufen")
+
+
+def _observe_reading(
+    qid: str, entry: dict[str, Any], reading: Reading, now: datetime, events: list[str]
+) -> None:
+    """Store one reading in ``entry``; a changed normalized value is a smarthome write."""
+    kind = store.signal_kind(qid)
+    if not reading.bound:
+        entry["smarthome"] = None
+        return
+    if reading.value is None:
+        return  # failed read: no reading, neither a write nor a new stored value
+    smarthome = entry["smarthome"]
+    new_stored = _stored(kind, reading.value)
+    if smarthome is None:
+        entry["smarthome"] = {"value": new_stored, "read_at": now.isoformat(), "changed_at": None}
+        return
+    old = _loaded(kind, smarthome["value"])
+    changed_at = smarthome["changed_at"]
+    if old != reading.value and not _is_roll_over(kind, old, reading.value, now):
+        changed_at = now.isoformat()
+        events.append(f"{qid}: Smarthome-Wert geändert ({smarthome['value']} → {new_stored})")
+    entry["smarthome"] = {"value": new_stored, "read_at": now.isoformat(), "changed_at": changed_at}
+
+
 def observe(
     state: dict[str, Any], readings: dict[str, Reading], now: datetime
 ) -> tuple[dict[str, Any], list[str]]:
@@ -94,32 +125,12 @@ def observe(
         raise ValueError("observe: now braucht eine Zeitzone.")
     out = store.validate_state(state)
     events: list[str] = []
-    for qid, entry in out["signals"].items():
-        cockpit = entry["cockpit"]
-        if cockpit is not None and now >= store.parse_ts(cockpit["expires_at"], what="expires_at"):
-            entry["cockpit"] = None
-            events.append(f"{qid}: Cockpit-Wert abgelaufen")
+    _drop_expired(out["signals"], now, events)
     for qid, reading in readings.items():
-        kind = store.signal_kind(qid)
-        if kind == store.ABSENT_QID:
+        if store.signal_kind(qid) == store.ABSENT_QID:
             raise ValueError("observe: Abwesenheit wird nicht abgeglichen.")
         entry = out["signals"].setdefault(qid, {"cockpit": None, "smarthome": None})
-        if not reading.bound:
-            entry["smarthome"] = None
-            continue
-        if reading.value is None:
-            continue  # failed read: no reading, neither a write nor a new stored value
-        smarthome = entry["smarthome"]
-        new_stored = _stored(kind, reading.value)
-        if smarthome is None:
-            entry["smarthome"] = {"value": new_stored, "read_at": now.isoformat(), "changed_at": None}
-            continue
-        old = _loaded(kind, smarthome["value"])
-        changed_at = smarthome["changed_at"]
-        if old != reading.value and not _is_roll_over(kind, old, reading.value, now):
-            changed_at = now.isoformat()
-            events.append(f"{qid}: Smarthome-Wert geändert ({smarthome['value']} → {new_stored})")
-        entry["smarthome"] = {"value": new_stored, "read_at": now.isoformat(), "changed_at": changed_at}
+        _observe_reading(qid, entry, reading, now, events)
     return out, events
 
 

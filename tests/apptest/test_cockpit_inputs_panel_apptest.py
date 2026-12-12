@@ -43,6 +43,8 @@ def panel(tmp_path, monkeypatch):
     monkeypatch.setattr(
         "optimizer.absent_mode.read_ehal_absent_mode", lambda _doc=None: (None, False)
     )
+    # The EV here is not in the house profile: the weekly plan (P4) has its own AppTest.
+    monkeypatch.setattr("ui.cockpit_week_plan_panel.render_week_plan", lambda _ev: None)
     return path
 
 

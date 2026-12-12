@@ -3,18 +3,15 @@ from __future__ import annotations
 
 import streamlit as st
 
+from house_config.ev_week_plan import DEFAULT_DAY_PLANS
 from house_config.profile_schema_defaults import ev_schedule_default
 from ui.form_layout import WIDE_LABEL_RATIOS, labeled_checkbox, labeled_number_input
 from ui.house_config_profile_session import _scoped_key
 
 
-# Day plan of a new EV, and of a day type switched on in the form. A day type without a
-# block (or without ``daily_rest_soc``) has no daily charging target: the form shows it as
-# "kein Laden an diesem Tagtyp" and never fills these values in on its own.
-DEFAULT_DAY_PLANS: dict[str, dict] = {
-    "weekday": {"car_available_from_hour": 18, "ready_by_hour": 7, "daily_rest_soc": 40.0},
-    "weekend": {"car_available_from_hour": 20, "ready_by_hour": 9, "daily_rest_soc": 30.0},
-}
+# A day type without a block (or without ``daily_rest_soc``) has no daily charging target:
+# the form shows it as "kein Laden an diesem Tagtyp" and never fills in DEFAULT_DAY_PLANS
+# (``house_config.ev_week_plan``, shared with the Cockpit) on its own.
 _DAY_PREFIX = {"weekday": "Werktag", "weekend": "Wochenende"}
 _DAY_FIELD_SUFFIX = {
     "car_available_from_hour": "from",
