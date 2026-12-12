@@ -32,6 +32,7 @@ def files(tmp_path, monkeypatch):
     for target in (
         "integrations.ehal_live.read_live_power_kw",
         "integrations.ehal_live.read_ess_soc",
+        "integrations.ehal_live.read_ess_soc_by_id",
         "integrations.ehal_live.read_generic_value",
         "runtime_store.live_display_loader.load_live_display_snapshot",
         "ui.ledger_kpi.load_ledger_kpi",

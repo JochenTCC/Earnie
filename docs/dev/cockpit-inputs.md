@@ -145,7 +145,9 @@ Its time (`changed_at`) is the tick in which the change was detected.
   - E1 **roll-over**: if the stored deadline passed between the previous read and this one, the
     change is the alarm clock moving on to its next occurrence, not a user action. The new value is
     stored with `changed_at` unchanged. A value that stayed on a passed deadline over at least one
-    read and changes later was set by hand: that change is a write (review fix 2026-12-12).
+    read and changes more than one hour (`ROLL_OVER_GRACE`) after the deadline was set by hand: that
+    change is a write (review fix 2026-12-12). The grace covers sources that move their alarm on a
+    few ticks late.
   - E2 / E3: rounded to whole percent (unit conversion in the HA path can return `79.9999`).
 - A **failed read** (`None`) is no reading: it neither counts as a write nor overwrites
   `smarthome.value`.

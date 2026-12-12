@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 from runtime_store import cockpit_inputs as store
@@ -77,13 +77,18 @@ def _loaded(kind: str, value: Any) -> Any:
     return value
 
 
+# A source may move its alarm on a few ticks after the deadline; within this time after the
+# deadline a move to a later value is still a roll-over, not a write.
+ROLL_OVER_GRACE = timedelta(hours=1)
+
+
 def _is_roll_over(kind: str, old: Any, new: Any, now: datetime, read_at: datetime) -> bool:
     """E1: the alarm moved on to its next occurrence after the stored deadline passed.
 
-    Only when the previous read was before that deadline: a value that stayed on a passed
-    deadline and changes later was set by hand.
+    Only when the previous read was before that deadline plus ``ROLL_OVER_GRACE``: a value
+    that stayed on a passed deadline longer and changes later was set by hand.
     """
-    return kind == store.KIND_READY_BY and read_at < old <= now < new
+    return kind == store.KIND_READY_BY and read_at < old + ROLL_OVER_GRACE and old <= now < new
 
 
 def _drop_expired(signals: dict[str, Any], now: datetime, events: list[str]) -> None:

@@ -145,6 +145,26 @@ def test_unread_smarthome_limit_disables_limit_and_charge_now(panel, monkeypatch
     laden“ silently charged to 100 %."""
     monkeypatch.setattr(ehal_marker_resolve, "marker_get_evcs_limit_soc", lambda _c: "limit_io")
     at = _run()
-    assert at.select_slider(key="cockpit_input::e_golf::limit").disabled
+    # Fix review: a disabled slider still showed its first option (20 %): no slider at all.
+    assert not at.select_slider
+    assert any("Ladeziel: noch nicht gelesen" in m.value for m in at.markdown)
     assert at.toggle(key="cockpit_input::e_golf::now").disabled
     assert "aus dem Smarthome (noch nicht gelesen)" in _captions(at)
+
+
+def test_active_charge_now_can_be_switched_off_without_a_limit(panel, monkeypatch):
+    """Fix review: with an unread limit and the smarthome reporting „Jetzt laden“ on, the
+    toggle was locked on; switching off needs no limit."""
+    monkeypatch.setattr(ehal_marker_resolve, "marker_get_evcs_limit_soc", lambda _c: "limit_io")
+    monkeypatch.setattr(ehal_marker_resolve, "marker_get_evcs_soc_min_immediate", lambda _c: "now_io")
+    from ui.cockpit_inputs_panel import inputs_now
+
+    read = inputs_now().isoformat()
+    store.save_state({"schema_version": store.SCHEMA_VERSION, "signals": {
+        store.ev_qid("e_golf", store.KIND_SOC_MIN_IMMEDIATE): {
+            "cockpit": None, "smarthome": {"value": 80, "read_at": read, "changed_at": read}},
+    }})
+    at = _run()
+    toggle = at.toggle(key="cockpit_input::e_golf::now")
+    assert toggle.value is True
+    assert not toggle.disabled

@@ -201,9 +201,24 @@ def test_e1_change_of_a_stale_deadline_is_a_write():
     tomorrow_7 = datetime(2026, 12, 16, 7, 0, tzinfo=TZ)
     state = _cockpit(state, READY, tomorrow_7, evening, expires=tomorrow_7)
     later = evening + timedelta(hours=2)
+    state = _tick(state, later - TICK, ready=Reading(True, morning))  # the daemon reads every tick
     state = _tick(state, later, ready=Reading(True, datetime(2026, 12, 16, 5, 0, tzinfo=TZ)))
     assert state["signals"][READY]["smarthome"]["changed_at"] == later.isoformat()
     assert rule.winning_cockpit_value(state, READY, later) is None
+
+
+def test_e1_roll_over_a_few_ticks_late_is_no_write():
+    """Fix review: a source that moves its alarm on a tick or two after the deadline must
+    still count as roll-over (grace of one hour), else the evening Cockpit value is lost."""
+    morning = datetime(2026, 12, 15, 6, 0, tzinfo=TZ)
+    state = _tick(store.empty_state(), morning - TICK, ready=Reading(True, morning))
+    state = _cockpit(state, READY, morning + timedelta(minutes=90), morning - TICK,
+                     expires=morning + timedelta(minutes=90))
+    state = _tick(state, morning + TICK, ready=Reading(True, morning))  # not moved on yet
+    late = morning + 2 * TICK
+    state = _tick(state, late, ready=Reading(True, morning + timedelta(days=1)))
+    assert state["signals"][READY]["smarthome"]["changed_at"] is None
+    assert rule.winning_cockpit_value(state, READY, late) == morning + timedelta(minutes=90)
 
 
 def test_e1_changed_future_deadline_is_a_write():

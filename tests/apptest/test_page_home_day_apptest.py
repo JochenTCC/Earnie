@@ -43,7 +43,7 @@ def page(tmp_path, monkeypatch):
     monkeypatch.setattr(page_home, "_has_house_battery", lambda: True)
     monkeypatch.setattr(page_home, "_ev_live", lambda _ev: (True, 42.0, 40.0))
     monkeypatch.setattr(page_home_day, "_has_heat", lambda: False)
-    monkeypatch.setattr("integrations.ehal_live.read_ess_soc", lambda: 64.0)
+    monkeypatch.setattr(page_home, "battery_soc", lambda: 64.0)
     monkeypatch.setattr(inputs, "_ev_consumers", lambda: [dict(_EV)])
     for name in ("marker_get_evcs_ready_by_time", "marker_get_evcs_limit_soc",
                  "marker_get_evcs_soc_min_immediate"):

@@ -118,6 +118,16 @@ def test_ev_charging_with_sun():
     _plain(status)
 
 
+@pytest.mark.parametrize("pv", [6.0, 0.0])
+def test_ev_charging_while_unplugged_says_it_must_be_plugged_in(pv):
+    """Fix review: the plan puts charging into the current slot from the arrival forecast;
+    „Das Auto lädt gerade.“ contradicted the card „nicht angeschlossen“."""
+    slot = _slot(pv_kw=pv, ev_kw=4.0, grid_kw=0.0 if pv else 4.5)
+    status = cockpit_status(replace(_facts(_plan(slot)), ev_unplugged=True))
+    assert status.rule == "ev_charging"
+    assert status.sentence == "Das Auto lädt, sobald es angesteckt ist."
+
+
 def test_ev_charging_from_grid_when_nothing_cheaper_ahead():
     status = _status(_plan(_slot(ev_kw=11.0, grid_kw=11.5, price_ct=15.0)))
     assert status.rule == "ev_charging"

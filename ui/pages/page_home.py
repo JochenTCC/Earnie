@@ -98,12 +98,22 @@ def _has_house_battery() -> bool:
 
 
 def battery_soc() -> float | None:
-    """House battery SoC % read live; the example value in demo mode."""
+    """SoC % of the battery the live scenario plans with (the first one), read live;
+    ``None`` when it has no SoC reading. The example value in demo mode."""
     if demo.active():
         return demo.day().battery_soc
     from integrations import ehal_live
 
-    return ehal_live.read_ess_soc()
+    planning = config.get_resolved_runtime_settings().get("_planning_batteries") or []
+    if not planning:
+        return None
+    try:
+        by_id = ehal_live.read_ess_soc_by_id()
+    except Exception as exc:  # noqa: BLE001 - a failed read is named on the card
+        logger.warning("Cockpit: Batterie-Ladestand nicht lesbar: %s", exc)
+        return None
+    soc = by_id.get(str(planning[0].get("id") or ""))
+    return None if soc is None else float(soc)
 
 
 def _safe_read(what: str, ev: dict, read):

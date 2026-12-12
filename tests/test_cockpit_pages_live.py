@@ -37,3 +37,29 @@ def test_battery_card_follows_the_live_scenario(monkeypatch):
         config, "get_resolved_runtime_settings", lambda: {"_planning_batteries": [{"id": "b1"}]}
     )
     assert page_home._has_house_battery() is True
+
+
+def test_battery_soc_is_the_planning_battery(monkeypatch):
+    """Fix review: with two house batteries the card read the first of the component list,
+    not the one the live scenario plans with."""
+    import config
+    from integrations import ehal_live
+
+    monkeypatch.delenv("EARNIE_COCKPIT_DEMO", raising=False)
+    monkeypatch.setattr(ehal_live, "read_ess_soc_by_id", lambda: {"b1": 30.0, "b2": 70.0})
+    monkeypatch.setattr(
+        config, "get_resolved_runtime_settings", lambda: {"_planning_batteries": [{"id": "b2"}]}
+    )
+    assert page_home.battery_soc() == 70.0
+
+
+def test_battery_soc_missing_for_the_planning_battery_is_unknown(monkeypatch):
+    import config
+    from integrations import ehal_live
+
+    monkeypatch.delenv("EARNIE_COCKPIT_DEMO", raising=False)
+    monkeypatch.setattr(ehal_live, "read_ess_soc_by_id", lambda: {"b1": 30.0})
+    monkeypatch.setattr(
+        config, "get_resolved_runtime_settings", lambda: {"_planning_batteries": [{"id": "b2"}]}
+    )
+    assert page_home.battery_soc() is None

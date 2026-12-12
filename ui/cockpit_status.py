@@ -288,6 +288,13 @@ def _rule_ev_charging(facts: StatusFacts) -> CockpitStatus | None:
     now_slot = facts.slots[0]
     if now_slot.ev_kw <= POWER_EPS_KW:
         return None
+    if facts.ev_unplugged:  # the plan charges from the arrival forecast
+        return CockpitStatus(
+            "🚗",
+            "Das Auto lädt, sobald es angesteckt ist.",
+            "Earnie hat das Laden für jetzt eingeplant.",
+            "ev_charging",
+        )
     if _sun_surplus(now_slot):
         return CockpitStatus(
             "🚗",

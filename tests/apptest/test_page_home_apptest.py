@@ -71,3 +71,31 @@ def test_start_page_write_refused_in_shadow_mode_is_shown(start_page, monkeypatc
     assert not at.exception, at.exception
     assert any("schreibgeschützt" in e.value for e in at.error)
     assert start_page["page"] == "monitor"
+
+
+def _control_app():
+    import streamlit as st
+
+    from ui.start_page_control import render_start_page_control
+
+    render_start_page_control(st.session_state.get("page", "cockpit"))
+
+
+def test_start_page_error_stays_on_its_page(start_page, monkeypatch):
+    """Fix review: the refusal from the Cockpit showed on the Monitor for the rest of the
+    session."""
+    from runtime_store.shadow.errors import ConfigReadOnlyError
+
+    def _refuse(page: str) -> None:
+        raise ConfigReadOnlyError("Shadow Mode: Konfiguration ist schreibgeschützt.")
+
+    monkeypatch.setattr(config, "set_ui_start_page", _refuse)
+    start_page["page"] = "cockpit"
+    at = AppTest.from_function(_control_app).run()
+    at.session_state["page"] = "monitor"
+    at.run()
+    at.button(key="start_page_choose_monitor").click().run()
+    assert any("schreibgeschützt" in e.value for e in at.error)
+    at.session_state["page"] = "cockpit"
+    at.run()
+    assert not at.error

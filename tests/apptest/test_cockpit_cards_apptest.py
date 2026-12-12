@@ -52,7 +52,7 @@ def page(tmp_path, monkeypatch):
         lambda now, connected: (_facts(now, plan=state["plan"]), now if state["plan"] else None),
     )
     monkeypatch.setattr(page_home, "_has_house_battery", lambda: True)
-    monkeypatch.setattr("integrations.ehal_live.read_ess_soc", lambda: 64.0)
+    monkeypatch.setattr(page_home, "battery_soc", lambda: 64.0)
     monkeypatch.setattr(page_home, "_ev_live", lambda _ev: state["ev"])
     monkeypatch.setattr(inputs, "_ev_consumers", lambda: [dict(_EV)])
     for name in ("marker_get_evcs_ready_by_time", "marker_get_evcs_limit_soc",

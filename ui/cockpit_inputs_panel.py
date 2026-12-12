@@ -235,30 +235,30 @@ def _render_ready(state: dict, ev: dict, now: datetime) -> rule.Origin:
 
 
 def _render_limit(ev: dict, limit, origin: rule.Origin, now: datetime) -> None:
-    """E2; disabled while its smarthome value is not read yet (no made-up position)."""
+    """E2; while its smarthome value is not read yet a line instead of the slider (a slider
+    without value would show its first option)."""
+    if limit is None:
+        st.markdown("Ladeziel: noch nicht gelesen")
+        st.caption(origin_label(origin, now))
+        return
     key = _key(str(ev["id"]), "limit")
-    if limit is not None:
-        st.session_state[key] = min(_LIMIT_STEPS, key=lambda s: abs(s - int(limit)))
+    st.session_state[key] = min(_LIMIT_STEPS, key=lambda s: abs(s - int(limit)))
     st.select_slider(
-        "Ladeziel (%)",
-        options=_LIMIT_STEPS,
-        key=key,
-        disabled=limit is None,
-        on_change=_on_limit,
-        args=(ev,),
+        "Ladeziel (%)", options=_LIMIT_STEPS, key=key, on_change=_on_limit, args=(ev,)
     )
     st.caption(origin_label(origin, now))
 
 
 def _render_charge_now(state: dict, ev: dict, now: datetime, *, limit_known: bool) -> rule.Origin:
-    """E3; needs a known charge limit (it charges up to it)."""
+    """E3; switching on needs a known charge limit (it charges up to it), switching off not."""
     key = _key(str(ev["id"]), "now")
     floor, origin = active_input(state, ev, store.KIND_SOC_MIN_IMMEDIATE, now)
-    st.session_state[key] = bool(floor) and float(floor) > 0
+    on = bool(floor) and float(floor) > 0
+    st.session_state[key] = on
     st.toggle(
         "⚡ Jetzt laden (bis zum Ladeziel, ohne auf günstigen Strom zu warten)",
         key=key,
-        disabled=not limit_known,
+        disabled=not limit_known and not on,
         on_change=_on_charge_now,
         args=(ev,),
     )

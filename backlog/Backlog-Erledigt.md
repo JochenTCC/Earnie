@@ -15,6 +15,17 @@ Archive of completed work. Open todos → [Backlog.md](Backlog.md) · Bugfixes �
     - „Als Startseite verwenden“ in Shadow Mode showed a traceback: the refusal is shown as an error (`ui/start_page_control.py`; `tests/apptest/test_page_home_apptest.py`).
     - Without a plan „Als Nächstes“ said „ändert sich nichts“: the card is left out like the price card (`ui/pages/page_home.py`, handbook § Cockpit; `tests/apptest/test_cockpit_cards_apptest.py`).
 
+### Cockpit P1–P7 — Review of the fix commits (2026-12-12)
+
+- [x] **Cockpit P1–P7 — Review of the fix commits** `[fix]`: a fresh review of `0561a3ac` and `b446fc31` found 1 bug, 2 risks and 4 nits; all fixed with the maintainer's go-ahead (2026-12-12), each code fix with a test that fails on the old code.
+  - **Done (2026-12-12, `main`):**
+    - An unread smarthome charge limit still showed a disabled slider at 20 %: the line „Ladeziel: noch nicht gelesen“ replaces the slider; „Jetzt laden“ can always be switched off, only switching on needs the limit (`ui/cockpit_inputs_panel.py`; `tests/apptest/test_cockpit_inputs_panel_apptest.py`).
+    - E1 roll-over: a source that moves its alarm on a tick or two late counted as a hand write; roll-over now within `ROLL_OVER_GRACE` (1 h) after the deadline (`optimizer/cockpit_inputs_resolve.py`, design note § 5.2; `tests/test_cockpit_inputs.py`).
+    - „Das Auto lädt gerade.“ while every EV reads unplugged: „Das Auto lädt, sobald es angesteckt ist.“ (`ui/cockpit_status.py`; `tests/test_cockpit_status.py`).
+    - A start page refusal showed on the other page too: shown only on the page where it happened (`ui/start_page_control.py`; `tests/apptest/test_page_home_apptest.py`).
+    - The battery SoC came from the first battery of the component list: now the SoC of the live scenario's planning battery (`ui/pages/page_home.py`; `tests/test_cockpit_pages_live.py`).
+    - Handbook: a flat price (spread under 2 ct) shows an all-yellow strip without cheapest hours.
+
 ### Cockpit P1–P7 — Review risks and nits (2026-12-12)
 
 - [x] **Cockpit P1–P7 — Review risks and nits** `[fix]`: the risks and nits of the same review, decided one by one with the maintainer (2026-12-12); each fix has a test that fails on the old code.
