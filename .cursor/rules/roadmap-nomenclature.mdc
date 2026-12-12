@@ -64,6 +64,7 @@ alwaysApply: true
 * **Parameter relevance (`ParamRelevance`, 2.+1):** P0 (inventory), P1 (sensitivity run + ranking), P2 (parameter metadata in the schema), P3 (self-identification candidates), P4 (tiered UI + wizards)
 * **MQTT backend (`MQTT`, 2.9):** P0 (decisions), P1 (southbound read), P2 (southbound write), P3 (Signal list + topic export), P4 (northbound state + plan), P5 (northbound tariff prices), P6 (docs + lab)
 * **Setup assistant (`SetupAssistant`, 2.9):** P0 (concept); build phases follow from P0
+* **End-user cockpit (`Cockpit`, 2.9):** P1 (URL move + start page), P2 (status sentence), P3 (inputs E1–E4 + smarthome reconciliation), P4 (weekly calendar), P5 (prototype A), P6 (prototype B), P7 (demo mode), P8 (local usage log)
 
 ## 5. Commit & Chat Syntax
 
