@@ -37,7 +37,7 @@ def _source(**thermal_overrides) -> dict:
     }
 
 
-_PROFILE = {"latitude": 47.4, "longitude": 9.7, "absent_mode": False}
+_PROFILE = {"latitude": 47.4, "longitude": 9.7}
 _SCALE = 0.9
 _POINTS = [
     {"source_c": 5, "sink_c": 35, "cop": 5.0},

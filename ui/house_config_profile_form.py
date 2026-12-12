@@ -367,7 +367,7 @@ def render_house_profile_tab() -> None:
     resolved, resolved_for_preview, preview, cooling_kwh = _render_consumers_group(
         ctx, location, heating, cooling, annual_kwh
     )
-    absent_mode = _render_absence_group(session_scope)
+    _render_absence_group()
     _render_household_reference(
         household, annual_kwh, resolved_for_preview, heating, cooling_kwh=cooling_kwh
     )
@@ -392,7 +392,6 @@ def render_house_profile_tab() -> None:
         "label": label,
         "profile_ids": ctx["profile_ids"],
         "annual_kwh": annual_kwh,
-        "absent_mode": absent_mode,
         "heating": heating,
         "location": location,
         "resolved": resolved,

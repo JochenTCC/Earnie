@@ -44,7 +44,6 @@ HOUSE_PROFILE_FIELDS = [
     Field("number_input", "house_annual_kwh", "annual_kwh", 5250.0,
           boundaries=(123456.0,),
           rejected=(0.0, 1.0)),
-    Field("checkbox", "house_absent_mode", "absent_mode", True),
     Field("selectbox", "house_profile_land", "land", "DE"),
     Field("number_input", "house_profile_latitude", "latitude", 52.52,
           boundaries=(-60.0, 60.0)),

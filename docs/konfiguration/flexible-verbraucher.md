@@ -23,13 +23,12 @@ Die folgenden Hausprofil-Felder wirken nur in der **Live**-Optimierung; der Szen
 
 | Feld | Ort | Bedeutung |
 | ---- | --- | --------- |
-| `absent_mode` | Profil | Earnie-Schalter „Abwesend / Urlaub“ |
 | `absent_mode_enabled` | Verbraucher | „Inaktiv wenn abwesend“. Bei wirksamem Modus nimmt Earnie diese Verbraucher aus der Live-MILP. Die Haus-Wärme hat das Feld nicht, sie wird über `thermal.absent_mode_enabled` abgesenkt. |
 | `thermal.absent_mode_enabled` | Profil (Gruppe Heizung) | „Absenken wenn abwesend“. Bei wirksamem Modus bleibt die Haus-Wärme in der Planung, mit abgesenkter Solltemperatur. |
 | `thermal.absent_temp_reduction_c` | Profil (Gruppe Heizung) | Absenkung in K; Live-Soll = `target_temp_c` − Absenkung. Warmwasser (`persons`) ist dann 0. |
-| `plant.ehal_bindings.sens_absent_mode` | Plant | Optionales Smarthome-Signal 0/1, per **oder** mit `absent_mode` verknüpft. Live-Lesen über das aktive EHAL-Backend: Loxone-VO/Merker (Default-Name `Earnie_Abwesend`), HA-Entity (`binary_sensor` / `input_boolean` / …), OpenEMS-Kanal als `componentId/ChannelId` |
+| `plant.ehal_bindings.sens_absent_mode` | Plant | Optionales Smarthome-Signal 0/1, per **oder** mit der Abwesenheit im Cockpit verknüpft. Live-Lesen über das aktive EHAL-Backend: Loxone-VO/Merker (Default-Name `Earnie_Abwesend`), HA-Entity (`binary_sensor` / `input_boolean` / …), OpenEMS-Kanal als `componentId/ChannelId` |
 
-Der Modus ist wirksam, sobald der Schalter im Hauskonfigurator **oder** das EHAL-Live-Signal aktiv ist (alle Backends). Der Schalter `absent_mode` wirkt dabei **backend-unabhängig**. Verbraucher mit Opt-in nimmt Earnie aus der Live-MILP-Liste. Die Haus-Wärme bleibt in der Optimierung, mit reduzierter Solltemperatur, wenn „Absenken wenn abwesend“ an ist. Die Energiereserven virtueller Powerstations hält Earnie im Abwesenheitsmodus nicht. Nach der Rückkehr lädt es sie neu, siehe [Virtuelle Powerstation](batterie-pv.md#reserve-abwesenheit).
+Der Modus ist wirksam, sobald die Abwesenheit im [Cockpit](../user-manual/Benutzer-Handbuch-Earnie.md#cockpit) läuft (bis zum Rückkehrdatum) **oder** das EHAL-Live-Signal aktiv ist (alle Backends). Die Abwesenheit im Cockpit wirkt dabei **backend-unabhängig**; eine Abwesenheit aus dem Smarthome kann das Cockpit nicht aufheben. Der Hauskonfigurator zeigt in der Gruppe **Abwesenheit** nur den Zustand. Verbraucher mit Opt-in nimmt Earnie aus der Live-MILP-Liste. Die Haus-Wärme bleibt in der Optimierung, mit reduzierter Solltemperatur, wenn „Absenken wenn abwesend“ an ist. Die Energiereserven virtueller Powerstations hält Earnie im Abwesenheitsmodus nicht. Nach der Rückkehr lädt es sie neu, siehe [Virtuelle Powerstation](batterie-pv.md#reserve-abwesenheit).
 
 <a id="personen-richtwert-haushaltsstrom"></a>
 

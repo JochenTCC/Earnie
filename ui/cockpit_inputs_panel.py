@@ -1,0 +1,294 @@
+"""Cockpit inputs E1–E4 (Cockpit P3): ready-by time, charge limit, charge now, absence.
+
+Design: ``docs/dev/cockpit-inputs.md``. The file ``runtime/cockpit_inputs.json`` is the truth:
+each run seeds the widgets from it before they render, writes run only in ``on_change`` /
+``on_click`` callbacks (rule ``streamlit-ui-state.mdc``). Every input shows where its active
+value comes from (Cockpit, smarthome, house profile). The page never reads the smarthome
+itself: the smarthome value shown is the one the daemon stored at its last tick.
+
+Exceptions expire: „Fertig um“ at the deadline, charge limit and „Jetzt laden“ at the
+deadline of the current charging cycle, absence at the return date.
+"""
+from __future__ import annotations
+
+from datetime import date, datetime, time, timedelta
+from zoneinfo import ZoneInfo
+
+import streamlit as st
+
+import config
+from optimizer import cockpit_inputs_resolve as rule
+from runtime_store import cockpit_inputs as store
+from ui.pv_snow_panel import fmt_moment
+
+_ERROR_KEY = "cockpit_inputs_error"
+_KEY = "cockpit_input::"
+_LIMIT_STEPS = list(range(20, 101, 5))
+
+
+def _now() -> datetime:
+    return datetime.now(ZoneInfo(config.get_planning_timezone()))
+
+
+def _key(*parts: str) -> str:
+    return _KEY + "::".join(parts)
+
+
+def _ev_consumers() -> list[dict]:
+    from integrations.cockpit_inputs_live import ev_consumers
+
+    return ev_consumers(config.get_flexible_consumers())
+
+
+def _ev_label(ev: dict) -> str:
+    return str(ev.get("name") or ev.get("label") or ev["id"])
+
+
+def _bound(ev: dict, kind: str) -> bool:
+    from settings import ehal_marker_resolve as markers
+
+    marker = {
+        store.KIND_READY_BY: markers.marker_get_evcs_ready_by_time,
+        store.KIND_LIMIT_SOC: markers.marker_get_evcs_limit_soc,
+        store.KIND_SOC_MIN_IMMEDIATE: markers.marker_get_evcs_soc_min_immediate,
+    }[kind]
+    return bool(marker(ev))
+
+
+def _default(ev: dict, kind: str, now: datetime):
+    """House profile default of an unbound input (§ 2 of the design note)."""
+    from optimizer.charging_schedule import config_day_schedule, deadline_from_ready_hour
+
+    if kind == store.KIND_READY_BY:
+        hour = config_day_schedule(ev, now).get("ready_by_hour")
+        return deadline_from_ready_hour(now, hour)
+    if kind == store.KIND_LIMIT_SOC:
+        sched = ev.get("charging_schedule") or {}
+        return int(round(float(sched.get("target_soc_percent", 100.0) or 100.0)))
+    return 0
+
+
+def active_input(state: dict, ev: dict, kind: str, now: datetime) -> tuple[object, rule.Origin]:
+    """Active value of an EV input and its origin; ``None`` while the daemon has not read it."""
+    qid = store.ev_qid(str(ev["id"]), kind)
+    origin = rule.describe(state, qid, now, bound=_bound(ev, kind))
+    if origin.origin == rule.ORIGIN_COCKPIT:
+        return origin.cockpit_value, origin
+    if origin.origin == rule.ORIGIN_SMARTHOME:
+        return origin.smarthome_value, origin
+    return _default(ev, kind, now), origin
+
+
+def origin_label(origin: rule.Origin, now: datetime) -> str:
+    if origin.origin == rule.ORIGIN_COCKPIT:
+        return (
+            f"im Cockpit geändert, {fmt_moment(origin.set_at, now)} · gilt bis "
+            f"{fmt_moment(origin.expires_at, now)}"
+        )
+    if origin.origin == rule.ORIGIN_SMARTHOME:
+        if origin.smarthome_value is None:
+            return "aus dem Smarthome (noch nicht gelesen)"
+        if origin.smarthome_changed_at is not None:
+            return f"aus dem Smarthome, geändert {fmt_moment(origin.smarthome_changed_at, now)}"
+        return "aus dem Smarthome"
+    return "Standard aus dem Hausprofil"
+
+
+def next_deadline(clock: time, now: datetime) -> datetime:
+    """Next occurrence of ``clock`` after ``now``."""
+    candidate = datetime.combine(now.date(), clock, tzinfo=now.tzinfo)
+    return candidate if candidate > now else candidate + timedelta(days=1)
+
+
+def _write(change) -> None:
+    """Load fresh, apply ``change(state, now)``, save; errors go to the panel."""
+    try:
+        state = store.load_state()
+        store.save_state(change(state, _now()))
+        st.session_state.pop(_ERROR_KEY, None)
+    except (ValueError, OSError) as exc:
+        st.session_state[_ERROR_KEY] = str(exc)
+
+
+def _cycle_deadline(state: dict, ev: dict, now: datetime) -> datetime:
+    deadline, _origin = active_input(state, ev, store.KIND_READY_BY, now)
+    if not isinstance(deadline, datetime) or deadline <= now:
+        raise ValueError("Für diese Änderung braucht das Auto zuerst eine Zeit bei „Fertig um“.")
+    return deadline
+
+
+def _on_ready(ev: dict) -> None:
+    clock = st.session_state.get(_key(ev["id"], "ready"))
+    if not isinstance(clock, time):
+        return
+
+    def change(state, now):
+        deadline = next_deadline(clock, now)
+        qid = store.ev_qid(str(ev["id"]), store.KIND_READY_BY)
+        return store.set_cockpit(state, qid, deadline, now=now, expires_at=deadline)
+
+    _write(change)
+
+
+def _on_limit(ev: dict) -> None:
+    value = int(st.session_state.get(_key(ev["id"], "limit")))
+
+    def change(state, now):
+        qid = store.ev_qid(str(ev["id"]), store.KIND_LIMIT_SOC)
+        return store.set_cockpit(
+            state, qid, value, now=now, expires_at=_cycle_deadline(state, ev, now)
+        )
+
+    _write(change)
+
+
+def _on_charge_now(ev: dict) -> None:
+    on = bool(st.session_state.get(_key(ev["id"], "now")))
+
+    def change(state, now):
+        limit, _origin = active_input(state, ev, store.KIND_LIMIT_SOC, now)
+        floor = int(limit if limit is not None else 100) if on else 0
+        qid = store.ev_qid(str(ev["id"]), store.KIND_SOC_MIN_IMMEDIATE)
+        return store.set_cockpit(
+            state, qid, floor, now=now, expires_at=_cycle_deadline(state, ev, now)
+        )
+
+    _write(change)
+
+
+def _on_reset_ev(ev: dict) -> None:
+    def change(state, now):
+        del now
+        for kind in store.EV_INPUT_KINDS:
+            state = store.clear_cockpit(state, store.ev_qid(str(ev["id"]), kind))
+        return state
+
+    _write(change)
+
+
+def _return_moment(day: date, now: datetime) -> datetime:
+    return datetime.combine(day, time(0, 0), tzinfo=now.tzinfo)
+
+
+def _on_absence() -> None:
+    on = bool(st.session_state.get(_key("absent")))
+    day = st.session_state.get(_key("absent_until"))
+
+    def change(state, now):
+        if not on:
+            return store.clear_cockpit(state, store.ABSENT_QID)
+        if not isinstance(day, date):
+            raise ValueError("Abwesenheit braucht ein Rückkehrdatum.")
+        return store.set_cockpit(
+            state, store.ABSENT_QID, True, now=now, expires_at=_return_moment(day, now)
+        )
+
+    _write(change)
+
+
+def _on_reset_file() -> None:
+    try:
+        store.reset_file()
+        st.session_state.pop(_ERROR_KEY, None)
+    except OSError as exc:
+        st.session_state[_ERROR_KEY] = str(exc)
+
+
+def _render_ev(state: dict, ev: dict, now: datetime) -> None:
+    cid = str(ev["id"])
+    st.subheader(f"🚗 {_ev_label(ev)}")
+    deadline, ready_origin = active_input(state, ev, store.KIND_READY_BY, now)
+    limit, limit_origin = active_input(state, ev, store.KIND_LIMIT_SOC, now)
+    floor, floor_origin = active_input(state, ev, store.KIND_SOC_MIN_IMMEDIATE, now)
+
+    if isinstance(deadline, datetime):
+        st.session_state[_key(cid, "ready")] = deadline.astimezone(now.tzinfo).time()
+    st.time_input(
+        "Fertig um",
+        key=_key(cid, "ready"),
+        step=timedelta(minutes=15),
+        on_change=_on_ready,
+        args=(ev,),
+    )
+    st.caption(origin_label(ready_origin, now))
+
+    if limit is not None:
+        st.session_state[_key(cid, "limit")] = min(_LIMIT_STEPS, key=lambda s: abs(s - int(limit)))
+    st.select_slider(
+        "Ladeziel (%)",
+        options=_LIMIT_STEPS,
+        key=_key(cid, "limit"),
+        on_change=_on_limit,
+        args=(ev,),
+    )
+    st.caption(origin_label(limit_origin, now))
+
+    st.session_state[_key(cid, "now")] = bool(floor) and float(floor) > 0
+    st.toggle(
+        "⚡ Jetzt laden (bis zum Ladeziel, ohne auf günstigen Strom zu warten)",
+        key=_key(cid, "now"),
+        on_change=_on_charge_now,
+        args=(ev,),
+    )
+    st.caption(origin_label(floor_origin, now))
+
+    if any(o.origin == rule.ORIGIN_COCKPIT for o in (ready_origin, limit_origin, floor_origin)):
+        st.button(
+            "Ausnahmen beenden",
+            key=_key(cid, "reset"),
+            on_click=_on_reset_ev,
+            args=(ev,),
+            help="Zurück zu den Werten aus dem Smarthome bzw. dem Hausprofil.",
+        )
+
+
+def _render_absence(state: dict, now: datetime) -> None:
+    from optimizer.absent_mode import resolve_absent_status
+
+    st.subheader("🏖️ Abwesenheit")
+    until = store.absence_until(state, now)
+    st.session_state[_key("absent")] = until is not None
+    if until is not None:
+        st.session_state[_key("absent_until")] = until.date()
+    elif _key("absent_until") not in st.session_state:
+        st.session_state[_key("absent_until")] = now.date() + timedelta(days=7)
+    st.date_input(
+        "Zurück am",
+        key=_key("absent_until"),
+        min_value=now.date() + timedelta(days=1),
+        format="DD.MM.YYYY",
+        on_change=_on_absence if until is not None else None,
+    )
+    st.toggle("Ich bin verreist", key=_key("absent"), on_change=_on_absence)
+    if until is not None:
+        st.caption(f"im Cockpit eingeschaltet · gilt bis {fmt_moment(until, now, is_end=False)}")
+    status = resolve_absent_status()
+    if status.get("ehal_live"):
+        st.caption(
+            "Auch im Smarthome als abwesend gesetzt: Das Cockpit kann das nicht aufheben, "
+            "das geht nur im Smarthome."
+        )
+
+
+def render_cockpit_inputs() -> None:
+    """The input block of the Cockpit page."""
+    now = _now()
+    error = st.session_state.get(_ERROR_KEY)
+    try:
+        state = store.load_state()
+    except (ValueError, OSError) as exc:
+        st.error(
+            f"Die Cockpit-Eingaben sind nicht lesbar: {exc}. Earnie plant ohne sie weiter."
+        )
+        st.button(
+            "Eingaben zurücksetzen",
+            key=_key("reset_file"),
+            on_click=_on_reset_file,
+            help="Ersetzt die Datei durch eine leere; alle Cockpit-Ausnahmen entfallen.",
+        )
+        return
+    if error:
+        st.error(error)
+    for ev in _ev_consumers():
+        _render_ev(state, ev, now)
+    _render_absence(state, now)

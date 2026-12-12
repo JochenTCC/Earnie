@@ -143,7 +143,7 @@ Ein **Hausprofil** beschreibt den Standort und wer bzw. was im Haus Strom verbra
 - **Heizung:** Schalter **„Heizung betrachten“**. Aus (Standard) bleibt die Heizung in der Grundlast und es ist nichts weiter einzugeben. An: Gebäude (Wohnfläche, Gebäudeklasse bzw. HWB, Bauweise), Regelung (Solltemperatur, Heizband, Heizgrenze, Absenkung bei Abwesenheit), Wärmegewinne und unter **Experte** der Verlustkoeffizient H. Diese Gebäudedaten gelten für jedes Heizsystem und werden nur einmal eingegeben. Das Heizsystem ist der Verbraucher **Haus Wärme** unter **Verbraucher** und bei eingeschalteter Heizung nötig; der Button **„Haus Wärme“ anlegen** in der Gruppe Heizung legt ihn an und öffnet ihn. Ausschalten löscht keine Werte. Details: [Gebäude / Wärmebedarf](../konfiguration/flexible-verbraucher.md#gebäude--wärmebedarf-hausprofil).
 - **Kühlung:** Klimaanlage im Hausmodell, siehe [Kühlung](../konfiguration/flexible-verbraucher.md#kuehlung).
 - **Verbraucher:** z. B. Haus-Wärme, E-Auto, Pool oder generische Geräte. Direkt darunter die **Grundlast**: typischer Haushaltsverbrauch, der nach Abzug der Verbraucher bleibt.
-- **Abwesenheit:** Schalter **„Abwesend / Urlaub“** für den Abwesenheitsmodus im Live-Betrieb; je Verbraucher optional **„Inaktiv wenn abwesend“** (im Verbraucher unter **Betrieb**). Der Modus wirkt, sobald der Earnie-Schalter **oder** das Abwesenheitssignal am aktiven Smarthome-Backend eingeschaltet ist (EHAL-Feld `sens_absent_mode`, Zuordnung in der **Signalliste**; Loxone-Namenskatalog: `Earnie_Abwesend`). Details: [Flexible Verbraucher – Abwesenheitsmodus](../konfiguration/flexible-verbraucher.md#abwesenheitsmodus-live).
+- **Abwesenheit:** zeigt, ob der Abwesenheitsmodus im Live-Betrieb wirkt; eingeschaltet wird er im [Cockpit](#cockpit) (mit Rückkehrdatum) oder im Smarthome. Je Verbraucher optional **„Inaktiv wenn abwesend“** (im Verbraucher unter **Betrieb**). Der Modus wirkt, sobald die Abwesenheit im Cockpit **oder** das Abwesenheitssignal am aktiven Smarthome-Backend eingeschaltet ist (EHAL-Feld `sens_absent_mode`, Zuordnung in der **Signalliste**; Loxone-Namenskatalog: `Earnie_Abwesend`). Details: [Flexible Verbraucher – Abwesenheitsmodus](../konfiguration/flexible-verbraucher.md#abwesenheitsmodus-live).
 - **Historische Messdaten (CSV):** optionale Messdaten, siehe unten.
 
 Zuerst das Profil anlegen, danach die Geräte ergänzen. Ohne Standort und ein sinnvolles Profil sind Jahresvergleiche wenig aussagekräftig.
@@ -501,6 +501,19 @@ Die Abschnitte folgen der Navigation: zuerst die Seiten unter **Betrieb** (Cockp
 
 Das **Cockpit** unter **Betrieb → Cockpit** ist die Alltagsansicht für den Haushalt. Der Link **Zum Monitor** führt zur ausführlichen Ansicht mit allen Charts.
 
+**Eingaben:** Im Cockpit lassen sich die Alltagswünsche einstellen, die sonst nur die Smarthome-Oberfläche anbietet. Je E-Auto:
+
+- **Fertig um:** bis wann das Auto geladen sein soll. Die Änderung gilt bis zu dieser Uhrzeit.
+- **Ladeziel (%):** bis zu welchem Ladestand Earnie lädt. Gilt bis zur Fertig-um-Zeit des laufenden Ladevorgangs.
+- **⚡ Jetzt laden:** lädt sofort bis zum Ladeziel, ohne auf günstigen Strom zu warten. Gilt bis zur Fertig-um-Zeit; Abstecken beendet es nicht.
+- **Ausnahmen beenden:** zurück zu den Werten aus dem Smarthome bzw. dem Hausprofil.
+
+Unter jeder Eingabe steht, woher der gültige Wert kommt: „im Cockpit geändert … · gilt bis …“, „aus dem Smarthome“ oder „Standard aus dem Hausprofil“. Cockpit und Smarthome dürfen denselben Wert ändern; es gilt die **jüngste Änderung**. Ändert jemand den Wert danach im Smarthome, gilt wieder der Smarthome-Wert. Ändern beide fast gleichzeitig (innerhalb von 15 Minuten), gilt der Smarthome-Wert. Ein Neustart von Earnie schaltet nichts um. Die Smarthome-Oberfläche zeigt nach einer Cockpit-Änderung weiter ihren eigenen Wert an.
+
+**Abwesenheit:** **Ich bin verreist** mit **Zurück am** schaltet den Abwesenheitsmodus bis zum Rückkehrdatum ein (siehe [Abwesenheitsmodus](../konfiguration/flexible-verbraucher.md#abwesenheitsmodus-live)). Ein Rückkehrdatum ist Pflicht. Meldet das Smarthome Abwesenheit, gilt sie zusätzlich; aufheben lässt sie sich nur im Smarthome.
+
+Sind die gespeicherten Eingaben nicht lesbar, zeigt das Cockpit den Fehler und **Eingaben zurücksetzen**; Earnie plant bis dahin ohne die Cockpit-Werte.
+
 **Startseite:** Earnie öffnet mit dem Cockpit oder mit dem Monitor. Unten auf beiden Seiten steht, welche der beiden die Startseite ist; auf der anderen legt **Als Startseite verwenden** sie fest. Die Wahl gilt ab dem nächsten Öffnen von Earnie und steht in `config.json` unter `ui.start_page`. Ohne Wahl gilt die Voreinstellung der Installation (Umgebungsvariable `EARNIE_DEFAULT_START_PAGE`, siehe [Container](../einrichtung/container.md)), sonst der Monitor.
 
 Die Seiten haben feste Adressen: `/cockpit` und `/monitor`. Die Startseite öffnet zusätzlich unter der Adresse der App ohne Pfad.
@@ -515,7 +528,7 @@ Gibt es E-Autos mit dynamischer Wallbox-Zuordnung, steht oben der Abschnitt **Wa
 
 Der Monitor unter **Betrieb → Monitor** (Sunset-2-Sunset) zeigt Vergangenheit, Gegenwart und Vorausschau in einem Cockpit. Am Desktop umfasst das Fenster SA₀→SA₂ (SA = Sonnenaufgang), auf dem Smartphone wird es in Abschnitte von Sonnenaufgang zu Sonnenaufgang geteilt. Chart 1, SoC-Linien und Sankey: [Charts & Panels](../ui/charts.md) · Modus: [Betriebsmodi](../ui/betriebsmodi.md)
 
-**Abwesenheitsmodus:** Ist er wirksam (Earnie-Schalter und/oder Smarthome-Signal `sens_absent_mode`), erscheint oben der Hinweis „Abwesenheitsmodus aktiv“ mit der Quelle. Verbraucher mit der Option „Inaktiv wenn abwesend“ fallen dann aus der Live-Optimierung – außer der Haus-Wärme, die mit abgesenkter Temperatur weiterläuft. Die Energiereserven virtueller Powerstations hält Earnie in dieser Zeit nicht. Nach der Rückkehr lädt es sie preisoptimal wieder auf.
+**Abwesenheitsmodus:** Ist er wirksam (Abwesenheit im Cockpit und/oder Smarthome-Signal `sens_absent_mode`), erscheint oben der Hinweis „Abwesenheitsmodus aktiv“ mit der Quelle. Verbraucher mit der Option „Inaktiv wenn abwesend“ fallen dann aus der Live-Optimierung – außer der Haus-Wärme, die mit abgesenkter Temperatur weiterläuft. Die Energiereserven virtueller Powerstations hält Earnie in dieser Zeit nicht. Nach der Rückkehr lädt es sie preisoptimal wieder auf.
 
 **Schnee auf den Modulen:** Liegt Schnee auf der PV, setzt man beim betroffenen PV-Feld den Haken **❄️ <Feld> verschneit**. Die Haken erscheinen auf dem Monitor, wenn die Temperaturprognose heute oder morgen Frost hat oder ein Feld markiert ist. Earnie plant dieses Feld dann ohne PV-Ertrag, bis laut Temperaturprognose der erste Tag ohne Frost vorbei ist, und lädt bei Bedarf günstig aus dem Netz. Der Schalter endet von selbst, sobald die PV etwa 45 Minuten lang (3 Viertelstunden) wieder mindestens die Hälfte der Prognose liefert, nach einem ganzen Tag ohne Frost oder spätestens nach 14 Tagen; von Hand durch Entfernen des Hakens. Details: [Schnee auf den Modulen](../konfiguration/batterie-pv.md#schnee-schalter)
 

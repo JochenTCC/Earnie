@@ -1,7 +1,8 @@
 """Cockpit page (``url_path`` ``cockpit``): everyday view for households.
 
-Epic Cockpit, phase P1: the page frame and the start page choice. Status sentence, inputs
-and the prototypes follow in the later phases (backlog: Epic Cockpit).
+Epic Cockpit: P1 the page frame and the start page choice, P3 the inputs E1–E4
+(``ui/cockpit_inputs_panel.py``). Status sentence and the prototypes follow (backlog: Epic
+Cockpit).
 """
 from __future__ import annotations
 
@@ -27,4 +28,7 @@ def render() -> None:
     from ui.navigation import nav_page
 
     st.page_link(nav_page("monitor"), label="Zum Monitor", icon="🔋")
+    from ui.cockpit_inputs_panel import render_cockpit_inputs
+
+    render_cockpit_inputs()
     render_start_page_control("cockpit")

@@ -338,6 +338,16 @@ def _clear_thermal_year_caches():
 
 
 @pytest.fixture(autouse=True)
+def _clear_cockpit_inputs_overlay():
+    """The Cockpit inputs overlay is process-wide; a daemon-tick test must not leak it."""
+    from runtime_store import cockpit_inputs
+
+    cockpit_inputs.set_live_overlay(None)
+    yield
+    cockpit_inputs.set_live_overlay(None)
+
+
+@pytest.fixture(autouse=True)
 def _clear_live_feature_failure_backoff():
     """The EU feature failure backoff is process-wide; one failing test must not skip the next."""
     from data import price_forecast_live

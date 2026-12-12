@@ -45,6 +45,11 @@ from house_config.profiles_consumers import _clean_ehal_bindings, _normalize_con
 VAT_DEDUCTIBLE_KEY = "vat_deductible"
 
 
+# House profile absence switch, replaced by the Cockpit absence period (Cockpit P3); step
+# dm6.house_absent_switch_removal drops it, a leftover key fails loud here.
+REMOVED_ABSENT_SWITCH_KEY = "absent_mode"
+
+
 def normalize_vat_deductible(raw: object, *, label: str) -> bool:
     """House-level ``vat_deductible`` (missing = schema default ``false``)."""
     if raw is None:
@@ -231,6 +236,12 @@ def _normalize_profile(
         _is_thermal_annual(item) for item in consumers_raw
     )
     where = f"profiles '{profile_id}'"
+    if REMOVED_ABSENT_SWITCH_KEY in raw:
+        raise ValueError(
+            f"{where}: der Schalter '{REMOVED_ABSENT_SWITCH_KEY}' wurde entfernt, Abwesenheit "
+            "schaltet man jetzt im Cockpit. Bitte die Konfig-Migration ausführen (Assistent in "
+            "der App oder python -m scripts.migrate_config)."
+        )
     house = _house_switches(raw, profile_id, where, has_thermal=has_thermal)
     fields = _profile_geo_and_csv_fields(raw)
     region = fields.pop("region")
@@ -361,7 +372,6 @@ def _profile_spec(
         "id": profile_id,
         "label": label,
         "annual_kwh": fields["annual_kwh"],
-        "absent_mode": bool(raw.get("absent_mode", False)),
         "land": fields["land"],
         "latitude": fields["latitude"],
         "longitude": fields["longitude"],

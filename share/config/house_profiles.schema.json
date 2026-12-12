@@ -950,10 +950,6 @@
         "thermal": {
           "$ref": "#/definitions/house_thermal"
         },
-        "absent_mode": {
-          "type": "boolean",
-          "description": "Earnie-seitiger Abwesenheits-/Urlaubsmodus (Live; OR mit plant EHAL sens_absent_mode)."
-        },
         "land": {
           "default": "AT",
           "type": "string",

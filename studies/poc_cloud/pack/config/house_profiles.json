@@ -6,7 +6,6 @@
       "id": "example_efh",
       "label": "POC-EFH 20040 kWh/a (WP, E-Auto, Haushaltsgeraete)",
       "annual_kwh": 20040,
-      "absent_mode": false,
       "land": "AT",
       "latitude": 48.2,
       "longitude": 11.0,

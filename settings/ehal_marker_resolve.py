@@ -357,9 +357,14 @@ def marker_get_ess_max_discharge_power(
 
 
 def resolve_get_evcs_limit_soc(consumer: dict) -> float:
-    """Limit SoC %: optional ``get_evcs_limit_soc`` Merker, else profile percent."""
+    """Limit SoC %: Cockpit exception (daemon overlay), else ``get_evcs_limit_soc`` Merker,
+    else profile percent."""
     from integrations import ehal_live
+    from runtime_store.cockpit_inputs import KIND_LIMIT_SOC, ev_override
 
+    override = ev_override(consumer, KIND_LIMIT_SOC)
+    if override is not None:
+        return float(override)
     io_name = marker_get_evcs_limit_soc(consumer)
     if io_name:
         raw = ehal_live.read_generic_value(io_name)
@@ -374,19 +379,27 @@ def resolve_get_evcs_limit_soc(consumer: dict) -> float:
 
 
 def resolve_get_evcs_soc_min_immediate(consumer: dict) -> float | None:
-    """ASAP min SoC %; None = inactive. Clamped to Limit-SOC when active."""
-    from integrations import ehal_live
+    """ASAP min SoC %; None = inactive. Clamped to Limit-SOC when active.
 
-    io_name = marker_get_evcs_soc_min_immediate(consumer)
-    if not io_name:
-        return None
-    raw = ehal_live.read_generic_value(io_name)
-    if raw is None:
-        return None
-    try:
-        value = float(raw)
-    except (TypeError, ValueError):
-        return None
+    A Cockpit exception (daemon overlay) comes first; 0 there switches it off.
+    """
+    from integrations import ehal_live
+    from runtime_store.cockpit_inputs import KIND_SOC_MIN_IMMEDIATE, ev_override
+
+    override = ev_override(consumer, KIND_SOC_MIN_IMMEDIATE)
+    if override is not None:
+        value = float(override)
+    else:
+        io_name = marker_get_evcs_soc_min_immediate(consumer)
+        if not io_name:
+            return None
+        raw = ehal_live.read_generic_value(io_name)
+        if raw is None:
+            return None
+        try:
+            value = float(raw)
+        except (TypeError, ValueError):
+            return None
     if value <= 0.0:
         return None
     limit_soc = resolve_get_evcs_limit_soc(consumer)

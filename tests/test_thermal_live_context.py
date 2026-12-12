@@ -44,7 +44,6 @@ def _profile() -> dict:
         "id": "example_efh",
         "latitude": 47.4,
         "longitude": 9.7,
-        "absent_mode": False,
         "consumers": [_source()],
     }
 

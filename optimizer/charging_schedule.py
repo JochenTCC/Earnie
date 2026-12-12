@@ -221,7 +221,17 @@ def charging_deadline_after(available_from: datetime, consumer: dict) -> datetim
 
 
 def _loxone_ready_raw(consumer: dict) -> str | float | None:
-    """Fertig-Uhrzeit roh: Unix (SpecialState10) oder Tna-/Merker-Text."""
+    """Fertig-Uhrzeit roh: Unix (SpecialState10) oder Tna-/Merker-Text.
+
+    A Cockpit exception that wins this tick (rule D4, ``runtime_store.cockpit_inputs``) comes
+    first, as a Unix time, so every path that parses the raw value sees it; also without a
+    binding.
+    """
+    from runtime_store.cockpit_inputs import KIND_READY_BY, ev_override
+
+    override = ev_override(consumer, KIND_READY_BY)
+    if override is not None:
+        return float(override.timestamp())
     io_name = marker_get_evcs_ready_by_time(consumer)
     if not io_name:
         return None

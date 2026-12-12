@@ -95,9 +95,10 @@ def test_config_pack_import_success_survives_the_rerun(monkeypatch):
 
 
 def _absent_status_app():
+    from optimizer.absent_mode import resolve_absent_status
     from ui.house_config_profile_form import _render_absent_mode_status
 
-    _render_absent_mode_status(profile_absent=False)
+    _render_absent_mode_status(resolve_absent_status())
 
 
 def test_absent_mode_read_crash_is_not_readable_not_unbound(monkeypatch):

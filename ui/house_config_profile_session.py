@@ -250,7 +250,6 @@ def _seed_profile_widget_state(
         )
         netznutzung = normalize_netznutzung_config(existing.get("netznutzung"))
         profile_id = str(existing.get("id") or "").strip()
-        absent_mode = bool(existing.get("absent_mode", False))
     else:
         label = allocate_unique_label("Mein Haushalt", siblings or [])
         annual_kwh = float(profile_default("annual_kwh"))
@@ -263,7 +262,6 @@ def _seed_profile_widget_state(
         # No grid area preselected: the user picks one (no implicit "no grid fee").
         netznutzung = default_netznutzung_config()
         profile_id = ""
-        absent_mode = False
     st.session_state[_scoped_key(session_scope, "house_profile_label")] = label
     st.session_state[_scoped_key(session_scope, "house_annual_kwh")] = annual_kwh
     st.session_state[_scoped_key(session_scope, "house_profile_land")] = land
@@ -276,7 +274,6 @@ def _seed_profile_widget_state(
     st.session_state[_scoped_key(session_scope, "house_profile_nne_include_draft")] = (
         "entwurf" in netznutzung["include_status"]
     )
-    st.session_state[_scoped_key(session_scope, "house_absent_mode")] = absent_mode
 
 def _seed_nne_session(session_scope: str, netznutzung: dict, profile_id: str) -> None:
     """Area select + own price; the profile's own user area shows as *Eigener Arbeitspreis*."""

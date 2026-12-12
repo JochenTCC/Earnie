@@ -99,7 +99,6 @@ def test_t5_several_fields_changed_are_all_persisted() -> None:
     by_suffix = {s.suffix: s for s in HOUSE_PROFILE_FIELDS}
     changes = {
         "house_annual_kwh": 6100.0,
-        "house_absent_mode": True,
         "house_profile_default_pv_tilt": 40,
     }
     for suffix, value in changes.items():

@@ -205,7 +205,6 @@ def _profile(**overrides) -> dict:
         "land": "AT",
         "latitude": 48.2,
         "longitude": 16.37,
-        "absent_mode": False,
         "historical_csv_source": "separate",
         "baseload_distribution": "equal",
         "netznutzung": {
@@ -228,7 +227,6 @@ PROFILE_CASES = [
     pytest.param({"land": "DE", "latitude": 52.52, "longitude": 13.4}, id="land-de"),
     pytest.param({"land": "CH", "latitude": 47.37, "longitude": 8.54}, id="land-ch"),
     pytest.param({"latitude": -89.9, "longitude": -179.9}, id="koordinaten-negativ"),
-    pytest.param({"absent_mode": True}, id="absent-mode"),
     pytest.param({"historical_csv_source": "balance"}, id="csv-source-balance"),
     pytest.param({"total_profile_csv": "pfad/mit Leerzeichen/größe.csv"}, id="csv-pfad-unicode"),
 ]
@@ -273,7 +271,7 @@ def test_profiles_multiple_profiles_keep_order_and_all_values(tmp_path: Path) ->
         "profiles": [
             _profile(id="a", label="A", annual_kwh=1000.0),
             _profile(id="b", label="B", annual_kwh=2000.0, land="DE"),
-            _profile(id="c", label="C", annual_kwh=3000.0, absent_mode=True),
+            _profile(id="c", label="C", annual_kwh=3000.0, land="CH"),
         ]
     }
     save_house_profiles_document(str(path), doc)
@@ -281,7 +279,7 @@ def test_profiles_multiple_profiles_keep_order_and_all_values(tmp_path: Path) ->
     assert list(loaded["profiles"]) == ["a", "b", "c"]
     assert [p["annual_kwh"] for p in loaded["profiles"].values()] == [1000.0, 2000.0, 3000.0]
     assert loaded["profiles"]["b"]["land"] == "DE"
-    assert loaded["profiles"]["c"]["absent_mode"] is True
+    assert loaded["profiles"]["c"]["land"] == "CH"
 
 
 def test_profiles_load_after_save_sees_new_value(tmp_path: Path) -> None:

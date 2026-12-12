@@ -1,7 +1,13 @@
-"""Live-only holiday / absent mode (HK OR EHAL plant sens_absent_mode)."""
+"""Live-only holiday / absent mode: Cockpit absence period OR EHAL plant ``sens_absent_mode``.
+
+The Cockpit period (``runtime/cockpit_inputs.json``, Cockpit P3) replaced the house profile
+switch ``absent_mode`` (decided 2026-12-12, Q3): absence is on while the Cockpit period runs or
+the smarthome reports it; the Cockpit cannot cancel a smarthome absence.
+"""
 from __future__ import annotations
 
 import logging
+from datetime import datetime
 from typing import Literal
 
 logger = logging.getLogger(__name__)
@@ -11,9 +17,26 @@ ABSENT_EHAL_FIELD = "sens_absent_mode"
 EhalReadState = Literal["unbound", "unreadable", "on", "off"]
 
 
-def effective_absent_mode(profile_absent: bool, ehal_live: bool | None) -> bool:
-    """OR activation: HK force-on or live EHAL true."""
-    return bool(profile_absent) or bool(ehal_live)
+def effective_absent_mode(cockpit_absent: bool, ehal_live: bool | None) -> bool:
+    """OR activation: Cockpit absence period or live EHAL true."""
+    return bool(cockpit_absent) or bool(ehal_live)
+
+
+def cockpit_absence() -> tuple[datetime | None, str | None]:
+    """``(return date, None)`` of an active Cockpit absence, ``(None, error)`` for a broken file.
+
+    In the daemon the overlay of this cycle answers (``runtime_store.cockpit_inputs``); a broken
+    file was logged there and counts as no Cockpit absence (Q6). Outside the daemon the file is
+    read; its error is returned so the page can show it.
+    """
+    from runtime_store import cockpit_inputs
+    from runtime_store.planning_clock import planning_now
+
+    now = planning_now().astimezone()
+    try:
+        return cockpit_inputs.absence_until_from_file(now), None
+    except (ValueError, OSError) as exc:
+        return None, str(exc)
 
 
 def ehal_read_state(ehal_live: bool | None, *, bound: bool) -> EhalReadState:
@@ -41,27 +64,35 @@ def resolve_absent_status(
     house_doc: dict | None = None,
     read_ehal: bool = True,
 ) -> dict:
-    """Snapshot for UI / live gate: HK, EHAL read, effective OR."""
-    if profile is None:
-        import config
+    """Snapshot for UI / live gate: Cockpit period, EHAL read, effective OR.
 
-        profile = (config.get_resolved_runtime_settings() or {}).get("_house_profile") or {}
-    hk = bool((profile or {}).get("absent_mode", False))
+    ``profile`` is accepted for the callers' signature; absence no longer reads it.
+    """
+    del profile
+    cockpit_until, cockpit_error = cockpit_absence()
+    hk = cockpit_until is not None
     ehal_live: bool | None = None
     bound = False
+    ehal_error: str | None = None
     if read_ehal:
         try:
             ehal_live, bound = read_ehal_absent_mode(house_doc)
-        except Exception as exc:  # pragma: no cover - soft fail for UI
+        except Exception as exc:  # noqa: BLE001 - shown and logged, planning goes on
             logger.warning("EHAL absent_mode read failed: %s", exc)
             ehal_live = None
             bound = resolve_plant_binding_safe(house_doc)
+            ehal_error = str(exc)
     effective = effective_absent_mode(hk, ehal_live)
+    # A crash is "not readable", never "not bound": the binding may well exist.
+    state = "unreadable" if ehal_error is not None else ehal_read_state(ehal_live, bound=bound)
     return {
-        "profile_absent": hk,
+        "cockpit_absent": hk,
+        "cockpit_until": cockpit_until,
+        "cockpit_error": cockpit_error,
         "ehal_live": ehal_live,
         "ehal_bound": bound,
-        "ehal_state": ehal_read_state(ehal_live, bound=bound),
+        "ehal_state": state,
+        "ehal_error": ehal_error,
         "effective": effective,
         "source": _absent_source_label(hk, ehal_live),
     }
@@ -81,7 +112,7 @@ def _absent_source_label(hk: bool, ehal_live: bool | None) -> str:
     if hk and ehal_on:
         return "beide"
     if hk:
-        return "Earnie"
+        return "Cockpit"
     if ehal_on:
         return "Smarthome"
     return ""

@@ -229,7 +229,6 @@ def _serialize_profile(profile: dict) -> dict:
         "id": profile["id"],
         "label": profile["label"],
         "annual_kwh": profile["annual_kwh"],
-        "absent_mode": bool(profile.get("absent_mode", False)),
         "total_profile_csv": profile.get("total_profile_csv", ""),
         "pv_profile_csv": profile.get("pv_profile_csv", ""),
         "battery_profile_csv": profile.get("battery_profile_csv", ""),

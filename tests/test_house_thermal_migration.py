@@ -158,6 +158,11 @@ def test_fixture_migrates_and_loads_with_the_same_building_values(tmp_path):
     from runtime_store.migration.steps.heating_surface import apply as apply_heating_surface
 
     dm6 = apply_heating_surface(dm6, {}).docs  # the loader needs it (SUSI P7)
+    from runtime_store.migration.steps.house_absent_switch_removal import (
+        apply as apply_absent_switch_removal,
+    )
+
+    dm6 = apply_absent_switch_removal(dm6, {}).docs  # the loader refuses the switch (Cockpit P3)
     components = dm6["components.json"]
     (config_dir / HOUSE).write_text(json.dumps(dm6[HOUSE]), encoding="utf-8")
     (config_dir / "components.json").write_text(json.dumps(components), encoding="utf-8")

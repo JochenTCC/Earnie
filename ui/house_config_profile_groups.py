@@ -5,7 +5,6 @@ Split from ``ui.house_config_profile_form``, which re-exports every name here.
 """
 from __future__ import annotations
 
-import logging
 
 import streamlit as st
 
@@ -215,56 +214,39 @@ def _render_cooling_group(ctx: dict, heating: dict) -> dict:
     return cooling
 
 
-def _render_absence_group(session_scope: str) -> bool:
-    absent_now = bool(_session_value(session_scope, "house_absent_mode", False))
+def _render_absence_group() -> None:
+    """Absence state only: it is switched in the Cockpit (Cockpit P3) or in the smarthome."""
+    from optimizer.absent_mode import resolve_absent_status
+
+    status = resolve_absent_status()
     with form_group(
         "Abwesenheit",
         key=GROUP_KEYS["absence"],
-        status="Abwesend / Urlaub aktiv" if absent_now else "",
+        status="Abwesend / Urlaub aktiv" if status["effective"] else "",
     ):
-        absent_mode = labeled_checkbox(
-            "Abwesend / Urlaub",
-            key=_scoped_key(session_scope, "house_absent_mode"),
-            help=(
-                "Earnie-seitiger Abwesenheitsmodus (Live). "
-                "Wirkt zusammen mit dem Smarthome-Signal sens_absent_mode (ODER)."
-            ),
-        )
-        _render_absent_mode_status(profile_absent=bool(absent_mode))
+        _render_absent_mode_status(status)
         st.caption(
-            "Die Heizungs-Absenkung steht in der Gruppe „Heizung“ (Regelung), "
-            "„Inaktiv wenn abwesend“ beim jeweiligen Verbraucher."
+            "Abwesenheit schaltet man im **Cockpit** (mit Rückkehrdatum) oder im Smarthome "
+            "(Signal sens_absent_mode). Die Heizungs-Absenkung steht in der Gruppe „Heizung“ "
+            "(Regelung), „Inaktiv wenn abwesend“ beim jeweiligen Verbraucher."
         )
-    return bool(absent_mode)
 
 
-def _render_absent_mode_status(*, profile_absent: bool) -> None:
-    from optimizer.absent_mode import ehal_read_state, effective_absent_mode, read_ehal_absent_mode
-
+def _render_absent_mode_status(status: dict) -> None:
     ehal_labels = {
         "unbound": "nicht gebunden",
         "unreadable": "nicht lesbar",
         "on": "an",
         "off": "aus",
     }
-    try:
-        ehal_live, bound = read_ehal_absent_mode()
-    except Exception as exc:  # noqa: BLE001  # shown and logged, the form goes on
-        # A crash is "not readable", never "not bound": the binding may well exist.
-        logging.getLogger(__name__).warning("EHAL absent_mode read failed: %s", exc)
-        effective = effective_absent_mode(profile_absent, None)
-        st.caption(
-            f"Smarthome (EHAL): **{ehal_labels['unreadable']}** ({exc}) · "
-            f"Wirksam (Live): **{'aktiv' if effective else 'inaktiv'}**"
-        )
-        return
-    state = ehal_read_state(ehal_live, bound=bound)
-    effective = effective_absent_mode(profile_absent, ehal_live)
+    until = status.get("cockpit_until")
+    cockpit = f"bis {until:%d.%m.%Y %H:%M}" if until is not None else "aus"
+    ehal = ehal_labels[status["ehal_state"]]
+    if status.get("ehal_error"):
+        ehal = f"{ehal} ({status['ehal_error']})"
+    if status.get("cockpit_error"):
+        st.error(f"Cockpit-Eingaben nicht lesbar: {status['cockpit_error']}")
     st.caption(
-        f"Smarthome (EHAL): **{ehal_labels[state]}** · "
-        f"Wirksam (Live): **{'aktiv' if effective else 'inaktiv'}**"
+        f"Cockpit: **{cockpit}** · Smarthome (EHAL): **{ehal}** · "
+        f"Wirksam (Live): **{'aktiv' if status['effective'] else 'inaktiv'}**"
     )
-    if bound:
-        st.caption(
-            "Smarthome kann Abwesenheit aktiv halten, auch wenn der Earnie-Schalter aus ist."
-        )

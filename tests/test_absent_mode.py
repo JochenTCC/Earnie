@@ -156,7 +156,6 @@ def test_normalize_absent_fields_roundtrip(tmp_path, monkeypatch):
                 "id": "home",
                 "label": "Home",
                 "annual_kwh": 4000,
-                "absent_mode": True,
                 "latitude": 48.0,
                 "longitude": 11.0,
                 "netznutzung": {"area_id": "user_no_grid_fee"},
@@ -180,7 +179,7 @@ def test_normalize_absent_fields_roundtrip(tmp_path, monkeypatch):
     }
     normalized = normalize_inline_house(doc)
     profile = normalized["profiles"]["home"]
-    assert profile["absent_mode"] is True
+    assert "absent_mode" not in profile
     consumer = profile["consumers"][0]
     assert consumer["absent_mode_enabled"] is True
     assert consumer["thermal"]["absent_temp_reduction_c"] == 4.0
@@ -188,7 +187,7 @@ def test_normalize_absent_fields_roundtrip(tmp_path, monkeypatch):
     path = tmp_path / "house_profiles.json"
     save_inline_house(str(path), {"profiles": [doc["profiles"][0]]})
     reloaded = load_house_profiles_document(str(path))
-    assert reloaded["profiles"]["home"]["absent_mode"] is True
+    assert "absent_mode" not in reloaded["profiles"]["home"]
     thermal = reloaded["profiles"]["home"]["consumers"][0]["thermal"]
     assert thermal["absent_temp_reduction_c"] == 4.0
     assert "absent_temp_c" not in thermal

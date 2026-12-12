@@ -269,7 +269,6 @@ def _perform_house_profile_save(
     existing: dict,
     session_scope: str,
     heating: dict,
-    absent_mode: bool = False,
     from_auto: bool = False,
 ) -> str | None:
     profile_id = _resolve_profile_id(
@@ -289,7 +288,6 @@ def _perform_house_profile_save(
             "id": profile_id,
             "label": label.strip() or profile_id,
             "annual_kwh": float(annual_kwh),
-            "absent_mode": bool(absent_mode),
             "land": location.get("land", "AT"),
             "region": location.get("region", ""),
             "latitude": location["latitude"],
@@ -385,7 +383,6 @@ def _render_house_profile_save(
     existing: dict,
     preview_id: str,
     heating: dict,
-    absent_mode: bool = False,
     held: bool = False,
 ) -> None:
     """Auto-save of the house profile; ``held`` while a heating-system change awaits a choice."""
@@ -411,7 +408,6 @@ def _render_house_profile_save(
         profile_id=profile_id,
         label=label,
         annual_kwh=annual_kwh,
-        absent_mode=absent_mode,
         location=location,
         resolved=resolved,
         hist=hist,
@@ -431,7 +427,6 @@ def _render_house_profile_save(
             label=label,
             profile_ids=profile_ids,
             annual_kwh=annual_kwh,
-            absent_mode=absent_mode,
             location=location,
             resolved=resolved,
             existing=existing,
@@ -468,7 +463,6 @@ def _house_profile_payload(
     profile_id: str,
     label: str,
     annual_kwh: float,
-    absent_mode: bool,
     location: dict,
     resolved: list[dict],
     hist: dict,
@@ -480,7 +474,6 @@ def _house_profile_payload(
         "id": profile_id,
         "label": label.strip() or profile_id,
         "annual_kwh": float(annual_kwh),
-        "absent_mode": bool(absent_mode),
         "land": location.get("land", "AT"),
         "region": location.get("region", ""),
         "latitude": location["latitude"],

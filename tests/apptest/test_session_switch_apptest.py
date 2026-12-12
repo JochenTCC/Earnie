@@ -32,7 +32,6 @@ _NEW_OPTION = "— neu —"
 _PROFILE_B_VALUES = {
     "house_profile_label": ("text_input", _LABEL_B),
     "house_annual_kwh": ("number_input", 60000.0),
-    "house_absent_mode": ("checkbox", True),
     "house_profile_land": ("selectbox", "DE"),
     "house_profile_latitude": ("number_input", 52.52),
     "house_profile_longitude": ("number_input", 13.4),
@@ -48,7 +47,7 @@ def two_profiles():
         doc = json.load(handle)
     clone = copy.deepcopy(doc["profiles"][0])
     clone.update(
-        id=_PROFILE_B, label=_LABEL_B, annual_kwh=60000.0, absent_mode=True, land="DE",
+        id=_PROFILE_B, label=_LABEL_B, annual_kwh=60000.0, land="DE",
         latitude=52.52, longitude=13.4, default_pv_tilt=40, default_pv_azimuth=-30,
     )
     doc["profiles"].append(clone)
@@ -152,7 +151,6 @@ def test_l8_new_profile_starts_from_defaults_not_from_previous_profile(two_profi
     assert at.selectbox(key="house_profile_select").value == _NEW_OPTION
     assert at.text_input(key="__new____house_profile_label").value == "Mein Haushalt"
     assert at.number_input(key="__new____house_annual_kwh").value == 4500.0
-    assert at.checkbox(key="__new____house_absent_mode").value is False
     assert (
         at.number_input(key="__new____house_profile_latitude").value,
         at.number_input(key="__new____house_profile_longitude").value,

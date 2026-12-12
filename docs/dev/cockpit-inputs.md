@@ -1,6 +1,6 @@
 # Cockpit inputs — reconciliation with the smarthome (rule D4)
 
-Status: design, nothing implemented (2026-12-12).
+Status: implemented in **Cockpit P3** (2026-12-12); § 10 names the modules as built.
 Backlog: epic **Cockpit** in `backlog/Backlog.md` (Version 2.9), phase **Cockpit P3**.
 
 ## 1. Problem
@@ -255,6 +255,7 @@ after the prototypes if users turn out to keep using both UIs.
   `observe(state, readings, now) -> state` (detect writes, drop expired entries) and
   `resolve(state, signal, current_reading, default, now) -> ResolvedInput(value, origin, since, expires_at)`.
   No Streamlit, no I/O.
+- As built: `runtime_store/cockpit_inputs.py` (file, Cockpit writes, overlay), `optimizer/cockpit_inputs_resolve.py` (`observe`, `winning_cockpit_value`, `overrides`, `describe`), `integrations/cockpit_inputs_live.py` (daemon tick, called at the start of `live_cycle.inputs.read_cycle_inputs`), `ui/cockpit_inputs_panel.py` (Cockpit page). The E1 override enters as a Unix time through `charging_schedule._loxone_ready_raw`, so every path that parses the raw ready-by value sees it; E2 / E3 in `resolve_get_evcs_limit_soc` / `resolve_get_evcs_soc_min_immediate` (an E3 Cockpit value of 0 switches charge-now off). Absence: `optimizer.absent_mode.cockpit_absence` (overlay in the daemon, file outside), migration step `dm6.house_absent_switch_removal`.
 - Daemon: reads the E1–E3 kinds once per tick, calls `observe`, saves, and installs the resolved
   values as an overlay that `resolve_get_evcs_limit_soc`, `resolve_get_evcs_soc_min_immediate`,
   `resolve_charging_deadline` and `resolve_absent_status` consult. Outside the daemon (UI,

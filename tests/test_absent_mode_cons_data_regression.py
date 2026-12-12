@@ -21,7 +21,6 @@ _SWIMSPA = {"id": "pool_swimspa", "nominal_power_kw": 2.8}
 _EV = {"id": "e_auto", "nominal_power_kw": 11.0}
 
 _HOUSE_PROFILE = {
-    "absent_mode": True,
     "consumers": [
         {"id": "waermepumpe", "type": "thermal_annual", "absent_mode_enabled": True},
         {"id": "pool_swimspa", "type": "thermal_rc", "absent_mode_enabled": True},

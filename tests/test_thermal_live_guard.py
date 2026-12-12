@@ -63,7 +63,6 @@ def _profile() -> dict:
     return {
         "id": "guard_home",
         **_GEO,
-        "absent_mode": False,
         "consumers": [
             _thermal_annual("wp_store", heat_storage=_STORE, solar_thermal_area_m2=10.3),
             _thermal_annual("wp_house"),

@@ -92,6 +92,7 @@ def read_cycle_inputs(run: CycleRun) -> CycleInputs | None:
     except profile_manager.ConsumptionProfileUnavailableError as exc:
         logger.error("Optimierung abgebrochen: %s", exc)
         return None
+    _apply_cockpit_inputs(run.timing)
     soc = _read_soc(run.timing)
     if soc is None:
         return None
@@ -122,6 +123,18 @@ def read_cycle_inputs(run: CycleRun) -> CycleInputs | None:
         flex_kw_for_matrix=flex_kw_for_matrix,
         pv_snow_log=pv_snow_log,
     )
+
+
+def _apply_cockpit_inputs(timing: CycleTimer) -> None:
+    """P1a: reconcile the Cockpit inputs with the smarthome and install the overlay (D4).
+
+    Before every read of the four inputs in this cycle (deadlines, limit, charge-now floor,
+    absence), so the whole cycle sees one decision.
+    """
+    from integrations import cockpit_inputs_live
+
+    with timing.phase("ehal_read"):
+        cockpit_inputs_live.run_daemon_tick(config.get_flexible_consumers(), planning_now())
 
 
 def _read_soc(timing: CycleTimer) -> tuple[Any, dict | None] | None:

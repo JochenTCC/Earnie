@@ -4,7 +4,6 @@
             "id": "profile_a",
             "label": "House A",
             "annual_kwh": 13000.0,
-            "absent_mode": false,
             "total_profile_csv": "fixture/data.csv",
             "pv_profile_csv": "fixture/data.csv",
             "battery_profile_csv": "fixture/data.csv",

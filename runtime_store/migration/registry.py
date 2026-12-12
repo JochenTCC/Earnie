@@ -46,6 +46,9 @@ from runtime_store.migration.steps.forced_charge_hint import STEP as FORCED_CHAR
 from runtime_store.migration.steps.netznutzung_split import STEP as NETZNUTZUNG_SPLIT
 from runtime_store.migration.steps.pv_dc_loss import STEP as PV_DC_LOSS
 from runtime_store.migration.steps.heating_surface import STEP as HEATING_SURFACE
+from runtime_store.migration.steps.house_absent_switch_removal import (
+    STEP as HOUSE_ABSENT_SWITCH_REMOVAL,
+)
 from runtime_store.migration.steps.scenario_feed_in import STEP as SCENARIO_FEED_IN
 from runtime_store.migration.steps.scenario_own_reference_removal import (
     STEP as SCENARIO_OWN_REFERENCE_REMOVAL,
@@ -101,6 +104,7 @@ STEPS: tuple[MigrationStep, ...] = (
     WALLBOX_CHARGER_KEYS,
     PV_DC_LOSS,
     HEATING_SURFACE,
+    HOUSE_ABSENT_SWITCH_REMOVAL,
     TARIFF_FORMAT,
     GRID_AREA_LEVIES,
 )

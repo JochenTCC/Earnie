@@ -289,7 +289,7 @@ Default names. Grid and battery **power** preferably via the EFM meter name. PV 
 | `get_ess_max_discharge_power`     | Read      | `Earnie_Batterie_Max_Entladeleistung` (optional) | Maximum discharge power of the device (Loxone kW → EHAL W). Static device values only, **never** feed back `Earnie_EntladeLeistungs-Limit`: a 0 read back blocks the battery permanently |
 | `sens_power_consumers`            | Read      | (optional)                                       | House load; otherwise derived                                                               |
 | `sens_temperature_outside`        | Read      | `Earnie_Aussentemperatur`                        | Outside temperature °C (house-wide; heat pump/pool)                                         |
-| `sens_absent_mode`                | Read      | `Earnie_Abwesend`                                | House absent / holiday mode 0/1 (OR with house profile `absent_mode`)                       |
+| `sens_absent_mode`                | Read      | `Earnie_Abwesend`                                | House absent / holiday mode 0/1 (OR with the Cockpit absence)                       |
 | `set_ess_active_power`            | Write     | `Earnie_Batterie_Sollleistung`                   | Forced power, kW; `+` discharge, `−` charge                                                 |
 | `set_ess_charge_power_limit`      | Write     | `Earnie_LadeLeistungs-Limit`                     | Max. charge power (real limit)                                                              |
 | `set_ess_discharge_power_limit`   | Write     | `Earnie_EntladeLeistungs-Limit`                  | Max. discharge power (real limit)                                                           |

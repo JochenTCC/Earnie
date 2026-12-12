@@ -1,0 +1,115 @@
+"""AppTest of the Cockpit inputs E1–E4 (Cockpit P3): origin labels and writes in callbacks."""
+from __future__ import annotations
+
+from datetime import datetime, time, timedelta
+
+import pytest
+from streamlit.testing.v1 import AppTest
+
+import config
+from runtime_store import cockpit_inputs as store
+from settings import ehal_marker_resolve
+
+_EV = {
+    "id": "e_golf",
+    "name": "Golf",
+    "type": "ev",
+    "charging_schedule": {
+        "enabled": True,
+        "target_soc_percent": 80,
+        "weekday": {"ready_by_hour": 7},
+        "weekend": {"ready_by_hour": 9},
+    },
+}
+
+
+def _app():
+    from ui.cockpit_inputs_panel import render_cockpit_inputs
+
+    render_cockpit_inputs()
+
+
+@pytest.fixture
+def panel(tmp_path, monkeypatch):
+    path = tmp_path / store.FILENAME
+    monkeypatch.setattr(store, "_path", lambda: str(path))
+    monkeypatch.setattr(config, "get_flexible_consumers", lambda *a, **k: [dict(_EV)])
+    for name in (
+        "marker_get_evcs_ready_by_time",
+        "marker_get_evcs_limit_soc",
+        "marker_get_evcs_soc_min_immediate",
+    ):
+        monkeypatch.setattr(ehal_marker_resolve, name, lambda _c: "")
+    monkeypatch.setattr(
+        "optimizer.absent_mode.read_ehal_absent_mode", lambda _doc=None: (None, False)
+    )
+    return path
+
+
+def _run() -> AppTest:
+    at = AppTest.from_function(_app, default_timeout=30).run()
+    assert not at.exception
+    return at
+
+
+def _captions(at: AppTest) -> list[str]:
+    return [c.value for c in at.caption]
+
+
+def test_unbound_inputs_show_house_profile_origin(panel):
+    at = _run()
+    assert _captions(at).count("Standard aus dem Hausprofil") == 3
+    assert at.select_slider(key="cockpit_input::e_golf::limit").value == 80
+
+
+def test_limit_change_is_written_with_cycle_deadline_and_shown_as_cockpit(panel):
+    at = _run()
+    at.select_slider(key="cockpit_input::e_golf::limit").set_value(60).run()
+    assert not at.exception
+    state = store.load_state()
+    entry = state["signals"][store.ev_qid("e_golf", store.KIND_LIMIT_SOC)]["cockpit"]
+    assert entry["value"] == 60
+    assert datetime.fromisoformat(entry["expires_at"]).hour in (7, 9)  # ready-by of the profile
+    assert any(c.startswith("im Cockpit geändert") for c in _captions(at))
+
+
+def test_ready_by_change_expires_at_the_new_deadline(panel):
+    at = _run()
+    at.time_input(key="cockpit_input::e_golf::ready").set_value(time(6, 30)).run()
+    assert not at.exception
+    entry = store.load_state()["signals"][store.ev_qid("e_golf", store.KIND_READY_BY)]["cockpit"]
+    assert entry["value"] == entry["expires_at"]
+    assert datetime.fromisoformat(entry["value"]).time() == time(6, 30)
+
+
+def test_charge_now_sets_floor_to_limit_and_reset_ends_exceptions(panel):
+    at = _run()
+    at.toggle(key="cockpit_input::e_golf::now").set_value(True).run()
+    qid = store.ev_qid("e_golf", store.KIND_SOC_MIN_IMMEDIATE)
+    assert store.load_state()["signals"][qid]["cockpit"]["value"] == 80
+    at.button(key="cockpit_input::e_golf::reset").click().run()
+    assert not at.exception
+    assert store.load_state()["signals"][qid]["cockpit"] is None
+    assert at.toggle(key="cockpit_input::e_golf::now").value is False
+
+
+def test_absence_needs_and_stores_return_date(panel):
+    at = _run()
+    back = datetime.now().date() + timedelta(days=5)
+    at.date_input(key="cockpit_input::absent_until").set_value(back)
+    at.toggle(key="cockpit_input::absent").set_value(True).run()
+    assert not at.exception
+    entry = store.load_state()["signals"][store.ABSENT_QID]["cockpit"]
+    assert datetime.fromisoformat(entry["expires_at"]).date() == back
+    assert at.toggle(key="cockpit_input::absent").value is True
+    at.toggle(key="cockpit_input::absent").set_value(False).run()
+    assert store.load_state()["signals"][store.ABSENT_QID]["cockpit"] is None
+
+
+def test_broken_file_offers_reset(panel):
+    panel.write_text("{kaputt", encoding="utf-8")
+    at = _run()
+    assert any("nicht lesbar" in e.value for e in at.error)
+    at.button(key="cockpit_input::reset_file").click().run()
+    assert store.load_state() == store.empty_state()
+    assert not at.error

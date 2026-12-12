@@ -165,6 +165,7 @@ def test_per_step_detect_apply_smoke(tmp_path):
         "dm6.wallbox_charger_keys": "v6_pre_wallbox_charger_keys",
         "dm6.pv_dc_loss": "v6_pre_wallbox_charger_keys",
         "dm6.heating_surface": "v6_pre_wallbox_charger_keys",
+        "dm6.house_absent_switch_removal": "v6_pre_wallbox_charger_keys",
         "tf1.tariff_format": "v4_pre_tariff_track",
         "tf1.grid_area_levies": "v5_pre_grid_levies",
     }
