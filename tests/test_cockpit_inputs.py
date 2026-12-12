@@ -221,6 +221,21 @@ def test_e1_roll_over_a_few_ticks_late_is_no_write():
     assert rule.winning_cockpit_value(state, READY, late) == morning + timedelta(minutes=90)
 
 
+def test_e1_same_day_change_in_the_grace_hour_is_a_write():
+    """Review of the fix: within the grace hour a change to a later time on the same day was
+    taken for a roll-over, so an older Cockpit value kept winning. A roll-over moves the
+    alarm to a later day."""
+    morning = datetime(2026, 12, 15, 6, 0, tzinfo=TZ)
+    state = _tick(store.empty_state(), morning - TICK, ready=Reading(True, morning))
+    cockpit = morning + timedelta(minutes=90)
+    state = _cockpit(state, READY, cockpit, morning - TICK, expires=cockpit)
+    state = _tick(state, morning + TICK, ready=Reading(True, morning))
+    changed = morning + timedelta(minutes=20)
+    state = _tick(state, changed, ready=Reading(True, morning.replace(hour=9)))
+    assert state["signals"][READY]["smarthome"]["changed_at"] == changed.isoformat()
+    assert rule.winning_cockpit_value(state, READY, changed) is None
+
+
 def test_e1_changed_future_deadline_is_a_write():
     state = _tick(store.empty_state(), T0, ready=Reading(True, DEADLINE_7))
     state = _tick(state, T0 + TICK, ready=Reading(True, DEADLINE_630))

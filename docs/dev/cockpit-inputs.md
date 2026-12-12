@@ -142,12 +142,14 @@ Its time (`changed_at`) is the tick in which the change was detected.
     reference). Without this, the Tna text `Morgen, 06:00` turning into `Heute, 06:00` at
     midnight, or a switch between the Unix value and the text backup, would look like a write and
     override a Cockpit exception set in the evening.
-  - E1 **roll-over**: if the stored deadline passed between the previous read and this one, the
-    change is the alarm clock moving on to its next occurrence, not a user action. The new value is
-    stored with `changed_at` unchanged. A value that stayed on a passed deadline over at least one
-    read and changes more than one hour (`ROLL_OVER_GRACE`) after the deadline was set by hand: that
-    change is a write (review fix 2026-12-12). The grace covers sources that move their alarm on a
-    few ticks late.
+  - E1 **roll-over**: the alarm clock moving on to its next occurrence after the stored deadline
+    passed is not a user action; the new value is stored with `changed_at` unchanged. A change is
+    a roll-over when (review fixes 2026-12-12):
+    - the stored deadline has passed and the new value lies on a later day, and
+    - the previous read was before the deadline plus one hour (`ROLL_OVER_GRACE`), which covers
+      sources that move their alarm on a few ticks late.
+    Any other change is a write: a value that stayed on a passed deadline for more than an hour
+    and is changed later, or a change to another time on the same day, also within the hour.
   - E2 / E3: rounded to whole percent (unit conversion in the HA path can return `79.9999`).
 - A **failed read** (`None`) is no reading: it neither counts as a write nor overwrites
   `smarthome.value`.

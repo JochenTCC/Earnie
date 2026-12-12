@@ -85,10 +85,14 @@ ROLL_OVER_GRACE = timedelta(hours=1)
 def _is_roll_over(kind: str, old: Any, new: Any, now: datetime, read_at: datetime) -> bool:
     """E1: the alarm moved on to its next occurrence after the stored deadline passed.
 
-    Only when the previous read was before that deadline plus ``ROLL_OVER_GRACE``: a value
-    that stayed on a passed deadline longer and changes later was set by hand.
+    Only a move to a later day, and only when the previous read was before that deadline
+    plus ``ROLL_OVER_GRACE``: a value that stayed on a passed deadline longer, or a change to
+    another time on the same day, was set by hand.
     """
-    return kind == store.KIND_READY_BY and read_at < old + ROLL_OVER_GRACE and old <= now < new
+    if kind != store.KIND_READY_BY or not old <= now < new:
+        return False
+    later_day = new.astimezone(old.tzinfo).date() > old.date()
+    return later_day and read_at < old + ROLL_OVER_GRACE
 
 
 def _drop_expired(signals: dict[str, Any], now: datetime, events: list[str]) -> None:

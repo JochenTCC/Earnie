@@ -25,6 +25,7 @@ Archive of completed work. Open todos → [Backlog.md](Backlog.md) · Bugfixes �
     - A start page refusal showed on the other page too: shown only on the page where it happened (`ui/start_page_control.py`; `tests/apptest/test_page_home_apptest.py`).
     - The battery SoC came from the first battery of the component list: now the SoC of the live scenario's planning battery (`ui/pages/page_home.py`; `tests/test_cockpit_pages_live.py`).
     - Handbook: a flat price (spread under 2 ct) shows an all-yellow strip without cheapest hours.
+    - **Review of `447cd05e` (2026-12-12):** the grace hour let a change to another time on the same day pass as roll-over; a roll-over now needs a later day (`optimizer/cockpit_inputs_resolve.py`, design note § 5.2; `tests/test_cockpit_inputs.py`). Handbook: „Jetzt laden“ needs a time at „Fertig um“ to switch on and off (the exception lasts until then; no fallback expiry).
 
 ### Cockpit P1–P7 — Review risks and nits (2026-12-12)
 
