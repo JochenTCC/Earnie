@@ -168,6 +168,11 @@ down counts as a write, stamped with the first tick after the start: that is the
 Earnie can know it, and the user did change it in the smarthome after the last Cockpit write that
 Earnie saw.
 
+Accepted limit (E1): if the stored deadline passed while Earnie was down, the last read was before
+it, and the new value lies on a later day, the change counts as a roll-over (§ 5.2), also when it
+was set by hand during the stop; the value alone cannot tell the two apart. A still active Cockpit
+exception then keeps winning until its deadline.
+
 An in-memory "last read" would turn every restart into a write for every bound field and silently
 drop all Cockpit exceptions; this is why it lives in the file.
 

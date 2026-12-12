@@ -261,6 +261,21 @@ def test_e1_day_comparison_across_dst(old, new, now, roll_over):
     assert (changed is None) is roll_over
 
 
+def test_e1_same_instant_in_the_repeated_autumn_hour_is_no_write():
+    """Review of 8755c36c: the stored value carries a fixed offset, the new reading the
+    planning zone; Python compares times in the repeated DST hour across zones as unequal,
+    so an unchanged ready-by time counted as a smarthome write in every tick."""
+    deadline = datetime(2027, 10, 31, 2, 30, tzinfo=VIENNA)  # first 02:30 (+02:00)
+    evening = datetime(2027, 10, 30, 20, 0, tzinfo=VIENNA)
+    state = _tick(store.empty_state(), evening, ready=Reading(True, deadline))
+    state = _cockpit(state, READY, deadline - timedelta(hours=1), evening + TICK,
+                     expires=deadline - timedelta(hours=1))
+    later = evening + 2 * TICK
+    state = _tick(state, later, ready=Reading(True, deadline))
+    assert state["signals"][READY]["smarthome"]["changed_at"] is None
+    assert rule.winning_cockpit_value(state, READY, later) is not None
+
+
 def test_e1_changed_future_deadline_is_a_write():
     state = _tick(store.empty_state(), T0, ready=Reading(True, DEADLINE_7))
     state = _tick(state, T0 + TICK, ready=Reading(True, DEADLINE_630))

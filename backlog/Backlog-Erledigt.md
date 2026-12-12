@@ -27,6 +27,7 @@ Archive of completed work. Open todos → [Backlog.md](Backlog.md) · Bugfixes �
     - Handbook: a flat price (spread under 2 ct) shows an all-yellow strip without cheapest hours.
     - **Review of `447cd05e` (2026-12-12):** the grace hour let a change to another time on the same day pass as roll-over; a roll-over now needs a later day (`optimizer/cockpit_inputs_resolve.py`, design note § 5.2; `tests/test_cockpit_inputs.py`). Handbook: „Jetzt laden“ needs a time at „Fertig um“ to switch on and off (the exception lasts until then; no fallback expiry).
     - **Review of `fa6d2258` (2026-12-12):** the day comparison used the stored deadline's fixed offset and flipped the date in DST nights; it now uses the new value's (planning) zone (`tests/test_cockpit_inputs.py`, spring and autumn night). Design note § 5.2 names the accepted limit (a second alarm entry on the same day counts as a write); stale comment and test file name fixed.
+    - **Review of `8755c36c` (2026-12-12):** an unchanged ready-by time in the repeated autumn DST hour counted as a smarthome write in every tick (Python compares such times across zones as unequal); E1 now compares instants (`optimizer/cockpit_inputs_resolve.py` `_same`; `tests/test_cockpit_inputs.py`). Design note § 5.3 names the accepted limit of a change made while Earnie is down that looks like a roll-over.
 
 ### Cockpit P1–P7 — Review risks and nits (2026-12-12)
 

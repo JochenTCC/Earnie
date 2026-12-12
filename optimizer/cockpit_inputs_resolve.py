@@ -97,6 +97,14 @@ def _is_roll_over(kind: str, old: Any, new: Any, now: datetime, read_at: datetim
     return later_day and read_at < old + ROLL_OVER_GRACE
 
 
+def _same(kind: str, old: Any, new: Any) -> bool:
+    """E1 compares instants: Python's ``==`` across time zones is always False for a time in
+    the repeated DST hour, even for the same instant (PEP 495)."""
+    if kind == store.KIND_READY_BY:
+        return old.timestamp() == new.timestamp()
+    return old == new
+
+
 def _drop_expired(signals: dict[str, Any], now: datetime, events: list[str]) -> None:
     for qid, entry in signals.items():
         cockpit = entry["cockpit"]
@@ -123,7 +131,7 @@ def _observe_reading(
     old = _loaded(kind, smarthome["value"])
     changed_at = smarthome["changed_at"]
     read_at = store.parse_ts(smarthome["read_at"], what="read_at")
-    if old != reading.value and not _is_roll_over(kind, old, reading.value, now, read_at):
+    if not _same(kind, old, reading.value) and not _is_roll_over(kind, old, reading.value, now, read_at):
         changed_at = now.isoformat()
         events.append(f"{qid}: Smarthome-Wert geändert ({smarthome['value']} → {new_stored})")
     entry["smarthome"] = {"value": new_stored, "read_at": now.isoformat(), "changed_at": changed_at}
