@@ -9,7 +9,8 @@ The new Cockpit page lets a household change the everyday charging and absence w
 today only the smarthome UI (Loxone, Home Assistant, OpenEMS) can set. Earnie reads these values
 through EHAL `get_*` / `sens_*` bindings. With the Cockpit there are **two writers for the same
 signal**. Decision D4: both may write, **the most recent write wins**, and the Cockpit always shows
-where the active value comes from.
+where the active value comes from. This holds for E1–E3; absence (E4) stays an OR of both sides
+(§ 5.6).
 
 This note fixes what "most recent" means when one side (the smarthome) never reports a write time,
 the file format, and the tests.
@@ -28,8 +29,10 @@ Notes:
 - E1–E3 are **vehicle** fields (`ev.<EV>.*`, `ehal/qualified_ids.py::EV_KINDS`), so there is one
   entry per EV, not one per plant. The file is keyed by qualified ID.
 - E4 is effective today as **house profile `absent_mode` OR live `sens_absent_mode`**
-  (`effective_absent_mode`). The reconciliation replaces the live term; see open question Q3 for
-  the house profile term.
+  (`effective_absent_mode`). Decided (Q3): the OR stays. A Cockpit absence period takes the place
+  of the house profile term, the live term is unchanged. E4 is therefore **not** reconciled by
+  „last writer wins“: the Cockpit can switch absence on for a period but cannot cancel an absence
+  the smarthome reports (§ 5.6).
 - No input E5–E13 is in scope here. E5 (EV ↔ wallbox pick) and E6 (PV snow) already have their own
   runtime files (`runtime/ev_assignment_picks.json`, `runtime/pv_snow_state.json`) with one writer.
 - The **weekly calendar** (house profile `weekday` / `weekend`) is not part of this file: it edits
@@ -68,8 +71,12 @@ config migration (same as `pv_snow_state.json`).
       }
     },
     "sens_absent_mode": {
-      "cockpit": null,
-      "smarthome": {"value": false, "read_at": "2026-12-14T18:45:00+01:00", "changed_at": null}
+      "cockpit": {
+        "value": true,
+        "set_at": "2026-12-14T19:02:11+01:00",
+        "expires_at": "2026-12-21T00:00:00+01:00"
+      },
+      "smarthome": null
     }
   }
 }
@@ -82,11 +89,14 @@ Fields:
   a load error.
 - `cockpit`: the last Cockpit write, or `null`.
   - `value`: the value as Earnie uses it: E1 an **absolute deadline** (ISO 8601 with offset), never
-    a time of day; E2 / E3 a percent; E4 a boolean.
+    a time of day; E2 / E3 a percent; E4 always `true` (an absence period; ending it early
+    deletes the entry).
   - `set_at`: time of the `on_change` in the UI.
-  - `expires_at`: required for E1–E3, may be `null` for E4 (Q4). A missing key is a load error,
+  - `expires_at`: required for E1–E4; for E4 the return date, which the Cockpit requires (Q4).
+    A missing key or `null` is a load error,
     never a silent "forever" (same rule as `until` in `pv_snow_state.json`).
 - `smarthome`: what the daemon last read from the binding, or `null` (never read, or unbound).
+  Always `null` for E4: the daemon does not observe E4 for writes (§ 5.6).
   - `value`: the **normalized** value (§ 5.2), not the raw wire value.
   - `read_at`: tick of the last successful read.
   - `changed_at`: tick in which the last smarthome write was detected; `null` if none was ever
@@ -107,14 +117,14 @@ Cockpit click between the daemon's read and its save is not lost (pattern of
 
 ### 5.1 Resolution
 
-For one signal at time `now`:
+For one signal E1–E3 at time `now` (E4: § 5.6):
 
-1. If a `cockpit` entry exists, `now < expires_at` (or `expires_at` is `null` for E4), and
+1. If a `cockpit` entry exists, `now < expires_at`, and
    `set_at > smarthome.changed_at` (or `changed_at` is `null`) → the Cockpit value, origin
    `cockpit`.
 2. Else, if the field is bound → the **current** smarthome value of this tick, origin `smarthome`.
    Bound but unreadable keeps today's behaviour of each field (§ 2: E2 raises, E3 inactive, E1 the
-   house profile ready-by hour, E4 off); the reconciliation does not add a new default for it.
+   house profile ready-by hour); the reconciliation does not add a new default for it.
 3. Else (unbound) → the house profile default of § 2, origin `house_profile`.
 
 While a valid Cockpit entry is active, a failed smarthome read changes nothing: no write can be
@@ -136,7 +146,6 @@ Its time (`changed_at`) is the tick in which the change was detected.
     change is the alarm clock moving on to its next occurrence, not a user action. The new value is
     stored with `changed_at` unchanged.
   - E2 / E3: rounded to whole percent (unit conversion in the HA path can return `79.9999`).
-  - E4: boolean.
 - A **failed read** (`None`) is no reading: it neither counts as a write nor overwrites
   `smarthome.value`.
 - **First read** of a field (no `smarthome` sub-entry yet): stored with `changed_at: null`; it is
@@ -159,7 +168,8 @@ A Cockpit write and a smarthome change within the same tick interval cannot be o
 the smarthome change happened at some point between two reads. The rule takes the detection tick
 as the smarthome time, so if `set_at ≤ changed_at` the **smarthome wins**, ties included. The
 Cockpit then shows „aus Loxone, 18:45“ next to a value the user has just changed; the origin label
-makes this explainable. Q2 asks whether the Cockpit should instead win within one tick interval.
+makes this explainable. Decided (Q2, 2026-12-12): the smarthome wins; the Cockpit gets no grace
+interval.
 
 ### 5.5 Expiry
 
@@ -169,14 +179,30 @@ Cockpit values are exceptions ("only tomorrow"), not a new default; they must no
 |---|---|
 | E1 | the deadline itself |
 | E2 | the deadline of the charging cycle the change belongs to (the active E1 deadline when it was set) |
-| E3 | the same deadline as E2 (Q5: also on unplug?) |
-| E4 | the return date if one was entered, else `null` (Q4) |
+| E3 | the same deadline as E2; unplugging the car does not end it (Q5) |
+| E4 | the return date; the Cockpit does not accept an absence without one (Q4) |
 
 An expired entry is never applied, even before the daemon has removed it (§ 5.1 checks `now`). The
 daemon drops expired entries on its next tick and logs one line per drop. After the expiry the
 current smarthome value (or the house profile default) applies again, with its origin shown.
 
 "Every week" changes go to the house profile (weekly calendar, **Cockpit P4**) and never expire.
+
+### 5.6 Absence (E4)
+
+Absence is an OR, not a reconciliation (Q3):
+
+- **effective absent** = an active Cockpit absence period (`now < expires_at`) **OR** the live
+  `sens_absent_mode` (bound and readable; unbound or unreadable keeps today's behaviour of
+  `read_absent_mode`).
+- The Cockpit period replaces the house profile switch `absent_mode` (house profile layout,
+  stage 2). The config migration removes the switch; after it the install is „present“. A pack
+  that had the switch on loses that state, and the user switches absence on again in the Cockpit
+  (Q7).
+- Origin shown: `cockpit` while a period is active (with its return date), else `smarthome` while
+  the live value is on. If both are on, the Cockpit says so („Abwesend bis 21.12. · auch in
+  Loxone gesetzt“): ending the Cockpit period then does not end the absence.
+- The daemon stores no `smarthome` sub-entry for E4 and detects no E4 writes.
 
 ## 6. Why the default is an explicit rule, not a silent fallback
 
@@ -197,14 +223,14 @@ that:
 | Case | Behaviour |
 |---|---|
 | file missing | no entries (first start) |
-| invalid JSON, unknown `schema_version`, unknown field kind, naive timestamp, missing `expires_at` on E1–E3 | load error: the daemon logs it and leaves the file untouched; the Cockpit shows the error at the inputs and offers to reset the file (Q6 for the daemon side) |
+| invalid JSON, unknown `schema_version`, unknown field kind, naive timestamp, missing or `null` `expires_at` | load error: the daemon logs it, leaves the file untouched and plans **without any Cockpit entry** (smarthome and house profile values, same as the PV snow switch, Q6); the Cockpit shows the error at the inputs and offers to reset the file |
 | Cockpit write while the file is broken | refused with the error shown; the UI does not overwrite a file it cannot read |
 | field unbound and no house profile value (E3) | inactive, origin `house_profile` |
 
 ## 8. Installations without a smarthome UI
 
 Where the smarthome backend runs headless (nobody edits its values), the Cockpit is the only
-source in practice. Recommended setup: leave E1–E4 **unbound** there, so the rule reduces to
+source in practice. Recommended setup: leave E1–E3 **unbound** there, so the rule reduces to
 Cockpit vs house profile and no backend-internal value change can count as a user write. If they
 are bound anyway, the rule still holds; a value the backend changes by itself would then override
 the Cockpit like a user write.
@@ -219,7 +245,8 @@ looks there sees something else than Earnie applies. Writing the value back woul
 - A write-back must store the written value as `smarthome.value` in the same step, or the next
   read would detect it as a smarthome write.
 
-Open (Q1); not needed for the Cockpit prototypes.
+Decided (Q1, 2026-12-12): no write-back in **Cockpit P3**. It becomes a backlog item of its own
+after the prototypes if users turn out to keep using both UIs.
 
 ## 10. Where it goes in the code (proposal)
 
@@ -228,7 +255,7 @@ Open (Q1); not needed for the Cockpit prototypes.
   `observe(state, readings, now) -> state` (detect writes, drop expired entries) and
   `resolve(state, signal, current_reading, default, now) -> ResolvedInput(value, origin, since, expires_at)`.
   No Streamlit, no I/O.
-- Daemon: reads the four kinds once per tick, calls `observe`, saves, and installs the resolved
+- Daemon: reads the E1–E3 kinds once per tick, calls `observe`, saves, and installs the resolved
   values as an overlay that `resolve_get_evcs_limit_soc`, `resolve_get_evcs_soc_min_immediate`,
   `resolve_charging_deadline` and `resolve_absent_status` consult. Outside the daemon (UI,
   Szenarien-Explorer, tests) no overlay is installed and nothing is observed, the same split as
@@ -255,21 +282,28 @@ Unit tests of the pure rule (`tests/test_cockpit_inputs_resolve.py`), no Streaml
   a changed future deadline is a write.
 - **E2 / E3 rounding:** `79.9999` vs `80` is no write.
 - **Unbound:** origin `house_profile`, value from the house profile, E3 inactive.
+- **E3 unplug:** unplugging before the deadline keeps the Cockpit floor active.
+- **E4:** period OR live value; the Cockpit period cannot switch off a live absence; the period
+  ends at its return date; an E4 entry without return date is a load error.
 - **File:** round trip; each load error of § 7; merge keeps a UI write made between the daemon's
-  read and its save.
+  read and its save; with a broken file the daemon plans with smarthome / house profile values and
+  reports the error.
 
 Daemon and UI: one integration test that runs two ticks with a Cockpit write in between and checks
 the planned deadline; AppTest of the Cockpit input with origin label (skill `streamlit-apptest`).
 
-## 12. Open questions
+## 12. Decisions and open questions
 
-- **Q1** Write-back into the smarthome (§ 9): needed before installs where users keep both UIs?
-- **Q2** Simultaneous changes (§ 5.4): smarthome wins (proposal) or Cockpit wins within one tick
-  interval?
-- **Q3** E4 and the house profile switch `absent_mode`: today it is ORed with the live value. With
-  the switch moving into the Cockpit (house profile layout, now part of this epic), does the house
-  profile switch go away, so that the Cockpit can also switch absence off?
-- **Q4** E4 without a return date: no expiry (proposal), or a required end date?
-- **Q5** E3 "charge now": expire at the deadline only (proposal) or also on unplug?
-- **Q6** Broken file on the daemon side: apply smarthome / house profile values with a visible
-  error (proposal, like the PV snow switch), or stop planning until the file is fixed?
+Decided by the maintainer on 2026-12-12:
+
+- **Q1** Write-back into the smarthome (§ 9): not in **Cockpit P3**; a later item if needed.
+- **Q2** Simultaneous changes (§ 5.4): the smarthome wins.
+- **Q3** Absence (§ 5.6): the OR with the live value stays; the Cockpit replaces the house profile
+  switch and cannot cancel a smarthome absence.
+- **Q4** Absence needs a return date in the Cockpit; no open-ended period.
+- **Q5** E3 „charge now“ ends at the deadline only, not on unplug.
+- **Q6** Broken file: the daemon plans without Cockpit entries and reports the error (§ 7).
+- **Q7** House profile switch `absent_mode` on at migration time: no special handling. The
+  migration removes the switch, the install is „present“ afterwards, and the user switches absence
+  on again in the Cockpit if needed. The per-consumer `absent_mode_enabled` (which consumers take
+  part in an absence) is configuration and stays in the house profile.
