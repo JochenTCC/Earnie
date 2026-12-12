@@ -169,7 +169,7 @@ Earnie can know it, and the user did change it in the smarthome after the last C
 Earnie saw.
 
 Accepted limit (E1): if the stored deadline passed while Earnie was down, the last read was before
-it, and the new value lies on a later day, the change counts as a roll-over (§ 5.2), also when it
+it plus `ROLL_OVER_GRACE`, and the new value lies on a later day, the change counts as a roll-over (§ 5.2), also when it
 was set by hand during the stop; the value alone cannot tell the two apart. A still active Cockpit
 exception then keeps winning until its deadline.
 
