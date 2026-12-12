@@ -2,6 +2,19 @@
 
 Archive of completed work. Open todos → [Backlog.md](Backlog.md) · Bugfixes → [Backlog-Bugfixes.md](Backlog-Bugfixes.md).
 
+### Cockpit P1–P7 — Review fixes before push (2026-12-12)
+
+- [x] **Cockpit P1–P7 — Review fixes before push** `[fix]`: two review sessions (data / daemon / migration and UI) read the unpushed commits `5cd14488`..`f6715cc0`; every bug they found is fixed with a test that fails on the old code.
+  - **Done (2026-12-12, `main`):**
+    - Smarthome E2 / E3 outside 0–100 made the save fail, and every Cockpit exception and the absence were dropped in each tick: E3 ≤ 0 is stored as 0 (off), any other value out of range is a failed read with a warning (`integrations/cockpit_inputs_live.py`; `tests/test_cockpit_inputs_live.py`).
+    - E1 roll-over swallowed a real smarthome change of a value that had stayed on a passed deadline: roll-over only when the previous read was before that deadline (`optimizer/cockpit_inputs_resolve.py`, design note § 5.2; `tests/test_cockpit_inputs.py`).
+    - Weekly plan: changing only „Fertig um“ of a day type without daily target stored the default target and switched on daily charging: hour and target are saved apart, a missing target shows an empty field (`house_config/ev_week_plan.py`, `ui/cockpit_week_plan_panel.py`; `tests/test_ev_week_plan.py`, `tests/apptest/test_cockpit_week_plan_apptest.py`).
+    - Status sentence said „mit Sonnenstrom“ while the battery supplied the load: sun surplus also needs no battery discharge (`ui/cockpit_status.py`; `tests/test_cockpit_status.py`).
+    - Price strip: a fixed price was all red with a „cheapest“ window, the low tariff of a two-tier price never green: a flat price is all middle without window, the lowest price is always cheap (`ui/cockpit_cards.py`, `ui/cockpit_day.py`; `tests/test_cockpit_cards.py`, `tests/test_cockpit_day.py`).
+    - A tab left open past the return date crashed on „Zurück am“ below its minimum: the date is reset (`ui/cockpit_inputs_panel.py`; `tests/apptest/test_cockpit_inputs_panel_apptest.py`).
+    - „Als Startseite verwenden“ in Shadow Mode showed a traceback: the refusal is shown as an error (`ui/start_page_control.py`; `tests/apptest/test_page_home_apptest.py`).
+    - Without a plan „Als Nächstes“ said „ändert sich nichts“: the card is left out like the price card (`ui/pages/page_home.py`, handbook § Cockpit; `tests/apptest/test_cockpit_cards_apptest.py`).
+
 ### Cockpit P7 — Demo mode (2026-12-12)
 
 - [x] **Cockpit P7 — Demo mode** `[dev]`: P5 and P6 replay a recorded day (Prod dump or `house_sim`) with fixed clock times, for talks with households that have no Earnie; inputs change only the display; clearly labelled as an example house. **Done when:** both pages run in demo mode without a backend; inputs there never touch `runtime/cockpit_inputs.json` or the house profile.

@@ -190,6 +190,22 @@ def test_e1_roll_over_after_passed_deadline_is_no_write():
     assert state["signals"][READY]["smarthome"]["value"] == next_deadline.isoformat()
 
 
+def test_e1_change_of_a_stale_deadline_is_a_write():
+    """Review bug: a smarthome value that stays on a passed deadline (e.g. an HA
+    input_datetime) and is later set by hand was taken for a roll-over, so an older Cockpit
+    value kept winning. Roll-over only when the previous read was before the old deadline."""
+    morning = datetime(2026, 12, 15, 6, 0, tzinfo=TZ)
+    state = _tick(store.empty_state(), morning - TICK, ready=Reading(True, morning))
+    state = _tick(state, morning + TICK, ready=Reading(True, morning))  # stays on the passed time
+    evening = datetime(2026, 12, 15, 18, 0, tzinfo=TZ)
+    tomorrow_7 = datetime(2026, 12, 16, 7, 0, tzinfo=TZ)
+    state = _cockpit(state, READY, tomorrow_7, evening, expires=tomorrow_7)
+    later = evening + timedelta(hours=2)
+    state = _tick(state, later, ready=Reading(True, datetime(2026, 12, 16, 5, 0, tzinfo=TZ)))
+    assert state["signals"][READY]["smarthome"]["changed_at"] == later.isoformat()
+    assert rule.winning_cockpit_value(state, READY, later) is None
+
+
 def test_e1_changed_future_deadline_is_a_write():
     state = _tick(store.empty_state(), T0, ready=Reading(True, DEADLINE_7))
     state = _tick(state, T0 + TICK, ready=Reading(True, DEADLINE_630))

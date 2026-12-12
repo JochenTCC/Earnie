@@ -159,3 +159,22 @@ def test_shadow_mode_refuses_the_write(ev_pack, monkeypatch):
     at.selectbox(key=_key("weekday", "ready")).set_value(6).run()
     assert any("schreibgeschützt" in e.value for e in at.error)
     assert _stored_schedule(ev_pack)["weekday"]["ready_by_hour"] == 7
+
+
+def test_hour_change_without_daily_target_adds_none(ev_pack):
+    """Review bug: changing only „Fertig um“ of a day type without daily target stored the
+    shown default target and switched on daily charging."""
+    house = json.loads(ev_pack.read_text(encoding="utf-8"))
+    ev = next(c for c in house["profiles"][0]["consumers"] if c["id"] == _EV_ID)
+    del ev["charging_schedule"]["weekday"]["daily_rest_soc"]
+    ev_pack.write_text(json.dumps(house), encoding="utf-8")
+    _reinit_config_offline()
+
+    at = _run()
+    assert at.number_input(key=_key("weekday", "soc")).value is None
+    at.selectbox(key=_key("weekday", "ready")).set_value(6).run()
+    assert not at.exception, at.exception
+    weekday = _stored_schedule(ev_pack)["weekday"]
+    assert weekday["ready_by_hour"] == 6
+    assert "daily_rest_soc" not in weekday
+    assert at.number_input(key=_key("weekday", "soc")).value is None

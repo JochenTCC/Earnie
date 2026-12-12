@@ -207,6 +207,8 @@ def _render_ev_card(state: dict | None, ev: dict, now: datetime) -> None:
 
 
 def _render_next_card(facts: StatusFacts, now: datetime) -> None:
+    if facts.no_plan:
+        return  # the status card says there is no plan
     steps = cards.next_steps(facts)
     with _card():
         st.markdown("**Als Nächstes**")

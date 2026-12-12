@@ -86,7 +86,6 @@ def day_axis(
         return None
     end = facts.slots[0].start + DAY
     day = [s for s in facts.slots if s.start < end]
-    low_cut, high_cut = cards.price_thirds([s.price_ct for s in day])
     ev_on = tuple(s.ev_kw > _ACTIVE_KW for s in day)
     heat_on = tuple(s.heat_kw > _ACTIVE_KW for s in day)
     battery = tuple(cards.battery_mode(s) for s in day)
@@ -101,7 +100,7 @@ def day_axis(
         starts=tuple(s.start for s in day),
         pv_kw=tuple(s.pv_kw for s in day),
         price_ct=tuple(s.price_ct for s in day),
-        price_band=tuple(cards.price_band(s.price_ct, low_cut, high_cut) for s in day),
+        price_band=tuple(cards.price_bands([s.price_ct for s in day])),
         battery=battery,
         ev_on=ev_on,
         heat_on=heat_on,

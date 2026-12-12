@@ -11,12 +11,19 @@ import streamlit as st
 _TITLES = {"cockpit": "Cockpit", "monitor": "Monitor"}
 _SUBJECTS = {"cockpit": "Das Cockpit", "monitor": "Der Monitor"}
 _SAVED_KEY = "_start_page_saved"
+_ERROR_KEY = "_start_page_error"
 
 
 def _on_choose(page: str) -> None:
     import config
+    from runtime_store.shadow.errors import ConfigReadOnlyError
 
-    config.set_ui_start_page(page)
+    try:
+        config.set_ui_start_page(page)
+    except (ConfigReadOnlyError, OSError, ValueError) as exc:
+        st.session_state[_ERROR_KEY] = f"Startseite nicht gespeichert: {exc}"
+        return
+    st.session_state.pop(_ERROR_KEY, None)
     st.session_state[_SAVED_KEY] = page
 
 
@@ -26,6 +33,9 @@ def render_start_page_control(page: str) -> None:
 
     if page not in _TITLES:
         raise ValueError(f"Unknown start page {page!r}")
+    error = st.session_state.get(_ERROR_KEY)
+    if error:
+        st.error(error)
     if config.get_ui_start_page() == page:
         if st.session_state.get(_SAVED_KEY) == page:
             st.caption(

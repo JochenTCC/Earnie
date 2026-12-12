@@ -207,7 +207,12 @@ def _later_peak(facts: StatusFacts) -> PlanSlot | None:
 
 
 def _sun_surplus(slot: PlanSlot) -> bool:
-    return slot.grid_kw <= POWER_EPS_KW and slot.pv_kw > POWER_EPS_KW
+    """The sun alone covers the slot: no grid purchase and no battery discharge."""
+    return (
+        slot.grid_kw <= POWER_EPS_KW
+        and slot.battery_kw >= -POWER_EPS_KW
+        and slot.pv_kw > POWER_EPS_KW
+    )
 
 
 def _peak_reason(facts: StatusFacts, fallback: str) -> str:

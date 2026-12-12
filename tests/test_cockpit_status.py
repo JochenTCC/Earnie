@@ -137,6 +137,21 @@ def test_heat_pump_with_sun():
     _plain(status)
 
 
+@pytest.mark.parametrize("kind", ["heat_kw", "ev_kw"])
+def test_battery_power_is_no_sun_surplus(kind):
+    """Review bug: little sun plus a discharging battery and no grid purchase was told as
+    „mit Sonnenstrom“ / „Die Sonne liefert mehr, als das Haus braucht“."""
+    status = _status(_plan(_slot(pv_kw=0.3, battery_kw=-1.8, grid_kw=0.0, **{kind: 1.6})))
+    assert "Sonne" not in f"{status.sentence} {status.reason}"
+
+
+def test_ev_waiting_for_battery_power_is_not_sun():
+    later = {8: {"ev_kw": 4.0, "pv_kw": 0.3, "battery_kw": -4.2, "grid_kw": 0.0}}
+    status = _status(_plan(_slot(), later))
+    assert status.rule == "ev_waiting"
+    assert "Sonne" not in status.reason
+
+
 def test_heat_pump_preheats_before_peak():
     later = {20: {"price_ct": 35.0}}
     status = _status(_plan(_slot(heat_kw=2.0, grid_kw=2.5, price_ct=18.0), later))

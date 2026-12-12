@@ -99,6 +99,9 @@ def test_without_plan_and_live_values_the_cards_say_so(page):
     assert "keine Verbindung zur Anlage" in text
     assert "Stecker unbekannt" in text
     assert "Jetzt " not in text  # no price card without a plan
+    # Review bug: the next-steps card said „ändert sich nichts“ although there is no plan.
+    assert "Als Nächstes" not in text
+    assert "ändert sich nichts" not in text
 
 
 def test_missing_devices_have_no_card(page, monkeypatch):

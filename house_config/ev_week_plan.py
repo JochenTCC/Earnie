@@ -23,15 +23,25 @@ DEFAULT_DAY_PLANS: dict[str, dict] = {
 }
 
 
-def validate_day_values(ready_by_hour: int, daily_rest_soc: float) -> tuple[int, float]:
-    """Ranges of the house configurator widgets: hour 0–23, rest SoC 0–100 %."""
+def validate_ready_hour(ready_by_hour: int) -> int:
+    """Range of the house configurator widget: whole hour 0–23."""
     hour = int(ready_by_hour)
     if hour != ready_by_hour or not 0 <= hour <= 23:
         raise ValueError(f"Fertig um: ganze Stunde 0–23 erwartet (erhalten: {ready_by_hour}).")
+    return hour
+
+
+def validate_rest_soc(daily_rest_soc: float) -> float:
+    """Range of the house configurator widget: rest SoC 0–100 %."""
     soc = float(daily_rest_soc)
     if not 0.0 <= soc <= 100.0:
         raise ValueError(f"Tagesziel: 0–100 % erwartet (erhalten: {daily_rest_soc}).")
-    return hour, soc
+    return soc
+
+
+def validate_day_values(ready_by_hour: int, daily_rest_soc: float) -> tuple[int, float]:
+    """Ranges of the house configurator widgets: hour 0–23, rest SoC 0–100 %."""
+    return validate_ready_hour(ready_by_hour), validate_rest_soc(daily_rest_soc)
 
 
 def _profile(raw: dict, profile_id: str) -> dict:
@@ -81,7 +91,8 @@ def with_day_plan(
     ``enabled=False`` removes the block (no charging on that day type); refused when the
     other day type has no plan either. Switching a day type on starts from
     ``DEFAULT_DAY_PLANS``; given values replace the stored ones, ``car_available_from_hour``
-    stays as stored.
+    stays as stored. A block without daily target keeps none unless ``daily_rest_soc`` is
+    given (no daily charging on that day type).
     """
     _check_day(day_key)
     doc = copy.deepcopy(raw)
@@ -96,15 +107,10 @@ def with_day_plan(
         sched.pop(day_key, None)
     else:
         block = dict(sched.get(day_key) or DEFAULT_DAY_PLANS[day_key])
-        if ready_by_hour is not None or daily_rest_soc is not None:
-            hour, soc = validate_day_values(
-                block["ready_by_hour"] if ready_by_hour is None else ready_by_hour,
-                block.get("daily_rest_soc", DEFAULT_DAY_PLANS[day_key]["daily_rest_soc"])
-                if daily_rest_soc is None
-                else daily_rest_soc,
-            )
-            block["ready_by_hour"] = hour
-            block["daily_rest_soc"] = soc
+        if ready_by_hour is not None:
+            block["ready_by_hour"] = validate_ready_hour(ready_by_hour)
+        if daily_rest_soc is not None:
+            block["daily_rest_soc"] = validate_rest_soc(daily_rest_soc)
         sched[day_key] = block
     ev["charging_schedule"] = sched
     return doc

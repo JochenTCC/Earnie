@@ -115,3 +115,15 @@ def test_broken_file_offers_reset(panel):
     at.button(key="cockpit_input::reset_file").click().run()
     assert store.load_state() == store.empty_state()
     assert not at.error
+
+
+def test_return_date_left_over_from_an_ended_absence_is_reset(panel):
+    """Review bug: a tab left open past the return date kept „Zurück am“ = today, below the
+    minimum of tomorrow, and the page crashed (StreamlitValueBelowMinError)."""
+    from ui.cockpit_inputs_panel import inputs_now
+
+    at = AppTest.from_function(_app, default_timeout=30)
+    at.session_state["cockpit_input::absent_until"] = inputs_now().date()
+    at.run()
+    assert not at.exception, at.exception
+    assert at.date_input(key="cockpit_input::absent_until").value > inputs_now().date()

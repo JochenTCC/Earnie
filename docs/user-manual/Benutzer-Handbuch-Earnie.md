@@ -510,7 +510,7 @@ Das **Cockpit** unter **Betrieb → Cockpit** ist die Alltagsansicht für den Ha
 7. **Preis und Sonne:** der Preis jetzt, die günstigsten zwei Stunden der kommenden 24 Stunden, ein Farbstreifen (grün günstig, gelb mittel, rot teuer) und die geplante Sonnenenergie für den Rest von heute und für morgen.
 8. **Abwesenheit:** siehe unten.
 
-Fehlt ein Gerät, fehlt seine Karte. Ohne aktuellen Plan sagt der erste Satz das, und die Karten zu Preis und Plan bleiben leer. Kann Earnie einen Live-Wert nicht lesen, steht das auf der Karte.
+Fehlt ein Gerät, fehlt seine Karte. Ohne aktuellen Plan sagt der erste Satz das, und die Karten „Als Nächstes“ sowie Preis und Sonne fehlen. Kann Earnie einen Live-Wert nicht lesen, steht das auf der Karte.
 
 **Eingaben:** Im Cockpit lassen sich die Alltagswünsche einstellen, die sonst nur die Smarthome-Oberfläche anbietet. Je E-Auto:
 

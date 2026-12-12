@@ -37,6 +37,19 @@ def test_change_keeps_arrival_and_leaves_input_untouched():
     assert _sched(raw)["weekday"] == _WEEKDAY
 
 
+def test_hour_change_adds_no_daily_target():
+    """Review bug: changing only „Fertig um“ of a day type without daily target stored the
+    default target (40 % / 30 %) and so switched on daily charging."""
+    block = {"car_available_from_hour": 18, "ready_by_hour": 7}
+    out = plan.with_day_plan(_raw(weekday=dict(block)), "haus", "e_golf", "weekday", ready_by_hour=6)
+    assert plan.day_plan(out, "haus", "e_golf", "weekday") == {"car_available_from_hour": 18, "ready_by_hour": 6}
+
+
+def test_target_change_keeps_the_hour():
+    out = plan.with_day_plan(_raw(weekday=dict(_WEEKDAY)), "haus", "e_golf", "weekday", daily_rest_soc=55)
+    assert plan.day_plan(out, "haus", "e_golf", "weekday")["ready_by_hour"] == 7
+
+
 def test_switch_on_starts_from_defaults():
     out = plan.with_day_plan(_raw(weekday=dict(_WEEKDAY)), "haus", "e_golf", "weekend")
     assert _sched(out)["weekend"] == plan.DEFAULT_DAY_PLANS["weekend"]

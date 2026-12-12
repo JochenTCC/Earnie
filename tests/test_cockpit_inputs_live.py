@@ -219,3 +219,25 @@ def test_daemon_overlay_answers_absence(runtime_file, ehal_absent):
     store.set_live_overlay({}, absence_until=_now_local() + timedelta(hours=2))
     status = resolve_absent_status()
     assert status["effective"] is True and status["cockpit_error"] is None
+
+
+@pytest.mark.parametrize("floor, limit", [(-1.0, 80.0), (0.0, 120.0), (0.0, -5.0)])
+def test_tick_with_out_of_range_smarthome_value_keeps_cockpit_values(
+    runtime_file, smarthome, caplog, floor, limit
+):
+    """Review bug: one smarthome value outside 0–100 made the save fail and dropped every
+    Cockpit exception and the absence. E3 ≤ 0 means off; other values out of range are a
+    failed read."""
+    state = store.set_cockpit(store.empty_state(), LIMIT, 60, now=T0, expires_at=T0 + timedelta(hours=1))
+    state = store.set_cockpit(state, store.ABSENT_QID, True, now=T0, expires_at=T0 + timedelta(days=3))
+    store.save_state(state)
+    smarthome["floor"], smarthome["limit"] = floor, limit
+    with caplog.at_level(logging.WARNING, logger="main"):
+        winning = cockpit_inputs_live.run_daemon_tick([EV], T0 + timedelta(minutes=15))
+    assert winning == {LIMIT: 60}
+    assert store.overlay_absence_until() == T0 + timedelta(days=3)
+    saved = store.load_state()
+    assert saved["signals"][FLOOR]["smarthome"]["value"] == 0
+    if not 0 <= limit <= 100:
+        assert saved["signals"][LIMIT]["smarthome"] is None
+        assert "außerhalb 0–100" in caplog.text

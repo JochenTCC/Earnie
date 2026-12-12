@@ -95,6 +95,22 @@ def test_price_view_uses_only_the_coming_day_and_names_tomorrow():
     assert "morgen 0 Uhr bis morgen 2 Uhr" in cards.price_line(view, NOW)
 
 
+def test_price_view_flat_price_is_neither_cheap_nor_expensive():
+    """Review bug: a fixed price showed 24 h of red („teuer“) and a „cheapest“ window."""
+    view = cards.price_view(_facts([_slot(i, price_ct=30.0) for i in range(96)]))
+    assert {band for _start, _ct, band in view.strip} == {cards.PRICE_MID}
+    assert view.cheapest_start is None
+    assert cards.price_line(view, NOW) == "Jetzt 30 ct"
+
+
+def test_price_view_two_tariffs_low_tariff_is_cheap():
+    """Review bug: with 2/3 low tariff the low price showed yellow („mittel“), never green."""
+    prices = [20.0] * 64 + [30.0] * 32
+    view = cards.price_view(_facts([_slot(i, price_ct=p) for i, p in enumerate(prices)]))
+    bands = {ct: band for _start, ct, band in view.strip}
+    assert bands == {20.0: cards.PRICE_LOW, 30.0: cards.PRICE_HIGH}
+
+
 def test_price_view_too_short_for_a_window():
     view = cards.price_view(_facts(_plan(n=4)))
     assert view.cheapest_start is None

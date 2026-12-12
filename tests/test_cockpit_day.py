@@ -76,3 +76,9 @@ def test_figure_has_one_trace_per_row_and_the_markers():
     assert len(price.marker.color) == 96
     heat = fig.data[4]
     assert set(heat.marker.color) == {"rgba(0,0,0,0)"}  # no heat in the plan: an empty band
+
+
+def test_price_row_flat_price_is_one_band():
+    """Review bug (also „Mein Tag“): a fixed price was drawn as 24 h „teuer“."""
+    axis = _axis([_slot(i, price_ct=30.0) for i in range(96)])
+    assert set(axis.price_band) == {cards.PRICE_MID}

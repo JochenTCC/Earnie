@@ -55,3 +55,19 @@ def test_names_itself_when_cockpit_is_start_page(start_page):
     at = AppTest.from_file(str(_SCRIPT)).run()
     assert not at.button
     assert "Das Cockpit ist deine Startseite." in _captions(at)
+
+
+def test_start_page_write_refused_in_shadow_mode_is_shown(start_page, monkeypatch):
+    """Review bug: in Shadow Mode the config write raised in the callback and the page showed
+    a traceback; the refusal is shown as an error and nothing is stored."""
+    from runtime_store.shadow.errors import ConfigReadOnlyError
+
+    def _refuse(page: str) -> None:
+        raise ConfigReadOnlyError("Shadow Mode: Konfiguration ist schreibgeschützt.")
+
+    monkeypatch.setattr(config, "set_ui_start_page", _refuse)
+    at = AppTest.from_file(str(_SCRIPT)).run()
+    at.button(key="start_page_choose_cockpit").click().run()
+    assert not at.exception, at.exception
+    assert any("schreibgeschützt" in e.value for e in at.error)
+    assert start_page["page"] == "monitor"

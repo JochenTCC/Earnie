@@ -278,15 +278,18 @@ def render_absence_input(state: dict, now: datetime, *, heading: bool = True) ->
         st.subheader("🏖️ Abwesenheit")
     until = store.absence_until(state, now)
     st.session_state[_key("absent")] = until is not None
+    earliest = now.date() + timedelta(days=1)
+    shown = st.session_state.get(_key("absent_until"))
     if until is not None:
         st.session_state[_key("absent_until")] = until.date()
-    elif _key("absent_until") not in st.session_state:
+    elif not isinstance(shown, date) or shown < earliest:
+        # Also a date left over from an absence that ended while the tab stayed open.
         st.session_state[_key("absent_until")] = now.date() + timedelta(days=7)
     st.toggle("Ich bin verreist", key=_key("absent"), on_change=_on_absence)
     st.date_input(
         "Zurück am",
         key=_key("absent_until"),
-        min_value=now.date() + timedelta(days=1),
+        min_value=earliest,
         format="DD.MM.YYYY",
         on_change=_on_absence if until is not None else None,
     )

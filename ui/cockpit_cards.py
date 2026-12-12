@@ -17,7 +17,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from ui.cockpit_status import SLOT, PlanSlot, StatusFacts, _ct, _time
+from ui.cockpit_status import PRICE_DIFF_CT, SLOT, PlanSlot, StatusFacts, _ct, _time
 
 # Placeholder until a house profile field per EV exists: kWh per 100 km (shown with „ca.“).
 EV_CONSUMPTION_KWH_PER_100KM = 18.0
@@ -110,18 +110,33 @@ class PriceView:
     strip: tuple[tuple[datetime, float, str], ...]  # (start, ct, PRICE_LOW / MID / HIGH)
 
 
-def price_thirds(prices: list[float]) -> tuple[float, float]:
+def price_is_flat(prices: list[float]) -> bool:
+    """Fixed price (or nearly): no cheap or expensive hours to show."""
+    return max(prices) - min(prices) < PRICE_DIFF_CT
+
+
+def price_bands(prices: list[float]) -> list[str]:
+    """Thirds of the prices: cheap / middle / expensive.
+
+    A flat price is all middle. The lowest price is always cheap and the highest always
+    expensive, so with a two-tier tariff the low tariff is green even when it fills more
+    than a third of the day.
+    """
+    if price_is_flat(prices):
+        return [PRICE_MID] * len(prices)
     ordered = sorted(prices)
     n = len(ordered)
-    return ordered[n // 3], ordered[(2 * n) // 3]
+    low_cut, high_cut = ordered[n // 3], ordered[(2 * n) // 3]
+    lowest, highest = ordered[0], ordered[-1]
 
-
-def price_band(price: float, low_cut: float, high_cut: float) -> str:
-    if price < low_cut:
-        return PRICE_LOW
-    if price < high_cut:
+    def band(price: float) -> str:
+        if price == lowest or price < low_cut:
+            return PRICE_LOW
+        if price == highest or price >= high_cut:
+            return PRICE_HIGH
         return PRICE_MID
-    return PRICE_HIGH
+
+    return [band(p) for p in prices]
 
 
 def _cheapest_window(slots: list[PlanSlot]) -> tuple[datetime, float] | None:
@@ -142,9 +157,9 @@ def price_view(facts: StatusFacts) -> PriceView | None:
         return None
     end = facts.slots[0].start + PRICE_DAY
     day = [s for s in facts.slots if s.start < end]
-    low_cut, high_cut = price_thirds([s.price_ct for s in day])
-    strip = tuple((s.start, s.price_ct, price_band(s.price_ct, low_cut, high_cut)) for s in day)
-    cheapest = _cheapest_window(day)
+    prices = [s.price_ct for s in day]
+    strip = tuple((s.start, s.price_ct, band) for s, band in zip(day, price_bands(prices)))
+    cheapest = None if price_is_flat(prices) else _cheapest_window(day)
     return PriceView(
         now_ct=day[0].price_ct,
         cheapest_start=cheapest[0] if cheapest else None,

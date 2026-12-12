@@ -57,13 +57,15 @@ def _on_toggle(ev_id: str, day_key: str) -> None:
     _save(ev_id, day_key, enabled=bool(st.session_state.get(_key(ev_id, day_key, "on"))))
 
 
-def _on_values(ev_id: str, day_key: str) -> None:
-    _save(
-        ev_id,
-        day_key,
-        ready_by_hour=int(st.session_state[_key(ev_id, day_key, "ready")]),
-        daily_rest_soc=float(st.session_state[_key(ev_id, day_key, "soc")]),
-    )
+def _on_ready(ev_id: str, day_key: str) -> None:
+    _save(ev_id, day_key, ready_by_hour=int(st.session_state[_key(ev_id, day_key, "ready")]))
+
+
+def _on_soc(ev_id: str, day_key: str) -> None:
+    """Only the target: a cleared field changes nothing (no target means no daily charging)."""
+    soc = st.session_state.get(_key(ev_id, day_key, "soc"))
+    if soc is not None:
+        _save(ev_id, day_key, daily_rest_soc=float(soc))
 
 
 def _render_day(ev_id: str, day_key: str, block: dict | None) -> None:
@@ -73,9 +75,11 @@ def _render_day(ev_id: str, day_key: str, block: dict | None) -> None:
     st.session_state[on_key] = block is not None
     shown = block or plan.DEFAULT_DAY_PLANS[day_key]
     st.session_state[ready_key] = int(shown.get("ready_by_hour", 0)) % 24
-    st.session_state[soc_key] = float(
-        shown.get("daily_rest_soc", plan.DEFAULT_DAY_PLANS[day_key]["daily_rest_soc"])
-    )
+    if block is None:
+        st.session_state[soc_key] = float(plan.DEFAULT_DAY_PLANS[day_key]["daily_rest_soc"])
+    else:  # a stored block without target shows an empty field, not a default
+        target = block.get("daily_rest_soc")
+        st.session_state[soc_key] = None if target is None else float(target)
     col_day, col_ready, col_soc = st.columns([2, 1, 1])
     with col_day:
         st.toggle(plan.DAY_LABELS[day_key], key=on_key, on_change=_on_toggle, args=(ev_id, day_key))
@@ -87,7 +91,7 @@ def _render_day(ev_id: str, day_key: str, block: dict | None) -> None:
             format_func=lambda h: f"{h:02d}:00",
             key=ready_key,
             disabled=disabled,
-            on_change=_on_values,
+            on_change=_on_ready,
             args=(ev_id, day_key),
         )
     with col_soc:
@@ -99,7 +103,7 @@ def _render_day(ev_id: str, day_key: str, block: dict | None) -> None:
             format="%.0f",
             key=soc_key,
             disabled=disabled,
-            on_change=_on_values,
+            on_change=_on_soc,
             args=(ev_id, day_key),
             help="Ladestand, den das Auto an diesem Tagtyp zur Fertig-Zeit mindestens hat.",
         )

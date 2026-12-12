@@ -61,6 +61,25 @@ def ev_consumers(consumers: list[dict]) -> list[dict]:
     return [c for c in consumers if str(c.get("type") or "") == "ev" and c.get("id")]
 
 
+def _in_range(qid: str, kind: str, reading: Reading) -> Reading:
+    """E2 / E3 outside 0–100: E3 ≤ 0 is „off“ (0), anything else is a failed read (logged).
+
+    The inputs file accepts 0–100 only; an unchecked value would make the save fail and the
+    tick drop every Cockpit value.
+    """
+    value = reading.value
+    if value is None or kind == store.KIND_READY_BY:
+        return reading
+    if kind == store.KIND_SOC_MIN_IMMEDIATE and value <= 0:
+        return Reading(reading.bound, 0)
+    if 0 <= value <= 100:
+        return reading
+    logger.warning(
+        "Cockpit-Eingaben: %s = %r liegt außerhalb 0–100, gilt als nicht lesbar.", qid, value
+    )
+    return Reading(reading.bound, None)
+
+
 def read_smarthome(consumers: list[dict], now: datetime) -> dict[str, Reading]:
     """This tick's readings of every EV input; a backend error is a failed read (logged)."""
     readings: dict[str, Reading] = {}
@@ -68,7 +87,7 @@ def read_smarthome(consumers: list[dict], now: datetime) -> dict[str, Reading]:
         for kind, read in _readers().items():
             qid = store.ev_qid(str(consumer["id"]), kind)
             try:
-                readings[qid] = read(consumer, now)
+                readings[qid] = _in_range(qid, kind, read(consumer, now))
             except Exception as exc:  # noqa: BLE001 - one failed read must not stop the cycle
                 logger.warning("Cockpit-Eingaben: %s nicht lesbar (%s).", qid, exc)
                 readings[qid] = Reading(True, None)

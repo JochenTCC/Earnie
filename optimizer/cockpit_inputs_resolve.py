@@ -77,9 +77,13 @@ def _loaded(kind: str, value: Any) -> Any:
     return value
 
 
-def _is_roll_over(kind: str, old: Any, new: Any, now: datetime) -> bool:
-    """E1: the alarm moved on to its next occurrence after the stored deadline passed."""
-    return kind == store.KIND_READY_BY and old <= now < new
+def _is_roll_over(kind: str, old: Any, new: Any, now: datetime, read_at: datetime) -> bool:
+    """E1: the alarm moved on to its next occurrence after the stored deadline passed.
+
+    Only when the previous read was before that deadline: a value that stayed on a passed
+    deadline and changes later was set by hand.
+    """
+    return kind == store.KIND_READY_BY and read_at < old <= now < new
 
 
 def _drop_expired(signals: dict[str, Any], now: datetime, events: list[str]) -> None:
@@ -107,7 +111,8 @@ def _observe_reading(
         return
     old = _loaded(kind, smarthome["value"])
     changed_at = smarthome["changed_at"]
-    if old != reading.value and not _is_roll_over(kind, old, reading.value, now):
+    read_at = store.parse_ts(smarthome["read_at"], what="read_at")
+    if old != reading.value and not _is_roll_over(kind, old, reading.value, now, read_at):
         changed_at = now.isoformat()
         events.append(f"{qid}: Smarthome-Wert geändert ({smarthome['value']} → {new_stored})")
     entry["smarthome"] = {"value": new_stored, "read_at": now.isoformat(), "changed_at": changed_at}
