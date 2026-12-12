@@ -1,0 +1,363 @@
+"""Status sentence of the Cockpit (Cockpit P2): one test per rule, priority, no-plan cases."""
+from __future__ import annotations
+
+import re
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+from runtime_store.live_optimization_debug import NO_PLAN_AUTOMATIK, NO_PLAN_FORECAST_FAILED
+from ui.cockpit_status import (
+    NO_PLAN_MISSING,
+    PlanSlot,
+    StatusFacts,
+    cockpit_status,
+    status_facts_from_snapshot,
+)
+
+TZ = timezone(timedelta(hours=1))
+NOW = datetime(2026, 12, 14, 13, 5, tzinfo=TZ)
+START = datetime(2026, 12, 14, 13, 0, tzinfo=TZ)
+
+
+def _slot(i: int = 0, **kw) -> PlanSlot:
+    values = dict(
+        start=START + timedelta(minutes=15 * i),
+        price_ct=20.0,
+        feed_in_ct=8.0,
+        pv_kw=0.0,
+        load_kw=0.5,
+        battery_kw=0.0,
+        grid_kw=0.5,
+        battery_command="Automatikbetrieb",
+        ev_kw=0.0,
+        heat_kw=0.0,
+    )
+    values.update(kw)
+    return PlanSlot(**values)
+
+
+def _plan(first: PlanSlot, later: dict[int, dict] | None = None, n: int = 48) -> tuple[PlanSlot, ...]:
+    later = later or {}
+    return (first, *(_slot(i, **later.get(i, {})) for i in range(1, n)))
+
+
+def _facts(slots=(), *, connected=True, absent=False, no_plan=None) -> StatusFacts:
+    return StatusFacts(now=NOW, connected=connected, absent=absent, no_plan=no_plan, slots=tuple(slots))
+
+
+def _status(*args, **kw):
+    return cockpit_status(_facts(*args, **kw))
+
+
+_FORBIDDEN = re.compile(r"kW|kWh|[+−]\s?\d|-\d|smart|KI|intelligent", re.IGNORECASE)
+
+
+def _plain(status) -> None:
+    text = f"{status.sentence} {status.reason}"
+    assert status.reason, status
+    assert not _FORBIDDEN.search(text), text
+
+
+# --- state rules ----------------------------------------------------------------------------
+
+
+def test_connection_lost():
+    status = _status(_plan(_slot(battery_kw=2.0, grid_kw=2.5)), connected=False)
+    assert status.rule == "connection_lost"
+    _plain(status)
+
+
+def test_no_plan_automatik():
+    status = _status(no_plan=NO_PLAN_AUTOMATIK)
+    assert status.rule == "no_plan"
+    assert "Normalbetrieb" in status.reason
+    _plain(status)
+
+
+def test_plan_not_shown():
+    status = _status(no_plan=NO_PLAN_FORECAST_FAILED)
+    assert status.rule == "plan_not_shown"
+    _plain(status)
+
+
+@pytest.mark.parametrize("reason", [NO_PLAN_MISSING, "something_new"])
+def test_plan_missing(reason):
+    status = _status(no_plan=reason)
+    assert status.rule == "plan_missing"
+    _plain(status)
+
+
+def test_absent():
+    status = _status(_plan(_slot(battery_kw=2.0, grid_kw=2.5)), absent=True)
+    assert status.rule == "absent"
+    _plain(status)
+
+
+# --- device rules ---------------------------------------------------------------------------
+
+
+def test_battery_grid_cites_later_peak():
+    later = {16: {"price_ct": 34.0}}  # 17:00
+    status = _status(_plan(_slot(price_ct=12.0, battery_kw=3.0, grid_kw=3.5), later))
+    assert status.rule == "battery_grid"
+    assert status.reason == "Jetzt kostet der Strom 12 ct, ab 17 Uhr 34 ct."
+    _plain(status)
+
+
+def test_battery_grid_without_peak_cites_price_now():
+    status = _status(_plan(_slot(price_ct=20.0, battery_kw=3.0, grid_kw=3.5)))
+    assert status.reason == "Strom kostet jetzt nur 20 ct."
+
+
+def test_ev_charging_with_sun():
+    status = _status(_plan(_slot(pv_kw=6.0, ev_kw=4.0, grid_kw=0.0)))
+    assert status.rule == "ev_charging"
+    assert "Sonnenstrom" in status.sentence
+    _plain(status)
+
+
+def test_ev_charging_from_grid_when_nothing_cheaper_ahead():
+    status = _status(_plan(_slot(ev_kw=11.0, grid_kw=11.5, price_ct=15.0)))
+    assert status.rule == "ev_charging"
+    assert "günstiger wird er in den nächsten Stunden nicht" in status.reason
+    _plain(status)
+
+
+def test_ev_charging_from_grid_with_cheaper_hours_ahead_names_the_deadline():
+    later = {20: {"price_ct": 10.0}}
+    status = _status(_plan(_slot(ev_kw=11.0, grid_kw=11.5, price_ct=25.0), later))
+    assert status.reason == "So ist das Auto rechtzeitig geladen."
+
+
+def test_heat_pump_with_sun():
+    status = _status(_plan(_slot(pv_kw=5.0, heat_kw=2.0, grid_kw=0.0)))
+    assert status.rule == "heat_pump"
+    assert status.sentence == "Die Wärmepumpe heizt mit Sonnenstrom vor."
+    _plain(status)
+
+
+def test_heat_pump_preheats_before_peak():
+    later = {20: {"price_ct": 35.0}}
+    status = _status(_plan(_slot(heat_kw=2.0, grid_kw=2.5, price_ct=18.0), later))
+    assert status.sentence == "Die Wärmepumpe heizt jetzt vor."
+    assert status.reason == "Jetzt kostet der Strom 18 ct, ab 18 Uhr 35 ct."
+
+
+def test_heat_pump_without_peak_just_heats():
+    status = _status(_plan(_slot(heat_kw=2.0, grid_kw=2.5)))
+    assert status.sentence == "Die Wärmepumpe heizt gerade."
+    _plain(status)
+
+
+def test_battery_pv_with_evening_use():
+    later = {16: {"price_ct": 34.0}}
+    status = _status(_plan(_slot(pv_kw=5.0, battery_kw=3.0, grid_kw=0.0), later))
+    assert status.rule == "battery_pv"
+    assert status.sentence == "Die Sonne lädt gerade die Batterie."
+    assert status.reason == "Den Strom nutzt Earnie ab 17 Uhr, wenn er 34 ct kostet."
+
+
+def test_battery_pv_without_peak():
+    status = _status(_plan(_slot(pv_kw=5.0, battery_kw=3.0, grid_kw=0.0)))
+    assert status.reason == "Die Sonne liefert mehr, als das Haus braucht."
+
+
+def test_battery_hold():
+    later = {16: {"price_ct": 34.0}}
+    status = _status(_plan(_slot(battery_command="Entladesperre aktiv", price_ct=20.0), later))
+    assert status.rule == "battery_hold"
+    assert status.reason == "Jetzt kostet der Strom 20 ct, ab 17 Uhr 34 ct."
+    _plain(status)
+
+
+def test_battery_supplies():
+    status = _status(_plan(_slot(battery_kw=-1.5, grid_kw=0.0, price_ct=31.0)))
+    assert status.rule == "battery_supplies"
+    assert status.reason == "Strom aus dem Netz würde jetzt 31 ct kosten."
+    _plain(status)
+
+
+def test_ev_waiting_for_cheaper_power_tomorrow_night():
+    later = {48: {"ev_kw": 11.0, "price_ct": 9.0}}  # 13:00 + 12 h = 1:00 next day
+    status = _status(_plan(_slot(price_ct=25.0), later, n=60))
+    assert status.rule == "ev_waiting"
+    assert status.sentence == "Das Auto lädt ab morgen 1 Uhr."
+    assert status.reason == "Dann kostet der Strom 9 ct statt jetzt 25 ct."
+    _plain(status)
+
+
+def test_ev_waiting_for_sun():
+    later = {4: {"ev_kw": 4.0, "pv_kw": 6.0, "grid_kw": 0.0, "price_ct": 20.0}}
+    status = _status(_plan(_slot(price_ct=20.0), later))
+    assert status.sentence == "Das Auto lädt ab 14 Uhr."
+    assert status.reason == "Dann reicht die Sonne zum Laden."
+
+
+def test_ev_waiting_beyond_lookahead_is_ignored():
+    later = {100: {"ev_kw": 11.0, "price_ct": 5.0}}  # 25 h ahead
+    status = _status(_plan(_slot(), later, n=110))
+    assert status.rule == "grid_supplies"
+
+
+def test_sun_covers_and_sells_surplus():
+    status = _status(_plan(_slot(pv_kw=4.0, grid_kw=-3.5, feed_in_ct=8.4)))
+    assert status.rule == "sun_covers"
+    assert status.reason == "Den Überschuss verkauft Earnie für 8 ct."
+    _plain(status)
+
+
+def test_sun_covers_without_export():
+    status = _status(_plan(_slot(pv_kw=0.6, grid_kw=0.0)))
+    assert status.rule == "sun_covers"
+    assert status.reason == "Für das Haus muss Earnie gerade keinen Strom kaufen."
+
+
+def test_grid_supplies():
+    status = _status(_plan(_slot(price_ct=22.0)))
+    assert status.rule == "grid_supplies"
+    assert "22 ct" in status.reason
+    _plain(status)
+
+
+def test_time_with_minutes():
+    later = {17: {"price_ct": 34.0}}  # 17:15
+    status = _status(_plan(_slot(price_ct=12.0, battery_kw=3.0, grid_kw=3.5), later))
+    assert status.reason == "Jetzt kostet der Strom 12 ct, ab 17:15 Uhr 34 ct."
+
+
+def test_small_price_difference_is_no_reason():
+    later = {16: {"price_ct": 21.5}}
+    status = _status(_plan(_slot(price_ct=20.0, battery_command="Entladesperre aktiv"), later))
+    assert status.reason == "Den Strom braucht das Haus später dringender."
+
+
+# --- priority -------------------------------------------------------------------------------
+
+
+def test_connection_lost_wins_over_no_plan_and_absence():
+    status = _status(no_plan=NO_PLAN_AUTOMATIK, connected=False, absent=True)
+    assert status.rule == "connection_lost"
+
+
+def test_no_plan_wins_over_absence():
+    assert _status(no_plan=NO_PLAN_AUTOMATIK, absent=True).rule == "no_plan"
+
+
+def test_battery_grid_wins_over_ev_and_heat():
+    first = _slot(battery_kw=3.0, ev_kw=11.0, heat_kw=2.0, grid_kw=16.0)
+    assert _status(_plan(first)).rule == "battery_grid"
+
+
+def test_ev_charging_wins_over_heat_pump_and_battery_pv():
+    first = _slot(pv_kw=9.0, battery_kw=2.0, ev_kw=4.0, heat_kw=2.0, grid_kw=0.0)
+    assert _status(_plan(first)).rule == "ev_charging"
+
+
+def test_heat_pump_wins_over_battery_pv():
+    first = _slot(pv_kw=6.0, battery_kw=2.0, heat_kw=2.0, grid_kw=0.0)
+    assert _status(_plan(first)).rule == "heat_pump"
+
+
+def test_battery_hold_wins_over_ev_waiting():
+    later = {8: {"ev_kw": 11.0, "price_ct": 9.0}}
+    first = _slot(battery_command="Entladesperre aktiv")
+    assert _status(_plan(first, later)).rule == "battery_hold"
+
+
+def test_battery_supplies_wins_over_ev_waiting():
+    later = {8: {"ev_kw": 11.0, "price_ct": 9.0}}
+    first = _slot(battery_kw=-1.0, grid_kw=0.0)
+    assert _status(_plan(first, later)).rule == "battery_supplies"
+
+
+def test_noise_below_threshold_is_no_action():
+    first = _slot(battery_kw=0.05, ev_kw=0.05, heat_kw=0.05, pv_kw=1.0, grid_kw=0.0)
+    assert _status(_plan(first)).rule == "sun_covers"
+
+
+def test_facts_without_slots_and_without_no_plan_are_an_error():
+    with pytest.raises(ValueError):
+        _status(())
+
+
+# --- snapshot adapter -----------------------------------------------------------------------
+
+_CONSUMERS = [
+    {"id": "e_auto", "name": "Auto", "type": "ev"},
+    {"id": "wp", "name": "Haus Wärme", "daily_target_source": "thermal_annual"},
+    {"id": "pool", "name": "Pool"},
+]
+
+
+def _row(i: int, **kw) -> dict:
+    row = {
+        "Uhrzeit": "x",
+        "slot_datetime": (START + timedelta(minutes=15 * i)).isoformat(),
+        "Strompreis (Cent/kWh)": 20.0,
+        "Einspeisevergütung (Cent/kWh)": 8.0,
+        "PV-Prognose (kW)": 0.0,
+        "Verbrauch-Prognose (kW)": 0.5,
+        "Geplante Batterie-Aktion (kW)": 0.0,
+        "Netzbezug (kW)": 0.5,
+        "Steuerbefehl": "Automatikbetrieb",
+        "Auto (kW)": 0.0,
+        "Haus Wärme (kW)": 0.0,
+        "Pool (kW)": 0.0,
+    }
+    row.update(kw)
+    return row
+
+
+def _adapt(snapshot, *, now=NOW, fresh=True, connected=True, absent=False):
+    return status_facts_from_snapshot(
+        snapshot, _CONSUMERS, now=now, connected=connected, absent=absent, fresh=fresh
+    )
+
+
+def test_adapter_reads_ev_and_heat_columns_by_consumer_kind():
+    snap = {"simulation_rows": [_row(0, **{"Auto (kW)": 11.0, "Haus Wärme (kW)": 2.0, "Pool (kW)": 3.0})]}
+    facts = _adapt(snap)
+    assert facts.no_plan is None
+    assert facts.slots[0].ev_kw == 11.0
+    assert facts.slots[0].heat_kw == 2.0
+
+
+def test_adapter_starts_at_the_slot_that_contains_now():
+    snap = {"simulation_rows": [_row(i) for i in range(-2, 4)]}
+    facts = _adapt(snap, now=START + timedelta(minutes=20))
+    assert facts.slots[0].start == START + timedelta(minutes=15)
+    assert len(facts.slots) == 3
+
+
+def test_adapter_passes_no_plan_reason():
+    assert _adapt({"no_plan": NO_PLAN_AUTOMATIK, "simulation_rows": []}).no_plan == NO_PLAN_AUTOMATIK
+
+
+@pytest.mark.parametrize(
+    "snapshot, fresh",
+    [
+        (None, True),
+        ({"simulation_rows": [_row(0)]}, False),
+        ({"simulation_rows": []}, True),
+        ({"simulation_rows": [_row(8)]}, True),  # plan starts in two hours: no slot for now
+    ],
+)
+def test_adapter_missing_plan(snapshot, fresh):
+    facts = _adapt(snapshot, fresh=fresh)
+    assert facts.no_plan == NO_PLAN_MISSING
+    assert cockpit_status(facts).rule == "plan_missing"
+
+
+def test_adapter_needs_aware_now():
+    with pytest.raises(ValueError):
+        _adapt({"simulation_rows": [_row(0)]}, now=NOW.replace(tzinfo=None))
+
+
+def test_adapter_end_to_end_battery_from_sun():
+    rows = [_row(0, **{"PV-Prognose (kW)": 5.0, "Geplante Batterie-Aktion (kW)": 3.0, "Netzbezug (kW)": 0.0})]
+    rows += [_row(i) for i in range(1, 16)]
+    rows.append(_row(16, **{"Strompreis (Cent/kWh)": 34.0}))
+    status = cockpit_status(_adapt({"simulation_rows": rows}))
+    assert status.rule == "battery_pv"
+    assert status.reason == "Den Strom nutzt Earnie ab 17 Uhr, wenn er 34 ct kostet."
