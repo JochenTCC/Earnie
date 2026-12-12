@@ -150,6 +150,10 @@ Its time (`changed_at`) is the tick in which the change was detected.
       sources that move their alarm on a few ticks late.
     Any other change is a write: a value that stayed on a passed deadline for more than an hour
     and is changed later, or a change to another time on the same day, also within the hour.
+    The days are compared in the planning time zone, so a DST night does not shift them.
+    Accepted limit: a smarthome alarm with two entries a day (e.g. 06:00 and 13:00) that moves
+    from the first to the second counts as a write, because the value alone cannot tell it from
+    a hand change; an EV ready-by time normally has one entry a day.
   - E2 / E3: rounded to whole percent (unit conversion in the HA path can return `79.9999`).
 - A **failed read** (`None`) is no reading: it neither counts as a write nor overwrites
   `smarthome.value`.
@@ -271,7 +275,7 @@ after the prototypes if users turn out to keep using both UIs.
 
 ## 11. Tests
 
-Unit tests of the pure rule (`tests/test_cockpit_inputs_resolve.py`), no Streamlit, fixed clocks:
+Unit tests of the pure rule (`tests/test_cockpit_inputs.py`), no Streamlit, fixed clocks:
 
 - **Restart:** state with `smarthome.value = v`, new reading `v` after a restart → no write,
   Cockpit entry stays active. Reading `w ≠ v` after a restart → write at the first tick, Cockpit

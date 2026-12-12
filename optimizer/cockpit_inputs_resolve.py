@@ -78,7 +78,7 @@ def _loaded(kind: str, value: Any) -> Any:
 
 
 # A source may move its alarm on a few ticks after the deadline; within this time after the
-# deadline a move to a later value is still a roll-over, not a write.
+# deadline a move to a later day is still a roll-over, not a write.
 ROLL_OVER_GRACE = timedelta(hours=1)
 
 
@@ -91,7 +91,9 @@ def _is_roll_over(kind: str, old: Any, new: Any, now: datetime, read_at: datetim
     """
     if kind != store.KIND_READY_BY or not old <= now < new:
         return False
-    later_day = new.astimezone(old.tzinfo).date() > old.date()
+    # In the new value's zone (the planning zone in the daemon): the stored deadline carries a
+    # fixed offset, which flips the date in a DST night.
+    later_day = new.date() > old.astimezone(new.tzinfo).date()
     return later_day and read_at < old + ROLL_OVER_GRACE
 
 

@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -234,6 +235,30 @@ def test_e1_same_day_change_in_the_grace_hour_is_a_write():
     state = _tick(state, changed, ready=Reading(True, morning.replace(hour=9)))
     assert state["signals"][READY]["smarthome"]["changed_at"] == changed.isoformat()
     assert rule.winning_cockpit_value(state, READY, changed) is None
+
+
+VIENNA = ZoneInfo("Europe/Vienna")
+
+
+@pytest.mark.parametrize(
+    "old, new, now, roll_over",
+    [
+        # spring: 00:30 the night of the switch rolls over to 00:30 the next night
+        (datetime(2027, 3, 28, 0, 30, tzinfo=VIENNA), datetime(2027, 3, 29, 0, 30, tzinfo=VIENNA),
+         datetime(2027, 3, 28, 0, 45, tzinfo=VIENNA), True),
+        # autumn: a change from 01:30 to 23:30 the same day is a hand change
+        (datetime(2027, 10, 31, 1, 30, tzinfo=VIENNA), datetime(2027, 10, 31, 23, 30, tzinfo=VIENNA),
+         datetime(2027, 10, 31, 1, 45, tzinfo=VIENNA), False),
+    ],
+)
+def test_e1_day_comparison_across_dst(old, new, now, roll_over):
+    """Review of fa6d2258: the stored deadline carries a fixed offset; comparing dates in
+    that offset flipped the day in DST nights."""
+    stored = datetime.fromisoformat(old.isoformat())  # as loaded from the file: fixed offset
+    state = _tick(store.empty_state(), stored - TICK, ready=Reading(True, stored))
+    state = _tick(state, now, ready=Reading(True, new))
+    changed = state["signals"][READY]["smarthome"]["changed_at"]
+    assert (changed is None) is roll_over
 
 
 def test_e1_changed_future_deadline_is_a_write():
