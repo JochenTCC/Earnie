@@ -110,13 +110,13 @@ class PriceView:
     strip: tuple[tuple[datetime, float, str], ...]  # (start, ct, PRICE_LOW / MID / HIGH)
 
 
-def _thirds(prices: list[float]) -> tuple[float, float]:
+def price_thirds(prices: list[float]) -> tuple[float, float]:
     ordered = sorted(prices)
     n = len(ordered)
     return ordered[n // 3], ordered[(2 * n) // 3]
 
 
-def _band(price: float, low_cut: float, high_cut: float) -> str:
+def price_band(price: float, low_cut: float, high_cut: float) -> str:
     if price < low_cut:
         return PRICE_LOW
     if price < high_cut:
@@ -142,8 +142,8 @@ def price_view(facts: StatusFacts) -> PriceView | None:
         return None
     end = facts.slots[0].start + PRICE_DAY
     day = [s for s in facts.slots if s.start < end]
-    low_cut, high_cut = _thirds([s.price_ct for s in day])
-    strip = tuple((s.start, s.price_ct, _band(s.price_ct, low_cut, high_cut)) for s in day)
+    low_cut, high_cut = price_thirds([s.price_ct for s in day])
+    strip = tuple((s.start, s.price_ct, price_band(s.price_ct, low_cut, high_cut)) for s in day)
     cheapest = _cheapest_window(day)
     return PriceView(
         now_ct=day[0].price_ct,

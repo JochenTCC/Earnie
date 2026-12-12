@@ -410,3 +410,10 @@ _HSL_PRICE_HIGH = (8.0, 60.0, 62.0)  # muted: red marks only the upper third
 COCKPIT_PRICE_LOW = color_from_hsl(*_HSL_PRICE_LOW)
 COCKPIT_PRICE_MID = color_from_hsl(*_HSL_PRICE_MID)
 COCKPIT_PRICE_HIGH = color_from_hsl(*_HSL_PRICE_HIGH)
+
+# --- Cockpit day axis (P6): bands of battery, EV and heat pump -----------------------------
+
+COCKPIT_DAY_BATTERY_CHARGE = COLOR_ESS_UNDERLAY_CHARGE
+COCKPIT_DAY_BATTERY_DISCHARGE = COLOR_ESS_UNDERLAY_DISCHARGE
+COCKPIT_DAY_EV = color_from_hsl(270.0, 55.0, 60.0)
+COCKPIT_DAY_HEAT = color_from_hsl(25.0, 80.0, 55.0)

@@ -527,6 +527,18 @@ Unter jeder Eingabe steht, woher der gültige Wert kommt: „im Cockpit geänder
 
 Sind die gespeicherten Eingaben nicht lesbar, zeigt das Cockpit den Fehler und **Eingaben zurücksetzen**; Earnie plant bis dahin ohne die Cockpit-Werte.
 
+### Mein Tag
+
+**Betrieb → Mein Tag** zeigt dieselben Daten wie das Cockpit auf einer Zeitachse über die nächsten 24 Stunden. Oben steht derselbe Satz wie im Cockpit, darunter untereinander auf gemeinsamer Zeitachse:
+
+- ☀️ die geplante Sonnenleistung,
+- der Preisstreifen (grün günstig, gelb mittel, rot teuer),
+- 🔋 wann die Batterie lädt (blau) oder das Haus versorgt (rot),
+- 🚗 wann ein Auto lädt, mit der Marke „⏰ Fertig-Zeit · Ladeziel“,
+- ♨️ wann die Wärmepumpe läuft.
+
+Eine senkrechte Linie markiert „jetzt“. Eine Zeile fehlt, wenn es das Gerät nicht gibt und der Plan es nicht nutzt. Darunter stehen Kacheln mit dem Ladestand von Batterie und Autos und der Ersparnis; **Laden und Abwesenheit einstellen** klappt dieselben Eingaben auf wie im [Cockpit](#cockpit). Ohne aktuellen Plan zeigt die Seite keine Zeitachse. Als Startseite wählbar sind nur Cockpit und Monitor.
+
 **Startseite:** Earnie öffnet mit dem Cockpit oder mit dem Monitor. Unten auf beiden Seiten steht, welche der beiden die Startseite ist; auf der anderen legt **Als Startseite verwenden** sie fest. Die Wahl gilt ab dem nächsten Öffnen von Earnie und steht in `config.json` unter `ui.start_page`. Ohne Wahl gilt die Voreinstellung der Installation (Umgebungsvariable `EARNIE_DEFAULT_START_PAGE`, siehe [Container](../einrichtung/container.md)), sonst der Monitor.
 
 Die Seiten haben feste Adressen: `/cockpit` und `/monitor`. Die Startseite öffnet zusätzlich unter der Adresse der App ohne Pfad.

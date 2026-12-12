@@ -57,15 +57,15 @@ _READY = dict(
 NAV_CASES = [
     # id, Modi, Setup-Abweichungen, erwartete url_paths, Startseite
     ("full-all-ready", [_S2S, _EXPLORER, _LIVE], {},
-     ["cockpit", "monitor", "devices", "consumer-analysis", "setup", "house-config", "scenario-editor", "tariffs",
+     ["cockpit", "mein-tag", "monitor", "devices", "consumer-analysis", "setup", "house-config", "scenario-editor", "tariffs",
       "scenario-explorer", "smarthome-backend", "ehal-com", "optimizer-daemon"], "monitor"),
     ("full-needs-sb-setup", [_S2S, _EXPLORER, _LIVE], {"sb_setup": True},
-     ["cockpit", "monitor", "devices", "consumer-analysis", "setup", "house-config", "scenario-editor", "tariffs",
+     ["cockpit", "mein-tag", "monitor", "devices", "consumer-analysis", "setup", "house-config", "scenario-editor", "tariffs",
       "scenario-explorer", "smarthome-backend"], "monitor"),
     ("sunset-only", [_S2S], {},
-     ["cockpit", "monitor", "devices", "setup", "house-config", "scenario-editor", "tariffs"], "monitor"),
+     ["cockpit", "mein-tag", "monitor", "devices", "setup", "house-config", "scenario-editor", "tariffs"], "monitor"),
     ("sunset-and-explorer-no-live", [_S2S, _EXPLORER], {},
-     ["cockpit", "monitor", "devices", "setup", "house-config", "scenario-editor", "tariffs", "scenario-explorer"], "monitor"),
+     ["cockpit", "mein-tag", "monitor", "devices", "setup", "house-config", "scenario-editor", "tariffs", "scenario-explorer"], "monitor"),
     ("no-sunset-explorer-is-start", [_EXPLORER, _LIVE], {},
      ["setup", "house-config", "scenario-editor", "tariffs", "scenario-explorer", "smarthome-backend",
       "ehal-com", "optimizer-daemon"], "scenario-explorer"),
@@ -76,12 +76,12 @@ NAV_CASES = [
      ["setup", "house-config", "scenario-editor", "tariffs", "smarthome-backend", "ehal-com", "optimizer-daemon"],
      "house-config"),
     ("scenario-editor-locked", [_S2S, _EXPLORER, _LIVE], {"editor": False},
-     ["cockpit", "monitor", "devices", "consumer-analysis", "setup", "house-config", "scenario-explorer",
+     ["cockpit", "mein-tag", "monitor", "devices", "consumer-analysis", "setup", "house-config", "scenario-explorer",
       "smarthome-backend", "ehal-com", "optimizer-daemon"], "monitor"),
     ("price-forecast-only", [_PRICE], {"betrieb": False},
      ["price-forecast", "setup", "house-config", "scenario-editor", "tariffs"], "price-forecast"),
     ("price-forecast-with-cockpit", [_S2S, _PRICE], {},
-     ["cockpit", "monitor", "devices", "price-forecast", "setup", "house-config", "scenario-editor", "tariffs"], "monitor"),
+     ["cockpit", "mein-tag", "monitor", "devices", "price-forecast", "setup", "house-config", "scenario-editor", "tariffs"], "monitor"),
     # Eingeschränkte Navigation (Onboarding)
     ("restricted-live-sb-missing", [_S2S, _EXPLORER, _LIVE], {"restricted": True, "sb_setup": True},
      ["setup", "house-config", "scenario-editor", "tariffs", "smarthome-backend"], "smarthome-backend"),
@@ -113,6 +113,7 @@ NAV_READY = _READY
 # Abschnitt je url_path (Menüstruktur)
 NAV_SECTIONS = {
     "cockpit": "Betrieb",
+    "mein-tag": "Betrieb",
     "monitor": "Betrieb",
     "devices": "Betrieb",
     "consumer-analysis": "Betrieb",

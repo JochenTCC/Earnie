@@ -96,7 +96,16 @@ def test_betrieb_url_paths_cockpit_and_monitor(monkeypatch):
     assert by_title["Cockpit"] == "cockpit"
     assert by_title["Monitor"] == "monitor"
     betrieb = [s.title for s in build_page_specs(_FULL_MODES) if s.section == "Betrieb"]
-    assert betrieb[:2] == ["Cockpit", "Monitor"]
+    assert betrieb[:3] == ["Cockpit", "Mein Tag", "Monitor"]  # Mein Tag: Cockpit P6
+    assert by_title["Mein Tag"] == "mein-tag"
+
+
+def test_mein_tag_is_never_the_default(monkeypatch):
+    """Cockpit P6: prototype B is no start page choice; the default stays Cockpit or Monitor."""
+    for start in ("cockpit", "monitor"):
+        _start_page(monkeypatch, start)
+        spec = next(s for s in build_page_specs(_FULL_MODES) if s.title == "Mein Tag")
+        assert not spec.default
 
 
 def test_start_page_ignored_without_betrieb(monkeypatch):
