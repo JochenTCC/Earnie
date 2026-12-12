@@ -136,7 +136,7 @@ def jaz_scale_factor(
         heat = float(heat)
         if heat < 0.0:
             raise ValueError(f"jaz_scale_factor: negative Wärme ({heat:g} kWh).")
-        if heat == 0.0:
+        if heat <= 0.0:  # negatives raised above: only zero-heat steps are skipped
             continue
         heat_total += heat
         electric_total += heat / curve.cop_at(float(src), float(sink))
