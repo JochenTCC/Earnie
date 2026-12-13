@@ -77,7 +77,7 @@ Within a slot, all consumers first take their planned energy and the deadline's 
 
 ### 4.2 Price lock — "SG-Ready lock / EVU-Sperre"
 
-Blocked when the slot's end-customer price (incl. grid fee and VAT, `k_act` on actual prices) is **strictly above** the P75 quantile of the prices available at that slot. "Available" means from the slot to the end of the last published day-ahead day (`data/backtesting_prices.py::last_day_ahead_calendar_date`), recomputed per slot. So the rule never uses an unpublished price, and a flat tariff never locks. Deferred energy is caught up in the next allowed slots. Thermal comfort is not modelled (same limitation as the matched baseline today).
+Blocked when the slot's end-customer price (incl. grid fee and VAT, `k_act` on actual prices) is **strictly above** the P75 quantile of the prices available at that slot. "Available" means from the slot to the end of the last published day-ahead day (`data/backtesting_prices.py::last_day_ahead_calendar_date`), recomputed per slot. So the rule never uses an unpublished price, and a flat tariff never locks. Deferred energy is caught up in the next allowed slots. Thermal comfort is not modelled (same limitation as the matched baseline today), except a heat pump's store: it bounds both the deferral and the catch-up (§ 4.8).
 
 The available horizon reaches past the book's end (SA₂), so the rule builder needs the price series up to that day, not just the window matrix. A gap in that range fails loud; `epex_prices_for_slots` would fill it with the previous price, so the runner checks the market data first. The SE loads market prices up to the day after the period.
 
@@ -113,6 +113,18 @@ Unchanged `vendor_mode_step` on what remains after the flex consumers in that sl
 ### 4.7 Parameters and sensitivity
 
 Defaults: quantile 0.75, consumer before battery, hysteresis from `min_on_quarterhours`. Sensitivity run: quantile ∈ {0.50, 0.66, 0.75, 0.90} × surplus priority ∈ {consumer first, battery first}, 8 runs per scenario; the report shows the default and the best set in hindsight ("Regeln, im Nachhinein bestens parametriert").
+
+### 4.8 Heat pump store — "SG-Ready with a store sensor"
+
+A heat pump with the SE's store balance (`optimizer/hp_store.py`, the one L3's MILP plans with: band, leak toward the middle of the normal band, COP per slot, house as a passive level, D1 of HeatControl P4) keeps it in L2 too (`RuleHpStore` in `optimizer/sim_reference_flex.py`). The pump's heat (electricity × the slot's COP) fills the level, the year model's heat and the leak empty it:
+
+- **Full store:** surplus charging (§ 4.3) and the catch-up after a lock (§ 4.2) only draw what the store still holds. The rest stays in the backlog for later slots.
+- **Empty store:** the pump runs through a lock, with the power that keeps the level at 0, like a real SG-Ready pump whose store sensor reaches its lower limit. It takes the energy from its later profile, so the total stays exact.
+- **Deadline:** the need of § 4.4 wins over a full store (same energy, § 3.1); the level is then clamped like L3's book (`next_hp_level_kwh`).
+
+The level carries from window to window like the SoC and the rod's store; the first window starts at the store's reference level, as in L3. A heat source without that balance (fuel, Live) has no store bound. L1 keeps the year model's timing and needs none.
+
+Why (fixed 2026-12-13): before, the rules moved a heat pump's energy without any thermal bound, while L3 stayed inside its store. On a study house (615 l store, about ±2 kWh of electricity around the middle) L2 pulled up to 8.8 kWh forward into the surplus and held 7 kWh back in a lock. That broke § 3.2 and made L2 − L3 too small for every house with a heat pump; since HeatControl P4 took the house's mass out of the level, the gap grew.
 
 ## 5. Implementation sketch
 

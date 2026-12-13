@@ -23,7 +23,7 @@ profile CSV, the HDD path) carry their constant efficiency in every slot.
 
 The SE carries the level from window to window like the SoC. Live builds its own store level
 from the measured store (``thermal_live_store``) and never reads this module. The reference
-rules of L2 do not use it either.
+rules of L2 keep the same balance (``sim_reference_flex.RuleHpStore``, rule-based-reference § 4.8).
 """
 from __future__ import annotations
 

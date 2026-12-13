@@ -2,6 +2,14 @@
 
 Archive of completed work. Open todos → [Backlog.md](Backlog.md) · Bugfixes → [Backlog-Bugfixes.md](Backlog-Bugfixes.md).
 
+### Reference ladder — L2 heat pump rules inside the store (2026-12-13)
+
+- [x] **L2 heat pump rules ignored the store** `[bug]`: the standard rules (L2) moved a heat pump's energy without any thermal bound, while L3 plans inside the SE's store balance (`optimizer/hp_store.py`). Found in a viability-study sample (study house with a 615 l store): L2 pulled up to 8.8 kWh of electricity forward into the PV surplus and held 7 kWh back in a lock, L3 stayed within about ±2 kWh. That broke the fairness rule "same windows and constraints" (spec § 3.2) and made L2 − L3 too small for every house with a heat pump and a store; since HeatControl P4 (`98dbacaf`, house mass out of the level) the gap grew.
+  - **Done (2026-12-13, `main`):**
+    - `RuleHpStore` in `optimizer/sim_reference_flex.py`: L2 keeps L3's balance (band, leak, COP per slot). A full store limits surplus charging and the catch-up after a lock, an empty store runs the pump through a lock, the deadline still wins (same energy). The ladder builds it from the SE's thermal contexts and carries the level from window to window (`simulation/reference_ladder.py::_rule_hp_stores`).
+    - Spec: `docs/dev/rule-based-reference.md` § 4.8 (new), § 4.2 note.
+    - Tests: `tests/test_reference_ladder_hp_store_regression.py` (7: surplus capped at the capacity, empty store runs through the lock, level follows every slot, leak in the bound, ladder picks only pumps with a balance, level carried across windows, unbounded case without a store); `tests/test_rod_store.py` adapted to the new window result field.
+
 ### House profile layout, stage 2 (2026-12-13)
 
 - [x] **House profile layout, stage 2** `[feat]`: design [`docs/dev/house-profile-layout.md`](../docs/dev/house-profile-layout.md) §§ 5, 6 (stage 1: see below). Decisions of the maintainer (2026-12-13): switching „Heizung betrachten“ on creates the heating system; the PV suggestion values stay (they are not dead, see § 5); the ID button and the EHAL-Com hints are removed.

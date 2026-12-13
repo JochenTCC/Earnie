@@ -16,12 +16,14 @@ from optimizer.charging_schedule import contexts_within_book
 from optimizer.consumer_power import power_limits_kw
 from optimizer.milp_consumer_delivery import consumer_delivery_eligible_indices
 from optimizer.milp_inputs import _resolve_thermal_flex_contexts
+from optimizer.hp_store import HP_STORE_CONTEXT_KEY, HP_STORE_START_KEY
 from optimizer.rod_store import ROD_STORE_START_KEY, STORE_BALANCE_CONTEXT_KEY
 from optimizer.scenario_planning_scope import planning_scenario_scope
 from optimizer.sim_baseline import (
     _baseline_battery_params,
     _simulate_single_hour_baseline,
     DEFAULT_RULE_PARAMS,
+    RuleHpStore,
     SurplusRod,
     build_rule_based_flex_kw_per_hour,
     build_shaped_flex_kw_per_slot,
@@ -107,6 +109,7 @@ class _WindowResult(NamedTuple):
     no_published_block_ids: list[str]
     truncated_lock_slots: int
     rod_store_kwh: dict[str, float]
+    hp_store_kwh: dict[str, float]
 
 
 class LadderReferenceSpec(NamedTuple):
@@ -204,6 +207,25 @@ def _surplus_rods(setup, consumers: list[dict], book_indices: list[int]) -> list
     ]
 
 
+def _rule_hp_stores(setup, planned: list[dict]) -> dict[str, RuleHpStore]:
+    """L2's store per heat pump: the balance the MILP plans L3 with (spec § 4.8).
+
+    Its start is the level carried from the last window (``HP_STORE_START_KEY`` in the planning
+    scope), else the store's reference level, as in L3. A heat source without the SE's store
+    balance (fuel) gets none.
+    """
+    pumps = [c for c in planned if is_thermal_flex_consumer(c)]
+    if not pumps:
+        return {}
+    contexts = _resolve_thermal_flex_contexts(setup.matrix, pumps, None)
+    stores: dict[str, RuleHpStore] = {}
+    for pump in pumps:
+        balance = (contexts.get(str(pump["id"])) or {}).get(HP_STORE_CONTEXT_KEY)
+        if balance is not None:
+            stores[str(pump["id"])] = RuleHpStore(balance=balance, level_kwh=balance.start_kwh)
+    return stores
+
+
 def _book_indices(plan) -> list[int]:
     if plan.flex_book_hours is None:
         return list(range(len(plan.matrix)))
@@ -223,11 +245,15 @@ def _window_rows(
     shape_source: _ShapeSource,
     rule_params: dict | None,
     rod_store_kwh: dict[str, float],
+    hp_store_kwh: dict[str, float],
 ) -> _WindowResult:
     from simulation.anchor_step import _build_anchor_window_plan
 
     surplus_rods: list[SurplusRod] = []
-    with planning_scenario_scope({**scenario_params, ROD_STORE_START_KEY: rod_store_kwh}):
+    hp_stores: dict[str, RuleHpStore] = {}
+    with planning_scenario_scope(
+        {**scenario_params, ROD_STORE_START_KEY: rod_store_kwh, HP_STORE_START_KEY: hp_store_kwh}
+    ):
         plan = _build_anchor_window_plan(
             anchor,
             sim_soc,
@@ -255,6 +281,7 @@ def _window_rows(
             truncated_lock_slots = 0
         else:
             surplus_rods = _surplus_rods(setup, consumers, book)
+            hp_stores = _rule_hp_stores(setup, planned)
             flex = _rule_based_window_flex(
                 setup,
                 planned=planned,
@@ -267,6 +294,7 @@ def _window_rows(
                 battery=battery,
                 sim_soc=sim_soc,
                 surplus_rods=surplus_rods,
+                hp_stores=hp_stores,
             )
             steuerbefehl = L2_STEUERBEFEHL
             no_published_block_ids = flex.no_published_block_ids
@@ -289,6 +317,7 @@ def _window_rows(
         no_published_block_ids,
         truncated_lock_slots,
         {rod.cid: rod.level_kwh for rod in surplus_rods},
+        {cid: store.level_kwh for cid, store in hp_stores.items()},
     )
 
 
@@ -332,6 +361,7 @@ def _rule_based_window_flex(
     battery,
     sim_soc: float,
     surplus_rods: list[SurplusRod],
+    hp_stores: dict[str, RuleHpStore],
 ):
     """L2: the standard rules move the flex energy inside the book."""
     return build_rule_based_flex_kw_per_hour(
@@ -351,6 +381,7 @@ def _rule_based_window_flex(
         battery_params=battery,
         initial_soc=sim_soc,
         surplus_rods=surplus_rods,
+        hp_stores=hp_stores,
     )
 
 
@@ -535,6 +566,7 @@ def _compute_ladder_step(
     total_hours = len(anchors) * BACKTESTING_STEP_HOURS
     soc = float(initial_soc)
     rod_store_kwh: dict[str, float] = {}
+    hp_store_kwh: dict[str, float] = {}
     for window_index, anchor in enumerate(anchors, start=1):
         window = _window_rows(
             anchor,
@@ -548,9 +580,11 @@ def _compute_ladder_step(
             shape_source=shape_source,
             rule_params=rule_params,
             rod_store_kwh=rod_store_kwh,
+            hp_store_kwh=hp_store_kwh,
         )
         soc = window.end_soc
         rod_store_kwh = window.rod_store_kwh
+        hp_store_kwh = window.hp_store_kwh
         acc.add_window(window, standby_kw)
         if on_progress is not None:
             on_progress(window_index * BACKTESTING_STEP_HOURS, total_hours)

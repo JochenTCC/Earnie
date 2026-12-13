@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
-from typing import NamedTuple, Sequence
+from typing import Mapping, NamedTuple, Sequence
 from zoneinfo import ZoneInfo
 
 import numpy as np
@@ -15,6 +15,7 @@ import numpy as np
 import config
 from optimizer import battery as bat
 from optimizer.consumer_power import power_limits_kw
+from optimizer.hp_store import HpStoreBalance, next_hp_level_kwh
 from optimizer.rod_store import RodStoreBalance, next_level_kwh
 from optimizer.slot_duration import DEFAULT_DT_H
 
@@ -236,8 +237,48 @@ def _surplus_threshold_kw(consumer: dict, max_kw: float) -> float:
 
 
 @dataclass
+class RuleHpStore:
+    """A heat pump's store in L2: the MILP's own balance (``optimizer.hp_store``, spec § 4.8).
+
+    The pump's heat (electricity × the slot's COP) fills the level, the year model's heat and the
+    leak empty it, between 0 and the capacity. ``power_bounds_kw`` says what the pump may draw in
+    a slot so the level stays inside; ``book`` moves the level by what it drew. Call ``book`` for
+    every slot of the book, the store also empties while the pump is off. ``level_kwh`` is what
+    the next window starts from.
+    """
+
+    balance: HpStoreBalance
+    level_kwh: float
+
+    def _level_without_heat_kwh(self, t: int) -> float:
+        leak = self.balance.leak_per_slot
+        return (
+            (1.0 - leak) * self.level_kwh
+            + leak * self.balance.leak_ref_kwh
+            - self.balance.drain_kwh[t]
+        )
+
+    def power_bounds_kw(self, t: int) -> tuple[float, float]:
+        """(least power that keeps the level ≥ 0, most power that keeps it ≤ the capacity)."""
+        heat_per_kw = self.balance.cop[t] * float(DEFAULT_DT_H)
+        if heat_per_kw <= 0.0:
+            return 0.0, 0.0
+        rest = self._level_without_heat_kwh(t)
+        low = max(0.0, -rest / heat_per_kw)
+        high = max(0.0, (self.balance.capacity_kwh - rest) / heat_per_kw)
+        return low, high
+
+    def book(self, t: int, power_kw: float) -> None:
+        heat_kwh = power_kw * float(DEFAULT_DT_H) * self.balance.cop[t]
+        self.level_kwh = next_hp_level_kwh(self.balance, self.level_kwh, heat_kwh, t)
+
+
+@dataclass
 class _RuleConsumer:
-    """Deferral queue of one consumer: delivered + backlog + later planned = target."""
+    """Deferral queue of one consumer: delivered + backlog + later planned = target.
+
+    ``store``: a heat pump's store bound (spec § 4.8); None for every other consumer.
+    """
 
     cid: str
     planned_kw: list[float]
@@ -250,6 +291,7 @@ class _RuleConsumer:
     backlog_kwh: float = 0.0
     hold_slots: int = 0
     waits_for_surplus: bool = False
+    store: RuleHpStore | None = None
 
     def later_kwh(self, t: int) -> float:
         return sum(self.planned_kw[s] for s in self.eligible if s > t) * float(DEFAULT_DT_H)
@@ -268,7 +310,11 @@ class _RuleConsumer:
             missing -= taken
 
     def base_power_kw(self, t: int, locked: bool) -> float:
-        """Planned energy and backlog unless locked, and never below the deadline's need."""
+        """Planned energy and backlog unless locked, and never below the deadline's need.
+
+        With a store: an empty store runs the pump through a lock, a full one holds back the
+        backlog; the deadline's need still wins over a full store (same energy, spec § 3.1).
+        """
         dt_h = float(DEFAULT_DT_H)
         self.backlog_kwh += self.planned_kw[t] * dt_h
         self.planned_kw[t] = 0.0
@@ -278,7 +324,13 @@ class _RuleConsumer:
             0.0, (self.backlog_kwh + later_kwh - slots_after * self.max_kw * dt_h) / dt_h
         )
         wanted_kw = 0.0 if locked else self.backlog_kwh / dt_h
-        power_kw = min(self.max_kw, max(wanted_kw, needed_kw))
+        power_kw = max(wanted_kw, needed_kw)
+        if self.store is not None:
+            low_kw, high_kw = self.store.power_bounds_kw(t)
+            open_kw = (self.backlog_kwh + later_kwh) / dt_h
+            power_kw = max(power_kw, min(low_kw, open_kw))
+            power_kw = min(power_kw, max(high_kw, needed_kw))
+        power_kw = min(self.max_kw, power_kw)
         self.draw(power_kw * dt_h, t)
         return power_kw
 
@@ -295,6 +347,8 @@ class _RuleConsumer:
         dt_h = float(DEFAULT_DT_H)
         open_kwh = self.backlog_kwh + self.later_kwh(t)
         extra_kw = min(max(0.0, wanted_kw - power_kw), open_kwh / dt_h)
+        if self.store is not None:
+            extra_kw = min(extra_kw, max(0.0, self.store.power_bounds_kw(t)[1] - power_kw))
         self.draw(extra_kw * dt_h, t)
         return extra_kw
 
@@ -463,6 +517,7 @@ def _rule_states(
     consumers: list[dict],
     shaped: ShapedFlex,
     price_series: dict[datetime, float],
+    hp_stores: Mapping[str, RuleHpStore],
 ) -> tuple[list[_RuleConsumer], list[str]]:
     """Deferral queue per consumer (cheapest block moved first) and the ids without a block."""
     no_published_block_ids: list[str] = []
@@ -477,7 +532,9 @@ def _rule_states(
             and not _move_to_cheapest_block(planned_kw, eligible, matrix, price_series)
         ):
             no_published_block_ids.append(str(cid))
-        states.append(_rule_consumer(consumer, planned_kw, eligible))
+        state = _rule_consumer(consumer, planned_kw, eligible)
+        state.store = hp_stores.get(str(cid))
+        states.append(state)
     return states, no_published_block_ids
 
 
@@ -552,6 +609,7 @@ def build_rule_based_flex_kw_per_hour(
     battery_params: dict,
     initial_soc: float,
     surplus_rods: Sequence[SurplusRod] = (),
+    hp_stores: Mapping[str, RuleHpStore] | None = None,
 ) -> RuleBasedFlex:
     """L2: standard rules move the energy of the L1 profile, the total per consumer stays exact.
 
@@ -560,14 +618,17 @@ def build_rule_based_flex_kw_per_hour(
     data. An EV waits for the surplus or its deadline; other consumers equal
     ``build_shaped_flex_kw_per_slot`` when no rule fires. ``surplus_rods`` come last in a slot
     and only take what would be exported, so they change neither the others nor the battery.
-    A missing price inside the series or an undeliverable target raises.
+    ``hp_stores``: consumer id → the heat pump's store, which bounds what its rules move
+    (§ 4.8); its level follows every slot of the book. A missing price inside the series or an
+    undeliverable target raises.
     """
     quantile, priority = _validated_rule_params(rule_params)
+    hp_stores = hp_stores or {}
     shaped = build_shaped_flex_kw_per_slot(
         len(matrix), consumers, targets_kwh, shapes_kw, eligible_by_consumer
     )
     states, no_published_block_ids = _rule_states(
-        matrix, eligible_by_consumer, consumers, shaped, price_series
+        matrix, eligible_by_consumer, consumers, shaped, price_series, hp_stores
     )
 
     dt_h = float(DEFAULT_DT_H)
@@ -591,6 +652,9 @@ def build_rule_based_flex_kw_per_hour(
         for rod in surplus_rods:
             net_kw = net_before_flex_kw - sum(slot_kw.values())
             slot_kw[rod.cid] = rod.run_kw(t, _export_left_kw(net_kw, soc, battery_params))
+        for state in states:
+            if state.store is not None:
+                state.store.book(t, slot_kw[state.cid])
         soc, _ = bat.vendor_mode_step(
             soc, net_before_flex_kw - sum(slot_kw.values()), battery_params, dt_h=DEFAULT_DT_H
         )

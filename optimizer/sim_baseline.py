@@ -27,6 +27,7 @@ from optimizer.sim_reference_flex import (  # noqa: F401  (re-exported: L1/L2 re
     SURPLUS_BATTERY_FIRST,
     SURPLUS_CONSUMER_FIRST,
     RuleBasedFlex,
+    RuleHpStore,
     ShapedFlex,
     SurplusRod,
     _ENERGY_EPSILON_KWH,
