@@ -280,7 +280,8 @@ def _add_thermal_day(
     if not day_indices:
         return 0.0
     effective = _thermal_day_effective_kwh(
-        model, consumer, run["ctx"], day, day_indices, run["daily_targets"], forced=run["forced"]
+        consumer, run["ctx"], day, day_indices, run["daily_targets"],
+        forced=run["forced"], dt_h=model.dt_h,
     )
     if effective <= 1e-9:
         return effective
@@ -324,8 +325,37 @@ def _add_thermal_day(
     return effective
 
 
+def thermal_effective_kwh_by_day(
+    matrix: list,
+    schedule_indices: list[int],
+    consumer: dict,
+    ctx: dict,
+    *,
+    dt_h: float,
+) -> dict[date, float]:
+    """Energy [kWh] per day a thermal consumer must deliver on ``schedule_indices`` (the book).
+
+    The same numbers ``_add_one_thermal_flex_consumer`` returns to L3's store balance, without a
+    model: the day's want on its eligible book slots, capped by what the consumer can run. L2's
+    store (``reference_ladder._rule_hp_stores``) scales its heat with them.
+    """
+    daily_targets: dict[date, float] = dict(ctx.get("daily_targets") or {})
+    forced = bool(ctx.get("forced_indices"))
+    eligible = set(consumer_thermal_eligible_indices(matrix, consumer, schedule_indices))
+    effective_by_day: dict[date, float] = {}
+    for day in sorted(daily_targets):
+        day_indices = [index for index in _indices_for_date(matrix, day) if index in eligible]
+        if not day_indices:
+            continue
+        effective = _thermal_day_effective_kwh(
+            consumer, ctx, day, day_indices, daily_targets, forced=forced, dt_h=dt_h
+        )
+        if effective > 1e-9:
+            effective_by_day[day] = effective
+    return effective_by_day
+
+
 def _thermal_day_effective_kwh(
-    model: MilpHorizonModel,
     consumer: dict,
     ctx: dict,
     day: date,
@@ -333,15 +363,14 @@ def _thermal_day_effective_kwh(
     daily_targets: dict[date, float],
     *,
     forced: bool,
+    dt_h: float,
 ) -> float:
     """Energy [kWh] the consumer must deliver on ``day``: the want, capped by what it can run."""
     from optimizer.consumer_power import power_limits_kw
     from optimizer.milp_consumers import _max_deliverable_kwh
 
     _, max_kw = power_limits_kw(consumer)
-    max_deliverable = _max_deliverable_kwh(
-        consumer, day_indices, dt_h=model.dt_h
-    )
+    max_deliverable = _max_deliverable_kwh(consumer, day_indices, dt_h=dt_h)
     want = _thermal_day_want_kwh(ctx, day, day_indices, daily_targets)
     if forced:
         op_max_kwh = max_deliverable
@@ -351,7 +380,7 @@ def _thermal_day_effective_kwh(
             max_hours=_max_on_hours(consumer),
             max_pulses=_max_pulses_per_day(consumer),
         )
-        op_max_kwh = op_slots * float(max_kw) * float(model.dt_h)
+        op_max_kwh = op_slots * float(max_kw) * float(dt_h)
     return min(want, max_deliverable, op_max_kwh)
 
 

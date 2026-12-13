@@ -162,18 +162,31 @@ def test_the_leak_counts_in_the_bound():
     assert high == pytest.approx((4.0 - 2.0) / (COP * DEFAULT_DT_H))
 
 
+LADDER_PUMP = {"id": "wp", "daily_target_source": "thermal_annual", "nominal_power_kw": 2.0}
+
+
+def _pump_ctx(balance: HpStoreBalance, day_target_kwh: float) -> dict:
+    """An SE context as ``thermal_flex_context`` builds it: slot-aligned year-model electricity."""
+    return {
+        HP_STORE_CONTEXT_KEY: balance,
+        "daily_targets": {DAY.date(): day_target_kwh},
+        "slot_energy_kwh": [day_target_kwh / SLOTS] * SLOTS,
+        "targets_slot_aligned": True,
+    }
+
+
 def test_the_ladder_gives_only_heat_pumps_with_a_store_balance_one(monkeypatch):
     balance = _balance(start_kwh=1.5)
     consumers = [
-        {"id": "wp", "daily_target_source": "thermal_annual"},
-        {"id": "gas", "daily_target_source": "thermal_annual"},
+        LADDER_PUMP,
+        {"id": "gas", "daily_target_source": "thermal_annual", "nominal_power_kw": 2.0},
         {"id": "ev", "type": "ev"},
     ]
     monkeypatch.setattr(
         reference_ladder,
         "_resolve_thermal_flex_contexts",
         lambda matrix, pumps, contexts: {
-            "wp": {HP_STORE_CONTEXT_KEY: balance, "daily_targets": {DAY.date(): TARGET_KWH}},
+            "wp": _pump_ctx(balance, TARGET_KWH),
             "gas": {"daily_targets": {}},
         },
     )
@@ -191,13 +204,10 @@ def _ladder_store(monkeypatch, day_target_kwh: float) -> RuleHpStore:
     monkeypatch.setattr(
         reference_ladder,
         "_resolve_thermal_flex_contexts",
-        lambda matrix, pumps, contexts: {
-            "wp": {HP_STORE_CONTEXT_KEY: balance, "daily_targets": {DAY.date(): day_target_kwh}},
-        },
+        lambda matrix, pumps, contexts: {"wp": _pump_ctx(balance, day_target_kwh)},
     )
-    consumers = [{"id": "wp", "daily_target_source": "thermal_annual"}]
     return reference_ladder._rule_hp_stores(
-        SimpleNamespace(matrix=_matrix()), consumers, list(range(SLOTS))
+        SimpleNamespace(matrix=_matrix()), [LADDER_PUMP], list(range(SLOTS))
     )["wp"]
 
 
@@ -262,3 +272,85 @@ def test_the_ladder_hands_each_window_the_store_level_of_the_one_before(monkeypa
         rule_params=DEFAULT_RULE_PARAMS,
     )
     assert started_with == [{}, {"wp": 1.0}, {"wp": 2.0}]
+
+
+# --- review 2026-12-13: the day's heat comes from the book's part of the day, like L3 --------
+
+
+def _two_day_matrix() -> list[dict]:
+    from tests.test_susi_p7_se_store import _DAY as P7_DAY
+
+    rows = []
+    for offset in range(2):
+        day = P7_DAY + timedelta(days=offset)
+        for hour in range(24):
+            rows.append(
+                {
+                    "hour": hour,
+                    "date": day,
+                    "slot_datetime": datetime.combine(day, datetime.min.time()) + timedelta(hours=hour),
+                    "k_act": 20.0,
+                    "price_buy": 0.2,
+                    "expected_p_act": 0.5,
+                    "expected_p_pv": 0.0,
+                    "consumption_mode": "profile_spec",
+                }
+            )
+    return rows
+
+
+def _real_pump_context(matrix):
+    from house_config.planning_flex_bridge import planning_thermal_to_milp
+    from optimizer.thermal_flex_context import resolve_thermal_flex_contexts
+    from tests.test_susi_p7_se_store import _profile, _pump
+
+    pump = _pump(heat_storage={"volume_liters": 800.0, "tolerance_c": 20.0})
+    consumer = planning_thermal_to_milp(dict(pump))
+    ctx = resolve_thermal_flex_contexts(matrix, [consumer], _profile(pump))[consumer["id"]]
+    return consumer, ctx
+
+
+def test_l2_scales_with_the_same_day_energy_as_l3_on_a_book_that_cuts_both_days():
+    """A sunrise-like book (12:00 to 12:00): each date's target counts only its book slots."""
+    from optimizer.milp_horizon import _build_milp_model
+    from optimizer.thermal_flex_milp import (
+        _add_one_thermal_flex_consumer,
+        thermal_effective_kwh_by_day,
+    )
+
+    matrix = _two_day_matrix()
+    book = list(range(12, 36))
+    consumer, ctx = _real_pump_context(matrix)
+    battery = {
+        "min_soc": 10.0, "max_soc": 100.0, "max_power_kw": 0.1,
+        "battery_capacity_kwh": 0.1, "efficiency": 0.95,
+    }
+    remaining = {consumer["id"]: sum(ctx["slot_energy_kwh"][t] for t in book)}
+    model = _build_milp_model(matrix, len(matrix), battery, 50.0, [consumer], 0.0, remaining, {})
+    l3 = _add_one_thermal_flex_consumer(model, matrix, book, consumer, ctx, running_day=None)
+
+    l2 = thermal_effective_kwh_by_day(matrix, book, consumer, ctx, dt_h=model.dt_h)
+
+    assert l2 == pytest.approx(l3)
+    for day, kwh in l2.items():
+        book_part = sum(ctx["slot_energy_kwh"][t] for t in book if matrix[t]["date"] == day)
+        assert kwh == pytest.approx(book_part, abs=1e-3)
+        # The whole date's target is what the first fix wrongly scaled to.
+        assert kwh < ctx["daily_targets"][day] - 1e-3
+
+
+def test_the_ladder_store_on_a_cut_book_keeps_a_pump_that_follows_the_model_level(monkeypatch):
+    """With the right day energy, a pump that runs like the year model ends where it started."""
+    matrix = _two_day_matrix()
+    book = list(range(12, 36))
+    consumer, ctx = _real_pump_context(matrix)
+    monkeypatch.setattr(
+        reference_ladder, "_resolve_thermal_flex_contexts",
+        lambda _matrix, _pumps, _contexts: {consumer["id"]: ctx},
+    )
+    store = reference_ladder._rule_hp_stores(SimpleNamespace(matrix=matrix), [consumer], book)[
+        consumer["id"]
+    ]
+    for t in book:
+        store.book(t, ctx["slot_energy_kwh"][t] / DEFAULT_DT_H)
+    assert store.level_kwh == pytest.approx(store.carry_balance.start_kwh, abs=1e-6)

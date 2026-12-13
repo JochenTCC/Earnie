@@ -17,6 +17,8 @@ from optimizer.consumer_power import power_limits_kw
 from optimizer.milp_consumer_delivery import consumer_delivery_eligible_indices
 from optimizer.milp_inputs import _resolve_thermal_flex_contexts
 from optimizer.hp_store import HP_STORE_CONTEXT_KEY, HP_STORE_START_KEY
+from optimizer.slot_duration import DEFAULT_DT_H
+from optimizer.thermal_flex_milp import thermal_effective_kwh_by_day
 from optimizer.thermal_flex_store import _hp_drain_scaled_to_days
 from optimizer.rod_store import ROD_STORE_START_KEY, STORE_BALANCE_CONTEXT_KEY
 from optimizer.scenario_planning_scope import planning_scenario_scope
@@ -228,9 +230,10 @@ def _rule_hp_stores(setup, planned: list[dict], book: list[int]) -> dict[str, Ru
         balance = ctx.get(HP_STORE_CONTEXT_KEY)
         if balance is None:
             continue
-        scaled = _hp_drain_scaled_to_days(
-            setup.matrix, book_range, balance, dict(ctx.get("daily_targets") or {})
+        effective_by_day = thermal_effective_kwh_by_day(
+            setup.matrix, book, pump, ctx, dt_h=float(DEFAULT_DT_H)
         )
+        scaled = _hp_drain_scaled_to_days(setup.matrix, book_range, balance, effective_by_day)
         window_balance = replace(
             balance, drain_kwh=[scaled.get(slot, 0.0) for slot in range(len(balance.drain_kwh))]
         )
