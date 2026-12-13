@@ -51,7 +51,12 @@ def _slot(index: int) -> datetime:
 
 def _matrix(pv: dict[int, float] | None = None) -> list[dict]:
     return [
-        {"slot_datetime": _slot(t), "expected_p_pv": (pv or {}).get(t, 0.0), "expected_p_act": 1.0}
+        {
+            "slot_datetime": _slot(t),
+            "date": _slot(t).date(),
+            "expected_p_pv": (pv or {}).get(t, 0.0),
+            "expected_p_act": 1.0,
+        }
         for t in range(SLOTS)
     ]
 
@@ -168,14 +173,60 @@ def test_the_ladder_gives_only_heat_pumps_with_a_store_balance_one(monkeypatch):
         reference_ladder,
         "_resolve_thermal_flex_contexts",
         lambda matrix, pumps, contexts: {
-            "wp": {HP_STORE_CONTEXT_KEY: balance},
+            "wp": {HP_STORE_CONTEXT_KEY: balance, "daily_targets": {DAY.date(): TARGET_KWH}},
             "gas": {"daily_targets": {}},
         },
     )
-    stores = reference_ladder._rule_hp_stores(SimpleNamespace(matrix=_matrix()), consumers)
+    stores = reference_ladder._rule_hp_stores(
+        SimpleNamespace(matrix=_matrix()), consumers, list(range(SLOTS))
+    )
     assert list(stores) == ["wp"]
-    assert stores["wp"].balance is balance
+    assert stores["wp"].carry_balance is balance
     assert stores["wp"].level_kwh == 1.5
+    assert stores["wp"].carry_level_kwh == 1.5
+
+
+def _ladder_store(monkeypatch, day_target_kwh: float) -> RuleHpStore:
+    balance = _balance()
+    monkeypatch.setattr(
+        reference_ladder,
+        "_resolve_thermal_flex_contexts",
+        lambda matrix, pumps, contexts: {
+            "wp": {HP_STORE_CONTEXT_KEY: balance, "daily_targets": {DAY.date(): day_target_kwh}},
+        },
+    )
+    consumers = [{"id": "wp", "daily_target_source": "thermal_annual"}]
+    return reference_ladder._rule_hp_stores(
+        SimpleNamespace(matrix=_matrix()), consumers, list(range(SLOTS))
+    )["wp"]
+
+
+def test_the_window_bound_scales_the_days_heat_to_its_target_like_l3(monkeypatch):
+    """Review 2026-12-13: L3 scales each day's heat to the day's target; L2 must use the same.
+
+    Half the year model's electricity as the day's target: unscaled, the store would run dry and
+    force the pump through every lock; scaled, a pump that delivers the target ends the day where
+    it started.
+    """
+    store = _ladder_store(monkeypatch, TARGET_KWH / 2)
+    assert sum(store.balance.drain_kwh) == pytest.approx(TARGET_KWH / 2 * COP)
+    half_kw = PLANNED_KW / 2
+    for t in range(SLOTS):
+        store.book(t, half_kw)
+    assert store.level_kwh == pytest.approx(store.carry_balance.start_kwh)
+
+
+def test_the_next_window_starts_from_the_unscaled_level_like_l3(monkeypatch):
+    """L3 carries the level with the unscaled balance (``hp_store_levels_after_window``)."""
+    store = _ladder_store(monkeypatch, TARGET_KWH / 2)
+    expected = store.carry_balance.start_kwh
+    for t in range(SLOTS):
+        store.book(t, PLANNED_KW / 2)
+        expected = next_hp_level_kwh(
+            store.carry_balance, expected, PLANNED_KW / 2 * DEFAULT_DT_H * COP, t
+        )
+    assert store.next_window_level_kwh == pytest.approx(expected)
+    assert store.next_window_level_kwh != pytest.approx(store.level_kwh)
 
 
 def test_the_ladder_hands_each_window_the_store_level_of_the_one_before(monkeypatch):

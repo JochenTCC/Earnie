@@ -6,7 +6,7 @@ and flex windows of the optimized run and always book actual prices.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import NamedTuple
 
@@ -17,6 +17,7 @@ from optimizer.consumer_power import power_limits_kw
 from optimizer.milp_consumer_delivery import consumer_delivery_eligible_indices
 from optimizer.milp_inputs import _resolve_thermal_flex_contexts
 from optimizer.hp_store import HP_STORE_CONTEXT_KEY, HP_STORE_START_KEY
+from optimizer.thermal_flex_store import _hp_drain_scaled_to_days
 from optimizer.rod_store import ROD_STORE_START_KEY, STORE_BALANCE_CONTEXT_KEY
 from optimizer.scenario_planning_scope import planning_scenario_scope
 from optimizer.sim_baseline import (
@@ -207,22 +208,38 @@ def _surplus_rods(setup, consumers: list[dict], book_indices: list[int]) -> list
     ]
 
 
-def _rule_hp_stores(setup, planned: list[dict]) -> dict[str, RuleHpStore]:
+def _rule_hp_stores(setup, planned: list[dict], book: list[int]) -> dict[str, RuleHpStore]:
     """L2's store per heat pump: the balance the MILP plans L3 with (spec § 4.8).
 
-    Its start is the level carried from the last window (``HP_STORE_START_KEY`` in the planning
-    scope), else the store's reference level, as in L3. A heat source without the SE's store
+    As in L3, the window's bound takes the year model's heat of each book day scaled to the day's
+    target (``_hp_drain_scaled_to_days``), and the level for the next window follows the unscaled
+    balance. Its start is the level carried from the last window (``HP_STORE_START_KEY`` in the
+    planning scope), else the store's reference level. A heat source without the SE's store
     balance (fuel) gets none.
     """
     pumps = [c for c in planned if is_thermal_flex_consumer(c)]
-    if not pumps:
+    if not pumps or not book:
         return {}
     contexts = _resolve_thermal_flex_contexts(setup.matrix, pumps, None)
+    book_range = range(book[0], book[-1] + 1)
     stores: dict[str, RuleHpStore] = {}
     for pump in pumps:
-        balance = (contexts.get(str(pump["id"])) or {}).get(HP_STORE_CONTEXT_KEY)
-        if balance is not None:
-            stores[str(pump["id"])] = RuleHpStore(balance=balance, level_kwh=balance.start_kwh)
+        ctx = contexts.get(str(pump["id"])) or {}
+        balance = ctx.get(HP_STORE_CONTEXT_KEY)
+        if balance is None:
+            continue
+        scaled = _hp_drain_scaled_to_days(
+            setup.matrix, book_range, balance, dict(ctx.get("daily_targets") or {})
+        )
+        window_balance = replace(
+            balance, drain_kwh=[scaled.get(slot, 0.0) for slot in range(len(balance.drain_kwh))]
+        )
+        stores[str(pump["id"])] = RuleHpStore(
+            balance=window_balance,
+            level_kwh=balance.start_kwh,
+            carry_balance=balance,
+            carry_level_kwh=balance.start_kwh,
+        )
     return stores
 
 
@@ -281,7 +298,7 @@ def _window_rows(
             truncated_lock_slots = 0
         else:
             surplus_rods = _surplus_rods(setup, consumers, book)
-            hp_stores = _rule_hp_stores(setup, planned)
+            hp_stores = _rule_hp_stores(setup, planned, book)
             flex = _rule_based_window_flex(
                 setup,
                 planned=planned,
@@ -317,7 +334,7 @@ def _window_rows(
         no_published_block_ids,
         truncated_lock_slots,
         {rod.cid: rod.level_kwh for rod in surplus_rods},
-        {cid: store.level_kwh for cid, store in hp_stores.items()},
+        {cid: store.next_window_level_kwh for cid, store in hp_stores.items()},
     )
 
 

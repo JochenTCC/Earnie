@@ -14,6 +14,7 @@ Archive of completed work. Open todos → [Backlog.md](Backlog.md) · Bugfixes �
     - `RuleHpStore` in `optimizer/sim_reference_flex.py`: L2 keeps L3's balance (band, leak, COP per slot). A full store limits surplus charging and the catch-up after a lock, an empty store runs the pump through a lock, the deadline still wins (same energy). The ladder builds it from the SE's thermal contexts and carries the level from window to window (`simulation/reference_ladder.py::_rule_hp_stores`).
     - Spec: `docs/dev/rule-based-reference.md` § 4.8 (new), § 4.2 note.
     - Tests: `tests/test_reference_ladder_hp_store_regression.py` (7: surplus capped at the capacity, empty store runs through the lock, level follows every slot, leak in the bound, ladder picks only pumps with a balance, level carried across windows, unbounded case without a store); `tests/test_rod_store.py` adapted to the new window result field.
+    - Review follow-up (2026-12-13): the window's bound now scales each book day's heat to the day's target like L3 (`_hp_drain_scaled_to_days`), the carry follows the unscaled balance like L3's; before, a day target below the year model's heat ran L2's store dry and forced extra runs through locks. Two tests added. Study house, Jan–Feb: L3 − L2 dynamic −12.46 → −7.59 EUR, fixed −5.00 → +1.40 EUR.
 
 ### House profile layout, stage 2 (2026-12-13)
 

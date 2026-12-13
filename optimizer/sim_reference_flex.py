@@ -243,12 +243,22 @@ class RuleHpStore:
     The pump's heat (electricity × the slot's COP) fills the level, the year model's heat and the
     leak empty it, between 0 and the capacity. ``power_bounds_kw`` says what the pump may draw in
     a slot so the level stays inside; ``book`` moves the level by what it drew. Call ``book`` for
-    every slot of the book, the store also empties while the pump is off. ``level_kwh`` is what
-    the next window starts from.
+    every slot of the book, the store also empties while the pump is off.
+
+    Like L3: ``balance`` is the window's bound, its heat per day scaled to the day's target
+    (``thermal_flex_store._hp_drain_scaled_to_days``); ``carry_balance`` is the unscaled balance
+    the SE carries the level with (``anchor_step.hp_store_levels_after_window``).
+    ``next_window_level_kwh`` is what the next window starts from.
     """
 
     balance: HpStoreBalance
     level_kwh: float
+    carry_balance: HpStoreBalance | None = None
+    carry_level_kwh: float = 0.0
+
+    @property
+    def next_window_level_kwh(self) -> float:
+        return self.level_kwh if self.carry_balance is None else self.carry_level_kwh
 
     def _level_without_heat_kwh(self, t: int) -> float:
         leak = self.balance.leak_per_slot
@@ -271,6 +281,11 @@ class RuleHpStore:
     def book(self, t: int, power_kw: float) -> None:
         heat_kwh = power_kw * float(DEFAULT_DT_H) * self.balance.cop[t]
         self.level_kwh = next_hp_level_kwh(self.balance, self.level_kwh, heat_kwh, t)
+        if self.carry_balance is not None:
+            carry_heat_kwh = power_kw * float(DEFAULT_DT_H) * self.carry_balance.cop[t]
+            self.carry_level_kwh = next_hp_level_kwh(
+                self.carry_balance, self.carry_level_kwh, carry_heat_kwh, t
+            )
 
 
 @dataclass
