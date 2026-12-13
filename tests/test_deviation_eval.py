@@ -365,6 +365,20 @@ class TestScenarioCatalog:
         # 0.3 kW mean = 0.075 kWh: standby / short blip, no warning.
         assert self._wp_events(rules_doc, 0.3, soll_kw=0.0) == []
 
+    def test_wp_without_enable_at_threshold_is_ok(self, rules_doc):
+        # 0.4 kW mean = exactly 0.1 kWh: not above min_energy_kwh.
+        assert self._wp_events(rules_doc, 0.4, soll_kw=0.0) == []
+
+    def test_wp_soll_above_tolerance_is_not_without_enable(self, rules_doc):
+        # Soll 0.06 kW > tolerance 0.05: an enable was planned, so the
+        # without-enable warning must not fire even though Ist is high.
+        events = self._wp_events(rules_doc, 1.2, soll_kw=0.06)
+        assert "wp_heating_runs_without_enable" not in [e.rule_id for e in events]
+
+    def test_wp_soll_at_tolerance_counts_as_no_enable(self, rules_doc):
+        events = self._wp_events(rules_doc, 1.2, soll_kw=0.05)
+        assert [e.rule_id for e in events] == ["wp_heating_runs_without_enable"]
+
     def test_wp_without_enable_needs_slot_mean(self, rules_doc):
         entry = _entry(
             consumer_powers_kw={"wp_heating": 0.0},

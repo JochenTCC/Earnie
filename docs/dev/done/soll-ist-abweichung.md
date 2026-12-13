@@ -165,6 +165,7 @@ Siehe `config/deviation_rules.schema.json` und `config/deviation_rules.example.j
 | `battery_power_below_tolerance` | Zwangs-Modus: Soll > Toleranz, Ist-Lade-/Entladeleistung ≤ Toleranz (nicht ausgeführt; kein reines Unterschreiten des Sollwerts). Die ausgelieferten Regeln nutzen es nur noch für Zwangs-Entladen |
 | `battery_charge_energy_below_ratio` | Zwangs-Laden, Soll > Toleranz: geladene Slot-Energie (Slot-Mittel × Slotdauer) < `params.max_ratio` × Zielenergie **und** Fehlmenge (Ziel − geladen) > `params.min_shortfall_kwh`. Nur mit Slot-Mittel (`closed_interval`), sonst kein Urteil. Ausgeliefert: Fehler < 0.6, Warnung < 0.8, beide Fehlmenge > 0.1 kWh |
 | `power_energy_below_ratio` | Verbraucher, Soll > Toleranz: Slot-Energie < `params.max_ratio` × Soll-Energie **und** Fehlmenge > `params.min_shortfall_kwh`. Nur wenn der Verbraucher im Slot-Mittel (`closed_interval.flex_kw`) steht, sonst kein Urteil. Ausgeliefert für die Wärmepumpe: < 0.5, Fehlmenge > 0.1 kWh |
+| `power_energy_without_soll` | Verbraucher, Soll ≤ Toleranz (keine Freigabe): Slot-Energie > `params.min_energy_kwh` (Pflicht). Nur wenn der Verbraucher im Slot-Mittel (`closed_interval.flex_kw`) steht, sonst kein Urteil. Ausgeliefert für die Wärmepumpe als Warnung: > 0.1 kWh |
 | `pv_follow_scheduled` | `consumer_pv_follow.{scope} == 1` und Loxone-Setpoint > Toleranz |
 | `pv_follow_power_below_tolerance` | pv_follow aktiv, Setpoint − Ist > Toleranz |
 | `slot_quality_present` | Slot hat echten Log-Eintrag |
