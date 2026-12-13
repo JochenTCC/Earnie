@@ -11,7 +11,13 @@ import math
 import random
 from dataclasses import dataclass
 
-from studies.viability.params import validate_heating_system
+from studies.viability.params import (
+    HEAT_PUMP,
+    JAZ_KEYS,
+    ParameterError,
+    check_heat_pump_type,
+    validate_heating_system,
+)
 
 
 @dataclass(frozen=True)
@@ -81,7 +87,14 @@ def derive_house(house: dict, params: dict) -> DerivedHouse:
     household = float(rules["haushaltsstrom_kwh"][str(persons)])
     hot_water = rules["warmwasser_kwh_je_person_tag"] * persons * 365.0
     space_heat = gross * envelope["hwb_kwh_m2"]
-    heat_pump = (space_heat + hot_water) / envelope["jaz"] if system["quelle"] == "heat_pump" else 0.0
+    # A list may set another heat-pump type per house; its seasonal performance factor comes from the envelope.
+    if "wp_typ" in house and system["quelle"] != HEAT_PUMP:
+        raise ParameterError(f"{house['id']}.wp_typ: {house['heizsystem']} hat keine Waermepumpe")
+    wp_typ = house.get("wp_typ", system["wp_typ"]) if system["quelle"] == HEAT_PUMP else None
+    if wp_typ is not None:
+        check_heat_pump_type(wp_typ, house["huelle"], rules, f"{house['id']}.wp_typ")
+    jaz = float(envelope[JAZ_KEYS[wp_typ]]) if wp_typ is not None else float(envelope["jaz"])
+    heat_pump = (space_heat + hot_water) / jaz if wp_typ is not None else 0.0
     patterns = tuple(params["eauto_muster"]["fahrzeuge"][house["eauto"]])
     ev = len(patterns) * assumptions["ev_km_pro_jahr"] * assumptions["ev_kwh_pro_100km"] / 100.0
     demand = household + heat_pump + ev
@@ -107,7 +120,7 @@ def derive_house(house: dict, params: dict) -> DerivedHouse:
         pv, limit = house["pv_kwp"], "fest"
     return DerivedHouse(
         id=house["id"],
-        axes={**{k: house[k] for k in params["achsen"]}, "_quelle": system["quelle"],
+        axes={**{k: house[k] for k in params["achsen"]}, "_quelle": system["quelle"], "_wp_typ": wp_typ,
               "_heizstab": system["heizstab"]},
         scenarios=tuple(house["szenarien"]),
         living_area_m2=float(area),
@@ -119,7 +132,7 @@ def derive_house(house: dict, params: dict) -> DerivedHouse:
         ev_kwh=ev,
         demand_kwh=demand,
         heating_power_kw=heating_power,
-        jaz=float(envelope["jaz"]),
+        jaz=jaz,
         building_class=int(envelope["gebaeudeklasse"]),
         collector_m2=collector,
         storage_liters=storage,

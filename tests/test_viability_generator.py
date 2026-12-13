@@ -189,7 +189,8 @@ def _raw_doc() -> dict:
 
 
 _HEAT_PUMP_WITH_ROD = {
-    "quelle": "heat_pump", "kollektor": False, "heizstab": True, "speicher": True, "huellen": ["neubau", "bestand"],
+    "quelle": "heat_pump", "wp_typ": "luft", "kollektor": False, "heizstab": True, "speicher": True,
+    "huellen": ["neubau", "bestand"],
 }
 
 
@@ -325,6 +326,47 @@ def test_study_environment_pack_is_on_the_current_data_model():
     plan = plan_migration(REPO_ROOT / "studies" / "poc_cloud" / "pack" / "config")
     assert plan.pending_step_ids == ()
     assert not plan.blockers
+
+
+def test_heat_pump_systems_name_their_type_and_a_list_may_set_ground_source(params):
+    assert {sid: s["wp_typ"] for sid, s in params["heizsysteme"].items() if s["quelle"] == "heat_pump"} == {
+        "H1": "luft", "H2": "luft"}
+    air = derive_house(params_mod.validate_house(_house(pv_kwp=9.0, speicher_kwh=10), params, "t"), params)
+    ground = derive_house(params_mod.validate_house(_house(pv_kwp=9.0, speicher_kwh=10, wp_typ="erde"), params, "t"), params)
+    assert (air.axes["_wp_typ"], air.jaz) == ("luft", 3.5)
+    assert (ground.axes["_wp_typ"], ground.jaz) == ("erde", 4.3)
+    assert ground.heat_pump_kwh == pytest.approx(air.heat_pump_kwh * 3.5 / 4.3)
+    assert (ground.pv_kwp, ground.battery_kwh) == (air.pv_kwp, air.battery_kwh)  # same plant, only the pump differs
+    old_house = derive_house(_house(huelle="bestand", wp_typ="erde"), params)
+    assert old_house.jaz == 3.8
+    pack_source = heating_system(ground, params)["heat_source"]
+    assert pack_source == {"type": "heat_pump", "heat_pump_type": "erde", "efficiency": 4.3}
+    assert heating_system(air, params)["heat_source"]["heat_pump_type"] == "luft"
+    fuel = derive_house(_house(huelle="bestand", heizsystem="H5"), params)
+    assert fuel.axes["_wp_typ"] is None
+
+
+def test_heat_pump_type_fails_loud_when_unknown_misplaced_or_without_its_jaz(params):
+    with pytest.raises(params_mod.ParameterError, match="wp_typ 'wasser'"):
+        params_mod.validate_house(_house(wp_typ="wasser"), params, "t")
+    with pytest.raises(params_mod.ParameterError, match="H5 hat keine Waermepumpe"):
+        params_mod.validate_house(_house(huelle="bestand", heizsystem="H5", wp_typ="erde"), params, "t")
+    with pytest.raises(params_mod.ParameterError, match="H5 hat keine Waermepumpe"):
+        derive_house(_house(huelle="bestand", heizsystem="H5", wp_typ="erde"), params)  # also without the loader
+    no_ground_jaz = copy.deepcopy(params)
+    del no_ground_jaz["regeln"]["huellen"]["neubau"]["jaz_erde"]
+    with pytest.raises(params_mod.ParameterError, match="neubau.jaz_erde"):
+        params_mod.validate_house(_house(wp_typ="erde"), no_ground_jaz, "t")
+    with pytest.raises(params_mod.ParameterError, match="neubau.jaz_erde"):
+        derive_house(_house(wp_typ="erde"), no_ground_jaz)  # also without the loader
+    doc = _raw_doc()
+    del doc["heizsysteme"]["H1"]["wp_typ"]
+    with pytest.raises(params_mod.ParameterError, match="H1.*wp_typ"):
+        params_mod.validate(doc)
+    doc = _raw_doc()
+    doc["heizsysteme"]["H5"]["wp_typ"] = "luft"
+    with pytest.raises(params_mod.ParameterError, match="H5.*wp_typ"):
+        params_mod.validate(doc)
 
 
 def test_house_list_does_not_overwrite_a_pack_with_results(params, tmp_path):

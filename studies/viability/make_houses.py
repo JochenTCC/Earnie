@@ -90,7 +90,7 @@ def check_thermal_year(year: int) -> None:
 def heating_system(house: DerivedHouse, params: dict) -> dict:
     source = house.heat_source
     if source == "heat_pump":
-        heat_source = {"type": "heat_pump", "heat_pump_type": "luft", "efficiency": house.jaz}
+        heat_source = {"type": "heat_pump", "heat_pump_type": house.axes["_wp_typ"], "efficiency": house.jaz}
     else:
         price = params["brennstoffpreise"][str(params["preisjahr"])][source]
         heat_source = {"type": source, "fuel_price": price}
@@ -221,7 +221,8 @@ def _profile(house: DerivedHouse, params: dict, annual_kwh: float, appliances: l
     )
     profile.update(
         id=HOUSE_ID,
-        label=f"{house.id}: {house.axes['personen']} Personen, {house.axes['huelle']}, {house.axes['heizsystem']}",
+        label=f"{house.id}: {house.axes['personen']} Personen, {house.axes['huelle']}, {house.axes['heizsystem']}"
+        + (f" ({house.axes['_wp_typ']})" if house.axes["_wp_typ"] else ""),
         annual_kwh=round(annual_kwh, 1),
         latitude=lat,
         longitude=lon,

@@ -66,10 +66,10 @@
     "_haushaltsstrom": "SUSI-Richtwerte in Earnie, Plan F1.",
     "haushaltsstrom_kwh": {"2": 3400, "3": 4200, "4": 4700, "5": 4700},
     "warmwasser_kwh_je_person_tag": 2.0,
-    "_huellen": "Klasse und Heizwaermebedarf wie in Earnie; JAZ Luft-WP aus Hexit VL-1 und VL-2.",
+    "_huellen": "Klasse und Heizwaermebedarf wie in Earnie; JAZ Luft-WP aus Hexit VL-1 und VL-2. jaz_erde (Erdwaerme-WP, nur fuer Haeuser mit wp_typ erde): Neubau = Earnies Standardwert fuer erde (share/config/heat_source_defaults.json), Bestand mit demselben Abstand von 0,5 wie bei Luft.",
     "huellen": {
-      "neubau": {"gebaeudeklasse": 2, "hwb_kwh_m2": 45, "jaz": 3.5},
-      "bestand": {"gebaeudeklasse": 3, "hwb_kwh_m2": 80, "jaz": 3.0}
+      "neubau": {"gebaeudeklasse": 2, "hwb_kwh_m2": 45, "jaz": 3.5, "jaz_erde": 4.3},
+      "bestand": {"gebaeudeklasse": 3, "hwb_kwh_m2": 80, "jaz": 3.0, "jaz_erde": 3.8}
     },
     "_heizlast": "Heizrechner-Formel: Q_Heiz * delta_t / (Heizgradtage * 24 h) + kW je Person. Heizgradtage aus dem Feldkirch-Wetter 2025.",
     "heizlast_delta_t_k": 32,
@@ -103,8 +103,8 @@
     "2024": {"gas": 14.2, "pellets": 297.0}
   },
   "heizsysteme": {
-    "H1": {"quelle": "heat_pump", "kollektor": false, "heizstab": false, "speicher": true, "huellen": ["neubau", "bestand"]},
-    "H2": {"quelle": "heat_pump", "kollektor": true, "heizstab": false, "speicher": true, "huellen": ["neubau", "bestand"]},
+    "H1": {"quelle": "heat_pump", "wp_typ": "luft", "kollektor": false, "heizstab": false, "speicher": true, "huellen": ["neubau", "bestand"]},
+    "H2": {"quelle": "heat_pump", "wp_typ": "luft", "kollektor": true, "heizstab": false, "speicher": true, "huellen": ["neubau", "bestand"]},
     "_kombination": "Kollektor und Heizstab zusammen werden nicht gerechnet (Entscheidung 05.11.2026). Waermepumpe mit Heizstab (frueher H3) ist keine erlaubte Konfiguration (Entscheidung 06.11.2026), params.py lehnt sie ab.",
     "H5": {"quelle": "gas", "kollektor": false, "heizstab": false, "speicher": false, "huellen": ["bestand"]},
     "H6": {"quelle": "gas", "kollektor": false, "heizstab": true, "speicher": true, "huellen": ["bestand"]},

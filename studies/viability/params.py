@@ -60,7 +60,12 @@ _HEATING_KEYS = {"quelle", "kollektor", "heizstab", "speicher", "huellen"}
 # instead of the roof rule, the battery in kWh instead of kWp times the storage axis, the PV in kWp instead of
 # the demand rule (so a changed demand leaves the plant as it is).
 HOUSE_OVERRIDES = ("dach_kwp", "speicher_kwh", "pv_kwp")
-_HOUSE_KEYS = _AXES | {"id", "szenarien"} | set(HOUSE_OVERRIDES)
+# A heat-pump system names its type (``wp_typ``); a list may set another type per house (``wp_typ`` on the
+# house) to compare the same house with an air and a ground-source heat pump. Each type takes its seasonal
+# performance factor from the envelope: ``jaz`` for air, ``jaz_erde`` for ground source.
+HEAT_PUMP_TYPES = ("luft", "erde")
+JAZ_KEYS = {"luft": "jaz", "erde": "jaz_erde"}
+_HOUSE_KEYS = _AXES | {"id", "szenarien", "wp_typ"} | set(HOUSE_OVERRIDES)
 FUELS = {"gas", "pellets"}
 HEAT_PUMP = "heat_pump"
 
@@ -95,6 +100,16 @@ def validate_heating_system(system: dict, where: str) -> None:
         _fail(where, "Waermepumpe mit Heizstab ist keine erlaubte Konfiguration")
 
 
+def check_heat_pump_type(wp_typ: Any, huelle: str, rules: dict, where: str) -> None:
+    """The type must be known and the envelope must carry its seasonal performance factor."""
+    if wp_typ not in HEAT_PUMP_TYPES:
+        _fail(where, f"wp_typ {wp_typ!r} ist nicht {' oder '.join(HEAT_PUMP_TYPES)}")
+    key = JAZ_KEYS[wp_typ]
+    value = rules["huellen"][huelle].get(key)
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:
+        _fail(f"regeln.huellen.{huelle}.{key}", f"fehlt oder ist keine Zahl ueber 0 (gebraucht fuer wp_typ {wp_typ})")
+
+
 def validate_house(raw: Any, doc: dict, where: str) -> dict:
     """Axis values of one house; an invalid combination fails here."""
     data = _public(raw, where)
@@ -111,6 +126,10 @@ def validate_house(raw: Any, doc: dict, where: str) -> dict:
     system = doc["heizsysteme"][data["heizsystem"]]
     if data["huelle"] not in system["huellen"]:
         _fail(where, f"{data['heizsystem']} gibt es nur mit Huelle {system['huellen']}, nicht {data['huelle']}")
+    if "wp_typ" in data:
+        if system["quelle"] != HEAT_PUMP:
+            _fail(f"{where}.wp_typ", f"{data['heizsystem']} hat keine Waermepumpe")
+        check_heat_pump_type(data["wp_typ"], data["huelle"], doc["regeln"], f"{where}.wp_typ")
     scenarios = data.get("szenarien", doc["standard_szenarien"])
     unknown_scenarios = sorted(set(scenarios) - set(doc["szenarien"]))
     if unknown_scenarios or not scenarios:
@@ -217,7 +236,11 @@ def validate(doc: Any) -> dict:
         _fail("netz.nutzer_tarife", f"{folder!r} ist weder null noch ein Ordnername")
     data["geraete"] = _validated_appliances(data["geraete"], data["achsen"]["personen"])
     data["heizsysteme"] = {
-        sid: _exact_keys(system, _HEATING_KEYS, f"heizsysteme.{sid}")
+        sid: _exact_keys(
+            system,
+            _HEATING_KEYS | ({"wp_typ"} if _public(system, f"heizsysteme.{sid}").get("quelle") == HEAT_PUMP else set()),
+            f"heizsysteme.{sid}",
+        )
         for sid, system in _public(data["heizsysteme"], "heizsysteme").items()
     }
     for sid, system in data["heizsysteme"].items():
@@ -226,6 +249,9 @@ def validate(doc: Any) -> dict:
         if (system["heizstab"] or system["kollektor"]) and not system["speicher"]:
             _fail(f"heizsysteme.{sid}", "Heizstab und Kollektor brauchen einen Waermespeicher")
         validate_heating_system(system, f"heizsysteme.{sid}")
+        if system["quelle"] == HEAT_PUMP:
+            for huelle in system["huellen"]:
+                check_heat_pump_type(system["wp_typ"], huelle, data["regeln"], f"heizsysteme.{sid}.wp_typ")
     data["brennstoffpreise"] = {
         year: _exact_keys(prices, FUELS, f"brennstoffpreise.{year}")
         for year, prices in _public(data["brennstoffpreise"], "brennstoffpreise").items()
