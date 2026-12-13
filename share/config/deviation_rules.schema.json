@@ -167,7 +167,7 @@
         },
         "params": {
           "type": "object",
-          "description": "Optionale Prädikat-Parameter (z. B. remaining_kwh_threshold, power_kw für Regel-Toleranz; battery_charge_energy_below_ratio und power_energy_below_ratio brauchen max_ratio und min_shortfall_kwh).",
+          "description": "Optionale Prädikat-Parameter (z. B. remaining_kwh_threshold, power_kw für Regel-Toleranz; battery_charge_energy_below_ratio und power_energy_below_ratio brauchen max_ratio und min_shortfall_kwh; power_energy_without_soll braucht min_energy_kwh).",
           "additionalProperties": {
             "type": [
               "number",

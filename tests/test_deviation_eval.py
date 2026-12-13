@@ -351,6 +351,38 @@ class TestScenarioCatalog:
         with pytest.raises(ValueError, match="power_energy_below_ratio"):
             self._wp_events(doc, 0.0)
 
+    def test_wp_runs_without_enable_is_yellow_warning(self, rules_doc):
+        # No enable (Soll 0), slot mean 1.2 kW = 0.30 kWh > 0.1 kWh.
+        events = self._wp_events(rules_doc, 1.2, soll_kw=0.0)
+        assert [e.rule_id for e in events] == ["wp_heating_runs_without_enable"]
+        assert events[0].category == "warning"
+        assert events[0].color == "#f1c40f"
+        assert events[0].message == (
+            "Wärmepumpe: ohne Freigabe angesprungen (Ist 0.30 kWh)"
+        )
+
+    def test_wp_without_enable_small_energy_is_ok(self, rules_doc):
+        # 0.3 kW mean = 0.075 kWh: standby / short blip, no warning.
+        assert self._wp_events(rules_doc, 0.3, soll_kw=0.0) == []
+
+    def test_wp_without_enable_needs_slot_mean(self, rules_doc):
+        entry = _entry(
+            consumer_powers_kw={"wp_heating": 0.0},
+            consumption_snapshot={"flex_kw": {"wp_heating": 2.0}, "battery_kw": 0.0},
+        )
+        assert evaluate_entry_deviations(entry, rules_doc=rules_doc) == []
+
+    def test_wp_with_enable_running_is_no_without_enable_warning(self, rules_doc):
+        assert self._wp_events(rules_doc, 1.5, soll_kw=1.5) == []
+
+    def test_wp_without_enable_predicate_requires_min_energy(self, rules_doc):
+        doc = json.loads(json.dumps(rules_doc))
+        for rule in doc["rules"]:
+            if rule["id"] == "wp_heating_runs_without_enable":
+                del rule["params"]
+        with pytest.raises(ValueError, match="power_energy_without_soll"):
+            self._wp_events(doc, 1.2, soll_kw=0.0)
+
     def test_missing_slot_quality_skips_evaluation(self, rules_doc):
         entry = _entry(
             consumer_powers_kw={"ev": 3.5},

@@ -264,6 +264,34 @@ def _power_energy_below_ratio(
     return _energy_below_target(flex.soll_kw, max(0.0, flex.ist_kw), params)
 
 
+def _power_energy_without_soll(
+    facts: SlotDeviationFacts,
+    scope: str,
+    rule: dict[str, Any],
+    tolerances: dict[str, float],
+    params: dict[str, Any],
+) -> bool:
+    """Consumer ran without enable: Soll within tolerance of 0, yet the slot
+    energy exceeds ``min_energy_kwh``.
+
+    Graded on the closed-interval mean like ``power_energy_below_ratio``; a
+    decision-time sample (compressor start, standby spike) gives no verdict.
+    """
+    from optimizer.slot_duration import DEFAULT_DT_H
+
+    if "min_energy_kwh" not in params:
+        raise ValueError(
+            f"Regel '{rule['id']}': power_energy_without_soll braucht "
+            "params.min_energy_kwh."
+        )
+    flex = _flex_for_scope(facts, scope)
+    if flex is None or not flex.ist_is_slot_mean:
+        return False
+    if flex.soll_kw > _power_tolerance(tolerances, params):
+        return False
+    return max(0.0, flex.ist_kw) * DEFAULT_DT_H > float(params["min_energy_kwh"])
+
+
 def _pv_follow_setpoint_kw(flex: FlexPowerFacts) -> float:
     if flex.loxone_setpoint_kw is not None:
         return flex.loxone_setpoint_kw
@@ -373,6 +401,7 @@ PREDICATES: dict[str, Predicate] = {
     "battery_power_below_tolerance": _battery_power_below_tolerance,
     "battery_charge_energy_below_ratio": _battery_charge_energy_below_ratio,
     "power_energy_below_ratio": _power_energy_below_ratio,
+    "power_energy_without_soll": _power_energy_without_soll,
     "pv_follow_scheduled": _pv_follow_scheduled,
     "pv_follow_power_below_tolerance": _pv_follow_power_below_tolerance,
     "slot_quality_present": _slot_quality_present,

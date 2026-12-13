@@ -127,7 +127,7 @@ Soll/Ist-Icons erscheinen im grauen Log-Bereich, und zwar nur für Slots mit ech
 | Symbol | Kategorie | Farbe | Bedeutung |
 |--------|-----------|-------|-----------|
 | ▲ | Hinweis | grün | Unkritische Abweichung (z. B. Wärmepumpe: Freigabe ohne Anlauf) |
-| ◆ | Warnung | gelb | Erwartete Abweichung (z. B. Pool im Sollband, Zwangs-Laden lädt 60–80 % der Zielenergie) |
+| ◆ | Warnung | gelb | Erwartete Abweichung (z. B. Pool im Sollband, Zwangs-Laden lädt 60–80 % der Zielenergie, Wärmepumpe ohne Freigabe angesprungen) |
 | ⬡ | Fehler | rot | Anweisung von Earnie nicht befolgt |
 
 Die Marker liegen oberhalb der Chart-Fläche; beim **Hover** erscheinen Kategorie-Label und Regeltext. Pro Slot sind mehrere Icons möglich (verschiedene Scopes, z. B. Batterie und E-Auto).
@@ -135,6 +135,8 @@ Die Marker liegen oberhalb der Chart-Fläche; beim **Hover** erscheinen Kategori
 Beim Zwangs-Laden vergleicht Earnie die im Slot tatsächlich geladene Energie (mittlere Ladeleistung × Slotdauer) mit der Zielenergie (Soll-Leistung × Slotdauer). Ab 80 % gilt der Slot als erfüllt. Zwischen 60 % und 80 % erscheint eine gelbe Warnung, darunter ein roter Fehler. Beide Marker erscheinen nur, wenn im Slot zusätzlich mehr als 0,1 kWh fehlen. Kleine Zwangsladungen lösen deshalb keinen Marker aus, auch wenn der Anteil niedrig ist. Der Tooltip nennt den erreichten Anteil sowie Soll und Ist in kWh. Die Schwellen stehen je Regel als `params.max_ratio` (Anteil) und `params.min_shortfall_kwh` (Mindest-Fehlmenge) in den beiden Zwangs-Laden-Regeln. Fehlt für den Slot der gemessene Mittelwert, bewertet Earnie die Zwangsladung nicht, weil ein Momentanwert keine Energie ergibt.
 
 Die Wärmepumpe („Freigabe, aber nicht angesprungen“) bewertet Earnie genauso: Der grüne Hinweis erscheint, wenn die Wärmepumpe im Slot weniger als 50 % der geplanten Energie aufgenommen hat **und** mehr als 0,1 kWh fehlen. Läuft sie nur etwas schwächer als geplant, erscheint kein Hinweis. Beide Schwellen stehen getrennt von den Zwangs-Laden-Regeln als `params.max_ratio` und `params.min_shortfall_kwh` in der Wärmepumpen-Regel. Auch hier gibt es ohne gemessenen Slot-Mittelwert kein Urteil.
+
+Umgekehrt erscheint eine gelbe Warnung „Wärmepumpe: ohne Freigabe angesprungen“, wenn Earnie für den Slot keine Freigabe geplant hat, die Wärmepumpe aber mehr als 0,1 kWh aufgenommen hat (im Mittel mehr als 0,4 kW). Kurze Anläufe und Standby bleiben darunter. Die Schwelle steht als `params.min_energy_kwh` in der Regel. Ohne gemessenen Slot-Mittelwert gibt es auch hier kein Urteil. Läuft deine Wärmepumpe auch für Warmwasser und misst der Leistungswert das mit, kann die Warnung bei Warmwasserbereitung erscheinen; dann schaltest du die Regel ab oder erhöhst die Schwelle.
 
 **Regelwerk:** `config/deviation_rules.json` (Schema: `deviation_rules.schema.json`). Pflegehinweis: [Spec Soll-Ist §5.3](../dev/done/soll-ist-abweichung.md) (Entwickler-Doku).
 
@@ -151,6 +153,7 @@ Die Wärmepumpe („Freigabe, aber nicht angesprungen“) bewertet Earnie genaus
 | `battery_forced_charge_missing` | battery | Fehler |
 | `battery_forced_charge_target_missed` | battery | Warnung |
 | `wp_heating_enable_no_start` | wp_heating | Hinweis |
+| `wp_heating_runs_without_enable` | wp_heating | Warnung |
 | `swimspa_filter_should_run_missing` | pool_filter | Fehler |
 | `swimspa_filter_runs_unexpectedly` | pool_filter | Fehler |
 | `swimspa_filter_over_nominal` | pool_filter | Warnung |

@@ -125,6 +125,20 @@
             "message": "Wärmepumpe: Freigabe, aber nicht angesprungen ({ratio_pct:.0f} %, Soll {soll_kwh:.2f} kWh, Ist {ist_kwh:.2f} kWh)"
         },
         {
+            "id": "wp_heating_runs_without_enable",
+            "enabled": true,
+            "category": "warning",
+            "priority": 38,
+            "scope": "wp_heating",
+            "when": [
+                "power_energy_without_soll"
+            ],
+            "params": {
+                "min_energy_kwh": 0.1
+            },
+            "message": "Wärmepumpe: ohne Freigabe angesprungen (Ist {ist_kwh:.2f} kWh)"
+        },
+        {
             "id": "swimspa_filter_should_run_missing",
             "enabled": true,
             "category": "error",
