@@ -35,7 +35,8 @@
                 "ess.default_5kwh.sens_ess_power": "",
                 "ess.default_5kwh.set_ess_charge_power_limit": "",
                 "ess.default_5kwh.set_ess_discharge_power_limit": "",
-                "ess.default_5kwh.set_ess_active_power": ""
+                "ess.default_5kwh.set_ess_active_power": "",
+                "ess.default_5kwh.set_ess_mode": ""
             },
             "battery_wear": {
                 "enabled": true,
@@ -63,7 +64,8 @@
                 "ess.upgrade_10kwh.sens_ess_power": "",
                 "ess.upgrade_10kwh.set_ess_charge_power_limit": "",
                 "ess.upgrade_10kwh.set_ess_discharge_power_limit": "",
-                "ess.upgrade_10kwh.set_ess_active_power": ""
+                "ess.upgrade_10kwh.set_ess_active_power": "",
+                "ess.upgrade_10kwh.set_ess_mode": ""
             },
             "battery_wear": {
                 "enabled": true,

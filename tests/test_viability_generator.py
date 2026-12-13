@@ -317,6 +317,16 @@ def test_list_may_fix_roof_and_battery_per_house(params):
             params_mod.validate_house(_house(**bad), params, "t")
 
 
+def test_study_environment_pack_is_on_the_current_data_model():
+    """Found 2026-12-13: make_houses builds with ``studies/poc_cloud/pack`` as Earnie environment, and that pack had
+    fallen six migration steps behind (wallbox charger keys among them), so every build failed on loading config."""
+    from runtime_store.migration import plan_migration
+
+    plan = plan_migration(REPO_ROOT / "studies" / "poc_cloud" / "pack" / "config")
+    assert plan.pending_step_ids == ()
+    assert not plan.blockers
+
+
 def test_house_list_does_not_overwrite_a_pack_with_results(params, tmp_path):
     (tmp_path / "packs" / "T" / "results").mkdir(parents=True)
     with pytest.raises(SystemExit, match="Ergebnisse"):

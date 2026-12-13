@@ -10,12 +10,12 @@
         "hint": {
             "label": "Hinweis",
             "symbol": "triangle-up",
-            "color": "#f1c40f"
+            "color": "#27ae60"
         },
         "warning": {
             "label": "Warnung",
             "symbol": "diamond",
-            "color": "#e67e22"
+            "color": "#f1c40f"
         },
         "error": {
             "label": "Fehler",
@@ -85,9 +85,29 @@
             "scope": "battery",
             "when": [
                 "mode_is_forced_charge",
-                "battery_power_below_tolerance"
+                "battery_charge_energy_below_ratio"
             ],
-            "message": "Zwangs-Laden nicht ausgeführt"
+            "message": "Zwangs-Laden: Zielenergie deutlich verfehlt ({ratio_pct:.0f} %, Soll {soll_kwh:.2f} kWh, Ist {ist_kwh:.2f} kWh)",
+            "params": {
+                "max_ratio": 0.6,
+                "min_shortfall_kwh": 0.1
+            }
+        },
+        {
+            "id": "battery_forced_charge_target_missed",
+            "enabled": true,
+            "category": "warning",
+            "priority": 78,
+            "scope": "battery",
+            "when": [
+                "mode_is_forced_charge",
+                "battery_charge_energy_below_ratio"
+            ],
+            "params": {
+                "max_ratio": 0.8,
+                "min_shortfall_kwh": 0.1
+            },
+            "message": "Zwangs-Laden: Zielenergie nicht erreicht ({ratio_pct:.0f} %, Soll {soll_kwh:.2f} kWh, Ist {ist_kwh:.2f} kWh)"
         },
         {
             "id": "wp_heating_enable_no_start",
@@ -96,9 +116,13 @@
             "priority": 40,
             "scope": "wp_heating",
             "when": [
-                "power_mismatch_positive"
+                "power_energy_below_ratio"
             ],
-            "message": "Wärmepumpe: Freigabe, aber nicht angesprungen (Soll {soll_kw:.2f} kW, Ist {ist_kw:.2f} kW)"
+            "message": "Wärmepumpe: Freigabe, aber nicht angesprungen ({ratio_pct:.0f} %, Soll {soll_kwh:.2f} kWh, Ist {ist_kwh:.2f} kWh)",
+            "params": {
+                "max_ratio": 0.5,
+                "min_shortfall_kwh": 0.1
+            }
         },
         {
             "id": "swimspa_filter_should_run_missing",
