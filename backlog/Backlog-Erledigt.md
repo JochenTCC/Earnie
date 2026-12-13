@@ -2,6 +2,11 @@
 
 Archive of completed work. Open todos → [Backlog.md](Backlog.md) · Bugfixes → [Backlog-Bugfixes.md](Backlog-Bugfixes.md).
 
+### Viability study — pack template refused since the wallbox key check (2026-12-13)
+
+- [x] **Study build stopped at import** `[bug]`: the study's pack template (`studies/poc_cloud/pack/config/components.json`) carried `set_evcs_max_current` next to `evcs.ev.set_evcs_max_current` since data model 6 (`819fc962`); the refusal of two keys of one charger kind (`c29cd5bd`, 2026-11-30) stopped every `make_houses` run before the first house.
+  - **Done (2026-12-13, `main`):** the template's wallbox uses only `evcs.ev.*` (what the migration step `dm6.wallbox_charger_keys` writes; the other pending template migrations were left out, they would change tariffs and grid fees of the study). Test `tests/test_study_template_pack_regression.py` (wallboxes normalize, house profiles load), red on the old template.
+
 ### Reference ladder — L2 heat pump rules inside the store (2026-12-13)
 
 - [x] **L2 heat pump rules ignored the store** `[bug]`: the standard rules (L2) moved a heat pump's energy without any thermal bound, while L3 plans inside the SE's store balance (`optimizer/hp_store.py`). Found in a viability-study sample (study house with a 615 l store): L2 pulled up to 8.8 kWh of electricity forward into the PV surplus and held 7 kWh back in a lock, L3 stayed within about ±2 kWh. That broke the fairness rule "same windows and constraints" (spec § 3.2) and made L2 − L3 too small for every house with a heat pump and a store; since HeatControl P4 (`98dbacaf`, house mass out of the level) the gap grew.
