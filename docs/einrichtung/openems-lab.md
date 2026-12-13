@@ -41,3 +41,43 @@ Stack beenden:
 ```powershell
 docker compose --project-directory . -f docker/compose/openems-lab.yml down
 ```
+
+## Earnie-Box (Testaufbau auf dem Raspberry Pi 5)
+
+Die Datei [`docker/compose/earnie-box.yml`](../../docker/compose/earnie-box.yml) ist der Testaufbau der Earnie-Box. Sie unterscheidet sich vom Lab:
+
+| | Lab (`openems-lab.yml`) | Box (`earnie-box.yml`) |
+| --- | --- | --- |
+| Earnie | aus dem Quellcode gebaut | fertiges Image von GHCR (arm64 und amd64), Version über `EARNIE_IMAGE_TAG` |
+| OpenEMS UI | ja | nein; für Tests als Zusatzdatei |
+| Szenario-Explorer | nein | nein |
+| Neustart nach Stromausfall | nein | ja (`unless-stopped`) |
+| Containerlogs | unbegrenzt | begrenzt (10 MB × 3 je Container) |
+| REST von Edge (8084) | im LAN | nur auf dem Pi selbst |
+
+Das Image läuft auf Pi 4 und Pi 5 (beide arm64), vorausgesetzt ist ein 64-Bit-Raspberry-Pi-OS.
+
+Erstinstallation im Projektordner auf dem Pi (z. B. `/opt/earnie-box/`):
+
+```bash
+mkdir -p earnie_env/config earnie_env/runtime docker/compose
+# earnie-box.yml (und für Tests earnie-box.test-ui.yml) nach docker/compose/ kopieren
+docker compose --project-directory . -f docker/compose/earnie-box.yml up -d
+```
+
+Danach OpenEMS einrichten und den `ehal`-Block in `earnie_env/config/config.json` eintragen wie im Lab (Vorlage [`ehal.openems.snippet.json`](../../share/config/ehal.openems.snippet.json), `base_url` `http://openems-edge:8084`), dann Earnie neu starten:
+
+```bash
+docker compose --project-directory . -f docker/compose/earnie-box.yml restart earnie
+```
+
+Die REST-Prüfung geht auf der Box nur vom Pi aus, z. B. `curl -u x:admin http://127.0.0.1:8084/rest/channel/_sum/EssSoc`. Die Felix-Konsole ist im LAN unter `http://<pi-ip>:8080/system/console/configMgr` erreichbar; das Standardpasswort `admin` vor dem Echtbetrieb ändern.
+
+**Erste Tests mit OpenEMS-Oberfläche:** Die Zusatzdatei [`earnie-box.test-ui.yml`](../../docker/compose/earnie-box.test-ui.yml) startet die OpenEMS UI (Port 8088) und öffnet den Websocket von Edge (Port 8085). Sie gehört nicht zur ausgelieferten Box. `OPENEMS_UI_WEBSOCKET_HOST` muss die LAN-IP des Pi sein, sonst startet der Stack nicht:
+
+```bash
+export OPENEMS_UI_WEBSOCKET_HOST=<pi-ip>
+docker compose --project-directory . -f docker/compose/earnie-box.yml -f docker/compose/earnie-box.test-ui.yml up -d
+```
+
+Für Messungen von Arbeitsspeicher und Schreiblast die Zusatzdatei weglassen. Die Zeiten eines Optimierungszyklus schreibt Earnie mit `EARNIE_CYCLE_TIMING=1` nach `runtime/timing/cycles.jsonl` (siehe [Betrieb](betrieb.md#umgebungsvariablen-optional)).

@@ -1,0 +1,39 @@
+# Earnie-Box – Zusatz NUR für Tests: OpenEMS UI (AGPL) und Edge-Websocket.
+#
+# Nie Teil der ausgelieferten Box. Mit der Box-Datei zusammen starten:
+#   docker compose --project-directory . \
+#     -f docker/compose/earnie-box.yml -f docker/compose/earnie-box.test-ui.yml up -d
+# Ohne die Oberfläche weiter (Container entfernen):
+#   docker compose --project-directory . \
+#     -f docker/compose/earnie-box.yml -f docker/compose/earnie-box.test-ui.yml down openems-ui
+#   docker compose --project-directory . -f docker/compose/earnie-box.yml up -d
+#
+# OPENEMS_UI_WEBSOCKET_HOST muss die LAN-IP des Pi sein (der Browser verbindet sich direkt mit Edge).
+# In Edge (Felix) muss "Controller Api Websocket" auf Port 8085 laufen.
+# UI: http://<pi-ip>:8088 (admin/admin)
+#
+# Für Messungen nach Entwicklungsplan M-HW diese Datei weglassen: Die Box läuft ohne Oberfläche.
+
+services:
+  openems-edge:
+    ports:
+      - "8085:8085"
+
+  openems-ui:
+    image: openems/ui-edge:2026.7.0
+    container_name: openems_ui
+    restart: unless-stopped
+    volumes:
+      - openems-ui-conf:/etc/nginx:rw
+      - openems-ui-log:/var/log/nginx:rw
+    environment:
+      - WEBSOCKET_HOST=${OPENEMS_UI_WEBSOCKET_HOST:?set OPENEMS_UI_WEBSOCKET_HOST to the LAN IP of the Pi}
+      - WEBSOCKET_PORT=8085
+    ports:
+      - "8088:80"
+    depends_on:
+      - openems-edge
+
+volumes:
+  openems-ui-conf:
+  openems-ui-log:

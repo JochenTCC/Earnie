@@ -1,0 +1,80 @@
+# Earnie-Box (Raspberry Pi 5, arm64) – Earnie + OpenEMS Edge, Testaufbau
+#
+# Zwei Container auf einem Gerät:
+#   earnie        – vorgefertigtes Multi-Arch-Image von GHCR (Streamlit-UI + main.py)
+#   openems-edge  – OpenEMS Edge als Smarthome-Backend; Earnie spricht nur REST (Port 8084)
+#
+# Bewusst NICHT enthalten:
+#   - OpenEMS UI (AGPL): Für erste Tests gibt es die Zusatzdatei earnie-box.test-ui.yml.
+#   - Szenario-Explorer: läuft nicht auf der Box (EARNIE_UI_MODES ohne scenario_explorer).
+#   - Port 8541 (Rückkanal Loxone-Miniserver): die Box nutzt OpenEMS, nicht Loxone.
+#
+# Erstinstallation (z. B. /opt/earnie-box/ auf dem Pi):
+#   1. mkdir -p earnie_env/config earnie_env/runtime docker/compose
+#      und diese Datei nach docker/compose/earnie-box.yml kopieren
+#   2. docker compose --project-directory . -f docker/compose/earnie-box.yml up -d
+#      (fehlende Dateien wie config.json legt der Entrypoint von Earnie an)
+#   3. OpenEMS einrichten (Simulatoren bzw. Geräte, Controller Api Rest/Json ReadWrite auf 8084):
+#      Felix http://<pi-ip>:8080/system/console/configMgr (admin/admin – vor dem Echtbetrieb ändern)
+#      oder für Tests mit Oberfläche: earnie-box.test-ui.yml
+#   4. In earnie_env/config/config.json den Block "ehal" eintragen
+#      (Vorlage share/config/ehal.openems.snippet.json, base_url http://openems-edge:8084),
+#      dann: docker compose --project-directory . -f docker/compose/earnie-box.yml restart earnie
+#   Schritt-für-Schritt: docs/einrichtung/openems-lab.md (Abschnitt Earnie-Box)
+#
+# Earnie-Version: EARNIE_IMAGE_TAG (z. B. 3.1.0 oder next). Für Messungen eine feste Version setzen.
+# Zyklus-Zeiten messen: EARNIE_CYCLE_TIMING=1 setzen, schreibt runtime/timing/cycles.jsonl.
+#
+# UI im LAN: http://<pi-ip>:8501
+
+name: earnie-box
+
+x-box-logging: &box-logging
+  # Logs schonen die SD-Karte: begrenzte, komprimierte Dateien statt unbegrenztem json-file.
+  driver: local
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  earnie:
+    image: ghcr.io/jochentcc/earnie-energy:${EARNIE_IMAGE_TAG:-latest}
+    container_name: earnie-box
+    # unless-stopped: startet nach Stromausfall / Neustart des Pi wieder (on-failure tut das nicht).
+    restart: unless-stopped
+    ports:
+      - "8501:8501"
+    volumes:
+      - ./earnie_env/config:/app/config
+      - ./earnie_env/runtime:/app/runtime
+    environment:
+      TZ: ${TZ:-Europe/Vienna}
+      # Volumes mount host …/{config,runtime} → /app/{config,runtime}; ENV_PATH=. derives both.
+      EARNIE_ENV_PATH: .
+      EARNIE_STRICT_TARIFF_VALIDATE: "1"
+      # Kein Loxone auf der Box.
+      EARNIE_VERIFY_LOXONE_ON_START: "0"
+      EARNIE_AUTO_START_MAIN: "1"
+      EARNIE_UI_MODES: sunset2sunset,live_environment
+      EARNIE_CYCLE_TIMING: ${EARNIE_CYCLE_TIMING:-0}
+    logging: *box-logging
+    depends_on:
+      - openems-edge
+
+  openems-edge:
+    image: openems/edge:2026.7.0
+    container_name: openems_edge
+    restart: unless-stopped
+    volumes:
+      - openems-edge-conf:/var/opt/openems/config:rw
+      - openems-edge-data:/var/opt/openems/data:rw
+    ports:
+      # Felix-Konsole für Einrichtung und Service im LAN.
+      - "8080:8080"
+      # REST nur lokal auf dem Pi (curl-Checks); Earnie erreicht Edge über das Compose-Netz.
+      - "127.0.0.1:8084:8084"
+    logging: *box-logging
+
+volumes:
+  openems-edge-conf:
+  openems-edge-data:
