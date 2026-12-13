@@ -243,22 +243,21 @@ def _create_profile(page: Ui) -> None:
 
 
 def _add_heating(page: Ui) -> None:
-    """Heizung an, Wohnfläche, dann „Haus Wärme“ über den Button der Heizungsgruppe.
+    """Heizung an (legt das Heizsystem „Haus Wärme“ an), dann die Wohnfläche.
 
-    The consumer's heat demand comes from the Open-Meteo archive at the profile location;
-    its caption names the archive year once the climate data has loaded.
+    The heating system's heat demand comes from the Open-Meteo archive at the profile
+    location; its caption names the archive year once the climate data has loaded.
     """
     p = _PROFILE_ID
     _click(page, _widget(page, "house_profile_group_heating").locator("summary"))
     _click(page, _widget(page, f"{p}__house_heating_enabled").locator("label"))
     _type(page, f"{p}__house_thermal_area", _LIVING_AREA_M2)
-    _click(page, _widget(page, f"{p}__house_heating_goto_consumer").get_by_role("button"))
-    consumers = _widget(page, "house_profile_group_consumers")
-    expect(_widget(page, f"{p}__hc_g0_type_0").get_by_role("combobox")).to_have_value(
+    heating = _widget(page, "house_profile_group_heating")
+    expect(_widget(page, f"{p}__hc_g0_label_0").locator("input")).to_have_value(
         "Haus Wärme", timeout=_STEP_TIMEOUT_MS
     )
-    expect(consumers).to_contain_text("Basis: Open-Meteo-Archiv", timeout=_STEP_TIMEOUT_MS)
-    expect(consumers).not_to_contain_text("nicht erreichbar", timeout=_STEP_TIMEOUT_MS)
+    expect(heating).to_contain_text("Basis: Open-Meteo-Archiv", timeout=_STEP_TIMEOUT_MS)
+    expect(heating).not_to_contain_text("nicht erreichbar", timeout=_STEP_TIMEOUT_MS)
 
 
 def _add_inverter_and_pv(page: Ui) -> None:

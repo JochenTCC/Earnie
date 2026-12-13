@@ -627,15 +627,14 @@ def _render_thermal_solar_fields(
     index: int,
     *,
     session_scope: str,
-    default_tilt: float | None = None,
-    default_azimuth: float | None = None,
 ) -> dict:
-    if default_tilt is None:
-        default_tilt = consumer_default("solar_thermal_tilt_deg")
-    if default_azimuth is None:
-        default_azimuth = consumer_default("solar_thermal_azimuth_deg")
-    tilt_fallback = int(thermal.get("solar_thermal_tilt_deg", default_tilt))
-    azimuth_fallback = int(thermal.get("solar_thermal_azimuth_deg", default_azimuth))
+    """Collector fields; a new collector starts from the consumer defaults."""
+    tilt_fallback = int(
+        thermal.get("solar_thermal_tilt_deg", consumer_default("solar_thermal_tilt_deg"))
+    )
+    azimuth_fallback = int(
+        thermal.get("solar_thermal_azimuth_deg", consumer_default("solar_thermal_azimuth_deg"))
+    )
     return {
         "solar_thermal_area_m2": labeled_number_input(
             "Solar-Kollektor Fläche (m²)",
