@@ -966,13 +966,7 @@ def _pool_filter_form_app():
 
     from house_config.profiles_consumers import _normalize_consumer
     from ui.house_config_profile_consumers import _render_consumer_form_body
-    from ui.house_config_profile_session import _scoped_key
 
-    # The group „Heizung“ renders first and leaves its values for the consumer forms.
-    st.session_state[_scoped_key("t", "house_heating_state")] = {
-        "heating_enabled": True,
-        "persons": 4,
-    }
     consumer = _normalize_consumer(
         {
             "id": "pool_filter",
@@ -984,7 +978,12 @@ def _pool_filter_form_app():
         "p",
     )
     st.session_state["form_item"] = _render_consumer_form_body(
-        consumer, 0, consumers=[consumer], latitude=47.4, longitude=9.7, session_scope="t"
+        consumer,
+        0,
+        internal_gain_shown=True,
+        latitude=47.4,
+        longitude=9.7,
+        session_scope="t",
     )
 
 
@@ -1032,15 +1031,15 @@ def _pool_filter_edit_app():
     import streamlit as st
 
     from ui.house_config_profile_consumers import _render_consumer_form_body
-    from ui.house_config_profile_session import _scoped_key
 
-    st.session_state[_scoped_key("t", "house_heating_state")] = {
-        "heating_enabled": True,
-        "persons": 4,
-    }
     consumer = st.session_state["consumer_in"]
     st.session_state["form_item"] = _render_consumer_form_body(
-        dict(consumer), 0, consumers=[consumer], latitude=47.4, longitude=9.7, session_scope="t"
+        dict(consumer),
+        0,
+        internal_gain_shown=True,
+        latitude=47.4,
+        longitude=9.7,
+        session_scope="t",
     )
 
 

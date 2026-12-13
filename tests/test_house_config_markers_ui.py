@@ -2,23 +2,9 @@
 from __future__ import annotations
 
 from ui.house_config_profile_form import (
-    _live_markers_enabled,
     _merge_passthrough_consumer_fields,
     _preserved_appliance_power_source,
 )
-
-
-def test_live_markers_enabled_follows_ui_modes(monkeypatch) -> None:
-    monkeypatch.setattr(
-        "ui.mode_selector.get_enabled_ui_mode_keys",
-        lambda: ["sunset2sunset", "scenario_explorer"],
-    )
-    assert _live_markers_enabled() is False
-    monkeypatch.setattr(
-        "ui.mode_selector.get_enabled_ui_mode_keys",
-        lambda: ["sunset2sunset", "live_environment"],
-    )
-    assert _live_markers_enabled() is True
 
 
 def test_preserved_appliance_power_source() -> None:

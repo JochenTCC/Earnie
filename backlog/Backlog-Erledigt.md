@@ -2,6 +2,21 @@
 
 Archive of completed work. Open todos → [Backlog.md](Backlog.md) · Bugfixes → [Backlog-Bugfixes.md](Backlog-Bugfixes.md).
 
+### House profile layout, stage 2 (2026-12-13)
+
+- [x] **House profile layout, stage 2** `[feat]`: design [`docs/dev/house-profile-layout.md`](../docs/dev/house-profile-layout.md) §§ 5, 6 (stage 1: see below). Decisions of the maintainer (2026-12-13): switching „Heizung betrachten“ on creates the heating system; the PV suggestion values stay (they are not dead, see § 5); the ID button and the EHAL-Com hints are removed.
+  - **Done (2026-12-13, `main`):**
+    - Order: Verbraucher before Heizung, then Kühlung, Abwesenheit, CSV; the consumer forms read only „Heizung betrachten“ before the switch renders, the Grundlast balance and the household reference are slots filled later (`ui/house_config_profile_form.py`, `ui/house_config_profile_groups.py`).
+    - Variant 1: the „Haus Wärme“ row renders as block „Heizsystem“ under „Gebäude“ in the group „Heizung“ (`ui/house_config_profile_heating_system.py`), keeps its list place and index-based widget keys; „Haus Wärme“ left the type select; switching the heating on creates a missing row, a profile opened with heating on and no row shows a warning and „Heizsystem anlegen“ (opening never writes). The old hint / jump module `ui/house_config_heating_hint.py` and the „Haus Wärme“ branch of the consumer title preview are gone.
+    - Absence setback („Heizung absenken wenn abwesend“, Temperaturabsenkung) in the group „Abwesenheit“, same keys and key order in `thermal`.
+    - „Interner Gewinn“ only with heating or cooling on; hidden, the form writes the start value (stored or type default).
+    - Basislast-Verteilung at the end of the group „Historische Messdaten (CSV)“ (when Ist data exist).
+    - One auto-save call at the end of the tab.
+    - Obsolete: ID button and `_force_id_from_label` (consumer form and profile save), EHAL-Com hints and `_live_markers_enabled`; PV suggestion values captioned for PV fields only, a new collector starts from its own defaults. Setup assistant text „So wird das Ergebnis genauer“ points to the group Heizung.
+    - Same edits on the old and the new code (open twice, heating power, setback, consumer gain, heating off, annual kWh; profile with heating off) wrote byte-identical `house_profiles.json` and `components.json`.
+    - Tests: new `tests/apptest/test_house_profile_stage2_apptest.py` (14 AppTests: heating system location, type select, create on switch / by button without writing on open, collector defaults, setback, gain with heating / cooling / neither, Basislast-Verteilung, one save call, no ID button, no EHAL-Com hints); adjusted `test_house_profile_groups_apptest.py`, `test_heating_reference_change_apptest.py`, unit tests of the form signatures; removed `test_house_heating_hint_apptest.py`, `test_consumer_type_switch_apptest.py` (behaviour gone).
+    - User docs: user manual (Hausprofil anlegen, Haus-Wärme), `docs/konfiguration/flexible-verbraucher.md`, `verbrauchs-csv.md`, `einrichtungsassistent.md`.
+
 ### Soll-Ist — Heat pump runs without enable (2026-12-13)
 
 - [x] **Soll-Ist — Heat pump runs without enable** `[feature]`: Chart 1 shows a yellow warning when the heat pump draws energy in a slot for which Earnie planned no enable; counterpart of the green hint „Freigabe, aber nicht angesprungen“.

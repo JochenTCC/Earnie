@@ -24,7 +24,6 @@ from house_config.id_slug import slug_id
 
 ID_LOCKED_KEY = "id_locked"
 ID_PROVISIONAL_LABEL_KEY = "id_provisional_label"
-FORCE_ID_FROM_LABEL_KEY = "_force_id_from_label"
 
 _CONSUMER_BINDING_NAMESPACES = frozenset(
     {

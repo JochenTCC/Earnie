@@ -200,8 +200,8 @@ def _apply(proposal: Proposal) -> None:
 MORE_PRECISE: tuple[str, ...] = (
     "**Gemessenen Verbrauch hochladen:** Mit einer Verbrauchs-CSV (z. B. vom Smart Meter) rechnet "
     "Earnie mit Ihrem echten Tagesgang statt mit dem Richtwert (Hauskonfigurator → Hausprofil).",
-    "**Heizung anlegen:** Wärmepumpe oder Heizstab als eigene Verbraucher; ohne sie steckt "
-    "Heizstrom in der Grundlast (Hauskonfigurator → Hausprofil).",
+    "**Heizung anlegen:** Heizsystem mit Wärmepumpe, Wärmespeicher oder Heizstab; ohne Heizung "
+    "steckt Heizstrom in der Grundlast (Hauskonfigurator → Hausprofil, Gruppe Heizung).",
     "**Batterie und Wechselrichter genauer:** Leistung, Ladebereich und Wirkungsgrad aus dem "
     "Datenblatt (Hauskonfigurator → Komponenten).",
     "**PV genauer:** Verschattung und Horizont, mehrere Dachflächen (Hauskonfigurator → "

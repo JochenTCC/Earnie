@@ -143,7 +143,7 @@ Die Gesamt-CSV ist optional. Sie dient dem Abgleich Ist vs. Modell und ist die G
 
 Die Kennzahlen **Ist-Jahresverbrauch** und **Modell-Jahresverbrauch** beziehen sich auf die **letzten 8760 Stunden** der CSV (ca. 12 Monate), auch wenn die Datei länger ist. Monats- und Wochencharts nutzen die gesamte Zeitreihe.
 
-Im Abgleich **Ist vs. Modell** (Hauskonfigurator, Abschnitt **Gesamt-Lastverhalten**) lässt sich die Verteilung der Modell-Basislast wählen (`baseload_distribution` am Hausprofil):
+Für den Abgleich **Ist vs. Modell** (Hauskonfigurator, Abschnitt **Gesamt-Lastverhalten**) lässt sich die Verteilung der Modell-Basislast wählen (`baseload_distribution` am Hausprofil). Die Auswahl **Basislast-Verteilung** steht am Ende der Gruppe **Historische Messdaten (CSV)**, sobald eine Gesamt-CSV oder eine Bilanz vorliegt:
 
 | Modus | Verhalten |
 | ----- | --------- |

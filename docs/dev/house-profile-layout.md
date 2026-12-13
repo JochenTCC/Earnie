@@ -1,6 +1,6 @@
 # House profile page — parameter grouping and layout
 
-Status: **proposal** (UI only, no data-model change unless noted). Mockup: canvas "Hausprofil Neuordnung" (claude.ai artifact, private to the maintainer).
+Status: **stages 1 and 2 done** (stage 2 on 2026-12-13; UI only, no data-model change). Mockup: canvas "Hausprofil Neuordnung" (claude.ai artifact, private to the maintainer).
 
 Scope: the "Hausprofil" tab of the Hauskonfigurator (`ui/house_config_profile_form.py::render_house_profile_tab` and the modules it calls).
 
@@ -85,11 +85,11 @@ Cooling (F) depends on the "Haus Wärme" row in both variants; Variant 1 makes t
 
 | Parameter | Finding | Proposal |
 |---|---|---|
-| `default_pv_tilt` / `default_pv_azimuth` | Only a seed for new PV fields (`ui/planning_pv_form.py`) and the collector, plus a legacy fallback in `collector_surface_from_thermal`. `data/modeled_climate.pv_surface_from_profile` has no production caller (dead code). | **Obsolete candidate:** move to the PV-Felder tab or drop; collector gets its own defaults. Remove `pv_surface_from_profile`. |
+| `default_pv_tilt` / `default_pv_azimuth` | Seed for new PV fields (`ui/planning_pv_form.py`), fallback in `collector_surface_from_thermal`, and the PV surface of `data/modeled_climate.pv_surface_from_profile`. That function is **not dead** (the first version of this table was wrong): `ModeledClimateContext.for_house_profile` uses it for the PV of the cons_data synthesis from the house profile (`data/cons_data_house_profile.py`), and the scalar legacy scenario path (`_legacy_planning_systems`) too. | **Decided 2026-12-13:** keys and calculation stay; the fields stay in „Sonne & Horizont“, captioned as suggestion values for new PV fields only. A new collector starts from its own defaults (`solar_thermal_tilt_deg` / `_azimuth_deg`), no longer from the PV suggestion values. |
 | `house_heat_loss_kw_per_k` (H, "0 = auto") | Used, but third way to set the same quantity (class → HWB → H). | Keep, expert sub-expander only. |
-| "ID aus Bezeichnung übernehmen" | One-shot migration button for old ids. | Check whether any profile still needs it; else remove. |
-| EHAL-Com binding captions (`_live_markers_enabled`) | Docstring calls it legacy; only hint texts in several consumer types. | Reduce to one hint or remove. |
-| `absent_mode` on the profile | Operational live switch, not configuration. | Not obsolete; candidate to move to the Cockpit, show status only here. |
+| "ID aus Bezeichnung übernehmen" | One-shot migration button for old ids. | **Removed from the consumer form 2026-12-13** (with the `_force_id_from_label` flag of the profile save). Ids are locked and keyed into EHAL bindings; the button stays on the PV, inverter and battery forms. |
+| EHAL-Com binding captions (`_live_markers_enabled`) | Docstring calls it legacy; only hint texts in several consumer types. | **Removed 2026-12-13** (EV, thermal_rc, heating system, and the helper). |
+| `absent_mode` on the profile | Operational live switch, not configuration. | Moved to the Cockpit (Cockpit P3, migration `dm6.house_absent_switch_removal`); the group „Abwesenheit“ shows the state. |
 | `plant.pv_covers_all_inverters` | Silently popped on grid-meter save (`ui/house_config_plant.py`). | Not a field; move the cleanup to `runtime_store/migration/`. |
 
 ## 6. Staging
@@ -117,13 +117,23 @@ Acceptance: opening a saved profile and leaving the page writes nothing, and eve
 - EV: "Mindest-Ladedauer" and MILP tuning in a nested "Erweitert" expander.
 - Unchanged in stage 1: heating setback stays in E (control), "Interner Gewinn" always shown, both auto-save calls, Basislast-Verteilung inside the chart view, PV defaults kept.
 
-### Stage 2 — after the beta
+### Stage 2 — done 2026-12-13
 
-Variant 1 ("Haus Wärme" fields into E), consumers before heating (split state from rendering), absence merged (setback into I), "Interner Gewinn" hidden without heating/cooling (value passed through), one auto-save call, Basislast-Verteilung into G, obsolete parameters (§5), `absent_mode` to the Cockpit.
+Variant 1 ("Haus Wärme" fields into E), consumers before heating (split state from rendering), absence merged (setback into I), "Interner Gewinn" hidden without heating/cooling (value passed through), one auto-save call, Basislast-Verteilung into G, obsolete parameters (§5). `absent_mode` went to the Cockpit separately (Cockpit P3).
+
+As built:
+
+- Render order: header, A, B, C, H, **D Verbraucher**, **E Heizung**, F Kühlung, **I Abwesenheit**, G CSV + Gesamt-Lastverhalten, one auto-save at the end.
+- The consumer forms need only „Heizung betrachten“ (for the gain visibility), read from the session before the switch renders (`heating_enabled_now`, `cooling_enabled_now` in `ui/house_config_profile_groups.py`). The balance below the consumers and the household reference are slots (`st.container`) filled once heating and cooling are known; the forms and the heating system merge in `_sync_consumers` (`ui/house_config_profile_form.py`).
+- Variant 1: the `thermal_annual` row keeps its place in the consumer list and its **index-based widget keys** (`hc_g{gen}_heat_power_{index}` …); the re-keying to a stable heating key proposed in § 4 was not needed, because removing a consumer already bumps the generation and clears the widget state. The block „Heizsystem“ renders in a slot under „Gebäude“, after the state is stored (its heat-load hint and year estimate read the control and gain fields below it): `ui/house_config_profile_heating_system.py`. „Haus Wärme“ is no longer an option of the type select. Switching „Heizung betrachten“ on creates a missing row (`on_change`); a profile opened with the switch on and no row shows a warning and the button „Heizsystem anlegen“, so opening never writes.
+- The setback fields keep their slot (and key order) in the `thermal` block; the group „Abwesenheit“ renders them and writes into the heating state (`render_absence_setback`).
+- „Interner Gewinn“ hidden: the form writes the value the field would have started with (stored value for the same type, else the type default), so the file does not change.
+- Basislast-Verteilung: radio in a slot at the end of the CSV group, shown when Ist data exist (as before inside the chart view).
+- Check: the same edits (open twice, heating power, setback, consumer gain, heating off, annual kWh; a profile with heating off) on the old and the new code wrote byte-identical `house_profiles.json` and `components.json` after every step.
 
 ## 7. Implementation notes
 
-- No JSON change for the regrouping itself; no config migration needed. Variant 1 changes how the `thermal_annual` row is created — still no schema change, but a behaviour change to test (new profile, heating on/off, cooling without heating).
+- No JSON change for the regrouping itself; no config migration needed. Variant 1 changes how the `thermal_annual` row is created — still no schema change, but a behaviour change to test (new profile, heating on/off, cooling without heating): `tests/apptest/test_house_profile_stage2_apptest.py`.
 - Render order constraint: `house_heating_state` must be set before consumer forms render (`RuntimeError` otherwise). With D before E, the heating section must compute its state first and render later, or the state must be split from rendering.
 - The household reference line already uses a placeholder slot (`household["slot"]`); the same pattern fits the balance box in D and group status titles that need values computed later.
 - One auto-save call at the end of the tab.

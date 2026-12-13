@@ -1,10 +1,13 @@
-"""House-profile group „Heizung“ (building, control, gains) with the switch „Heizung betrachten“.
+"""House-profile group „Heizung“ with the switch „Heizung betrachten“: building, heating
+system („Haus Wärme“), control, gains; the absence setback renders in the group „Abwesenheit“.
 
 The building's thermal properties belong to the house (``house_config.house_thermal``). Off
-(default for a new house): the section's fields and the „Haus Wärme“ consumer are hidden and
-not planned; the stored values are kept and come back when the switch is turned on again.
+(default for a new house): the section's fields and the „Haus Wärme“ row are hidden and not
+planned; the stored values are kept and come back when the switch is turned on again.
 """
 from __future__ import annotations
+
+from typing import Callable
 
 import streamlit as st
 
@@ -40,6 +43,8 @@ from ui.house_config_profile_session import _scoped_key
 # Run-local copy of the section's values for the consumer forms rendered after it.
 _STATE_KEY = "house_heating_state"
 _HEAT_LOSS_KEY = "house_heat_loss_kw_per_k"
+_ABSENT_USE_KEY = "absent_mode_enabled"
+_ABSENT_REDUCTION_KEY = "absent_temp_reduction_c"
 _WINDOW_LABELS = {"s": "Süd", "e": "Ost", "w": "West", "n": "Nord"}
 _MASS_LABELS = {
     "leicht": "Leicht (50 Wh/m²K)",
@@ -53,7 +58,8 @@ def house_heating_state(session_scope: str) -> dict:
     state = st.session_state.get(_scoped_key(session_scope, _STATE_KEY))
     if not isinstance(state, dict):
         raise RuntimeError(
-            "Hausprofil: Gruppe „Heizung“ muss vor den Verbrauchern rendern."
+            "Hausprofil: Heizungszustand fehlt – die Gruppe „Heizung“ hat in diesem Lauf "
+            "noch nicht gerendert."
         )
     return state
 
@@ -287,10 +293,34 @@ def _render_comfort_fields(stored: dict, out: dict, *, session_scope: str) -> No
     # Rendered last (group „Experte“, ``_render_heat_loss_override``); the slot keeps the
     # key order of the saved block.
     out[_HEAT_LOSS_KEY] = None
-    out["absent_mode_enabled"] = bool(
+    # Rendered in the group „Abwesenheit“ (``render_absence_setback``). The slots keep the key
+    # order of the saved block and hold this run's values until then.
+    out[_ABSENT_USE_KEY] = bool(
+        st.session_state.get(
+            _scoped_key(session_scope, "house_thermal_absent_use"),
+            stored[_ABSENT_USE_KEY],
+        )
+    )
+    out[_ABSENT_REDUCTION_KEY] = float(
+        st.session_state.get(
+            _scoped_key(session_scope, "house_thermal_absent_reduction"),
+            stored[_ABSENT_REDUCTION_KEY],
+        )
+    )
+
+
+def render_absence_setback(state: dict, *, session_scope: str) -> None:
+    """Heating setback during absence (group „Abwesenheit“); only with the heating on.
+
+    Writes into the ``thermal`` block of ``state`` (slots set by the group „Heizung“).
+    """
+    if not state[HEATING_ENABLED_KEY]:
+        return
+    thermal = state[HOUSE_THERMAL_KEY]
+    thermal[_ABSENT_USE_KEY] = bool(
         labeled_checkbox(
-            "Absenken wenn abwesend",
-            value=bool(stored["absent_mode_enabled"]),
+            "Heizung absenken wenn abwesend",
+            value=bool(thermal[_ABSENT_USE_KEY]),
             key=_scoped_key(session_scope, "house_thermal_absent_use"),
             help=(
                 "Bei wirksamem Abwesenheitsmodus (Live): Solltemperatur − Absenkung, "
@@ -298,11 +328,11 @@ def _render_comfort_fields(stored: dict, out: dict, *, session_scope: str) -> No
             ),
         )
     )
-    out["absent_temp_reduction_c"] = float(
+    thermal[_ABSENT_REDUCTION_KEY] = float(
         labeled_number_input(
             "Temperaturabsenkung wenn abwesend (K)",
             min_value=0.0,
-            value=float(stored["absent_temp_reduction_c"]),
+            value=float(thermal[_ABSENT_REDUCTION_KEY]),
             step=0.5,
             ratios=WIDE_LABEL_RATIOS,
             key=_scoped_key(session_scope, "house_thermal_absent_reduction"),
@@ -311,25 +341,40 @@ def _render_comfort_fields(stored: dict, out: dict, *, session_scope: str) -> No
 
 
 def render_house_heating_section(
-    *, session_scope: str, existing: dict, persons: int, annual_kwh: float
-) -> dict:
-    """Switch plus building fields; returns ``heating_enabled``, ``persons``, ``thermal``.
+    *,
+    session_scope: str,
+    existing: dict,
+    persons: int,
+    annual_kwh: float,
+    render_system: Callable[[], tuple[int | None, dict | None]],
+) -> tuple[dict, tuple[int | None, dict | None]]:
+    """Switch, building fields, heating system, control, gains; returns the state and the
+    result of ``render_system`` (index and edited item of the „Haus Wärme“ row).
 
-    ``persons`` comes from the field „Personen im Haushalt“ next to the Jahresverbrauch (SUSI
-    P6). ``thermal`` is ``None`` for a house that never had the section on. With the switch
-    off the stored block passes through unchanged. The state also carries the profile's
-    ``baseload_internal_gain_factor`` and the internal-gain inputs of the „Haus Wärme“
-    preview (SUSI P2; other consumers as stored, they are auto-saved on every change).
+    State: ``heating_enabled``, ``persons``, ``thermal`` (``None`` for a house that never had
+    the section on; with the switch off the stored block passes through unchanged), the
+    profile's ``baseload_internal_gain_factor`` and the internal-gain inputs of the „Haus
+    Wärme“ preview (SUSI P2; other consumers as stored, they are auto-saved on every change).
+    ``persons`` comes from the field „Personen im Haushalt“ (SUSI P6).
+
+    ``render_system`` renders the block „Heizsystem“ below the building fields; it runs after
+    the state is stored, because its heat-load hint and year estimate read the building,
+    control and gain fields rendered below it. With the switch off it does not run.
     """
+    from ui.house_config_profile_heating_system import on_heating_switch
+
     enabled = bool(
         labeled_checkbox(
             "Heizung betrachten",
             value=bool(existing.get(HEATING_ENABLED_KEY, profile_default(HEATING_ENABLED_KEY))),
             key=_scoped_key(session_scope, "house_heating_enabled"),
+            on_change=on_heating_switch,
+            args=(session_scope,),
             help=(
-                "Ein: Earnie plant die Heizung (Verbraucher „Haus Wärme“) mit den "
-                "Gebäudedaten dieses Abschnitts. Aus: Heizung wird nicht geplant, ihr "
-                "Verbrauch bleibt in der Grundlast; eingegebene Werte bleiben gespeichert."
+                "Ein: Earnie plant die Heizung mit den Gebäudedaten und dem Heizsystem dieser "
+                "Gruppe; fehlt das Heizsystem, legt das Einschalten es an. Aus: Heizung wird "
+                "nicht geplant, ihr Verbrauch bleibt in der Grundlast; eingegebene Werte "
+                "bleiben gespeichert."
             ),
         )
     )
@@ -337,10 +382,11 @@ def render_house_heating_section(
     baseload_gain = normalize_baseload_gain_factor(
         existing.get(BASELOAD_GAIN_FACTOR_KEY), label="Hausprofil"
     )
+    system_slot = None
     if not enabled:
         st.caption(
-            "Heizung wird nicht betrachtet: kein Verbraucher „Haus Wärme“, der "
-            "Heizungsverbrauch bleibt in der Grundlast."
+            "Heizung wird nicht betrachtet: kein Heizsystem, der Heizungsverbrauch bleibt in "
+            "der Grundlast."
         )
         state = {
             HEATING_ENABLED_KEY: False,
@@ -355,11 +401,9 @@ def render_house_heating_section(
             stored[SOLAR_GAINS_KEY] = default_solar_gains_for_new_house(
                 float(stored["living_area_m2"])
             )
-        from ui.house_config_heating_hint import render_heating_consumer_hint
-
-        render_heating_consumer_hint(session_scope)
         st.markdown("**Gebäude**")
         thermal = _render_building_fields(stored, session_scope=session_scope)
+        system_slot = st.container()
         st.markdown("**Regelung**")
         _render_comfort_fields(stored, thermal, session_scope=session_scope)
         st.markdown("**Wärmegewinne**")
@@ -381,7 +425,10 @@ def render_house_heating_section(
         ],
     )
     st.session_state[_scoped_key(session_scope, _STATE_KEY)] = state
-    return state
+    if system_slot is None:
+        return state, (None, None)
+    with system_slot:
+        return state, render_system()
 
 
 def house_heating_payload(state: dict) -> dict:

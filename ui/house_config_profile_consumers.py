@@ -6,7 +6,6 @@ from ui.house_config_profile_session import (
     _bump_consumer_widget_gen,
     _clear_consumer_widget_keys,
     _consumer_type_options,
-    _other_consumers_have_thermal_annual,
     _scoped_key,
     _type_index,
 )
@@ -24,13 +23,8 @@ import streamlit as st
 
 from data.solar_horizon import stored_horizon_fields
 
-from house_config.entity_id_lock import (
-    FORCE_ID_FROM_LABEL_KEY,
-    ID_PROVISIONAL_LABEL_KEY,
-    is_id_locked,
-)
+from house_config.entity_id_lock import ID_PROVISIONAL_LABEL_KEY, is_id_locked
 from house_config.house_gains import INTERNAL_GAIN_FACTOR_KEY, default_consumer_gain_factor
-from house_config.id_slug import slug_id
 from house_config.profiles_consumers import NOMINAL_POWER_DEFAULT_KEY
 from house_config.thermal_labels import CONSUMER_TYPE_LABELS
 from ui.form_layout import (
@@ -45,12 +39,10 @@ def _render_consumer_form(
     consumer: dict,
     index: int,
     *,
-    consumers: list[dict],
     latitude: float,
     longitude: float,
     session_scope: str,
-    default_pv_tilt: float = 18.0,
-    default_pv_azimuth: float = 0.0,
+    internal_gain_shown: bool,
     horizon_fields: dict | None = None,
 ) -> dict:
     expander_title, annual, c_type = _consumer_expander_title(
@@ -92,98 +84,53 @@ def _render_consumer_form(
             return _render_consumer_form_body(
                 consumer,
                 index,
-                consumers=consumers,
                 latitude=latitude,
                 longitude=longitude,
                 session_scope=session_scope,
-                default_pv_tilt=default_pv_tilt,
-                default_pv_azimuth=default_pv_azimuth,
+                internal_gain_shown=internal_gain_shown,
                 horizon_fields=horizon_fields,
             )
     # Unreachable when expander runs; keep type-checkers happy if body returns.
     return dict(consumer)
 
-def _render_consumer_id_from_label(
-    consumer: dict,
-    index: int,
-    *,
-    session_scope: str,
-    label: str,
-) -> bool:
-    """One-shot: set frozen id from current Bezeichnung (existing ugly ids)."""
-    stable_id = str(consumer.get("id") or "").strip()
-    label_s = str(label or "").strip()
-    if not label_s or not stable_id:
-        return False
-    desired = slug_id(label_s)
-    if desired == stable_id:
-        return False
-    help_txt = (
-        f"Aktuelle ID `{stable_id}` → aus Bezeichnung `{desired}` "
-        "(EHAL-Slug; danach fest)."
-    )
-    return bool(
-        st.button(
-            "ID aus Bezeichnung übernehmen",
-            key=_scoped_key(session_scope, f"hc_id_from_label_{index}"),
-            help=help_txt,
-        )
-    )
-
-
 def _render_consumer_identity_fields(
     consumer: dict,
     index: int,
     *,
-    consumers: list[dict],
     session_scope: str,
-) -> tuple[str, str, float, bool]:
-    from ui.house_config_profile_house_thermal import house_heating_state
-
-    type_options = _consumer_type_options(
-        consumers,
-        index,
-        heating_enabled=bool(house_heating_state(session_scope)["heating_enabled"]),
-    )
+) -> tuple[str, str, float]:
+    """Typ, Bezeichnung, Nennleistung. „Haus Wärme“ (block „Heizsystem“ of the group
+    „Heizung“) has no type select: it is not one of the addable consumer types."""
     current_type = str(consumer.get("type", "generic"))
-    if (
-        current_type == "thermal_annual"
-        and _other_consumers_have_thermal_annual(consumers, index)
-    ):
-        st.warning(
-            "Nur ein Verbraucher vom Typ „Haus Wärme“ ist erlaubt. "
-            "Bitte einen anderen Typ wählen."
+    if current_type == "thermal_annual":
+        c_type = current_type
+    else:
+        type_options = _consumer_type_options()
+        c_type = labeled_selectbox(
+            "Typ",
+            options=type_options,
+            index=_type_index(current_type, type_options),
+            format_func=lambda value: CONSUMER_TYPE_LABELS.get(value, value),
+            key=_scoped_key(session_scope, f"hc_type_{index}"),
         )
-    type_key = _scoped_key(session_scope, f"hc_type_{index}")
-    label_key = _scoped_key(session_scope, f"hc_label_{index}")
-    c_type = labeled_selectbox(
-        "Typ",
-        options=type_options,
-        index=_type_index(current_type, type_options),
-        format_func=lambda value: CONSUMER_TYPE_LABELS.get(value, value),
-        key=type_key,
-    )
     c_label = labeled_text_input(
         "Bezeichnung",
         value=consumer.get("label", ""),
-        key=label_key,
-    )
-    force_id = _render_consumer_id_from_label(
-        consumer, index, session_scope=session_scope, label=c_label
+        key=_scoped_key(session_scope, f"hc_label_{index}"),
     )
     if c_type == "thermal_annual":
         # Generation field: rendered in the „Heizsystem“ section (same widget key).
-        return c_type, c_label, float(consumer.get("nominal_power_kw", 0.0)), force_id
+        return c_type, c_label, float(consumer.get("nominal_power_kw", 0.0))
     if c_type == "ev":
         # Data model 6: the EV's power follows from its charge currents (EV fields).
-        return c_type, c_label, 0.0, force_id
+        return c_type, c_label, 0.0
     nominal = labeled_number_input(
         "Nennleistung (kW)",
         min_value=0.0,
         value=float(consumer.get("nominal_power_kw", 0.0)),
         key=_scoped_key(session_scope, f"hc_nom_{index}"),
     )
-    return c_type, c_label, float(nominal), force_id
+    return c_type, c_label, float(nominal)
 
 
 def _dispatch_consumer_type_fields(
@@ -215,13 +162,7 @@ def _render_internal_gain_factor(
     consumer: dict, c_type: str, index: int, *, session_scope: str
 ) -> float:
     """Share of the consumer's electric energy that heats the house (SUSI P2)."""
-    stored = consumer.get(INTERNAL_GAIN_FACTOR_KEY)
-    same_type = str(consumer.get("type") or "generic") == c_type
-    value = (
-        float(stored)
-        if same_type and stored not in (None, "")
-        else default_consumer_gain_factor(c_type, consumer.get("id"))
-    )
+    value = _internal_gain_start_value(consumer, c_type)
     return float(
         labeled_number_input(
             "Interner Gewinn (Wärme)",
@@ -239,24 +180,33 @@ def _render_internal_gain_factor(
     )
 
 
+def _internal_gain_start_value(consumer: dict, c_type: str) -> float:
+    """Stored share for the same type, else the new type's default (field start value)."""
+    stored = consumer.get(INTERNAL_GAIN_FACTOR_KEY)
+    same_type = str(consumer.get("type") or "generic") == c_type
+    if same_type and stored not in (None, ""):
+        return float(stored)
+    return float(default_consumer_gain_factor(c_type, consumer.get("id")))
+
+
 def _render_consumer_form_body(
     consumer: dict,
     index: int,
     *,
-    consumers: list[dict],
     latitude: float,
     longitude: float,
     session_scope: str,
-    default_pv_tilt: float = 18.0,
-    default_pv_azimuth: float = 0.0,
+    internal_gain_shown: bool,
     horizon_fields: dict | None = None,
 ) -> dict:
+    """Fields of one consumer. ``internal_gain_shown``: „Interner Gewinn“ is an input only
+    with heating or cooling on; otherwise the start value is passed through unchanged."""
     consumer = _seed_ev_defaults_on_type_switch(
         consumer, index, session_scope=session_scope
     )
     _seed_consumer_provisional_label(consumer)
-    c_type, c_label, nominal, force_id = _render_consumer_identity_fields(
-        consumer, index, consumers=consumers, session_scope=session_scope
+    c_type, c_label, nominal = _render_consumer_identity_fields(
+        consumer, index, session_scope=session_scope
     )
     item: dict = {
         "label": c_label,
@@ -275,8 +225,6 @@ def _render_consumer_form_body(
     has_id = bool(str(consumer.get("id") or "").strip())
     if provisional and (not has_id or not is_id_locked(consumer)):
         item[ID_PROVISIONAL_LABEL_KEY] = provisional
-    if force_id:
-        item[FORCE_ID_FROM_LABEL_KEY] = True
     item.update(
         _dispatch_consumer_type_fields(
             consumer,
@@ -287,8 +235,6 @@ def _render_consumer_form_body(
             location={
                 "latitude": latitude,
                 "longitude": longitude,
-                "default_pv_tilt": default_pv_tilt,
-                "default_pv_azimuth": default_pv_azimuth,
                 **stored_horizon_fields(horizon_fields),
             },
         )
@@ -304,7 +250,12 @@ def _render_consumer_form_body(
     )
     if c_type != "thermal_annual":
         _render_consumer_operation_fields(
-            consumer, item, c_type, index, session_scope=session_scope
+            consumer,
+            item,
+            c_type,
+            index,
+            session_scope=session_scope,
+            internal_gain_shown=internal_gain_shown,
         )
     return item
 
@@ -321,9 +272,19 @@ def _seed_consumer_provisional_label(consumer: dict) -> None:
 
 
 def _render_consumer_operation_fields(
-    consumer: dict, item: dict, c_type: str, index: int, *, session_scope: str
+    consumer: dict,
+    item: dict,
+    c_type: str,
+    index: int,
+    *,
+    session_scope: str,
+    internal_gain_shown: bool,
 ) -> None:
-    """Group „Betrieb“: absent-mode opt-in and internal gain (all types but „Haus Wärme“)."""
+    """Group „Betrieb“: absent-mode opt-in and internal gain (all types but „Haus Wärme“).
+
+    The internal gain only acts on the house model (heating or cooling on); without both it is
+    not shown and the stored value (or the type's default) is written unchanged.
+    """
     st.markdown("**Betrieb**")
     item["absent_mode_enabled"] = labeled_checkbox(
         "Inaktiv wenn abwesend",
@@ -332,10 +293,13 @@ def _render_consumer_operation_fields(
         help=(
             "Bei wirksamem Abwesenheitsmodus (Live): Verbraucher ohne "
             "Live-Optimierung. Die Heizungs-Absenkung steht in der Gruppe "
-            "„Heizung“ (Regelung)."
+            "„Abwesenheit“."
         ),
     )
     # Last field of every consumer form (all types except „Haus Wärme“).
+    if not internal_gain_shown:
+        item[INTERNAL_GAIN_FACTOR_KEY] = _internal_gain_start_value(consumer, c_type)
+        return
     item[INTERNAL_GAIN_FACTOR_KEY] = _render_internal_gain_factor(
         consumer, c_type, index, session_scope=session_scope
     )

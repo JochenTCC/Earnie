@@ -8,7 +8,7 @@ Die Optimierung legt fest, **wann** die Verbraucher laufen. Ob die Anlage techni
 
 | Feld | Bedeutung |
 | ---- | --------- |
-| `id` / `id_locked` / `id_provisional_label` | Interne Kennung bzw. EHAL-Slug (z. B. `eauto`). Neue Einträge starten freigegeben (`id_locked: false`, Startwert in `id_provisional_label`). Die erste geänderte **Bezeichnung** setzt `id` aus dem Label und sperrt die Kennung. Bestehende Einträge ohne Flag gelten als gesperrt. Einmalig steht der UI-Button „ID aus Bezeichnung übernehmen“ zur Verfügung. |
+| `id` / `id_locked` / `id_provisional_label` | Interne Kennung bzw. EHAL-Slug (z. B. `eauto`). Neue Einträge starten freigegeben (`id_locked: false`, Startwert in `id_provisional_label`). Die erste geänderte **Bezeichnung** setzt `id` aus dem Label und sperrt die Kennung. Bestehende Einträge ohne Flag gelten als gesperrt. |
 | `name` / `label` | Anzeigename in Charts und UI |
 | `nominal_power_kw` | Nennleistung für die MILP |
 | `chart_color_index` | Optional: Farbindex 0–7 für Chart 1 und Sankey. Fehlt er, vergibt Earnie die Farbe automatisch (siehe [Charts](../ui/charts.md)). |
@@ -24,11 +24,11 @@ Die folgenden Hausprofil-Felder wirken nur in der **Live**-Optimierung; der Szen
 | Feld | Ort | Bedeutung |
 | ---- | --- | --------- |
 | `absent_mode_enabled` | Verbraucher | „Inaktiv wenn abwesend“. Bei wirksamem Modus nimmt Earnie diese Verbraucher aus der Live-MILP. Die Haus-Wärme hat das Feld nicht, sie wird über `thermal.absent_mode_enabled` abgesenkt. |
-| `thermal.absent_mode_enabled` | Profil (Gruppe Heizung) | „Absenken wenn abwesend“. Bei wirksamem Modus bleibt die Haus-Wärme in der Planung, mit abgesenkter Solltemperatur. |
-| `thermal.absent_temp_reduction_c` | Profil (Gruppe Heizung) | Absenkung in K; Live-Soll = `target_temp_c` − Absenkung. Warmwasser (`persons`) ist dann 0. |
+| `thermal.absent_mode_enabled` | Profil (Gruppe Abwesenheit) | „Heizung absenken wenn abwesend“. Bei wirksamem Modus bleibt die Haus-Wärme in der Planung, mit abgesenkter Solltemperatur. |
+| `thermal.absent_temp_reduction_c` | Profil (Gruppe Abwesenheit) | Absenkung in K; Live-Soll = `target_temp_c` − Absenkung. Warmwasser (`persons`) ist dann 0. |
 | `plant.ehal_bindings.sens_absent_mode` | Plant | Optionales Smarthome-Signal 0/1, per **oder** mit der Abwesenheit im Cockpit verknüpft. Live-Lesen über das aktive EHAL-Backend: Loxone-VO/Merker (Default-Name `Earnie_Abwesend`), HA-Entity (`binary_sensor` / `input_boolean` / …), OpenEMS-Kanal als `componentId/ChannelId` |
 
-Der Modus ist wirksam, sobald die Abwesenheit im [Cockpit](../user-manual/Benutzer-Handbuch-Earnie.md#cockpit) läuft (bis zum Rückkehrdatum) **oder** das EHAL-Live-Signal aktiv ist (alle Backends). Die Abwesenheit im Cockpit wirkt dabei **backend-unabhängig**; eine Abwesenheit aus dem Smarthome kann das Cockpit nicht aufheben. Der Hauskonfigurator zeigt in der Gruppe **Abwesenheit** nur den Zustand. Verbraucher mit Opt-in nimmt Earnie aus der Live-MILP-Liste. Die Haus-Wärme bleibt in der Optimierung, mit reduzierter Solltemperatur, wenn „Absenken wenn abwesend“ an ist. Die Energiereserven virtueller Powerstations hält Earnie im Abwesenheitsmodus nicht. Nach der Rückkehr lädt es sie neu, siehe [Virtuelle Powerstation](batterie-pv.md#reserve-abwesenheit).
+Der Modus ist wirksam, sobald die Abwesenheit im [Cockpit](../user-manual/Benutzer-Handbuch-Earnie.md#cockpit) läuft (bis zum Rückkehrdatum) **oder** das EHAL-Live-Signal aktiv ist (alle Backends). Die Abwesenheit im Cockpit wirkt dabei **backend-unabhängig**; eine Abwesenheit aus dem Smarthome kann das Cockpit nicht aufheben. Der Hauskonfigurator zeigt in der Gruppe **Abwesenheit** den Zustand und, bei eingeschalteter Heizung, die Absenkung. Verbraucher mit Opt-in nimmt Earnie aus der Live-MILP-Liste. Die Haus-Wärme bleibt in der Optimierung, mit reduzierter Solltemperatur, wenn „Heizung absenken wenn abwesend“ an ist. Die Energiereserven virtueller Powerstations hält Earnie im Abwesenheitsmodus nicht. Nach der Rückkehr lädt es sie neu, siehe [Virtuelle Powerstation](batterie-pv.md#reserve-abwesenheit).
 
 <a id="personen-richtwert-haushaltsstrom"></a>
 
@@ -55,13 +55,13 @@ Darunter vergleicht Earnie den **Haushaltsstrom** des Profils mit dem Richtwert 
 
 ## Gebäude / Wärmebedarf (Hausprofil)
 
-Die wärmetechnischen Eigenschaften gehören zum Haus, nicht zur Heizung. Im Hauskonfigurator stehen sie in der Gruppe **Heizung** des Hausprofils, vor den Verbrauchern: Gebäude, Regelung, Wärmegewinne und unter **Experte** der Verlustkoeffizient H.
+Die wärmetechnischen Eigenschaften gehören zum Haus, nicht zur Heizung. Im Hauskonfigurator stehen sie in der Gruppe **Heizung** des Hausprofils, nach den Verbrauchern: Gebäude, das Heizsystem, Regelung, Wärmegewinne und unter **Experte** der Verlustkoeffizient H. Die Absenkung bei Abwesenheit steht in der Gruppe **Abwesenheit**.
 
 **Schalter „Heizung betrachten“** (`heating_enabled`):
 
-- **Aus** (Standard für ein neues Haus): Gebäudefelder und Verbraucher „Haus Wärme“ sind ausgeblendet, die Heizung wird nicht geplant. Ihr Verbrauch bleibt in der Grundlast. Wer die Heizung nicht betrachten will, gibt hier nichts ein.
-- **An:** Earnie plant die Heizung mit den Gebäudedaten dieser Gruppe. Sie gelten für jedes Heizsystem und werden nur einmal eingegeben. Das Heizsystem selbst ist der Verbraucher „Haus Wärme“ unter **Verbraucher**; bei eingeschalteter Heizung muss es ihn geben, der Typ ist nur dann wählbar. Die Gruppe **Heizung** weist darauf hin: Der Button **„Haus Wärme“ anlegen** legt den Verbraucher an, wenn er fehlt, und öffnet sein Formular; gibt es ihn schon, springt **Zu „Haus Wärme“** dorthin.
-- Ausschalten löscht nichts: Gebäudedaten und Haus-Wärme bleiben gespeichert und sind beim Wiedereinschalten unverändert da. Ein Szenario, das für dieses Haus ein Heizsystem wählt, meldet bei ausgeschaltetem Schalter einen Fehler.
+- **Aus** (Standard für ein neues Haus): Gebäudefelder und Heizsystem sind ausgeblendet, die Heizung wird nicht geplant. Ihr Verbrauch bleibt in der Grundlast. Wer die Heizung nicht betrachten will, gibt hier nichts ein.
+- **An:** Earnie plant die Heizung mit den Gebäudedaten dieser Gruppe. Sie gelten für jedes Heizsystem und werden nur einmal eingegeben. Das Heizsystem selbst ist der Block **Heizsystem** unter den Gebäudedaten; in der Datei ist es der Verbraucher „Haus Wärme“ (`thermal_annual`), in der Liste der Verbraucher steht er nicht. Hat das Profil noch kein Heizsystem, legt das Einschalten es mit Vorschlagswerten an (Luft-Wärmepumpe, 10 kW, Heizflächenleistung 70 W/m²). Steht der Schalter schon auf an und fehlt das Heizsystem (z. B. nach einer Bearbeitung der Datei von Hand), zeigt die Gruppe einen Hinweis und den Button **Heizsystem anlegen**.
+- Ausschalten löscht nichts: Gebäudedaten und Heizsystem bleiben gespeichert und sind beim Wiedereinschalten unverändert da. Ein Szenario, das für dieses Haus ein Heizsystem wählt, meldet bei ausgeschaltetem Schalter einen Fehler.
 
 | Feld | Bedeutung |
 | ---- | --------- |
@@ -99,7 +99,7 @@ Fehlende Felder bekommen die Standardwerte aus `house_profiles.schema.json`. Ein
 | Quelle | Feld | Standard |
 | ------ | ---- | -------- |
 | Grundlast (Jahresverbrauch minus modellierte Verbraucher) | `baseload_internal_gain_factor` am Hausprofil; im Hauskonfigurator **Grundlast als Wärme im Haus** | 0,8 |
-| Geräte (Typ `generic`) | `internal_gain_factor` am Verbraucher; im Hauskonfigurator **Interner Gewinn (Wärme)**, letztes Feld des Verbrauchers | 0,8 |
+| Geräte (Typ `generic`) | `internal_gain_factor` am Verbraucher; im Hauskonfigurator **Interner Gewinn (Wärme)**, letztes Feld des Verbrauchers, sichtbar nur bei eingeschalteter Heizung oder Kühlung | 0,8 |
 | E-Auto (`ev`), Pool (`thermal_rc`), Poolfilter (`pool_filter`) | `internal_gain_factor` | 0 (außen) |
 | Haus Wärme (`thermal_annual`), Heizstab | `internal_gain_factor` | immer 0: ihre Wärme ist das Hausmodell selbst |
 
@@ -239,11 +239,11 @@ Der Verbraucher `type: thermal_annual` ist die Heizung des Hauses: Verweis auf d
 - **Nur Verweis am Verbraucher:** Die Felder der Wärmeerzeugung (`heat_source`, `heat_storage`, `parts`, `heating_power_kw`, `min_on_quarterhours`) gehören in den Katalog. Stehen sie oder `nominal_power_kw` zusätzlich am Verbraucher, lehnt Earnie die Datei beim Laden ab, statt sie still zu überschreiben.
 - **Hausprofil entfernen:** Das Referenzsystem bleibt im Katalog und ist danach eine gewöhnliche Variante (änderbar, im Szenario wählbar, entfernbar).
 
-Im Formular des Verbrauchers „Haus Wärme“ (Bereich **Hausprofil**, nur bei eingeschaltetem „Heizung betrachten“) stehen:
+Im Block **Heizsystem** der Gruppe **Heizung** (Hausprofil, nur bei eingeschaltetem „Heizung betrachten“) stehen:
 
-- **Solarthermie-Kollektor:** Fläche, Neigung, Azimut. Sie bleiben am Verbraucher.
-- **Heizsystem (Referenzsystem: …):** Wärmequelle, **Heizleistung (kW, thermisch)**, Wärmespeicher und Heizstab; bei Wärmepumpe und Stromheizung zusätzlich die Mindestlaufzeit und darunter die abgeleitete elektrische Leistung („≈ … kW elektrisch bei JAZ …“), bei einer Wärmepumpe außerdem die **Heizflächenleistung (W/m²)** mit der Vorlauftemperatur darunter. Sie landen beim Speichern im Katalogeintrag des Referenzsystems. Dieselben Felder hat das Formular einer Variante im Bereich **Heizsysteme**.
+- **Heizsystem (Referenzsystem: …):** Bezeichnung, Wärmequelle, **Heizleistung (kW, thermisch)**, Wärmespeicher und Heizstab; bei Wärmepumpe und Stromheizung zusätzlich die Mindestlaufzeit und darunter die abgeleitete elektrische Leistung („≈ … kW elektrisch bei JAZ …“), bei einer Wärmepumpe außerdem die **Heizflächenleistung (W/m²)** mit der Vorlauftemperatur darunter. Sie landen beim Speichern im Katalogeintrag des Referenzsystems. Dieselben Felder hat das Formular einer Variante im Bereich **Heizsysteme**.
 - **Heizlast-Richtwert** unter der Heizleistung des Referenzsystems: ein Hinweis zur Auslegung, den Earnie nie speichert, siehe [Heizlast-Richtwert](#haus-wärme-heizlast-richtwert).
+- **Solarthermie:** Kollektorfläche, Neigung, Azimut. Sie bleiben am Verbraucher. Ein neuer Kollektor startet mit 18° Neigung nach Süden.
 - Darunter die Schätzung für ein Jahr, gerechnet mit den Gebäudedaten des Hausprofils und dem Wetter des letzten vollständigen Jahres am Standort:
   - **Geschätzter Wärmebedarf (kWh_th/a)** als Hauptzahl: die Wärme, die das Heizsystem liefert (Raumwärme und Warmwasser abzüglich Solarthermie). Sie hängt fast nur vom Gebäude ab. Das Heizsystem wirkt nur über die Heizleistung (reicht sie an kalten Tagen nicht, liefert es weniger Wärme) und über den Verlust des Wärmespeichers.
   - **Strombedarf mit diesem Heizsystem (kWh/a)** bei Wärmepumpe und Stromheizung bzw. **Brennstoffbedarf mit diesem Heizsystem (kWh/a Endenergie)** bei Brennstoffen und Fernwärme: Wärmebedarf / JAZ bzw. Nutzungsgrad. Bei einer Wärmepumpe rechnet Earnie jede Stunde mit ihrem COP; über das Jahr ergibt das wieder ungefähr die JAZ.

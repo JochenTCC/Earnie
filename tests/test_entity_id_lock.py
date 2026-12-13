@@ -8,7 +8,6 @@ import pytest
 from ehal.ess_fields import ess_field
 from ehal.flex_fields import flex_field
 from house_config.entity_id_lock import (
-    FORCE_ID_FROM_LABEL_KEY,
     is_id_locked,
     resolve_id_on_save,
     rewrite_consumer_bindings_slug,
@@ -312,7 +311,6 @@ def _generic_consumer_edit(
     *,
     provisional: str = "",
     bindings: dict | None = None,
-    force: bool = False,
 ) -> dict:
     item: dict = {
         "label": label,
@@ -324,8 +322,6 @@ def _generic_consumer_edit(
         item["id_provisional_label"] = provisional
     if bindings is not None:
         item["ehal_bindings"] = dict(bindings)
-    if force:
-        item[FORCE_ID_FROM_LABEL_KEY] = True
     return item
 
 
@@ -392,24 +388,3 @@ def test_resolve_consumer_legacy_missing_flag_stays_locked():
     assert resolved[0]["id"] == "ugly_copy_3"
     assert is_id_locked(resolved[0])
     assert "id_locked" not in resolved[0]
-
-
-def test_resolve_consumer_force_from_label_renames_locked():
-    existing = [
-        {
-            "id": "ugly_copy_3",
-            "label": "Nice Name",
-            "type": "generic",
-            "id_locked": True,
-            "ehal_bindings": {
-                flex_field("ugly_copy_3", "sens_power_act"): "P",
-            },
-        }
-    ]
-    edited = [_generic_consumer_edit("Waschküche", force=True)]
-    resolved = _resolve_consumer_ids(existing, edited)
-    assert resolved[0]["id"] == "waschkueche"
-    assert resolved[0]["id_locked"] is True
-    assert (
-        resolved[0]["ehal_bindings"]["consumer.waschkueche.sens_power_act"] == "P"
-    )

@@ -565,7 +565,7 @@ def test_render_house_profile_save_unknown_state_seeds_or_reformats(monkeypatch)
 # --- ui.house_config_profile_consumers._render_consumer_form_body ---------------------
 
 
-def _consumer_body(monkeypatch, consumer: dict, *, c_type: str, force_id: bool = False):
+def _consumer_body(monkeypatch, consumer: dict, *, c_type: str, gain_shown: bool = True):
     import ui.house_config_profile_consumers as mod
 
     fake = _fake_st()
@@ -574,7 +574,7 @@ def _consumer_body(monkeypatch, consumer: dict, *, c_type: str, force_id: bool =
     monkeypatch.setattr(
         mod,
         "_render_consumer_identity_fields",
-        lambda c, i, consumers, session_scope: (c_type, "Lbl", 2.5, force_id),
+        lambda c, i, session_scope: (c_type, "Lbl", 2.5),
     )
     seen: dict = {}
 
@@ -598,7 +598,7 @@ def _consumer_body(monkeypatch, consumer: dict, *, c_type: str, force_id: bool =
     item = mod._render_consumer_form_body(
         consumer,
         3,
-        consumers=[],
+        internal_gain_shown=gain_shown,
         latitude=47.0,
         longitude=11.0,
         session_scope="sc",
@@ -608,11 +608,11 @@ def _consumer_body(monkeypatch, consumer: dict, *, c_type: str, force_id: bool =
 
 
 def test_consumer_form_body_new_consumer_seeds_provisional_label(monkeypatch):
-    from house_config.entity_id_lock import FORCE_ID_FROM_LABEL_KEY, ID_PROVISIONAL_LABEL_KEY
+    from house_config.entity_id_lock import ID_PROVISIONAL_LABEL_KEY
     from house_config.house_gains import INTERNAL_GAIN_FACTOR_KEY
 
     consumer = {"label": " Pumpe ", "absent_mode_enabled": True}
-    item, fake, seen = _consumer_body(monkeypatch, consumer, c_type="generic", force_id=True)
+    item, fake, seen = _consumer_body(monkeypatch, consumer, c_type="generic")
     assert consumer[ID_PROVISIONAL_LABEL_KEY] == "Pumpe"
     assert list(item.items()) == [
         ("label", "Lbl"),
@@ -620,7 +620,6 @@ def test_consumer_form_body_new_consumer_seeds_provisional_label(monkeypatch):
         ("nominal_power_kw", 2.5),
         ("absent_mode_enabled", ("cb", True, _hc_key("sc", "hc_absent_opt_in_3"))),
         (ID_PROVISIONAL_LABEL_KEY, "Pumpe"),
-        (FORCE_ID_FROM_LABEL_KEY, True),
         ("dispatch", "generic"),
         ("points", 1),
         ("csv", 1),
@@ -629,7 +628,14 @@ def test_consumer_form_body_new_consumer_seeds_provisional_label(monkeypatch):
     assert _top_calls(fake) == [("markdown", ("**Betrieb**",))]
     assert seen["nominal_power_kw"] == 7.0
     assert seen["location"]["latitude"] == 47.0
-    assert seen["location"]["default_pv_tilt"] == 18.0
+    assert "default_pv_tilt" not in seen["location"]
+
+    # Without heating and cooling the gain is not an input: the type's default passes.
+    item, fake, _ = _consumer_body(
+        monkeypatch, {"label": "Pumpe"}, c_type="generic", gain_shown=False
+    )
+    assert item[INTERNAL_GAIN_FACTOR_KEY] == 0.8
+    assert _top_calls(fake) == [("markdown", ("**Betrieb**",))]
 
 
 def test_consumer_form_body_locked_thermal_annual_and_ev(monkeypatch):

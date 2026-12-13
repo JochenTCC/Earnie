@@ -4,7 +4,7 @@ from __future__ import annotations
 import logging
 
 from ui.number_format import format_decimal, format_general
-from ui.house_config_profile_session import _live_markers_enabled, _scoped_key
+from ui.house_config_profile_session import _scoped_key
 import streamlit as st
 from house_config.profile_schema_defaults import (
     consumer_default,
@@ -368,13 +368,9 @@ def _render_wp_annual_metric(item: dict, *, location: dict) -> None:
     # The horizon of the form shades collector and windows of the estimate (SUSI P3a).
     horizon_fields = stored_horizon_fields(location)
     thermal_preview = {**item, "latitude": latitude, "longitude": longitude, **horizon_fields}
-    house_profile = {
-        "latitude": latitude,
-        "longitude": longitude,
-        "default_pv_tilt": location["default_pv_tilt"],
-        "default_pv_azimuth": location["default_pv_azimuth"],
-        **horizon_fields,
-    }
+    # The item carries the collector's tilt and azimuth (form fields), so the profile's PV
+    # suggestion values are not needed for the collector surface.
+    house_profile = {"latitude": latitude, "longitude": longitude, **horizon_fields}
     heat_annual, ref_year = thermal_annual_heat_kwh_from_archive(
         thermal_preview, house_profile=house_profile
     )
@@ -526,13 +522,10 @@ def _render_reference_system_fields(
 ) -> None:
     """Generation fields; saving moves them into the referenced ``heating_systems[]`` entry.
 
-    With ``location`` the heat-load hint of the house sits below the heating power.
+    With ``location`` the heat-load hint of the house sits below the heating power. The
+    heading „Heizsystem (Referenzsystem …)“ renders above the block
+    (``ui.house_config_profile_heating_system``).
     """
-    st.markdown(_reference_system_heading(consumer, session_scope=session_scope))
-    st.caption(
-        "Die eingebaute Heizung. Weitere Heizsysteme für den Vergleich im Szenario-Explorer "
-        "im Bereich „Heizsysteme“ oben anlegen."
-    )
     item["heat_source"] = _render_heat_source_fields(
         thermal, index, session_scope=session_scope
     )
@@ -604,10 +597,11 @@ def _render_thermal_annual_fields(
     session_scope: str,
     location: dict,
 ) -> dict:
-    """„Haus Wärme“: collector, heating system and consumption estimate.
+    """„Haus Wärme“ (block „Heizsystem“ of the group „Heizung“): heating system, collector
+    and consumption estimate.
 
-    The building fields come from the house group „Heizung“; the returned
-    item holds only the consumer's own fields.
+    The building fields come from the same group; the returned item holds only the
+    consumer's own fields, collector first (the key order of the saved row).
     """
     from ui.house_config_profile_house_thermal import (
         house_heating_state,
@@ -615,25 +609,13 @@ def _render_thermal_annual_fields(
     )
 
     thermal = consumer.get("thermal") or consumer
-    st.caption(
-        "Gebäudedaten (Wohnfläche, HWB, Solltemperatur, …) stehen oben in der Gruppe "
-        "„Heizung“."
-    )
-    item = _render_thermal_solar_fields(
-        thermal,
-        index,
-        session_scope=session_scope,
-        default_tilt=location["default_pv_tilt"],
-        default_azimuth=location["default_pv_azimuth"],
-    )
+    system: dict = {}
     _render_reference_system_fields(
-        item, consumer, thermal, index, session_scope=session_scope, location=location
+        system, consumer, thermal, index, session_scope=session_scope, location=location
     )
-    if _live_markers_enabled():
-        st.caption(
-            "WP-Bindings unter **Daemon Control → EHAL-Com** "
-            "(Entity-Mapping, `flex.*`) pflegen."
-        )
+    st.markdown("**Solarthermie**")
+    item = _render_thermal_solar_fields(thermal, index, session_scope=session_scope)
+    item.update(system)
     if item["nominal_power_kw"] > 0.0 and _heating_surface_ready(item):
         preview = {**thermal_preview_fields(house_heating_state(session_scope)), **item}
         _render_wp_annual_metric(preview, location=location)
@@ -770,47 +752,16 @@ def _overlay_thermal_rc_fields(preview: dict, index: int, session_scope: str) ->
     preview["thermal_rc"] = rc
 
 
-def _overlay_thermal_annual_fields(
-    preview: dict, index: int, session_scope: str
-) -> None:
-    from ui.house_config_profile_house_thermal import (
-        house_heating_state,
-        thermal_preview_fields,
-    )
-
-    preview.update(thermal_preview_fields(house_heating_state(session_scope)))
-    stored = preview.get("heat_source") if isinstance(preview.get("heat_source"), dict) else {}
-    start_type, start_hp = _heat_source_select_start(stored)
-    heat_source = {**stored, "type": start_type, "heat_pump_type": start_hp}
-    _overlay_session_fields(
-        heat_source,
-        session_scope,
-        (
-            ("type", f"hc_heat_source_{index}", str),
-            ("heat_pump_type", f"hc_wp_{index}", str),
-        ),
-    )
-    if heat_source.get("type") != stored.get("type"):
-        heat_source.pop("efficiency", None)
-        heat_source.pop("fuel_price", None)
-    if heat_source.get("type") != "heat_pump":
-        heat_source.pop("heat_pump_type", None)
-        heat_source.pop("cop_points", None)
-    preview["heat_source"] = heat_source
-    _overlay_session_fields(
-        preview, session_scope, (("heating_power_kw", f"hc_heat_power_{index}", float),)
-    )
-    preview["nominal_power_kw"] = _preview_input_power_kw(preview)
-    _overlay_profile_geo(preview, session_scope)
-
-
 def _live_consumer_for_annual(
     consumer: dict,
     index: int,
     *,
     session_scope: str,
 ) -> dict:
-    """Overlay live widget values onto consumer so expander kWh/a matches edits."""
+    """Overlay live widget values onto consumer so expander kWh/a matches edits.
+
+    „Haus Wärme“ has no consumer expander (block „Heizsystem“ of the group „Heizung“).
+    """
     preview = dict(consumer)
     nom_key = _scoped_key(session_scope, f"hc_nom_{index}")
     if nom_key in st.session_state:
@@ -821,8 +772,6 @@ def _live_consumer_for_annual(
     c_type = str(preview.get("type", "generic"))
     if c_type == "generic":
         _overlay_generic_schedule(preview, index, session_scope)
-    elif c_type == "thermal_annual":
-        _overlay_thermal_annual_fields(preview, index, session_scope)
     elif c_type == "ev":
         _overlay_ev_fields(preview, index, session_scope)
     elif c_type == "thermal_rc":

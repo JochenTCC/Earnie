@@ -34,7 +34,6 @@ from house_config.generic_schedule import (
     reject_legacy_start_flexibility,
 )
 from house_config.entity_id_lock import (
-    FORCE_ID_FROM_LABEL_KEY,
     ID_LOCKED_KEY,
     ID_PROVISIONAL_LABEL_KEY,
     resolve_id_on_save,
@@ -169,7 +168,6 @@ def _apply_id_lock_state(
     *,
     id_locked: bool,
     provisional: str,
-    force: bool,
     renamed: bool,
 ) -> None:
     # Avoid dirty-writing id_locked onto legacy rows (missing flag ⇒ locked)
@@ -181,7 +179,7 @@ def _apply_id_lock_state(
         else:
             item.pop(ID_PROVISIONAL_LABEL_KEY, None)
         return
-    if ID_LOCKED_KEY in original or force or renamed:
+    if ID_LOCKED_KEY in original or renamed:
         item[ID_LOCKED_KEY] = True
     else:
         item.pop(ID_LOCKED_KEY, None)
@@ -193,7 +191,6 @@ def _resolve_consumer_item(
 ) -> tuple[dict, str]:
     """One edited consumer row with its resolved id; returns ``(item, consumer_id)``."""
     item = dict(raw_item)
-    force = bool(item.pop(FORCE_ID_FROM_LABEL_KEY, False))
     label = str(item.get("label", "")).strip()
     stable_id = str(original.get("id", "")).strip()
     provisional_ui = str(
@@ -207,7 +204,6 @@ def _resolve_consumer_item(
         existing=original if isinstance(original, dict) else None,
         taken=taken,
         provisional_from_ui=provisional_ui,
-        force_from_label=force,
     )
     item = _merge_passthrough_consumer_fields(original, item)
     renamed = bool(stable_id) and stable_id != consumer_id
@@ -224,7 +220,6 @@ def _resolve_consumer_item(
         original,
         id_locked=id_locked,
         provisional=provisional,
-        force=force,
         renamed=renamed,
     )
     return item, consumer_id

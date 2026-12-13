@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 from ui.house_config_profile_session import (
-    _live_markers_enabled,
     _scoped_key,
     region_widget_key,
 )
@@ -429,11 +428,6 @@ def _render_thermal_rc_fields(
             ),
         },
     }
-    if _live_markers_enabled():
-        st.caption(
-            "Thermal-/Filter-Bindings unter **Daemon Control → EHAL-Com** "
-            "(Entity-Mapping) pflegen."
-        )
     return item
 
 

@@ -1,7 +1,7 @@
 """EV consumer fields for Hausprofil form."""
 from __future__ import annotations
 
-from ui.house_config_profile_session import _live_markers_enabled, _scoped_key
+from ui.house_config_profile_session import _scoped_key
 from ui.house_config_profile_generic import _schedule_defaults
 
 import os
@@ -468,10 +468,5 @@ def _render_ev_fields(consumer: dict, index: int, *, session_scope: str) -> dict
             ),
             index,
             session_scope=session_scope,
-        )
-    if _live_markers_enabled():
-        st.caption(
-            "E-Auto-Bindings unter **Daemon Control → EHAL-Com** "
-            "(Entity-Mapping) pflegen."
         )
     return item

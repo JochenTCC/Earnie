@@ -175,8 +175,12 @@ def _history_status(keys: dict[str, str]) -> str:
     return "Lastprofil vorhanden" if state["verbrauch"] else "keine Daten"
 
 
-def _render_csv_import_expander(preview_id: str, keys: dict[str, str]) -> None:
-    """Group „Historische Messdaten (CSV)“: import mode, upload widgets and the QC block."""
+def _render_csv_import_expander(preview_id: str, keys: dict[str, str]):
+    """Group „Historische Messdaten (CSV)“: import mode, upload widgets and the QC block.
+
+    Returns a slot at the end of the group for the Basislast-Verteilung, which is shown only
+    once the import yields Ist data (``render_historical_csv_section``).
+    """
     from ui.form_layout import form_group
 
     with form_group(
@@ -229,6 +233,16 @@ def _render_csv_import_expander(preview_id: str, keys: dict[str, str]) -> None:
                 invert_battery=state["invert_battery"],
                 invert_grid=state["invert_grid"],
             )
+        return st.container()
+
+
+def _has_ist_series(active_path: str, balance_series) -> bool:
+    """Measured load exists: a Bilanz series or a readable Verbrauch CSV."""
+    from runtime_store.persist_paths import resolve_config_prefixed_path
+
+    if balance_series is not None:
+        return True
+    return bool(active_path) and Path(resolve_config_prefixed_path(active_path)).is_file()
 
 
 def _load_balance_series(state: dict, source: str) -> list[tuple[str, float]] | None:
@@ -274,10 +288,13 @@ def render_historical_csv_section(
     init_historical_csv_session(session_scope, existing)
     keys = session_keys(session_scope)
 
-    _render_csv_import_expander(preview_id, keys)
+    dist_slot = _render_csv_import_expander(preview_id, keys)
 
     state = _historical_csv_state(keys)
     balance_series = _load_balance_series(state, str(st.session_state.get(keys["source"])))
+    if _has_ist_series(state["verbrauch"], balance_series):
+        with dist_slot:
+            _render_baseload_dist_radio(keys["baseload_dist"])
 
     _render_gesamtverbraeuche(
         preview_id=preview_id,
@@ -410,7 +427,8 @@ def _render_ist_vs_modell(
             probe_key,
             lambda: bundle_from_csv_validation(series, probe_profile),
         )
-        dist_mode = _render_baseload_dist_radio(baseload_dist_key)
+        # The radio sits in the group „Historische Messdaten (CSV)“ (rendered before).
+        dist_mode = str(st.session_state[baseload_dist_key])
         display_bundle, display_bl_kwh, caption = _resolve_baseload_display(
             probe,
             series,

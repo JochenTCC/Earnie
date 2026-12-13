@@ -699,7 +699,6 @@ def test_house_profile_hwb_normalization(tmp_path, monkeypatch):
     assert thermal["hwb_kwh_m2"] == 62.0
 
 
-_HEATING_ON = {"heating_enabled": True, "persons": 2, "thermal": None}
 
 
 def test_default_consumer_is_thermal():
@@ -717,36 +716,17 @@ def test_default_additional_consumer_is_generic():
     assert "schedule" in consumer
 
 
-def test_consumer_type_options_thermal_uniqueness():
-    none_thermal = [{"type": "generic"}, {"type": "ev"}]
-    assert "thermal_annual" in _consumer_type_options(none_thermal, 0)
-    assert "thermal_annual" in _consumer_type_options(none_thermal, 1)
-
-    self_thermal = [{"type": "generic"}, {"type": "thermal_annual"}]
-    assert "thermal_annual" in _consumer_type_options(self_thermal, 1)
-    assert "thermal_annual" not in _consumer_type_options(self_thermal, 0)
-    assert _consumer_type_options(self_thermal, 0) == [
-        "generic",
-        "thermal_rc",
-        "ev",
-    ]
-
-    first_thermal = [{"type": "thermal_annual"}, {"type": "generic"}]
-    assert "thermal_annual" in _consumer_type_options(first_thermal, 0)
-    assert "thermal_annual" not in _consumer_type_options(first_thermal, 1)
+def test_consumer_type_options_never_offer_haus_waerme():
+    """„Haus Wärme“ is the block „Heizsystem“ of the group „Heizung“, not an addable type."""
+    assert _consumer_type_options() == ["generic", "thermal_rc", "ev"]
 
 
 def test_consumer_expander_title_includes_type_label():
     class _Session(dict):
         pass
 
-    session = _Session({"home__house_heating_state": _HEATING_ON})
-    consumer = {
-        "label": "WP",
-        "type": "thermal_annual",
-        "nominal_power_kw": 5.0,
-        "heat_source": {"type": "heat_pump", "heat_pump_type": "luft"}, "heating_surface_w_per_m2": 70.0,
-    }
+    session = _Session({})
+    consumer = {"label": "Sauna", "type": "generic", "nominal_power_kw": 5.0}
     import ui.house_config_profile_form as form
 
     original = form.st.session_state
@@ -758,8 +738,8 @@ def test_consumer_expander_title_includes_type_label():
     finally:
         form.st.session_state = original
 
-    assert c_type == "thermal_annual"
-    assert title.startswith("Verbraucher 1 (Haus Wärme): WP — ")
+    assert c_type == "generic"
+    assert title.startswith("Verbraucher 1 (Allgemein): Sauna — ")
     assert title.endswith(" kWh/a")
 
 
@@ -784,27 +764,6 @@ def test_consumer_expander_title_uses_live_type_from_session():
 
     assert c_type == "ev"
     assert title.startswith("Verbraucher 2 (E-Auto): Garage — ")
-
-
-def test_live_consumer_for_annual_type_switch_takes_heat_source_select_start():
-    """Switch to Haus Wärme: preview runs before the heat-source selectboxes exist."""
-    class _Session(dict):
-        pass
-
-    session = _Session(
-        {"home__hc_g0_type_0": "thermal_annual", "home__house_heating_state": _HEATING_ON}
-    )
-    consumer = {"label": "Wasch", "type": "generic", "nominal_power_kw": 2.0}
-    import ui.house_config_profile_form as form
-
-    original = form.st.session_state
-    form.st.session_state = session
-    try:
-        preview = form._live_consumer_for_annual(consumer, 0, session_scope="home")
-    finally:
-        form.st.session_state = original
-
-    assert preview["heat_source"] == {"type": "heat_pump", "heat_pump_type": "luft"}
 
 
 def test_live_consumer_for_annual_injects_thermal_rc_geo_from_profile():

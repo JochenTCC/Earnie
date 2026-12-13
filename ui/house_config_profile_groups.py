@@ -165,7 +165,7 @@ def _render_sun_group(ctx: dict, location: dict) -> None:
                 longitude=location["longitude"],
             )
         )
-        st.markdown("**Vorschlagswerte für neue PV-Felder und den Solarkollektor**")
+        st.markdown("**Vorschlagswerte für neue PV-Felder**")
         location["default_pv_tilt"], location["default_pv_azimuth"] = _render_pv_default_row(
             session_scope=session_scope
         )
@@ -176,23 +176,63 @@ def _render_sun_group(ctx: dict, location: dict) -> None:
             render_plant_pv_forecast_source()
 
 
-def _render_heating_group(ctx: dict, *, persons: int, annual_kwh: float) -> dict:
+def heating_enabled_now(ctx: dict) -> bool:
+    """„Heizung betrachten“ as of this run, before the switch renders (consumer forms)."""
     from house_config.house_thermal import HEATING_ENABLED_KEY
     from house_config.profile_schema_defaults import profile_default
+
+    return bool(
+        _session_value(
+            ctx["session_scope"],
+            "house_heating_enabled",
+            ctx["existing"].get(HEATING_ENABLED_KEY, profile_default(HEATING_ENABLED_KEY)),
+        )
+    )
+
+
+def cooling_enabled_now(ctx: dict) -> bool:
+    """„Kühlung betrachten“ as of this run, before the switch renders (consumer forms)."""
+    from house_config.house_cooling import COOLING_ENABLED_KEY
+    from ui.house_config_profile_cooling import _heating_consumer
+
+    if _heating_consumer(ctx["existing"]) is None:
+        return False  # the switch is disabled without the house model
+    return bool(
+        _session_value(
+            ctx["session_scope"],
+            "house_cooling_enabled",
+            ctx["existing"].get(COOLING_ENABLED_KEY, False),
+        )
+    )
+
+
+def internal_gain_shown(ctx: dict) -> bool:
+    """„Interner Gewinn“ of a consumer acts only on the house model (heating or cooling on)."""
+    return heating_enabled_now(ctx) or cooling_enabled_now(ctx)
+
+
+def _render_heating_group(
+    ctx: dict, *, persons: int, annual_kwh: float, location: dict
+) -> tuple[dict, tuple[int | None, dict | None]]:
+    """Group „Heizung“; returns the heating state and the edited „Haus Wärme“ row."""
+    from ui.house_config_profile_heating_system import render_heating_system
     from ui.house_config_profile_house_thermal import render_house_heating_section
+    from ui.house_config_profile_session import _SESSION_CONSUMERS_KEY
 
     session_scope = ctx["session_scope"]
-    enabled = _session_value(
-        session_scope,
-        "house_heating_enabled",
-        ctx["existing"].get(HEATING_ENABLED_KEY, profile_default(HEATING_ENABLED_KEY)),
-    )
-    with form_group("Heizung", key=GROUP_KEYS["heating"], status=_on_off(bool(enabled))):
+    with form_group(
+        "Heizung", key=GROUP_KEYS["heating"], status=_on_off(heating_enabled_now(ctx))
+    ):
         return render_house_heating_section(
             session_scope=session_scope,
             existing=ctx["existing"],
             persons=persons,
             annual_kwh=annual_kwh,
+            render_system=lambda: render_heating_system(
+                session_scope=session_scope,
+                consumers=list(st.session_state.get(_SESSION_CONSUMERS_KEY, [])),
+                location=location,
+            ),
         )
 
 
@@ -214,9 +254,10 @@ def _render_cooling_group(ctx: dict, heating: dict) -> dict:
     return cooling
 
 
-def _render_absence_group() -> None:
-    """Absence state only: it is switched in the Cockpit (Cockpit P3) or in the smarthome."""
+def _render_absence_group(ctx: dict, heating: dict) -> None:
+    """Absence state (switched in the Cockpit or the smarthome) and the heating setback."""
     from optimizer.absent_mode import resolve_absent_status
+    from ui.house_config_profile_house_thermal import render_absence_setback
 
     status = resolve_absent_status()
     with form_group(
@@ -227,9 +268,10 @@ def _render_absence_group() -> None:
         _render_absent_mode_status(status)
         st.caption(
             "Abwesenheit schaltet man im **Cockpit** (mit Rückkehrdatum) oder im Smarthome "
-            "(Signal sens_absent_mode). Die Heizungs-Absenkung steht in der Gruppe „Heizung“ "
-            "(Regelung), „Inaktiv wenn abwesend“ beim jeweiligen Verbraucher."
+            "(Signal sens_absent_mode). „Inaktiv wenn abwesend“ steht beim jeweiligen "
+            "Verbraucher."
         )
+        render_absence_setback(heating, session_scope=ctx["session_scope"])
 
 
 def _render_absent_mode_status(status: dict) -> None:

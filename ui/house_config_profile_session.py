@@ -153,12 +153,6 @@ def _default_additional_consumer() -> dict:
         },
     }
 
-def _live_markers_enabled() -> bool:
-    """True when Live UI mode is on (legacy; Merker editors moved to EHAL-Com)."""
-    from ui.mode_selector import get_enabled_ui_mode_keys
-
-    return "live_environment" in get_enabled_ui_mode_keys()
-
 def _flatten_consumer_for_edit(consumer: dict) -> dict:
     """Form row of a normalized consumer; the house's building fields stay at the house."""
     from house_config.house_thermal import drop_house_fields
@@ -336,22 +330,10 @@ def _resolve_profile_id(
     others = set(profile_ids)
     return slug_id(label, existing=others)
 
-def _other_consumers_have_thermal_annual(
-    consumers: list[dict], consumer_index: int
-) -> bool:
-    return any(
-        i != consumer_index and str(c.get("type") or "") == "thermal_annual"
-        for i, c in enumerate(consumers)
-    )
-
-
-def _consumer_type_options(
-    consumers: list[dict], consumer_index: int, *, heating_enabled: bool = True
-) -> list[str]:
-    """Offer Haus Wärme when „Heizung betrachten“ is on and no *other* consumer has it."""
-    if not heating_enabled or _other_consumers_have_thermal_annual(consumers, consumer_index):
-        return [value for value in CONSUMER_TYPE_OPTIONS if value != "thermal_annual"]
-    return list(CONSUMER_TYPE_OPTIONS)
+def _consumer_type_options() -> list[str]:
+    """Types of the type select in „Verbraucher“: every type but „Haus Wärme“, which is the
+    block „Heizsystem“ of the group „Heizung“ (created by „Heizung betrachten“)."""
+    return [value for value in CONSUMER_TYPE_OPTIONS if value != "thermal_annual"]
 
 def _type_index(consumer_type: str, options: list[str]) -> int:
     try:
