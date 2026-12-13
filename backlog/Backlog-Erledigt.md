@@ -6,6 +6,7 @@ Archive of completed work. Open todos → [Backlog.md](Backlog.md) · Bugfixes �
 
 - [x] **Study build stopped at import** `[bug]`: the study's pack template (`studies/poc_cloud/pack/config/components.json`) carried `set_evcs_max_current` next to `evcs.ev.set_evcs_max_current` since data model 6 (`819fc962`); the refusal of two keys of one charger kind (`c29cd5bd`, 2026-11-30) stopped every `make_houses` run before the first house.
   - **Done (2026-12-13, `main`):** the template's wallbox uses only `evcs.ev.*` (what the migration step `dm6.wallbox_charger_keys` writes; the other pending template migrations were left out, they would change tariffs and grid fees of the study). Test `tests/test_study_template_pack_regression.py` (wallboxes normalize, house profiles load), red on the old template.
+  - **Note (2026-12-13):** decided the same day to migrate the template fully after all (`75dd9f60`, all six pending steps including `tf1.grid_area_levies`): the calculator rerun recomputes every house anyway, so comparability with the earlier stages is not needed, and the purchase prices now include grid loss and levies as Earnie computes them (about 1.3 ct/kWh more in Vorarlberg). Results built before and after this commit are not directly comparable. `tests/test_viability_generator.py::test_study_environment_pack_is_on_the_current_data_model` keeps the template on the current data model.
 
 ### Reference ladder — L2 heat pump rules inside the store (2026-12-13)
 
