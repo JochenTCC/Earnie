@@ -21,7 +21,7 @@ services:
 
   openems-ui:
     image: openems/ui-edge:2026.7.0
-    container_name: openems_ui
+    container_name: openems_ui_box
     restart: unless-stopped
     volumes:
       - openems-ui-conf:/etc/nginx:rw

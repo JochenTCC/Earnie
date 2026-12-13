@@ -12,7 +12,7 @@
 #   journalctl -u box-measure-C -f        # progress
 #   sudo systemctl stop box-measure-C     # stop early; the collected data is kept
 #
-# While running, data is buffered in RAM (/run) so the collector does not add to the SD
+# While running, data is buffered in RAM (own tmpfs under /run) so the collector does not add to the SD
 # card writes it measures; it is moved to --out at the end. A power loss during the run
 # loses the buffer. --no-ram-buffer writes to --out directly (measurement then includes
 # the collector's own small writes).
@@ -33,6 +33,12 @@ EDGE_CHANNEL=""
 EDGE_AUTH=""
 EDGE_URL="http://127.0.0.1:8084"
 RAM_BUFFER=1
+RAM_BUFFER_MB=64
+DEVICE=""
+PARTITION=""
+EARNIE_CONTAINER="earnie-box"
+EARNIE_UTC_OFFSET=""
+EARNIE_UTC_OFFSET_END=""
 
 usage() {
     cat <<'EOF'
@@ -48,7 +54,14 @@ collect.sh --stage NAME [options]
                           (check the name in Felix first); needs --edge-auth
   --edge-auth USER:PASS   Basic auth for the Edge REST API
   --edge-url URL          Edge REST base URL (default http://127.0.0.1:8084)
-  --no-ram-buffer         write to --out directly instead of buffering in /run
+  --no-ram-buffer         write to --out directly instead of buffering in RAM
+  --ram-buffer-mb N       size of the RAM buffer (own tmpfs, default 64)
+  --device DEV            block device to measure, e.g. mmcblk0 (default: device of /;
+                          required together with --partition when / is an overlay)
+  --partition PART        ext4 partition for lifetime_write_kbytes, e.g. mmcblk0p2
+  --earnie-container NAME Earnie container, for its UTC offset (default earnie-box)
+  --earnie-utc-offset OFF UTC offset of Earnie's local time, e.g. +0100, instead of asking
+                          the container
 EOF
 }
 
@@ -64,6 +77,11 @@ while [ $# -gt 0 ]; do
         --edge-auth) EDGE_AUTH="$2"; shift 2 ;;
         --edge-url) EDGE_URL="$2"; shift 2 ;;
         --no-ram-buffer) RAM_BUFFER=0; shift ;;
+        --ram-buffer-mb) RAM_BUFFER_MB="$2"; shift 2 ;;
+        --device) DEVICE="$2"; shift 2 ;;
+        --partition) PARTITION="$2"; shift 2 ;;
+        --earnie-container) EARNIE_CONTAINER="$2"; shift 2 ;;
+        --earnie-utc-offset) EARNIE_UTC_OFFSET="$2"; shift 2 ;;
         -h|--help) usage; exit 0 ;;
         *) echo "unknown option: $1" >&2; usage >&2; exit 2 ;;
     esac
@@ -73,27 +91,57 @@ die() { echo "collect.sh: $*" >&2; exit 2; }
 
 [ -n "$STAGE" ] || die "--stage is required"
 case "$STAGE" in *[!A-Za-z0-9_-]*) die "--stage may only contain letters, digits, - and _" ;; esac
-[ "$(id -u)" -eq 0 ] || die "run as root (per-process I/O and fatrace need it)"
-case "$HOURS" in ''|*[!0-9.]*) die "--hours must be a number" ;; esac
-case "$INTERVAL" in ''|*[!0-9]*) die "--interval must be whole seconds" ;; esac
+echo "$HOURS" | grep -Eq '^[0-9]+(\.[0-9]+)?$' || die "--hours must be a number like 24 or 0.25"
+awk -v h="$HOURS" 'BEGIN { exit !(h > 0) }' || die "--hours must be greater than 0"
+echo "$INTERVAL" | grep -Eq '^[1-9][0-9]*$' || die "--interval must be whole seconds > 0"
+echo "$RAM_BUFFER_MB" | grep -Eq '^[1-9][0-9]*$' || die "--ram-buffer-mb must be a whole number > 0"
+echo "$FATRACE_MINUTES" | grep -Eq '^[0-9]+$' || die "--fatrace-minutes must be a whole number"
+if [ -n "$EARNIE_UTC_OFFSET" ]; then
+    echo "$EARNIE_UTC_OFFSET" | grep -Eq '^[+-][0-9]{4}$' || die "--earnie-utc-offset must look like +0100"
+fi
 if [ -n "$EDGE_CHANNEL" ] && [ -z "$EDGE_AUTH" ]; then die "--edge-channel needs --edge-auth"; fi
 if [ -n "$EARNIE_RUNTIME" ] && [ ! -d "$EARNIE_RUNTIME" ]; then die "no such directory: $EARNIE_RUNTIME"; fi
+[ "$(id -u)" -eq 0 ] || die "run as root (per-process I/O and fatrace need it)"
 
-ROOT_SRC="$(findmnt -no SOURCE /)"
-PARTITION="$(basename "$ROOT_SRC")"
-DEVICE="$(lsblk -no PKNAME "$ROOT_SRC" 2>/dev/null | head -n1)"
-[ -n "$DEVICE" ] || DEVICE="$PARTITION"
+# Device and partition: the block device under / unless given. With an overlay root
+# (raspi-config "Overlay File System") / is not a block device; the writes that reach the
+# card go to the read-only lower layer's device or a data partition, so ask for it.
+if [ -z "$DEVICE" ] || [ -z "$PARTITION" ]; then
+    [ -z "$DEVICE" ] && [ -z "$PARTITION" ] || die "--device and --partition go together"
+    ROOT_SRC="$(findmnt -no SOURCE /)"
+    case "$ROOT_SRC" in
+        /dev/*) ;;
+        *) die "/ is not a block device ($ROOT_SRC, overlay?): pass --device and --partition, e.g. --device mmcblk0 --partition mmcblk0p2" ;;
+    esac
+    PARTITION="$(basename "$ROOT_SRC")"
+    DEVICE="$(lsblk -no PKNAME "$ROOT_SRC" 2>/dev/null | head -n1)"
+    [ -n "$DEVICE" ] || die "cannot find the disk of $ROOT_SRC: pass --device and --partition"
+fi
 DISK_STAT="/sys/block/$DEVICE/stat"
 FS_LIFETIME="/sys/fs/ext4/$PARTITION/lifetime_write_kbytes"
 [ -r "$DISK_STAT" ] || die "cannot read $DISK_STAT"
+
+# Earnie's cycle recorder writes naive local timestamps of the container's time zone; the
+# report needs that offset, not the host's.
+if [ -n "$EARNIE_RUNTIME" ] && [ -z "$EARNIE_UTC_OFFSET" ]; then
+    EARNIE_UTC_OFFSET="$(docker exec "$EARNIE_CONTAINER" date +%z 2>/dev/null)"
+    echo "$EARNIE_UTC_OFFSET" | grep -Eq '^[+-][0-9]{4}$' \
+        || die "cannot read the UTC offset of container $EARNIE_CONTAINER: start it, or pass --earnie-container / --earnie-utc-offset"
+fi
 
 START_EPOCH="$(date +%s)"
 END_EPOCH=$(( START_EPOCH + $(awk -v h="$HOURS" 'BEGIN { printf "%d", h * 3600 }') ))
 RUN_NAME="${STAGE}-$(date -d "@$START_EPOCH" +%Y%m%dT%H%M%S)"
 mkdir -p "$OUT_DIR" || die "cannot create $OUT_DIR"
 FINAL_DIR="$(cd "$OUT_DIR" && pwd)/$RUN_NAME"
+BUFFER_MOUNT=""
 if [ "$RAM_BUFFER" -eq 1 ]; then
-    WORK_DIR="/run/box-measure/$RUN_NAME"
+    # Own size-limited tmpfs: a full buffer must not fill /run, which systemd and dockerd need.
+    BUFFER_MOUNT="/run/box-measure-$RUN_NAME"
+    mkdir -p "$BUFFER_MOUNT" || die "cannot create $BUFFER_MOUNT"
+    mount -t tmpfs -o "size=${RAM_BUFFER_MB}m,mode=0700" tmpfs "$BUFFER_MOUNT" \
+        || die "cannot mount a ${RAM_BUFFER_MB} MB tmpfs at $BUFFER_MOUNT"
+    WORK_DIR="$BUFFER_MOUNT/$RUN_NAME"
 else
     WORK_DIR="$FINAL_DIR"
 fi
@@ -138,6 +186,8 @@ write_meta() {
         printf '  "start_epoch": %s,\n' "$START_EPOCH"
         printf '  "end_epoch": %s,\n' "$end"
         printf '  "utc_offset": %s,\n' "$(json_str "$(date +%z)")"
+        printf '  "earnie_utc_offset": %s,\n' "$( [ -n "$EARNIE_UTC_OFFSET" ] && json_str "$EARNIE_UTC_OFFSET" || printf 'null')"
+        printf '  "earnie_utc_offset_end": %s,\n' "$( [ -n "$EARNIE_UTC_OFFSET_END" ] && json_str "$EARNIE_UTC_OFFSET_END" || printf 'null')"
         printf '  "earnie_runtime": %s,\n' "$( [ -n "$EARNIE_RUNTIME" ] && json_str "$EARNIE_RUNTIME" || printf 'null')"
         printf '  "edge_channel": %s,\n' "$( [ -n "$EDGE_CHANNEL" ] && json_str "$EDGE_CHANNEL" || printf 'null')"
         printf '  "fatrace_minutes": %s,\n' "$FATRACE_MINUTES"
@@ -209,13 +259,19 @@ sample_edge() {
 }
 
 BG_PIDS=""
+PIDSTAT_PID=""
 finalize() {
     trap - INT TERM
     local end
     end="$(date +%s)"
+    # SIGINT lets pidstat flush its buffered output; SIGTERM would drop the last lines.
+    [ -n "$PIDSTAT_PID" ] && kill -INT "$PIDSTAT_PID" 2>/dev/null
     for p in $BG_PIDS; do kill "$p" 2>/dev/null; done
     wait 2>/dev/null
     if [ -n "$EARNIE_RUNTIME" ]; then
+        # A different offset than at the start means a DST switch during the run.
+        EARNIE_UTC_OFFSET_END="$(docker exec "$EARNIE_CONTAINER" date +%z 2>/dev/null)"
+        echo "$EARNIE_UTC_OFFSET_END" | grep -Eq '^[+-][0-9]{4}$' || EARNIE_UTC_OFFSET_END=""
         if [ -f "$CYCLES_JSONL" ]; then
             tail -n +"$(( CYCLES_START_LINES + 1 ))" "$CYCLES_JSONL" > "$WORK_DIR/cycles.jsonl"
         fi
@@ -226,9 +282,13 @@ finalize() {
         fi
     fi
     write_meta "$end"
-    if [ "$WORK_DIR" != "$FINAL_DIR" ]; then
+    if [ -n "$BUFFER_MOUNT" ]; then
         mkdir -p "$(dirname "$FINAL_DIR")"
-        cp -a "$WORK_DIR" "$FINAL_DIR" && rm -rf "$WORK_DIR"
+        if ! cp -a "$WORK_DIR" "$FINAL_DIR"; then
+            echo "collect.sh: copy to $FINAL_DIR failed, data stays in $WORK_DIR (RAM)" >&2
+            exit 1
+        fi
+        umount "$BUFFER_MOUNT" && rmdir "$BUFFER_MOUNT"
     fi
     echo "collect.sh: done, data in $FINAL_DIR"
     exit 0
@@ -242,8 +302,9 @@ echo "epoch,name,pid,vmrss_kb,vmhwm_kb" > "$WORK_DIR/proc_mem.csv"
 write_meta null
 
 if have pidstat; then
-    pidstat -d -h "$INTERVAL" > "$WORK_DIR/pidstat_io.txt" 2>/dev/null &
-    BG_PIDS="$BG_PIDS $!"
+    # stdbuf: line-buffered, so lines reach the file as they come.
+    stdbuf -oL pidstat -d -h "$INTERVAL" > "$WORK_DIR/pidstat_io.txt" 2>/dev/null &
+    PIDSTAT_PID=$!
 fi
 if [ "$FATRACE_MINUTES" -gt 0 ]; then
     if have fatrace; then

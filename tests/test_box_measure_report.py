@@ -23,6 +23,8 @@ def _write_stage(
     mem_available_kb: tuple[int, ...] = (1_000_000, 600_000, 900_000),
     throttled: str = "0x0",
     end: bool = True,
+    earnie_utc_offset: str | None = "+0100",
+    earnie_utc_offset_end: str | None = None,
 ) -> Path:
     stage = root / "C-test"
     stage.mkdir()
@@ -34,7 +36,10 @@ def _write_stage(
         "interval_sec": 60,
         "start_epoch": START,
         "end_epoch": end_epoch if end else None,
-        "utc_offset": "+0100",
+        # Host on UTC, Earnie container on +01:00: the report must use the container's offset.
+        "utc_offset": "+0000",
+        "earnie_utc_offset": earnie_utc_offset,
+        "earnie_utc_offset_end": earnie_utc_offset_end,
         "tools": {"docker": True, "pidstat": True, "fatrace": True, "vcgencmd": True, "curl": True},
     }
     (stage / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
@@ -113,6 +118,63 @@ def test_recorder_entries_outside_window_are_ignored(tmp_path: Path) -> None:
     _write_recorder(stage, [[{"stage": "strict", "strict_elapsed_sec": 1.0}]], offset_hours=30)
     report = bmr.analyze_stage(stage)
     assert report.solves == 0
+
+
+def test_recorder_window_uses_container_offset_not_host(tmp_path: Path) -> None:
+    # Cycle 30 min before the start: as +01:00 wall clock it reads 00:30 later than UTC,
+    # so interpreting it with the host's +0000 would wrongly put it inside the window.
+    stage = _write_stage(tmp_path)
+    _write_recorder(stage, [[{"stage": "strict", "strict_elapsed_sec": 1.0}]], offset_hours=-0.5)
+    report = bmr.analyze_stage(stage)
+    assert report.solves == 0
+
+
+def test_recorder_without_container_offset_fails_loud(tmp_path: Path) -> None:
+    stage = _write_stage(tmp_path, earnie_utc_offset=None)
+    _write_recorder(stage, [[{"stage": "strict", "strict_elapsed_sec": 1.0}]])
+    with pytest.raises(bmr.MeasureError, match="earnie_utc_offset"):
+        bmr.analyze_stage(stage)
+
+
+def test_offset_change_during_run_is_noted(tmp_path: Path) -> None:
+    stage = _write_stage(tmp_path, earnie_utc_offset_end="+0200")
+    _write_recorder(stage, [[{"stage": "strict", "strict_elapsed_sec": 1.0}]])
+    report = bmr.analyze_stage(stage)
+    assert any("DST" in note for note in report.notes)
+
+
+def test_parse_utc_offset_rejects_garbage() -> None:
+    assert bmr.parse_utc_offset("-0530").utcoffset(None).total_seconds() == -(5 * 3600 + 30 * 60)
+    with pytest.raises(bmr.MeasureError):
+        bmr.parse_utc_offset("CET")
+
+
+def test_truncated_recorder_file_keeps_complete_entries(tmp_path: Path) -> None:
+    stage = _write_stage(tmp_path)
+    record = {"stage": "strict", "strict_elapsed_sec": 1.0}
+    _write_recorder(stage, [[record], [record]])
+    path = stage / "recorder" / "cycles_2025-12-13.jsonl.gz"
+    whole = path.read_bytes()
+    # Second gzip member cut off, as when the file is copied while Earnie appends.
+    with gzip.open(path, "ab") as fh:
+        fh.write(b"x" * 10)
+    path.write_bytes(path.read_bytes()[:-6])
+    assert len(path.read_bytes()) > len(whole)
+    report = bmr.analyze_stage(stage)
+    assert report.solves == 2
+    assert any("truncated" in note for note in report.notes)
+
+
+def test_docker_lines_without_mem_usage_are_skipped_with_note(tmp_path: Path) -> None:
+    stage = _write_stage(tmp_path)
+    lines = [
+        {"epoch": START, "stats": {"Name": "earnie-box", "MemUsage": "300MiB / 1.9GiB"}},
+        {"epoch": START, "stats": {"Name": "openems_edge_box"}},
+    ]
+    (stage / "docker_stats.jsonl").write_text("\n".join(json.dumps(x) for x in lines), encoding="utf-8")
+    report = bmr.analyze_stage(stage)
+    assert report.container_mem_peak_mb == {"earnie-box": 300}
+    assert any("skipped" in note for note in report.notes)
 
 
 def test_cycle_phases(tmp_path: Path) -> None:

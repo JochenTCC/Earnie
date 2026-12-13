@@ -199,14 +199,19 @@ def _apply_docker(report: StageReport, path: Path) -> None:
     if not path.is_file():
         report.notes.append("no docker stats")
         return
+    skipped = 0
     for line in path.read_text(encoding="utf-8").splitlines():
         if not line.strip():
             continue
-        entry = json.loads(line)
-        stats = entry["stats"]
-        used = parse_size(stats["MemUsage"].split("/")[0]) / 1024**2
-        name = stats.get("Name") or stats.get("Container", "?")
+        stats = json.loads(line).get("stats") or {}
+        usage, name = stats.get("MemUsage"), stats.get("Name")
+        if not usage or not name:
+            skipped += 1
+            continue
+        used = parse_size(usage.split("/")[0]) / 1024**2
         report.container_mem_peak_mb[name] = max(report.container_mem_peak_mb.get(name, 0.0), used)
+    if skipped:
+        report.notes.append(f"{skipped} docker stats lines without MemUsage or Name skipped")
 
 
 def parse_pidstat(text: str, interval_sec: float) -> dict[str, float]:
@@ -280,43 +285,71 @@ def _apply_cycles(report: StageReport, path: Path) -> None:
             report.phase_stats[name] = _distribution(phases[name])
 
 
-def _window(meta: dict[str, Any]) -> tuple[datetime, datetime, timezone]:
-    offset = meta.get("utc_offset") or "+0000"
-    sign = -1 if offset.startswith("-") else 1
-    hours, minutes = int(offset[1:3]), int(offset[3:5])
-    local = timezone(sign * timedelta(hours=hours, minutes=minutes))
+def parse_utc_offset(text: str) -> timezone:
+    """``+0100`` → ``timezone(+1 h)``."""
+    if not re.fullmatch(r"[+-]\d{4}", text or ""):
+        raise MeasureError(f"unreadable UTC offset: {text!r}")
+    sign = -1 if text.startswith("-") else 1
+    return timezone(sign * timedelta(hours=int(text[1:3]), minutes=int(text[3:5])))
+
+
+def _window(report: StageReport, meta: dict[str, Any]) -> tuple[datetime, datetime, timezone]:
+    # The recorder writes naive local time of the Earnie container, not of the host.
+    offset = meta.get("earnie_utc_offset")
+    if not offset:
+        raise MeasureError(
+            f"{report.name}: recorder data without earnie_utc_offset in meta.json "
+            "(collect.sh --earnie-utc-offset)"
+        )
+    end_offset = meta.get("earnie_utc_offset_end")
+    if end_offset and end_offset != offset:
+        report.notes.append(
+            f"UTC offset of Earnie changed during the run ({offset} → {end_offset}, DST): "
+            "solver records near the window edges may be off by the difference"
+        )
     start = datetime.fromtimestamp(int(meta["start_epoch"]), tz=timezone.utc)
     end = datetime.fromtimestamp(int(meta["end_epoch"]), tz=timezone.utc)
-    return start, end, local
+    return start, end, parse_utc_offset(offset)
+
+
+def _recorder_entries(report: StageReport, path: Path):
+    """Entries of one recorder file; a file cut off while Earnie appended ends with a note."""
+    try:
+        with gzip.open(path, "rt", encoding="utf-8") as fh:
+            for line in fh:
+                if line.strip():
+                    yield json.loads(line)
+    except (EOFError, gzip.BadGzipFile) as exc:
+        report.notes.append(f"{path.name}: truncated, read up to the cut ({exc})")
+
+
+def _add_solver_records(report: StageReport, records: list[dict[str, Any]], strict: list[float]) -> None:
+    for record in records:
+        report.solves += 1
+        if record.get("strict_elapsed_sec") is not None:
+            strict.append(float(record["strict_elapsed_sec"]))
+        if record.get("strict_time_limit_hit"):
+            report.strict_limit_hits += 1
+        if record.get("stage") != "strict":
+            report.fallback_solves += 1
 
 
 def _apply_recorder(report: StageReport, recorder_dir: Path, meta: dict[str, Any]) -> None:
-    if not recorder_dir.is_dir():
+    files = sorted(recorder_dir.glob("cycles_*.jsonl.gz")) if recorder_dir.is_dir() else []
+    if not files:
         return
-    start, end, local = _window(meta)
+    start, end, local = _window(report, meta)
     strict: list[float] = []
-    for path in sorted(recorder_dir.glob("cycles_*.jsonl.gz")):
-        with gzip.open(path, "rt", encoding="utf-8") as fh:
-            for line in fh:
-                if not line.strip():
-                    continue
-                entry = json.loads(line)
-                stamp = entry.get("timestamp")
-                if not stamp:
-                    continue
-                moment = datetime.fromisoformat(stamp)
-                if moment.tzinfo is None:
-                    moment = moment.replace(tzinfo=local)
-                if not start <= moment <= end:
-                    continue
-                for record in (entry.get("outputs") or {}).get("solver") or []:
-                    report.solves += 1
-                    if record.get("strict_elapsed_sec") is not None:
-                        strict.append(float(record["strict_elapsed_sec"]))
-                    if record.get("strict_time_limit_hit"):
-                        report.strict_limit_hits += 1
-                    if record.get("stage") != "strict":
-                        report.fallback_solves += 1
+    for path in files:
+        for entry in _recorder_entries(report, path):
+            stamp = entry.get("timestamp")
+            if not stamp:
+                continue
+            moment = datetime.fromisoformat(stamp)
+            if moment.tzinfo is None:
+                moment = moment.replace(tzinfo=local)
+            if start <= moment <= end:
+                _add_solver_records(report, (entry.get("outputs") or {}).get("solver") or [], strict)
     if strict:
         report.strict_elapsed = _distribution(strict)
 

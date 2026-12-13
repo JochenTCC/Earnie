@@ -63,6 +63,18 @@ def test_test_ui_override_only_adds_ui_and_websocket() -> None:
     assert services["openems-ui"]["image"].startswith("openems/ui-edge:")
 
 
+def test_box_container_names_differ_from_lab() -> None:
+    lab = _load(ROOT / "docker/compose/openems-lab.yml")["services"]
+    lab_names = {svc.get("container_name") for svc in lab.values()}
+    box_names = {
+        svc.get("container_name")
+        for path in (BOX, TEST_UI)
+        for svc in _load(path)["services"].values()
+        if svc.get("container_name")
+    }
+    assert box_names.isdisjoint(lab_names)
+
+
 def test_test_ui_pins_same_openems_version_as_box() -> None:
     edge_tag = _load(BOX)["services"]["openems-edge"]["image"].split(":", 1)[1]
     ui_tag = _load(TEST_UI)["services"]["openems-ui"]["image"].split(":", 1)[1]

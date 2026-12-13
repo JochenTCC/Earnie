@@ -55,7 +55,7 @@ Die Datei [`docker/compose/earnie-box.yml`](../../docker/compose/earnie-box.yml)
 | Containerlogs | unbegrenzt | begrenzt (10 MB × 3 je Container) |
 | REST von Edge (8084) | im LAN | nur auf dem Pi selbst |
 
-Das Image läuft auf Pi 4 und Pi 5 (beide arm64), vorausgesetzt ist ein 64-Bit-Raspberry-Pi-OS.
+Das Image läuft auf Pi 4 und Pi 5 (beide arm64), vorausgesetzt ist ein 64-Bit-Raspberry-Pi-OS. Lab und Box nicht gleichzeitig auf einem Gerät starten: Beide belegen die Ports 8080 und 8084.
 
 Erstinstallation im Projektordner auf dem Pi (z. B. `/opt/earnie-box/`):
 
@@ -108,7 +108,7 @@ sudo systemd-run --unit=box-measure-C /opt/earnie-box/box_measure/collect.sh \
 journalctl -u box-measure-C -f
 ```
 
-`--earnie-runtime` nur bei Stufen mit Earnie angeben. Mit `--edge-channel` und `--edge-auth` protokolliert das Skript zusätzlich die Zykluszeit von OpenEMS Edge; den Kanalnamen vorher in Felix prüfen. `sudo systemctl stop box-measure-C` beendet die Messung vorzeitig und behält die Daten.
+`--earnie-runtime` nur bei Stufen mit Earnie angeben. Das Skript fragt dann den Container `earnie-box` nach seiner Zeitzone, weil der Cycle-Recorder Ortszeit des Containers ohne Zeitzone schreibt; läuft Earnie unter einem anderen Namen, `--earnie-container` angeben. Ist das Wurzeldateisystem ein Overlay (Overlay File System aus raspi-config), braucht das Skript `--device` und `--partition`, z. B. `--device mmcblk0 --partition mmcblk0p2`. Mit `--edge-channel` und `--edge-auth` protokolliert das Skript zusätzlich die Zykluszeit von OpenEMS Edge; den Kanalnamen vorher in Felix prüfen. `sudo systemctl stop box-measure-C` beendet die Messung vorzeitig und behält die Daten.
 
 Auswerten:
 

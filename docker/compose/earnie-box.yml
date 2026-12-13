@@ -63,7 +63,7 @@ services:
 
   openems-edge:
     image: openems/edge:2026.7.0
-    container_name: openems_edge
+    container_name: openems_edge_box
     restart: unless-stopped
     volumes:
       - openems-edge-conf:/var/opt/openems/config:rw
