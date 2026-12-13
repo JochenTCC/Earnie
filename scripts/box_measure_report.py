@@ -1,0 +1,491 @@
+"""Evaluate Earnie-Box measurement runs from ``scripts/box_measure/collect.sh``.
+
+Standard library only, so it runs on the Pi without the Earnie venv as well as on a PC.
+
+Usage::
+
+    python -m scripts.box_measure_report <stage-dir> [<stage-dir> ...]
+        [--endurance-tbw 40] [--json]
+
+Each stage directory holds ``meta.json`` and ``samples.csv`` plus, when available,
+``proc_mem.csv``, ``docker_stats.jsonl``, ``pidstat_io.txt``, ``fatrace.txt``,
+``edge_cycle.csv``, ``cycles.jsonl`` (Earnie cycle timing) and ``recorder/cycles_*.jsonl.gz``
+(Earnie cycle recorder with one solver record per MILP solve).
+
+The acceptance check uses proposed box acceptance criteria (not decided yet). Plan cost
+versus a PC and UI response times are not part of this report: they need a recorder replay
+on both machines and a browser measurement.
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import gzip
+import json
+import re
+import statistics
+import sys
+from dataclasses import asdict, dataclass, field
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any
+
+SECTOR_BYTES = 512
+DAY_SEC = 86400.0
+
+# Proposed box acceptance criteria; not decided yet.
+MIN_LIFETIME_YEARS = 10.0
+MIN_MEM_AVAILABLE_FRACTION = 0.25
+MAX_STRICT_P95_SEC = 3.0
+MAX_FALLBACK_SHARE = 0.05
+MAX_EDGE_CYCLE_RATIO = 2.0
+DEFAULT_AMPLIFICATION = (2.0, 10.0)
+
+_FATRACE_RE = re.compile(r"^\S+\s+(?P<comm>.+?)\((?P<pid>\d+)\):\s+(?P<kind>\S+)\s+(?P<path>.+)$")
+_SIZE_RE = re.compile(r"^\s*([0-9.]+)\s*([A-Za-z]*)\s*$")
+_SIZE_UNITS = {
+    "b": 1,
+    "kb": 1000,
+    "mb": 1000**2,
+    "gb": 1000**3,
+    "kib": 1024,
+    "mib": 1024**2,
+    "gib": 1024**3,
+}
+
+
+class MeasureError(ValueError):
+    """A stage directory is missing data the report cannot do without."""
+
+
+@dataclass
+class StageReport:
+    name: str
+    model: str | None
+    page_size: int | None
+    duration_h: float
+    # Write load
+    device_bytes_per_day: float | None = None
+    device_write_ops_per_day: float | None = None
+    fs_bytes_per_day: float | None = None
+    top_writers_kb: list[tuple[str, float]] = field(default_factory=list)
+    top_files: list[tuple[str, int]] = field(default_factory=list)
+    # Memory
+    mem_total_mb: float | None = None
+    mem_available_min_mb: float | None = None
+    mem_available_min_fraction: float | None = None
+    psi_some_avg10_max: float | None = None
+    container_mem_peak_mb: dict[str, float] = field(default_factory=dict)
+    process_hwm_mb: dict[str, float] = field(default_factory=dict)
+    # Thermal
+    temp_max_c: float | None = None
+    throttled_flags: int | None = None
+    # Performance
+    cycles: int = 0
+    phase_stats: dict[str, dict[str, float]] = field(default_factory=dict)
+    solves: int = 0
+    strict_elapsed: dict[str, float] = field(default_factory=dict)
+    strict_limit_hits: int = 0
+    fallback_solves: int = 0
+    edge_cycle: dict[str, float] = field(default_factory=dict)
+    notes: list[str] = field(default_factory=list)
+
+
+def _percentile(values: list[float], pct: float) -> float:
+    ordered = sorted(values)
+    if len(ordered) == 1:
+        return ordered[0]
+    rank = (len(ordered) - 1) * pct
+    low = int(rank)
+    high = min(low + 1, len(ordered) - 1)
+    return ordered[low] + (ordered[high] - ordered[low]) * (rank - low)
+
+
+def _distribution(values: list[float]) -> dict[str, float]:
+    return {
+        "n": float(len(values)),
+        "p50": statistics.median(values),
+        "p95": _percentile(values, 0.95),
+        "max": max(values),
+    }
+
+
+def _float(value: str | None) -> float | None:
+    if value is None or value.strip() == "":
+        return None
+    return float(value)
+
+
+def parse_size(text: str) -> float:
+    """``312.5MiB`` → bytes (``docker stats`` MemUsage parts)."""
+    match = _SIZE_RE.match(text)
+    if not match:
+        raise MeasureError(f"unreadable size: {text!r}")
+    number, unit = match.groups()
+    factor = _SIZE_UNITS.get(unit.lower() or "b")
+    if factor is None:
+        raise MeasureError(f"unknown size unit: {text!r}")
+    return float(number) * factor
+
+
+def _read_csv(path: Path) -> list[dict[str, str]]:
+    with path.open(encoding="utf-8", newline="") as fh:
+        return list(csv.DictReader(fh))
+
+
+def _load_meta(stage_dir: Path) -> dict[str, Any]:
+    meta_path = stage_dir / "meta.json"
+    if not meta_path.is_file():
+        raise MeasureError(f"{stage_dir}: meta.json missing")
+    meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    if meta.get("end_epoch") is None:
+        raise MeasureError(f"{stage_dir}: run not finished (meta.json has no end_epoch)")
+    return meta
+
+
+def _apply_samples(report: StageReport, rows: list[dict[str, str]]) -> None:
+    if len(rows) < 2:
+        raise MeasureError(f"{report.name}: fewer than two samples")
+    first, last = rows[0], rows[-1]
+    span_sec = float(last["epoch"]) - float(first["epoch"])
+    if span_sec <= 0:
+        raise MeasureError(f"{report.name}: samples cover no time")
+    per_day = DAY_SEC / span_sec
+    sectors = float(last["sectors_written"]) - float(first["sectors_written"])
+    report.device_bytes_per_day = sectors * SECTOR_BYTES * per_day
+    ops = float(last["writes_completed"]) - float(first["writes_completed"])
+    report.device_write_ops_per_day = ops * per_day
+    fs_first, fs_last = _float(first.get("fs_lifetime_kb")), _float(last.get("fs_lifetime_kb"))
+    if fs_first is not None and fs_last is not None:
+        report.fs_bytes_per_day = (fs_last - fs_first) * 1024 * per_day
+    else:
+        report.notes.append("no ext4 lifetime_write_kbytes (root filesystem not ext4?)")
+
+    totals = [_float(r["mem_total_kb"]) for r in rows]
+    avail = [v for v in (_float(r["mem_available_kb"]) for r in rows) if v is not None]
+    if totals[0] and avail:
+        report.mem_total_mb = totals[0] / 1024
+        report.mem_available_min_mb = min(avail) / 1024
+        report.mem_available_min_fraction = min(avail) / totals[0]
+    psi = [v for v in (_float(r.get("psi_some_avg10")) for r in rows) if v is not None]
+    if psi:
+        report.psi_some_avg10_max = max(psi)
+    temps = [v for v in (_float(r.get("temp_c")) for r in rows) if v is not None]
+    if temps:
+        report.temp_max_c = max(temps)
+    flags = [r.get("throttled", "").strip() for r in rows]
+    flags = [f for f in flags if f]
+    if flags:
+        combined = 0
+        for value in flags:
+            combined |= int(value, 16)
+        report.throttled_flags = combined
+    else:
+        report.notes.append("no vcgencmd data (temperature, throttling)")
+
+
+def _apply_proc_mem(report: StageReport, path: Path) -> None:
+    if not path.is_file():
+        return
+    for row in _read_csv(path):
+        hwm = _float(row.get("vmhwm_kb"))
+        if hwm is None:
+            continue
+        name = row["name"]
+        report.process_hwm_mb[name] = max(report.process_hwm_mb.get(name, 0.0), hwm / 1024)
+
+
+def _apply_docker(report: StageReport, path: Path) -> None:
+    if not path.is_file():
+        report.notes.append("no docker stats")
+        return
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if not line.strip():
+            continue
+        entry = json.loads(line)
+        stats = entry["stats"]
+        used = parse_size(stats["MemUsage"].split("/")[0]) / 1024**2
+        name = stats.get("Name") or stats.get("Container", "?")
+        report.container_mem_peak_mb[name] = max(report.container_mem_peak_mb.get(name, 0.0), used)
+
+
+def parse_pidstat(text: str, interval_sec: float) -> dict[str, float]:
+    """kB written per command over the run, from ``pidstat -d -h`` output."""
+    written: dict[str, float] = {}
+    columns: list[str] | None = None
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        if line.startswith("#"):
+            header = line.lstrip("#").split()
+            if "kB_wr/s" in header:
+                columns = header
+            continue
+        if columns is None:
+            continue
+        # Index from the right: the time column may span two tokens ("10:00:00 AM").
+        parts = line.split()
+        offset = columns.index("kB_wr/s") - len(columns)
+        if len(parts) < -offset:
+            continue
+        try:
+            rate = float(parts[offset])
+        except ValueError:
+            continue
+        command = parts[-1]
+        written[command] = written.get(command, 0.0) + rate * interval_sec
+    return written
+
+
+def parse_fatrace(text: str) -> dict[str, int]:
+    """Write events per path from ``fatrace -f W -t`` output."""
+    counts: dict[str, int] = {}
+    for line in text.splitlines():
+        match = _FATRACE_RE.match(line.strip())
+        if not match or "W" not in match.group("kind"):
+            continue
+        path = match.group("path")
+        counts[path] = counts.get(path, 0) + 1
+    return counts
+
+
+def _apply_io_tools(report: StageReport, stage_dir: Path, meta: dict[str, Any]) -> None:
+    tools = meta.get("tools") or {}
+    pidstat_path = stage_dir / "pidstat_io.txt"
+    if pidstat_path.is_file():
+        written = parse_pidstat(pidstat_path.read_text(encoding="utf-8"), float(meta["interval_sec"]))
+        report.top_writers_kb = sorted(written.items(), key=lambda kv: kv[1], reverse=True)[:8]
+    elif not tools.get("pidstat"):
+        report.notes.append("pidstat not installed: no writes per process (apt install sysstat)")
+    fatrace_path = stage_dir / "fatrace.txt"
+    if fatrace_path.is_file():
+        counts = parse_fatrace(fatrace_path.read_text(encoding="utf-8"))
+        report.top_files = sorted(counts.items(), key=lambda kv: kv[1], reverse=True)[:15]
+
+
+def _apply_cycles(report: StageReport, path: Path) -> None:
+    if not path.is_file():
+        return
+    phases: dict[str, list[float]] = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if not line.strip():
+            continue
+        row = json.loads(line)
+        report.cycles += 1
+        for name, sec in (row.get("phases_sec") or {}).items():
+            phases.setdefault(str(name), []).append(float(sec))
+    for name in ("total", "milp_live"):
+        if phases.get(name):
+            report.phase_stats[name] = _distribution(phases[name])
+
+
+def _window(meta: dict[str, Any]) -> tuple[datetime, datetime, timezone]:
+    offset = meta.get("utc_offset") or "+0000"
+    sign = -1 if offset.startswith("-") else 1
+    hours, minutes = int(offset[1:3]), int(offset[3:5])
+    local = timezone(sign * timedelta(hours=hours, minutes=minutes))
+    start = datetime.fromtimestamp(int(meta["start_epoch"]), tz=timezone.utc)
+    end = datetime.fromtimestamp(int(meta["end_epoch"]), tz=timezone.utc)
+    return start, end, local
+
+
+def _apply_recorder(report: StageReport, recorder_dir: Path, meta: dict[str, Any]) -> None:
+    if not recorder_dir.is_dir():
+        return
+    start, end, local = _window(meta)
+    strict: list[float] = []
+    for path in sorted(recorder_dir.glob("cycles_*.jsonl.gz")):
+        with gzip.open(path, "rt", encoding="utf-8") as fh:
+            for line in fh:
+                if not line.strip():
+                    continue
+                entry = json.loads(line)
+                stamp = entry.get("timestamp")
+                if not stamp:
+                    continue
+                moment = datetime.fromisoformat(stamp)
+                if moment.tzinfo is None:
+                    moment = moment.replace(tzinfo=local)
+                if not start <= moment <= end:
+                    continue
+                for record in (entry.get("outputs") or {}).get("solver") or []:
+                    report.solves += 1
+                    if record.get("strict_elapsed_sec") is not None:
+                        strict.append(float(record["strict_elapsed_sec"]))
+                    if record.get("strict_time_limit_hit"):
+                        report.strict_limit_hits += 1
+                    if record.get("stage") != "strict":
+                        report.fallback_solves += 1
+    if strict:
+        report.strict_elapsed = _distribution(strict)
+
+
+def _apply_edge(report: StageReport, path: Path) -> None:
+    if not path.is_file():
+        return
+    values = [v for v in (_float(r.get("value")) for r in _read_csv(path)) if v is not None]
+    if not values:
+        report.notes.append("edge_cycle.csv has no values (channel name or auth wrong?)")
+        return
+    stats = _distribution(values)
+    median = stats["p50"]
+    stats["over_2x_median"] = float(sum(1 for v in values if median > 0 and v > 2 * median))
+    report.edge_cycle = stats
+
+
+def analyze_stage(stage_dir: Path) -> StageReport:
+    meta = _load_meta(stage_dir)
+    samples_path = stage_dir / "samples.csv"
+    if not samples_path.is_file():
+        raise MeasureError(f"{stage_dir}: samples.csv missing")
+    duration_h = (float(meta["end_epoch"]) - float(meta["start_epoch"])) / 3600
+    report = StageReport(
+        name=str(meta.get("stage") or stage_dir.name),
+        model=meta.get("model"),
+        page_size=meta.get("page_size"),
+        duration_h=duration_h,
+    )
+    if duration_h < 24:
+        report.notes.append(f"run shorter than 24 h ({duration_h:.1f} h): daily figures are extrapolated")
+    _apply_samples(report, _read_csv(samples_path))
+    _apply_proc_mem(report, stage_dir / "proc_mem.csv")
+    _apply_docker(report, stage_dir / "docker_stats.jsonl")
+    _apply_io_tools(report, stage_dir, meta)
+    _apply_cycles(report, stage_dir / "cycles.jsonl")
+    _apply_recorder(report, stage_dir / "recorder", meta)
+    _apply_edge(report, stage_dir / "edge_cycle.csv")
+    return report
+
+
+def lifetime_years(bytes_per_day: float, endurance_tbw: float, amplification: float) -> float:
+    if bytes_per_day <= 0:
+        return float("inf")
+    return endurance_tbw * 1e12 / (bytes_per_day * amplification * 365)
+
+
+def acceptance(report: StageReport, endurance_tbw: float | None) -> list[tuple[str, str, str]]:
+    """(criterion, PASS/FAIL/n/a, detail) for the proposed box acceptance criteria."""
+    rows: list[tuple[str, str, str]] = []
+    if endurance_tbw is None or report.device_bytes_per_day is None:
+        rows.append(("SD lifetime >= 10 y", "n/a", "pass --endurance-tbw"))
+    else:
+        worst = lifetime_years(report.device_bytes_per_day, endurance_tbw, max(DEFAULT_AMPLIFICATION))
+        verdict = "PASS" if worst >= MIN_LIFETIME_YEARS else "FAIL"
+        rows.append(("SD lifetime >= 10 y", verdict, f"{worst:.1f} y at amplification {max(DEFAULT_AMPLIFICATION):g}"))
+    if report.mem_available_min_fraction is None:
+        rows.append(("MemAvailable >= 25 %", "n/a", "no memory samples"))
+    else:
+        frac = report.mem_available_min_fraction
+        rows.append(("MemAvailable >= 25 %", "PASS" if frac >= MIN_MEM_AVAILABLE_FRACTION else "FAIL", f"min {frac:.0%}"))
+    if not report.strict_elapsed:
+        rows.append(("strict p95 < 3 s", "n/a", "no solver records"))
+    else:
+        p95 = report.strict_elapsed["p95"]
+        rows.append(("strict p95 < 3 s", "PASS" if p95 < MAX_STRICT_P95_SEC else "FAIL", f"p95 {p95:.2f} s"))
+    if report.solves == 0:
+        rows.append(("fallback <= 5 %", "n/a", "no solver records"))
+    else:
+        share = report.fallback_solves / report.solves
+        rows.append(("fallback <= 5 %", "PASS" if share <= MAX_FALLBACK_SHARE else "FAIL", f"{share:.1%} of {report.solves}"))
+    if not report.edge_cycle:
+        rows.append(("Edge cycle <= 2x median", "n/a", "no --edge-channel data"))
+    else:
+        over = int(report.edge_cycle["over_2x_median"])
+        rows.append(("Edge cycle <= 2x median", "PASS" if over == 0 else "FAIL", f"{over} samples above"))
+    if report.throttled_flags is None:
+        rows.append(("no throttling", "n/a", "no vcgencmd data"))
+    else:
+        rows.append(("no throttling", "PASS" if report.throttled_flags == 0 else "FAIL", f"flags 0x{report.throttled_flags:x}"))
+    return rows
+
+
+def _mb(value: float | None) -> str:
+    return "–" if value is None else f"{value:.0f} MB"
+
+
+def _per_day_mb(value: float | None) -> str:
+    return "–" if value is None else f"{value / 1e6:.1f} MB/day"
+
+
+def format_markdown(reports: list[StageReport], endurance_tbw: float | None) -> str:
+    out: list[str] = ["# Earnie-Box measurement", ""]
+    out.append("| Stage | Hours | Device writes | Write ops/day | FS writes | MemAvailable min | Temp max |")
+    out.append("|---|---|---|---|---|---|---|")
+    for r in reports:
+        ops = "–" if r.device_write_ops_per_day is None else f"{r.device_write_ops_per_day:,.0f}"
+        frac = "" if r.mem_available_min_fraction is None else f" ({r.mem_available_min_fraction:.0%})"
+        temp = "–" if r.temp_max_c is None else f"{r.temp_max_c:.1f} °C"
+        out.append(
+            f"| {r.name} | {r.duration_h:.1f} | {_per_day_mb(r.device_bytes_per_day)} | {ops} | "
+            f"{_per_day_mb(r.fs_bytes_per_day)} | {_mb(r.mem_available_min_mb)}{frac} | {temp} |"
+        )
+    for r in reports:
+        out += ["", f"## Stage {r.name}", ""]
+        out.append(f"Model: {r.model or '?'} · page size {r.page_size or '?'} · RAM {_mb(r.mem_total_mb)}")
+        if endurance_tbw is not None and r.device_bytes_per_day:
+            spans = ", ".join(
+                f"{lifetime_years(r.device_bytes_per_day, endurance_tbw, a):.1f} y at ×{a:g}"
+                for a in DEFAULT_AMPLIFICATION
+            )
+            out.append(f"SD lifetime ({endurance_tbw:g} TBW): {spans}")
+        if r.top_writers_kb:
+            out += ["", "Writes per process (pidstat):", ""]
+            out += [f"- {cmd}: {kb / 1024:.1f} MB" for cmd, kb in r.top_writers_kb]
+        if r.top_files:
+            out += ["", "Most written files (fatrace):", ""]
+            out += [f"- {path}: {count}" for path, count in r.top_files]
+        if r.container_mem_peak_mb or r.process_hwm_mb:
+            out += ["", "Memory peaks:", ""]
+            out += [f"- container {name}: {_mb(mb)}" for name, mb in sorted(r.container_mem_peak_mb.items())]
+            out += [f"- process {name} (VmHWM): {_mb(mb)}" for name, mb in sorted(r.process_hwm_mb.items())]
+        if r.psi_some_avg10_max is not None:
+            out.append(f"- memory pressure (PSI some avg10) max: {r.psi_some_avg10_max:.2f} %")
+        if r.phase_stats or r.solves:
+            out += ["", "Performance:", ""]
+            for name, s in r.phase_stats.items():
+                out.append(f"- cycle phase {name}: p50 {s['p50']:.2f} s, p95 {s['p95']:.2f} s, max {s['max']:.2f} s (n={int(s['n'])})")
+            if r.strict_elapsed:
+                s = r.strict_elapsed
+                out.append(f"- strict solve: p50 {s['p50']:.2f} s, p95 {s['p95']:.2f} s, max {s['max']:.2f} s")
+            if r.solves:
+                out.append(
+                    f"- solves: {r.solves}, strict time limit hit {r.strict_limit_hits}, "
+                    f"not exact (gap stage or kept incumbent) {r.fallback_solves}"
+                )
+        if r.edge_cycle:
+            e = r.edge_cycle
+            out.append(f"- Edge cycle: p50 {e['p50']:.0f}, max {e['max']:.0f}, above 2× median {int(e['over_2x_median'])}")
+        out += ["", "Acceptance (proposed criteria):", "", "| Criterion | Result | Detail |", "|---|---|---|"]
+        out += [f"| {c} | {v} | {d} |" for c, v, d in acceptance(r, endurance_tbw)]
+        if r.notes:
+            out += ["", "Notes:", ""]
+            out += [f"- {n}" for n in r.notes]
+    out += ["", "Not covered here: plan cost versus a PC (recorder replay) and UI response times."]
+    return "\n".join(out) + "\n"
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("stage_dirs", nargs="+", type=Path, help="directories written by collect.sh")
+    parser.add_argument("--endurance-tbw", type=float, help="SD card write endurance in TB (datasheet)")
+    parser.add_argument("--json", action="store_true", help="print JSON instead of Markdown")
+    args = parser.parse_args(argv)
+    try:
+        reports = [analyze_stage(path) for path in args.stage_dirs]
+    except (MeasureError, OSError, json.JSONDecodeError) as exc:
+        print(f"box_measure_report: {exc}", file=sys.stderr)
+        return 1
+    if args.json:
+        payload = [
+            {**asdict(r), "acceptance": acceptance(r, args.endurance_tbw)} for r in reports
+        ]
+        print(json.dumps(payload, indent=2, ensure_ascii=False))
+    else:
+        sys.stdout.reconfigure(encoding="utf-8")
+        print(format_markdown(reports, args.endurance_tbw), end="")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

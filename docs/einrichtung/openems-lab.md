@@ -81,3 +81,39 @@ docker compose --project-directory . -f docker/compose/earnie-box.yml -f docker/
 ```
 
 Für Messungen von Arbeitsspeicher und Schreiblast die Zusatzdatei weglassen. Die Zeiten eines Optimierungszyklus schreibt Earnie mit `EARNIE_CYCLE_TIMING=1` nach `runtime/timing/cycles.jsonl` (siehe [Betrieb](betrieb.md#umgebungsvariablen-optional)).
+
+### Messung auf der Box
+
+Zwei Skripte messen Schreiblast, Arbeitsspeicher und Performance:
+
+- [`scripts/box_measure/collect.sh`](../../scripts/box_measure/collect.sh) läuft auf dem Pi und sammelt je Stufe (z. B. A = nur System, B = mit OpenEMS Edge, C = mit Earnie) einen Ordner mit Messwerten. Während der Messung puffert es im Arbeitsspeicher (`/run`), damit es die Schreiblast nicht selbst verfälscht. Ein Stromausfall während der Messung verwirft den Puffer.
+- [`scripts/box_measure_report.py`](../../scripts/box_measure_report.py) wertet die Ordner aus, auf dem Pi oder am PC. Es braucht nur Python ohne weitere Pakete.
+
+Vorbereitung auf dem Pi (Werkzeuge für Schreibzugriffe je Prozess und je Datei):
+
+```bash
+sudo apt install sysstat fatrace
+mkdir -p /opt/earnie-box/box_measure
+# collect.sh und box_measure_report.py nach /opt/earnie-box/box_measure/ kopieren
+chmod +x /opt/earnie-box/box_measure/collect.sh
+```
+
+Eine Stufe messen (24 h, läuft nach dem Abmelden weiter):
+
+```bash
+sudo systemd-run --unit=box-measure-C /opt/earnie-box/box_measure/collect.sh \
+  --stage C --hours 24 --fatrace-minutes 90 \
+  --earnie-runtime /opt/earnie-box/earnie_env/runtime \
+  --out /opt/earnie-box/measurements
+journalctl -u box-measure-C -f
+```
+
+`--earnie-runtime` nur bei Stufen mit Earnie angeben. Mit `--edge-channel` und `--edge-auth` protokolliert das Skript zusätzlich die Zykluszeit von OpenEMS Edge; den Kanalnamen vorher in Felix prüfen. `sudo systemctl stop box-measure-C` beendet die Messung vorzeitig und behält die Daten.
+
+Auswerten:
+
+```bash
+python3 /opt/earnie-box/box_measure/box_measure_report.py /opt/earnie-box/measurements/* --endurance-tbw <TBW der SD-Karte>
+```
+
+Die Auswertung zeigt je Stufe Schreibmenge und Schreibvorgänge pro Tag, die geschätzte Lebensdauer der Karte, Arbeitsspeicher, Temperatur, Solver-Zeiten aus dem Cycle-Recorder und eine Prüfung gegen die vorgeschlagenen Abnahmekriterien. Nicht enthalten sind die Plan-Kosten im Vergleich zum PC und die Reaktionszeit der Oberfläche.

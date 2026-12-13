@@ -1,0 +1,224 @@
+"""Evaluation of Earnie-Box measurement runs (scripts/box_measure_report.py)."""
+from __future__ import annotations
+
+import gzip
+import json
+from pathlib import Path
+
+import pytest
+
+from scripts import box_measure_report as bmr
+
+START = 1_765_600_000  # 2025-12-13T04:26:40Z
+HOUR = 3600
+
+
+def _write_stage(
+    root: Path,
+    *,
+    hours: float = 24,
+    sectors_written: int = 2_000_000,
+    writes: int = 50_000,
+    fs_kb: int = 1_200_000,
+    mem_available_kb: tuple[int, ...] = (1_000_000, 600_000, 900_000),
+    throttled: str = "0x0",
+    end: bool = True,
+) -> Path:
+    stage = root / "C-test"
+    stage.mkdir()
+    end_epoch = START + int(hours * HOUR)
+    meta = {
+        "stage": "C",
+        "model": "Raspberry Pi 5 Model B Rev 1.0",
+        "page_size": 16384,
+        "interval_sec": 60,
+        "start_epoch": START,
+        "end_epoch": end_epoch if end else None,
+        "utc_offset": "+0100",
+        "tools": {"docker": True, "pidstat": True, "fatrace": True, "vcgencmd": True, "curl": True},
+    }
+    (stage / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+    header = (
+        "epoch,reads_completed,sectors_read,writes_completed,sectors_written,fs_lifetime_kb,"
+        "mem_total_kb,mem_available_kb,swap_total_kb,swap_free_kb,psi_some_avg10,psi_full_avg10,"
+        "temp_c,throttled\n"
+    )
+    rows = []
+    n = len(mem_available_kb)
+    for i, avail in enumerate(mem_available_kb):
+        epoch = START + int(i * hours * HOUR / (n - 1))
+        frac = i / (n - 1)
+        rows.append(
+            f"{epoch},10,100,{int(writes * frac)},{int(sectors_written * frac)},{int(fs_kb * frac)},"
+            f"2000000,{avail},0,0,{0.5 * i},0.00,{50 + i},{throttled}\n"
+        )
+    (stage / "samples.csv").write_text(header + "".join(rows), encoding="utf-8")
+    return stage
+
+
+def _write_recorder(stage: Path, solver_records: list[list[dict]], *, offset_hours: float = 1) -> None:
+    rec = stage / "recorder"
+    rec.mkdir()
+    lines = []
+    for i, records in enumerate(solver_records):
+        # Naive local time (+01:00): START + offset, written as local wall clock.
+        epoch = START + int((offset_hours + i * 0.25) * HOUR)
+        from datetime import datetime, timedelta, timezone
+
+        local = datetime.fromtimestamp(epoch, tz=timezone(timedelta(hours=1))).replace(tzinfo=None)
+        lines.append(json.dumps({"timestamp": local.isoformat(timespec="seconds"), "outputs": {"solver": records}}))
+    with gzip.open(rec / "cycles_2025-12-13.jsonl.gz", "wt", encoding="utf-8") as fh:
+        fh.write("\n".join(lines) + "\n")
+
+
+def test_write_load_is_scaled_to_one_day(tmp_path: Path) -> None:
+    stage = _write_stage(tmp_path, hours=12, sectors_written=1_000_000, writes=40_000, fs_kb=600_000)
+    report = bmr.analyze_stage(stage)
+    assert report.device_bytes_per_day == pytest.approx(1_000_000 * 512 * 2)
+    assert report.device_write_ops_per_day == pytest.approx(80_000)
+    assert report.fs_bytes_per_day == pytest.approx(600_000 * 1024 * 2)
+    assert any("shorter than 24 h" in note for note in report.notes)
+
+
+def test_memory_minimum_and_throttling(tmp_path: Path) -> None:
+    stage = _write_stage(tmp_path, throttled="0x50000")
+    report = bmr.analyze_stage(stage)
+    assert report.mem_available_min_mb == pytest.approx(600_000 / 1024)
+    assert report.mem_available_min_fraction == pytest.approx(0.3)
+    assert report.throttled_flags == 0x50000
+    assert report.temp_max_c == 52
+
+
+def test_unfinished_run_is_rejected(tmp_path: Path) -> None:
+    stage = _write_stage(tmp_path, end=False)
+    with pytest.raises(bmr.MeasureError, match="not finished"):
+        bmr.analyze_stage(stage)
+
+
+def test_recorder_solver_records_inside_window(tmp_path: Path) -> None:
+    stage = _write_stage(tmp_path)
+    exact = {"stage": "strict", "strict_elapsed_sec": 1.0, "strict_time_limit_hit": False}
+    slow = {"stage": "gap", "strict_elapsed_sec": 5.0, "strict_time_limit_hit": True}
+    _write_recorder(stage, [[exact], [exact, slow], [exact]])
+    report = bmr.analyze_stage(stage)
+    assert report.solves == 4
+    assert report.strict_limit_hits == 1
+    assert report.fallback_solves == 1
+    assert report.strict_elapsed["max"] == 5.0
+    assert report.strict_elapsed["p50"] == 1.0
+
+
+def test_recorder_entries_outside_window_are_ignored(tmp_path: Path) -> None:
+    stage = _write_stage(tmp_path, hours=24)
+    _write_recorder(stage, [[{"stage": "strict", "strict_elapsed_sec": 1.0}]], offset_hours=30)
+    report = bmr.analyze_stage(stage)
+    assert report.solves == 0
+
+
+def test_cycle_phases(tmp_path: Path) -> None:
+    stage = _write_stage(tmp_path)
+    rows = [{"slot": "s", "phases_sec": {"milp_live": v, "total": v + 1}} for v in (1.0, 2.0, 3.0)]
+    (stage / "cycles.jsonl").write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
+    report = bmr.analyze_stage(stage)
+    assert report.cycles == 3
+    assert report.phase_stats["milp_live"]["p50"] == 2.0
+    assert report.phase_stats["total"]["max"] == 4.0
+
+
+def test_docker_and_process_peaks(tmp_path: Path) -> None:
+    stage = _write_stage(tmp_path)
+    lines = [
+        {"epoch": START, "stats": {"Name": "earnie-box", "MemUsage": "300MiB / 1.9GiB"}},
+        {"epoch": START + 60, "stats": {"Name": "earnie-box", "MemUsage": "512MiB / 1.9GiB"}},
+        {"epoch": START + 60, "stats": {"Name": "openems_edge", "MemUsage": "1.5GiB / 1.9GiB"}},
+    ]
+    (stage / "docker_stats.jsonl").write_text("\n".join(json.dumps(x) for x in lines), encoding="utf-8")
+    (stage / "proc_mem.csv").write_text(
+        "epoch,name,pid,vmrss_kb,vmhwm_kb\n"
+        f"{START},earnie_main,10,200000,400000\n"
+        f"{START + 60},earnie_main,10,210000,409600\n",
+        encoding="utf-8",
+    )
+    report = bmr.analyze_stage(stage)
+    assert report.container_mem_peak_mb == {"earnie-box": 512, "openems_edge": 1536}
+    assert report.process_hwm_mb == {"earnie_main": 400}
+
+
+def test_parse_size_units() -> None:
+    assert bmr.parse_size("1.5GiB") == 1.5 * 1024**3
+    assert bmr.parse_size("200kB") == 200_000
+    with pytest.raises(bmr.MeasureError):
+        bmr.parse_size("12 parsecs")
+
+
+def test_parse_pidstat_sums_per_command() -> None:
+    text = (
+        "# Time   UID  PID  kB_rd/s  kB_wr/s  kB_ccwr/s  iodelay  Command\n"
+        " 1765600000  0  10  0.00  2.00  0.00  0  python3\n"
+        " 1765600060  0  10  0.00  4.00  0.00  0  python3\n"
+        " 10:00:00 AM  0  20  0.00  1.00  0.00  0  java\n"
+    )
+    assert bmr.parse_pidstat(text, 60) == {"python3": 360.0, "java": 60.0}
+
+
+def test_parse_fatrace_counts_writes_per_path() -> None:
+    text = (
+        "10:00:00.000001 python3(10): W /opt/earnie-box/earnie_env/runtime/pv_counter_state.json\n"
+        "10:01:00.000001 python3(10): CW /opt/earnie-box/earnie_env/runtime/pv_counter_state.json\n"
+        "10:01:00.000002 java(20): W /var/lib/docker/volumes/x/data/rrd4j\n"
+        "10:01:00.000003 java(20): R /ignored\n"
+    )
+    counts = bmr.parse_fatrace(text)
+    assert counts == {
+        "/opt/earnie-box/earnie_env/runtime/pv_counter_state.json": 2,
+        "/var/lib/docker/volumes/x/data/rrd4j": 1,
+    }
+
+
+def test_edge_cycle_outliers(tmp_path: Path) -> None:
+    stage = _write_stage(tmp_path)
+    (stage / "edge_cycle.csv").write_text(
+        "epoch,value\n" + "".join(f"{START + i},{v}\n" for i, v in enumerate([1000, 1000, 1010, 2500])),
+        encoding="utf-8",
+    )
+    report = bmr.analyze_stage(stage)
+    assert report.edge_cycle["over_2x_median"] == 1
+
+
+def test_acceptance_verdicts(tmp_path: Path) -> None:
+    stage = _write_stage(tmp_path, sectors_written=2_000_000, mem_available_kb=(1_000_000, 400_000, 900_000))
+    exact = {"stage": "strict", "strict_elapsed_sec": 1.0}
+    _write_recorder(stage, [[exact]] * 20)
+    report = bmr.analyze_stage(stage)
+    verdicts = {name: verdict for name, verdict, _ in bmr.acceptance(report, endurance_tbw=40)}
+    # 2e6 sectors * 512 B = 1.024 GB/day; 40 TBW / (1.024 GB * 10 * 365) ≈ 10.7 y.
+    assert verdicts["SD lifetime >= 10 y"] == "PASS"
+    assert verdicts["MemAvailable >= 25 %"] == "FAIL"  # 400 MB of 2 GB = 20 %
+    assert verdicts["strict p95 < 3 s"] == "PASS"
+    assert verdicts["fallback <= 5 %"] == "PASS"
+    assert verdicts["Edge cycle <= 2x median"] == "n/a"
+    assert verdicts["no throttling"] == "PASS"
+
+
+def test_acceptance_without_endurance_is_not_applicable(tmp_path: Path) -> None:
+    report = bmr.analyze_stage(_write_stage(tmp_path))
+    verdicts = {name: verdict for name, verdict, _ in bmr.acceptance(report, endurance_tbw=None)}
+    assert verdicts["SD lifetime >= 10 y"] == "n/a"
+
+
+def test_main_prints_markdown_and_json(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    stage = _write_stage(tmp_path)
+    assert bmr.main([str(stage), "--endurance-tbw", "40"]) == 0
+    text = capsys.readouterr().out
+    assert "## Stage C" in text
+    assert "Acceptance (proposed criteria)" in text
+    assert bmr.main([str(stage), "--json"]) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload[0]["name"] == "C"
+
+
+def test_main_reports_missing_meta(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    assert bmr.main([str(empty)]) == 1
+    assert "meta.json missing" in capsys.readouterr().err

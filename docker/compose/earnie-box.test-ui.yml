@@ -12,7 +12,7 @@
 # In Edge (Felix) muss "Controller Api Websocket" auf Port 8085 laufen.
 # UI: http://<pi-ip>:8088 (admin/admin)
 #
-# Für Messungen nach Entwicklungsplan M-HW diese Datei weglassen: Die Box läuft ohne Oberfläche.
+# Für Messungen von Arbeitsspeicher und Schreiblast diese Datei weglassen: Die Box läuft ohne Oberfläche.
 
 services:
   openems-edge:
