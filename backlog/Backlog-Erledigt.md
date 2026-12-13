@@ -2,6 +2,15 @@
 
 Archive of completed work. Open todos → [Backlog.md](Backlog.md) · Bugfixes → [Backlog-Bugfixes.md](Backlog-Bugfixes.md).
 
+### Soll-Ist — Heat pump runs without enable (2026-12-13)
+
+- [x] **Soll-Ist — Heat pump runs without enable** `[feature]`: Chart 1 shows a yellow warning when the heat pump draws energy in a slot for which Earnie planned no enable; counterpart of the green hint „Freigabe, aber nicht angesprungen“.
+  - **Done (2026-12-13, `main`, shipped in 2.9.0-dev.3):**
+    - New predicate `power_energy_without_soll`: Soll within the power tolerance of 0 and slot energy above `params.min_energy_kwh` (required, no default); graded only on the closed-interval slot mean, so compressor starts and standby samples give no verdict (`optimizer/deviation_eval.py`, `f1016644`).
+    - Example rule `wp_heating_runs_without_enable` (warning, 0.1 kWh = 0.4 kW mean) in `share/config/deviation_rules.example.json`; schema description, user docs `docs/ui/charts.md` (incl. the hot-water caveat), dev spec predicate table and scenario catalog S11 updated. Existing packs are not migrated; the rule is optional.
+    - Tests `tests/test_deviation_eval.py`: fires with message and colour, small energy, exactly at the threshold, Soll above / at the tolerance, no slot mean, missing parameter (`f1016644`, review follow-up `caa614e5`).
+    - Live check (2026-12-13): the warning appeared once in Chart 1 on the maintainer's install.
+
 ### Cockpit P1–P7 — Review fixes before push (2026-12-12)
 
 - [x] **Cockpit P1–P7 — Review fixes before push** `[fix]`: two review sessions (data / daemon / migration and UI) read the unpushed commits `5cd14488`..`f6715cc0`; every bug they found is fixed with a test that fails on the old code.
