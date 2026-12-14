@@ -10,6 +10,12 @@ _THERMAL_PWM_MIN_ON_H = 1
 _THERMAL_PWM_MAX_ON_H = 4
 
 
+# Daily kWh reach the PWM profile rounded to 3 decimals (``thermal_house_sim``, ``heating_need``).
+# A day on which the heat source runs all 24 h at nominal power can round up to half a step
+# above 24 h x nominal; that much is rounding, not demand beyond the nominal power.
+_DAY_KWH_ROUNDING_KWH = 0.0005
+
+
 def _pwm_pulse_durations(
     on_hours_total: float,
     *,
@@ -81,13 +87,13 @@ def _thermal_pwm_day_hourly(
     day_hours = [0.0] * 24
     if day_kwh <= 0.0 or nominal <= 0.0:
         return day_hours
-    on_hours = day_kwh / nominal
-    if on_hours > 24.0 + 1e-6:
+    if day_kwh > 24.0 * nominal + _DAY_KWH_ROUNDING_KWH + 1e-9:
         raise ValueError(
             f"Thermisches PWM-Profil: Tag {day_index} braucht {day_kwh:.3f} kWh, bei "
             f"{nominal:.3f} kW Nennleistung sind in 24 h höchstens {24.0 * nominal:.3f} kWh "
             "möglich (Nennleistung oder Tagesbedarf prüfen)."
         )
+    on_hours = min(day_kwh / nominal, 24.0)
     pulse_durations = _pwm_pulse_durations(
         on_hours,
         min_on_h=min_on_h,

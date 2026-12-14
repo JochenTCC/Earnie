@@ -2,6 +2,11 @@
 
 Archive of completed work. Open todos → [Backlog.md](Backlog.md) · Bugfixes → [Backlog-Bugfixes.md](Backlog-Bugfixes.md).
 
+### Thermal PWM profile — full-power day refused after rounding (2026-12-14)
+
+- [x] **Day at full heat pump power refused** `[bug]`: the house model rounds a day's electric kWh to 3 decimals (`optimizer/thermal_house_sim.py`), so a day on which the heat pump runs all 24 h at nominal power can arrive half a step above 24 h × nominal; the PWM profile (`data/heating_need_pwm.py`) allowed only 1e-6 h and stopped `generate_cons_data`. Found in the calculator rerun of the viability study (2 houses of the 2-person variant: 28.526 kWh against 24 h × 1.188571 kW = 28.525704 kWh).
+  - **Done (2026-12-14, `main`):** the check allows the rounding step (`_DAY_KWH_ROUNDING_KWH` = 0.0005 kWh) and caps the runtime at 24 h; more demand still fails loud. Test `tests/test_pwm_day_rounding_regression.py` (full-power day runs all day, one step beyond still fails), red on the old check.
+
 ### Viability study — pack template refused since the wallbox key check (2026-12-13)
 
 - [x] **Study build stopped at import** `[bug]`: the study's pack template (`studies/poc_cloud/pack/config/components.json`) carried `set_evcs_max_current` next to `evcs.ev.set_evcs_max_current` since data model 6 (`819fc962`); the refusal of two keys of one charger kind (`c29cd5bd`, 2026-11-30) stopped every `make_houses` run before the first house.
