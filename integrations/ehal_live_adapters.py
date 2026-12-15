@@ -80,6 +80,13 @@ def _config_dict(key: str) -> dict:
     return value if isinstance(value, dict) else {}
 
 
+def ha_boolean_invert() -> dict[str, str]:
+    """``ehal.ha.boolean_invert`` of ``config.json`` as the HA adapter and the YAML package use it."""
+    return canonicalize_ha_entity_keys(
+        {str(k): str(v) for k, v in _config_dict("EHAL_HA_BOOLEAN_INVERT").items()}
+    )
+
+
 def get_ha_adapter() -> HaAdapter:
     global _ha_adapter
     from house_config.ha_ehal_bindings import load_house_profiles_for_ha
@@ -100,7 +107,6 @@ def get_ha_adapter() -> HaAdapter:
     push_qids = push_read_qualified_ids(house_doc, components_doc)
     setpoint_qids = setpoint_qualified_ids(house_doc, components_doc)
     sign = _config_dict("EHAL_HA_SIGN")
-    boolean_invert = _config_dict("EHAL_HA_BOOLEAN_INVERT")
     ha_ess_force = None
     if isinstance(house, dict):
         plant = house.get("plant")
@@ -115,9 +121,7 @@ def get_ha_adapter() -> HaAdapter:
             keep_empty=True,
         ),
         sign=canonicalize_ha_entity_keys({str(k): str(v) for k, v in sign.items()}),
-        boolean_invert=canonicalize_ha_entity_keys(
-            {str(k): str(v) for k, v in boolean_invert.items()}
-        ),
+        boolean_invert=ha_boolean_invert(),
         timeout_sec=float(live.config.get("GLOBAL_TIMEOUT") or 10),
         ha_ess_force=ha_ess_force if isinstance(ha_ess_force, dict) else None,
         transport=HA_TRANSPORT_PUSH,

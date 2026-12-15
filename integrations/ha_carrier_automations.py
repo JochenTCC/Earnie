@@ -369,6 +369,7 @@ def _watchdog_automation(
     *,
     timeout_s: float,
     fail_safe: dict[str, float] | None = None,
+    boolean_invert: dict[str, str],
 ) -> list[str]:
     """Release a forced active power while Earnie is unreachable (issue #60 c).
 
@@ -411,7 +412,7 @@ def _watchdog_automation(
     ]
     lines += _watchdog_release_lines(force, active_ids, values)
     # Modes first, so a fail-safe power never runs for a moment under the old mode.
-    modes = {qid: mode_fail_safe_value(qid, values) for qid in mode_ids}
+    modes = {qid: mode_fail_safe_value(qid, values, boolean_invert) for qid in mode_ids}
     for qid, mode in modes.items():
         lines += _set_entity_value_lines(qid, mode)
     for ehal_id, value in values.items():
@@ -438,6 +439,7 @@ def _automations(
     force: dict[str, Any] | None,
     watchdog_s: float = 0.0,
     fail_safe: dict[str, float] | None = None,
+    boolean_invert: dict[str, str],
 ) -> list[str]:
     lines = ["automation:"]
     for sig in reads:
@@ -454,6 +456,8 @@ def _automations(
         )
     if force:
         lines += _ha_ess_force_automations(force, active_ids)
-    lines += _watchdog_automation(writes, force, timeout_s=watchdog_s, fail_safe=fail_safe)
+    lines += _watchdog_automation(
+        writes, force, timeout_s=watchdog_s, fail_safe=fail_safe, boolean_invert=boolean_invert
+    )
     lines.append("")
     return lines

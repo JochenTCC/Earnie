@@ -71,6 +71,7 @@ def build_testbed(
         earnie_port=earnie_port,
         token=token,
         repeat_s=repeat_s,
+        boolean_invert={},  # generated archetypes publish EHAL polarity
     )
     filled = fill_yaml_placeholders(raw, archetype.placeholders)
     leftover = sorted(set(_LEFTOVER_RE.findall(filled)))

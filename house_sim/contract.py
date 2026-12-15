@@ -239,5 +239,6 @@ def fill_carrier_yaml_for_contract(
         earnie_port=earnie_port,
         token=token,
         repeat_s=repeat_s,
+        boolean_invert={},  # the contract sim uses EHAL polarity
     )
     return fill_yaml_placeholders(raw, bundle.entity_by_ehal)

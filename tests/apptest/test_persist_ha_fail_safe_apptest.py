@@ -119,7 +119,7 @@ def test_an_enable_is_picked_from_a_selectbox_and_saved() -> None:
     at = _run()
     box = at.selectbox(key=f"ha_fail_safe__{_ENABLE}")
     assert box.value is None
-    assert box.options == ["gesperrt (0)", "freigegeben (1)"]
+    assert box.options == ["kein Wert", "gesperrt (0)", "freigegeben (1)"]
 
     box.set_value(1)
     at = _save(at)
@@ -127,6 +127,20 @@ def test_an_enable_is_picked_from_a_selectbox_and_saved() -> None:
     assert_clean(at)
     assert _saved() == {_ENABLE: 1.0}
     assert _run().selectbox(key=f"ha_fail_safe__{_ENABLE}").value == 1
+
+
+def test_a_saved_choice_can_be_cleared_again() -> None:
+    at = _run()
+    at.selectbox(key=f"ha_fail_safe__{_ENABLE}").set_value(1)
+    at = _save(at)
+
+    at = _run()
+    at.selectbox(key=f"ha_fail_safe__{_ENABLE}").select_index(0)  # "kein Wert"
+    at = _save(at)
+
+    assert_clean(at)
+    assert _saved() is None
+    assert _run().selectbox(key=f"ha_fail_safe__{_ENABLE}").value is None
 
 
 def test_an_invalid_saved_choice_is_an_error_not_rounded() -> None:

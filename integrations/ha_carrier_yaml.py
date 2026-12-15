@@ -257,8 +257,13 @@ def build_carrier_yaml(
     token: str = TOKEN_PLACEHOLDER,
     repeat_s: float | None = None,
     watchdog_s: float = DEFAULT_WATCHDOG_TIMEOUT_S,
+    boolean_invert: dict[str, str],
 ) -> str:
     """Return a full HA YAML package for activated push signals.
+
+    ``boolean_invert``: ``ehal.ha.boolean_invert`` of the installation's ``config.json``
+    (``{}`` when none is set); the watchdog's fixed modes need the same polarity as the
+    values Earnie publishes.
 
     ``watchdog_s``: seconds of an unreachable ``status.json`` after which a forced ESS
     active power is released and ``plant.ha_fail_safe_values`` are written (0 = no
@@ -277,7 +282,13 @@ def build_carrier_yaml(
 
     parts: list[str] = []
     has_watchdog = bool(
-        _watchdog_automation(writes, force, timeout_s=watchdog_s, fail_safe=fail_safe)
+        _watchdog_automation(
+            writes,
+            force,
+            timeout_s=watchdog_s,
+            fail_safe=fail_safe,
+            boolean_invert=boolean_invert,
+        )
     )
     mode_ids = _mode_fail_safe_ids(writes) if has_watchdog else []
     handled = (
@@ -290,7 +301,9 @@ def build_carrier_yaml(
             cadence,
             watchdog_s if has_watchdog else 0.0,
             fail_safe_ids=list(fail_safe),
-            fixed_modes={qid: mode_fail_safe_value(qid, fail_safe) for qid in mode_ids},
+            fixed_modes={
+                qid: mode_fail_safe_value(qid, fail_safe, boolean_invert) for qid in mode_ids
+            },
             untouched_ids=[sig.ehal_id for sig in writes if sig.ehal_id not in handled],
         )
     )
@@ -306,6 +319,7 @@ def build_carrier_yaml(
             force=force,
             watchdog_s=watchdog_s,
             fail_safe=fail_safe,
+            boolean_invert=boolean_invert,
         )
     )
     return "\n".join(parts)

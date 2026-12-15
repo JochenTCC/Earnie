@@ -134,9 +134,26 @@ def ess_mode_fail_safe(mode_id: str, values: dict[str, float]) -> int:
     return map_ess_setpoints(mode, 0.0, 0.0, 0.0)[3]
 
 
-def mode_fail_safe_value(ehal_id: str, values: dict[str, float]) -> int:
-    """Fixed watchdog value of a mode signal from ``_mode_fail_safe_ids``."""
+def mode_fail_safe_value(
+    ehal_id: str, values: dict[str, float], boolean_invert: dict[str, str]
+) -> int:
+    """Fixed watchdog value of a mode signal from ``_mode_fail_safe_ids``, as HA must get it.
+
+    ``boolean_invert`` is ``ehal.ha.boolean_invert`` of ``config.json``: Earnie flips a
+    signal listed there before it publishes it, and the setpoint automation writes the
+    published value unchanged. The watchdog writes past Earnie, so it applies the same flip;
+    otherwise an inverted source select would go to the battery island instead of the grid.
+    """
+    from integrations.ha_adapter_core import BOOLEAN_INVERT_FIELDS, apply_boolean_invert
+
     kind = field_kind(ehal_id)
     if kind == ESS_MODE_KIND:
         return ess_mode_fail_safe(ehal_id, values)
-    return MODE_FAIL_SAFE_VALUES[kind]
+    value = MODE_FAIL_SAFE_VALUES[kind]
+    if kind in BOOLEAN_INVERT_FIELDS:
+        # Same lookup as the push write path: ``ha_adapter_write`` publishes the source
+        # select under its flat name, so a qualified key in ``boolean_invert`` is never read
+        # there and must not flip the watchdog either.
+        mode = boolean_invert.get(kind)
+        value = int(apply_boolean_invert(value, mode))
+    return value

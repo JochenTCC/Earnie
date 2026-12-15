@@ -82,7 +82,7 @@ def _build(house: dict, components: dict | None = None, **kwargs) -> str:
         earnie_port=8541,
         token="TEST_TOKEN_12345678",
         repeat_s=10.0,
-        **kwargs,
+        **{"boolean_invert": {}, **kwargs},
     )
 
 
@@ -373,6 +373,60 @@ def test_source_select_goes_back_to_the_grid():
     auto = _watchdog(_build(_house(), _components(_SOURCE)))
 
     assert _fixed(auto) == {"ENTITY_ess_house_set_ess_source_select": 0}
+
+
+@pytest.mark.parametrize(
+    ("key", "expected"),
+    [
+        # Earnie flips an inverted source select before it publishes it; the watchdog
+        # writes past Earnie, so a fixed 0 would switch such a device to the battery island.
+        ("set_ess_source_select", 1),
+        # The push write path reads only the flat name: a qualified key flips nothing there,
+        # so the watchdog must not flip either.
+        (_SOURCE, 0),
+    ],
+)
+def test_source_select_follows_the_configured_boolean_invert(key, expected):
+    auto = _watchdog(_build(_house(), _components(_SOURCE), boolean_invert={key: "invert"}))
+
+    assert _fixed(auto) == {"ENTITY_ess_house_set_ess_source_select": expected}
+
+
+def test_source_select_in_the_header_follows_the_boolean_invert():
+    text = _build(
+        _house(), _components(_SOURCE), boolean_invert={"set_ess_source_select": "invert"}
+    )
+
+    header = text.split("automation:", 1)[0]
+    assert "ess.house.set_ess_source_select = 1" in header
+
+
+def _cli_pack(tmp_path, config: dict | None):
+    import json
+
+    (tmp_path / "house_profiles.json").write_text(json.dumps(_house()), encoding="utf-8")
+    (tmp_path / "components.json").write_text(json.dumps(_components(_SOURCE)), encoding="utf-8")
+    if config is not None:
+        (tmp_path / "config.json").write_text(json.dumps(config), encoding="utf-8")
+    return tmp_path
+
+
+def test_cli_takes_the_boolean_invert_from_config_json(tmp_path):
+    from scripts.ha_carrier_yaml_gen import main
+
+    pack = _cli_pack(tmp_path, {"ehal": {"ha": {"boolean_invert": {"set_ess_source_select": "Invert"}}}})
+    out = tmp_path / "pkg.yaml"
+
+    assert main(["--config-dir", str(pack), "--host", "h", "--out", str(out)]) == 0
+    auto = _watchdog(out.read_text(encoding="utf-8"))
+    assert _fixed(auto) == {"ENTITY_ess_house_set_ess_source_select": 1}
+
+
+def test_cli_fails_without_config_json(tmp_path):
+    from scripts.ha_carrier_yaml_gen import main
+
+    with pytest.raises(SystemExit):
+        main(["--config-dir", str(_cli_pack(tmp_path, None)), "--host", "h"])
 
 
 def test_picked_ev_mode_and_enable_are_written_as_numbers():

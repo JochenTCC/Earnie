@@ -73,12 +73,15 @@ def render_ha_carrier_yaml_download() -> None:
     if export_host != str(host).strip():
         st.caption(f"Adresse ohne Schema übernommen: `{export_host}`")
     try:
+        from integrations.ehal_live_adapters import ha_boolean_invert
+
         text = build_carrier_yaml(
             house,
             components,
             earnie_host=export_host,
             earnie_port=int(port),
             token=str(token or "").strip() or TOKEN_PLACEHOLDER,
+            boolean_invert=ha_boolean_invert(),
         )
     except Exception as exc:  # noqa: BLE001 — show in UI
         st.error(f"YAML-Export fehlgeschlagen: {exc}")
@@ -100,8 +103,9 @@ def _render_fail_safe_values(house: dict, components: dict) -> None:
         "Home Assistant diese Werte, bis Earnie "
         "wieder antwortet. Was sicher ist, hängt vom Gerät ab, z. B. Entladegrenze = maximale "
         "Entladeleistung, Wärmepumpe freigegeben. Ohne Wert bleibt das Signal, wie es ist. "
-        "Batteriemodus und Quellenwahl setzt das Paket selbst (Automatik bzw. Netz). Danach "
-        "das YAML-Paket neu herunterladen und in Home Assistant importieren."
+        "Batteriemodus und Quellenwahl setzt das Paket selbst: die Quellenwahl auf Netz, den "
+        "Batteriemodus passend zu den Fail-safe-Werten der Batterie (ohne Wert Automatik). "
+        "Danach das YAML-Paket neu herunterladen und in Home Assistant importieren."
     )
     try:
         signals = fail_safe_signals_from_docs(house, components)
@@ -139,14 +143,15 @@ def _fail_safe_input(ehal_id: str, saved: float | None, *, readonly: bool) -> fl
             key=f"ha_fail_safe__{ehal_id}",
             disabled=readonly,
         )
-    options = list(choices)
+    # "kein Wert" is an option of its own: a selectbox with a value has no clear button, so
+    # without it a saved choice could not be removed again.
+    options: list[int | None] = [None, *choices]
     # ``saved`` is one of ``choices``: loading the house profile validates it.
     picked = st.selectbox(
         ehal_id,
         options,
-        index=options.index(int(saved)) if saved is not None else None,
-        format_func=choices.__getitem__,
-        placeholder="kein Wert",
+        index=options.index(int(saved)) if saved is not None else 0,
+        format_func=lambda value: "kein Wert" if value is None else choices[value],
         key=f"ha_fail_safe__{ehal_id}",
         disabled=readonly,
     )
