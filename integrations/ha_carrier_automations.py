@@ -11,9 +11,9 @@ from typing import Any
 
 from ehal.push_signals import Signal
 from ehal.qualified_ids import field_kind
+from house_config.ha_fail_safe import fail_safe_choices
 from integrations.ha_carrier_common import (
     _LOGGER,
-    MODE_FAIL_SAFE_VALUES,
     STATUS_SENSOR_ENTITY,
     WATCHDOG_AUTOMATION_ID,
     _active_power_write_ids,
@@ -23,6 +23,8 @@ from integrations.ha_carrier_common import (
     _time_pattern_lines,
     ehal_base_unit,
     entity_placeholder,
+    ess_mode_id_for,
+    mode_fail_safe_value,
     rest_command_name,
     set_value_action,
 )
@@ -278,8 +280,12 @@ def _ha_ess_force_automations(
     return lines
 
 
-def _fail_safe_write(ehal_id: str, value: float) -> list[str]:
-    """Write one fail-safe value, converted to the entity's unit at run time."""
+def _fail_safe_write(ehal_id: str, value: float, on_skip: list[str] | None = None) -> list[str]:
+    """Write one fail-safe value, converted to the entity's unit at run time.
+
+    ``on_skip``: action lines (at the watchdog's action indent) run after the warning when
+    the unit does not fit and the value is not written.
+    """
     entity = entity_placeholder(ehal_id)
     unit = ehal_base_unit(ehal_id)
     skip_msg = (
@@ -300,6 +306,7 @@ def _fail_safe_write(ehal_id: str, value: float) -> list[str]:
         "              level: warning",
         f"              logger: {_LOGGER}",
         f"              message: {_q(skip_msg)}",
+        *["    " + line for line in on_skip or []],
         "        else:",
         f"          - action: {_q(set_value_action(entity))}",
         "            continue_on_error: true",
@@ -321,6 +328,18 @@ def _set_entity_value_lines(ehal_id: str, value: object) -> list[str]:
         "        data:",
         f"          value: {value}",
     ]
+
+
+def _mode_back_to_automatik(ehal_id: str, modes: dict[str, int]) -> list[str]:
+    """A battery mode derived from this value goes back to 0 when the value is skipped.
+
+    Otherwise a skipped fail-safe power (unknown unit) would leave the battery in a forced
+    mode at Earnie's last power until Earnie returns.
+    """
+    mode_id = ess_mode_id_for(ehal_id)
+    if mode_id is None or modes.get(mode_id, 0) == 0:
+        return []
+    return _set_entity_value_lines(mode_id, 0)
 
 
 def _watchdog_release_lines(
@@ -358,7 +377,10 @@ def _watchdog_automation(
     trigger is the REST status sensor going ``unavailable`` / ``unknown`` for
     ``timeout_s``; HA then has no attributes, so the periodic setpoint automations stop
     re-asserting Earnie's values. Mode signals with a fixed fail-safe state
-    (``MODE_FAIL_SAFE_VALUES``, e.g. SG-Ready 2) are always set to it.
+    (``MODE_FAIL_SAFE_VALUES``, e.g. SG-Ready 2, source select 0) are always set to it;
+    ``set_ess_mode`` to the mode that matches the battery's fail-safe values (0 =
+    Automatik without one). Modes and flags the user picks (EV mode, enables) are written
+    as entered.
     """
     active_ids = _active_power_write_ids(writes)
     mode_ids = _mode_fail_safe_ids(writes)
@@ -388,10 +410,16 @@ def _watchdog_automation(
         "    actions:",
     ]
     lines += _watchdog_release_lines(force, active_ids, values)
+    # Modes first, so a fail-safe power never runs for a moment under the old mode.
+    modes = {qid: mode_fail_safe_value(qid, values) for qid in mode_ids}
+    for qid, mode in modes.items():
+        lines += _set_entity_value_lines(qid, mode)
     for ehal_id, value in values.items():
-        lines += _fail_safe_write(ehal_id, value)
-    for qid in mode_ids:
-        lines += _set_entity_value_lines(qid, MODE_FAIL_SAFE_VALUES[field_kind(qid)])
+        if fail_safe_choices(ehal_id) is not None:
+            # A picked mode or flag is a wire number without a unit: written as it is.
+            lines += _set_entity_value_lines(ehal_id, int(value))
+        else:
+            lines += _fail_safe_write(ehal_id, value, _mode_back_to_automatik(ehal_id, modes))
     lines += [
         "      - action: system_log.write",
         "        data:",

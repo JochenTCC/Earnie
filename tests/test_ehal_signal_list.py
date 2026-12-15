@@ -53,6 +53,18 @@ def _minimal_docs() -> tuple[dict, dict]:
     return house, components
 
 
+def _export_docs() -> tuple[dict, dict]:
+    """``_minimal_docs`` with every required signal activated, as the house config saves it."""
+    house, components = _minimal_docs()
+    components["batteries"][0]["ehal_bindings"].update(
+        {
+            "ess.15_kwh_speicher.sens_ess_power": "",
+            "ess.15_kwh_speicher.set_ess_discharge_power_limit": "",
+        }
+    )
+    return house, components
+
+
 def test_build_signal_rows_has_read_and_write() -> None:
     house, components = _minimal_docs()
     rows = build_signal_rows(
@@ -196,15 +208,42 @@ def test_signal_list_table_has_pflicht_and_units() -> None:
 
 
 def test_export_mode_all_includes_inactive() -> None:
-    house, components = _minimal_docs()
+    house, components = _export_docs()
     needed_r, needed_w = signals_for_export(house, components, mode="needed", backend="loxone")
     all_r, all_w = signals_for_export(house, components, mode="all", backend="loxone")
     needed_ids = {s.ehal_id for s in needed_r + needed_w}
     all_ids = {s.ehal_id for s in all_r + all_w}
     assert "ess.15_kwh_speicher.sens_ess_soc" in needed_ids
-    assert "ess.15_kwh_speicher.sens_ess_power" not in needed_ids
-    assert "ess.15_kwh_speicher.sens_ess_power" in all_ids
-    assert needed_ids <= all_ids
+    assert "ess.15_kwh_speicher.set_ess_active_power" not in needed_ids
+    assert "ess.15_kwh_speicher.set_ess_active_power" in all_ids
+    assert needed_ids < all_ids
+
+
+def test_needed_export_fails_loud_for_a_required_signal_that_is_not_activated() -> None:
+    """Bug: the template was exported without it, with no hint (e.g. after a backend switch)."""
+    house, components = _export_docs()
+    components["batteries"][0]["ehal_bindings"].pop("ess.15_kwh_speicher.sens_ess_soc")
+
+    with pytest.raises(ValueError, match="Pflichtsignale nicht aktiviert: ess.15_kwh_speicher.sens_ess_soc"):
+        signals_for_export(house, components, mode="needed", backend="loxone")
+    with pytest.raises(ValueError, match="Pflichtsignale nicht aktiviert"):
+        build_export_zip(house, components, host="192.168.1.10", port=8541, backend="loxone")
+
+    _, all_writes = signals_for_export(house, components, mode="all", backend="loxone")
+    all_reads, _ = signals_for_export(house, components, mode="all", backend="loxone")
+    assert "ess.15_kwh_speicher.sens_ess_soc" in {s.ehal_id for s in all_reads + all_writes}
+
+
+def test_export_zip_puts_the_given_token_into_every_vo_command() -> None:
+    house, components = _export_docs()
+    payload = build_export_zip(
+        house, components, host="192.168.1.10", port=8541, token="tok_abc", backend="loxone"
+    )
+    with zipfile.ZipFile(BytesIO(payload)) as zf:
+        vo = [zf.read(n).decode("utf-8-sig") for n in zf.namelist() if n.startswith("VO_")]
+    text = "\n".join(vo)
+    assert "PUSH_TOKEN_HIER_ERSETZEN" not in text
+    assert "t=tok_abc" in text
 
 
 def test_set_binding_activation_optional_toggle() -> None:
@@ -250,7 +289,7 @@ def test_set_binding_activation_rejects_required_off() -> None:
 
 
 def test_export_zip_contains_vo_and_vi() -> None:
-    house, components = _minimal_docs()
+    house, components = _export_docs()
     payload = build_export_zip(house, components, host="192.168.1.10", port=8541, backend="loxone")
     with zipfile.ZipFile(BytesIO(payload)) as zf:
         names = set(zf.namelist())
@@ -354,7 +393,7 @@ def test_normalize_export_host_rejects_port_or_path(raw: str) -> None:
 
 
 def test_export_zip_address_has_one_scheme_after_normalizing() -> None:
-    house, components = _minimal_docs()
+    house, components = _export_docs()
     payload = build_export_zip(
         house, components, host=normalize_export_host("http://192.168.1.10"), port=8541, backend="loxone"
     )
@@ -366,7 +405,7 @@ def test_export_zip_address_has_one_scheme_after_normalizing() -> None:
 
 
 def test_export_includes_the_plant_energy_counters_live_read_expects() -> None:
-    house, components = _minimal_docs()
+    house, components = _export_docs()
     house["plant"]["ehal_bindings"]["sens_pv_energy"] = ""
     reads, _writes = signals_for_export(house, components, mode="needed", backend="loxone")
     needed = {s.ehal_id for s in reads}

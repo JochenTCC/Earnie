@@ -8,6 +8,7 @@ import streamlit as st
 from ehal.signal_export import normalize_export_host
 from house_config.ha_fail_safe import (
     FAIL_SAFE_VALUES_KEY,
+    fail_safe_choices,
     house_with_fail_safe_values,
     is_signed_fail_safe,
 )
@@ -98,8 +99,9 @@ def _render_fail_safe_values(house: dict, components: dict) -> None:
         f"Ist Earnie {DEFAULT_WATCHDOG_TIMEOUT_S / 60:g} Minuten nicht erreichbar, schreibt "
         "Home Assistant diese Werte, bis Earnie "
         "wieder antwortet. Was sicher ist, hängt vom Gerät ab, z. B. Entladegrenze = maximale "
-        "Entladeleistung. Ohne Wert bleibt das Signal, wie es ist. Danach das YAML-Paket neu "
-        "herunterladen und in Home Assistant importieren."
+        "Entladeleistung, Wärmepumpe freigegeben. Ohne Wert bleibt das Signal, wie es ist. "
+        "Batteriemodus und Quellenwahl setzt das Paket selbst (Automatik bzw. Netz). Danach "
+        "das YAML-Paket neu herunterladen und in Home Assistant importieren."
     )
     try:
         signals = fail_safe_signals_from_docs(house, components)
@@ -115,21 +117,40 @@ def _render_fail_safe_values(house: dict, components: dict) -> None:
     saved = (house.get("plant") or {}).get(FAIL_SAFE_VALUES_KEY) or {}
     with st.form("ha_fail_safe__form"):
         entered = {
-            sig.ehal_id: st.number_input(
-                f"{sig.ehal_id} ({ehal_base_unit(sig.ehal_id)})",
-                value=saved.get(sig.ehal_id),
-                min_value=None if is_signed_fail_safe(sig.ehal_id) else 0.0,
-                step=1.0,
-                format="%g",
-                placeholder="kein Wert",
-                key=f"ha_fail_safe__{sig.ehal_id}",
-                disabled=readonly,
-            )
+            sig.ehal_id: _fail_safe_input(sig.ehal_id, saved.get(sig.ehal_id), readonly=readonly)
             for sig in signals
         }
         submitted = st.form_submit_button("Fail-safe-Werte speichern", disabled=readonly)
     if submitted:
         _save_fail_safe_values(entered)
+
+
+def _fail_safe_input(ehal_id: str, saved: float | None, *, readonly: bool) -> float | None:
+    """Number field for a value with a unit, selectbox for a mode or flag."""
+    choices = fail_safe_choices(ehal_id)
+    if choices is None:
+        return st.number_input(
+            f"{ehal_id} ({ehal_base_unit(ehal_id)})",
+            value=saved,
+            min_value=None if is_signed_fail_safe(ehal_id) else 0.0,
+            step=1.0,
+            format="%g",
+            placeholder="kein Wert",
+            key=f"ha_fail_safe__{ehal_id}",
+            disabled=readonly,
+        )
+    options = list(choices)
+    # ``saved`` is one of ``choices``: loading the house profile validates it.
+    picked = st.selectbox(
+        ehal_id,
+        options,
+        index=options.index(int(saved)) if saved is not None else None,
+        format_func=choices.__getitem__,
+        placeholder="kein Wert",
+        key=f"ha_fail_safe__{ehal_id}",
+        disabled=readonly,
+    )
+    return None if picked is None else float(picked)
 
 
 def _save_fail_safe_values(entered: dict[str, float | None]) -> None:

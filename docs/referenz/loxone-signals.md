@@ -122,7 +122,7 @@ Create the folders if needed. Then **restart Loxone Config**. The templates appe
 
 Host and port are already in the exported templates. If Earnie's address changes, export the templates again or adjust the address in Config. The Streamlit UI typically uses port **8501**, the **daemon HTTP** (Virtual In status, telemetry, `Earnie_Request_Optimize`) port **8541**. See [Streamlit ports](../dev/streamlit-ports.md) (developer docs).
 
-The VO addresses contain the placeholder `PUSH_TOKEN_HIER_ERSETZEN`. If `EARNIE_PUSH_TOKEN` is set, replace the placeholder with this value; otherwise remove the placeholder.
+The VO commands carry the push token as `?t=<token>`. The export form has a field **Push-Token**, filled with `EARNIE_PUSH_TOKEN` when it is set; the token is then already in every command. Left empty, the commands carry the placeholder `PUSH_TOKEN_HIER_ERSETZEN`, which Earnie ignores as long as no token is set. If a token is set later, export the templates again.
 
 Example of a Virtual In address (status JSON):
 
@@ -159,7 +159,7 @@ The same inbox rule applies to **Loxone** (VO repetition) and **Home Assistant**
 
 > **Note:** A HA automation that pushes only on state change lets a constant value go stale after the cadence (held for 5 minutes, then `Lesefehler`). Therefore push periodically – not only with a `state` trigger.
 
-Adapt the polling or the Cmd check pattern to the JSON keys (plant: `set_ess_*` / `heartbeat_earnie`; flexible consumers: `consumer.{hk_id}.…` (heat pump `heatpump.…`, pool `pool.…`); EV: `evcs.{ev_id}.…`). Stable **names** remain the contract for Earnie and the Default import.
+The VI checks already match the qualified keys in `status.json` (e.g. `ess.{id}.set_ess_mode`, `consumer.{id}.set_enable`, `heatpump.{id}.…`, `evcs.{id}.…`, `heartbeat_earnie`); they need no change.
 
 ### 6. Insert and wire the devices
 
@@ -178,12 +178,14 @@ Recommended approach (logic blocks in Config, no Earnie code):
 
 1. **Watchdog** on the heartbeat Cmd (`heartbeat_earnie` in `VI_Earnie_Heartbeat.xml`, `Earnie_Heartbeat` in the Default naming; Unix timestamp): age = now − heartbeat, or "value unchanged for x seconds".
 2. **Threshold:** e.g. 2–3 × the polling time of the Virtual In, typically ≥ 30 s with a 10 s poll.
-3. **When the fallback triggers:**
-   - Set `Earnie_Steuerbefehl` / ESS mode locally to **automatic** (`0`) or apply the plant's safe ESS rules.
-   - Set the consumer **enables** (`Earnie_*_Freigabe`) to `0` (blocked) or apply known emergency logic.
-   - Set the heat pump's **SG Ready state** (`heatpump.<id>.set_sg_ready_state`, suggested Merker `Earnie_Waermepumpe_SG_Ready_Soll`) to `2` (normal operation). The controller then continues with its own setpoints.
-   - Set the **storage charge target** (`heatpump.<id>.set_temperature_heat_storage_target`, suggested Merker `Earnie_Waermespeicher_Ladeziel`) to `0` (no target).
-   - Stop taking EV setpoints from the Earnie Merker.
+3. **When the fallback triggers** (Virtual Input titles as in the exported templates; the Home Assistant package's watchdog sets mode, source select, SG Ready and storage target the same way, limits, EV and enables only with a fail-safe value the user entered):
+   - **ESS mode** (`ess_<id>_set_ess_mode`): `0` (automatic), and ignore the **active power** (`ess_<id>_set_ess_active_power`). Release the charge and discharge limits to the device maximum, unless the plant needs other safe values.
+   - **Source select** (`ess_<id>_set_ess_source_select`, powerstation): `0` (grid).
+   - **SG Ready state** (`heatpump_<id>_set_sg_ready_state`): `2` (normal operation). The controller then continues with its own setpoints.
+   - **Storage charge target** (`heatpump_<id>_set_temperature_heat_storage_target`): `0` (no target).
+   - **Enables** (`…_set_enable`): per device. A heat pump usually stays enabled (`1`) so the house stays warm; a heating rod or a pool heater is blocked (`0`).
+   - **EV** (`evcs_<id>_set_evcs_mode`, `evcs_<id>_set_evcs_max_current`): per installation, e.g. the wallbox's own PV or default mode. No state is safe everywhere: off leaves the car uncharged, immediate charges from the grid at any price.
+   - **Device minimum SoC** (`set_ess_min_soc`) and **target SoC**: leave as they are.
 4. **When Earnie is reachable again:** Pass the Earnie Merker through to the actuators or the program as intended.
 
 Earnie needs no change for this. The fallback is pure Config logic around the Merker.
@@ -195,10 +197,10 @@ Earnie needs no change for this. The fallback is pure Config logic around the Me
 - [ ] Signal contract checked on EHAL-Com (required signals enabled, optional ones chosen)
 - [ ] Templates exported on EHAL-Com (host and port checked)
 - [ ] `VI_` / `VO_` XMLs copied into the Config template folders, Config restarted
-- [ ] Push token placeholder replaced or removed
+- [ ] Push token entered in the export form (or no token set in Earnie)
 - [ ] Devices inserted and wired; titles unchanged
 - [ ] Program saved to the Miniserver
-- [ ] Optional: heartbeat watchdog + fallback programmed
+- [ ] Heartbeat watchdog + fallback programmed (recommended; the templates cannot carry logic)
 
 ---
 

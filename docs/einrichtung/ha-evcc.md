@@ -35,16 +35,36 @@ Die Komponenten tragen unter `ehal_bindings` nur **Aktivierungsschlüssel** ohne
 
 Die Werte im Push sind bereits in EHAL-Einheiten (z. B. W, kWh, %). Die Umrechnung aus den HA-Einheiten übernimmt das YAML-Paket.
 
-**Watchdog bei Ausfall von Earnie:** Ein Zwangs-Sollwert für die Batterieleistung (`set_ess_active_power`) bleibt in Home Assistant stehen, wenn Earnie ausfällt. Das Paket enthält deshalb die Automation `earnie_watchdog_release_force`: Ist `status.json` länger als 300 s nicht erreichbar (der Sensor `sensor.earnie_ehal_status` steht auf `unavailable` oder `unknown`), setzt sie die Batterieleistung auf 0 und gibt den Zwang damit frei. Bei `ha_ess_force` (Huawei) ruft sie stattdessen `huawei_solar.stop_forcible_charge` auf. Lade- und Entladegrenzen und EV-Strom bleiben unverändert, solange kein Fail-safe-Wert für sie eingetragen ist; der Modus bleibt immer unverändert. Sobald Earnie wieder antwortet, setzen die Sollwert-Automationen den Wert neu. Abschalten: die Automation im Paket löschen oder das Paket mit `python -m scripts.ha_carrier_yaml_gen --watchdog-s 0` erzeugen; die Zeit lässt sich mit `--watchdog-s <Sekunden>` ändern. Viele Wechselrichter haben zusätzlich einen eigenen Timeout für Zwangsladen. In `config.json` stehen unter `ehal.ha` nur die optionalen Einstellungen `sign` und `boolean_invert`.
+**Watchdog bei Ausfall von Earnie:** Ein Zwangs-Sollwert für die Batterieleistung (`set_ess_active_power`) bleibt in Home Assistant stehen, wenn Earnie ausfällt. Das Paket enthält deshalb die Automation `earnie_watchdog_release_force`: Ist `status.json` länger als 300 s nicht erreichbar (der Sensor `sensor.earnie_ehal_status` steht auf `unavailable` oder `unknown`), setzt sie die Batterieleistung auf 0 und gibt den Zwang damit frei. Bei `ha_ess_force` (Huawei) ruft sie stattdessen `huawei_solar.stop_forcible_charge` auf. Lade- und Entladegrenzen, EV-Strom, EV-Modus und Freigaben bleiben unverändert, solange kein Fail-safe-Wert für sie eingetragen ist. Batteriemodus und Quellenwahl setzt der Watchdog selbst (siehe [Modi und Schalter](#modi-und-schalter)). Sobald Earnie wieder antwortet, setzen die Sollwert-Automationen den Wert neu. Abschalten: die Automation im Paket löschen oder das Paket mit `python -m scripts.ha_carrier_yaml_gen --watchdog-s 0` erzeugen; die Zeit lässt sich mit `--watchdog-s <Sekunden>` ändern. Viele Wechselrichter haben zusätzlich einen eigenen Timeout für Zwangsladen. In `config.json` stehen unter `ehal.ha` nur die optionalen Einstellungen `sign` und `boolean_invert`.
 
-**Fail-safe-Werte:** Eine Entladesperre (`set_ess_discharge_power_limit` = 0) bleibt ohne Fail-safe-Wert aktiv, solange Earnie ausgefallen ist, und die Batterie bleibt gesperrt. Unter **HA Push-Carrier** lässt sich deshalb für jedes geschriebene Signal mit Einheit (Leistung, Strom) ein Wert eintragen, zum Beispiel Entladegrenze = maximale Entladeleistung. Was sicher ist, hängt vom Gerät ab; Earnie prüft die Werte nicht gegen das Gerät.
+**Fail-safe-Werte:** Eine Entladesperre (`set_ess_discharge_power_limit` = 0) bleibt ohne Fail-safe-Wert aktiv, solange Earnie ausgefallen ist, und die Batterie bleibt gesperrt. Unter **HA Push-Carrier** lässt sich deshalb für jedes geschriebene Signal mit Einheit (Leistung, Strom) ein Wert eintragen, zum Beispiel Entladegrenze = maximale Entladeleistung. Für den EV-Modus und die Freigaben wird ein Zustand ausgewählt. Was sicher ist, hängt vom Gerät ab; Earnie prüft die Werte nicht gegen das Gerät.
 
-- Die Werte stehen in EHAL-Einheiten (W, A) in `house_profiles.json` unter `plant.ha_fail_safe_values`. Der Watchdog schreibt sie nach derselben Zeit und rechnet sie in die Einheit der Entity um. Passt die Einheit nicht, überspringt er das Signal und schreibt eine Warnung ins HA-Log.
+- Die Werte stehen in `house_profiles.json` unter `plant.ha_fail_safe_values`: Leistung und Strom in EHAL-Einheiten (W, A), EV-Modus und Freigaben als Zahl des gewählten Zustands. Der Watchdog schreibt sie nach derselben Zeit; Leistung und Strom rechnet er in die Einheit der Entity um. Passt die Einheit nicht, überspringt er das Signal und schreibt eine Warnung ins HA-Log.
 - Ein Signal ohne Wert bleibt, wie es ist. Das Paket enthält den Watchdog auch dann, wenn es kein `set_ess_active_power` gibt, sobald ein Wert eingetragen ist.
 - Bei `set_ess_active_power` ersetzt der Wert die 0. Ein Wert ungleich 0 hält die Batterie im Zwang, bis Earnie wieder antwortet. Mit `ha_ess_force` lässt sich hier kein Wert eintragen.
-- Für Modi und Schalter (`set_ess_mode`, `set_evcs_mode`, `set_ess_source_select`, `set_enable`) lässt sich kein Fail-safe-Wert eintragen.
+- Für Modi und Schalter gelten eigene Regeln, siehe [Modi und Schalter](#modi-und-schalter).
 - Sobald Earnie wieder antwortet, setzen die Sollwert-Automationen die Werte neu, die Earnie vorgibt. Ein Signal, für das Earnie gerade keinen Wert vorgibt, bleibt auf dem Fail-safe-Wert.
 - **Ein schon importiertes Paket behält den alten Watchdog**, bis es neu heruntergeladen und in Home Assistant importiert ist. Das gilt auch nach jeder Änderung der Werte.
+- Der Kopf des Pakets listet, was der Watchdog schreibt, und in der Zeile `Keep their last value …` alle Signale, die bei einem Ausfall auf ihrem letzten Wert bleiben.
+
+<a id="modi-und-schalter"></a>
+
+#### Modi und Schalter
+
+Die Modi und Schalter laufen im Paket als Zahl (`number`-Entity oder `input_number`-Helfer). Nach einem Ausfall gilt:
+
+| Signal | Fail-safe | Warum |
+| --- | --- | --- |
+| Batteriemodus `set_ess_mode` | fest, ohne Eingabe: `0` = Automatik | Der Wechselrichter regelt dann selbst, wie ohne Earnie. Ist für die Batterie ein Fail-safe-Wert eingetragen, passt der Modus dazu wie bei einem Sollwert von Earnie: Batterieleistung negativ oder Entladegrenze 0 → `1`, Batterieleistung positiv → `2`. Ein gesetzter Modus widerspricht so nie den übrigen Werten. Überspringt der Watchdog den Wert, aus dem der Modus folgt (Einheit passt nicht), setzt er den Modus zurück auf `0`. |
+| Quellenwahl `set_ess_source_select` | fest, ohne Eingabe: `0` = Netz | Im Inselbetrieb (`1`) würde die Powerstation die Batterie leeren, ohne dass Earnie nachsteuert. |
+| SG-Ready `set_sg_ready_state` | fest: `2` = Normalbetrieb | Die Wärmepumpe regelt mit ihren eigenen Sollwerten. |
+| Speicher-Ladeziel `set_temperature_heat_storage_target` | fest: `0` = kein Ziel | |
+| EV-Modus `set_evcs_mode` | wählbar: aus (`0`), PV-Überschuss (`1`), Sofort laden (`2`) oder kein Wert | Kein Zustand ist für jede Anlage sicher: „aus“ lässt das Auto ungeladen, „Sofort laden“ lädt zu jedem Preis aus dem Netz. „PV-Überschuss“ setzt voraus, dass die Wallbox (z. B. evcc) selbst nach Überschuss lädt. |
+| Freigaben `set_enable` (Wärmepumpe, Pool, Verbraucher, Heizstab) | wählbar: gesperrt (`0`), freigegeben (`1`) oder kein Wert | Hängt vom Gerät ab: Eine freigegebene Wärmepumpe hält das Haus warm, ein freigegebener Heizstab heizt mit Netzstrom. Empfehlung: Wärmepumpe freigegeben, Heizstab gesperrt. |
+| Min-SoC `set_ess_min_soc` | keiner | Der letzte Wert im Gerät hält die Reserve weiter; jeder Schreibvorgang kostet einen Flash-Zyklus. |
+| Ziel-SoC `set_ess_target_soc` | keiner | Wirkt nur zusammen mit einem Zwangsbetrieb, den der Watchdog beendet. |
+
+Ein Signal mit Wahl, aber ohne Wert, bleibt nach einem Ausfall auf seinem letzten Wert. Die Ziele der Aktionen sind `ENTITY_*`-Platzhalter wie bei den Sollwerten. Ein `switch` oder `select` als Ziel wird nicht unterstützt; dafür in Home Assistant einen `input_number`-Helfer anlegen und ihn per Automation auf das Gerät übertragen.
 
 ### Mindestsignale
 

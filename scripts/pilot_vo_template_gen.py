@@ -51,6 +51,7 @@ TOKEN_ENV = "EARNIE_PUSH_TOKEN"
 TOKEN_ENV_LEGACY = "EARNIE_PILOT_PUSH_TOKEN"
 TOKEN_PLACEHOLDER = "PUSH_TOKEN_HIER_ERSETZEN"
 _TOKEN_RE = re.compile(r"^[A-Za-z0-9_-]{8,}$")
+TOKEN_RE = _TOKEN_RE  # public: the UI export checks the token the same way
 
 def collect_read_signals(config_dir: Path) -> list[Signal]:
     house = json.loads((config_dir / "house_profiles.json").read_text(encoding="utf-8"))

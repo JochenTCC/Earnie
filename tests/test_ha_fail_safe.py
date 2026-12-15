@@ -26,6 +26,10 @@ _ACTIVE = "ess.house.set_ess_active_power"
 _MODE = "ess.house.set_ess_mode"
 _CURRENT = "evcs.e_auto.set_evcs_max_current"
 _WATCHDOG = "earnie_watchdog_release_force"
+_SOURCE = "ess.house.set_ess_source_select"
+_EV_MODE = "evcs.e_auto.set_evcs_mode"
+_HP_ENABLE = "heatpump.wp.set_enable"
+_ENABLE = "consumer.dishwasher.set_enable"
 
 
 def _house(values: dict | None = None, **plant) -> dict:
@@ -44,6 +48,29 @@ def _components(*fields: str) -> dict:
                 "ehal_bindings": {field: "" for field in (fields or (_DISCHARGE, _CHARGE, _ACTIVE))},
             }
         ]
+    }
+
+
+def _with_consumers(house: dict) -> dict:
+    """An EV with a mode, a heat pump and a flexible consumer with an enable."""
+    house["profiles"] = {
+        "default": {
+            "consumers": [
+                {"id": "e_auto", "type": "ev", "ehal_bindings": {_EV_MODE: ""}},
+                {"id": "wp", "type": "thermal_annual", "ehal_bindings": {"set_enable": ""}},
+                {"id": "dishwasher", "type": "flexible", "ehal_bindings": {"set_enable": ""}},
+            ]
+        }
+    }
+    return house
+
+
+def _fixed(auto: dict) -> dict[str, object]:
+    """Fixed-value writes of the watchdog: entity → value."""
+    return {
+        action["target"]["entity_id"]: action["data"]["value"]
+        for action in auto["actions"]
+        if "target" in action and "value" in action.get("data", {})
     }
 
 
@@ -198,12 +225,20 @@ def test_setpoint_automations_keep_their_conversion():
 # --- Which signals can take a value
 
 
-def test_signals_with_a_unit_are_offered_modes_are_not():
-    components = _components(_DISCHARGE, _ACTIVE, _MODE, "ess.house.set_ess_source_select")
+def test_signals_with_a_unit_are_offered_fixed_modes_are_not():
+    components = _components(_DISCHARGE, _ACTIVE, _MODE, _SOURCE)
 
     ids = [sig.ehal_id for sig in fail_safe_signals_from_docs(_house(), components)]
 
     assert ids == [_DISCHARGE, _ACTIVE]
+
+
+def test_ev_mode_and_enables_are_offered_as_choices():
+    house = _with_consumers(_house())
+
+    ids = [sig.ehal_id for sig in fail_safe_signals_from_docs(house, _components(_DISCHARGE))]
+
+    assert ids == [_EV_MODE, _HP_ENABLE, _ENABLE, _DISCHARGE]
 
 
 def test_active_power_is_not_offered_with_a_vendor_force():
@@ -295,3 +330,132 @@ def test_a_file_without_values_loads_without_the_key(tmp_path):
     save_house_profiles_document(str(path), {**_house(), "profiles": []})
 
     assert "ha_fail_safe_values" not in load_house_profiles_document(str(path))["plant"]
+
+
+# --- Modes and flags (fixed or picked fail-safe state)
+
+
+def test_battery_mode_is_set_to_automatik_with_the_release():
+    """Gap: the mode stayed on the last forced value while Earnie was unreachable."""
+    auto = _watchdog(_build(_house(), _components(_DISCHARGE, _ACTIVE, _MODE)))
+
+    fixed = _fixed(auto)
+    assert fixed["ENTITY_ess_house_set_ess_active_power"] == 0
+    assert fixed["ENTITY_ess_house_set_ess_mode"] == 0
+    assert "fail-safe" in auto["alias"]
+
+
+@pytest.mark.parametrize(
+    "values,mode",
+    [
+        pytest.param({_DISCHARGE: 5000}, 0, id="limit-only-automatik"),
+        pytest.param({_DISCHARGE: 0}, 1, id="discharge-lock"),
+        pytest.param({_ACTIVE: -1500}, 1, id="forced-charge"),
+        pytest.param({_ACTIVE: 1500}, 2, id="forced-discharge"),
+        pytest.param({_ACTIVE: 0, _DISCHARGE: 0}, 1, id="zero-power-with-lock"),
+    ],
+)
+def test_battery_mode_matches_the_fail_safe_values(values, mode):
+    auto = _watchdog(_build(_house(values), _components(_DISCHARGE, _ACTIVE, _MODE)))
+
+    assert _fixed(auto)["ENTITY_ess_house_set_ess_mode"] == mode
+
+
+def test_battery_mode_with_a_vendor_force_is_automatik():
+    force = {"driver": "huawei_solar", "device_id": "dev-luna-1"}
+    auto = _watchdog(_build(_house(ha_ess_force=force), _components(_DISCHARGE, _ACTIVE, _MODE)))
+
+    assert auto["actions"][0]["action"] == "huawei_solar.stop_forcible_charge"
+    assert _fixed(auto)["ENTITY_ess_house_set_ess_mode"] == 0
+
+
+def test_source_select_goes_back_to_the_grid():
+    auto = _watchdog(_build(_house(), _components(_SOURCE)))
+
+    assert _fixed(auto) == {"ENTITY_ess_house_set_ess_source_select": 0}
+
+
+def test_picked_ev_mode_and_enable_are_written_as_numbers():
+    house = _with_consumers(_house({_EV_MODE: 1, _HP_ENABLE: 1}))
+
+    auto = _watchdog(_build(house, _components(_DISCHARGE)))
+
+    fixed = _fixed(auto)
+    assert fixed["ENTITY_evcs_e_auto_set_evcs_mode"] == 1
+    assert fixed["ENTITY_heatpump_wp_set_enable"] == 1
+    assert "ENTITY_consumer_dishwasher_set_enable" not in fixed
+    assert all(
+        isinstance(value, int) for key, value in fixed.items() if "set_evcs_mode" in key or "set_enable" in key
+    )
+
+
+def test_a_picked_value_of_zero_is_written():
+    house = _with_consumers(_house({_ENABLE: 0}))
+
+    auto = _watchdog(_build(house, _components(_DISCHARGE)))
+
+    assert _fixed(auto)["ENTITY_consumer_dishwasher_set_enable"] == 0
+
+
+def test_header_lists_fixed_modes_and_untouched_signals():
+    house = _with_consumers(_house({_EV_MODE: 2}))
+
+    text = _build(house, _components(_DISCHARGE, _ACTIVE, _MODE))
+
+    assert f"fail-safe state: {_MODE} = 0." in text
+    assert f"fail-safe values of: {_EV_MODE}." in text
+    keep = next(line for line in text.splitlines() if line.startswith("# Keep their last value"))
+    assert _HP_ENABLE in keep and _ENABLE in keep and _DISCHARGE in keep
+    assert _MODE not in keep and _ACTIVE not in keep and _EV_MODE not in keep
+
+
+def test_without_watchdog_every_write_keeps_its_last_value():
+    text = _build(_house(), _components(_DISCHARGE, _MODE), watchdog_s=0)
+
+    assert _WATCHDOG not in text
+    assert f"Keep their last value while Earnie is unreachable: {_DISCHARGE}, {_MODE}." in text
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        pytest.param({_EV_MODE: 3}, id="ev-mode-out-of-range"),
+        pytest.param({_HP_ENABLE: 2}, id="enable-two"),
+        pytest.param({_HP_ENABLE: 0.5}, id="enable-fraction"),
+        pytest.param({_HP_ENABLE: True}, id="enable-bool"),
+    ],
+)
+def test_invalid_choices_are_rejected(raw):
+    with pytest.raises(ValueError, match="plant.ha_fail_safe_values"):
+        normalize_ha_fail_safe_values(raw)
+
+
+def test_choices_normalize_to_floats():
+    assert normalize_ha_fail_safe_values({_EV_MODE: 2, _HP_ENABLE: 0}) == {_EV_MODE: 2.0, _HP_ENABLE: 0.0}
+
+
+def test_mode_is_written_before_the_fail_safe_power():
+    auto = _watchdog(_build(_house({_ACTIVE: -1500}), _components(_DISCHARGE, _ACTIVE, _MODE)))
+
+    targets = [
+        a.get("target", {}).get("entity_id") or a.get("else", [{}])[0].get("target", {}).get("entity_id")
+        for a in auto["actions"]
+    ]
+    assert targets.index("ENTITY_ess_house_set_ess_mode") < targets.index("ENTITY_ess_house_set_ess_active_power")
+
+
+def test_skipped_fail_safe_power_sets_the_mode_back_to_automatik():
+    """Review finding: an unknown unit skipped the power but left the forced mode 1."""
+    auto = _watchdog(_build(_house({_ACTIVE: -1500}), _components(_DISCHARGE, _ACTIVE, _MODE)))
+
+    skip = _writes(auto)["ENTITY_ess_house_set_ess_active_power"]["if"]["then"]
+    assert skip[0]["action"] == "system_log.write"
+    assert skip[1]["target"]["entity_id"] == "ENTITY_ess_house_set_ess_mode"
+    assert skip[1]["data"]["value"] == 0
+
+
+def test_skipped_limit_without_a_derived_mode_adds_nothing():
+    auto = _watchdog(_build(_house({_DISCHARGE: 5000}), _components(_DISCHARGE, _ACTIVE, _MODE)))
+
+    skip = _writes(auto)["ENTITY_ess_house_set_ess_discharge_power_limit"]["if"]["then"]
+    assert len(skip) == 1
