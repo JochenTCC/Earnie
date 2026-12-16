@@ -217,6 +217,7 @@ Role template: `share/ehal/roles/heatpump.json`. Greenfield prefix `Earnie_Waerm
 | Heat pump enable              | Control value | `heatpump.{slug}.set_enable`    |         |      |         | HA switch/input_boolean / `Earnie_Waermepumpe_Freigabe` |
 | SG-Ready state requested (2/3/4) | Control value | `heatpump.{slug}.set_sg_ready_state` |    |      |         | HA input_number/number / `Earnie_Waermepumpe_SG_Ready_Soll` |
 | Store charge target (°C, 0 = none) | Control value | `heatpump.{slug}.set_temperature_heat_storage_target` | | |   | HA input_number/number / `Earnie_Waermespeicher_Ladeziel` |
+| Room offset (K, 0 = none)     | Control value | `heatpump.{slug}.set_temperature_room_offset` | |  |         | HA input_number/number / `Earnie_Raum_Offset` |
 | Heat storage `T_eq`           | Measurement   | `sens_temperature_heat_storage` |         |      |         | HA °C sensor / `Earnie_Waermespeicher_Temp_eq` |
 | Heat storage `T_low`          | Measurement   | `sens_temperature_heat_storage_low` |     |      |         | HA °C sensor (bottom) / `Earnie_Waermespeicher_Temp_low` |
 | Heat storage top sensor       | Measurement   | `sens_temperature_heat_storage_top` |     |      |         | HA °C sensor (top) / `Earnie_Waermespeicher_Temp_top` |
@@ -236,6 +237,8 @@ Notes: entity-scoped — VI = enable from Earnie (`heatpump.{slug}.set_enable` i
 **Operating state:** `set_sg_ready_state` is an optional write next to the required enable: `3` where the plan runs the heat pump (charge to setpoint + `heat_storage.boost_k`), else `2`. With COP points in the heating system (HeatControl P5) a planned run on a negative buy price or on curtailed PV surplus is sent as `4` (forced charge up to the maximum). The HA package's watchdog sets it to `2` when `status.json` is unreachable; Loxone needs the same in its fallback logic.
 
 **Store charge target (HeatControl P3):** `set_temperature_heat_storage_target` is an optional write: the planned end temperature of the present run (between setpoint and setpoint + boost, capped by the reported maximum), `0` when the plan does not run the heat pump now. The HA watchdog sets it to `0`.
+
+**Room offset (HeatControl P6):** `set_temperature_room_offset` is an optional write: the planned room temperature one hour ahead minus the target temperature, inside the house's comfort band, `0` without a planned building level. It needs `sens_temperature_room` (the mean of the participating rooms); with only the offset mapped, the mapping page warns. The HA watchdog sets it to `0`. Details: [Gebäude als Speicher](../konfiguration/flexible-verbraucher.md#haus-wärme-gebäude-als-speicher).
 
 **Feedback (HeatControl P1):** the rows from the top sensor down are optional and read-only; Live-Lesen lists them for every `thermal_annual` consumer as `heatpump.{slug}.<field>`. With setpoint and tolerance both mapped, Live plans with the controller's store band instead of `heat_storage.setpoint_c` / `tolerance_c`; the mapping page warns when only one of the two is mapped. The other fields are recorded (`thermal_observability[].feedback`).
 

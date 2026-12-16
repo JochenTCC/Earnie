@@ -15,7 +15,12 @@ from optimizer import (
     horizon_end_soc_percent,
     _delivered_flex_kwh_from_rows,
 )
-from optimizer.hp_store import HP_STORE_CONTEXT_KEY, HP_STORE_START_KEY, next_hp_level_kwh
+from optimizer.hp_store import (
+    HP_STORE_CONTEXT_KEY,
+    HP_STORE_START_KEY,
+    house_carry_key,
+    next_hp_levels_kwh,
+)
 from optimizer.import_power_limit import ImportCaps, import_caps_from_params
 from optimizer.milp_inputs import _resolve_thermal_flex_contexts
 from optimizer.rod_store import ROD_STORE_START_KEY, STORE_BALANCE_CONTEXT_KEY, next_level_kwh
@@ -404,12 +409,16 @@ def hp_store_levels_after_window(
             consumer_column_name(rod) for rod in rods if str(rod.get("parent_id")) == str(pump["id"])
         ]
         level = balance.start_kwh
+        house = balance.house.start_kwh if balance.house is not None else 0.0
         for slot, row in enumerate(book_rows):
             pump_kwh = sum(float(row.get(column, 0.0) or 0.0) for column in columns) * dt_h
             heat_kwh = pump_kwh * balance.cop[slot]
             heat_kwh += sum(float(row.get(column, 0.0) or 0.0) for column in rod_columns) * dt_h
-            level = next_hp_level_kwh(balance, level, heat_kwh, slot)
+            # HeatControl P6: the building beside the store by the rule of the L2 reference.
+            level, house = next_hp_levels_kwh(balance, level, house, heat_kwh, slot)
         after[str(pump["id"])] = level
+        if balance.house is not None:
+            after[house_carry_key(str(pump["id"]))] = house
     return after
 
 

@@ -16,7 +16,7 @@ from optimizer.charging_schedule import contexts_within_book
 from optimizer.consumer_power import power_limits_kw
 from optimizer.milp_consumer_delivery import consumer_delivery_eligible_indices
 from optimizer.milp_inputs import _resolve_thermal_flex_contexts
-from optimizer.hp_store import HP_STORE_CONTEXT_KEY, HP_STORE_START_KEY
+from optimizer.hp_store import HP_STORE_CONTEXT_KEY, HP_STORE_START_KEY, house_carry_key
 from optimizer.slot_duration import DEFAULT_DT_H
 from optimizer.thermal_flex_milp import thermal_effective_kwh_by_day
 from optimizer.thermal_flex_store import _hp_drain_scaled_to_days
@@ -210,6 +210,17 @@ def _surplus_rods(setup, consumers: list[dict], book_indices: list[int]) -> list
     ]
 
 
+def _rule_hp_carry(hp_stores: dict[str, RuleHpStore]) -> dict[str, float]:
+    """Levels for the next window: the store per heat pump, the building under its own key."""
+    carry: dict[str, float] = {}
+    for cid, store in hp_stores.items():
+        carry[cid] = store.next_window_level_kwh
+        house = store.next_window_house_kwh
+        if house is not None:
+            carry[house_carry_key(cid)] = house
+    return carry
+
+
 def _rule_hp_stores(setup, planned: list[dict], book: list[int]) -> dict[str, RuleHpStore]:
     """L2's store per heat pump: the balance the MILP plans L3 with (spec § 4.8).
 
@@ -237,11 +248,14 @@ def _rule_hp_stores(setup, planned: list[dict], book: list[int]) -> dict[str, Ru
         window_balance = replace(
             balance, drain_kwh=[scaled.get(slot, 0.0) for slot in range(len(balance.drain_kwh))]
         )
+        house_start = balance.house.start_kwh if balance.house is not None else 0.0
         stores[str(pump["id"])] = RuleHpStore(
             balance=window_balance,
             level_kwh=balance.start_kwh,
             carry_balance=balance,
             carry_level_kwh=balance.start_kwh,
+            house_kwh=house_start,
+            carry_house_kwh=house_start,
         )
     return stores
 
@@ -337,7 +351,7 @@ def _window_rows(
         no_published_block_ids,
         truncated_lock_slots,
         {rod.cid: rod.level_kwh for rod in surplus_rods},
-        {cid: store.next_window_level_kwh for cid, store in hp_stores.items()},
+        _rule_hp_carry(hp_stores),
     )
 
 

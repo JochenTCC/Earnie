@@ -28,6 +28,12 @@
       "notes": "Level 2 (HeatControl P3), optional. Store charge target °C: charge the store (heating zone) up to it; 0 = no target, run the controller's normal setpoints. Replaces the fixed boost: high value = MAX(normal setpoint, target). Timeout: use 0 when heartbeat_earnie is stale."
     },
     {
+      "ehal_field": "heatpump.wp_heating.set_temperature_room_offset",
+      "loxone_blocks_key": "ehal_bindings.heatpump.wp_heating.set_temperature_room_offset",
+      "suggested_name": "Earnie_Raum_Offset",
+      "notes": "Level 2 (HeatControl P6), optional. Room offset K (may be negative): add it to the setpoints of the rooms that take part (Intelligente Raumregelung), leave the others alone. 0 = no shift. Needs Earnie_Raum_Temp (sens_temperature_room) = mean of the participating rooms. Timeout: use 0 when heartbeat_earnie is stale."
+    },
+    {
       "ehal_field": "sens_temperature_heat_storage",
       "loxone_blocks_key": "ehal_bindings.sens_temperature_heat_storage",
       "suggested_name": "Earnie_Waermespeicher_Temp_eq",

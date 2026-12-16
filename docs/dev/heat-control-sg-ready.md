@@ -2,7 +2,8 @@
 
 Status: **draft (2026-11-14)**. Concept; implemented so far: **P1 Feedback** (2026-11-15,
 level 3 without the ready-by signals, see section 6 "Implementation of P1"), P2 to P4
-(sections 6 and 8.6) and **P5 COP by temperature** (2026-11-16, section 8.2).
+(sections 6 and 8.6), **P5 COP by temperature** (2026-11-16, section 8.2) and **P6 Building as a
+store** (2026-12-15, section 8.8; not yet run on a plant).
 
 This document is the **generic** part: the signal set, its levels and the model. It names no
 individual plant. The first plant it is applied to is described in
@@ -512,7 +513,7 @@ solver, and the opportunistic charge is decided by price instead of a heuristic.
 | `C_house` | living area × building mass (today) |
 | `τ_house` | `house_heat_loss_kw_per_k` (today, calibrated); check with cool-down nights once a room sensor exists |
 | Store band | new: maximum charge temperature per heating system, or `get_*` |
-| Comfort band | `house_tolerance_c` (today); an asymmetric band (less down than up) is worth considering |
+| Comfort band | `comfort_below_k` / `comfort_above_k` around `target_temp_c` (P6, O3 decided 2026-12-15, section 8.8); `house_tolerance_c` stays the hysteresis of normal operation |
 | COP points | new, see 8.2 |
 
 New fields go into the heating-system catalog (`components.json`) and need a step in
@@ -578,7 +579,8 @@ and as the reference for the observability.
 - **D1 House in P4.** The Scenario Explorer counts the house's comfort band as store capacity
   today (`hp_store_capacity().house_kwh`). Live cannot charge the house before P6 (no room
   offset). Proposal: the house is a passive level in both (its demand is part of `d[t]`); the
-  Scenario Explorer loses the house share until P6 and its results change once.
+  Scenario Explorer loses the house share until P6 and its results change once. (P6, 8.8:
+  houses with a comfort band get the house back as a level of its own.)
 - **D2 End of the horizon.** Without a terminal condition the plan empties the store at the
   end. Proposal: `x[end] ≥` the level of the normal-operation simulation at the same slot,
   the counterpart of the terminal SoC.
@@ -671,6 +673,91 @@ median stays below about 30 min, widen the switch differences in the controller 
 `tolerance_c` to the same value (a wider hysteresis keeps the store hotter on average, at a
 lower COP).
 
+### 8.8 Implementation of P6: the building as a store (2026-12-15)
+
+**Decisions (maintainer, 2026-12-15).**
+
+- **O3 comfort band:** two fields of the house's `thermal` block, `comfort_below_k` and
+  `comfort_above_k` (K below / above `target_temp_c`, 0–3 K), default 0 = off, constant over the
+  day; an asymmetric band is allowed. A band by time of day (night setback) is a later item.
+  `house_tolerance_c` keeps its meaning (hysteresis of normal operation in the year model and
+  the Live floor simulation). The schema default keeps every existing pack unchanged, so no
+  migration step.
+- **Participating rooms:** `comfort_area_share` (default 1.0) of the living area takes part;
+  `sens_temperature_room` is the mean of those rooms. Capacity, envelope loss, need and charge
+  rate scale with the share, the time constant `C / H` does not.
+- **Charge rate:** the heat into the participating rooms per slot is at most the heat pump's
+  heat power (input power × COP; Live: × JAZ) × the share, because the emitters are sized for
+  that load. It is one function (`building_store.building_charge_max_kw`), so a tighter rate
+  (e.g. 0.1 K/h for a slow floor heating) is a change of that function or, later, a field. A
+  comparison of both rates on the four study houses and a calibration from the reference
+  plant's room sensor follow (backlog).
+- **Scope:** Szenarien-Explorer with and without a store; Live beside a store only. Live for a
+  house without a store (its horizon plan is not a MILP level) is a separate item.
+- **L2 reference:** gets the house too, by one rule (below).
+- **Room sensor mapped without a value:** the house stays passive in that cycle (offset 0,
+  warning, `building_source = "room_no_value"`); no assumed room temperature.
+
+**Model** (`optimizer/thermal_store_model.py`, `BuildingLevelModel`, `add_building_level`).
+The house is its own level beside the store, in kWh above the bottom of the comfort band:
+
+```text
+x_house[t+1] = x_house[t] − a · up[t] + extra[t] − less[t]
+x_store[t+1] = … (as P4/P5) … + less[t] − extra[t]
+0 ≤ less[t] ≤ need[t],  0 ≤ extra[t] ≤ max(0, cap[t] − need[t])
+up[t] ≥ x_house[t] − x_target,  up[t] ≥ 0
+0 ≤ x_house ≤ C · (below + above)   (slack as the store; a start outside drifts with the leak)
+```
+
+- The store's drain keeps the house's need; `less` and `extra` move heat between the two. Without
+  them both levels are those of normal operation, so a plant without P6 builds the same LP.
+- **Leak above the target only** (decided while building, 2026-12-15): below the target the
+  house would lose less heat to the outside (`H × ΔT`), but that is a lower room temperature,
+  not a shift. With a symmetric leak the plan sat at the bottom of the band all day and booked
+  the comfort reduction as a saving against normal operation (L1). `up` carries a tiny cost
+  (`LEAK_EXCESS_TIE_CENT_PER_KWH`), so it is the real excess and not a free heat dump.
+  `StoreLevelModel.leak_above_ref_only` is the switch; the house-only SE level uses it too.
+- With COP segments (P5) a slot drains before it charges, so heat bought in a slot reaches the
+  house from the next slot on. Over a cheap window of several slots this does not bind (the
+  store's content per slot is larger than a slot of the heat pump); noted as a known limit.
+- No new binary. Terminal: Live asks the house to end at the target.
+
+**Szenarien-Explorer** (`optimizer/hp_store.py`). With a store: `HpHouseBalance` beside the store
+balance; the need per slot is share × (year-model heat − hot water of the slot, from
+`persons`), from the drain scaled to the day's target like the store. Without a store: the one
+level is the comfort band of the participating rooms (`C × (below + above)`, start and leak
+reference at the target, leak above it only) instead of `C × house_tolerance_c`. H comes from
+`house_thermal_parameters` (the year model's calibration). This undoes D1 of 8.6 for houses with
+a comfort band; without one nothing changes.
+
+**L2 rule and carry** (`next_hp_levels_kwh`): the store holds its reference level; what it holds
+above it goes into the house (within the rate and the band), and the house gives heat back only
+when the store would run empty. The same rule carries both levels between windows; the house
+level travels in the store's carry dict under `house_carry_key(hp_id)`.
+
+**Live** (`optimizer/thermal_live_building.py`).
+
+- EHAL function `building_store`: `sens_temperature_room` and the new optional write
+  `heatpump.<id>.set_temperature_room_offset` (K). Started by the offset only: the room
+  temperature alone is a P1 feedback read.
+- The house level is built when the band is set, the function is available, the heat pump has
+  a store and the sensor sent a value (`LiveStorePlan.building`, `building_source`). Need per
+  hour: share × max(0, H × (target − T_out) − gains) below the heating limit, else 0; the store's
+  draw keeps the floor simulation's space heat (house starting at the target), so the measured
+  room temperature enters only the house level and nothing is counted twice.
+- **Offset sent:** the planned room temperature `OFFSET_LOOKAHEAD_H` (1 h) ahead minus
+  `target_temp_c`, clamped to the band, 0.1 K steps; `milp_plan["room_offsets"]` →
+  `ControlDecision.room_offsets` → flex writes (both backends, `status.json` ledger). Startup and
+  the HA watchdog write 0; Loxone: fallback logic.
+- **Recorded:** `thermal_observability[].building` (source, room temperature, band; absent
+  without a band) and `heat_control.room_offset_k` / `heat_control.building_level` (planned room
+  temperature per slot, flows, slack).
+
+**Open:** the comparison run of the charge rate, the calibration of rate and `τ_house` on the
+reference plant (needs `sens_temperature_room` recorded and the Loxone side of the offset), a
+HouseSim closed loop, Live without a store, and a check whether the offset takes effect
+(planned against measured room temperature).
+
 ## 9. Translation in the smart home
 
 ### 9.1 Generic recipe
@@ -736,7 +823,7 @@ needs on the reference plant, and the steps that exist only there, are in
 | P3 Store target | `set_temperature_heat_storage_target` (level 2), computed from the planned energy. The band stays the one of levels 0 and 1 until P5. | The charge is dosed instead of switched between two values. |
 | P4 Two leaky stores | Model of 8.1 in one place for the Scenario Explorer and Live, inside the MILP (8.4, O1 decided; plan 8.6). Time constants checked against the recording of P1. | Losses limit the look-ahead; store and building are planned separately. |
 | P5 COP by temperature | Model of 8.2: source factor per slot, sink segments, COP points in the heating system. Releases the charge band above the setpoint, and with it SG-Ready state 4 (moved here from P2). One curve together with SUSI P7. The plan does not boost ahead of forecast collector heat (section 4). | Charging hotter has a price; the usable band grows. |
-| P6 Building as a store | `set_temperature_room_offset` and `sens_temperature_room`; the comfort band is planned (O3); Live starts the house from the measured room temperature. | The largest store with the lowest charge cost. |
+| P6 Building as a store | `set_temperature_room_offset` and `sens_temperature_room`; the comfort band is planned (O3); Live starts the house from the measured room temperature. **Implemented 2026-12-15** (8.8): SE with and without a store, L2, Live beside a store. | The largest store with the lowest charge cost. |
 | P7 Scheduled demand: study | For a plant with a scheduled minimum temperature (8.3a): from the recording of P1, how often the demand starts the generator in expensive slots and with how much energy; gain estimated in the Scenario Explorer with a configured window. Decision whether P8 is built. | Decision basis, no change on any plant. |
 | P8 Ready-by | Model of 8.3a: the ready-by signals and configured windows as the two sources; the plan charges the zone before the time. Only after a positive P7. | A known demand is pre-charged in cheap slots. |
 
@@ -758,7 +845,8 @@ Plant-specific questions are in the reference plant document.
 
 - **O1 Model location:** decided 2026-11-15, inside the Live MILP (8.4, plan 8.6).
 - **O2 Lock:** whether Earnie uses state 1 at all, or only 2–4.
-- **O3 Comfort band:** symmetric as today or asymmetric, constant or by time of day.
+- **O3 Comfort band:** decided 2026-12-15: two fields below / above the target (asymmetric
+  allowed), constant over the day; by time of day later (8.8).
 - **O4 Cooling:** passive or active cooling uses the same emitters and excludes heating. How
   the cooling follow-up (`house-cooling.md`) shares the signal set is not designed here.
 - **O5 Measured collector heat:** whether a solar heat meter becomes an EHAL signal to

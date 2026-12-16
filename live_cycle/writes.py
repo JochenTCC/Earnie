@@ -144,6 +144,7 @@ def _write_network_setpoints(
             solved.consumer_pv_follow,
             heat_storage_targets=control.heat_storage_targets,
             heat_forced_charge=control.heat_forced_charge,
+            room_offsets=control.room_offsets,
         )
     if err_ess is None and err_evcs is None and err_inv is None:
         ehal_live.clear_write_error()
@@ -192,6 +193,7 @@ def _write_loxone_setpoints(
         solved.consumer_pv_follow,
         heat_storage_targets=control.heat_storage_targets,
         heat_forced_charge=control.heat_forced_charge,
+        room_offsets=control.room_offsets,
     )
     logger.info("📤 Sende WR-AC-Limits an Loxone...")
     _err_inv, inv_rows = ehal_live.write_inv_ac_limits_from_plan(

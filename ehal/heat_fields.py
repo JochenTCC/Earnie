@@ -63,6 +63,11 @@ SG_READY_FORCED_CHARGE = 4
 # consumer's ``ehal_bindings`` as ``heatpump.<Kennung>.set_temperature_heat_storage_target``.
 KIND_SET_STORE_TARGET = "set_temperature_heat_storage_target"
 
+# Level 2: room offset (HeatControl P6), K, may be negative; 0 = no shift. Written on the
+# consumer's ``ehal_bindings`` as ``heatpump.<Kennung>.set_temperature_room_offset``.
+# With ``sens_temperature_room`` it forms the function ``building_store`` (``ehal.functions``).
+KIND_SET_ROOM_OFFSET = "set_temperature_room_offset"
+
 
 def sg_ready_state_for_plan(charges: bool, *, forced: bool = False) -> int:
     """State for one slot: 3 where the plan runs the generator, otherwise 2.

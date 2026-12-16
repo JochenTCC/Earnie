@@ -69,10 +69,11 @@ def _active_power_write_ids(writes: list[Signal]) -> list[str]:
 
 # Signals the watchdog sets to a fixed value while Earnie is unreachable. The value is part
 # of the signal's meaning, not a user setting: SG-Ready 2 = normal (HeatControl P2), store
-# charge target 0 = no target (P3).
+# charge target 0 = no target (P3), room offset 0 = no shift (P6).
 MODE_FAIL_SAFE_VALUES: dict[str, int] = {
     "set_sg_ready_state": 2,
     "set_temperature_heat_storage_target": 0,
+    "set_temperature_room_offset": 0,
 }
 
 

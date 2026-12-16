@@ -19,6 +19,7 @@ from settings.ehal_marker_resolve import (
     marker_flex_enable,
     marker_set_evcs_max_current,
     marker_set_evcs_mode,
+    marker_set_room_offset,
     marker_set_sg_ready_state,
     marker_set_store_target,
 )
@@ -110,6 +111,7 @@ def _flex_output_marker_kinds(consumer: dict) -> tuple[tuple[str, str], ...]:
         (marker_flex_enable(consumer), "set_enable"),
         (marker_set_sg_ready_state(consumer), "set_sg_ready_state"),
         (marker_set_store_target(consumer), "set_temperature_heat_storage_target"),
+        (marker_set_room_offset(consumer), "set_temperature_room_offset"),
     )
 
 
@@ -165,6 +167,7 @@ def _write_flexible_consumer_output(
     publish_kinds: frozenset[str] | None = None,
     heat_storage_targets: dict[str, float] | None = None,
     heat_forced_charge: frozenset[str] | None = None,
+    room_offsets: dict[str, float] | None = None,
 ) -> list[LoxoneWriteRecord]:
     """Publishes Freigabe/Strom-Sollwert/Modus via status.json and/or snapshot."""
     values = _flexible_consumer_output_values(
@@ -174,6 +177,7 @@ def _write_flexible_consumer_output(
         consumer_pv_follow,
         heat_storage_targets=heat_storage_targets,
         heat_forced_charge=heat_forced_charge,
+        room_offsets=room_offsets,
     )
     records: list[LoxoneWriteRecord] = []
     if send:
@@ -366,11 +370,13 @@ def send_flexible_consumer_states(
     *,
     heat_storage_targets: dict[str, float] | None = None,
     heat_forced_charge: frozenset[str] | None = None,
+    room_offsets: dict[str, float] | None = None,
 ) -> list[LoxoneWriteRecord]:
     """Sendet Freigabe (0/1), set_evcs_max_current (A) und set_evcs_mode an Loxone.
 
     ``heat_storage_targets``: store charge target per heat pump (HeatControl P3); ``None``
-    writes no target, a missing heat pump in the dict gets 0 (no target).
+    writes no target, a missing heat pump in the dict gets 0 (no target). ``room_offsets``:
+    room offset per heat pump (HeatControl P6), same rule (missing = 0 K).
     """
     contexts = charging_contexts or {}
     records: list[LoxoneWriteRecord] = []
@@ -385,6 +391,7 @@ def send_flexible_consumer_states(
                 send=True,
                 heat_storage_targets=heat_storage_targets,
                 heat_forced_charge=heat_forced_charge,
+                room_offsets=room_offsets,
             )
         )
     return records
@@ -397,6 +404,7 @@ def send_flexible_consumer_enables(
     *,
     heat_storage_targets: dict[str, float] | None = None,
     heat_forced_charge: frozenset[str] | None = None,
+    room_offsets: dict[str, float] | None = None,
 ) -> list[LoxoneWriteRecord]:
     """Publish only the flex ``set_enable`` (heat pump, pool, generic consumers), the
     heat pump's ``set_sg_ready_state`` (HeatControl P2) and its store charge target (P3).
@@ -417,10 +425,16 @@ def send_flexible_consumer_enables(
                 consumer_pv_follow,
                 send=True,
                 publish_kinds=frozenset(
-                    {"set_enable", "set_sg_ready_state", "set_temperature_heat_storage_target"}
+                    {
+                        "set_enable",
+                        "set_sg_ready_state",
+                        "set_temperature_heat_storage_target",
+                        "set_temperature_room_offset",
+                    }
                 ),
                 heat_storage_targets=heat_storage_targets,
                 heat_forced_charge=heat_forced_charge,
+                room_offsets=room_offsets,
             )
         )
     return records

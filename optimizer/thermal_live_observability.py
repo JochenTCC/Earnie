@@ -79,6 +79,26 @@ def build_heat_storage_observability(
         "used_measured_low": plan.used_measured_low,
         "collector_solar_source": plan.solar_source,
         "horizon_q_sim_kwh": [round(v, 3) for v in plan.q_sim_kwh],
+        **_building_observability(plan),
+    }
+
+
+def _building_observability(plan) -> dict[str, Any]:
+    """HeatControl P6: whether the house is planned as a store and from which room temperature.
+
+    Absent without a comfort band, so plants without P6 record what they recorded before.
+    """
+    if plan.building_source == "off":
+        return {}
+    building = plan.building
+    return {
+        "building": {
+            "source": plan.building_source,
+            "room_temp_c": None if building is None else round(building.room_temp_c, 2),
+            "target_c": None if building is None else building.target_c,
+            "below_k": None if building is None else building.band.below_k,
+            "above_k": None if building is None else building.band.above_k,
+        }
     }
 
 

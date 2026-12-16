@@ -14,7 +14,9 @@ import logging
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 
-from ehal.heat_fields import KIND_STORE_MAX
+from typing import Any
+
+from ehal.heat_fields import KIND_ROOM_TEMP, KIND_STORE_MAX
 from optimizer.thermal_coupled import (
     HEAT_STORAGE_ABS_MAX_C,
     heat_storage_enabled,
@@ -125,6 +127,10 @@ class LiveStorePlan:
     # T_eq − T_low at the start (K, ≥ 0), held over the horizon: plan temperature + this offset
     # is T_eq (heat content, ``q_sim_kwh``). 0 without a measured T_low or T_eq.
     stratification_k: float = 0.0
+    # HeatControl P6: the building as a store beside this one (``thermal_live_building``);
+    # None keeps the house passive. ``building_source``: why (``BUILDING_SOURCE_*``).
+    building: Any = None
+    building_source: str = "off"
 
     @property
     def temp_eq_c(self) -> float:
@@ -463,6 +469,10 @@ def plan_live_store_for_thermal_consumer(
     )
     from settings.ehal_marker_resolve import marker_set_store_target
 
+    jaz = heat_source_efficiency(consumer_heat_source(consumer))
+    building, building_source = _live_building(
+        consumer, thermal, feedback, house_h, ambient_forecast_c, gains, wp_kw * jaz
+    )
     return replace(
         plan,
         solar_source=solar_source,
@@ -470,6 +480,32 @@ def plan_live_store_for_thermal_consumer(
         feedback=feedback,
         efficiency=resolve_live_efficiency(consumer, feedback, house_profile=house_profile),
         target_mapped=bool(marker_set_store_target(consumer)),
+        building=building,
+        building_source=building_source,
+    )
+
+
+def _live_building(
+    consumer: dict,
+    thermal: dict,
+    feedback: dict,
+    house_h: float | None,
+    ambient_forecast_c: list[float],
+    gains: list[float] | None,
+    heat_power_kw: float,
+):
+    """The building beside the store (HeatControl P6) from the room temperature of this cycle."""
+    from optimizer.thermal_live_building import resolve_live_building
+
+    return resolve_live_building(
+        consumer,
+        thermal,
+        has_store=True,
+        room_temp_c=feedback.get(KIND_ROOM_TEMP),
+        heat_loss_kw_per_k=house_h,
+        ambient_c=[float(value) for value in ambient_forecast_c],
+        gain_kw_by_hour=gains,
+        heat_power_kw=heat_power_kw,
     )
 
 

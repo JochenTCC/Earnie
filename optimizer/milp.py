@@ -98,6 +98,9 @@ HEAT_STORAGE_TARGETS_KEY = "heat_storage_targets"
 HEAT_STORAGE_LEVELS_KEY = "heat_storage_levels"
 # ``milp_plan`` key: ids of the heat pumps in a forced charge now (HeatControl P5).
 HEAT_FORCED_CHARGE_KEY = "heat_forced_charge"
+# HeatControl P6: room offset per heat pump [K] and the planned building level.
+ROOM_OFFSETS_KEY = "room_offsets"
+BUILDING_LEVELS_KEY = "building_levels"
 # ``milp_plan`` key: ids of the heat pumps the plan runs on their Live store plan. Their
 # remaining kWh is no delivery for the MILP (store band + terminal level only), so the
 # savings baselines take the plan's energy for them. Missing: no Live store plan.
@@ -396,6 +399,11 @@ def _add_heat_storage_plan(
     milp_plan[HEAT_STORAGE_TARGETS_KEY] = heat_storage_targets(model, forced)
     milp_plan[HEAT_STORAGE_LEVELS_KEY] = store_level_report(model)
     milp_plan[HEAT_STORE_PLANNED_KEY] = sorted(model.live_store_plans)
+    if getattr(model, "live_building_levels", None):
+        from optimizer.thermal_live_building import building_level_report, room_offsets
+
+        milp_plan[ROOM_OFFSETS_KEY] = room_offsets(model)
+        milp_plan[BUILDING_LEVELS_KEY] = building_level_report(model)
 
 
 def _add_thermal_rc_plan(milp_plan: dict, model: MilpHorizonModel) -> None:

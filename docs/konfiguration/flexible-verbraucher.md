@@ -72,6 +72,8 @@ Die wärmetechnischen Eigenschaften gehören zum Haus, nicht zur Heizung. Im Hau
 | `thermal.building_mass` | Bauweise `leicht` / `mittel` / `schwer` (Wärmekapazität nach DIN V 18599-2) |
 | `thermal.target_temp_c` | Solltemperatur (°C) |
 | `thermal.house_tolerance_c` | Heizband-Toleranz (K) um die Solltemperatur |
+| `thermal.comfort_below_k`, `thermal.comfort_above_k` | Komfortband für Earnie: so viele K darf Earnie das Haus unter bzw. über die Solltemperatur bringen; beide 0 (Standard) = Gebäude nicht als Speicher nutzen. Höchstens 3 K. Siehe [Gebäude als Speicher](#haus-wärme-gebäude-als-speicher) |
+| `thermal.comfort_area_share` | Anteil der Wohnfläche, deren Räume beim Komfortband mitmachen (Standard 1,0) |
 | `thermal.heating_limit_c` | Heizgrenze: im Live-Speicherplan kein Raumwärmebedarf oberhalb dieser Außentemperatur. Im Jahresmodell nur Startwert der H-Kalibrierung; dort ergibt sich die Heizpause aus den Gewinnen |
 | `thermal.house_heat_loss_kw_per_k` | Optional: Verlustkoeffizient H (kW/K); fehlt er, kalibriert Earnie H aus dem HWB |
 | `thermal.solar_gains` | Solare Gewinne durch die Fenster, siehe [Heizwärme und Gewinne](#heizwaerme-und-gewinne) |
@@ -426,8 +428,8 @@ Im Heizsystem lässt sich unter `heat_storage` ein **Pufferspeicher** modelliere
 
 **Verschiebung im Szenarien-Explorer:** Der Szenarien-Explorer darf die Tagesenergie einer Wärmepumpe innerhalb ihres Fensters verschieben, aber nur so weit, wie Speicher und Haus die Wärme puffern können. Die Wärme der Wärmepumpe (und eines Heizstabs daneben) füllt einen Pegel, die Wärme, die das Jahresmodell in derselben Viertelstunde braucht, leert ihn. Der Pegel bleibt in jeder Viertelstunde zwischen 0 und der Kapazität:
 
-- **Mit Speicher:** Speicherband, also Volumen × (`tolerance_c` + `boost_k`). Der Speicher verliert Wärme nach `heat_loss_kw_per_k`: Je weiter der Pegel über der Mitte des normalen Bands liegt, desto mehr. Wärme auf Vorrat lohnt sich deshalb nur, wenn der Preisvorteil den Verlust bis zur Nutzung übersteigt. Das Haus zählt neben einem Speicher nicht als Puffer, weil Earnie es noch nicht gezielt aufheizen kann.
-- **Ohne Speicher:** Hausmasse (Wohnfläche × Bauweise, wie in Live) × Komfortband `house_tolerance_c`; die Wärmepumpe heizt das Haus direkt.
+- **Mit Speicher:** Speicherband, also Volumen × (`tolerance_c` + `boost_k`). Der Speicher verliert Wärme nach `heat_loss_kw_per_k`: Je weiter der Pegel über der Mitte des normalen Bands liegt, desto mehr. Wärme auf Vorrat lohnt sich deshalb nur, wenn der Preisvorteil den Verlust bis zur Nutzung übersteigt. Ohne Komfortband für Earnie zählt das Haus neben einem Speicher nicht als Puffer. Mit Komfortband ist es ein zweiter Pegel neben dem Speicher, siehe [Gebäude als Speicher](#haus-wärme-gebäude-als-speicher).
+- **Ohne Speicher:** Hausmasse (Wohnfläche × Bauweise, wie in Live) × Komfortband `house_tolerance_c`; die Wärmepumpe heizt das Haus direkt. Mit Komfortband für Earnie ist der Pegel stattdessen das Komfortband der beteiligten Räume, mit dem Wärmeverlust des Hauses über der Solltemperatur.
 
 Jedes Fenster beginnt mit dem Pegel, mit dem das vorige endete; das erste Fenster beginnt in der Mitte des normalen Bands. Hält das Band nicht (z. B. bei einem kurzen Freigabefenster), plant der Optimierer trotzdem, aber mit hohen Strafkosten für die Wärme außerhalb des Bands. Live nutzt dasselbe Speichermodell (siehe **Live-Band**). Ohne Speicher und ohne Wohnfläche bricht der Szenarien-Explorer mit einer Meldung ab.
 
@@ -506,6 +508,54 @@ Mit dem Ladeziel `heatpump.<Kennung>.set_temperature_heat_storage_target` (°C) 
 - **Abweichung:** Meldet die Regelung über `sens_operating_mode` „gesperrt“ (4) oder „Störung“ (6), während der Plan die Wärmepumpe laufen lässt, schreibt Earnie eine Warnung ins `earnie.log`. Ein Warmwasserlauf während einer geplanten Heizungsladung ist keine Abweichung.
 - **Historie:** `optimization_history.jsonl` hält je Lauf unter `thermal_observability[].heat_control` das Ziel, ob die Wärmepumpe geplant lief, die gemeldete Betriebsart und eine Abweichung fest. Unter `store_level` stehen die geplante Speichertemperatur je Viertelstunde (`planned_temp_c`), der geforderte Endstand (`terminal_min_temp_c`) und wie weit der Plan das Band verlassen musste (`band_slack_kwh`). Unter `runs` stehen die gemessenen Starts und Läufe der Wärmepumpe: `today` für den laufenden Tag (`starts`, `runs`, `median_run_min`, Laufzeit im Median in Minuten) und `previous_day` für den Vortag. Am Tageswechsel schreibt das `earnie.log` die Zahlen des abgelaufenen Tags („Tag … mit … Starts, Laufzeit im Median … min“). Misst das Backend die Leistung der Wärmepumpe nicht direkt, sondern rechnet sie aus der Anforderung, zählt Earnie Anforderungen der Regelung, nicht Verdichterstarts.
 
+<a id="haus-wärme-gebäude-als-speicher"></a>
+
+### Gebäude als Speicher
+
+Das Haus selbst speichert Wärme: Ein schweres Haus mit 150 m² hält etwa 20 kWh je Kelvin. Mit einem **Komfortband** darf Earnie das Haus in günstigen Stunden etwas wärmer heizen und in teuren etwas abkühlen lassen. Die Wärmepumpe läuft dann mehr, wenn der Strom günstig ist.
+
+**Einstellen** (Hauskonfigurator, Gruppe **Heizung**, unter der Heizgrenze):
+
+| Feld | Bedeutung |
+| ---- | --------- |
+| **Komfortband für Earnie: kälter um (K)** (`comfort_below_k`) | So weit darf das Haus unter die Solltemperatur fallen |
+| **Komfortband für Earnie: wärmer um (K)** (`comfort_above_k`) | So weit darf Earnie das Haus über die Solltemperatur heizen |
+| **Komfortband: Anteil der Wohnfläche** (`comfort_area_share`) | Anteil der Wohnfläche, deren Räume mitmachen, z. B. nur die Räume mit Fußbodenheizung |
+
+Beide Seiten 0 (Standard) heißt: Das Haus ist kein Speicher, Earnie plant wie ohne diese Funktion. Ein asymmetrisches Band ist möglich, z. B. 0,5 K kälter und 1 K wärmer. Das Band gilt rund um die Uhr. Es ist unabhängig von der Heizband-Toleranz `house_tolerance_c`, die das Verhalten der Heizung ohne Earnie beschreibt.
+
+**Was Earnie damit plant:**
+
+- **Zwei Pegel:** Neben dem Wärmespeicher hat das Haus einen eigenen Pegel: Wärme über der Unterkante des Komfortbands der beteiligten Räume (Wohnfläche × Bauweise × Anteil). Ohne Eingriff bekommt das Haus aus dem Speicher genau die Wärme, die es bei Solltemperatur braucht. Earnie darf ihm mehr geben (es wird wärmer) oder weniger (es kühlt ab), solange es im Band bleibt.
+- **Laderate:** Mehr Wärme als die Heizleistung der Wärmepumpe (Leistung × Wirkungsgrad) × Anteil der Wohnfläche bekommt das Haus in einer Viertelstunde nicht. Die Heizflächen sind auf diese Leistung ausgelegt.
+- **Verluste:** Ist das Haus wärmer als die Solltemperatur, verliert es mehr Wärme nach außen (Verlustkoeffizient H). Wärme auf Vorrat im Haus lohnt sich deshalb nur, wenn der Preisvorteil diesen Verlust übersteigt. Ein Haus unter der Solltemperatur verliert zwar weniger, diese Ersparnis rechnet Earnie aber nicht an: Sie wäre eine dauerhafte Absenkung, keine Verschiebung. Earnie lässt das Haus deshalb nicht ohne Preisgrund am unteren Rand des Bands.
+- **Ende des Plans:** Am Ende des Plans ist das Haus wieder mindestens bei der Solltemperatur.
+- **Szenarien-Explorer:** Das Komfortband allein reicht. Den Bedarf des Hauses schätzt der Szenarien-Explorer aus der Wärme des Jahresmodells abzüglich Warmwasser. Die regelbasierte Referenz (L2) nutzt das Haus ebenfalls: Wärme über dem Normalstand des Speichers geht ins Haus, und das Haus gibt erst Wärme zurück, wenn der Speicher leer würde.
+
+**Live** plant das Haus nur, wenn alles da ist:
+
+1. ein Komfortband (siehe oben),
+2. ein Wärmespeicher im Heizsystem (Häuser ohne Pufferspeicher plant Live ohne Gebäudespeicher),
+3. die beiden Signale am `thermal_annual`-Verbraucher:
+   - `sens_temperature_room` (°C): Mittel der Räume, die mitmachen. Merker-Vorschlag `Earnie_Raum_Temp`.
+   - `heatpump.<Kennung>.set_temperature_room_offset` (K, optionales Schreibsignal): Verschiebung des Raum-Sollwerts. Aktivieren in EHAL-Com unter **Optionale Signale aktivieren**. Merker-Vorschlag `Earnie_Raum_Offset`.
+
+Ist nur der Offset aktiviert, warnt die EHAL-Zuordnung, dass die Raumtemperatur fehlt, und das Haus bleibt passiv. Die Raumtemperatur allein ist ein Rückmeldesignal und wird nur aufgezeichnet.
+
+- **Start:** Der Hauspegel beginnt bei der gemessenen Raumtemperatur. Liefert der Fühler in einem Lauf keinen Wert, bleibt das Haus in diesem Lauf passiv (Offset 0). Das `earnie.log` warnt dann („liefert aber keinen Wert“), Earnie setzt keine Raumtemperatur ein.
+- **Offset:** Earnie sendet die geplante Raumtemperatur in einer Stunde minus die Solltemperatur, innerhalb des Bands, auf 0,1 K gerundet. Positiv heißt: Raum-Sollwert anheben, negativ: absenken. 0 heißt Normalbetrieb, auch ohne Plan (Automatik, Start).
+- **Rückfallebene:** Ist Earnie nicht erreichbar, muss das Backend 0 annehmen. Das Home-Assistant-Paket setzt den Offset über den Watchdog auf 0, für Loxone siehe [Rückfallebene](../referenz/loxone-signals.md#earnie-dead-fallback-in-loxone-config) (auf Englisch).
+- **Historie:** `thermal_observability[].building` hält fest, ob das Haus geplant wurde (`source`: `measured`, `room_no_value`, `incomplete`, `no_store`, `not_mapped`) und mit welcher Raumtemperatur. Unter `heat_control` stehen der gesendete Offset (`room_offset_k`) und die geplante Raumtemperatur je Viertelstunde (`building_level.planned_room_temp_c`). Ohne Komfortband fehlen diese Einträge.
+
+**Raumregelung einrichten.** Earnie steuert für das ganze Haus genau einen Wert, den Offset. Wie er wirkt, entscheidet das Backend:
+
+- **Raumregelung im Smarthome** (z. B. Intelligente Raumregelung in Loxone): Offset auf die Sollwerte der Räume addieren, die mitmachen. Die anderen Räume (z. B. Schlafzimmer, Räume mit Wandheizung) bleiben unverändert. Der Anteil der Wohnfläche im Hauskonfigurator muss zu diesen Räumen passen, und `sens_temperature_room` muss ihr Mittel sein.
+- **Thermostatventile oder Stellantriebe je Raum:** Sie arbeiten gegen das Aufheizen. Erreicht ein Raum seinen eigenen Sollwert, schließen sie, und die zusätzliche Wärme kommt nicht ins Haus. Entweder legt das Backend den Offset auf ihre Sollwerte, oder sie stehen auf dem oberen Ende des Komfortbands und begrenzen nur noch.
+- **Smarte Thermostate mit eigenem Zeitplan:** Das Backend addiert den Offset auf den Sollwert, den der Zeitplan gerade vorgibt. Tut es das nicht, bleibt der Offset ohne Wirkung. Earnie merkt das nur daran, dass die Raumtemperatur nicht dem Plan folgt.
+- **Heizkurve mit Raumaufschaltung:** Den Offset auf den Raum-Sollwert der Wärmepumpe geben, nicht daran vorbei, sonst senkt die Raumaufschaltung den Vorlauf wieder ab.
+
+Die Funktion ist an keiner Anlage erprobt. Laderate und Wärmekapazität (Bauweise) sind Annahmen; sie werden gegen die Aufzeichnung einer Anlage mit Raumfühler und Offset geprüft.
+
 <a id="haus-wärme-rückmeldesignale"></a>
 
 ### Rückmeldesignale der Heizung
@@ -524,7 +574,7 @@ Zusätzlich zu `T_eq` und `T_low` kann das Smarthome-Backend weitere Werte der H
 | `sens_temperature_source` | °C | Quellentemperatur (Sole, Grundwasser) im Betrieb; im Stillstand hält das Backend den letzten gültigen Wert (siehe unten) | mit [COP-Punkten](#haus-wärme-cop-punkte): Quellentemperatur für den Wirkungsgrad; sonst wird aufgezeichnet |
 | `sens_temperature_dhw` | °C | Getrennter Warmwasserspeicher, falls vorhanden | wird aufgezeichnet |
 | `get_temperature_dhw_min` | °C | Komfort-Minimum für Warmwasser | wird aufgezeichnet |
-| `sens_temperature_room` | °C | Referenzraum oder Mittel mehrerer Räume | wird aufgezeichnet |
+| `sens_temperature_room` | °C | Referenzraum oder Mittel mehrerer Räume | mit [Gebäude als Speicher](#haus-wärme-gebäude-als-speicher): Startwert des Hauspegels; sonst wird aufgezeichnet |
 | `get_temperature_room_setpoint` | °C | Wirksame Raum-Solltemperatur | wird aufgezeichnet |
 
 - **Betriebsart ist eine Anforderung:** Ob der Verdichter läuft, liest Earnie weiter aus der elektrischen Leistung. Eine Wärmepumpe mit eigener Regelung kann eine Anforderung verzögern.

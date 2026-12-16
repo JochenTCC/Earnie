@@ -8,6 +8,7 @@ Per slot ``t`` of the book the level ``x`` [kWh] follows
 
 - ``a`` = Δt · H / C: the store's leak toward ``ref``; ``drain`` already holds the loss at
   ``ref`` (Live: the loss at the band minimum, ``ref`` = 0). ``a`` = 0 is the loss-free level.
+  With ``leak_above_ref_only`` the leak acts only on the part above ``ref`` (the building).
 - ``spill`` ≤ ``spill_max``: heat that may stay out of the store (collector heat on a full
   store); it costs nothing.
 - ``0 ≤ x ≤ capacity`` with slack at ``STORE_SLACK_PENALTY_CENT_PER_KWH``. A start outside the
@@ -29,6 +30,16 @@ would keep the hot segments full and cycle the cheap ones, which the real store 
 hold at most the same fill fraction in a hot segment as in the one below while it recharges
 the lower one at its COP.
 
+The building as a second level (HeatControl P6, design § 8.1 and § 8.8): beside a store the
+house is a level of its own, ``add_building_level``. It holds the heat [kWh] above the bottom
+of the comfort band; the part above the target temperature's level leaks (below it the house
+would lose less, a lower room temperature that must not count as a saving). The heat the house
+gets from the store differs from what it needs to hold the target (``need``) by two flows per
+slot, ``less`` ∈ [0, need] (the house takes less and cools) and ``extra`` ∈ [0, cap − need]
+(it takes more and warms): the house gains ``extra − less``, the store loses it
+(``add_store_level(..., house_flows_at=…)``). The store's drain keeps the house's need, so
+without the flows both levels are those of normal operation.
+
 No binaries; the level may never gain anything by sitting off the real value.
 """
 from __future__ import annotations
@@ -46,6 +57,11 @@ works."""
 
 STORE_SLACK_REPORT_KWH = 0.05
 """Slack below this is solver noise and not reported."""
+
+LEAK_EXCESS_TIE_CENT_PER_KWH = 1e-3
+"""Cost of the excess variable of a leak above its reference only (``leak_above_ref_only``):
+without it a plan with nothing at stake could pick a larger excess and dump heat for free.
+Far below any price, so it never decides between two real plans."""
 
 
 @dataclass(frozen=True)
@@ -75,8 +91,13 @@ class StoreLevelModel:
     # heat and the content already there may lie above it. Empty, or an entry at or above the
     # capacity = no limit on that slot.
     charge_limit_kwh: list[float] = field(default_factory=list)
+    # HeatControl P6: the leak acts only on the level above ``leak_ref_kwh`` (the building:
+    # below its target it would lose less heat, a lower room temperature and not a shift).
+    leak_above_ref_only: bool = False
 
     def __post_init__(self) -> None:
+        if self.leak_above_ref_only and self.segments:
+            raise ValueError("Leck nur über dem Bezug ist mit Speichersegmenten nicht vorgesehen.")
         if self.capacity_kwh < 0:
             raise ValueError(f"Speicherkapazität darf nicht negativ sein ({self.capacity_kwh:g} kWh).")
         if not 0.0 <= self.leak_per_slot < 1.0:
@@ -138,6 +159,113 @@ class StoreLevelVars:
         return worst
 
 
+@dataclass(frozen=True)
+class BuildingLevelModel:
+    """The building as a leaky level beside a store (HeatControl P6), lists by matrix slot.
+
+    ``capacity_kwh`` = C × (below + above) of the comfort band; the level is the heat above the
+    band's bottom, ``target_kwh`` = C × below is the level at the target temperature; the leak
+    acts on the heat above it only (``StoreLevelModel.leak_above_ref_only``).
+    ``need_kwh``: heat per slot that holds the target in normal operation; ``charge_max_kwh``:
+    the most heat per slot the emitters put into the house (a need above it still passes).
+    """
+
+    capacity_kwh: float
+    start_kwh: float
+    target_kwh: float
+    leak_per_slot: float
+    need_kwh: list[float]
+    charge_max_kwh: list[float]
+    terminal_min_kwh: float | None = None
+
+    def __post_init__(self) -> None:
+        if self.capacity_kwh <= 0:
+            raise ValueError(
+                f"Gebäude als Speicher: Kapazität muss > 0 sein ({self.capacity_kwh:g} kWh)."
+            )
+        if not 0.0 <= self.target_kwh <= self.capacity_kwh:
+            raise ValueError(
+                f"Gebäude als Speicher: Solltemperatur-Niveau {self.target_kwh:g} kWh liegt "
+                f"außerhalb des Komfortbands (0–{self.capacity_kwh:g} kWh)."
+            )
+        if not 0.0 <= self.leak_per_slot < 1.0:
+            raise ValueError(
+                f"Gebäude als Speicher: Verlust je Slot muss in [0, 1) liegen ({self.leak_per_slot:g})."
+            )
+        if len(self.need_kwh) != len(self.charge_max_kwh):
+            raise ValueError(
+                f"Gebäude als Speicher: {len(self.need_kwh)} Wärmebedarfe für "
+                f"{len(self.charge_max_kwh)} Ladegrenzen."
+            )
+        if any(value < 0 for value in self.need_kwh) or any(
+            value < 0 for value in self.charge_max_kwh
+        ):
+            raise ValueError("Gebäude als Speicher: Wärmebedarf und Ladegrenze dürfen nicht negativ sein.")
+
+    def level_model(self) -> StoreLevelModel:
+        """The house as a store level: no drain of its own, the flows are its only heat."""
+        return StoreLevelModel(
+            capacity_kwh=self.capacity_kwh,
+            start_kwh=self.start_kwh,
+            efficiency=1.0,
+            drain_kwh=[0.0] * len(self.need_kwh),
+            leak_per_slot=self.leak_per_slot,
+            leak_ref_kwh=self.target_kwh,
+            terminal_min_kwh=self.terminal_min_kwh,
+            leak_above_ref_only=True,
+        )
+
+
+@dataclass
+class BuildingLevelVars:
+    """Solver variables of the building level: its level and the two flows per slot."""
+
+    level: StoreLevelVars
+    less: dict[int, Any]
+    extra: dict[int, Any]
+
+    def flows_at(self, slot: int) -> tuple[Any, Any]:
+        """(less, extra) of ``slot``; 0 where the slot has no flow."""
+        return self.less.get(slot, 0.0), self.extra.get(slot, 0.0)
+
+    def flow_kwh(self, slot: int) -> float:
+        """Heat [kWh] the house got beyond its need on ``slot`` (negative: less)."""
+        less, extra = self.flows_at(slot)
+        return _number(extra) - _number(less)
+
+
+def _number(value: Any) -> float:
+    return float(value) if isinstance(value, (int, float)) else _value(value)
+
+
+def add_building_level(
+    model: Any, name: str, building: BuildingLevelModel, book: list[int]
+) -> BuildingLevelVars:
+    """Add the building's level over ``book``; pass ``flows_at`` to the store's level."""
+    if not book:
+        return BuildingLevelVars(level=StoreLevelVars(levels={}, slack={}), less={}, extra={})
+    if book[-1] >= len(building.need_kwh):
+        raise ValueError(
+            f"Gebäude {name}: Wärmebedarf reicht nicht bis Slot {book[-1]} "
+            f"(nur {len(building.need_kwh)} Slots)."
+        )
+    less: dict[int, Any] = {}
+    extra: dict[int, Any] = {}
+    for slot in book:
+        need = float(building.need_kwh[slot])
+        room = max(0.0, float(building.charge_max_kwh[slot]) - need)
+        if need > 1e-12:
+            less[slot] = pulp.LpVariable(f"{name}_less_{slot}", lowBound=0.0, upBound=need)
+        if room > 1e-12:
+            extra[slot] = pulp.LpVariable(f"{name}_extra_{slot}", lowBound=0.0, upBound=room)
+
+    def heat_at(slot: int) -> Any:
+        return extra.get(slot, 0.0) - less.get(slot, 0.0)
+
+    level = add_store_level(model, name, building.level_model(), book, heat_at)
+    return BuildingLevelVars(level=level, less=less, extra=extra)
+
+
 def _value(var: Any) -> float:
     return float(getattr(var, "varValue", None) or 0.0)
 
@@ -197,6 +325,8 @@ def _add_segment_fill(
     removal_kwh: float,
     free_heat: Any,
     uncounted_max: Any,
+    *,
+    extra_removal: Any = 0.0,
 ) -> list[Any]:
     """Content of the segments after ``slot``; returns it for the next slot.
 
@@ -207,7 +337,8 @@ def _add_segment_fill(
         s_k'   = mid_k + cop_k · e_k + f_k − u_k     Σ f_k = free heat
 
     with the fill order (``s_k+1 / cap_k+1 ≤ s_k / cap_k``) on ``mid`` and on ``s'``.
-    ``removal`` is the heat drawn, ``free heat`` what is not the generator's (rods, collector
+    ``removal`` is the heat drawn (plus ``extra_removal``, the building's extra heat of
+    HeatControl P6, a solver expression), ``free heat`` what is not the generator's (rods, collector
     heat, the leak toward a reference). ``unmet`` is draw from an empty store; it only leaves
     content standing, which never helps the plan. ``u`` is heat that does not fit (a level
     above the band); it is bounded by the band's slack and the drift of a start above the
@@ -224,10 +355,14 @@ def _add_segment_fill(
     content = [var("s", index, upBound=segment.capacity_kwh) for index, segment in enumerate(segments)]
     # Variables only where there is something to distribute: fewer columns for the solver.
     drawn: list[Any] = [0.0] * count
-    if removal_kwh > 1e-12:
+    draws = removal_kwh > 1e-12 or not _is_zero(extra_removal)
+    if draws:
         drawn = [var("d", index) for index in range(count)]
         unmet = pulp.LpVariable(f"{name}_seg_unmet_{slot}", lowBound=0.0)
-        model.prob += pulp.lpSum(drawn) == removal_kwh - unmet, f"{name}_seg_draw_{slot}"
+        model.prob += (
+            pulp.lpSum(drawn) == removal_kwh + extra_removal - unmet,
+            f"{name}_seg_draw_{slot}",
+        )
     free: list[Any] = [0.0] * count
     if not _is_zero(free_heat):
         free = [var("f", index) for index in range(count)]
@@ -238,7 +373,7 @@ def _add_segment_fill(
     model.prob += uncounted[-1] <= uncounted_max, f"{name}_seg_uncounted_{slot}"
     mid = [keep * fill[index] - drawn[index] for index in range(count)]
     for index, segment in enumerate(segments):
-        if removal_kwh > 1e-12:
+        if draws:
             model.prob += mid[index] >= 0, f"{name}_seg{index}_mid_{slot}"
         model.prob += (
             content[index] == mid[index] + charge_heat[index] + free[index] - uncounted[index],
@@ -246,7 +381,7 @@ def _add_segment_fill(
         )
         if index:
             lower = segments[index - 1].capacity_kwh
-            if removal_kwh > 1e-12:  # without a draw the order of the slot before still holds
+            if draws:  # without a draw the order of the slot before still holds
                 model.prob += (
                     mid[index] * lower <= mid[index - 1] * segment.capacity_kwh,
                     f"{name}_seg{index}_order_mid_{slot}",
@@ -267,6 +402,7 @@ def add_store_level(
     *,
     generator_kwh_at: Callable[[int], Any] | None = None,
     generator_on_at: Callable[[int], Any] | None = None,
+    house_flows_at: Callable[[int], tuple[Any, Any]] | None = None,
 ) -> StoreLevelVars:
     """Add the level of ``store`` over the slots ``book`` (ascending, contiguous) to ``model``.
 
@@ -278,6 +414,9 @@ def add_store_level(
 
     With ``store.charge_limit_kwh``, ``generator_on_at(slot)`` is the generator's on-variable
     (0/1) of the slot.
+
+    ``house_flows_at(slot)``: the building level's (less, extra) of the slot (HeatControl P6,
+    ``BuildingLevelVars.flows_at``); the store gets ``less`` back and gives ``extra``.
     """
     if not book:
         return StoreLevelVars(levels={}, slack={})
@@ -294,6 +433,10 @@ def add_store_level(
         spill_max = store.spill_max_kwh[slot] if slot < len(store.spill_max_kwh) else 0.0
         other_heat = heat_kwh_at(slot)
         inflow = other_heat - store.drain_kwh[slot]
+        house_less, house_extra = (
+            house_flows_at(slot) if house_flows_at is not None else (0.0, 0.0)
+        )
+        inflow = inflow + house_less - house_extra
         charge_heat: list[Any] = []
         if store.segments:
             charge_heat = _split_generator(
@@ -306,7 +449,7 @@ def add_store_level(
             inflow = inflow - spill
         next_level = pulp.LpVariable(f"{name}_level_{slot}")
         model.prob += (
-            next_level == (1.0 - leak) * level + leak * store.leak_ref_kwh + inflow,
+            next_level == _after_leak(model, name, store, slot, level) + inflow,
             f"{name}_balance_{slot}",
         )
         below = pulp.LpVariable(f"{name}_below_{slot}", lowBound=0.0)
@@ -321,7 +464,8 @@ def add_store_level(
         if store.segments:
             free_heat, removal = _segment_free_and_removal(store, slot, other_heat, spill)
             fill = _add_segment_fill(
-                model, name, store, slot, fill, charge_heat, removal, free_heat, above + over
+                model, name, store, slot, fill, charge_heat, removal, free_heat + house_less,
+                above + over, extra_removal=house_extra,
             )
     terminal_slack = _add_terminal_level(model, name, store, level)
     if terminal_slack is not None:
@@ -330,6 +474,27 @@ def add_store_level(
     return StoreLevelVars(
         levels=levels, slack=slack, terminal_slack=terminal_slack, segment_charge=segment_charge
     )
+
+
+def _after_leak(model: Any, name: str, store: StoreLevelModel, slot: int, level: Any) -> Any:
+    """The level after the slot's leak toward its reference, before any heat.
+
+    With ``leak_above_ref_only`` only the part above the reference leaks: ``up ≥ x − ref``,
+    ``up ≥ 0`` at a tiny cost, so ``up`` is the real excess. A larger one would only vent
+    heat, which helps no plan except one that would otherwise leave its band.
+    """
+    leak = store.leak_per_slot
+    if not store.leak_above_ref_only:
+        return (1.0 - leak) * level + leak * store.leak_ref_kwh
+    ref = float(store.leak_ref_kwh)
+    if leak <= 0.0:
+        return level
+    if isinstance(level, (int, float)):
+        return float(level) - leak * max(0.0, float(level) - ref)
+    up = pulp.LpVariable(f"{name}_up_{slot}", lowBound=0.0)
+    model.prob += up >= level - ref, f"{name}_up_def_{slot}"
+    model.prob.objective += LEAK_EXCESS_TIE_CENT_PER_KWH * up
+    return level - leak * up
 
 
 def _check_store_book(

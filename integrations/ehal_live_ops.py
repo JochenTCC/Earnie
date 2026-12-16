@@ -141,6 +141,7 @@ def write_flexible_consumer_states(
     *,
     heat_storage_targets: dict[str, float] | None = None,
     heat_forced_charge: frozenset[str] | None = None,
+    room_offsets: dict[str, float] | None = None,
 ) -> list[LoxoneWriteRecord]:
     from integrations.loxone_writes import send_flexible_consumer_states
 
@@ -150,6 +151,7 @@ def write_flexible_consumer_states(
         consumer_pv_follow,
         heat_storage_targets=heat_storage_targets,
         heat_forced_charge=heat_forced_charge,
+        room_offsets=room_offsets,
     )
 
 
@@ -160,6 +162,7 @@ def write_flexible_consumer_enables(
     *,
     heat_storage_targets: dict[str, float] | None = None,
     heat_forced_charge: frozenset[str] | None = None,
+    room_offsets: dict[str, float] | None = None,
 ) -> list[LoxoneWriteRecord]:
     from integrations.loxone_writes import send_flexible_consumer_enables
 
@@ -169,6 +172,7 @@ def write_flexible_consumer_enables(
         consumer_pv_follow,
         heat_storage_targets=heat_storage_targets,
         heat_forced_charge=heat_forced_charge,
+        room_offsets=room_offsets,
     )
 
 

@@ -155,6 +155,13 @@ def marker_set_store_target(consumer: dict) -> str:
     return resolve_output_marker(consumer, KIND_SET_STORE_TARGET)
 
 
+def marker_set_room_offset(consumer: dict) -> str:
+    """Room offset (HeatControl P6): Merker or qid when the key is present."""
+    from ehal.heat_fields import KIND_SET_ROOM_OFFSET
+
+    return resolve_output_marker(consumer, KIND_SET_ROOM_OFFSET)
+
+
 def marker_sens_consumer_active(consumer: dict) -> str:
     """Digital Gerät-läuft Merker (2.7.p) from entity-scoped bindings."""
     from ehal.flex_fields import (

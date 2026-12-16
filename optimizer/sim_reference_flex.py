@@ -15,7 +15,7 @@ import numpy as np
 import config
 from optimizer import battery as bat
 from optimizer.consumer_power import power_limits_kw
-from optimizer.hp_store import HpStoreBalance, next_hp_level_kwh
+from optimizer.hp_store import HpStoreBalance, house_flow_bounds_kwh, next_hp_levels_kwh
 from optimizer.rod_store import RodStoreBalance, next_level_kwh
 from optimizer.slot_duration import DEFAULT_DT_H
 
@@ -249,24 +249,31 @@ class RuleHpStore:
     (``thermal_flex_store._hp_drain_scaled_to_days``); ``carry_balance`` is the unscaled balance
     the SE carries the level with (``anchor_step.hp_store_levels_after_window``).
     ``next_window_level_kwh`` is what the next window starts from.
+
+    With the building beside the store (HeatControl P6, ``balance.house``) the house is a
+    second level: ``house_kwh`` / ``carry_house_kwh``, split by ``next_hp_levels_kwh``.
     """
 
     balance: HpStoreBalance
     level_kwh: float
     carry_balance: HpStoreBalance | None = None
     carry_level_kwh: float = 0.0
+    house_kwh: float = 0.0
+    carry_house_kwh: float = 0.0
 
     @property
     def next_window_level_kwh(self) -> float:
         return self.level_kwh if self.carry_balance is None else self.carry_level_kwh
 
+    @property
+    def next_window_house_kwh(self) -> float | None:
+        """The building's level for the next window; None without a building level."""
+        if self.balance.house is None:
+            return None
+        return self.house_kwh if self.carry_balance is None else self.carry_house_kwh
+
     def _level_without_heat_kwh(self, t: int) -> float:
-        leak = self.balance.leak_per_slot
-        return (
-            (1.0 - leak) * self.level_kwh
-            + leak * self.balance.leak_ref_kwh
-            - self.balance.drain_kwh[t]
-        )
+        return self.balance.after_leak_kwh(self.level_kwh) - self.balance.drain_kwh[t]
 
     def power_bounds_kw(self, t: int) -> tuple[float, float]:
         """(least power that keeps the level ≥ 0, most power that keeps it ≤ the capacity)."""
@@ -274,17 +281,21 @@ class RuleHpStore:
         if heat_per_kw <= 0.0:
             return 0.0, 0.0
         rest = self._level_without_heat_kwh(t)
-        low = max(0.0, -rest / heat_per_kw)
-        high = max(0.0, (self.balance.capacity_kwh - rest) / heat_per_kw)
+        # The building can take heat or give it back (HeatControl P6); 0 without one.
+        _free, least, most = house_flow_bounds_kwh(self.balance, self.house_kwh, t)
+        low = max(0.0, (least - rest) / heat_per_kw)
+        high = max(0.0, (self.balance.capacity_kwh - rest + most) / heat_per_kw)
         return low, high
 
     def book(self, t: int, power_kw: float) -> None:
         heat_kwh = power_kw * float(DEFAULT_DT_H) * self.balance.cop[t]
-        self.level_kwh = next_hp_level_kwh(self.balance, self.level_kwh, heat_kwh, t)
+        self.level_kwh, self.house_kwh = next_hp_levels_kwh(
+            self.balance, self.level_kwh, self.house_kwh, heat_kwh, t
+        )
         if self.carry_balance is not None:
             carry_heat_kwh = power_kw * float(DEFAULT_DT_H) * self.carry_balance.cop[t]
-            self.carry_level_kwh = next_hp_level_kwh(
-                self.carry_balance, self.carry_level_kwh, carry_heat_kwh, t
+            self.carry_level_kwh, self.carry_house_kwh = next_hp_levels_kwh(
+                self.carry_balance, self.carry_level_kwh, self.carry_house_kwh, carry_heat_kwh, t
             )
 
 

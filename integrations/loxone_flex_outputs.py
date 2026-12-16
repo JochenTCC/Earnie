@@ -12,6 +12,7 @@ from settings.ehal_marker_resolve import (
     marker_set_evcs_max_current,
     marker_set_evcs_mode,
     marker_set_sg_ready_state,
+    marker_set_room_offset,
     marker_set_store_target,
 )
 from settings.ev_power import ev_nominal_power_conversion, kw_to_ampere
@@ -241,6 +242,30 @@ def _store_target_output_values(
     return {str(name): value}
 
 
+def _room_offset_output_values(
+    consumer: dict,
+    room_offsets: dict[str, float] | None,
+) -> dict[str, float]:
+    """Room offset (HeatControl P6): the plan's offset in K, 0 = no shift.
+
+    ``None``: no plan was made in this call; nothing is written. A heat pump without a planned
+    building level gets 0.
+    """
+    if room_offsets is None:
+        return {}
+    name = marker_set_room_offset(consumer)
+    if not name:
+        return {}
+    value = float(room_offsets.get(str(consumer["id"]), 0.0) or 0.0)
+    logger.info(
+        "Flex consumer %s -> Raum-Offset=%+.1f K (Loxone: %s)",
+        consumer["name"],
+        value,
+        name,
+    )
+    return {str(name): value}
+
+
 def _flexible_consumer_output_values(
     consumer: dict,
     consumer_powers: dict[str, float],
@@ -248,6 +273,7 @@ def _flexible_consumer_output_values(
     consumer_pv_follow: dict[str, int] | None = None,
     heat_storage_targets: dict[str, float] | None = None,
     heat_forced_charge: frozenset[str] | None = None,
+    room_offsets: dict[str, float] | None = None,
 ) -> dict[str, float]:
     """Berechnet Loxone-Merker → Wert für einen flexiblen Verbraucher (ohne HTTP)."""
     if _skip_flexible_consumer_output(consumer, charging_contexts):
@@ -280,4 +306,5 @@ def _flexible_consumer_output_values(
         )
     )
     values.update(_store_target_output_values(consumer, heat_storage_targets))
+    values.update(_room_offset_output_values(consumer, room_offsets))
     return values

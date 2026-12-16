@@ -37,6 +37,9 @@ HOUSE_THERMAL_FIELDS: tuple[str, ...] = (
     "heating_limit_c",
     "house_tolerance_c",
     "house_heat_loss_kw_per_k",
+    "comfort_below_k",
+    "comfort_above_k",
+    "comfort_area_share",
     "absent_mode_enabled",
     "absent_temp_reduction_c",
     "gross_floor_area_m2",
@@ -105,6 +108,39 @@ def _add_building_class_overrides(raw: dict, out: dict[str, Any], *, label: str)
         out[key] = number
 
 
+COMFORT_FIELDS: tuple[str, ...] = ("comfort_below_k", "comfort_above_k", "comfort_area_share")
+COMFORT_MAX_K = 3.0
+
+
+def _add_comfort_band(raw: dict, out: dict[str, Any], living_area: float, *, label: str) -> None:
+    """Comfort band of the building as a store (HeatControl P6); only fields that differ
+    from the schema default (0 / 0 / 1.0) are kept, so a house without it stays unchanged."""
+    below = _number(raw, "comfort_below_k")
+    above = _number(raw, "comfort_above_k")
+    share = _number(raw, "comfort_area_share")
+    for key, value in (("comfort_below_k", below), ("comfort_above_k", above)):
+        if not math.isfinite(value) or not 0.0 <= value <= COMFORT_MAX_K:
+            raise ValueError(
+                f"{label}: thermal.{key} muss zwischen 0 und {COMFORT_MAX_K:g} K liegen "
+                f"(ist {value})."
+            )
+    if not math.isfinite(share) or not 0.0 < share <= 1.0:
+        raise ValueError(
+            f"{label}: thermal.comfort_area_share muss > 0 und <= 1 sein (ist {share})."
+        )
+    if below + above > 0.0 and living_area <= 0.0:
+        raise ValueError(
+            f"{label}: Komfortband (Gebäude als Speicher) braucht eine Wohnfläche > 0."
+        )
+    for key, value in (
+        ("comfort_below_k", below),
+        ("comfort_above_k", above),
+        ("comfort_area_share", share),
+    ):
+        if value != float(house_thermal_default(key)):
+            out[key] = value
+
+
 def normalize_house_thermal(raw: Any, *, label: str) -> dict[str, Any]:
     """Validated house ``thermal`` block (documented schema defaults for missing fields)."""
     from house_config.house_gains import (
@@ -158,6 +194,7 @@ def normalize_house_thermal(raw: Any, *, label: str) -> dict[str, Any]:
         "absent_temp_reduction_c": reduction,
     }
     _add_building_class_overrides(raw, out, label=label)
+    _add_comfort_band(raw, out, living_area, label=label)
     gross = normalize_gross_floor_area(raw.get(GROSS_FLOOR_AREA_KEY), label=label)
     if gross is not None:
         out[GROSS_FLOOR_AREA_KEY] = gross

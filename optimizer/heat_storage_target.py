@@ -192,9 +192,13 @@ def attach_targets_to_observability(
     targets: dict[str, float],
     consumer_powers: dict[str, float],
     levels: dict[str, dict] | None = None,
+    *,
+    building_levels: dict[str, dict] | None = None,
+    room_offsets: dict[str, float] | None = None,
 ) -> None:
     """Add ``heat_control`` (target, planned run, deviation, planned store level, starts and
-    run lengths per day) to the heat-storage items."""
+    run lengths per day) to the heat-storage items; with a planned building level (HeatControl
+    P6) also the room offset sent and the planned room temperature."""
     from ehal.heat_fields import KIND_OPERATING_MODE
     from runtime_store import heat_pump_run_store
     from runtime_store.planning_clock import planning_now
@@ -224,3 +228,6 @@ def attach_targets_to_observability(
             # HeatControl § 8.7: measured starts and runs (today so far, previous day).
             "runs": heat_pump_run_store.day_metrics(cid, now, _SLOT_MINUTES),
         }
+        if cid in (building_levels or {}):
+            item["heat_control"]["room_offset_k"] = (room_offsets or {}).get(cid)
+            item["heat_control"]["building_level"] = building_levels[cid]

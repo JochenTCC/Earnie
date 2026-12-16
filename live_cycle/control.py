@@ -97,6 +97,7 @@ def derive_control(
         plant_curtail_kw=plant_curtail_kw,
         heat_storage_targets=heat_storage_targets,
         heat_forced_charge=heat_forced_charge,
+        room_offsets=dict((milp_plan or {}).get("room_offsets") or {}),
         export_cap=export_cap,
         primary_battery=primary_battery,
         battery_plan_kw=battery_plan_kw,
@@ -119,6 +120,8 @@ def _heat_storage_plan(
         heat_storage_targets,
         consumer_powers,
         dict((milp_plan or {}).get("heat_storage_levels") or {}),
+        building_levels=dict((milp_plan or {}).get("building_levels") or {}),
+        room_offsets=dict((milp_plan or {}).get("room_offsets") or {}),
     )
     return heat_storage_targets, heat_forced_charge
 

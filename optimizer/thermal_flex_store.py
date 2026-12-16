@@ -21,7 +21,7 @@ from optimizer.thermal_flex_base import (
     add_max_pulses_per_day_constraints,
     consumer_thermal_eligible_indices,
 )
-from optimizer.thermal_store_model import add_store_level
+from optimizer.thermal_store_model import add_building_level, add_store_level
 
 if TYPE_CHECKING:
     from optimizer.milp_horizon import MilpHorizonModel
@@ -121,10 +121,25 @@ def _add_hp_store_balance(
     heat_at = _store_heat_expr(
         model, matrix, schedule_indices, consumer, rods, lambda slot: balance.cop[slot]
     )
-    level = add_store_level(model, f"{cid}_hp_store", balance.store_model(drain), book, heat_at)
+    house_flows_at = None
+    house_level = None
+    if balance.house is not None:
+        # HeatControl P6: the building as a second level; its need stays in the store's drain.
+        house_level = add_building_level(
+            model, f"{cid}_hp_house", balance.house.building_model(drain), book
+        )
+        house_flows_at = house_level.flows_at
+    level = add_store_level(
+        model, f"{cid}_hp_store", balance.store_model(drain), book, heat_at,
+        house_flows_at=house_flows_at,
+    )
     if model.hp_store_slack is None:
         model.hp_store_slack = {}
     model.hp_store_slack[cid] = [level.slack[slot] for slot in book]
+    if house_level is not None:
+        model.hp_store_slack[f"{cid}::building"] = [
+            house_level.level.slack[slot] for slot in book
+        ]
 
 
 def _store_heat_expr(
@@ -270,8 +285,9 @@ def _add_live_store_consumer(
             consumer_thermal_eligible_indices(matrix, rod, schedule_indices)
         )
     on_at = (lambda slot: on_vars[slot]) if store.charge_limit_kwh else None
+    house_flows_at = _add_live_building_level(model, matrix, plan, cid, book)
     level = _add_live_store_level(
-        model, matrix, schedule_indices, consumer, rods, store, book, on_at
+        model, matrix, schedule_indices, consumer, rods, store, book, on_at, house_flows_at
     )
     if plan.target_mapped and cid in model.consumer_p:
         _add_live_start_heat(model, plan, cid, store, running_day is not None)
@@ -294,6 +310,26 @@ def _live_store_with_terminal(matrix: list, plan, book: list[int], dt_h: float):
     return replace(store, terminal_min_kwh=terminal)
 
 
+def _add_live_building_level(model: MilpHorizonModel, matrix: list, plan, cid: str, book: list[int]):
+    """HeatControl P6: the building as a second level beside the store; None without one.
+
+    Returns the flows the store gives the house (``BuildingLevelVars.flows_at``).
+    """
+    building = getattr(plan, "building", None)
+    if building is None:
+        return None
+    from optimizer.thermal_live_level import _slot_hours
+
+    hours = _slot_hours(matrix, len(building.need_kw_by_hour))
+    level = add_building_level(
+        model, f"{cid}_house", building.level_model(hours, float(model.dt_h)), book
+    )
+    if model.live_building_levels is None:
+        model.live_building_levels = {}
+    model.live_building_levels[cid] = (building, level, book)
+    return level.flows_at
+
+
 def _add_live_store_level(
     model: MilpHorizonModel,
     matrix: list,
@@ -303,6 +339,7 @@ def _add_live_store_level(
     store,
     book: list[int],
     on_at,
+    house_flows_at=None,
 ):
     """Add the Live store level; with segments the generator's electricity goes to them."""
     cid = str(consumer["id"])
@@ -313,13 +350,14 @@ def _add_live_store_level(
         )
         return add_store_level(
             model, f"{cid}_store", store, book, rod_heat_at,
-            generator_kwh_at=generator_at, generator_on_at=on_at,
+            generator_kwh_at=generator_at, generator_on_at=on_at, house_flows_at=house_flows_at,
         )
     heat_at = _store_heat_expr(
         model, matrix, schedule_indices, consumer, rods, lambda _slot: store.efficiency
     )
     return add_store_level(
-        model, f"{cid}_store", store, book, heat_at, generator_on_at=on_at
+        model, f"{cid}_store", store, book, heat_at, generator_on_at=on_at,
+        house_flows_at=house_flows_at,
     )
 
 

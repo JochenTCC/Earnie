@@ -107,6 +107,8 @@ class ControlDecision:
     primary_battery: dict
     battery_plan_kw: Any
     automatik_discharge_cap: float | None
+    # HeatControl P6: room offset per heat pump (K); a heat pump without one gets 0.
+    room_offsets: dict
 
 
 @dataclass(frozen=True)

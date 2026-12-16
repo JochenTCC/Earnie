@@ -263,6 +263,65 @@ def _render_heat_loss_override(stored: dict, out: dict, *, session_scope: str) -
         out.pop(_HEAT_LOSS_KEY, None)
 
 
+def _render_building_store_fields(stored: dict, out: dict, *, session_scope: str) -> None:
+    """Comfort band of the building as a store (HeatControl P6); defaults are not written."""
+    from house_config.house_thermal import COMFORT_MAX_K
+    from house_config.profile_schema_defaults import house_thermal_default
+
+    fields = (
+        (
+            "comfort_below_k",
+            "Komfortband für Earnie: kälter um (K)",
+            "Earnie darf das Haus um so viele K unter die Solltemperatur auskühlen lassen, "
+            "wenn der Strom gerade teuer ist. 0 = Gebäude nicht als Speicher nutzen.",
+        ),
+        (
+            "comfort_above_k",
+            "Komfortband für Earnie: wärmer um (K)",
+            "Earnie darf das Haus um so viele K über die Solltemperatur aufheizen, wenn der "
+            "Strom gerade günstig ist. 0 = Gebäude nicht als Speicher nutzen.",
+        ),
+    )
+    for key, label, help_text in fields:
+        value = float(
+            labeled_number_input(
+                label,
+                min_value=0.0,
+                max_value=COMFORT_MAX_K,
+                value=float(stored.get(key, house_thermal_default(key))),
+                step=0.1,
+                help=help_text,
+                key=_scoped_key(session_scope, f"house_thermal_{key}"),
+            )
+        )
+        _set_unless_default(out, key, value)
+    share = float(
+        labeled_number_input(
+            "Komfortband: Anteil der Wohnfläche",
+            min_value=0.05,
+            max_value=1.0,
+            value=float(stored.get("comfort_area_share", house_thermal_default("comfort_area_share"))),
+            step=0.05,
+            help=(
+                "Anteil der Wohnfläche, deren Räume beim Komfortband mitmachen (z. B. nur die "
+                "Räume mit Fußbodenheizung). Der Raumtemperatur-Fühler soll das Mittel genau "
+                "dieser Räume melden."
+            ),
+            key=_scoped_key(session_scope, "house_thermal_comfort_area_share"),
+        )
+    )
+    _set_unless_default(out, "comfort_area_share", share)
+
+
+def _set_unless_default(out: dict, key: str, value: float) -> None:
+    from house_config.profile_schema_defaults import house_thermal_default
+
+    if value != float(house_thermal_default(key)):
+        out[key] = value
+    else:
+        out.pop(key, None)
+
+
 def _render_comfort_fields(stored: dict, out: dict, *, session_scope: str) -> None:
     out["target_temp_c"] = float(
         labeled_number_input(
@@ -290,6 +349,7 @@ def _render_comfort_fields(stored: dict, out: dict, *, session_scope: str) -> No
             key=_scoped_key(session_scope, "house_thermal_heating_limit"),
         )
     )
+    _render_building_store_fields(stored, out, session_scope=session_scope)
     # Rendered last (group „Experte“, ``_render_heat_loss_override``); the slot keeps the
     # key order of the saved block.
     out[_HEAT_LOSS_KEY] = None

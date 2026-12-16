@@ -183,6 +183,7 @@ Recommended approach (logic blocks in Config, no Earnie code):
    - Set the consumer **enables** (`Earnie_*_Freigabe`) to `0` (blocked) or apply known emergency logic.
    - Set the heat pump's **SG Ready state** (`heatpump.<id>.set_sg_ready_state`, suggested Merker `Earnie_Waermepumpe_SG_Ready_Soll`) to `2` (normal operation). The controller then continues with its own setpoints.
    - Set the **storage charge target** (`heatpump.<id>.set_temperature_heat_storage_target`, suggested Merker `Earnie_Waermespeicher_Ladeziel`) to `0` (no target).
+   - Set the **room offset** (`heatpump.<id>.set_temperature_room_offset`, suggested Merker `Earnie_Raum_Offset`) to `0` (no shift).
    - Stop taking EV setpoints from the Earnie Merker.
 4. **When Earnie is reachable again:** Pass the Earnie Merker through to the actuators or the program as intended.
 

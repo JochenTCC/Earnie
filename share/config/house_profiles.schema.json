@@ -805,6 +805,27 @@
           "minimum": 0.05,
           "description": "Heizband-Toleranz (K) um target_temp_c."
         },
+        "comfort_below_k": {
+          "default": 0.0,
+          "type": "number",
+          "minimum": 0,
+          "maximum": 3,
+          "description": "Gebäude als Speicher (HeatControl P6): so viele K darf Earnie das Haus unter target_temp_c auskühlen lassen; 0 = aus."
+        },
+        "comfort_above_k": {
+          "default": 0.0,
+          "type": "number",
+          "minimum": 0,
+          "maximum": 3,
+          "description": "Gebäude als Speicher (HeatControl P6): so viele K darf Earnie das Haus über target_temp_c aufheizen; 0 = aus."
+        },
+        "comfort_area_share": {
+          "default": 1.0,
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "description": "Gebäude als Speicher (HeatControl P6): Anteil der Wohnfläche, deren Räume das Komfortband mitmachen (ihr Mittel ist sens_temperature_room)."
+        },
         "house_heat_loss_kw_per_k": {
           "type": "number",
           "minimum": 0,

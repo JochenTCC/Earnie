@@ -131,8 +131,11 @@ def _push_safe_setpoints_loxone() -> None:
         for row in publish_loxone(min_soc_cycle):
             if not row.get("success"):
                 ess_failed += 1
-    # Startup: no plan yet, so the store charge target is 0 (no target, HeatControl P3).
-    flex = live.write_flexible_consumer_states({}, None, None, heat_storage_targets={})
+    # Startup: no plan yet, so the store charge target is 0 (no target, HeatControl P3) and
+    # the room offset 0 (no shift, P6).
+    flex = live.write_flexible_consumer_states(
+        {}, None, None, heat_storage_targets={}, room_offsets={}
+    )
     _inv_err, inv_rows = live.write_inv_ac_limits_from_plan(plant_curtail_kw=0.0)
     failed = [
         row

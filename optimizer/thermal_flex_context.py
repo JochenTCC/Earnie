@@ -295,8 +295,28 @@ def _heat_source_context(run: dict, consumer: dict, source: dict) -> dict:
             slot_energy,
             _slot_aligned_cop(source, matrix, climate=run["climate"]),
             start_levels_kwh=run["hp_store_start_kwh"],
+            **_building_store_inputs(source, house_profile),
         )
     return ctx
+
+
+def _building_store_inputs(source: dict, house_profile: dict) -> dict:
+    """H of the house and the heat pump's input power, only with the comfort band (P6)."""
+    from optimizer.building_store import comfort_band
+
+    thermal = source.get("thermal") or source
+    if comfort_band(thermal) is None:
+        return {}
+    from house_config.heating_systems import consumer_input_power_kw
+    from optimizer.thermal_parameters import house_thermal_parameters
+
+    power = consumer_input_power_kw(source)
+    with_nominal = dict(thermal)
+    with_nominal.setdefault("nominal_power_kw", power)
+    heat_loss = house_thermal_parameters(
+        with_nominal, house_profile=house_profile
+    ).house_heat_loss_kw_per_k
+    return {"house_heat_loss_kw_per_k": heat_loss, "input_power_kw": power}
 
 
 def _slot_aligned_cop(

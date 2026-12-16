@@ -93,6 +93,14 @@ EHAL_FUNCTIONS: tuple[EhalFunction, ...] = (
         ),
         "Mit nur einem der beiden Werte plant Live weiter mit dem konfigurierten Speicherband.",
     ),
+    EhalFunction(
+        "building_store",
+        "Gebäude als Speicher (Raumtemperatur und Raum-Offset)",
+        ("sens_temperature_room", "set_temperature_room_offset"),
+        "Ohne Raumtemperatur kennt Earnie den Stand des Hauses nicht; das Haus bleibt passiv.",
+        # The room temperature alone is a feedback read (HeatControl P1), not a start of P6.
+        ("set_temperature_room_offset",),
+    ),
 )
 
 FUNCTIONS_BY_ID = {f.id: f for f in EHAL_FUNCTIONS}
