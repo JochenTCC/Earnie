@@ -110,6 +110,7 @@ def _add_building_class_overrides(raw: dict, out: dict[str, Any], *, label: str)
 
 COMFORT_FIELDS: tuple[str, ...] = ("comfort_below_k", "comfort_above_k", "comfort_area_share")
 COMFORT_MAX_K = 3.0
+COMFORT_AREA_SHARE_MIN = 0.05
 
 
 def _add_comfort_band(raw: dict, out: dict[str, Any], living_area: float, *, label: str) -> None:
@@ -124,9 +125,10 @@ def _add_comfort_band(raw: dict, out: dict[str, Any], living_area: float, *, lab
                 f"{label}: thermal.{key} muss zwischen 0 und {COMFORT_MAX_K:g} K liegen "
                 f"(ist {value})."
             )
-    if not math.isfinite(share) or not 0.0 < share <= 1.0:
+    if not math.isfinite(share) or not COMFORT_AREA_SHARE_MIN <= share <= 1.0:
         raise ValueError(
-            f"{label}: thermal.comfort_area_share muss > 0 und <= 1 sein (ist {share})."
+            f"{label}: thermal.comfort_area_share muss zwischen {COMFORT_AREA_SHARE_MIN:g} "
+            f"und 1 liegen (ist {share})."
         )
     if below + above > 0.0 and living_area <= 0.0:
         raise ValueError(

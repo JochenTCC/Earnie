@@ -8,7 +8,7 @@ The house level enters the Live MILP only when all of this holds:
   ``set_temperature_room_offset`` are mapped on the ``thermal_annual`` consumer;
 - the heat pump has a heat store (P6 plans the house beside the store; a house without a store
   in Live is a separate item);
-- the room sensor sent a value in this cycle.
+- the room sensor sent a plausible value in this cycle (``ROOM_PLAUSIBLE_C``).
 
 Otherwise the house stays passive as before, with one log line per cycle saying why when the
 user started the function (offset mapped). A mapped sensor without a value is a warning and
@@ -45,6 +45,12 @@ BUILDING_SOURCE_NOT_MAPPED = "not_mapped"  # offset not mapped (function not sta
 BUILDING_SOURCE_INCOMPLETE = "incomplete"  # offset mapped, room sensor not
 BUILDING_SOURCE_NO_STORE = "no_store"  # house without a heat store: not in P6
 BUILDING_SOURCE_ROOM_NO_VALUE = "room_no_value"  # mapped, the sensor sent nothing
+BUILDING_SOURCE_ROOM_IMPLAUSIBLE = "room_implausible"  # a value outside ROOM_PLAUSIBLE_C
+
+ROOM_PLAUSIBLE_C = (5.0, 35.0)
+"""A room temperature outside this range is a broken or unset sensor (e.g. a hub default of 0),
+not a house to plan from: the house stays passive in that cycle, with a warning, like the
+store's bottom sensor outside 0–95 °C."""
 BUILDING_SOURCE_MEASURED = "measured"  # planned from the measured room temperature
 
 OFFSET_LOOKAHEAD_H = 1.0
@@ -177,6 +183,20 @@ def resolve_live_building(
             KIND_ROOM_TEMP,
         )
         return None, BUILDING_SOURCE_ROOM_NO_VALUE
+    low, high = ROOM_PLAUSIBLE_C
+    if not low <= float(room_temp_c) <= high:
+        _log_once(
+            ("building_room_implausible", cid),
+            logging.WARNING,
+            "Wärmepumpe '%s': %s meldet %.1f °C, unplausibel (%.0f–%.0f °C). Das Haus bleibt "
+            "in diesem Zyklus passiv (Raum-Offset 0) – Fühler im Backend prüfen.",
+            cid,
+            KIND_ROOM_TEMP,
+            float(room_temp_c),
+            low,
+            high,
+        )
+        return None, BUILDING_SOURCE_ROOM_IMPLAUSIBLE
     if heat_loss_kw_per_k is None or float(heat_loss_kw_per_k) <= 0.0:
         raise ValueError(
             f"Wärmepumpe '{cid}': Gebäude als Speicher braucht den Wärmeverlust des Hauses H."

@@ -131,6 +131,9 @@ class LiveStorePlan:
     # None keeps the house passive. ``building_source``: why (``BUILDING_SOURCE_*``).
     building: Any = None
     building_source: str = "off"
+    # Space heat per hour [kW] of the normal-operation simulation (part of ``draw_kw_by_hour``);
+    # with a building level the store's drain takes the house's need in its place.
+    space_kw_by_hour: list[float] = field(default_factory=list)
 
     @property
     def temp_eq_c(self) -> float:
@@ -318,6 +321,7 @@ def plan_live_store_horizon(
     if used_measured_eq and temp_low_c is not None:
         stratification_k = max(0.0, float(start_temp_c) - float(temp_low_c))
     plan_start_c = float(start_temp_c) - stratification_k
+    hot_water_kw = _ww_kw(persons)
     forced, electric_by_hour, floor_electric, store_temps, draw_kw = _simulate_store_floor_hours(
         start_temp_c=plan_start_c,
         ambient_forecast_c=ambient_forecast_c,
@@ -327,7 +331,7 @@ def plan_live_store_horizon(
         heat_loss_kw_per_k=heat_loss_kw_per_k,
         wp_kw=wp_kw,
         jaz_f=jaz_f,
-        ww=_ww_kw(persons),
+        ww=hot_water_kw,
         house=house,
         gain_kw_by_hour=gain_kw_by_hour,
     )
@@ -370,6 +374,10 @@ def plan_live_store_horizon(
         draw_kw_by_hour=draw_kw,
         collector_kw_by_hour=[float(v) for v in solar[:horizon]],
         stratification_k=round(stratification_k, 3),
+        # draw = space heat + hot water − collector heat, per hour.
+        space_kw_by_hour=[
+            float(draw) - hot_water_kw + float(solar[hour]) for hour, draw in enumerate(draw_kw)
+        ],
     )
 
 

@@ -15,6 +15,7 @@ from optimizer.thermal_live_building import (
     BUILDING_SOURCE_NO_STORE,
     BUILDING_SOURCE_NOT_MAPPED,
     BUILDING_SOURCE_OFF,
+    BUILDING_SOURCE_ROOM_IMPLAUSIBLE,
     BUILDING_SOURCE_ROOM_NO_VALUE,
     LiveBuilding,
     building_function_state,
@@ -90,7 +91,12 @@ def test_the_house_stays_passive_until_everything_is_there(caplog):
         assert _resolve(_consumer(_MAPPED, **_BAND_FIELDS), room=None) == (
             None, BUILDING_SOURCE_ROOM_NO_VALUE
         )
+        # A hub default of 0 °C is no room temperature to plan from.
+        assert _resolve(_consumer(_MAPPED, **_BAND_FIELDS), room=0.0) == (
+            None, BUILDING_SOURCE_ROOM_IMPLAUSIBLE
+        )
     text = caplog.text
+    assert "unplausibel" in text
     assert "unvollständig gemappt" in text
     assert "nur neben einem Wärmespeicher" in text
     assert "liefert aber keinen Wert" in text
@@ -225,7 +231,13 @@ def test_live_charges_the_building_in_the_cheap_hours():
     building = _building(
         band=ComfortBand(1.0, 1.0, 1.0), need_kw_by_hour=[1.0] * 24, room_temp_c=21.5,
     )
-    plan = replace(small, building=building, building_source=BUILDING_SOURCE_MEASURED)
+    # The harness's draw is all space heat; the building's need equals it.
+    plan = replace(
+        small,
+        building=building,
+        building_source=BUILDING_SOURCE_MEASURED,
+        space_kw_by_hour=[1.0] * len(small.draw_kw_by_hour),
+    )
     model, matrix = _solve_live(plan)
     _building_, levels, book = model.live_building_levels[_CID]
     assert levels.level.slack_kwh() == pytest.approx(0.0, abs=1e-6)
@@ -333,3 +345,25 @@ def test_observability_records_the_building_only_with_a_comfort_band(live_house)
     item = snapshot(_store_consumer(_MAPPED, **_BAND_FIELDS), {"Earnie_Raum_Temp": 21.2})
     assert item["building"]["source"] == BUILDING_SOURCE_MEASURED
     assert item["building"]["room_temp_c"] == pytest.approx(21.2)
+
+
+def test_the_store_gives_the_house_its_building_need_not_the_simulated_space_heat(live_house):
+    """The store drain holds the building level's need, so ``less`` never credits the store
+    with heat the drain did not take (review finding on the P6 commit)."""
+    from optimizer.thermal_live_level import _draw_with_building_need
+
+    plan = _live_plan(
+        _store_consumer(_MAPPED, comfort_area_share=0.5, **_BAND_FIELDS), {"Earnie_Raum_Temp": 21.2}
+    )
+    assert plan.building is not None
+    draw = plan.hourly_draw_at_min_kw()
+    store_draw = _draw_with_building_need(plan, draw)
+    share = plan.building.band.area_share
+    need = plan.building.need_kw_by_hour
+    for hour, kw in enumerate(draw):
+        rest = kw - share * plan.space_kw_by_hour[hour]
+        assert store_draw[hour] == pytest.approx(rest + need[hour])
+        # The drain always covers the most the house may take less.
+        assert store_draw[hour] >= need[hour] - 1e-9
+    passive = replace(plan, building=None)
+    assert _draw_with_building_need(passive, draw) == draw

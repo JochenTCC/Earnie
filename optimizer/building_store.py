@@ -46,8 +46,13 @@ def comfort_band(thermal: dict) -> ComfortBand | None:
         raise ValueError(
             f"Komfortband darf nicht negativ sein (kälter {below:g} K, wärmer {above:g} K)."
         )
-    if not 0.0 < share <= 1.0:
-        raise ValueError(f"comfort_area_share muss > 0 und <= 1 sein (ist {share:g}).")
+    from house_config.house_thermal import COMFORT_AREA_SHARE_MIN
+
+    if not COMFORT_AREA_SHARE_MIN <= share <= 1.0:
+        raise ValueError(
+            f"comfort_area_share muss zwischen {COMFORT_AREA_SHARE_MIN:g} und 1 liegen "
+            f"(ist {share:g})."
+        )
     if below + above <= 0.0:
         return None
     return ComfortBand(below_k=below, above_k=above, area_share=share)

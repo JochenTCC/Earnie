@@ -80,7 +80,7 @@ def live_store_level_model(matrix: list, plan: LiveStorePlan, dt_h: float) -> St
         raise ValueError("dt_h must be > 0")
     c = float(plan.capacity_kwh_per_k)
     t_min = float(plan.band.min_c)
-    draw = plan.hourly_draw_at_min_kw()
+    draw = _draw_with_building_need(plan, plan.hourly_draw_at_min_kw())
     hours = _slot_hours(matrix, len(draw))
     capacity = c * (plan.charge_max_c - t_min)
     drain = [draw[hour] * dt_h for hour in hours]
@@ -95,6 +95,27 @@ def live_store_level_model(matrix: list, plan: LiveStorePlan, dt_h: float) -> St
         segments=_live_store_segments(plan, hours, capacity),
         charge_limit_kwh=_collector_charge_limits(plan, drain, dt_h, capacity),
     )
+
+
+def _draw_with_building_need(plan: LiveStorePlan, draw_kw: list[float]) -> list[float]:
+    """With a building level (HeatControl P6) the store gives the participating rooms their
+    need of the building level, not the normal-operation simulation's space heat.
+
+    The two differ by hour (the simulation lets the house coast inside its hysteresis); with
+    both in the plan the house could hand the store back heat the store never gave it.
+    """
+    building = getattr(plan, "building", None)
+    if building is None:
+        return draw_kw
+    space = plan.space_kw_by_hour
+    need = building.need_kw_by_hour
+    if len(space) < len(draw_kw) or len(need) < len(draw_kw):
+        raise ValueError("Speicherplan: Raumwärme oder Gebäudebedarf kürzer als die Wärmeentnahme.")
+    share = float(building.band.area_share)
+    return [
+        float(kw) - share * float(space[hour]) + float(need[hour])
+        for hour, kw in enumerate(draw_kw)
+    ]
 
 
 def _live_store_segments(

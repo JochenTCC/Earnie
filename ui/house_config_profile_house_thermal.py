@@ -265,7 +265,7 @@ def _render_heat_loss_override(stored: dict, out: dict, *, session_scope: str) -
 
 def _render_building_store_fields(stored: dict, out: dict, *, session_scope: str) -> None:
     """Comfort band of the building as a store (HeatControl P6); defaults are not written."""
-    from house_config.house_thermal import COMFORT_MAX_K
+    from house_config.house_thermal import COMFORT_AREA_SHARE_MIN, COMFORT_MAX_K
     from house_config.profile_schema_defaults import house_thermal_default
 
     fields = (
@@ -298,7 +298,7 @@ def _render_building_store_fields(stored: dict, out: dict, *, session_scope: str
     share = float(
         labeled_number_input(
             "Komfortband: Anteil der Wohnfläche",
-            min_value=0.05,
+            min_value=COMFORT_AREA_SHARE_MIN,
             max_value=1.0,
             value=float(stored.get("comfort_area_share", house_thermal_default("comfort_area_share"))),
             step=0.05,

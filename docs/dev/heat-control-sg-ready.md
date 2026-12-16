@@ -696,7 +696,9 @@ lower COP).
   house without a store (its horizon plan is not a MILP level) is a separate item.
 - **L2 reference:** gets the house too, by one rule (below).
 - **Room sensor mapped without a value:** the house stays passive in that cycle (offset 0,
-  warning, `building_source = "room_no_value"`); no assumed room temperature.
+  warning, `building_source = "room_no_value"`); no assumed room temperature. A value outside
+  5–35 °C (a hub default of 0, a broken sensor) is treated the same (`room_implausible`).
+  `comfort_area_share` is 0.05–1.
 
 **Model** (`optimizer/thermal_store_model.py`, `BuildingLevelModel`, `add_building_level`).
 The house is its own level beside the store, in kWh above the bottom of the comfort band:
@@ -742,9 +744,12 @@ level travels in the store's carry dict under `house_carry_key(hp_id)`.
   temperature alone is a P1 feedback read.
 - The house level is built when the band is set, the function is available, the heat pump has
   a store and the sensor sent a value (`LiveStorePlan.building`, `building_source`). Need per
-  hour: share × max(0, H × (target − T_out) − gains) below the heating limit, else 0; the store's
-  draw keeps the floor simulation's space heat (house starting at the target), so the measured
-  room temperature enters only the house level and nothing is counted twice.
+  hour: share × max(0, H × (target − T_out) − gains) below the heating limit, else 0. The store's
+  drain replaces the participating rooms' share of the floor simulation's space heat by this
+  need (`thermal_live_level._draw_with_building_need`): the simulation lets the house coast
+  inside its hysteresis, and `less` up to the need must never credit the store with heat its
+  drain did not take. The floor simulation itself still starts the house at the target, so the
+  measured room temperature enters only the house level.
 - **Offset sent:** the planned room temperature `OFFSET_LOOKAHEAD_H` (1 h) ahead minus
   `target_temp_c`, clamped to the band, 0.1 K steps; `milp_plan["room_offsets"]` →
   `ControlDecision.room_offsets` → flex writes (both backends, `status.json` ledger). Startup and

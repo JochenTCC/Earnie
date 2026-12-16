@@ -822,7 +822,7 @@
         "comfort_area_share": {
           "default": 1.0,
           "type": "number",
-          "exclusiveMinimum": 0,
+          "minimum": 0.05,
           "maximum": 1,
           "description": "Gebäude als Speicher (HeatControl P6): Anteil der Wohnfläche, deren Räume das Komfortband mitmachen (ihr Mittel ist sens_temperature_room)."
         },

@@ -73,7 +73,7 @@ Die wärmetechnischen Eigenschaften gehören zum Haus, nicht zur Heizung. Im Hau
 | `thermal.target_temp_c` | Solltemperatur (°C) |
 | `thermal.house_tolerance_c` | Heizband-Toleranz (K) um die Solltemperatur |
 | `thermal.comfort_below_k`, `thermal.comfort_above_k` | Komfortband für Earnie: so viele K darf Earnie das Haus unter bzw. über die Solltemperatur bringen; beide 0 (Standard) = Gebäude nicht als Speicher nutzen. Höchstens 3 K. Siehe [Gebäude als Speicher](#haus-wärme-gebäude-als-speicher) |
-| `thermal.comfort_area_share` | Anteil der Wohnfläche, deren Räume beim Komfortband mitmachen (Standard 1,0) |
+| `thermal.comfort_area_share` | Anteil der Wohnfläche, deren Räume beim Komfortband mitmachen (0,05 bis 1, Standard 1,0) |
 | `thermal.heating_limit_c` | Heizgrenze: im Live-Speicherplan kein Raumwärmebedarf oberhalb dieser Außentemperatur. Im Jahresmodell nur Startwert der H-Kalibrierung; dort ergibt sich die Heizpause aus den Gewinnen |
 | `thermal.house_heat_loss_kw_per_k` | Optional: Verlustkoeffizient H (kW/K); fehlt er, kalibriert Earnie H aus dem HWB |
 | `thermal.solar_gains` | Solare Gewinne durch die Fenster, siehe [Heizwärme und Gewinne](#heizwaerme-und-gewinne) |
@@ -542,10 +542,11 @@ Beide Seiten 0 (Standard) heißt: Das Haus ist kein Speicher, Earnie plant wie o
 
 Ist nur der Offset aktiviert, warnt die EHAL-Zuordnung, dass die Raumtemperatur fehlt, und das Haus bleibt passiv. Die Raumtemperatur allein ist ein Rückmeldesignal und wird nur aufgezeichnet.
 
-- **Start:** Der Hauspegel beginnt bei der gemessenen Raumtemperatur. Liefert der Fühler in einem Lauf keinen Wert, bleibt das Haus in diesem Lauf passiv (Offset 0). Das `earnie.log` warnt dann („liefert aber keinen Wert“), Earnie setzt keine Raumtemperatur ein.
+- **Start:** Der Hauspegel beginnt bei der gemessenen Raumtemperatur. Liefert der Fühler in einem Lauf keinen Wert oder einen Wert außerhalb von 5 bis 35 °C (z. B. 0 als Vorgabewert des Hubs), bleibt das Haus in diesem Lauf passiv (Offset 0). Das `earnie.log` warnt dann („liefert aber keinen Wert“ bzw. „unplausibel“), Earnie setzt keine Raumtemperatur ein.
+- **Bedarf:** Ohne Eingriff bekommen die beteiligten Räume in Live die Wärme, die sie bei Solltemperatur brauchen (Verlustkoeffizient H × (Soll − Außentemperatur) − Gewinne, unter der Heizgrenze). Dieselbe Wärme zieht der Plan auch vom Speicher ab.
 - **Offset:** Earnie sendet die geplante Raumtemperatur in einer Stunde minus die Solltemperatur, innerhalb des Bands, auf 0,1 K gerundet. Positiv heißt: Raum-Sollwert anheben, negativ: absenken. 0 heißt Normalbetrieb, auch ohne Plan (Automatik, Start).
 - **Rückfallebene:** Ist Earnie nicht erreichbar, muss das Backend 0 annehmen. Das Home-Assistant-Paket setzt den Offset über den Watchdog auf 0, für Loxone siehe [Rückfallebene](../referenz/loxone-signals.md#earnie-dead-fallback-in-loxone-config) (auf Englisch).
-- **Historie:** `thermal_observability[].building` hält fest, ob das Haus geplant wurde (`source`: `measured`, `room_no_value`, `incomplete`, `no_store`, `not_mapped`) und mit welcher Raumtemperatur. Unter `heat_control` stehen der gesendete Offset (`room_offset_k`) und die geplante Raumtemperatur je Viertelstunde (`building_level.planned_room_temp_c`). Ohne Komfortband fehlen diese Einträge.
+- **Historie:** `thermal_observability[].building` hält fest, ob das Haus geplant wurde (`source`: `measured`, `room_no_value`, `room_implausible`, `incomplete`, `no_store`, `not_mapped`) und mit welcher Raumtemperatur. Unter `heat_control` stehen der gesendete Offset (`room_offset_k`) und die geplante Raumtemperatur je Viertelstunde (`building_level.planned_room_temp_c`). Ohne Komfortband fehlen diese Einträge.
 
 **Raumregelung einrichten.** Earnie steuert für das ganze Haus genau einen Wert, den Offset. Wie er wirkt, entscheidet das Backend:
 

@@ -120,6 +120,9 @@ def test_the_house_block_validates_the_comfort_band() -> None:
         normalize_house_thermal({**base, "comfort_below_k": -0.5}, label="t")
     with pytest.raises(ValueError, match="comfort_area_share"):
         normalize_house_thermal({**base, **_band(comfort_area_share=1.5)}, label="t")
+    # Below the UI's minimum: a stored value the number input could not show.
+    with pytest.raises(ValueError, match="comfort_area_share"):
+        normalize_house_thermal({**base, **_band(comfort_area_share=0.01)}, label="t")
     with pytest.raises(ValueError, match="Wohnfläche"):
         normalize_house_thermal({"living_area_m2": 0.0, **_band()}, label="t")
 
