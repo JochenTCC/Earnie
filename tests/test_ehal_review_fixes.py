@@ -65,6 +65,8 @@ def test_catalog_lists_charger_signals_under_the_wallbox() -> None:
 
 def test_export_matches_the_inbox_index_and_the_write_path() -> None:
     house, components = _fixed_ev_docs()
+    # A saved house has its required plant signal activated; the export refuses it otherwise.
+    house.setdefault("plant", {}).setdefault("ehal_bindings", {})["sens_grid_power_active"] = ""
     reads, writes = signals_for_export(house, components, mode="needed", backend="loxone")
 
     read_ids = {s.ehal_id for s in reads} - {"heartbeat_smarthome"}

@@ -41,6 +41,15 @@ def main(argv: list[str] | None = None) -> int:
     config_dir = args.config_dir
     house = json.loads((config_dir / "house_profiles.json").read_text(encoding="utf-8"))
     components = json.loads((config_dir / "components.json").read_text(encoding="utf-8"))
+    config_path = config_dir / "config.json"
+    if not config_path.is_file():
+        parser.error(f"{config_path} missing: the package needs ehal.ha.boolean_invert of it")
+    # Same polarity as Earnie publishes (the watchdog writes past Earnie); read like
+    # ``settings.config_loaders``: a part that is not a mapping counts as empty.
+    config = json.loads(config_path.read_text(encoding="utf-8"))
+    ehal = config.get("ehal") if isinstance(config.get("ehal"), dict) else {}
+    ha = ehal.get("ha") if isinstance(ehal.get("ha"), dict) else {}
+    boolean_invert = ha.get("boolean_invert") if isinstance(ha.get("boolean_invert"), dict) else {}
     text = build_carrier_yaml(
         house,
         components,
@@ -49,6 +58,9 @@ def main(argv: list[str] | None = None) -> int:
         token=args.token,
         repeat_s=args.repeat_s,
         watchdog_s=args.watchdog_s,
+        boolean_invert={
+            str(k): str(v).strip().lower() for k, v in boolean_invert.items() if str(v).strip()
+        },
     )
     if args.out:
         args.out.write_text(text, encoding="utf-8")

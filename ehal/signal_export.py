@@ -19,7 +19,9 @@ _README = """Earnie Signal-list export (VO / VI)
 
 1. Copy VO_Earnie_*.xml into Loxone Config Virtual Output templates.
 2. Copy VI_Earnie_*.xml into Virtual Input templates.
-3. Replace PUSH_TOKEN_HIER_ERSETZEN in VO addresses with value of EARNIE_PUSH_TOKEN (to be set in .env) oder lassen Sie es weg, wenn kein Token benötigt wird.
+3. Push token: the VO commands carry ?t=<token>. Enter EARNIE_PUSH_TOKEN in the export
+   form and it is already there. A placeholder PUSH_TOKEN_HIER_ERSETZEN left in the
+   commands is ignored while no token is set in Earnie.
 4. Wire VO sources to real measurements; VI Checks poll status.json on Earnie.
 
 Mode: {mode}

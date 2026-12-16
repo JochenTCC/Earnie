@@ -198,7 +198,7 @@ def test_the_ha_watchdog_sets_the_offset_to_zero():
     from integrations.ha_carrier_yaml import _watchdog_automation
 
     sig = Signal(group="Waermepumpe", ehal_id=OFFSET_KEY, old_name="", title="x", digital=False)
-    text = "\n".join(_watchdog_automation([sig], None, timeout_s=300))
+    text = "\n".join(_watchdog_automation([sig], None, timeout_s=300, boolean_invert={}))
     assert f"ENTITY_heatpump_{_CID}_set_temperature_room_offset" in text
     assert "value: 0" in text
 

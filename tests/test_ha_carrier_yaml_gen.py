@@ -45,6 +45,7 @@ def _build(**kwargs) -> str:
         "earnie_port": 8541,
         "token": "TEST_TOKEN_12345678",
         "repeat_s": 10.0,
+        "boolean_invert": {},
     }
     opts.update(kwargs)
     return build_carrier_yaml(_minimal_house(), _minimal_components(), **opts)
@@ -129,6 +130,7 @@ def test_carrier_yaml_ha_ess_force_when_configured():
         earnie_port=8541,
         token="TEST_TOKEN_12345678",
         repeat_s=10.0,
+        boolean_invert={},
     )
     assert "huawei_solar.forcible_charge" in text
     assert "huawei_solar.forcible_discharge" in text
@@ -279,6 +281,7 @@ def test_watchdog_uses_the_vendor_stop_service_with_ha_ess_force():
         earnie_port=8541,
         token="TEST_TOKEN_12345678",
         repeat_s=10.0,
+        boolean_invert={},
     )
     auto = _watchdog(text)
     assert auto["actions"][0]["action"] == "huawei_solar.stop_forcible_charge"
@@ -296,5 +299,6 @@ def test_no_watchdog_without_an_active_power_signal():
         earnie_port=8541,
         token="TEST_TOKEN_12345678",
         repeat_s=10.0,
+        boolean_invert={},
     )
     assert "earnie_watchdog_release_force" not in text

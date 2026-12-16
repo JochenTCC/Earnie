@@ -155,12 +155,14 @@ def test_activation_changes_the_match_text_of_the_row() -> None:
 def export_spy(monkeypatch):
     calls: list[dict] = []
 
-    def fake_build_export_zip(house, components, *, host, port, mode, backend):
-        calls.append({"host": host, "port": port, "mode": mode, "backend": backend})
+    def fake_build_export_zip(house, components, *, host, port, mode, token, backend):
+        calls.append({"host": host, "port": port, "mode": mode, "backend": backend, "token": token})
         return b"PK-fake"
 
     monkeypatch.setattr("ui.ehal_signal_list.build_export_zip", fake_build_export_zip)
     monkeypatch.setattr("ui.ehal_signal_list._default_host", lambda: "192.168.1.10")
+    for name in ("EARNIE_PUSH_TOKEN", "EARNIE_PILOT_PUSH_TOKEN"):
+        monkeypatch.delenv(name, raising=False)
     return calls
 
 
@@ -179,6 +181,7 @@ def test_export_offers_download_with_default_host_port_and_mode(export_spy) -> N
         "port": 8541,
         "mode": "needed",
         "backend": "loxone",
+        "token": "PUSH_TOKEN_HIER_ERSETZEN",
     }
 
 
@@ -196,7 +199,35 @@ def test_export_passes_changed_values_through(export_spy) -> None:
         "port": 9000,
         "mode": "all",
         "backend": "loxone",
+        "token": "PUSH_TOKEN_HIER_ERSETZEN",
     }
+
+
+def test_export_carries_the_push_token_into_the_templates(export_spy, monkeypatch) -> None:
+    """Bug: the Loxone ZIP always held the placeholder, every VO command needed a hand edit."""
+    monkeypatch.setenv("EARNIE_PUSH_TOKEN", "tok_from_env_123")
+
+    at = _run()
+
+    assert at.text_input(key="ehal_signal_export_token").value == "tok_from_env_123"
+    assert export_spy[-1]["token"] == "tok_from_env_123"
+
+    at.text_input(key="ehal_signal_export_token").set_value("  other_tok  ").run(timeout=_TIMEOUT_S)
+
+    assert_clean(at)
+    assert export_spy[-1]["token"] == "other_tok"
+
+
+def test_export_refuses_a_token_that_cannot_stand_in_a_url(export_spy) -> None:
+    at = _run()
+    calls = len(export_spy)
+
+    at.text_input(key="ehal_signal_export_token").set_value("bad token&x").run(timeout=_TIMEOUT_S)
+
+    assert not at.exception
+    assert any("Push-Token" in text for text in messages(at)["error"])
+    assert not _download_buttons(at)
+    assert len(export_spy) == calls
 
 
 def test_export_without_host_hides_download_and_shows_hint(export_spy) -> None:

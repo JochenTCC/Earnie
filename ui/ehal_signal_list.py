@@ -11,6 +11,8 @@ from ehal.signal_list import SignalRow, build_signal_rows
 from runtime_store.ehal_setup import BACKEND_LOXONE, active_ehal_backend
 from runtime_store.shadow.errors import ConfigReadOnlyError
 from runtime_store.shadow.mode import is_shadow_config_readonly
+from scripts.pilot_vo_template_gen import TOKEN_RE as VO_TOKEN_RE
+from scripts.pilot_vo_template_gen import TOKEN_PLACEHOLDER
 from ui.auto_persist import SHADOW_READONLY_CAPTION
 from ui.ehal_unit_display import units_for_field
 
@@ -208,6 +210,20 @@ def _render_export(house: dict, components: dict, *, backend: str) -> None:
         value=_default_port(),
         key="ehal_signal_export_port",
     )
+    token = st.text_input(
+        "Push-Token",
+        value=_default_token(),
+        key="ehal_signal_export_token",
+        help="EARNIE_PUSH_TOKEN — steht dann schon in den VO-Befehlen. Ohne gesetztes "
+        "Token bleibt der Platzhalter stehen; Earnie ignoriert ihn.",
+    )
+    export_token = str(token or "").strip() or TOKEN_PLACEHOLDER
+    if not VO_TOKEN_RE.match(export_token):
+        st.error(
+            "Push-Token: nur Buchstaben, Ziffern, _ und -, mindestens 8 Zeichen "
+            "(steht unkodiert in jedem VO-Befehl)."
+        )
+        return
     if not str(host or "").strip():
         st.caption("Host eingeben, um den ZIP-Download freizuschalten.")
         return
@@ -225,6 +241,7 @@ def _render_export(house: dict, components: dict, *, backend: str) -> None:
             host=export_host,
             port=int(port),
             mode=mode,  # type: ignore[arg-type]
+            token=export_token,
             backend=backend,
         )
     except Exception as exc:  # noqa: BLE001 — show in UI
@@ -255,6 +272,12 @@ def _load_publish_state() -> tuple[dict[str, dict[str, Any]], str | None]:
     from integrations.ehal_write import load_published_records, published_fetched_at
 
     return load_published_records(), published_fetched_at()
+
+
+def _default_token() -> str:
+    from integrations.ehal_request_http import push_token
+
+    return str(push_token() or TOKEN_PLACEHOLDER).strip()
 
 
 def _default_host() -> str:

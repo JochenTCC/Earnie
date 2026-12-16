@@ -15,6 +15,22 @@ Die **Einrichtung** beschreibt [Loxone-Signale und Vorlagen](../referenz/loxone-
 - **Vorlagen:** Virtual-In/Out-Vorlagen auf EHAL-Com aus der Signalliste exportieren und in Loxone Config einspielen. Earnie erzeugt sie passend zur aktuellen Konfiguration.
 - **Rückfallebene und Import:** Verhalten bei ausgefallenem Earnie und Import der Struktur.
 
+Beim Export aus der Signalliste stehen Adresse, Port und Push-Token schon in den Vorlagen; sie lassen sich ohne Nacharbeit importieren. Das Feld **Push-Token** ist mit `EARNIE_PUSH_TOKEN` vorbelegt, wenn der Token gesetzt ist. Ist ein Pflichtsignal nicht aktiviert, bricht der Export „nur aktivierte“ mit einer Meldung ab, statt die Vorlage ohne das Signal zu erzeugen; dann Haus und Komponenten im Hauskonfigurator speichern oder den [Migrations-Assistenten](betrieb.md#update-und-migration) ausführen.
+
+## Rückfallebene bei ausgefallenem Earnie
+
+Virtual Inputs halten den letzten Wert. Fällt Earnie aus, bleiben dessen Sollwerte deshalb stehen, auch ein Zwangsladen oder eine Entladesperre. Die Vorlagen enthalten keine Logik; die Rückfallebene wird in Loxone Config gebaut. Empfehlung:
+
+- **Auslöser:** Der Virtual Input `heartbeat_earnie` (Unix-Zeit) ändert sich länger als etwa 30 s nicht (2–3 × Abfragezeit).
+- **Batterie:** Modus `0` (Automatik), Sollleistung ignorieren, Lade- und Entladegrenze auf das Gerätemaximum.
+- **Quellenwahl** der Powerstation: `0` (Netz).
+- **Wärmepumpe:** SG-Ready `2` (Normalbetrieb), Speicher-Ladeziel `0`, Raum-Offset `0`, Freigabe meist `1`.
+- **Heizstab, Pool-Heizung:** Freigabe `0`.
+- **E-Auto:** je nach Anlage, z. B. der eigene PV- oder Standardmodus der Wallbox.
+- **Min-SoC und Ziel-SoC:** unverändert lassen.
+
+Unter Home Assistant setzt der Watchdog des YAML-Pakets Batteriemodus, Quellenwahl, SG-Ready, Ladeziel und Raum-Offset genauso; Grenzen, EV-Modus und Freigaben nur mit einem eingetragenen Fail-safe-Wert ([Home Assistant + evcc](ha-evcc.md#modi-und-schalter)). Die Schritte stehen in [Loxone-Signale, Abschnitt 7](../referenz/loxone-signals.md#earnie-dead-fallback-in-loxone-config) (auf Englisch).
+
 ## Zugangsdaten (`config/.env`)
 
 | Variable      | Bedeutung                                                                                              |

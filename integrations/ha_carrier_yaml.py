@@ -24,7 +24,11 @@ from ehal.push_signals import (
     write_signals_from_docs,
 )
 from ehal.qualified_ids import field_kind
-from house_config.ha_fail_safe import FAIL_SAFE_VALUES_KEY, normalize_ha_fail_safe_values
+from house_config.ha_fail_safe import (
+    FAIL_SAFE_VALUES_KEY,
+    fail_safe_choices,
+    normalize_ha_fail_safe_values,
+)
 from integrations.ha_carrier_automations import (  # noqa: F401  (re-exports)
     _automations,
     _fail_safe_write,
@@ -49,6 +53,7 @@ from integrations.ha_carrier_common import (  # noqa: F401  (re-exports)
     _time_pattern_lines,
     ehal_base_unit,
     entity_placeholder,
+    mode_fail_safe_value,
     rest_command_name,
     set_value_action,
 )
@@ -88,17 +93,19 @@ def _ha_ess_force(house: dict) -> dict[str, Any] | None:
 
 
 def fail_safe_signals(writes: list[Signal], force: dict[str, Any] | None) -> list[Signal]:
-    """Written signals that can take a fail-safe value: numbers with a physical unit.
+    """Written signals that can take a user's fail-safe value.
 
-    Modes and flags have no unit. With a vendor force the active power has no entity to
-    write to, the watchdog calls the vendor's stop service instead. ``set_ess_min_soc`` is
-    never a fail-safe signal: the device keeps the last value (the safe state, it holds the
-    reserve) and each write costs a flash cycle.
+    Numbers with a physical unit, and the modes and flags whose safe state depends on the
+    device (``CHOICE_FAIL_SAFE_VALUES``: EV mode, enables). Modes with one neutral state
+    are fixed (``_mode_fail_safe_ids``). With a vendor force the active power has no entity
+    to write to, the watchdog calls the vendor's stop service instead. ``set_ess_min_soc``
+    is never a fail-safe signal: the device keeps the last value (the safe state, it holds
+    the reserve) and each write costs a flash cycle.
     """
     return [
         sig
         for sig in writes
-        if ehal_base_unit(sig.ehal_id)
+        if (ehal_base_unit(sig.ehal_id) or fail_safe_choices(sig.ehal_id) is not None)
         and field_kind(sig.ehal_id) != "set_ess_min_soc"
         and not (force and field_kind(sig.ehal_id) == "set_ess_active_power")
     ]
@@ -133,13 +140,17 @@ def _header(
     watchdog_s: float = 0.0,
     *,
     fail_safe_ids: list[str] | None = None,
+    fixed_modes: dict[str, int] | None = None,
+    untouched_ids: list[str] | None = None,
 ) -> list[str]:
     fail_safe_list = ", ".join(fail_safe_ids or [])
+    modes_list = ", ".join(f"{qid} = {value}" for qid, value in (fixed_modes or {}).items())
     if watchdog_s > 0:
         watchdog = [
             f"# Watchdog: automation {WATCHDOG_AUTOMATION_ID} releases a forced ESS active "
             f"power when status.json is unreachable for {watchdog_s:g}s.",
             *([f"# It also writes the fail-safe values of: {fail_safe_list}."] if fail_safe_list else []),
+            *([f"# It sets these modes to their fail-safe state: {modes_list}."] if modes_list else []),
             "# Disable: delete that automation or generate with --watchdog-s 0.",
         ]
     else:
@@ -147,6 +158,11 @@ def _header(
             [f"# Fail-safe values are not applied, no watchdog: {fail_safe_list}."]
             if fail_safe_list
             else []
+        )
+    if untouched_ids:
+        watchdog.append(
+            "# Keep their last value while Earnie is unreachable: "
+            f"{', '.join(untouched_ids)}."
         )
     return [
         *watchdog,
@@ -241,8 +257,13 @@ def build_carrier_yaml(
     token: str = TOKEN_PLACEHOLDER,
     repeat_s: float | None = None,
     watchdog_s: float = DEFAULT_WATCHDOG_TIMEOUT_S,
+    boolean_invert: dict[str, str],
 ) -> str:
     """Return a full HA YAML package for activated push signals.
+
+    ``boolean_invert``: ``ehal.ha.boolean_invert`` of the installation's ``config.json``
+    (``{}`` when none is set); the watchdog's fixed modes need the same polarity as the
+    values Earnie publishes.
 
     ``watchdog_s``: seconds of an unreachable ``status.json`` after which a forced ESS
     active power is released and ``plant.ha_fail_safe_values`` are written (0 = no
@@ -261,10 +282,30 @@ def build_carrier_yaml(
 
     parts: list[str] = []
     has_watchdog = bool(
-        _watchdog_automation(writes, force, timeout_s=watchdog_s, fail_safe=fail_safe)
+        _watchdog_automation(
+            writes,
+            force,
+            timeout_s=watchdog_s,
+            fail_safe=fail_safe,
+            boolean_invert=boolean_invert,
+        )
+    )
+    mode_ids = _mode_fail_safe_ids(writes) if has_watchdog else []
+    handled = (
+        set(fail_safe) | set(mode_ids) | set(_active_power_write_ids(writes))
+        if has_watchdog
+        else set()
     )
     parts.extend(
-        _header(cadence, watchdog_s if has_watchdog else 0.0, fail_safe_ids=list(fail_safe))
+        _header(
+            cadence,
+            watchdog_s if has_watchdog else 0.0,
+            fail_safe_ids=list(fail_safe),
+            fixed_modes={
+                qid: mode_fail_safe_value(qid, fail_safe, boolean_invert) for qid in mode_ids
+            },
+            untouched_ids=[sig.ehal_id for sig in writes if sig.ehal_id not in handled],
+        )
     )
     parts.extend(_rest_commands(reads, base=base, token_q=token_q))
     parts.extend(
@@ -278,6 +319,7 @@ def build_carrier_yaml(
             force=force,
             watchdog_s=watchdog_s,
             fail_safe=fail_safe,
+            boolean_invert=boolean_invert,
         )
     )
     return "\n".join(parts)

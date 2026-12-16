@@ -169,7 +169,7 @@ def test_ha_watchdog_sets_target_zero():
     from integrations.ha_carrier_yaml import _watchdog_automation
 
     sig = Signal(group="Waermepumpe", ehal_id=TARGET_KEY, old_name="", title="x", digital=False)
-    text = "\n".join(_watchdog_automation([sig], None, timeout_s=300))
+    text = "\n".join(_watchdog_automation([sig], None, timeout_s=300, boolean_invert={}))
     assert "ENTITY_heatpump_waermepumpe_set_temperature_heat_storage_target" in text
     assert "value: 0" in text
 

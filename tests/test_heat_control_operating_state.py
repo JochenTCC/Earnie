@@ -144,8 +144,8 @@ def test_ha_watchdog_sets_state_2_when_earnie_is_unreachable():
     from integrations.ha_carrier_yaml import _watchdog_automation
 
     sig = Signal(group="Waermepumpe", ehal_id=STATE_KEY, old_name="", title="x", digital=False)
-    lines = _watchdog_automation([sig], None, timeout_s=300)
+    lines = _watchdog_automation([sig], None, timeout_s=300, boolean_invert={})
     text = "\n".join(lines)
     assert "ENTITY_heatpump_waermepumpe_set_sg_ready_state" in text
     assert "value: 2" in text
-    assert _watchdog_automation([sig], None, timeout_s=0) == []
+    assert _watchdog_automation([sig], None, timeout_s=0, boolean_invert={}) == []

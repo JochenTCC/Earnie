@@ -73,6 +73,7 @@ def test_fill_yaml_placeholders_uses_contract_ids():
         earnie_port=8541,
         token="contract-test-token",
         repeat_s=10.0,
+        boolean_invert={},
     )
     assert "ENTITY_grid_meter_sens_grid_power_active" in yaml_text
     filled = fill_yaml_placeholders(yaml_text, bundle.entity_by_ehal)

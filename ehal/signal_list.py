@@ -261,10 +261,21 @@ def signals_for_export(
 ) -> tuple[list[Signal], list[Signal]]:
     """Return (read_signals, write_signals) for VO/VI export.
 
-    ``needed`` = activated bindings only (+ heartbeats).
+    ``needed`` = activated bindings only (+ heartbeats); a required signal that is not
+    activated fails loud, because Earnie neither reads nor writes it and the templates
+    would be imported without it.
     ``all`` = every catalog signal (required + optional), activated or not.
     """
     entries = iter_catalog_entries(house, components, backend=backend)
+    if mode == "needed":
+        missing = sorted(e.ehal_id for e in entries if e.is_required and not e.is_activated)
+        if missing:
+            raise ValueError(
+                "Pflichtsignale nicht aktiviert: "
+                f"{', '.join(missing)}. Haus und Komponenten im Hauskonfigurator speichern "
+                "(aktiviert die Pflichtsignale für das gewählte Smarthome-Backend) oder den "
+                "Migrations-Assistenten ausführen, dann neu exportieren."
+            )
     reads, writes = catalog_to_signals(
         entries, activated_only=(mode == "needed")
     )

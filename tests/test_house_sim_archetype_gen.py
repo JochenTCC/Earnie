@@ -181,7 +181,7 @@ def test_non_physical_signals_are_static_and_listed_in_meta():
 def test_no_entity_placeholder_left_after_fill(pack):
     house, components = pack()
     arch = generate_archetype(house, components)
-    raw = build_carrier_yaml(house, components, earnie_host="h", earnie_port=8541, token="t", repeat_s=10.0)
+    raw = build_carrier_yaml(house, components, earnie_host="h", earnie_port=8541, token="t", repeat_s=10.0, boolean_invert={})
     assert re.search(r"ENTITY_\w+", raw)
     filled = fill_yaml_placeholders(raw, arch.placeholders)
     assert not re.search(r"ENTITY_\w+", filled)

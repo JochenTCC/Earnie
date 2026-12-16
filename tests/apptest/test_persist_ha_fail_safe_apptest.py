@@ -112,6 +112,58 @@ def test_only_signals_with_a_unit_get_a_field() -> None:
     assert f"ha_fail_safe__{_MODE}" not in keys
 
 
+_ENABLE = "heatpump.wp.set_enable"  # the fixture's heat pump
+
+
+def test_an_enable_is_picked_from_a_selectbox_and_saved() -> None:
+    at = _run()
+    box = at.selectbox(key=f"ha_fail_safe__{_ENABLE}")
+    assert box.value is None
+    assert box.options == ["kein Wert", "gesperrt (0)", "freigegeben (1)"]
+
+    box.set_value(1)
+    at = _save(at)
+
+    assert_clean(at)
+    assert _saved() == {_ENABLE: 1.0}
+    assert _run().selectbox(key=f"ha_fail_safe__{_ENABLE}").value == 1
+
+
+def test_a_saved_choice_can_be_cleared_again() -> None:
+    at = _run()
+    at.selectbox(key=f"ha_fail_safe__{_ENABLE}").set_value(1)
+    at = _save(at)
+
+    at = _run()
+    at.selectbox(key=f"ha_fail_safe__{_ENABLE}").select_index(0)  # "kein Wert"
+    at = _save(at)
+
+    assert_clean(at)
+    assert _saved() is None
+    assert _run().selectbox(key=f"ha_fail_safe__{_ENABLE}").value is None
+
+
+def test_an_invalid_saved_choice_is_an_error_not_rounded() -> None:
+    doc = json.loads(_house_path().read_text(encoding="utf-8"))
+    doc.setdefault("plant", {})["ha_fail_safe_values"] = {_ENABLE: 0.5}
+    _house_path().write_text(json.dumps(doc), encoding="utf-8")
+    clear_house_profiles_doc_cache()
+
+    at = AppTest.from_file(str(_SCRIPT)).run(timeout=_TIMEOUT_S)
+
+    # Loading the house profile rejects it: no form that would round it to 0 and save that.
+    assert not at.exception
+    assert any(_ENABLE in text and "0.5" in text for text in messages(at)["error"])
+    assert not at.get("download_button")
+
+
+def test_the_battery_mode_gets_no_field_the_package_sets_it() -> None:
+    at = _run()
+
+    keys = {field.key for field in [*at.number_input, *at.selectbox]}
+    assert f"ha_fail_safe__{_MODE}" not in keys
+
+
 def test_limits_cannot_go_negative_but_the_active_power_can() -> None:
     at = _run()
 
