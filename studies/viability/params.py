@@ -42,6 +42,7 @@ _ASSUMPTIONS = {
     "akku_zell_wirkungsgrad", "akku_verschleiss_eur_pro_kwh", "ev_km_pro_jahr", "ev_kwh_pro_100km", "ev_akku_kwh",
     "ev_ziel_soc_prozent", "wallbox_kw", "wallbox_min_kw", "wallbox_phasen", "solltemperatur_c",
     "heizgrenze_c", "absenkung_c", "heizstab_kw", "kollektor_neigung_grad",
+    "komfortband_unten_k", "komfortband_oben_k", "komfortband_flaechenanteil",
 }
 _RULES = {
     "wohnflaeche_basis_m2", "wohnflaeche_je_person_m2", "bgf_faktor", "haushaltsstrom_kwh",

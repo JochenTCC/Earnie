@@ -219,6 +219,13 @@ def _profile(house: DerivedHouse, params: dict, annual_kwh: float, appliances: l
         heating_limit_c=assumptions["heizgrenze_c"],
         absent_temp_reduction_c=assumptions["absenkung_c"],
     )
+    if house.axes["_wp_typ"]:
+        # Building as a store (HeatControl P6) only behind a heat pump; a fuel house keeps no band.
+        thermal.update(
+            comfort_below_k=assumptions["komfortband_unten_k"],
+            comfort_above_k=assumptions["komfortband_oben_k"],
+            comfort_area_share=assumptions["komfortband_flaechenanteil"],
+        )
     profile.update(
         id=HOUSE_ID,
         label=f"{house.id}: {house.axes['personen']} Personen, {house.axes['huelle']}, {house.axes['heizsystem']}"

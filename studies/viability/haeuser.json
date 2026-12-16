@@ -20,7 +20,11 @@
     "heizgrenze_c": 15.0,
     "absenkung_c": 6.5,
     "heizstab_kw": 3.0,
-    "kollektor_neigung_grad": 30
+    "kollektor_neigung_grad": 30,
+    "_komfortband": "Gebaeude als Speicher (HeatControl P6, entschieden 16.12.2026): Band unter und ueber solltemperatur_c in K und Anteil der Wohnflaeche, der mitmacht. Nur Haeuser mit Waermepumpe bekommen es.",
+    "komfortband_unten_k": 0.5,
+    "komfortband_oben_k": 0.5,
+    "komfortband_flaechenanteil": 1.0
   },
   "netz": {
     "_snap": "SNAP gilt erst ab 01.04.2026. Die Studie rechnet ein fiktives Jahr mit Preisen des Preisjahrs und Tarifstand 2026, daher gilt SNAP dort im ganzen Preisjahr. Der Abschlag gilt nur auf den Arbeitspreis, nicht auf Netzverlust und Abgaben im Katalog.",

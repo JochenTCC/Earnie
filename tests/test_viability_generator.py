@@ -502,6 +502,22 @@ def test_pack_grid_fee_takes_levies_from_the_catalog_and_snap_in_the_price_year(
     assert profile["netznutzung"]["power_metering"] == "unmetered_power"
 
 
+def test_only_a_heat_pump_house_gets_the_comfort_band(params, tmp_path):
+    """Building as a store (HeatControl P6) is a study assumption for heat-pump houses only."""
+    def thermal(heizsystem: str) -> dict:
+        root = write_pack(derive_house(_house(heizsystem=heizsystem), params), params, tmp_path / heizsystem)
+        doc = json.loads((root / "pack/config/house_profiles.json").read_text(encoding="utf-8"))
+        return doc["profiles"][0]["thermal"]
+
+    assumptions = params["annahmen"]
+    heat_pump = thermal("H1")
+    assert heat_pump["comfort_below_k"] == assumptions["komfortband_unten_k"] == 0.5
+    assert heat_pump["comfort_above_k"] == assumptions["komfortband_oben_k"] == 0.5
+    assert heat_pump.get("comfort_area_share", 1.0) == assumptions["komfortband_flaechenanteil"]
+    fuel = thermal("H6")
+    assert "comfort_below_k" not in fuel and "comfort_above_k" not in fuel
+
+
 def test_study_grid_fee_leaves_the_product_catalog_alone(params):
     catalog = json.loads((REPO_ROOT / "share/config/grid_fees.json").read_text(encoding="utf-8"))
     before = copy.deepcopy(catalog)

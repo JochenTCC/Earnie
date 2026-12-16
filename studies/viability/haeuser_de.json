@@ -24,7 +24,11 @@
     "heizgrenze_c": 15.0,
     "absenkung_c": 6.5,
     "heizstab_kw": 3.0,
-    "kollektor_neigung_grad": 30
+    "kollektor_neigung_grad": 30,
+    "_komfortband": "Gebaeude als Speicher (HeatControl P6, entschieden 16.12.2026): Band unter und ueber solltemperatur_c in K und Anteil der Wohnflaeche, der mitmacht. Nur Haeuser mit Waermepumpe bekommen es.",
+    "komfortband_unten_k": 0.5,
+    "komfortband_oben_k": 0.5,
+    "komfortband_flaechenanteil": 1.0
   },
   "netz": {
     "_snap": "SNAP ist eine oesterreichische Regel, im deutschen Netzbereich aus.",
