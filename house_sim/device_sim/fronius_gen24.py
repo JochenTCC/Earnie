@@ -13,7 +13,7 @@ from __future__ import annotations
 import random
 import threading
 
-from .config import DeviceConfig
+from .sim_config import DeviceConfig
 from .modbus_tcp import (
     DEVICE_FAILURE,
     ILLEGAL_DATA_ADDRESS,

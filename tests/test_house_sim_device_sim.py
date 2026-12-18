@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from house_sim.device_sim.config import load_config, parse_config
+from house_sim.device_sim.sim_config import load_config, parse_config
 from house_sim.device_sim.modbus_tcp import ModbusTcpServer
 from house_sim.device_sim.plant import sun_elevation_deg
 from house_sim.device_sim.service import load_schedule, run_due
@@ -378,3 +378,23 @@ def test_web_api_reads_the_body_before_it_rejects(path):
             assert client.recv(12).startswith(b"HTTP/1.0 40")
     finally:
         web.stop()
+
+
+def test_the_largest_extra_load_fits_into_the_meter_registers():
+    sim = _simulator()
+    with pytest.raises(ValueError):
+        sim.trigger({"type": "extra_load", "power_w": 50000, "minutes": 1})
+    sim.trigger({"type": "extra_load", "power_w": 15000, "minutes": 1})
+    _run(sim, 5)
+    raw = _raw_config()
+    raw["true_plant"]["load_w_by_hour"] = [20000] * 24
+    with pytest.raises(ValueError, match="do not fit into the registers"):
+        parse_config(raw)
+
+
+def test_no_source_file_of_the_simulator_is_ignored_by_git():
+    """``.gitignore`` lists ``config.py``; a file with that name was missing in a commit."""
+    import house_sim.device_sim as package
+
+    names = {p.name for p in Path(package.__file__).parent.glob("*.py")}
+    assert "config.py" not in names

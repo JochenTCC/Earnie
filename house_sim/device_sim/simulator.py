@@ -7,7 +7,7 @@ from dataclasses import asdict
 from datetime import datetime
 from typing import Any, Callable
 
-from .config import SimulatorConfig
+from .sim_config import MAX_EXTRA_LOAD_W, SimulatorConfig
 from .fronius_gen24 import FroniusGen24
 from .plant import Plant
 
@@ -117,7 +117,7 @@ class Simulator:
         self._note(f"Bewölkung {self.plant.cloud_coverage_pct:g} %")
 
     def _extra_load(self, event: dict) -> None:
-        power = _number(event, "power_w", 0, 50000)
+        power = _number(event, "power_w", 0, MAX_EXTRA_LOAD_W)
         minutes = _number(event, "minutes", 0.1, 1440)
         self.plant.extra_load_w = power
         self._load_until_s = self._elapsed_s + 60 * minutes

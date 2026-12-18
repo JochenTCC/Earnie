@@ -6,7 +6,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from .config import load_config
+from .sim_config import load_config
 from .modbus_tcp import ModbusTcpServer
 from .simulator import EventError, Simulator
 from .web import WebServer

@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 
 from ..core.weather_pv import pv_kw_from_weather
-from .config import TruePlantConfig
+from .sim_config import TruePlantConfig
 
 
 def sun_elevation_deg(moment: datetime, latitude: float, longitude: float) -> float:

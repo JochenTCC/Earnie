@@ -223,7 +223,7 @@ Web UI: <http://127.0.0.1:8095/>, Modbus TCP: port 5020, unit 1 = inverter, unit
 
 | File | Role |
 | --- | --- |
-| `config.py`, `example.json` | `device` = what is installed and what its nameplate says (brand, model, firmware, rated values); `true_plant` = the physical values the house really has; every field is required |
+| `sim_config.py`, `example.json` | `device` = what is installed and what its nameplate says (brand, model, firmware, rated values); `true_plant` = the physical values the house really has; every field is required |
 | `plant.py` | Physics with DC-coupled PV and battery: losses, standby, response time, AC limit. The clock comes from the caller |
 | `sunspec.py`, `modbus_tcp.py` | SunSpec models and Modbus TCP server (FC3/4/6/16) |
 | `fronius_gen24.py` | Register contents, storage control, revert timer |
@@ -239,7 +239,7 @@ Web UI: <http://127.0.0.1:8095/>, Modbus TCP: port 5020, unit 1 = inverter, unit
 | --- | --- |
 | `set_soc` | `soc_pct` |
 | `clouds` | `coverage_pct` |
-| `extra_load` | `power_w`, `minutes` |
+| `extra_load` | `power_w` (max. 15000), `minutes` |
 | `network_outage` | `minutes` (0 ends it) |
 | `device_restart` | – (setpoints are lost, 60 s offline) |
 | `reject_writes` | `active` |
