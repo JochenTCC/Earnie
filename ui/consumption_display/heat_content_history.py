@@ -1,11 +1,14 @@
 """Load Live heat content (Q_sim / Q_meas) from optimization_history.jsonl."""
 from __future__ import annotations
 
+from collections.abc import Iterator
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
+import config
 from data.modeled_temperatures import HC_HEAT_STORAGE
+from data.planning_window import align_to_planning_timezone
 
 
 def _parse_ts(value: str) -> datetime | None:
@@ -81,6 +84,79 @@ def _extract_q_by_series_key(
     return out
 
 
+# One log entry: naive completion time, field → series_key → Q value.
+_HeatRecord = tuple[datetime, dict[str, dict[str, float]]]
+
+
+class _FinishedDays:
+    """Heat content of finished UTC days: 28 days of log take about 1 s to parse on a Pi 5.
+
+    ``key`` names the log the days were read from; another key drops them.
+    """
+
+    def __init__(self) -> None:
+        self.key: object = None
+        self.days: dict[datetime, list[_HeatRecord]] = {}
+
+    def for_key(self, key: object) -> dict[datetime, list[_HeatRecord]]:
+        if self.key != key:
+            self.key = key
+            self.days = {}
+        return self.days
+
+
+_FINISHED_DAYS = _FinishedDays()
+# The daemon logs an entry at its own time, so a day takes no more entries soon after it ends.
+_DAY_FINISHED_AFTER = timedelta(hours=1)
+
+
+def _utc_now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _heat_records(start: datetime, end: datetime) -> list[_HeatRecord]:
+    """Heat content of the log entries in ``[start, end)``."""
+    from runtime_store import optimization_history
+
+    records: list[_HeatRecord] = []
+    for entry in optimization_history.load_replay_entries_between(start, end):
+        completed = _parse_ts(str(entry.get("completed_at") or ""))
+        if completed is None:
+            continue
+        values = {
+            field: _extract_q_by_series_key(entry, field) for field in ("q_sim", "q_meas")
+        }
+        records.append((_as_naive(completed), values))
+    return records
+
+
+def _heat_records_by_day(start: datetime, end: datetime) -> Iterator[_HeatRecord]:
+    """Records of all UTC days the window touches; finished days come from memory."""
+    from runtime_store import optimization_history
+
+    zone_name = config.get_planning_timezone()
+    start_utc = align_to_planning_timezone(start, zone_name).astimezone(timezone.utc)
+    end_utc = align_to_planning_timezone(end, zone_name).astimezone(timezone.utc)
+    # A read error is no "no data": it propagates; the page shows it.
+    source = (
+        optimization_history.history_file_path(),
+        optimization_history.history_generation(),
+        zone_name,
+    )
+    finished = _FINISHED_DAYS.for_key(source)
+    finished_until = _utc_now() - _DAY_FINISHED_AFTER
+    day = start_utc.replace(hour=0, minute=0, second=0, microsecond=0)
+    while day < end_utc:
+        day_end = day + timedelta(days=1)
+        records = finished.get(day)
+        if records is None and day_end <= finished_until:
+            records = finished[day] = _heat_records(day, day_end)
+        elif records is None:
+            records = _heat_records(max(day, start_utc), min(day_end, end_utc))
+        yield from records
+        day = day_end
+
+
 def _load_entries_by_hour(
     window_start: datetime, window_end_inclusive: datetime
 ) -> dict[datetime, dict[str, dict[str, float]]]:
@@ -88,29 +164,15 @@ def _load_entries_by_hour(
 
     ``window_end_inclusive`` is inclusive; the JSONL loader uses ``[start, end)``.
     """
-    from runtime_store import optimization_history
-
     start = _as_naive(window_start)
     end = _as_naive(window_end_inclusive)
-    # A read error is no "no data": it propagates; the page shows it.
-    entries = optimization_history.iter_replay_entries_between(
-        start, end + timedelta(microseconds=1)
-    )
-
     by_hour: dict[datetime, dict[str, dict[str, float]]] = {}
-    for entry in entries:
-        if not isinstance(entry, dict):
-            continue
-        completed = _parse_ts(str(entry.get("completed_at") or ""))
-        if completed is None:
-            continue
-        completed = _as_naive(completed)
+    for completed, values in _heat_records_by_day(start, end + timedelta(microseconds=1)):
         if completed < start or completed > end:
             continue
-        hour = _hour_key(completed)
-        bucket = by_hour.setdefault(hour, {})
-        for field in ("q_sim", "q_meas"):
-            for key, value in _extract_q_by_series_key(entry, field).items():
+        bucket = by_hour.setdefault(_hour_key(completed), {})
+        for field, by_key in values.items():
+            for key, value in by_key.items():
                 bucket.setdefault(key, {})[field] = value
     return by_hour
 

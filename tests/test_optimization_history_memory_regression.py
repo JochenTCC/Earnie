@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -271,3 +272,110 @@ def test_cost_day_cache_rebuilds_only_the_running_day(cost_history, parsed) -> N
     assert len(second.slots) == len(first.slots) + 1
     assert second.slots[-2].soc_start_percent == 24.0  # the interval closed by the new cycle
     assert parsed[0] <= PER_DAY + 8
+
+
+@pytest.fixture
+def full_parses(monkeypatch: pytest.MonkeyPatch) -> list[int]:
+    """Counts the lines parsed completely (index and window reads)."""
+    calls = [0]
+    original = oh._parse_line
+
+    def _count(*args):
+        calls[0] += 1
+        return original(*args)
+
+    monkeypatch.setattr(oh, "_parse_line", _count)
+    return calls
+
+
+def test_index_reads_only_the_line_head_with_windows_line_ends(history, full_parses) -> None:
+    """Logs written on Windows end in CRLF: each line was parsed completely for the index."""
+    history.write_bytes(history.read_bytes().replace(b"\n", b"\r\n"))
+    assert oh.earliest_replay_completed_at() == START
+    assert full_parses[0] == 0
+
+
+def test_new_lines_are_written_with_lf(history, monkeypatch) -> None:
+    monkeypatch.setattr(oh, "_ROLLOVER_AT", datetime(2100, 1, 1).timestamp())
+    history.write_bytes(b"")
+    oh.append_production_run({"soc_percent": 50.0, "mode": 0})
+    data = history.read_bytes()
+    assert data.endswith(b"}\n") and b"\r" not in data
+
+
+def test_changed_mtime_alone_keeps_the_index(history, full_parses) -> None:
+    """A backup or virus scanner may touch the file; the day caches must survive that."""
+    import os
+
+    generation = oh.history_generation()
+    stat = history.stat()
+    os.utime(history, ns=(stat.st_atime_ns, stat.st_mtime_ns + 5_000_000_000))
+    assert oh.history_generation() == generation
+
+
+def test_broken_line_is_logged_once(history, caplog) -> None:
+    """A partial line glued to the next entry (power loss) has a valid head only."""
+    broken = _line(_moment(DAYS * PER_DAY), 1.0).rstrip("\n")[:-20]
+    with open(history, "a", encoding="utf-8", newline="\n") as handle:
+        handle.write(broken + _line(_moment(DAYS * PER_DAY + 1), 2.0))
+    window = (_moment(DAYS * PER_DAY - 2), _moment(DAYS * PER_DAY + 2))
+    for _ in range(3):
+        assert len(oh.load_replay_entries_between(*window)) == 2
+    assert len([r for r in caplog.records if "nicht lesbar" in r.message]) == 1
+
+
+def test_heat_content_of_finished_days_is_read_once(history, parsed, monkeypatch) -> None:
+    """28 days took about 1 s on a Raspberry Pi 5 at every rerun of the page."""
+    from ui.consumption_display import heat_content_history as heat
+
+    def _heat_line(number: int) -> str:
+        entry = json.loads(_line(_moment(number), 50.0))
+        quantity = {"q_sim": float(number), "q_meas": float(number) + 0.5}
+        entry["thermal_observability"] = [
+            {"consumer_id": "wp", "kind": "heat_storage", "heat_content_kwh": quantity}
+        ]
+        return json.dumps(entry) + "\n"
+
+    for path in history.parent.glob(f"{oh.HISTORY_FILENAME}.*"):
+        path.unlink()
+    lines = [_heat_line(i) for i in range(10 * PER_DAY)]
+    history.write_text("".join(lines), encoding="utf-8", newline="\n")
+    now = _moment(9 * PER_DAY + 40)
+    monkeypatch.setattr(heat, "_utc_now", lambda: now)
+    vienna = ZoneInfo("Europe/Vienna")
+    window = (_moment(2 * PER_DAY + 9).astimezone(vienna), now.astimezone(vienna))
+
+    first = heat.live_heat_content_for_window(*window)
+    parsed[0] = 0
+    second = heat.live_heat_content_for_window(*window)
+
+    assert first is not None and second == first
+    assert parsed[0] <= PER_DAY
+    # 02:15 UTC is 03:15 planning time; the last entry of each hour counts.
+    start = 2 * PER_DAY + 9
+    key = next(iter(first.q_sim_by_key))
+    assert first.q_sim_by_key[key][:3] == [float(start + 2), float(start + 6), float(start + 10)]
+    assert first.q_meas_by_key[key][0] == start + 2.5
+    assert first.q_sim_by_key[key][-1] == float(9 * PER_DAY + 40)
+
+
+def test_daemon_never_waits_for_the_history_lock(history, monkeypatch) -> None:
+    """The lock belongs to the page readers: a stuck page must not stop the planning."""
+    import threading
+
+    from live_cycle import inputs
+
+    monkeypatch.setattr(oh, "_ROLLOVER_AT", datetime(2100, 1, 1).timestamp())
+    done = threading.Event()
+    result: list[object] = []
+
+    def _daemon_cycle() -> None:
+        assert oh._ROLLOVER_AT is not None
+        result.append(inputs._load_soc_history()[0])
+        oh.append_production_run({"soc_percent": 50.0, "mode": 0})
+        done.set()
+
+    with oh._HISTORY_LOCK:
+        threading.Thread(target=_daemon_cycle, daemon=True).start()
+        assert done.wait(10.0)
+    assert result == [float((DAYS * PER_DAY - 1) % 100)]

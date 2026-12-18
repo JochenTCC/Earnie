@@ -45,8 +45,11 @@ HISTORY_FILE = os.path.join(RUNTIME_DIR, HISTORY_FILENAME)
 
 # Parsed rows kept for the next page run: about four days. The whole history does not fit
 # into memory (over 1 GB a year per process), so never cache more than a few windows.
+# Callers get the nested objects of these rows and must not change them.
 ROW_CACHE_MAX = 400
 _ROW_CACHE: OrderedDict[tuple[str, tuple[int, int], int], dict[str, Any]] = OrderedDict()
+# Lines already reported as unreadable (file, position): every window read meets them again.
+_REPORTED_BROKEN: set[tuple[tuple[int, int], int]] = set()
 # The daemon's SoC check looks at the last 8 cycles; a few more keep it safe when the last
 # lines are out of order.
 RECENT_ROWS = 16
@@ -110,9 +113,11 @@ class HistoryReadError(OSError):
 def _clear_jsonl_history_cache() -> None:
     global _LINE_INDEX, _ROW_CACHE_GENERATION
     with _HISTORY_LOCK:
-        _LINE_INDEX = HistoryLineIndex(_line_time)
-        _ROW_CACHE_GENERATION = 0
+        # A new generation: caches built from the old index must not match the new one.
+        _LINE_INDEX = HistoryLineIndex(_line_time, _LINE_INDEX.generation + 1)
+        _ROW_CACHE_GENERATION = _LINE_INDEX.generation
         _ROW_CACHE.clear()
+        _REPORTED_BROKEN.clear()
 
 
 def _ensure_rollover_at() -> float:
@@ -135,7 +140,7 @@ def append_production_run(payload: dict[str, Any]) -> None:
     _ROLLOVER_AT = next_at
     entry = stamp_payload(dict(payload), schema_version=OPTIMIZATION_HISTORY_SCHEMA)
     line = json.dumps(entry, ensure_ascii=False)
-    with open(path, "a", encoding="utf-8") as f:
+    with open(path, "a", encoding="utf-8", newline="\n") as f:
         f.write(line)
         f.write("\n")
 
@@ -254,7 +259,7 @@ def _parse_line(line: bytes, path: str, line_no: int) -> dict[str, Any] | None:
 def _line_time(line: bytes, path: str, line_no: int) -> tuple[float, bool] | None:
     """Sort time of a line and whether it has a clear instant; ``None`` without an entry."""
     head = _LINE_HEAD_RE.match(line)
-    if head is not None and line.endswith(b"}\n"):
+    if head is not None and line.endswith((b"}\n", b"}\r\n")):
         instant = parse_utc_instant(head.group(1).decode("utf-8"))
         if instant is not None:
             return instant.timestamp(), True
@@ -306,7 +311,8 @@ def _row_at(handle, ref: LineRef) -> dict[str, Any] | None:
     handle.seek(ref.offset)
     entry = _parse_line(handle.readline(), ref.path, 0)
     row = None if entry is None else _row_from_json_entry(entry)
-    if row is None:
+    if row is None and (ref.file_id, ref.offset) not in _REPORTED_BROKEN:
+        _REPORTED_BROKEN.add((ref.file_id, ref.offset))
         logger.warning(
             "optimization_history: Eintrag an Position %s in %s nicht lesbar.",
             ref.offset,

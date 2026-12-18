@@ -79,8 +79,11 @@ class _FileIndex:
         self.tail = _probe(handle, max(0, self.complete_end - _PROBE_BYTES))
 
     def is_continued_by(self, handle, stat: os.stat_result) -> bool:
-        """True when the open file still starts with everything indexed so far."""
-        if file_identity(stat) != self.file_id or stat.st_size <= self.size:
+        """True when the open file still starts with everything indexed so far.
+
+        The same size counts as well: a backup or virus scanner changes only the mtime.
+        """
+        if file_identity(stat) != self.file_id or stat.st_size < self.size:
             return False
         tail_start = max(0, self.complete_end - _PROBE_BYTES)
         return (
@@ -98,11 +101,11 @@ def _probe(handle, offset: int) -> bytes:
 class HistoryLineIndex:
     """Line positions of the history files; :meth:`refresh` reads only what is new."""
 
-    def __init__(self, read_time: LineTimeReader) -> None:
+    def __init__(self, read_time: LineTimeReader, generation: int = 0) -> None:
         self._read_time = read_time
         self._files: dict[str, _FileIndex] = {}
         #: Rises when known lines may have changed (file rotated, removed or rewritten).
-        self.generation = 0
+        self.generation = generation
 
     def refresh(self, paths: list[str]) -> None:
         for path in [known for known in self._files if known not in paths]:
@@ -127,7 +130,8 @@ class HistoryLineIndex:
                 if known is None or not known.is_continued_by(handle, stat):
                     known = _FileIndex(path, file_identity(stat))
                     self.generation += 1
-                known.extend(handle, self._read_time)
+                if stat.st_size != known.size:
+                    known.extend(handle, self._read_time)
         except FileNotFoundError:
             # Rotated away between listing and reading: the file is gone, not unreadable.
             if self._files.pop(path, None) is not None:
