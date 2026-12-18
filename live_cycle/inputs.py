@@ -303,22 +303,20 @@ def plausible_soc(inputs: CycleInputs, plausibility_interval: dict | None):
 
 
 def _load_soc_history() -> tuple[Any, list]:
-    """Last logged SoC and the sorted history rows; ``(None, [])`` skips the check."""
-    history_rows: list = []
+    """Last logged SoC and the last history rows; ``(None, [])`` skips the check."""
     try:
-        prev_logged_soc = optimization_history.latest_logged_soc_percent()
-        if prev_logged_soc is not None:
-            history_rows = optimization_history._sorted_history_rows(
-                optimization_history._load_jsonl_history()
-            )
+        history_rows = optimization_history.recent_history_rows()
     except OSError as exc:
         # The cycle still plans with the reported SoC; only the plausibility check is lost.
         logger.warning(
             "SoC-Plausibilität entfällt in diesem Zyklus: %s",
             exc,
         )
-        prev_logged_soc = None
-    return prev_logged_soc, history_rows
+        return None, []
+    if not history_rows:
+        return None, []
+    prev_logged_soc = optimization_history.logged_soc_percent(history_rows[-1])
+    return (None, []) if prev_logged_soc is None else (prev_logged_soc, history_rows)
 
 
 def _consecutive_reported(

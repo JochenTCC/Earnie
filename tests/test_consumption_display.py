@@ -870,8 +870,7 @@ def test_measured_heat_content_aligns_hours(tmp_path, monkeypatch):
     hist.write_text(json.dumps(entry) + "\n", encoding="utf-8")
     monkeypatch.setattr(optimization_history, "HISTORY_FILE", str(hist))
     monkeypatch.setattr(optimization_history, "RUNTIME_DIR", str(tmp_path))
-    optimization_history._JSONL_HISTORY_CACHE = None
-    optimization_history._JSONL_HISTORY_CACHE_PATH = None
+    optimization_history._clear_jsonl_history_cache()
 
     timestamps = [
         "2023-01-02 02:00:00",
@@ -948,8 +947,7 @@ def test_live_heat_content_forecast_fan_latest_12_common_horizon(
     hist.write_text("\n".join(lines) + "\n", encoding="utf-8")
     monkeypatch.setattr(optimization_history, "HISTORY_FILE", str(hist))
     monkeypatch.setattr(optimization_history, "RUNTIME_DIR", str(tmp_path))
-    optimization_history._JSONL_HISTORY_CACHE = None
-    optimization_history._JSONL_HISTORY_CACHE_PATH = None
+    optimization_history._clear_jsonl_history_cache()
 
     fan = live_heat_content_forecast_fan(datetime(2023, 1, 2, 13, 30, 0))
     assert fan is not None

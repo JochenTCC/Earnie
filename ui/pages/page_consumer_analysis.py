@@ -9,7 +9,11 @@ from ui.number_format import localized_figure
 from ui.chart_account_render import render_period_account_chart
 from ui.chart_context import live_now
 from ui.consumer_cost_analysis_charts import render_window_analysis
-from ui.consumer_cost_analysis_data import CostAnalysisSeries, build_cost_analysis_series
+from ui.consumer_cost_analysis_data import (
+    CostAnalysisSeries,
+    CostDayCache,
+    build_cost_analysis_series,
+)
 from ui.consumption_display.charts import live_heat_content_chart
 from ui.consumption_display.heat_content_history import (
     live_heat_content_forecast_fan,
@@ -28,6 +32,9 @@ _HELP = (
     "Darunter Wärmeinhalt (Sim vs. Ist) aus Live `thermal_observability`, "
     "plus die letzten 12 stündlichen Q-Prognosen (gemeinsamer Horizont ≤ 24 h)."
 )
+
+# Attributed finished days, shared by all sessions: parsing a year of log takes many seconds.
+_COST_DAY_CACHE = CostDayCache()
 
 _PERIOD_OPTIONS = {
     "7 Tage": PeriodKind.ROLLING_7,
@@ -126,7 +133,7 @@ def render() -> None:
 
     now = live_now()
     try:
-        series = build_cost_analysis_series(now=now)
+        series = build_cost_analysis_series(now=now, day_cache=_COST_DAY_CACHE)
     except HistoryReadError as exc:
         show_history_read_error(exc, what="Analyse Verbrauch & Kosten")
         return

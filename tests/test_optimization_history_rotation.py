@@ -112,7 +112,7 @@ def test_load_merges_active_and_archives(tmp_path: Path) -> None:
         json.dumps(_entry("2026-02-10T12:00:00", soc=70.0)) + "\n",
         encoding="utf-8",
     )
-    rows = optimization_history._load_jsonl_history()
+    rows = optimization_history._rows_between()
     socs = [row["soc_percent"] for row in rows]
     assert 40.0 in socs
     assert 70.0 in socs
@@ -130,10 +130,10 @@ def test_append_after_rollover_invalidates_cache(tmp_path: Path) -> None:
         json.dumps(_entry("2026-01-01T12:00:00", soc=10.0)) + "\n",
         encoding="utf-8",
     )
-    first = optimization_history._load_jsonl_history()
+    first = optimization_history._rows_between()
     assert len(first) == 1
     optimization_history._ROLLOVER_AT = 1.0
     optimization_history.append_production_run(_entry("2026-02-01T12:00:00", soc=20.0))
-    merged = optimization_history._load_jsonl_history()
+    merged = optimization_history._rows_between()
     socs = sorted(row["soc_percent"] for row in merged)
     assert socs == [10.0, 20.0]

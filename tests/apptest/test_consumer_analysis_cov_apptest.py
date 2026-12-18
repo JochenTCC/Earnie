@@ -70,7 +70,7 @@ def page(monkeypatch):
         series = _series()
         monkeypatch.setattr(page_consumer_analysis, "live_now", lambda: _NOW)
         monkeypatch.setattr(
-            page_consumer_analysis, "build_cost_analysis_series", lambda now: series
+            page_consumer_analysis, "build_cost_analysis_series", lambda **_kwargs: series
         )
 
         def _account(start, end):

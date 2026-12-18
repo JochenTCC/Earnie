@@ -93,7 +93,7 @@ def _load_entries_by_hour(
     start = _as_naive(window_start)
     end = _as_naive(window_end_inclusive)
     # A read error is no "no data": it propagates; the page shows it.
-    entries = optimization_history.load_replay_entries_between(
+    entries = optimization_history.iter_replay_entries_between(
         start, end + timedelta(microseconds=1)
     )
 
@@ -260,7 +260,7 @@ def _load_horizons_by_hour(
     start = _as_naive(window_start)
     end = _as_naive(window_end_inclusive)
     # A read error is no "no data": it propagates; the page shows it.
-    entries = optimization_history.load_replay_entries_between(
+    entries = optimization_history.iter_replay_entries_between(
         start, end + timedelta(microseconds=1)
     )
 

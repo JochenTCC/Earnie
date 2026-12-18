@@ -1,11 +1,12 @@
 """Live-history attribution: consumer PV/battery/grid mix and grid-only costs."""
 from __future__ import annotations
 
-from dataclasses import dataclass
-from datetime import datetime
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
 from typing import Any, Mapping, Sequence
 
 import config
+from data.planning_window import align_to_planning_timezone
 from optimizer.schedule import QUARTER_HOUR_MINUTES, quarter_hour_slot_start
 from runtime_store import optimization_history
 from runtime_store.history_chart_rows import _chart_snapshot
@@ -44,7 +45,7 @@ def _is_manual_chart_consumer(consumer: Mapping[str, Any]) -> bool:
     return is_manual_appliance_chart_consumer(consumer)
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class ConsumerSlotShare:
     """Attributed energy and point-of-use cost for one load share in a slot."""
 
@@ -56,7 +57,7 @@ class ConsumerSlotShare:
     cost_euro: float
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class CostAnalysisSlot:
     """One present history slot with house flows and per-consumer shares."""
 
@@ -465,41 +466,56 @@ def _consumer_labels(consumers: Sequence[Mapping[str, Any]]) -> dict[str, str]:
     return labels
 
 
-def build_cost_analysis_series(
-    *,
-    now: datetime | None = None,
-    consumers: Sequence[Mapping[str, Any]] | None = None,
-) -> CostAnalysisSeries | None:
-    """Load all present history slots and attribute costs (live log only)."""
-    from datetime import timedelta
+@dataclass(frozen=True)
+class _DayPart:
+    """Attributed slots of one UTC day."""
 
+    slots: tuple[CostAnalysisSlot, ...]
+    without_ist: tuple[datetime, ...]
+
+
+@dataclass
+class CostDayCache:
+    """Attributed slots of finished days: the page rebuilds only the running day.
+
+    ``key`` names what the attribution depends on; another key drops all days.
+    """
+
+    key: object = None
+    days: dict[datetime, _DayPart] = field(default_factory=dict)
+
+    def for_key(self, key: object) -> dict[datetime, _DayPart]:
+        if self.key != key:
+            self.key = key
+            self.days = {}
+        return self.days
+
+
+# A slot's closed interval is logged by the next cycle; later ones never change the day.
+_DAY_CLOSED_AFTER = timedelta(hours=2)
+
+
+def _day_part(
+    day: datetime,
+    end: datetime,
+    *,
+    consumers: Sequence[Mapping[str, Any]],
+    schedules: Mapping[str, Mapping[str, Any]],
+) -> _DayPart:
+    """Attribute the logged slots of ``[day, day + 1)`` that start before ``end``."""
     from runtime_store.slot_ist_powers import (
         IST_SOURCE_EMPTY,
         index_closed_intervals_by_start,
         resolve_ist_snapshot,
     )
 
-    earliest = optimization_history.earliest_replay_completed_at()
-    if earliest is None:
-        return None
-    end = quarter_hour_slot_start(now)
-    flex = list(consumers) if consumers is not None else cost_analysis_consumers()
-    from runtime_store.appliance_schedules import load_schedules
-
-    schedules = load_schedules()
+    day_end = day + timedelta(days=1)
     # Extra QH so closed_interval for the last plan slot is available.
-    entries = optimization_history.load_replay_entries_between(
-        earliest, end + timedelta(minutes=QUARTER_HOUR_MINUTES)
-    )
-    if not entries:
-        return None
+    load_end = min(day_end + _DAY_CLOSED_AFTER, end + timedelta(minutes=QUARTER_HOUR_MINUTES))
+    entries = optimization_history.load_replay_entries_between(day, load_end)
     by_slot = _entries_by_slot(entries)
-    if not by_slot:
-        return None
     closed_by = index_closed_intervals_by_start(entries)
-    plan_slots = sorted(s for s in by_slot if s < end)
-    if not plan_slots:
-        return None
+    plan_slots = sorted(s for s in by_slot if day <= s < min(day_end, end))
     without_ist = tuple(
         slot_start
         for slot_start in plan_slots
@@ -511,13 +527,58 @@ def build_cost_analysis_series(
         slot_from_replay_entry(
             by_slot[slot_start],
             slot_start,
-            consumers=flex,
+            consumers=consumers,
             schedules=schedules,
             closed_by_interval=closed_by,
         )
         for slot_start in plan_slots
         if slot_start not in skipped
     )
+    return _DayPart(slots, without_ist)
+
+
+def build_cost_analysis_series(
+    *,
+    now: datetime | None = None,
+    consumers: Sequence[Mapping[str, Any]] | None = None,
+    day_cache: CostDayCache | None = None,
+) -> CostAnalysisSeries | None:
+    """Attribute costs to all present history slots (live log only).
+
+    Works day by day: the log of a whole year does not fit into memory at once.
+    ``day_cache`` keeps the attributed finished days for the next call.
+    """
+    earliest = optimization_history.earliest_replay_completed_at()
+    if earliest is None:
+        return None
+    end = quarter_hour_slot_start(now)
+    flex = list(consumers) if consumers is not None else cost_analysis_consumers()
+    from runtime_store.appliance_schedules import load_schedules
+
+    schedules = load_schedules()
+    cached: dict[datetime, _DayPart] = {}
+    if day_cache is not None:
+        generation = optimization_history.history_generation()
+        source = optimization_history.history_file_path()
+        timezone_name = config.get_planning_timezone()
+        cached = day_cache.for_key(repr((source, generation, timezone_name, flex, schedules)))
+    parts: list[_DayPart] = []
+    end_utc = align_to_planning_timezone(end, config.get_planning_timezone()).astimezone(
+        timezone.utc
+    )
+    day = earliest.astimezone(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+    while day < end_utc:
+        part = cached.get(day)
+        if part is None:
+            part = _day_part(day, end_utc, consumers=flex, schedules=schedules)
+            if day + timedelta(days=1) + _DAY_CLOSED_AFTER <= end_utc:
+                cached[day] = part
+        parts.append(part)
+        day += timedelta(days=1)
+    slots = tuple(slot for part in parts for slot in part.slots)
+    without_ist = tuple(slot_start for part in parts for slot_start in part.without_ist)
+    if not slots and not without_ist:
+        return None
     return CostAnalysisSeries(
         slots=slots,
         consumer_labels=_consumer_labels(flex),
