@@ -23,6 +23,7 @@ import math
 import os
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from typing import Iterator
 
 EARLY_START_ENV = "EARNIE_EARLY_START"
 
@@ -92,17 +93,38 @@ def plan_durations(records: list[dict], *, platform: str | None = None) -> list[
     import and the power-archive load, not a steady cycle.
     """
     out: list[float] = []
+    for row in _steady_cycles(records, platform):
+        value = time_to_plan_sec(row)
+        if value is not None and value >= 0:
+            out.append(value)
+    return out[-WINDOW_CYCLES:]
+
+
+def _steady_cycles(records: list[dict], platform: str | None) -> Iterator[dict]:
+    """Regular cycles that wrote setpoints on ``platform``, without cold starts."""
     for row in records:
         if row.get("trigger") != "quarter_hour" or row.get("outcome") != "ok":
             continue
         if platform is not None and row.get("platform") != platform:
             continue
-        if "cold_start" in (row.get("events") or []):
-            continue
-        value = time_to_plan_sec(row)
-        if value is not None and value >= 0:
-            out.append(value)
-    return out[-WINDOW_CYCLES:]
+        if "cold_start" not in (row.get("events") or []):
+            yield row
+
+
+def other_phases_sec(records: list[dict], *, platform: str | None = None) -> float | None:
+    """95 % value of the time to plan without its MILP solves; ``None`` below ``MIN_SAMPLES``.
+
+    Records without ``milp_sec`` (written before it existed) do not count.
+    """
+    values: list[float] = []
+    for row in _steady_cycles(records, platform):
+        total, milp = time_to_plan_sec(row), row.get("milp_sec")
+        if total is not None and milp is not None:
+            values.append(max(0.0, total - float(milp)))
+    values = sorted(values[-WINDOW_CYCLES:])
+    if len(values) < MIN_SAMPLES:
+        return None
+    return values[math.ceil(0.95 * len(values)) - 1]
 
 
 def _median(values: list[float]) -> float:

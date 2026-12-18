@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import logging
-import math
 import os
 import time
 from contextlib import contextmanager
@@ -12,6 +11,7 @@ from typing import Any, Iterator, Literal
 import pulp
 
 from optimizer.cbc_events import maybe_record_strict_timing
+from optimizer.live_solve import active_limits, relative_gap, solve_single_run
 from runtime_store.env_vars import is_truthy, read_env
 
 logger = logging.getLogger(__name__)
@@ -98,17 +98,7 @@ def incumbent_gap(prob: pulp.LpProblem, backend: str) -> float | None:
     if solver_model is None:
         return None
     info = solver_model.getInfo()
-    primal = float(info.objective_function_value)
-    bound = float(info.mip_dual_bound)
-    if not (math.isfinite(primal) and math.isfinite(bound)):
-        return None
-    # Finite floats: the difference is exactly 0 only when both are equal.
-    diff = abs(primal - bound)
-    if not diff:
-        return 0.0
-    if not primal:
-        return None
-    return diff / abs(primal)
+    return relative_gap(float(info.objective_function_value), float(info.mip_dual_bound))
 
 
 # Strict-stage status of a solve stopped at its time limit (PuLP calls it ``Optimal``).
@@ -366,12 +356,29 @@ def solve_with_strict_fallback(
 
     A strict stage that proves the model ``Infeasible`` ends the solve: the gap stage could not
     find a solution either.
+
+    The Live cycle solves in one run instead (``optimizer.live_solve``). The two stages remain
+    for CBC, whose run PuLP cannot end on a rule, and for an explicit strict limit
+    (``EARNIE_CBC_STRICT_TIME_LIMIT_SEC``).
     """
     backend = resolve_milp_solver()
     record: dict[str, Any] = {"backend": backend}
 
     if _is_strict_cbc_mode():
         return _solve_strict_unlimited(prob, backend, msg, record)
+
+    live_limits = active_limits()
+    if (
+        live_limits is not None
+        and backend == "highs"
+        and _read_optional_float_env("CBC_STRICT_TIME_LIMIT_SEC") is None
+    ):
+        status, single_run = solve_single_run(
+            prob, live_limits, gap_rel=resolve_cbc_gap_rel(), msg=msg
+        )
+        record.update(single_run, objective=_objective_value(prob))
+        _append_solve_record(record)
+        return status
 
     strict_limit = resolve_cbc_strict_time_limit_sec()
     gap_rel = resolve_cbc_gap_rel()

@@ -339,6 +339,16 @@ def _prefetch_for_next_cycle(tick: datetime, start_at: datetime) -> None:
         logger.warning("Prefetch für %s abgebrochen (%s).", tick.strftime("%H:%M"), exc)
 
 
+def _measure_solver_index(start_at: datetime) -> None:
+    """Once per device: its speed for the MILP time limits, in the idle time."""
+    from optimizer.solver_index import measure_if_due
+
+    try:
+        measure_if_due(start_at)
+    except Exception as exc:  # noqa: BLE001 — the cycles run with the reference times
+        logger.warning("Solver-Index nicht gemessen (%s) — neuer Versuch in 24 Stunden.", exc)
+
+
 def _read_pv_delta(out_of_band: bool) -> float:
     if out_of_band:
         pv_delta = pv_tuner.get_pv_delta_peek()
@@ -669,6 +679,7 @@ if __name__ == "__main__":
                 continue
             next_tick, start_at = next_regular_start(now, decision.lead_sec)
             _prefetch_for_next_cycle(next_tick, start_at)
+            _measure_solver_index(start_at)
             now = datetime.now()
             wait_sec = max(0.0, (start_at - now).total_seconds())
             if early_start_on:

@@ -15,7 +15,9 @@ from live_cycle.context import (
     PreparedPlan,
     SolveResult,
 )
+from live_cycle.solve_limits import current_limits
 from optimizer.cbc_solver import begin_solve_log, take_solve_log
+from optimizer.live_solve import live_solve_limits
 from runtime_store import cycle_duration_stats
 from runtime_store.cycle_timing import CycleTimer
 
@@ -32,7 +34,7 @@ def solve_cycle(
 ) -> SolveResult:
     """P11: MILP solve with its solve log; marks the plan ready for the lead estimate."""
     begin_solve_log()
-    with timing.phase("milp_live"):
+    with timing.phase("milp_live"), live_solve_limits(current_limits()):
         mode, target_power, target_soc, consumer_powers, consumer_pv_follow, milp_plan, urgent_obs = optimizer.milp_optimizer(
             prepared.optimization_matrix,
             consumers.current_hour,
@@ -53,6 +55,7 @@ def solve_cycle(
             import_cap_observe=prepared.import_ctx["mode"] == "observe",
         )
     solve_log = take_solve_log()
+    cycle_duration_stats.note_solves(solve_log)
     cycle_duration_stats.mark_ready()
     return SolveResult(
         mode=mode,

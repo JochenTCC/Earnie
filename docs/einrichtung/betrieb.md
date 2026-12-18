@@ -261,6 +261,12 @@ Earnie schreibt die Sollwerte für eine Viertelstunde genau zu deren Beginn, **n
   - In `earnie.log` steht dazu je Lauf eine Zeile `Prefetch für 13:00: … in … s` (oder „alles aus dem Cache“).
   - Schlägt das Vorladen fehl, holt der Lauf die Daten selbst.
   - Die PV-Prognose (forecast.solar) wird wegen des Abruflimits nicht vorgeladen.
+- **Rechenzeit des Plans:** Wie lange Earnie an einem Plan rechnet, richtet sich nach der Geschwindigkeit des Geräts.
+  - **Solver-Index:** Earnie löst einmal je Gerät acht mitgelieferte Testaufgaben in der Wartezeit zwischen zwei Läufen. 1,0 entspricht einem schnellen PC, 2,0 heißt doppelte Rechenzeit. Der Wert steht auf der Seite **Optimierer-Dienst** unter **Rechenleistung** und in `runtime/solver_index.json`. Bis zur Messung rechnet Earnie mit 1,0.
+  - **Wann ein Plan fertig ist:** Zuerst sucht Earnie den nachweislich besten Plan. Nach 1 s × Index genügt ein Plan, der höchstens 1 % vom besten möglichen entfernt ist, nach 5 s × Index einer mit höchstens 10 %. Spätestens nach 20 s × Index gilt der beste bis dahin gefundene Plan. Ist das Gerät schneller als der Referenz-PC, bleiben die Zeiten gleich.
+  - **Zweite Rechnung:** Beobachtet Earnie eine Bezugsgrenze nur, rechnet es im selben Lauf ein zweites Mal. Beide teilen sich die Zeit; die zweite bekommt mindestens 5 s × Index.
+  - **Grenze durch den Takt:** Rechenzeit und übrige Schritte des Laufs müssen zusammen in 90 s passen. Reicht das für das Gerät nicht, kürzt Earnie die Zeit und schreibt einmal *„MILP-Zeitgrenze auf … s gekürzt“* ins Log.
+  - Beendet die Zeitgrenze mehr als 5 % der Pläne eines Tages, zeigt die Seite **Optimierer-Dienst** eine Warnung.
 - **Aktueller Zustand:** Ladestand und Leistung liest Earnie zu Beginn des Laufs, also höchstens 90 s vor dem Takt. Der Zustand wird nicht auf den Takt hochgerechnet; der Unterschied ist bei so kurzer Zeit vernachlässigbar.
 
 Jeder Optimierungslauf protokolliert, ob die Pünktlichkeit gelingt. Das geschieht unabhängig vom optionalen Profiling oben:
@@ -273,7 +279,7 @@ Jeder Optimierungslauf protokolliert, ob die Pünktlichkeit gelingt. Das geschie
   - *Sollwerte* = wann die Befehle an das Smarthome-Backend gingen, relativ zum Tick.
   - *pünktlich* = Sollwerte spätestens 2 s nach dem Tick. Nicht in Quote und P95 enthalten sind außerplanmäßige Läufe und Läufe ohne geplanten Takt (erster Lauf nach dem Start, `EARNIE_EARLY_START=off`, verpasster Takt). Diese Läufe bleiben in der Datei; `on_time` ist dort leer.
   - *Ereignisse* nennt bekannte langsame Schritte des Laufs: `cold_start` (erster Lauf nach Start), `pv_forecast_fetch`, `weather_fetch`, `price_feature_refresh`, `day_ahead_fetch` (Abruf aus dem Netz statt Cache).
-- **`runtime/cycle_stats.jsonl`:** dieselben Werte als eine JSON-Zeile pro Lauf (rollierend 7 Tage). Außerdem stehen dort Horizontlänge, Earnie-Version und eine Plattform-Kennung (CPU, Python, Solver). Daraus berechnet Earnie den Vorlauf; Läufe auf anderer Hardware zählen nicht mit. Eine unlesbare Zeile (z. B. nach einem Stromausfall mitten im Schreiben) überspringt Earnie mit einer Warnung `cycle_stats: … unreadable line(s) … skipped (line …)` im Log; beim nächsten Aufräumen der 7-Tage-Datei fällt sie weg.
+- **`runtime/cycle_stats.jsonl`:** dieselben Werte als eine JSON-Zeile pro Lauf (rollierend 7 Tage). Außerdem stehen dort Horizontlänge, Rechenzeit des Plans (`milp_sec`), ob die Zeitgrenze ihn beendet hat (`milp_limit_hit`), Earnie-Version und eine Plattform-Kennung (CPU, Python, Solver). Daraus berechnet Earnie den Vorlauf; Läufe auf anderer Hardware zählen nicht mit. Eine unlesbare Zeile (z. B. nach einem Stromausfall mitten im Schreiben) überspringt Earnie mit einer Warnung `cycle_stats: … unreadable line(s) … skipped (line …)` im Log; beim nächsten Aufräumen der 7-Tage-Datei fällt sie weg.
 
 Eine Einstellung ist nicht nötig; die Datei bleibt lokal. Voraussetzung ist eine per NTP synchronisierte Systemuhr (bei NAS/Docker Standard).
 

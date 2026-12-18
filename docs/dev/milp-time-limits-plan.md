@@ -1,11 +1,11 @@
 # MILP time limits on different hardware — measurement and proposal
 
-Status: proposal, 2026-12-18, nothing implemented. Code today: `optimizer/cbc_solver.py`
-(`solve_with_strict_fallback`), start lead: `optimizer/start_scheduler.py`.
+Status: implemented 2026-12-18 for the Live cycle's plan (§ Implementation). Scenario runs, the
+savings forecast and the regression keep their solver rules.
 
-## Today
+## Before 2026-12-18
 
-Every device uses the same limits: 5 s to prove the optimum, then the plan is taken if its gap to
+Every device used the same limits: 5 s to prove the optimum, then the plan is taken if its gap to
 the best bound is at most 10 %; otherwise a new solve from scratch with a 10 % gap and at most 15 s.
 The same 5 s buy less work on a slower device, so plans depend on the hardware.
 
@@ -43,30 +43,50 @@ about 1.5 on 8 threads), so its values are slightly pessimistic.
 
 The rules are calculated from the recorded solver progress, not run.
 
-## Proposal
+## What stopping at 1 % costs
 
-1. **Solver index per device.** A small set of synthetic MILPs (about 6, 0.5–2 s each on the
-   reference device) shipped with Earnie; index = geometric mean of the solve times relative to the
-   reference (PC with Windows = 1.0, Pi 5 about 2.2, NAS about 2.9). Runs in the idle time after the
-   first start and when the platform or the HiGHS version changes
-   (`cycle_duration_stats.platform_info`). Shown under Info. It makes devices comparable and scales
-   the limits.
-2. **Stop on quality first.** End the solve at a proven gap of 1 %. On every device this ends most
-   solves before any time limit, so the plan no longer depends on the speed there.
-3. **One run instead of two.** Keep the solution found so far and continue, instead of starting again
-   with a 10 % gap. Accept 10 % from 5 s × index on; hard limit 20 s × index.
-4. **Cap by the time budget.** The hard limit never exceeds what is left before the tick: start lead
-   (at most 90 s) minus the measured 95 % time of the other phases (`cycle_stats.jsonl`). If the
-   index asks for more than the budget, the device is too slow for this house: warn once.
-5. **Show it.** Share of cycles that ended on a limit, per day. Above about 5 % the model or the device
-   needs attention.
+26 recorded MILPs, objective in cent, against the proven optimum (PC):
+
+| Stop rule from the start of the solve | Total time | Mean loss per plan | Largest loss |
+|---|---|---|---|
+| Solver default (0.01 %) | 68 s | 0.01 ct | 0.13 ct |
+| 0.1 % | 57 s | 0.08 ct | 1.30 ct |
+| 0.5 % | 37 s | 0.14 ct | 1.36 ct |
+| 1 % | 28 s | 0.47 ct | 4.51 ct |
+| **Implemented: optimum up to 1 s, then 1 %, from 5 s on 10 %** | 36 s | – | 1.30 ct |
+
+A stop at 1 % from the first moment, as first proposed, also hits models that reach the optimum in
+0.1 s: money lost for no gain. So 1 % only counts after 1 s.
+
+## Implementation
+
+1. **Solver index per device** (`optimizer/solver_index.py`, `optimizer/solver_benchmark_set.py`):
+   eight synthetic MILPs (0.5–1.6 s each on the reference device), index = geometric mean of the
+   solve times against the reference (PC with Windows = 1.0). Two rounds, the faster solve counts.
+   The daemon measures it in the idle time after a cycle, once per platform
+   (`cycle_duration_stats.platform_info`) and version of the set; stored in
+   `runtime/solver_index.json`. Until then 1.0 applies.
+2. **One run** (`optimizer/live_solve.py`): HiGHS solves once and is ended by its interrupt callback.
+   Up to 1 s × index only the proven optimum ends it, then a gap of 1 %, from 5 s × index on the
+   gap of the former second stage (`gapRel`, 10 %); at 20 s × index the best solution found is the
+   plan. A device faster than the reference keeps the reference times.
+3. **Cap by the time budget** (`live_cycle/solve_limits.py`): the hard limit is at most the longest
+   start lead (90 s) minus the 95 % value of the other phases (30 s until 8 cycles are measured),
+   and at least 5 s. Not the current lead: it follows the measured cycles, so a solve cut off there
+   would shorten the next lead again. Several solves of one cycle share the limit. Warning once
+   when the cap is active.
+4. **Display:** page Optimierer-Dienst, section Rechenleistung: index, plans that ended at the hard
+   limit in the last 24 h, warning above 5 %. `cycle_stats.jsonl` has `milp_sec` and
+   `milp_limit_hit`.
+
+The two stages remain for CBC, for an explicit `EARNIE_CBC_STRICT_TIME_LIMIT_SEC`, for scenario runs
+(changing them would change results between versions) and for the savings forecast (only shown).
 
 ## Open points
 
-- 1 % is relative to the objective, which contains constant parts; check in euro per day before
-  fixing the number, and rerun the regression baselines.
-- Three devices only. One cheap x86 box (Intel N100 class) should be measured before the index is
-  fixed.
-- The set has 24 MILPs from regression cases, with a bias to difficult ones; a battery-only house
+- The index of the synthetic set has to be compared with the factors above on the Pi and the NAS.
+- Three devices only. One cheap x86 box (Intel N100 class) is missing.
+- The recorded MILPs come from regression cases, with a bias to difficult ones; a battery-only house
   needs 0.1 s on the Pi.
-- Memory limits and a second heavy process on the same device were not measured.
+- The index is measured once. A device that is slowed down later (heat, other processes) shows up in
+  the share of plans at the limit, not in the index.

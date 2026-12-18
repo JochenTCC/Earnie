@@ -42,6 +42,7 @@ _OPTIONAL_RUNTIME = (
     "capacity_peaks_observe_measured.json",
     "import_cap_report.json",
     "cycle_stats.jsonl",
+    "solver_index.json",
     "daemon_heartbeat.json",
     "earnie.log",
     "main_stdio.log",

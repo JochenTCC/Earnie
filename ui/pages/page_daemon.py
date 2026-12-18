@@ -357,6 +357,10 @@ def render() -> None:
     _run_lifecycle_actions(do_start=do_start, do_stop=do_stop, do_restart=do_restart)
     _render_recompute_button(running=daemon.state == "running")
     st.divider()
+    from ui.solver_performance_view import render_solver_performance
+
+    render_solver_performance()
+    st.divider()
     _render_log_section()
     st.divider()
     from ui.earnie_points_view import render_earnie_points

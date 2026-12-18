@@ -520,11 +520,14 @@ def _stage_from_events(events: list[dict[str, Any]], solver_mode: SolverMode) ->
 
 
 def solve_hit_time_limit(record: dict[str, Any]) -> bool:
-    """True when the plan of one solve record comes from a stage stopped at its time limit."""
+    """True when the plan of one solve record depends on the speed of the device."""
     if record.get("stage") in ("strict", "strict_incumbent"):
         return bool(record.get("strict_time_limit_hit"))
     if record.get("stage") == "gap":
         return bool(record.get("gap_time_limit_hit"))
+    if record.get("stage") == "single_run":
+        # Every stop but the proven optimum counts from a point in time on.
+        return record.get("stop") != "optimal"
     return False
 
 

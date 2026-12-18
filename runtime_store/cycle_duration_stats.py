@@ -76,6 +76,9 @@ def _cpu_model() -> str:
         for line in cpuinfo.read_text(encoding="utf-8", errors="replace").splitlines():
             if line.lower().startswith("model name"):
                 return line.split(":", 1)[1].strip()
+            # ARM has no model name: the core type tells a Raspberry Pi 4 from a Pi 5.
+            if line.lower().startswith("cpu part"):
+                return f"{platform.machine()} {line.split(':', 1)[1].strip()}"
     return platform.processor() or platform.machine()
 
 
@@ -125,6 +128,9 @@ class CycleStats:
     writes_done_at: datetime | None = None
     horizon_slots: int | None = None
     events: list[str] = field(default_factory=list)
+    # Solver time of the plan and whether a solve ended at its time limit (``None``: no solve).
+    milp_sec: float | None = None
+    milp_limit_hit: bool | None = None
     # True only when the caller passed a tick this cycle was planned for.
     scheduled: bool = False
 
@@ -180,6 +186,8 @@ class CycleStats:
             "events": list(self.events),
             "clock_skew_sec": _clock_skew_sec(),
             "horizon_slots": self.horizon_slots,
+            "milp_sec": self.milp_sec,
+            "milp_limit_hit": self.milp_limit_hit,
             "version": version,
             "platform": platform_info()["id"],
         }
@@ -240,6 +248,20 @@ def set_horizon_slots(count: int) -> None:
     stats = _active.get()
     if stats is not None:
         stats.horizon_slots = int(count)
+
+
+def note_solves(solve_log: list[dict]) -> None:
+    """Solver time and time limits of the plan's MILP solves (``cbc_solver`` solve log)."""
+    stats = _active.get()
+    if stats is None or not solve_log:
+        return
+    elapsed_keys = ("elapsed_sec", "strict_elapsed_sec", "gap_elapsed_sec")
+    stats.milp_sec = round(
+        sum(float(rec.get(key) or 0.0) for rec in solve_log for key in elapsed_keys), 3
+    )
+    stats.milp_limit_hit = any(
+        rec.get("stop") == "limit" or bool(rec.get("gap_time_limit_hit")) for rec in solve_log
+    )
 
 
 @contextmanager
@@ -392,6 +414,18 @@ def punctuality_summary(
     }
 
 
+def milp_limit_summary(records: list[dict], *, now: datetime, window: timedelta) -> dict:
+    """Cycles in ``window`` with a MILP solve, and how many of them ended at the time limit."""
+    cutoff = now - window
+    hits = [
+        bool(row["milp_limit_hit"])
+        for row in records
+        if row.get("milp_limit_hit") is not None
+        and datetime.fromisoformat(row["tick"]) >= cutoff
+    ]
+    return {"cycles": len(hits), "limit_hit": sum(hits)}
+
+
 def _fmt_sec(value: float | None) -> str:
     return "–" if value is None else f"{value:+.0f} s"
 
@@ -433,4 +467,7 @@ def _log_cycle(record: dict) -> None:
                 f"{label}: {summary['on_time']}/{summary['cycles']} pünktlich, "
                 f"P95 {_fmt_sec(summary['p95_late_sec'])}"
             )
+    milp = milp_limit_summary(records, now=now, window=SUMMARY_WINDOWS[0][1])
+    if milp["limit_hit"]:
+        parts.append(f"MILP-Zeitgrenze 24 h: {milp['limit_hit']}/{milp['cycles']}")
     logger.info("Pünktlichkeit: %s", " | ".join(parts))
