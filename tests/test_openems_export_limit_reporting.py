@@ -40,7 +40,7 @@ def _setpoint(**extra) -> dict:
     return doc
 
 
-@patch("integrations.openems_adapter.requests.post")
+@patch("integrations.openems_adapter.requests.Session.post")
 def test_export_limit_is_skipped_not_posted(post_mock):
     post_mock.return_value = _ok_response()
     adapter = _adapter()
@@ -52,7 +52,7 @@ def test_export_limit_is_skipped_not_posted(post_mock):
     assert post_mock.call_count == 2
 
 
-@patch("integrations.openems_adapter.requests.post")
+@patch("integrations.openems_adapter.requests.Session.post")
 def test_target_soc_is_unconfigured(post_mock):
     post_mock.return_value = _ok_response()
     adapter = _adapter()
@@ -61,7 +61,7 @@ def test_target_soc_is_unconfigured(post_mock):
     assert adapter.last_skipped_fields() == []
 
 
-@patch("integrations.openems_adapter.requests.post")
+@patch("integrations.openems_adapter.requests.Session.post")
 def test_unwired_fields_warn_once_per_adapter(post_mock, caplog):
     post_mock.return_value = _ok_response()
     adapter = _adapter()
@@ -82,7 +82,7 @@ def test_unwired_fields_warn_once_per_adapter(post_mock, caplog):
     assert any("set_grid_export_power_limit" in rec.getMessage() for rec in caplog.records)
 
 
-@patch("integrations.openems_adapter.requests.post")
+@patch("integrations.openems_adapter.requests.Session.post")
 def test_ess_write_clears_stale_evcs_skip(post_mock):
     post_mock.return_value = _ok_response()
     adapter = _adapter()
@@ -103,7 +103,7 @@ def test_ess_write_clears_stale_evcs_skip(post_mock):
     assert adapter.last_unconfigured_fields() == []
 
 
-@patch("integrations.openems_adapter.requests.post")
+@patch("integrations.openems_adapter.requests.Session.post")
 @patch("optimizer.live_export_limit.live_unconstrained_export_kw", return_value=None)
 @patch("integrations.ehal_live.persist_write_error")
 @patch("integrations.ehal_live.get_openems_adapter")
@@ -133,7 +133,7 @@ def test_live_trace_shows_export_cap_as_skipped(
     assert by_field["set_ess_charge_power_limit"]["success"] is True
 
 
-@patch("integrations.openems_adapter.requests.post")
+@patch("integrations.openems_adapter.requests.Session.post")
 def test_skipped_message_only_for_export_limit(post_mock):
     post_mock.return_value = _ok_response()
     adapter = _adapter()

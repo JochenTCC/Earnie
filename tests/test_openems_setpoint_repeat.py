@@ -46,7 +46,7 @@ class _Edge:
 @pytest.fixture
 def edge():
     edge = _Edge()
-    with patch("integrations.openems_adapter.requests.post", side_effect=edge.post):
+    with patch("integrations.openems_adapter.requests.Session.post", side_effect=edge.post):
         yield edge
 
 

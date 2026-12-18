@@ -49,7 +49,7 @@ def test_evcs_amps_to_watts():
     assert evcs_amps_to_watts(16, voltage_v=230, phases=3) == pytest.approx(11040.0)
 
 
-@patch("integrations.openems_adapter.requests.get")
+@patch("integrations.openems_adapter.requests.Session.get")
 def test_read_telemetry_normalizes(get_mock):
     def _get(url, **_kwargs):
         response = MagicMock()
@@ -62,6 +62,8 @@ def test_read_telemetry_normalizes(get_mock):
             response.json.return_value = {"value": 55}
         elif "evcs0" in url and "ActivePower" in url:
             response.json.return_value = {"value": 1200}
+        elif "DcDischargePower" in url:
+            response.status_code = 404
         elif "ActivePower" in url:
             response.json.return_value = {"value": 200}
         else:
@@ -96,7 +98,7 @@ def _evcs_setpoint(amps: float) -> dict:
     }
 
 
-@patch("integrations.openems_adapter.requests.post")
+@patch("integrations.openems_adapter.requests.Session.post")
 def test_write_setpoints_ess(post_mock):
     post_mock.return_value = _ok_response(None)
     adapter = OpenemsAdapter(_cfg())
@@ -124,7 +126,7 @@ def test_write_setpoints_rejects_evcs_fields():
         adapter.write_setpoints(_evcs_setpoint(10))
 
 
-@patch("integrations.openems_adapter.requests.post")
+@patch("integrations.openems_adapter.requests.Session.post")
 def test_each_charger_writes_its_own_component(post_mock):
     post_mock.return_value = _ok_response(None)
     adapter = OpenemsAdapter(_cfg(evcs_channels=_TWO_CHARGERS))
@@ -135,7 +137,7 @@ def test_each_charger_writes_its_own_component(post_mock):
     assert any("evcs1/SetChargePowerLimit" in url and value == 11040 for url, value in calls)
 
 
-@patch("integrations.openems_adapter.requests.post")
+@patch("integrations.openems_adapter.requests.Session.post")
 def test_a_failing_charger_does_not_stop_the_other(post_mock):
     def _post(url, **_kwargs):
         response = MagicMock()
@@ -163,7 +165,7 @@ def test_charger_without_openems_address_is_skipped():
     assert adapter.last_skipped_fields() == ["set_evcs_max_current"]
 
 
-@patch("integrations.openems_adapter.requests.post")
+@patch("integrations.openems_adapter.requests.Session.post")
 def test_write_lock_reports_error_and_keeps_ess_capability(post_mock):
     response = MagicMock()
     response.status_code = 403
@@ -209,6 +211,8 @@ def _channel_get(values: dict[str, float | None]):
             if key in url:
                 response.json.return_value = {"value": value}
                 return response
+        if "DcDischargePower" in url:  # no hybrid inverter: the channel does not exist
+            response.status_code = 404
         response.json.return_value = {"value": None}
         return response
 
@@ -231,7 +235,7 @@ def plant_with_battery(monkeypatch):
     monkeypatch.setattr("integrations.pv_attribution.load_house_for_attribution", lambda: {})
 
 
-@patch("integrations.openems_adapter.requests.get")
+@patch("integrations.openems_adapter.requests.Session.get")
 def test_implausible_battery_power_fails_the_read(get_mock, plant_with_battery):
     # 5 kW battery, ess0 reports 2 MW (kW sent as W at the source): never planned with.
     get_mock.side_effect = _channel_get(
@@ -248,7 +252,7 @@ def test_implausible_battery_power_fails_the_read(get_mock, plant_with_battery):
         adapter.read_telemetry()
 
 
-@patch("integrations.openems_adapter.requests.get")
+@patch("integrations.openems_adapter.requests.Session.get")
 def test_plausible_battery_power_keeps_its_sign(get_mock, plant_with_battery):
     get_mock.side_effect = _channel_get(
         {
@@ -262,7 +266,7 @@ def test_plausible_battery_power_keeps_its_sign(get_mock, plant_with_battery):
     assert telemetry["sens_power_consumers"] == pytest.approx(500.0)
 
 
-@patch("integrations.openems_adapter.requests.get")
+@patch("integrations.openems_adapter.requests.Session.get")
 def test_a_silent_charger_leaves_the_plant_total_missing(get_mock):
     # evcs1 has no value: the plant total would count it as 0 W otherwise.
     get_mock.side_effect = _channel_get(
@@ -278,7 +282,7 @@ def test_a_silent_charger_leaves_the_plant_total_missing(get_mock):
     assert "sens_evcs_active_power" not in telemetry
 
 
-@patch("integrations.openems_adapter.requests.get")
+@patch("integrations.openems_adapter.requests.Session.get")
 def test_negative_pv_and_charger_power_read_as_zero(get_mock):
     get_mock.side_effect = _channel_get(
         {
@@ -320,3 +324,129 @@ def test_live_plant_pv_goes_through_the_pv_role_block(monkeypatch):
     assert ehal_live_pv._openems_production_ac_w() == pytest.approx(1000.0)
     adapter.read_channel.return_value = -40
     assert ehal_live_pv._openems_production_ac_w() == 0.0
+
+
+# Read from OpenEMS 2026.12.0 with a Fronius GEN24 (PV 2065 W, house about 450 W).
+_HYBRID = {
+    "GridActivePower": -1262,
+    "ProductionActivePower": 2065,
+    "EssActivePower": 1704,
+    "ess0/ActivePower": 1704,
+    "ess0/DcDischargePower": -302,
+}
+
+
+@patch("integrations.openems_adapter.requests.Session.get")
+def test_a_hybrid_inverter_reports_the_battery_without_the_pv(get_mock, plant_with_battery):
+    """``ess0/ActivePower`` is PV plus battery there: the house load came out at 2507 W."""
+    get_mock.side_effect = _channel_get(_HYBRID)
+    telemetry = OpenemsAdapter(_cfg()).read_telemetry()
+    assert telemetry["sens_ess_power"] == -302.0
+    assert telemetry["sens_power_consumers"] == pytest.approx(501.0)
+
+
+@pytest.mark.parametrize("status", [200, 500])
+@patch("integrations.openems_adapter.requests.Session.get")
+def test_an_unreadable_hybrid_battery_power_is_not_replaced(get_mock, status, plant_with_battery):
+    from integrations.openems_adapter import OpenemsHttpError
+
+    answer = _channel_get({**_HYBRID, "ess0/DcDischargePower": None})
+
+    def _get(url, **kwargs):
+        response = answer(url, **kwargs)
+        if "DcDischargePower" in url:
+            response.status_code = status
+        return response
+
+    get_mock.side_effect = _get
+    with pytest.raises(OpenemsHttpError):
+        OpenemsAdapter(_cfg()).read_telemetry()
+
+
+def test_live_pv_comes_from_openems_although_the_inverter_signal_is_activated(monkeypatch):
+    """Activated keys have no address for OpenEMS; the Live power read failed on them."""
+    from integrations import ehal_live, ehal_live_pv
+
+    components = {
+        "inverters": [
+            {
+                "id": "wr",
+                "type": "hybrid",
+                "ac_connection": "grid_tied",
+                "efficiency": 0.97,
+                "ehal_bindings": {"inv.wr.sens_inv_power_pv": ""},
+            }
+        ],
+        "pv_systems": [{"id": "dach", "kwp": 10, "inverter_id": "wr", "ehal_bindings": {}}],
+    }
+    monkeypatch.setattr(
+        "integrations.pv_attribution.load_components_for_attribution", lambda: components
+    )
+    adapter = MagicMock()
+    adapter.read_channel.return_value = 2065
+    monkeypatch.setattr(ehal_live, "get_openems_adapter", lambda: adapter)
+    monkeypatch.setattr(
+        ehal_live, "config", MagicMock(get=lambda key, *_a, **_k: "openems")
+    )
+    assert ehal_live_pv.plant_pv_ac_w_live({}) == pytest.approx(2065.0)
+
+
+@pytest.fixture
+def edge_server():
+    """A real HTTP server that counts connections; ``drop`` closes the next one unanswered."""
+    import threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    state = {"connections": 0, "requests": 0, "drop": False}
+
+    class Handler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def setup(self):
+            state["connections"] += 1
+            super().setup()
+
+        def _answer(self):
+            self.rfile.read(int(self.headers.get("Content-Length") or 0))
+            if state["drop"]:
+                state["drop"] = False
+                self.close_connection = True
+                return
+            state["requests"] += 1
+            body = b'{"value": 7}'
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        do_GET = do_POST = _answer
+
+        def log_message(self, *_args):
+            """Quiet."""
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    server.daemon_threads = True
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{server.server_address[1]}", state
+    server.shutdown()
+    server.server_close()
+
+
+def test_reads_and_writes_share_one_connection(edge_server):
+    """The Edge lets more than about 10 new connections in 5 s wait (up to 5 s per read)."""
+    url, state = edge_server
+    adapter = OpenemsAdapter(_cfg(base_url=url))
+    for _ in range(15):
+        assert adapter.read_channel("ess0", "Soc") == 7.0
+        adapter.write_channel("ess0", "SetActivePowerEquals", 100)
+    assert state == {"connections": 1, "requests": 30, "drop": False}
+
+
+def test_an_idle_connection_closed_by_the_edge_is_opened_again(edge_server):
+    url, state = edge_server
+    adapter = OpenemsAdapter(_cfg(base_url=url))
+    adapter.read_channel("ess0", "Soc")
+    state["drop"] = True
+    adapter.write_channel("ess0", "SetActivePowerEquals", 100)
+    assert state["connections"] == 2
+    assert state["requests"] == 2

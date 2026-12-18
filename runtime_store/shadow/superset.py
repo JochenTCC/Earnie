@@ -70,6 +70,7 @@ def _openems_channel_pairs(adapter: Any) -> list[tuple[str, str]]:
         ("_sum", "EssActivePower"),
         (ess, "Soc"),
         (ess, "ActivePower"),
+        (ess, "DcDischargePower"),
     ]
     for evcs in evcs_components:
         pairs.extend([(evcs, "ActivePower"), (evcs, "ChargePower")])

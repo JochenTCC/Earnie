@@ -130,11 +130,14 @@ def plant_pv_ac_w_live(telemetry: dict[str, Any]) -> float:
     eligible = grid_tied_inverters_with_pv(inverters, pv_systems)
     if not eligible:
         return 0.0
+    backend = str(live.config.get("EHAL_BACKEND") or "loxone").strip().lower()
+    if backend == "openems" and not scoped:
+        # Scoped keys are activated without an address; OpenEMS has no reader for them.
+        return live._openems_production_ac_w()
     if plant_pv_derive_coverage_complete(
         inverters, pv_systems, scoped_live=scoped
     ):
         return derive_plant_pv_ac_w(scoped, inverters, pv_systems)
-    backend = str(live.config.get("EHAL_BACKEND") or "loxone").strip().lower()
     if backend == "openems":
         return live._openems_production_ac_w()
     return derive_plant_pv_ac_w(scoped, inverters, pv_systems)

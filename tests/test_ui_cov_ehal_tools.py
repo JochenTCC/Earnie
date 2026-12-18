@@ -177,11 +177,11 @@ def test_telemetry_mapping_for_openems_uses_adapter_cfg(monkeypatch) -> None:
         cfg=SimpleNamespace(ess_component="ess3", evcs_channels=(("wb", "evcs1", "X"),))
     )
     mapping = loxone_debug._telemetry_mapping_for_adapter(adapter)
-    assert mapping["sens_ess_power"] == "ess3/ActivePower"
+    assert mapping["sens_ess_power"] == "ess3/ActivePower (Hybrid: ess3/DcDischargePower)"
     assert mapping["sens_evcs_active_power"] == "evcs1/ActivePower"
     # Adapter without cfg -> defaults.
     plain = loxone_debug._telemetry_mapping_for_adapter(object())
-    assert plain["sens_ess_power"] == "ess0/ActivePower"
+    assert plain["sens_ess_power"] == "ess0/ActivePower (Hybrid: ess0/DcDischargePower)"
     assert "sens_evcs_active_power" not in plain
 
 

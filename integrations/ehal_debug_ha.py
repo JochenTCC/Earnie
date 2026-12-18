@@ -46,7 +46,7 @@ def openems_telemetry_mapping(
     out = {
         "sens_grid_power_active": "_sum/GridActivePower",
         "sens_pv_production_active": "_sum/ProductionActivePower",
-        "sens_ess_power": f"{ess}/ActivePower",
+        "sens_ess_power": f"{ess}/ActivePower (Hybrid: {ess}/DcDischargePower)",
         "sens_power_consumers": _MAPPING_DERIVED,
     }
     if evcs_channels:

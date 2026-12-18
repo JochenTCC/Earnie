@@ -4,11 +4,13 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Any, Collection
+from typing import Any, Callable, Collection
 from urllib.parse import quote
 
 import requests
+from requests.adapters import HTTPAdapter
 from requests.auth import HTTPBasicAuth
+from urllib3.exceptions import ProtocolError
 
 from ehal import (
     EHAL_SCHEMA_VERSION,
@@ -214,6 +216,25 @@ class OpenemsAdapter:
         self._hold = SetpointHold()
         self._auth = HTTPBasicAuth(cfg.username, cfg.password)
         self._base = cfg.base_url.rstrip("/")
+        # One kept-alive connection instead of one per value: the Edge accepts only about 10
+        # new connections per 5 s and lets the next one wait (measured with 2026.12.0). It
+        # also serves at most 5 at a time, so each adapter keeps only one open.
+        self._session = requests.Session()
+        for scheme in ("http://", "https://"):
+            self._session.mount(scheme, HTTPAdapter(pool_connections=1, pool_maxsize=1))
+
+    @staticmethod
+    def _send(method: Callable[..., requests.Response], url: str, **kwargs: Any):
+        """One request; a second try when the Edge had closed the idle connection.
+
+        Reads and setpoints may be sent twice. Timeouts and refused connections raise.
+        """
+        try:
+            return method(url, **kwargs)
+        except requests.ConnectionError as exc:
+            if not (exc.args and isinstance(exc.args[0], ProtocolError)):
+                raise
+            return method(url, **kwargs)
 
     def last_write_error(self) -> EhalWriteError | None:
         return self._last_write_error
@@ -250,8 +271,8 @@ class OpenemsAdapter:
         def _live() -> float | None:
             url = self._channel_url(component, channel)
             try:
-                response = requests.get(
-                    url, auth=self._auth, timeout=self.cfg.timeout_sec
+                response = self._send(
+                    self._session.get, url, auth=self._auth, timeout=self.cfg.timeout_sec
                 )
             except requests.RequestException as exc:
                 safe_record(feed_key, ok=False, error=str(exc))
@@ -378,7 +399,8 @@ class OpenemsAdapter:
             return False
         url = self._channel_url(component, channel)
         try:
-            response = requests.post(
+            response = self._send(
+                self._session.post,
                 url,
                 auth=self._auth,
                 json={"value": None if value is None else int(round(value))},
@@ -417,9 +439,7 @@ class OpenemsAdapter:
             "adapter_id": self.cfg.adapter_id,
             "sens_grid_power_active": grid_w,
         }
-        ess_power = self._optional_channel(self.cfg.ess_component, "ActivePower")
-        if ess_power is None:
-            ess_power = self._optional_channel("_sum", "EssActivePower")
+        ess_power = self._ess_battery_power_w()
         if ess_power is not None:
             doc["sens_ess_power"] = openems_read_to_ehal("sens_ess_power", ess_power)
 
@@ -722,6 +742,22 @@ class OpenemsAdapter:
         comp = quote(component, safe="")
         chan = quote(channel, safe="")
         return f"{self._base}/rest/channel/{comp}/{chan}"
+
+    def _ess_battery_power_w(self) -> float | None:
+        """Battery power (``+`` = discharge).
+
+        On a hybrid inverter ``ActivePower`` of the ESS is the AC output of PV and battery
+        together; the battery alone is ``DcDischargePower``. Only a hybrid ESS has that
+        channel (HTTP 404 otherwise). Any other failure raises: falling back to
+        ``ActivePower`` would count the PV twice in the house load.
+        """
+        try:
+            return self.read_channel(self.cfg.ess_component, "DcDischargePower")
+        except OpenemsHttpError as exc:
+            if exc.status_code != 404:
+                raise
+        power = self._optional_channel(self.cfg.ess_component, "ActivePower")
+        return self._optional_channel("_sum", "EssActivePower") if power is None else power
 
     def _optional_channel(self, component: str, channel: str) -> float | None:
         try:

@@ -60,7 +60,7 @@ def _ok(*_args, **_kwargs):
     return response
 
 
-@patch("integrations.openems_adapter.requests.post")
+@patch("integrations.openems_adapter.requests.Session.post")
 def test_openems_timeout_on_active_power_is_retried_next_cycle(post_mock):
     import requests
 
@@ -87,7 +87,7 @@ def test_openems_timeout_on_active_power_is_retried_next_cycle(post_mock):
     assert adapter.last_write_error() is None
 
 
-@patch("integrations.openems_adapter.requests.post")
+@patch("integrations.openems_adapter.requests.Session.post")
 def test_openems_failed_charger_is_retried_next_cycle(post_mock):
     response = MagicMock()
     response.status_code = 503
@@ -107,7 +107,7 @@ def test_openems_failed_charger_is_retried_next_cycle(post_mock):
     assert len(post_mock.call_args_list) == 1
 
 
-@patch("integrations.openems_adapter.requests.post")
+@patch("integrations.openems_adapter.requests.Session.post")
 def test_openems_persistent_lock_is_reported_every_cycle(post_mock):
     response = MagicMock()
     response.status_code = 403
