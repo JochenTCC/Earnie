@@ -43,6 +43,13 @@ about 1.5 on 8 threads), so its values are slightly pessimistic.
 
 The rules are calculated from the recorded solver progress, not run.
 
+**Raspberry Pi 4 (2026-12-18).** Same 24 MILPs, no throttling: geometric mean 5.3 against the PC
+(2.2 – 11.6), 411 s until proven optimal (longest 107 s). It takes the same search path as the Pi 5
+in 24 of 24 and needs 2.45 times as long. Calculated with the implemented rules: 203 s in total
+(longest 60 s); one of 24 ends at the hard limit while the 60 s cap of an unmeasured device applies,
+none with a cap of 85 s. A synthetic large house (192 slots) took 20 s on the Pi 4 and 8.5 s on the
+Pi 5, both ended at a gap of 0.7 %.
+
 ## What stopping at 1 % costs
 
 26 recorded MILPs, objective in cent, against the proven optimum (PC):
@@ -84,7 +91,8 @@ The two stages remain for CBC, for an explicit `EARNIE_CBC_STRICT_TIME_LIMIT_SEC
 
 ## Open points
 
-- The index of the synthetic set has to be compared with the factors above on the Pi and the NAS.
+- Index of the synthetic set (2026-12-18): Pi 5 2.47, Pi 4 5.75, so 8 – 14 % above the factors from
+  the recorded MILPs. The NAS is still to be compared.
 - Three devices only. One cheap x86 box (Intel N100 class) is missing.
 - The recorded MILPs come from regression cases, with a bias to difficult ones; a battery-only house
   needs 0.1 s on the Pi.
