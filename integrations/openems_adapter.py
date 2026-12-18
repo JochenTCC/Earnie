@@ -22,6 +22,7 @@ from ehal import (
     validate_write_error,
 )
 from ehal.validate import EhalValidationError
+from integrations.openems_setpoint_hold import SetpointHold
 
 logger = logging.getLogger(__name__)
 
@@ -52,6 +53,13 @@ class _OpenemsWriteOutcome:
     failed: list[str] = field(default_factory=list)
     messages: list[str] = field(default_factory=list)
     hub_status: str | None = None
+
+
+_ESS_WRITE_CHANNELS = {
+    "set_ess_active_power": "SetActivePowerEquals",
+    "set_ess_charge_power_limit": "SetActivePowerGreaterOrEquals",
+    "set_ess_discharge_power_limit": "SetActivePowerLessOrEquals",
+}
 
 
 def _utc_ts() -> str:
@@ -203,6 +211,7 @@ class OpenemsAdapter:
         self._supports_inv_power_limit = bool(self._inv_limit_channels)
         self._last_write_error: EhalWriteError | None = None
         self._last_skipped: list[str] = []
+        self._hold = SetpointHold()
         self._auth = HTTPBasicAuth(cfg.username, cfg.password)
         self._base = cfg.base_url.rstrip("/")
 
@@ -275,22 +284,78 @@ class OpenemsAdapter:
         )
 
     def write_channel(self, component: str, channel: str, value: float) -> None:
+        """Write one channel; a value OpenEMS accepted is repeated until it is replaced."""
+        target = (component, channel)
+        with self._hold.lock:
+            # A failed write must not leave the value of the previous plan in the repeat.
+            self._hold.drop(target)
+            if self._post_channel(component, channel, value):
+                self._hold.note(target, value)
+
+    def refresh_setpoints(self) -> int:
+        """Send the held setpoints again (signal thread); returns how many were sent.
+
+        OpenEMS drops a REST setpoint after ``apiTimeout``. Raises the first error after
+        trying the others; without any answer from the Edge it stops at once, so a cycle
+        waits for one HTTP timeout at most. Failed values stay held for the next repeat.
+        """
+        sent = 0
+        first_error: OpenemsHttpError | None = None
+        with self._hold.lock:
+            for (component, channel), value in self._hold.current().items():
+                try:
+                    self._post_channel(component, channel, value)
+                    sent += 1
+                except OpenemsHttpError as exc:
+                    if exc.status_code is None:
+                        raise
+                    first_error = first_error or exc
+        if first_error is not None:
+            raise first_error
+        return sent
+
+    def release_setpoints(self) -> None:
+        """Stop repeating; OpenEMS drops the values after its ``apiTimeout``."""
+        self._hold.clear()
+
+    def _release_omitted_ess_values(self, doc: dict[str, Any]) -> None:
+        """Take back held ESS values the new setpoint omits (Automatik: the active power).
+
+        Left alone, the last repeat keeps the old value for up to ``apiTimeout``, and an old
+        ``SetActivePowerEquals`` wins over the new limits. ``null`` withdraws it at once.
+        """
+        for field_name, channel in _ESS_WRITE_CHANNELS.items():
+            if field_name in doc or not self._hold.drop((self.cfg.ess_component, channel)):
+                continue
+            try:
+                self._post_channel(self.cfg.ess_component, channel, None)
+            except OpenemsHttpError as exc:
+                logger.warning(
+                    "OpenEMS: alter Sollwert %s/%s nicht zurückgenommen, er verfällt dort "
+                    "nach dem REST-Timeout: %s",
+                    self.cfg.ess_component,
+                    channel,
+                    exc,
+                )
+
+    def _post_channel(self, component: str, channel: str, value: float | None) -> bool:
+        """POST one value (``None`` withdraws it); ``False`` when Shadow blocked it."""
         from runtime_store.shadow.hooks import block_write_if_shadow
 
         target = f"{component}/{channel}"
         if block_write_if_shadow(
             backend="openems",
             target=target,
-            value=float(value),
+            value=None if value is None else float(value),
             source="openems_adapter.write_channel",
         ):
-            return
+            return False
         url = self._channel_url(component, channel)
         try:
             response = requests.post(
                 url,
                 auth=self._auth,
-                json={"value": int(round(value))},
+                json={"value": None if value is None else int(round(value))},
                 headers={"Content-Type": "application/json"},
                 timeout=self.cfg.timeout_sec,
             )
@@ -301,6 +366,7 @@ class OpenemsAdapter:
                 f"OpenEMS POST {component}/{channel} → HTTP {response.status_code}",
                 status_code=response.status_code,
             )
+        return True
 
     def read_ess_soc_pct(self) -> float | None:
         """Primary ESS SoC from OpenEMS channels (not on plant telemetry doc)."""
@@ -564,7 +630,9 @@ class OpenemsAdapter:
                 f"EVCS-Sollwerte {evcs} gehören an eine Wallbox: write_evcs_setpoints "
                 "mit der Kennung des Ladepunkts verwenden."
             )
-        self._write_ess_setpoints(doc, outcome)
+        with self._hold.lock:
+            self._release_omitted_ess_values(doc)
+            self._write_ess_setpoints(doc, outcome)
 
         if not outcome.failed:
             self._last_write_error = None

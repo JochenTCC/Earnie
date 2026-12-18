@@ -3,8 +3,9 @@
 Before, the power-interval sampler ticked only in the wait loop between cycles, so every cycle
 left a gap of about 2 minutes per quarter hour in the samples. The signal thread runs the
 sampler tick every ``sample_interval_sec`` whatever the main thread does; after a tick that
-stored a sample it runs the ``after_sample`` tasks (shadow feed flush, idle-drain learner). It
-also refreshes the daemon heartbeat.
+stored a sample it runs the ``after_sample`` tasks (shadow feed flush, idle-drain learner).
+Before each tick it runs ``before_sample`` (repeat of the OpenEMS setpoints), whether or not the
+sample works. It also refreshes the daemon heartbeat.
 
 The cycle and every other wait-loop task stay in the main thread. The thread runs in an empty
 ``contextvars`` context, so its reads never land in a cycle's push-read capture, planning
@@ -36,6 +37,7 @@ class SignalThread:
         self,
         *,
         sample: Callable[[], bool],
+        before_sample: Sequence[Callable[[], Any]] = (),
         after_sample: Sequence[Callable[[], Any]] = (),
         heartbeat: Callable[[], Any],
         sample_interval_sec: float,
@@ -46,6 +48,7 @@ class SignalThread:
         if sample_interval_sec <= 0 or heartbeat_interval_sec <= 0:
             raise ValueError("signal thread intervals must be > 0")
         self._sample = sample
+        self._before_sample = tuple(before_sample)
         self._after_sample = tuple(after_sample)
         self._heartbeat = heartbeat
         self._sample_interval = float(sample_interval_sec)
@@ -125,6 +128,8 @@ class SignalThread:
         with self._sample_lock:
             if not self._sampling.is_set():
                 return
+            for task in self._before_sample:
+                self._run(getattr(task, "__name__", repr(task)), task)
             if not self._run("sampler", self._sample):
                 return
             for task in self._after_sample:

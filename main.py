@@ -210,13 +210,21 @@ def _flush_shadow_feed_after_sample() -> None:
     maybe_flush_after_sampler()
 
 
+def _refresh_openems_setpoints() -> None:
+    """Signal thread: repeat the OpenEMS setpoints before its REST timeout (60 s) drops them."""
+    from integrations.ehal_live_adapters import refresh_openems_setpoints
+
+    refresh_openems_setpoints()
+
+
 def _make_signal_thread():
-    """Signal thread of the daemon: heartbeat, sampler tick, feed flush, idle-drain learner."""
+    """Signal thread of the daemon: heartbeat, setpoint repeat, sampler tick and its tasks."""
     from runtime_store.daemon_heartbeat import touch_daemon_heartbeat
     from runtime_store.signal_thread import SignalThread
 
     return SignalThread(
         sample=_sampler_tick,
+        before_sample=(_refresh_openems_setpoints,),
         after_sample=(_flush_shadow_feed_after_sample, _observe_idle_drain),
         heartbeat=touch_daemon_heartbeat,
         sample_interval_sec=power_interval_sampler.SAMPLE_INTERVAL_SEC,

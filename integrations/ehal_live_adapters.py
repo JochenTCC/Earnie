@@ -50,6 +50,26 @@ def get_openems_adapter() -> OpenemsAdapter:
         return _openems_adapter
 
 
+def refresh_openems_setpoints() -> int:
+    """Repeat the setpoints held for OpenEMS; returns how many were sent.
+
+    Silent mode releases them instead: the plant then goes back to its own control, and
+    ending silent mode does not bring an old plan back.
+    """
+    from settings.system_settings import silent_mode_switched_on
+
+    if not live.is_openems_backend():
+        return 0
+    adapter = live.get_openems_adapter()
+    # The saved switch too: the daemon's config sees it only in the next cycle.
+    if live.config.is_loxone_silent_mode() or silent_mode_switched_on(
+        live.config.LOCAL_SETTINGS_JSON_PATH
+    ):
+        adapter.release_setpoints()
+        return 0
+    return adapter.refresh_setpoints()
+
+
 def _resolve_ha_credentials() -> tuple[str, str]:
     """HA base URL and token when configured (add-on: Supervisor proxy), else empty.
 

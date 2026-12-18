@@ -23,6 +23,10 @@ Fix is **implemented** (code + tests + optional PATCH in `version.py`), but **pr
 
 ## Bugfix Verifications Pending (Do not remove this chapter — even if empty) + Testing Todos
 
+- [ ] **Bugfix — OpenEMS setpoints held only for the first minute of a cycle** *(found 2026-12-18 with OpenEMS 2026.12.0 and the device simulator; fixed 2026-12-18, live check open)*: the Edge REST controller drops a written value after `apiTimeout` (60 s), Earnie wrote once per cycle (15 min). For the rest of the cycle OpenEMS balanced self-consumption instead of following the plan (battery, wallbox and inverter limits). Only the backend `openems` is affected.
+  - **Fixed:** the signal thread sends the accepted setpoints again every 30 s (`OpenemsAdapter.refresh_setpoints`, `integrations/openems_setpoint_hold.py`). No repeat in Silent mode (read from `local_settings.json`, not from the cached config), in Shadow, or 20 min after the last cycle write; Automatik withdraws a held active power at once (`null`), because an old `SetActivePowerEquals` wins over new limits. Tests: `tests/test_openems_setpoint_repeat.py`.
+  - **Live check:** the daemon with a live scenario on an OpenEMS install: battery power follows the plan for the whole quarter hour, and OpenEMS takes over about 60 s after the daemon stops.
+
 - [ ] **Bugfix — Docker image without `setup_assistant/`** *(found 2026-12-11: the `2.9.0-dev.1` image failed at app start with `ModuleNotFoundError`; fixed 2026-12-11, image check open)*: `docker/Dockerfile` copies the packages one by one, and the new package `setup_assistant/` was missing from the list.
   - **Fixed (`f904a7b0`, `1dd6a9dc`):** `COPY setup_assistant/`; `tests/test_stripped_release_image.py` checks that every repo package imported by shipped code is copied into the image (dev scripts allowed to import packages outside the image are named in the test).
   - **Live check:** the next dev image built from `main` starts the app and opens the page „Einrichtung“.

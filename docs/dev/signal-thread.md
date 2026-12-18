@@ -17,7 +17,7 @@ only inside the gap made a correct PV or flex counter look wrong (review finding
 | Thread | Runs | Since |
 |---|---|---|
 | **main** | setup gates, cycle (`main()`), early-start hold, prefetch, wait loop with reserve release on appliance start, EV assignment poll, usage ping, out-of-band triggers (`Earnie_Request_Optimize`, reserve release wake) | unchanged |
-| **signal** (`earnie-signal`) | daemon heartbeat every 10 s; sampler tick every `SAMPLE_INTERVAL_SEC` (30 s); after a tick that stored a sample: shadow feed flush (`maybe_flush_after_sampler`), idle-drain learner (`_observe_idle_drain`) | 2026-12-10 |
+| **signal** (`earnie-signal`) | daemon heartbeat every 10 s; every `SAMPLE_INTERVAL_SEC` (30 s) the repeat of the OpenEMS setpoints (`_refresh_openems_setpoints`, since 2026-12-18), then the sampler tick; after a tick that stored a sample: shadow feed flush (`maybe_flush_after_sampler`), idle-drain learner (`_observe_idle_drain`) | 2026-12-10 |
 | HTTP (existing) | EHAL/Loxone push endpoint → `ehal_push_inbox.record_push` | unchanged |
 | usage ping (existing) | `spawn_maybe_send_ping` sends in a short-lived thread | unchanged |
 | inbox flush timer (existing) | `ehal_push_inbox` writes the inbox file | unchanged |
@@ -31,7 +31,8 @@ overlapping runs. They matter only between cycles, and a trigger that arrives du
 cycle is picked up by the wait that follows it, as before. So they keep the strict order
 of wait loop and cycle; nothing is gained by threads of their own.
 
-The signal thread carries only tasks that must not stop while a cycle runs (the samples)
+The signal thread carries only tasks that must not stop while a cycle runs (the samples, the
+repeat of setpoints OpenEMS would drop after 60 s: it only sends again what the cycle wrote)
 or that only follow a sample (feed flush, idle-drain learner), plus the heartbeat.
 
 ## Lifecycle
@@ -66,6 +67,7 @@ a cycle longer than `STALE_AFTER_SEC` (180 s) did.
 | live reads in `tick` | — | outside the lock: a slow read (OpenEMS REST) never holds up the cycle. `tick` loads the state again after the reads, so a slot the cycle closed meanwhile stays closed. A sample read before that close but stored after it lies before the open slot and goes with the next close. `_append_sample` inserts in time order: the cycle's decision sample can be stored between a tick's read and its save, and slot start/end values (SoC, import window) and `latest_sample` need the order. `finalize_closed_interval` keeps its end counter read under the lock (inbox memory, no network). |
 | push inbox (`ehal_push_inbox`) | HTTP thread | its `_lock` (already there for the HTTP thread); reads copy the rows under the lock, `_last_known` is updated under it. |
 | EHAL adapter cache (`ehal_live_adapters`) | first caller | `_factory_lock` around compare-and-replace, so both threads get the same instance (the cycle reads write results back from its adapter). |
+| held OpenEMS setpoints (`integrations/openems_setpoint_hold.py`) | main (writes), signal (repeat, release in Silent mode) | the hold's `lock`, kept for a whole write or repeat including HTTP, so a repeat never sends a value the cycle just replaced. Without an answer the repeat stops at the first error, so a cycle waits for one HTTP timeout at most. |
 | shadow feed (`shadow/feed.py`) | signal (sampler flush), main (cycle flush), HTTP (records) | its `_lock` (already there). |
 | `idle_drain_learner.json` | signal only | none needed; the UI only reads it. |
 | `ess_min_soc_state.json` | main (min-SoC writes) | read by the signal thread (`held_device_min_soc_pct` for the idle-drain learner); `ess_min_soc_state._lock` around load and save, so no save replaces the file while the thread has it open (Windows). |
