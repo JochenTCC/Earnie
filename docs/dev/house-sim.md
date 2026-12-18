@@ -12,6 +12,8 @@
 | **S4 integration** (`earnie_house_sim`) | A **custom integration** inside a real HAOS (Synology dogfood or `ha_lab/haos-docker`) or the HA container of the testbed. Native `sensor` / `number` / `switch` entities; Earnie exchanges data with it over the push contract (HA → `:8541`, `status.json` → HA). Production Earnie code unchanged. |
 | **HA contract testbed** (generated archetype) | An archetype **generated from an Earnie configuration pack** (`house_sim/archetype_gen.py`), loaded by S4 from `<config>/earnie_house_sim/archetypes/`, plus the carrier YAML with all `ENTITY_*` filled. Runs in a plain HA container with an automated check. Plan, runbook, support playbook: [`ha-contract-testbed.md`](ha-contract-testbed.md). |
 
+| **Device mode** (`python -m house_sim --mode device --config …`) | **Simulated devices on their real protocol** (Modbus TCP), so a backend such as OpenEMS talks to them through its real driver. Own web UI and script API, no HA and no Earnie import. See [Device mode](#device-mode--simulated-devices-on-modbus-tcp). |
+
 **Not the same as:** [`ha-lab-setup.md`](ha-lab-setup.md) / `ha_lab/` (Compose Earnie+HAOS+evcc = "HA Lab"). Do not put this simulator under `ha_lab/`. Simulator stages are **HouseSim S1–S4** (formerly "HA Lab P1–P4").
 
 ### Contract mode vs Mode A goldens
@@ -205,6 +207,47 @@ Energy counters (`total_increasing`) and SoC are stored across HA restarts. Afte
 - Battery setpoint from Earnie moves SoC / grid on the next tick.
 - `reject_writes` → Earnie `_record_write_error` / capability degrade; `set_unavailable` does not crash Earnie.
 - Counters stay monotonic after HA restart.
+
+---
+
+## Device mode — simulated devices on Modbus TCP
+
+Code: `house_sim/device_sim/` (standard library only). First device: **Fronius GEN24 with a battery and a Fronius Smart Meter**.
+
+```powershell
+$env:PYTHONIOENCODING='utf-8'; $env:PYTHONUTF8='1'
+.venv\Scripts\python.exe -m house_sim --mode device --config house_sim/device_sim/example.json
+```
+
+Web UI: <http://127.0.0.1:8095/>, Modbus TCP: port 5020, unit 1 = inverter, unit 200 = meter. There is no login: bind it only to a trusted network.
+
+| File | Role |
+| --- | --- |
+| `config.py`, `example.json` | `device` = what is installed and what its nameplate says (brand, model, firmware, rated values); `true_plant` = the physical values the house really has; every field is required |
+| `plant.py` | Physics with DC-coupled PV and battery: losses, standby, response time, AC limit. The clock comes from the caller |
+| `sunspec.py`, `modbus_tcp.py` | SunSpec models and Modbus TCP server (FC3/4/6/16) |
+| `fronius_gen24.py` | Register contents, storage control, revert timer |
+| `simulator.py`, `web.py`, `index.html`, `service.py` | Events and faults, API and page, real-time loop |
+
+**Storage control.** `StorCtl_Mod` (40348) activates the charge limit (bit 0, `InWRte` 40356) and the discharge limit (bit 1, `OutWRte` 40355). A negative limit forces the opposite direction; opposite values of the same size therefore set a fixed battery power, which is how the OpenEMS driver works. `InOutWRte_RvrtTms` (40358) is the time after which the device drops the limits without a new write. `ChaGriSet` = 1 allows charging from the grid.
+
+**Not checked against real hardware:** what the device does when the revert timer expires, how it treats `ChaGriSet` = 0, state and event registers beyond normal operation. The firmware level is only reported; it does not change the behaviour yet.
+
+**Script API.** `GET /api/state`; `POST /api/events` with `Content-Type: application/json`:
+
+| Event | Fields |
+| --- | --- |
+| `set_soc` | `soc_pct` |
+| `clouds` | `coverage_pct` |
+| `extra_load` | `power_w`, `minutes` |
+| `network_outage` | `minutes` (0 ends it) |
+| `device_restart` | – (setpoints are lost, 60 s offline) |
+| `reject_writes` | `active` |
+| `response_delay` | `seconds` |
+
+`--schedule <file>` runs a list of `{"after_s": 600, "event": {…}}`.
+
+**OpenEMS.** The GEN24 battery driver (`Ess.Fronius.Gen24.Battery`, `Ess.Fronius.Gen24.Inverter`) exists since OpenEMS **2026.9.0**. Tests: `tests/test_house_sim_device_sim.py`.
 
 ---
 

@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Haus-Simulator</title>
+<style>
+  :root { --bg:#f6f7f5; --card:#fff; --ink:#1d2a24; --dim:#5d6b64; --line:#d9dfdb; --accent:#1f7a4d; --bad:#b3261e; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#141a17; --card:#1d2521; --ink:#e6ece8; --dim:#9aa8a0; --line:#33403a; --accent:#5cc48f; --bad:#ff8a80; } }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:16px; background:var(--bg); color:var(--ink); font:16px/1.45 system-ui,sans-serif; }
+  main { max-width:1000px; margin:auto; display:grid; gap:16px; }
+  h1 { font-size:1.4rem; margin:0; } h2 { font-size:1rem; margin:0 0 12px; }
+  .dim { color:var(--dim); } .bad { color:var(--bad); font-weight:600; }
+  section { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:16px; }
+  .values { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:16px; }
+  .values strong { display:block; font-size:1.5rem; font-variant-numeric:tabular-nums; }
+  .actions { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr)); gap:12px 32px; }
+  form { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  form span { flex:1 1 130px; }
+  input { width:84px; padding:8px; font:inherit; color:inherit; background:var(--bg); border:1px solid var(--line); border-radius:6px; }
+  button { padding:8px 12px; font:inherit; color:var(--card); background:var(--accent); border:0; border-radius:6px; cursor:pointer; }
+  ol { list-style:none; margin:0; padding:0; max-height:320px; overflow:auto; font-size:.92rem; }
+  li { padding:4px 0; border-top:1px solid var(--line); } time { color:var(--dim); margin-right:8px; }
+</style>
+</head>
+<body>
+<main>
+  <header><h1 id="name">Haus-Simulator</h1><div class="dim" id="device"></div><div id="status" role="status"></div></header>
+  <section><h2>Haus jetzt</h2><div class="values" id="values"></div></section>
+  <section><h2>Steuerung durch das Backend</h2><div id="control"></div></section>
+  <section><h2>Eingriffe</h2><div class="actions" id="actions"></div><p id="message" role="alert" class="bad"></p></section>
+  <section><h2>Ereignisse</h2><ol id="log"></ol></section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const watt = w => Math.round(w).toLocaleString("de-DE") + " W";
+const ACTIONS = [
+  ["Ladestand setzen", "set_soc", [["soc_pct", 50, "%"]]],
+  ["Bewölkung", "clouds", [["coverage_pct", 80, "%"]]],
+  ["Zusatzlast", "extra_load", [["power_w", 3000, "W"], ["minutes", 10, "min"]]],
+  ["Netzwerk unterbrechen (0 = beenden)", "network_outage", [["minutes", 5, "min"]]],
+  ["Antwort verzögern", "response_delay", [["seconds", 2, "s"]]],
+  ["Gerät neu starten", "device_restart", []],
+];
+async function send(event) {
+  const answer = await fetch("api/events", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(event)});
+  $("message").textContent = answer.ok ? "" : (await answer.json()).error;
+  refresh();
+}
+for (const [label, type, fields] of ACTIONS) {
+  const form = document.createElement("form");
+  const text = document.createElement("span"); text.textContent = label; form.append(text);
+  for (const [name, value, unit] of fields) {
+    const input = document.createElement("input");
+    Object.assign(input, {type:"number", name, value, step:"any", required:true});
+    input.setAttribute("aria-label", label + " in " + unit);
+    form.append(input, unit);
+  }
+  const button = document.createElement("button"); button.textContent = "Auslösen"; form.append(button);
+  form.onsubmit = e => { e.preventDefault(); const event = {type}; for (const [name] of fields) event[name] = Number(form[name].value); send(event); };
+  $("actions").append(form);
+}
+let rejecting = false;
+const rejectForm = document.createElement("form");
+rejectForm.innerHTML = "<span>Schreibzugriffe ablehnen</span><button></button>";
+rejectForm.onsubmit = e => { e.preventDefault(); send({type:"reject_writes", active:!rejecting}); };
+$("actions").append(rejectForm);
+
+function tile(label, value, note) {
+  const div = document.createElement("div"), strong = document.createElement("strong"), small = document.createElement("span");
+  small.className = "dim"; small.textContent = note || "";
+  strong.textContent = value; div.append(label, strong, small); return div;
+}
+function controlText(s) {
+  const w = s.window, mode = s.control.StorCtl_Mod;
+  if (!mode) return "Keine Vorgabe: Das Gerät regelt selbst auf Eigenverbrauch.";
+  if (w.battery_min_w === w.battery_max_w) return "Feste Batterieleistung: " + watt(Math.abs(w.battery_max_w)) + (w.battery_max_w > 0 ? " Entladen" : w.battery_max_w < 0 ? " Laden" : " (Batterie gehalten)") + ".";
+  return "Grenzen: Laden bis " + watt(-w.battery_min_w) + ", Entladen bis " + watt(w.battery_max_w) + ".";
+}
+function show(s) {
+  const p = s.plant, d = s.device;
+  $("name").textContent = s.name;
+  $("device").textContent = `${d.manufacturer} ${d.model}, Firmware ${d.firmware}, ${d.battery}`;
+  const faults = [!d.online && "Gerät nicht erreichbar", d.reject_writes && "lehnt Schreibzugriffe ab", d.response_delay_s > 0 && `antwortet ${d.response_delay_s} s verzögert`].filter(Boolean);
+  $("status").textContent = faults.join(", ") || "Gerät erreichbar";
+  $("status").className = faults.length ? "bad" : "dim";
+  rejecting = d.reject_writes;
+  rejectForm.querySelector("button").textContent = rejecting ? "Ausschalten" : "Einschalten";
+  $("values").replaceChildren(
+    tile("PV", watt(p.pv_w), p.pv_available_w - p.pv_w > 1 ? "abgeregelt, möglich " + watt(p.pv_available_w) : `Bewölkung ${Math.round(s.cloud_coverage_pct)} %`),
+    tile("Batterie", p.soc_pct.toLocaleString("de-DE", {minimumFractionDigits:1, maximumFractionDigits:1}) + " %", Math.abs(p.battery_w) < 1 ? "ruht" : (p.battery_w > 0 ? "entlädt " : "lädt ") + watt(Math.abs(p.battery_w))),
+    tile("Verbrauch", watt(p.load_w)),
+    tile("Netz", watt(Math.abs(p.grid_w)), p.grid_w > 0 ? "Bezug" : "Einspeisung"));
+  $("control").textContent = controlText(s) + (s.window.grid_charging ? "" : " Laden aus dem Netz ist am Gerät gesperrt.");
+  $("log").replaceChildren(...s.log.map(entry => {
+    const li = document.createElement("li"), time = document.createElement("time");
+    time.textContent = entry.time.slice(11, 19); li.append(time, entry.text); return li;
+  }));
+}
+async function refresh() {
+  try { show(await (await fetch("api/state")).json()); }
+  catch { $("status").textContent = "Simulator antwortet nicht"; $("status").className = "bad"; }
+}
+refresh(); setInterval(refresh, 1000);
+</script>
+</body>
+</html>

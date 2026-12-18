@@ -1,4 +1,4 @@
-"""CLI: Mode A fixture mock REST, or Binding P5d contract push harness."""
+"""CLI: Mode A fixture mock REST, Binding P5d contract push harness, or device simulator."""
 from __future__ import annotations
 
 import argparse
@@ -6,6 +6,7 @@ import json
 import signal
 import sys
 import time
+from pathlib import Path
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -13,14 +14,18 @@ def _build_parser() -> argparse.ArgumentParser:
         prog="python -m house_sim",
         description=(
             "HouseSim bench: Mode A golden fixtures (mock HA REST) or "
-            "Binding P5d contract mode (push telemetry to Earnie)."
+            "Binding P5d contract mode (push telemetry to Earnie), or simulated "
+            "devices on Modbus TCP with a web UI (device mode)."
         ),
     )
     parser.add_argument(
         "--mode",
-        choices=("fixture", "contract"),
+        choices=("fixture", "contract", "device"),
         default="fixture",
-        help="fixture = Mode A goldens + mock REST; contract = activated-key push harness",
+        help=(
+            "fixture = Mode A goldens + mock REST; contract = activated-key push harness; "
+            "device = simulated devices on Modbus TCP"
+        ),
     )
     parser.add_argument(
         "--fixture",
@@ -62,6 +67,17 @@ def _build_parser() -> argparse.ArgumentParser:
         type=int,
         default=0,
         help="If >0 (contract mode), run this many push cycles then exit.",
+    )
+    parser.add_argument(
+        "--config",
+        type=Path,
+        help="Simulator configuration (device mode), e.g. house_sim/device_sim/example.json",
+    )
+    parser.add_argument(
+        "--schedule",
+        type=Path,
+        default=None,
+        help="Timed events as JSON (device mode)",
     )
     return parser
 
@@ -167,8 +183,19 @@ def _run_contract(args: argparse.Namespace) -> int:
     return 0
 
 
+def _run_device(args: argparse.Namespace) -> int:
+    from house_sim.device_sim.service import run_service
+
+    if args.config is None:
+        print("device mode needs --config", file=sys.stderr)
+        return 2
+    return run_service(args.config, args.schedule)
+
+
 def main(argv: list[str] | None = None) -> int:
     args = _build_parser().parse_args(argv)
+    if args.mode == "device":
+        return _run_device(args)
     if args.mode == "contract":
         return _run_contract(args)
     return _run_fixture(args)

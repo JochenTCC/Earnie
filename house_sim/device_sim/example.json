@@ -1,0 +1,49 @@
+{
+  "name": "Haus mit Fronius GEN24 und BYD",
+  "tick_s": 1.0,
+  "listen": {
+    "modbus_host": "127.0.0.1",
+    "modbus_port": 5020,
+    "web_host": "127.0.0.1",
+    "web_port": 8095
+  },
+  "device": {
+    "profile": "fronius_gen24",
+    "manufacturer": "Fronius",
+    "model": "Symo GEN24 10.0 Plus",
+    "firmware": "1.0-sim",
+    "serial": "SIM-0001",
+    "unit_id": 1,
+    "meter_unit_id": 200,
+    "rated_power_w": 10000,
+    "grid_charging_allowed": false,
+    "min_reserve_pct": 5,
+    "revert_timeout_s": 28800,
+    "battery": {
+      "model": "BYD Battery-Box HVS 10.2",
+      "rated_capacity_wh": 10240,
+      "rated_power_w": 10000,
+      "voltage_v": 409
+    }
+  },
+  "true_plant": {
+    "latitude": 47.2,
+    "longitude": 9.6,
+    "pv_kwp": 10.0,
+    "cloud_coverage_pct": 20,
+    "load_w_by_hour": [250, 230, 220, 220, 230, 300, 500, 700, 600, 450, 400, 500, 800, 600, 450, 400, 450, 700, 1100, 1200, 900, 650, 450, 300],
+    "capacity_wh": 9700,
+    "initial_soc_pct": 50,
+    "charge_efficiency": 0.96,
+    "discharge_efficiency": 0.96,
+    "inverter_efficiency": 0.97,
+    "max_charge_w": 9800,
+    "max_discharge_w": 9800,
+    "battery_standby_w": 15,
+    "response_time_s": 2.0
+  },
+  "measurement": {
+    "power_noise_w": 5.0,
+    "random_seed": 1
+  }
+}
