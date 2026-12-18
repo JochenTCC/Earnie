@@ -59,6 +59,9 @@ def refresh_openems_setpoints() -> int:
     from settings.system_settings import silent_mode_switched_on
 
     if not live.is_openems_backend():
+        if _openems_adapter is not None:
+            # Backend switched: coming back must not bring the old plan back.
+            _openems_adapter.release_setpoints()
         return 0
     adapter = live.get_openems_adapter()
     # The saved switch too: the daemon's config sees it only in the next cycle.

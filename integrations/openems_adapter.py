@@ -4,7 +4,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, Collection
 from urllib.parse import quote
 
 import requests
@@ -318,6 +318,42 @@ class OpenemsAdapter:
         """Stop repeating; OpenEMS drops the values after its ``apiTimeout``."""
         self._hold.clear()
 
+    def mark_cycle_start(self) -> int:
+        return self._hold.mark()
+
+    def withdraw_not_renewed(self, mark: int, *, keep_chargers: Collection[str] = ()) -> None:
+        """Take back every held value the cycle since ``mark`` did not write again.
+
+        The plan no longer covers it (battery now read-only, binding removed), so the repeat
+        must not go on. ``keep_chargers``: wallboxes someone else controls (test charge).
+        """
+        keep = {self._evcs_channels[c] for c in keep_chargers if c in self._evcs_channels}
+        with self._hold.lock:
+            for target in self._hold.not_written_since(mark):
+                if target not in keep:
+                    self._withdraw(target)
+
+    def withdraw_charger(self, charger_id: str) -> None:
+        """Take back the held current of one wallbox (its car changed)."""
+        target = self._evcs_channels.get(charger_id)
+        if target is not None:
+            with self._hold.lock:
+                self._withdraw(target)
+
+    def _withdraw(self, target: tuple[str, str]) -> None:
+        """Stop repeating one held value and clear it in OpenEMS at once (``null``)."""
+        if not self._hold.drop(target):
+            return
+        try:
+            self._post_channel(*target, None)
+        except OpenemsHttpError as exc:
+            logger.warning(
+                "OpenEMS: alter Sollwert %s/%s nicht zurückgenommen, er verfällt dort "
+                "nach dem REST-Timeout: %s",
+                *target,
+                exc,
+            )
+
     def _release_omitted_ess_values(self, doc: dict[str, Any]) -> None:
         """Take back held ESS values the new setpoint omits (Automatik: the active power).
 
@@ -325,18 +361,8 @@ class OpenemsAdapter:
         ``SetActivePowerEquals`` wins over the new limits. ``null`` withdraws it at once.
         """
         for field_name, channel in _ESS_WRITE_CHANNELS.items():
-            if field_name in doc or not self._hold.drop((self.cfg.ess_component, channel)):
-                continue
-            try:
-                self._post_channel(self.cfg.ess_component, channel, None)
-            except OpenemsHttpError as exc:
-                logger.warning(
-                    "OpenEMS: alter Sollwert %s/%s nicht zurückgenommen, er verfällt dort "
-                    "nach dem REST-Timeout: %s",
-                    self.cfg.ess_component,
-                    channel,
-                    exc,
-                )
+            if field_name not in doc:
+                self._withdraw((self.cfg.ess_component, channel))
 
     def _post_channel(self, component: str, channel: str, value: float | None) -> bool:
         """POST one value (``None`` withdraws it); ``False`` when Shadow blocked it."""

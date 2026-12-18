@@ -30,15 +30,28 @@ class SetpointHold:
     # Held for a whole write or repeat: a repeat never sends a value the cycle just replaced.
     lock: threading.RLock = field(default_factory=threading.RLock)
     _values: dict[Target, tuple[float, float]] = field(default_factory=dict)
+    _written: dict[Target, int] = field(default_factory=dict)
+    _count: int = 0
 
     def note(self, target: Target, value: float) -> None:
         with self.lock:
+            self._count += 1
+            self._written[target] = self._count
             self._values[target] = (float(value), self.clock())
 
     def drop(self, target: Target) -> bool:
         """Forget one value; ``True`` when there was one."""
         with self.lock:
             return self._values.pop(target, None) is not None
+
+    def mark(self) -> int:
+        """Position in the write order, for :meth:`not_written_since`."""
+        with self.lock:
+            return self._count
+
+    def not_written_since(self, mark: int) -> list[Target]:
+        with self.lock:
+            return [t for t in self._values if self._written[t] <= mark]
 
     def clear(self) -> None:
         with self.lock:

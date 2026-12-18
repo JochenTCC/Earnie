@@ -107,6 +107,8 @@ def _write_network_setpoints(
     optimization_matrix = prepared.optimization_matrix
     milp_plan = solved.milp_plan
     backend = "HA" if ehal_live.is_ha_backend() else "OpenEMS"
+    openems = ehal_live.get_openems_adapter() if ehal_live.is_openems_backend() else None
+    cycle_mark = openems.mark_cycle_start() if openems is not None else 0
     logger.info("Sende EHAL ESS-Limits an %s...", backend)
     err_ess, ess_records = ehal_live.write_ess_setpoints_from_control(
         control.mode,
@@ -134,6 +136,10 @@ def _write_network_setpoints(
         matrix_row=optimization_matrix[0] if optimization_matrix else None,
         milp_plan=milp_plan if isinstance(milp_plan, dict) else None,
     )
+    if openems is not None:
+        openems.withdraw_not_renewed(
+            cycle_mark, keep_chargers=ev_assignment_live.testing_charger_ids()
+        )
     flex_enable_records: list[dict] = []
     if ehal_live.is_ha_backend():
         # Heat pump / pool / generic enables; the EV current went out above.

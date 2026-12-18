@@ -246,6 +246,52 @@ def _publish_changed_snapshot(
         )
 
 
+def _charger_id(wallbox: dict[str, Any]) -> str:
+    from ehal.qualified_ids import charger_id_of_ev
+
+    return charger_id_of_ev(charger_consumer(wallbox))
+
+
+def _occupancy() -> dict[str, tuple[str, str | None, str]]:
+    """(status, EV, charger id) of every wallbox that charges an assigned car or a test.
+
+    Only for OpenEMS, whose held currents need it; empty for every other backend.
+    """
+    from integrations import ehal_live
+
+    if _engine is None or not ehal_live.is_openems_backend():
+        return {}
+    return {
+        wid: (state.status, state.ev_id, _charger_id(_wallboxes[wid]))
+        for wid, state in _engine.states.items()
+        if state.status in (STATUS_ASSIGNED, STATUS_TESTING)
+    }
+
+
+def _withdraw_ended_charges(
+    before: dict[str, tuple[str, str | None, str]], writes: list[ProbeWrite]
+) -> None:
+    """OpenEMS: stop repeating the current of a car or test that is no longer there.
+
+    Without it the next car at this wallbox would get that current until the next plan.
+    """
+    from integrations import ehal_live
+    from runtime_store.shadow.hooks import should_invoke_setpoint_writes
+
+    if not before or not should_invoke_setpoint_writes():
+        return
+    written = {w.wallbox_id for w in writes}
+    after = _occupancy()
+    for wid, charge in before.items():
+        if after.get(wid) != charge and wid not in written:
+            ehal_live.get_openems_adapter().withdraw_charger(charge[2])
+
+
+def testing_charger_ids() -> set[str]:
+    """Charger ids of the wallboxes in a test charge (the cycle leaves them alone)."""
+    return {cid for status, _ev, cid in _occupancy().values() if status == STATUS_TESTING}
+
+
 def tick(now: datetime | None = None, *, wake: bool = False) -> StepResult | None:
     """One engine step; ``None`` when no EV is dynamic (the overlay is then empty)."""
     from house_config.wallboxes import require_plug_signals
@@ -255,8 +301,10 @@ def tick(now: datetime | None = None, *, wake: bool = False) -> StepResult | Non
     evs, wallboxes = _dynamic_setup()
     # A binding removed while the daemon runs: the cycle fails loud (main loop logs it).
     require_plug_signals(wallboxes)
+    before = _occupancy()
     if not evs:
         _clear_engine()
+        _withdraw_ended_charges(before, [])
         return None
     wallbox_specs, ev_specs = _specs(evs, wallboxes)
     engine_ = _ensure_engine(wallbox_specs, ev_specs)
@@ -271,6 +319,7 @@ def tick(now: datetime | None = None, *, wake: bool = False) -> StepResult | Non
     )
     for write in result.writes:
         _write_test(write)
+    _withdraw_ended_charges(before, result.writes)
     set_live_assignments(engine_.assignments(), free_wallbox_ids=engine_.free_wallboxes())
     if result.changed:
         _publish_changed_snapshot(engine_, ev_obs, stamp)
@@ -308,7 +357,7 @@ def _charger_adapter():
 def _write_charger(
     wallbox: dict[str, Any], current_a: float, mode: str
 ) -> tuple[Any, list[dict[str, Any]]]:
-    from ehal.qualified_ids import charger_id_of_ev, qualified_charger_id
+    from ehal.qualified_ids import qualified_charger_id
     from house_config.wallboxes import wallbox_binding_key
     from ehal import EHAL_SCHEMA_VERSION
     from integrations.ehal_live import persist_write_error
@@ -323,7 +372,7 @@ def _write_charger(
     written: dict[str, Any] = {"set_evcs_max_current": float(current_a)}
     if wallbox_binding_key(wallbox, "set_evcs_mode"):
         written["set_evcs_mode"] = mode
-    charger_id = charger_id_of_ev(charger_consumer(wallbox))
+    charger_id = _charger_id(wallbox)
     setpoint = {
         "schema_version": EHAL_SCHEMA_VERSION,
         "ts": ts,
