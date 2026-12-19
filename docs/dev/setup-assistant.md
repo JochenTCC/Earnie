@@ -272,6 +272,7 @@ step flow, the proposal and the apply.
 | **P5 — Heating** *(after the tests)* | Heat pump / other heat source from living area, building age, persons (hot water) | |
 | **P6 — Absences** *(after the tests)* | Dated absences from templates (takes in the former item **Absence templates**; needs a list of periods in the house profile first) | |
 | **P7 — Path to Live** *(after the tests)* | Find the backend, read devices and meters, propose bindings, connection check; takes in the Loxone import | the epic's „Done when“ |
+| **P8 — Test environment** | Greenfield start, the person builds the configuration, simulation present tariff vs. dynamic vkw tariffs, results stored as `Testkandidat-<date>-<number>`, reset to greenfield; concept first | user test from 2027-01-14 (about five persons) |
 
 The epic's „Done when“ (a Live plan through the assistant alone) is reached with P7; P1–P4 cover the
 planning-only testers.
@@ -374,7 +375,8 @@ planning-only testers.
   Explorer; there the cons data are generated when missing or stale and the run of the main button
   starts once with the page defaults (`ui/backtesting.py`, `ui/backtesting_run.py::_start_requested_first_result`).
   List „So wird das Ergebnis genauer“ (`MORE_PRECISE`) under the result.
-- Not done in P4: the dry run with a person who does not know Earnie (the maintainer's step).
+- The dry run with a person who does not know Earnie was dropped on 2026-12-19; the test environment
+  (P8) takes its place.
 
 ### P5 as built (2026-12-11, before the user tests at the maintainer's request)
 
@@ -392,6 +394,22 @@ planning-only testers.
   check now needs the weather archive for a heating: unreachable → `ApplyError`, nothing written.
   A heating from the forms next to an assistant heating is an error; with „nicht betrachten“ the
   form heating stays and the switch is left on. No heating-area code or schema was changed.
+
+### Changes after the first test on an installed image (2026-12-19)
+
+- **Map** (`ui/position_map_component.py`): own tile map (`st.components.v2`, inline JS, no library)
+  instead of `st.map`, which cannot return a click. Click = position, drag = move, +/−, Ctrl + wheel or
+  two fingers = zoom. Width:height stays between 3:1 and 1:2 (CSS container units). Tiles from
+  openstreetmap.org, loaded by the browser, attribution in the map. Without a position it shows the country.
+- **PV fields**: numbered from the first one; a complete field offers the next. The first field stays flat
+  in `pv_batterie`, further ones are `more_pv_fields` (a file with one field stays valid,
+  `format_version` unchanged); `created` gets `more_pv_system_ids` / `more_pv_planned_ids`. All fields
+  hang on the one inverter, sized by the summed kWp. Planned PV: the rule of thumb sizes a single
+  field only, with several each needs its kWp.
+- **Direction as an angle**: `direction: "custom"` + `azimuth_deg` (model convention, 0 = south).
+- **Times as HH:MM**: `ui/form_layout.py::hour_select`, also for the EV day plans and the reference
+  start in the house configurator. Full hours only: the model fields (`ready_by_hour`,
+  `car_available_from_hour`, `schedule.start_hour`) are whole hours.
 
 ## 11. Open points
 

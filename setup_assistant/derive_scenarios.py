@@ -31,7 +31,7 @@ def _settings(reference: dict[str, Any], **changes: Any) -> dict[str, Any]:
 def derive_scenarios(
     reference: dict[str, Any],
     *,
-    pv_planned: dict[str, Any] | None,
+    pv_planned: tuple[dict[str, Any], ...],
     battery_planned: dict[str, Any] | None,
     planned_export: dict[str, Any] | None,
     import_is_dynamic: bool,
@@ -43,15 +43,17 @@ def derive_scenarios(
     scenarios: list[dict[str, Any]] = []
     items = [Item("Ist-Szenario", REFERENCE_TEXT, ORIGIN_ANSWER)]
     pv_ids = list(reference.get("pv_system_ids") or [])
+    planned_ids = [field["id"] for field in pv_planned]
+    planned_kwp = sum(float(field["kwp"]) for field in pv_planned)
     with_pv = dict(planned_export or {})
-    if pv_planned is not None:
-        label = f"Mit PV {fmt_number(pv_planned['kwp'], 1)} kWp"
+    if pv_planned:
+        label = f"Mit PV {fmt_number(planned_kwp, 1)} kWp"
         scenarios.append(
             {
                 "id": "einrichtung_mit_pv",
                 "label": label,
                 "settings": _settings(
-                    reference, pv_system_ids=[*pv_ids, pv_planned["id"]], **with_pv
+                    reference, pv_system_ids=[*pv_ids, *planned_ids], **with_pv
                 ),
             }
         )
@@ -60,9 +62,9 @@ def derive_scenarios(
         label = f"Mit Batterie {fmt_number(battery_planned['battery_capacity_kwh'], 1)} kWh"
         changes: dict[str, Any] = {"battery_ids": [battery_planned["id"]]}
         text = "Ist-Szenario mit der geplanten Batterie"
-        if pv_planned is not None:
-            label += f" und PV {fmt_number(pv_planned['kwp'], 1)} kWp"
-            changes.update(pv_system_ids=[*pv_ids, pv_planned["id"]], **with_pv)
+        if pv_planned:
+            label += f" und PV {fmt_number(planned_kwp, 1)} kWp"
+            changes.update(pv_system_ids=[*pv_ids, *planned_ids], **with_pv)
             text += " und der geplanten PV-Anlage"
         scenarios.append(
             {"id": "einrichtung_mit_batterie", "label": label, "settings": _settings(reference, **changes)}

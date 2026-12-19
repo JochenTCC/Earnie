@@ -124,7 +124,7 @@ def test_switching_a_day_type_on_seeds_its_default_plan() -> None:
     at = _open()
     at.checkbox(key=_WEEKEND_ON).check()
     at = _run(at)
-    assert at.number_input(key=f"{_EV_PREFIX}ev_Wochenende_from_{_EV_INDEX}").value == 20
+    assert at.selectbox(key=f"{_EV_PREFIX}ev_Wochenende_from_{_EV_INDEX}").value == 20
     assert _stored_schedule()["weekend"] == {
         "car_available_from_hour": 20,
         "ready_by_hour": 9,

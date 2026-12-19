@@ -8,9 +8,15 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
+from itertools import zip_longest
 from typing import Any
 
-from setup_assistant.apply import _ASSISTANT_PROFILE_KEYS, _COMPONENT_KINDS, ApplyPlan
+from setup_assistant.apply import (
+    _ASSISTANT_PROFILE_KEYS,
+    _COMPONENT_KINDS,
+    ApplyPlan,
+    component_ids,
+)
 
 NEW = "neu"
 CHANGED = "geändert"
@@ -92,15 +98,25 @@ def _component_changes(plan: ApplyPlan, created: dict) -> list[Change]:
         kind = _KIND_LABELS[created_key]
         old_items = _by_id(plan.old_components.get(list_key) or [])
         new_items = _by_id(plan.components.get(list_key) or [])
-        old_id, new_id = created.get(created_key), plan.new_created.get(created_key)
-        if new_id is not None and new_id not in old_items:
-            changes.append(Change(kind, new_items[new_id]["label"], NEW))
-        elif new_id is not None:
-            details = _field_changes(old_items[new_id], new_items[new_id])
-            if details:
-                changes.append(Change(kind, new_items[new_id]["label"], CHANGED, details))
-        if old_id is not None and old_id != new_id and old_id in old_items:
-            changes.append(Change(kind, old_items[old_id].get("label", old_id), REMOVED))
+        for old_id, new_id in zip_longest(
+            component_ids(created, created_key), component_ids(plan.new_created, created_key)
+        ):
+            changes += _one_component_change(kind, old_items, new_items, old_id, new_id)
+    return changes
+
+
+def _one_component_change(
+    kind: str, old_items: dict, new_items: dict, old_id: str | None, new_id: str | None
+) -> list[Change]:
+    changes: list[Change] = []
+    if new_id is not None and new_id not in old_items:
+        changes.append(Change(kind, new_items[new_id]["label"], NEW))
+    elif new_id is not None:
+        details = _field_changes(old_items[new_id], new_items[new_id])
+        if details:
+            changes.append(Change(kind, new_items[new_id]["label"], CHANGED, details))
+    if old_id is not None and old_id != new_id and old_id in old_items:
+        changes.append(Change(kind, old_items[old_id].get("label", old_id), REMOVED))
     return changes
 
 

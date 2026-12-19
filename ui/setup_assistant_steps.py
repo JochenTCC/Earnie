@@ -14,11 +14,13 @@ from typing import Any
 import streamlit as st
 
 from setup_assistant import geocoder
+from setup_assistant.answers import pv_field_gaps, pv_fields, set_pv_fields
 from setup_assistant.questions import (
     AGE_BANDS,
     APPLIANCES,
     AT_HOME,
-    DIRECTIONS,
+    CUSTOM_DIRECTION,
+    DIRECTION_CHOICES,
     ENERGY_CLASSES,
     EV_CONNECTIONS,
     EV_SIZES,
@@ -44,9 +46,19 @@ from setup_assistant.questions import (
     questions_of,
 )
 
+from ui.form_layout import hour_select
+
 ANSWERS_KEY = "setup_assistant_answers"
 RESULTS_KEY = "sa_haus_results"
 ERROR_KEY = "sa_haus_error"
+MAP_KEY = "sa_haus_map"
+PV_UIDS_KEY = "sa_pv_uids"
+# Map section while no position is set: (latitude, longitude, zoom).
+_LAND_VIEWS: dict[str, tuple[float, float, int]] = {
+    "AT": (47.6, 13.4, 6),
+    "DE": (51.2, 10.4, 5),
+    "CH": (46.8, 8.2, 7),
+}
 OWN_PRICE_LABEL = "Eigener Festpreis"
 OWN_GRID_LABEL = "Eigenes Netzentgelt (Arbeitspreis)"
 _HAUS_PLACE_KEYS = ("place_query", "place_label", "latitude", "longitude", "region", "timezone_name")
@@ -173,6 +185,17 @@ def _render_place_search(haus: dict[str, Any]) -> None:
         st.caption(f"Gewählt: {haus['place_label']}")
 
 
+def _on_map_position() -> None:
+    """A click on the map sets the coordinates; place, region and time zone stay."""
+    position = st.session_state[MAP_KEY].get("position")
+    if not position:
+        return
+    latitude, longitude = round(float(position["lat"]), 5), round(float(position["lon"]), 5)
+    _answers()[STEP_HAUS].update(latitude=latitude, longitude=longitude)
+    st.session_state["sa_haus_lat"] = latitude
+    st.session_state["sa_haus_lon"] = longitude
+
+
 def _render_coordinates(haus: dict[str, Any]) -> None:
     _seed("sa_haus_lat", haus.get("latitude"))
     _seed("sa_haus_lon", haus.get("longitude"))
@@ -187,10 +210,20 @@ def _render_coordinates(haus: dict[str, Any]) -> None:
         )
     haus["latitude"] = latitude
     haus["longitude"] = longitude
-    if latitude is not None and longitude is not None:
-        import pandas as pd
+    from ui.position_map_component import position_map
 
-        st.map(pd.DataFrame({"lat": [latitude], "lon": [longitude]}), zoom=11, height=220)
+    st.caption("Verschieben und vergrößern Sie die Karte und klicken Sie auf Ihr Haus.")
+    position_map(
+        key=MAP_KEY,
+        position=None if latitude is None or longitude is None else (latitude, longitude),
+        overview=_LAND_VIEWS[haus["land"]],
+        on_change=_on_map_position,
+    )
+    st.caption(
+        "Die Kartenbilder lädt Ihr Browser von OpenStreetMap; der Dienst sieht dabei Ihre "
+        "IP-Adresse und den gezeigten Ausschnitt, also ungefähr, wo Ihr Haus liegt, aber nicht den "
+        "genauen Punkt."
+    )
 
 
 def _render_grid_area(haus: dict[str, Any], land: str) -> None:
@@ -356,11 +389,7 @@ def _number(step_id: str, question_id: str, key: str, stored: Any, **kwargs: Any
 
 
 def _hour(question_id: str, key: str, stored: Any) -> int | None:
-    _seed(key, stored)
-    value = st.number_input(
-        _question(STEP_EAUTO, question_id).text, min_value=0, max_value=23, step=1, key=key
-    )
-    return int(value) if value is not None else None
+    return hour_select(_question(STEP_EAUTO, question_id).text, key=key, value=stored)
 
 
 def _render_ev_details(values: dict[str, Any]) -> None:
@@ -495,55 +524,160 @@ def _yes_no(
     )
 
 
-def _render_pv_details(values: dict[str, Any]) -> None:
+def _render_pv_power(
+    uid: int, field: dict[str, Any], name: str, *, planned: bool, only_field: bool
+) -> None:
     from house_config.pv_power_plausibility import pv_array_kwp_warning
 
-    planned = values["has_pv"] == PLAN
-    _seed("sa_pv_kwp", values.get("kwp"))
-    _seed("sa_pv_direction", values.get("direction"))
-    _seed("sa_pv_pitch", values.get("pitch"))
+    rule_of_thumb = planned and only_field
+    _seed(f"sa_pv_{uid}_kwp", field.get("kwp"))
+    if rule_of_thumb:
+        label = "Geplante Leistung (kWp, leer = Faustformel)"
+    else:
+        label = "Geplante Leistung (kWp)" if planned else _question(STEP_PV_BATTERIE, "kwp").text
     kwp = st.number_input(
-        "Geplante Leistung (kWp, leer = Faustformel)" if planned else _question(STEP_PV_BATTERIE, "kwp").text,
+        label,
         min_value=0.1,
         step=0.1,
         format="%.1f",
-        key="sa_pv_kwp",
-        help="Leer lassen: Earnie nimmt 1,5 kWp je 1.000 kWh Jahresverbrauch." if planned else None,
+        key=f"sa_pv_{uid}_kwp",
+        help="Leer lassen: Earnie nimmt 1,5 kWp je 1.000 kWh Jahresverbrauch."
+        if rule_of_thumb
+        else None,
     )
-    values["kwp"] = float(kwp) if kwp is not None else None
+    field["kwp"] = float(kwp) if kwp is not None else None
     if kwp:
-        warning = pv_array_kwp_warning(float(kwp), label="PV-Anlage")
+        warning = pv_array_kwp_warning(float(kwp), label=name)
         if warning:
             st.warning(warning)
-    values["direction"] = st.radio(
+
+
+def _render_pv_direction(uid: int, field: dict[str, Any]) -> None:
+    _seed(f"sa_pv_{uid}_direction", field.get("direction"))
+    field["direction"] = st.radio(
         _question(STEP_PV_BATTERIE, "direction").text,
-        options=list(DIRECTIONS),
-        format_func=lambda key: DIRECTIONS[key][0],
+        options=list(DIRECTION_CHOICES),
+        format_func=DIRECTION_CHOICES.get,
         index=None,
         horizontal=True,
-        key="sa_pv_direction",
+        key=f"sa_pv_{uid}_direction",
     )
-    values["pitch"] = st.radio(
+    if field["direction"] != CUSTOM_DIRECTION:
+        field["azimuth_deg"] = None
+        return
+    _seed(f"sa_pv_{uid}_azimuth", field.get("azimuth_deg"))
+    azimuth = st.number_input(
+        "Ausrichtung (Grad, 0 = Süd, −90 = Ost, 90 = West)",
+        min_value=-180.0,
+        max_value=180.0,
+        step=1.0,
+        format="%.0f",
+        key=f"sa_pv_{uid}_azimuth",
+        help="Dieselbe Zählung wie „Ausrichtung Azimut“ im Hauskonfigurator. Kompasswert minus "
+        "180, zum Beispiel 210° auf dem Kompass = 30.",
+    )
+    field["azimuth_deg"] = float(azimuth) if azimuth is not None else None
+
+
+def _render_pv_pitch(uid: int, field: dict[str, Any]) -> None:
+    _seed(f"sa_pv_{uid}_pitch", field.get("pitch"))
+    field["pitch"] = st.radio(
         _question(STEP_PV_BATTERIE, "pitch").text,
         options=list(PITCHES),
         format_func=PITCHES.get,
         index=None,
         horizontal=True,
-        key="sa_pv_pitch",
+        key=f"sa_pv_{uid}_pitch",
     )
-    if values["pitch"] == "custom":
-        _seed("sa_pv_tilt", values.get("tilt_deg"))
-        tilt = st.number_input(
-            "Neigung (Grad)", min_value=0.0, max_value=90.0, step=1.0, format="%.0f", key="sa_pv_tilt"
+    if field["pitch"] != "custom":
+        field["tilt_deg"] = None
+        return
+    _seed(f"sa_pv_{uid}_tilt", field.get("tilt_deg"))
+    tilt = st.number_input(
+        "Neigung (Grad)",
+        min_value=0.0,
+        max_value=90.0,
+        step=1.0,
+        format="%.0f",
+        key=f"sa_pv_{uid}_tilt",
+    )
+    field["tilt_deg"] = float(tilt) if tilt is not None else None
+
+
+def _pv_uids(count: int) -> list[int]:
+    """Widget ids of the PV fields: they stay with a field when another one is removed."""
+    uids = st.session_state.get(PV_UIDS_KEY)
+    if uids is None or len(uids) != count:
+        uids = list(range(1, count + 1))
+        st.session_state[PV_UIDS_KEY] = uids
+    return uids
+
+
+def _on_add_pv_field() -> None:
+    values = _answers()[STEP_PV_BATTERIE]
+    uids = st.session_state[PV_UIDS_KEY]
+    set_pv_fields(values, [*pv_fields(values), {}])
+    st.session_state[PV_UIDS_KEY] = [*uids, max(uids) + 1]
+
+
+def _on_remove_pv_field(uid: int) -> None:
+    values = _answers()[STEP_PV_BATTERIE]
+    uids = st.session_state[PV_UIDS_KEY]
+    index = uids.index(uid)
+    set_pv_fields(values, [f for i, f in enumerate(pv_fields(values)) if i != index])
+    st.session_state[PV_UIDS_KEY] = [u for u in uids if u != uid]
+    for name in ("kwp", "direction", "azimuth", "pitch", "tilt"):
+        st.session_state.pop(f"sa_pv_{uid}_{name}", None)
+
+
+def _render_pv_fields(values: dict[str, Any]) -> None:
+    """The numbered PV fields; once all are complete, the question for one more."""
+    planned = values["has_pv"] == PLAN
+    fields = pv_fields(values)
+    only_field = len(fields) == 1
+    uids = _pv_uids(len(fields))
+    for number, (uid, field) in enumerate(zip(uids, fields), start=1):
+        name = f"PV-Feld {number}"
+        with st.container(border=True):
+            with st.container(
+                horizontal=True, horizontal_alignment="distribute", vertical_alignment="center"
+            ):
+                st.markdown(f"**{name}**")
+                if not only_field:
+                    st.button(
+                        f"{name} entfernen",
+                        key=f"sa_pv_{uid}_remove",
+                        on_click=_on_remove_pv_field,
+                        args=(uid,),
+                    )
+            _render_pv_power(uid, field, name, planned=planned, only_field=only_field)
+            _render_pv_direction(uid, field)
+            _render_pv_pitch(uid, field)
+    set_pv_fields(values, fields)
+    # Judged as „one of several“: a planned field needs its own power before a second one.
+    open_fields = [
+        number
+        for number, field in enumerate(fields, start=1)
+        if pv_field_gaps(values["has_pv"], field, only_field=False)
+    ]
+    if open_fields:
+        st.caption(
+            "Mehrere Dachflächen? Ein weiteres PV-Feld können Sie hinzufügen, sobald "
+            f"PV-Feld {open_fields[0]} vollständig ist (mit Leistung)."
         )
-        values["tilt_deg"] = float(tilt) if tilt is not None else None
+        return
+    with st.container(horizontal=True, vertical_alignment="center"):
+        st.markdown("Gibt es ein weiteres PV-Feld, zum Beispiel auf einer anderen Dachfläche?")
+        st.button(
+            f"PV-Feld {len(fields) + 1} hinzufügen", key="sa_pv_add", on_click=_on_add_pv_field
+        )
 
 
 def render_pv_batterie() -> None:
     values = _answers()[STEP_PV_BATTERIE]
     values["has_pv"] = _yes_no("has_pv", "sa_pv_has", values.get("has_pv"), choices=YES_NO_PLAN)
     if values["has_pv"] in ("yes", PLAN):
-        _render_pv_details(values)
+        _render_pv_fields(values)
     st.divider()
     values["has_battery"] = _yes_no(
         "has_battery", "sa_bat_has", values.get("has_battery"), choices=YES_NO_PLAN

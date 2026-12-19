@@ -5,7 +5,12 @@ import streamlit as st
 
 from house_config.ev_week_plan import DEFAULT_DAY_PLANS
 from house_config.profile_schema_defaults import ev_schedule_default
-from ui.form_layout import WIDE_LABEL_RATIOS, labeled_checkbox, labeled_number_input
+from ui.form_layout import (
+    WIDE_LABEL_RATIOS,
+    labeled_checkbox,
+    labeled_hour_select,
+    labeled_number_input,
+)
 from ui.house_config_profile_session import _scoped_key
 
 
@@ -90,18 +95,14 @@ def _render_day_schedule(
         return None if raw is None else _day_field_value(field, raw)
 
     values = {
-        "car_available_from_hour": labeled_number_input(
-            f"{prefix}: Ankunft ab (Stunde)",
-            min_value=0,
-            max_value=23,
+        "car_available_from_hour": labeled_hour_select(
+            f"{prefix}: Ankunft ab (Uhrzeit)",
             value=_stored("car_available_from_hour"),
             ratios=WIDE_LABEL_RATIOS,
             key=field_keys["car_available_from_hour"],
         ),
-        "ready_by_hour": labeled_number_input(
-            f"{prefix}: Fertig bis (Stunde)",
-            min_value=0,
-            max_value=23,
+        "ready_by_hour": labeled_hour_select(
+            f"{prefix}: Fertig bis (Uhrzeit)",
             value=_stored("ready_by_hour"),
             ratios=WIDE_LABEL_RATIOS,
             key=field_keys["ready_by_hour"],

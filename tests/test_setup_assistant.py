@@ -12,7 +12,9 @@ from setup_assistant.answers import (
     empty_answers,
     load_answers_document,
     missing_answers,
+    pv_fields,
     save_answers_document,
+    set_pv_fields,
 )
 from setup_assistant.apply import ApplyError, apply_proposal, default_paths
 from setup_assistant.proposal import (
@@ -118,7 +120,7 @@ def test_missing_answers_names_dependent_gaps():
     answers["strom"]["import_tariff_id"] = OWN_PRICE
     answers["haus"]["grid_area_id"] = OWN_GRID_AREA
     gaps = missing_answers(answers)
-    assert gaps["pv_batterie"] == ["Leistung der PV-Anlage in kWp angeben"]
+    assert gaps["pv_batterie"] == ["PV-Feld 1: Leistung in kWp angeben"]
     assert "Eigenen Preis für Stromtarif (Bezug)" in gaps["strom"][0]
     assert "Eigenes Netzentgelt" in gaps["haus"][0]
 
@@ -170,26 +172,26 @@ def test_house_profile_from_place_and_grid_area():
 
 def test_pv_battery_and_inverter_from_rules_of_thumb():
     proposal = _proposal(complete_answers())
-    pv, battery, inverter = proposal.pv_system, proposal.battery, proposal.inverter
+    (pv,), battery, inverter = proposal.pv_systems, proposal.battery, proposal.inverter
     assert (pv["kwp"], pv["pv_azimuth"], pv["pv_tilt"]) == (8.2, 45.0, 35.0)
     assert battery["battery_max_charge_power_kw"] == 5.0  # 10 kWh × 0.5 C
     assert inverter["type"] == "hybrid"
     assert inverter["max_ac_power_kw"] == round(8.2 / 1.1, 2)
     assert pv["inverter_id"] == battery["inverter_id"] == inverter["id"]
-    assert _item(proposal, "pv_batterie", "Neigung").origin == ORIGIN_TYPE_DEFAULT
-    assert _item(proposal, "pv_batterie", "Ausrichtung").value == "Südwest"
+    assert _item(proposal, "pv_batterie", "PV-Feld 1: Neigung").origin == ORIGIN_TYPE_DEFAULT
+    assert _item(proposal, "pv_batterie", "PV-Feld 1: Ausrichtung").value == "Südwest"
 
 
 def test_battery_only_inverter_follows_the_battery_power():
     proposal = _proposal(complete_answers(pv=False))
-    assert proposal.pv_system is None
+    assert proposal.pv_systems == ()
     assert proposal.inverter["type"] == "battery"
     assert proposal.inverter["max_ac_power_kw"] == 5.0
 
 
 def test_no_pv_no_battery_creates_no_components_and_no_export():
     proposal = _proposal(complete_answers(pv=False, battery=False))
-    assert (proposal.inverter, proposal.battery, proposal.pv_system) == (None, None, None)
+    assert (proposal.inverter, proposal.battery, proposal.pv_systems) == (None, None, ())
     assert proposal.live_settings["export_tariff_id"] == "__user_fixed__"
     assert proposal.live_settings["user_export_cent_kwh"] == 0.0
     assert _item(proposal, "strom", "Einspeisetarif").origin == ORIGIN_CALCULATED
@@ -200,8 +202,8 @@ def test_custom_tilt_and_own_import_price():
     answers["pv_batterie"].update(pitch="custom", tilt_deg=22.0)
     answers["strom"].update(import_tariff_id=OWN_PRICE, import_cent_kwh=28.5)
     proposal = _proposal(answers)
-    assert proposal.pv_system["pv_tilt"] == 22.0
-    assert _item(proposal, "pv_batterie", "Neigung").origin == ORIGIN_ANSWER
+    assert proposal.pv_systems[0]["pv_tilt"] == 22.0
+    assert _item(proposal, "pv_batterie", "PV-Feld 1: Neigung").origin == ORIGIN_ANSWER
     assert proposal.live_settings["import_tariff_id"] == "__user_fixed__"
     assert proposal.live_settings["user_import_cent_kwh"] == 28.5
 
@@ -305,12 +307,12 @@ def test_apply_on_an_empty_config_reaches_a_runnable_reference_scenario(tmp_path
         "house_profile_id": "haus_dornbirn",
         "inverter_id": "wechselrichter",
         "battery_id": "batterie",
-        "pv_system_id": "pv_anlage",
+        "pv_system_id": "pv_feld_1",
     }
     live = _read(config_dir / "backtesting_scenarios.json")["scenarios"][0]["settings"]
     assert live["house_profile_id"] == "haus_dornbirn"
     assert live["battery_ids"] == ["batterie"]
-    assert live["pv_system_ids"] == ["pv_anlage"]
+    assert live["pv_system_ids"] == ["pv_feld_1"]
     assert (live["import_tariff_id"], live["export_tariff_id"]) == ("awattar_at", "dynamic_epex")
     stored = load_answers_document(str(config_dir / "setup_assistant.json"))
     assert stored["created"] == created
@@ -611,14 +613,14 @@ def test_planned_pv_and_battery_are_sized_by_the_rule_of_thumb_and_kept_out_of_t
     answers["pv_batterie"].update(has_pv="plan", kwp=None, has_battery="plan", capacity_kwh=None)
     proposal = _proposal(answers)
     # 4,200 kWh: PV 1.5 kWp/MWh = 6.3 → 6.5 kWp; battery 1.0 kWh/MWh = 4.2 → 4 kWh (≤ 1.5 × 6.5)
-    assert proposal.pv_planned["kwp"] == 6.5
+    assert proposal.pv_planned[0]["kwp"] == 6.5
     assert proposal.battery_planned["battery_capacity_kwh"] == 4.0
-    assert proposal.pv_system is None and proposal.battery is None
+    assert proposal.pv_systems == () and proposal.battery is None
     assert proposal.live_settings["pv_system_ids"] == [] and proposal.live_settings["battery_ids"] == []
     assert proposal.live_settings["user_export_cent_kwh"] == 0.0
     with_pv = _scenario(proposal, "einrichtung_mit_pv")
     assert with_pv["label"] == "Mit PV 6,5 kWp"
-    assert with_pv["settings"]["pv_system_ids"] == [proposal.pv_planned["id"]]
+    assert with_pv["settings"]["pv_system_ids"] == [proposal.pv_planned[0]["id"]]
     assert with_pv["settings"]["export_tariff_id"] == EXPORT_TARIFF
     assert "user_export_cent_kwh" not in with_pv["settings"]
     both = _scenario(proposal, "einrichtung_mit_batterie")
@@ -839,3 +841,95 @@ def test_heating_full_load_hours_are_sourced():
     heating = type_defaults()["heating"]
     assert heating["full_load_hours_by_class"] == {"1": 1000, "2": 1000, "3": 1800, "4": 1800}
     assert "NOT SOURCED" not in heating["source"] and "npro.energy" in heating["source"]
+
+
+# --- several PV fields -----------------------------------------------------------------------
+
+_EAST = {"kwp": 4.0, "direction": "O", "azimuth_deg": None, "pitch": "normal", "tilt_deg": None}
+_ANGLE = {"kwp": 3.0, "direction": "custom", "azimuth_deg": 30.0, "pitch": "flat", "tilt_deg": None}
+
+
+def _two_fields(**changes):
+    answers = complete_answers(**changes)
+    set_pv_fields(answers["pv_batterie"], [dict(_EAST), dict(_ANGLE)])
+    return answers
+
+
+def test_several_pv_fields_share_the_inverter_and_take_an_angle():
+    proposal = _proposal(_two_fields(battery=False))
+    east, angle = proposal.pv_systems
+    assert (east["label"], angle["label"]) == ("PV-Feld 1", "PV-Feld 2")
+    assert (east["pv_azimuth"], angle["pv_azimuth"]) == (-90.0, 30.0)
+    assert proposal.inverter["max_ac_power_kw"] == round(7.0 / 1.1, 2)
+    assert east["inverter_id"] == angle["inverter_id"] == proposal.inverter["id"]
+    assert proposal.live_settings["pv_system_ids"] == [east["id"], angle["id"]]
+    assert _item(proposal, "pv_batterie", "PV-Feld 2: Ausrichtung").value.startswith("30°")
+
+
+def test_gaps_name_the_pv_field():
+    answers = _two_fields()
+    answers["pv_batterie"]["more_pv_fields"][0]["azimuth_deg"] = None
+    assert missing_answers(answers)["pv_batterie"] == [
+        "PV-Feld 2: Ausrichtung als Winkel zwischen −180° und 180° angeben"
+    ]
+
+
+def test_several_planned_pv_fields_need_their_power_and_are_summed_up():
+    answers = _two_fields(battery=False)
+    answers["pv_batterie"]["has_pv"] = "plan"
+    proposal = _proposal(answers)
+    with_pv = _scenario(proposal, "einrichtung_mit_pv")
+    assert with_pv["label"] == "Mit PV 7,0 kWp"
+    assert with_pv["settings"]["pv_system_ids"] == [f["id"] for f in proposal.pv_planned]
+    answers["pv_batterie"]["kwp"] = None
+    assert missing_answers(answers)["pv_batterie"] == ["PV-Feld 1: Leistung in kWp angeben"]
+
+
+def test_several_pv_fields_round_trip_and_bad_ones_are_errors(tmp_path):
+    path = str(tmp_path / "setup_assistant.json")
+    created = {"pv_system_id": "a", "more_pv_system_ids": ["b"]}
+    save_answers_document(path, _two_fields(), created)
+    doc = load_answers_document(path)
+    assert pv_fields(doc["answers"]["pv_batterie"]) == [_EAST, _ANGLE]
+    assert doc["created"] == created
+    for bad, match in (("x", "Liste"), ([{"foo": 1}], "foo"), ([{"pitch": "x"}], "PV-Feld 2")):
+        answers = complete_answers()
+        answers["pv_batterie"]["more_pv_fields"] = bad
+        with pytest.raises(ValueError, match=match):
+            save_answers_document(path, answers, {})
+
+
+def test_apply_writes_every_pv_field_and_removes_a_dropped_one(tmp_path, monkeypatch):
+    from setup_assistant.apply import plan_apply
+    from setup_assistant.changes import REMOVED, preview_changes
+
+    config_dir = empty_config_dir(tmp_path, monkeypatch)
+    created = _apply(_two_fields())
+    ids = [created["pv_system_id"], *created["more_pv_system_ids"]]
+    components = _read(config_dir / "components.json")
+    assert [(p["id"], p["kwp"]) for p in components["pv_systems"]] == list(zip(ids, (4.0, 3.0)))
+    live = _read(config_dir / "backtesting_scenarios.json")["scenarios"][0]["settings"]
+    assert live["pv_system_ids"] == ids
+    assert _apply(_two_fields(), created) == created  # own fields are not foreign
+
+    answers = complete_answers()
+    plan = plan_apply(_proposal(answers), created=created, paths=default_paths())
+    assert ("PV-Feld", "PV-Feld 2", REMOVED) in [
+        (c.kind, c.label, c.action) for c in preview_changes(plan, created)
+    ]
+    again = _apply(answers, created)
+    assert "more_pv_system_ids" not in again
+    assert [p["id"] for p in _read(config_dir / "components.json")["pv_systems"]] == ids[:1]
+
+
+def test_dropping_a_pv_field_used_by_a_foreign_scenario_is_an_error(tmp_path, monkeypatch):
+    config_dir = empty_config_dir(tmp_path, monkeypatch)
+    created = _apply(_two_fields())
+    path = config_dir / "backtesting_scenarios.json"
+    doc = _read(path)
+    doc["scenarios"].append(
+        {"id": "eigenes", "label": "Eigenes", "settings": {"pv_system_ids": created["more_pv_system_ids"]}}
+    )
+    path.write_text(json.dumps(doc), encoding="utf-8")
+    with pytest.raises(ApplyError, match="Eigenes"):
+        _apply(complete_answers(), created)

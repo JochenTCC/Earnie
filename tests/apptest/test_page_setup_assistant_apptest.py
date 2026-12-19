@@ -89,8 +89,8 @@ def _fill_eauto(at: AppTest, *, km_workday: float = 40.0) -> AppTest:
     _run(at.radio(key="sa_ev_size").set_value("compact"))
     at.number_input(key="sa_ev_km_workday").set_value(km_workday)
     at.number_input(key="sa_ev_km_weekend").set_value(20.0)
-    at.number_input(key="sa_ev_leaves").set_value(7)
-    at.number_input(key="sa_ev_back").set_value(17)
+    at.selectbox(key="sa_ev_leaves").set_value(7)
+    at.selectbox(key="sa_ev_back").set_value(17)
     return _run(at.radio(key="sa_ev_connection").set_value("wallbox_11"))
 
 
@@ -111,9 +111,9 @@ def _walk_to_proposal(at: AppTest, *, pv: str = "yes") -> AppTest:
     _next(at)
     _run(at.radio(key="sa_pv_has").set_value(pv))
     if pv == "yes":
-        at.number_input(key="sa_pv_kwp").set_value(8.2)  # „planen“: empty → rule of thumb
-    at.radio(key="sa_pv_direction").set_value("SW")
-    _run(at.radio(key="sa_pv_pitch").set_value("normal"))
+        at.number_input(key="sa_pv_1_kwp").set_value(8.2)  # „planen“: empty → rule of thumb
+    at.radio(key="sa_pv_1_direction").set_value("SW")
+    _run(at.radio(key="sa_pv_1_pitch").set_value("normal"))
     _run(at.radio(key="sa_bat_has").set_value("plan"))  # capacity empty → rule of thumb
     _next(at)
     _run(at.selectbox(key="sa_strom_import").set_value(_option(at, "sa_strom_import", "HOURLY")))
@@ -131,7 +131,7 @@ def test_empty_config_reaches_a_ready_reference_scenario(config_dir, searches):
     text = _text(at)
     assert "Haus Dornbirn" in text
     assert "4.200 kWh Richtwert für 3 Personen" in text and "berechnet" in text
-    assert "ab 17 Uhr bis 7 Uhr · Ankunft mit 69,1 %" in text
+    assert "ab 17:00 bis 07:00 Uhr · Ankunft mit 69,1 %" in text
     assert "Typ-Vorgabe" in text
     assert "Waschmaschine (Klasse C)" in text and "4 Läufe/Woche" in text
     assert "Gas braucht keinen Strom" in text
@@ -165,6 +165,101 @@ def test_planned_pv_asks_for_the_export_tariff_and_reaches_the_proposal(config_d
     assert "Einspeisetarif" not in " ".join(e.value for e in at.error)
     assert "Mit PV" in text
     assert not [b for b in at.button if b.key and b.key.startswith("sa_gap_")]
+
+
+def _open_pv_step(config_dir) -> AppTest:
+    from setup_assistant.answers import save_answers_document
+    from tests.setup_assistant_fixtures import complete_answers
+
+    answers = complete_answers()
+    answers["pv_batterie"].update(kwp=None, direction=None, pitch=None)
+    save_answers_document(str(config_dir / "setup_assistant.json"), answers, {})
+    at = _run(_page_app())
+    assert "**[6 PV und Batterie]**" in _text(at)
+    return at
+
+
+def _stored_pv(config_dir) -> list[dict]:
+    from setup_assistant.answers import load_answers_document, pv_fields
+
+    doc = load_answers_document(str(config_dir / "setup_assistant.json"))
+    return pv_fields(doc["answers"]["pv_batterie"])
+
+
+def test_pv_fields_are_numbered_and_a_complete_one_offers_the_next(config_dir):
+    at = _open_pv_step(config_dir)
+    assert "**PV-Feld 1**" in _text(at)
+    assert "sobald PV-Feld 1 vollständig ist" in _text(at)
+    assert "sa_pv_add" not in [b.key for b in at.button]
+
+    at.number_input(key="sa_pv_1_kwp").set_value(6.0)
+    at.radio(key="sa_pv_1_direction").set_value("O")
+    _run(at.radio(key="sa_pv_1_pitch").set_value("normal"))
+    assert at.button(key="sa_pv_add").label == "PV-Feld 2 hinzufügen"
+    _run(at.button(key="sa_pv_add").click())
+    assert "**PV-Feld 2**" in _text(at)
+    at.number_input(key="sa_pv_2_kwp").set_value(4.0)
+    _run(at.radio(key="sa_pv_2_direction").set_value("custom"))
+    at.number_input(key="sa_pv_2_azimuth").set_value(30.0)
+    _run(at.radio(key="sa_pv_2_pitch").set_value("flat"))
+    _next(at)
+
+    first, second = _stored_pv(config_dir)
+    assert (first["kwp"], first["direction"]) == (6.0, "O")
+    assert (second["kwp"], second["direction"], second["azimuth_deg"]) == (4.0, "custom", 30.0)
+
+
+def test_removing_a_pv_field_keeps_the_values_of_the_other(config_dir):
+    at = _open_pv_step(config_dir)
+    at.number_input(key="sa_pv_1_kwp").set_value(6.0)
+    at.radio(key="sa_pv_1_direction").set_value("O")
+    _run(at.radio(key="sa_pv_1_pitch").set_value("normal"))
+    _run(at.button(key="sa_pv_add").click())
+    _run(at.number_input(key="sa_pv_2_kwp").set_value(4.0))
+    _run(at.button(key="sa_pv_1_remove").click())
+    assert "**PV-Feld 1**" in _text(at) and "**PV-Feld 2**" not in _text(at)
+    assert at.number_input(key="sa_pv_2_kwp").value == 4.0
+    _next(at)
+    assert [f["kwp"] for f in _stored_pv(config_dir)] == [4.0]
+
+
+def test_times_are_shown_as_clock_times(config_dir, searches):
+    at = _run(_page_app())
+    _fill_haus(at)
+    for _ in range(3):
+        _next(at)
+    _fill_eauto(at)
+    assert at.selectbox(key="sa_ev_leaves").options[7] == "07:00"
+    assert at.selectbox(key="sa_ev_back").value == 17
+
+
+def test_click_on_the_map_sets_the_coordinates(config_dir, searches, monkeypatch):
+    """The browser part is replaced: the click arrives as component state + callback."""
+    from ui import position_map_component
+
+    mounted: list[dict] = []
+    monkeypatch.setattr(
+        position_map_component, "_position_map", lambda **kwargs: mounted.append(kwargs)
+    )
+    at = _run(_page_app())
+    _run(at.radio(key="sa_haus_land").set_value("AT"))
+    assert mounted[-1]["data"]["position"] is None  # overview of the country, no mark
+    _fill_haus(at)
+    assert mounted[-1]["data"]["position"] == {"lat": 47.41427, "lon": 9.74195}
+
+
+def test_map_click_callback_updates_answers_and_coordinate_fields(monkeypatch):
+    from setup_assistant.answers import empty_answers
+    from ui import setup_assistant_steps as steps
+
+    answers = empty_answers()
+    answers["haus"].update(land="AT", region="8", timezone_name="Europe/Vienna")
+    state = {steps.ANSWERS_KEY: answers, steps.MAP_KEY: {"position": {"lat": 47.4123456, "lon": 9.7}}}
+    monkeypatch.setattr(steps.st, "session_state", state)
+    steps._on_map_position()
+    assert (answers["haus"]["latitude"], answers["haus"]["longitude"]) == (47.41235, 9.7)
+    assert (state["sa_haus_lat"], state["sa_haus_lon"]) == (47.41235, 9.7)
+    assert answers["haus"]["region"] == "8"
 
 
 def test_answers_are_kept_when_the_page_is_opened_again(config_dir, searches):
@@ -262,7 +357,7 @@ def test_reopened_assistant_lists_the_changes_before_a_reapply(config_dir, searc
 
     text = _text(again)
     assert "Was sich beim erneuten Übernehmen ändert" in text
-    assert "PV-Feld „PV-Anlage“:** geändert" in text and "kwp: 5.0 → 8.2" in text
+    assert "PV-Feld „PV-Feld 1“:** geändert" in text and "kwp: 5.0 → 8.2" in text
     assert not again.button(key="sa_apply").disabled
 
 

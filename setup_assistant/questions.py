@@ -93,7 +93,7 @@ QUESTIONS: tuple[Question, ...] = (
         "Ort",
         True,
         "Ortsname eingeben und einen Treffer wählen. Straßenadressen findet die Suche nicht; "
-        "die Position lässt sich danach in den Koordinaten genauer setzen.",
+        "Ihr Haus markieren Sie danach auf der Karte oder über die Koordinaten.",
     ),
     Question("grid_area_id", STEP_HAUS, "Netzbetreiber (Netzbereich)", True),
     Question("persons", STEP_HAUSHALT, "Personen im Haushalt", True),
@@ -117,8 +117,8 @@ QUESTIONS: tuple[Question, ...] = (
     Question("size", STEP_EAUTO, "Größe des Autos", True),
     Question("km_workday", STEP_EAUTO, "Strecke an einem Werktag (km)", True),
     Question("km_weekend", STEP_EAUTO, "Strecke an einem Wochenendtag (km)", True),
-    Question("leaves_hour", STEP_EAUTO, "Werktags weg ab (Uhr)", True),
-    Question("back_hour", STEP_EAUTO, "Werktags zurück um (Uhr)", True),
+    Question("leaves_hour", STEP_EAUTO, "Werktags weg ab (Uhrzeit)", True),
+    Question("back_hour", STEP_EAUTO, "Werktags zurück um (Uhrzeit)", True),
     Question("connection", STEP_EAUTO, "Laden an", True),
     Question("heat_source", STEP_HEIZUNG, "Heizung", True),
     Question("living_area_m2", STEP_HEIZUNG, "Beheizte Wohnfläche (m²)", True),
@@ -132,7 +132,7 @@ QUESTIONS: tuple[Question, ...] = (
         "sie aus dem Wärmebedarf.",
     ),
     Question("has_pv", STEP_PV_BATTERIE, "PV-Anlage vorhanden?", True),
-    Question("kwp", STEP_PV_BATTERIE, "Leistung der PV-Anlage (kWp)", True),
+    Question("kwp", STEP_PV_BATTERIE, "Leistung (kWp)", True),
     Question("direction", STEP_PV_BATTERIE, "Ausrichtung der Module", True),
     Question("pitch", STEP_PV_BATTERIE, "Dachneigung", True),
     Question("has_battery", STEP_PV_BATTERIE, "Batterie vorhanden?", True),
@@ -214,6 +214,12 @@ DIRECTIONS: dict[str, tuple[str, float]] = {
     "SW": ("Südwest", 45.0),
     "W": ("West", 90.0),
     "NW": ("Nordwest", 135.0),
+}
+# Direction as an angle instead of a compass point (``azimuth_deg``, same convention).
+CUSTOM_DIRECTION = "custom"
+DIRECTION_CHOICES: dict[str, str] = {
+    **{key: label for key, (label, _azimuth) in DIRECTIONS.items()},
+    CUSTOM_DIRECTION: "eigener Winkel",
 }
 # Roof pitch band -> label; the degrees come from the type defaults (pv.tilt_deg).
 PITCHES: dict[str, str] = {

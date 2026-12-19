@@ -70,6 +70,41 @@ def labeled_selectbox(
     return col.selectbox(label, **_with_collapsed_label(kwargs))
 
 
+def format_full_hour(hour: int) -> str:
+    """``7`` → ``07:00``."""
+    return f"{int(hour):02d}:00"
+
+
+def hour_select(
+    label: str, *, key: str, value: int | None, required: bool = False, container: Any = st, **kwargs: Any
+) -> int | None:
+    """Time of day as HH:MM in full hours (the model plans these fields per hour).
+
+    Returns the hour 0–23. ``required``: the field cannot be cleared; otherwise an empty field
+    returns ``None``. ``value`` seeds the widget while the session has no value for ``key``.
+    """
+    if required and value is None:
+        raise ValueError(f"{label}: Uhrzeit fehlt.")
+    if key not in st.session_state:
+        st.session_state[key] = None if value is None else int(value)
+    return container.selectbox(
+        label,
+        options=list(range(24)),
+        index=0 if required else None,
+        format_func=format_full_hour,
+        placeholder="HH:MM",
+        key=key,
+        **kwargs,
+    )
+
+
+def labeled_hour_select(
+    label: str, *, ratios: Sequence[float] = DEFAULT_RATIOS, **kwargs: Any
+) -> int | None:
+    col = form_row(label, ratios=ratios)
+    return hour_select(label, container=col, **_with_collapsed_label(kwargs))
+
+
 def labeled_multiselect(
     label: str,
     *,

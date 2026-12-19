@@ -41,6 +41,7 @@ from ui.auto_persist import auto_persist
 from ui.form_layout import (
     WIDE_LABEL_RATIOS,
     labeled_checkbox,
+    labeled_hour_select,
     labeled_number_input,
     labeled_selectbox,
     labeled_text_input,
@@ -361,11 +362,10 @@ def _render_generic_role_schedule(
             "(Manuelle Geräte)."
         )
     duration_h = labeled_number_input("Nenndauer pro Lauf (h)", **duration_kwargs)
-    start_hour = labeled_number_input(
-        "Referenz-Startzeit (Stunde)",
-        min_value=0,
-        max_value=23,
+    start_hour = labeled_hour_select(
+        "Referenz-Startzeit (Uhrzeit)",
         value=defaults["start_hour"],
+        required=True,
         ratios=WIDE_LABEL_RATIOS,
         key=_scoped_key(session_scope, f"hc_start_{index}"),
     )

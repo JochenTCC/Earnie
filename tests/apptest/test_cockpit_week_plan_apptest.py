@@ -148,7 +148,7 @@ def test_house_configurator_shows_the_cockpit_change(ev_pack):
         configurator.session_state[f"test_home__hc_g0_consumer_exp_open_{index}"] = True
     configurator.run(timeout=_TIMEOUT_S)
     assert not configurator.exception
-    ready = [w for w in configurator.number_input if "ev_Werktag_ready_" in str(w.key)]
+    ready = [w for w in configurator.selectbox if "ev_Werktag_ready_" in str(w.key)]
     assert ready, "EV day plan widget not rendered"
     assert ready[0].value == 6
 

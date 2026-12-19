@@ -16,7 +16,8 @@ from setup_assistant.questions import (
     AGE_BANDS,
     APPLIANCES,
     AT_HOME,
-    DIRECTIONS,
+    CUSTOM_DIRECTION,
+    DIRECTION_CHOICES,
     ENERGY_CLASSES,
     EV_CONNECTIONS,
     EV_SIZES,
@@ -47,6 +48,18 @@ FILE_NAME = "setup_assistant.json"
 _TEXT = "text"
 _NUMBER = "number"
 _INTEGER = "integer"
+_PV_FIELDS = "pv_fields"
+
+# One PV field. The first field lies flat in the section ``pv_batterie``, the further ones are
+# the list ``more_pv_fields`` (files with one field stay valid); read both with ``pv_fields``.
+_PV_FIELD: dict[str, tuple[str, Any]] = {
+    "kwp": (_NUMBER, None),
+    "direction": (_TEXT, tuple(DIRECTION_CHOICES)),
+    "azimuth_deg": (_NUMBER, None),
+    "pitch": (_TEXT, tuple(PITCHES)),
+    "tilt_deg": (_NUMBER, None),
+}
+MORE_PV_FIELDS = "more_pv_fields"
 
 # section -> key -> (kind, allowed values or None)
 _FIELDS: dict[str, dict[str, tuple[str, Any]]] = {
@@ -94,10 +107,8 @@ _FIELDS: dict[str, dict[str, tuple[str, Any]]] = {
     },
     STEP_PV_BATTERIE: {
         "has_pv": (_TEXT, tuple(YES_NO_PLAN)),
-        "kwp": (_NUMBER, None),
-        "direction": (_TEXT, tuple(DIRECTIONS)),
-        "pitch": (_TEXT, tuple(PITCHES)),
-        "tilt_deg": (_NUMBER, None),
+        **_PV_FIELD,
+        MORE_PV_FIELDS: (_PV_FIELDS, None),
         "has_battery": (_TEXT, tuple(YES_NO_PLAN)),
         "capacity_kwh": (_NUMBER, None),
     },
@@ -119,19 +130,58 @@ CREATED_KEYS: tuple[str, ...] = (
     "battery_planned_id",
     "consumer_ids",
     "scenario_ids",
+    "more_pv_system_ids",
+    "more_pv_planned_ids",
 )
-_CREATED_LISTS = ("consumer_ids", "scenario_ids")
+_CREATED_LISTS = ("consumer_ids", "scenario_ids", "more_pv_system_ids", "more_pv_planned_ids")
 
 
 def empty_answers() -> dict[str, dict[str, Any]]:
     return {section: {} for section in _FIELDS}
 
 
+def pv_fields(values: dict[str, Any]) -> list[dict[str, Any]]:
+    """The PV fields of the section ``pv_batterie`` in order (at least the first one)."""
+    first = {key: values.get(key) for key in _PV_FIELD}
+    return [first, *(dict(field) for field in values.get(MORE_PV_FIELDS) or [])]
+
+
+def set_pv_fields(values: dict[str, Any], fields: list[dict[str, Any]]) -> None:
+    """Store ``fields`` (at least one) in the section ``pv_batterie``."""
+    if not fields:
+        raise ValueError("Mindestens ein PV-Feld erwartet.")
+    for key in _PV_FIELD:
+        values[key] = fields[0].get(key)
+    values[MORE_PV_FIELDS] = [{key: f.get(key) for key in _PV_FIELD} for f in fields[1:]]
+
+
+def _check_pv_fields(where: str, value: Any) -> list[dict[str, Any]]:
+    if not isinstance(value, list) or not all(isinstance(item, dict) for item in value):
+        raise ValueError(f"{where} muss eine Liste von PV-Feldern sein.")
+    out: list[dict[str, Any]] = []
+    for number, item in enumerate(value, start=2):
+        unknown = sorted(set(item) - set(_PV_FIELD))
+        if unknown:
+            raise ValueError(f"{where}: unbekanntes Feld '{unknown[0]}' in PV-Feld {number}.")
+        out.append(
+            {
+                key: _checked(f"{where} (PV-Feld {number}).{key}", _PV_FIELD[key], item.get(key))
+                for key in _PV_FIELD
+            }
+        )
+    return out
+
+
 def _check_value(section: str, key: str, value: Any) -> Any:
-    kind, allowed = _FIELDS[section][key]
-    where = f"{FILE_NAME}: {section}.{key}"
+    return _checked(f"{FILE_NAME}: {section}.{key}", _FIELDS[section][key], value)
+
+
+def _checked(where: str, spec: tuple[str, Any], value: Any) -> Any:
+    kind, allowed = spec
     if value is None:
         return None
+    if kind == _PV_FIELDS:
+        return _check_pv_fields(where, value)
     if kind == _TEXT:
         if not isinstance(value, str):
             raise ValueError(f"{where} muss Text sein (ist {value!r}).")
@@ -307,7 +357,7 @@ def _missing_eauto(values: dict[str, Any]) -> list[str]:
             missing.append(f"Strecke an {label} in km angeben (0 oder mehr)")
     leaves, back = values.get("leaves_hour"), values.get("back_hour")
     if not _valid_hour(leaves) or not _valid_hour(back):
-        missing.append("Uhrzeiten (weg ab, zurück um) zwischen 0 und 23 angeben")
+        missing.append("Uhrzeiten (weg ab, zurück um) angeben")
     elif int(leaves) == int(back):
         missing.append("„Weg ab“ und „zurück um“ müssen verschiedene Uhrzeiten sein")
     if not values.get("connection"):
@@ -332,11 +382,23 @@ def _missing_heizung(values: dict[str, Any]) -> list[str]:
     return missing
 
 
-def _missing_pv_power(has_pv: str, kwp: Any) -> list[str]:
-    if has_pv == "yes" and not _positive(kwp):
-        return ["Leistung der PV-Anlage in kWp angeben"]
-    if has_pv == PLAN and kwp is not None and float(kwp) <= 0.0:
-        return ["Geplante PV-Leistung muss größer als 0 sein oder leer bleiben"]
+def _missing_pv_power(has_pv: str, kwp: Any, *, only_field: bool) -> list[str]:
+    # The rule of thumb sizes the whole planned system; with several fields each needs its power.
+    if has_pv == PLAN and only_field:
+        if kwp is not None and float(kwp) <= 0.0:
+            return ["Geplante PV-Leistung muss größer als 0 sein oder leer bleiben"]
+        return []
+    return [] if _positive(kwp) else ["Leistung in kWp angeben"]
+
+
+def _missing_pv_direction(values: dict[str, Any]) -> list[str]:
+    direction = values.get("direction")
+    if not direction:
+        return ["Ausrichtung der Module wählen"]
+    if direction == CUSTOM_DIRECTION:
+        azimuth = values.get("azimuth_deg")
+        if azimuth is None or not -180.0 <= float(azimuth) <= 180.0:
+            return ["Ausrichtung als Winkel zwischen −180° und 180° angeben"]
     return []
 
 
@@ -357,10 +419,21 @@ def _missing_pv(values: dict[str, Any]) -> list[str]:
         return ["Angeben, ob eine PV-Anlage vorhanden ist"]
     if has_pv not in ("yes", PLAN):
         return []
-    missing = _missing_pv_power(has_pv, values.get("kwp"))
-    if not values.get("direction"):
-        missing.append("Ausrichtung der Module wählen")
-    return missing + _missing_pv_pitch(values)
+    fields = pv_fields(values)
+    return [
+        f"PV-Feld {number}: {gap}"
+        for number, field in enumerate(fields, start=1)
+        for gap in pv_field_gaps(has_pv, field, only_field=len(fields) == 1)
+    ]
+
+
+def pv_field_gaps(has_pv: str, field: dict[str, Any], *, only_field: bool) -> list[str]:
+    """What one PV field still needs (empty when it is complete)."""
+    return [
+        *_missing_pv_power(has_pv, field.get("kwp"), only_field=only_field),
+        *_missing_pv_direction(field),
+        *_missing_pv_pitch(field),
+    ]
 
 
 def _missing_battery(values: dict[str, Any]) -> list[str]:

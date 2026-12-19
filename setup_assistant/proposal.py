@@ -46,10 +46,10 @@ class Proposal:
     profile: dict[str, Any]
     inverter: dict[str, Any] | None = None
     battery: dict[str, Any] | None = None
-    pv_system: dict[str, Any] | None = None
+    pv_systems: tuple[dict[str, Any], ...] = ()
     wallbox: dict[str, Any] | None = None
     heating_system: dict[str, Any] | None = None
-    pv_planned: dict[str, Any] | None = None
+    pv_planned: tuple[dict[str, Any], ...] = ()
     battery_planned: dict[str, Any] | None = None
     # Comparison scenarios {"id", "label", "settings"} next to the Ist-Szenario.
     scenarios: tuple[dict[str, Any], ...] = ()
@@ -152,7 +152,7 @@ def build_proposal(
     live_settings = {
         "house_profile_id": profile["id"],
         "battery_ids": [plant.battery["id"]] if plant.battery else [],
-        "pv_system_ids": [plant.pv_system["id"]] if plant.pv_system else [],
+        "pv_system_ids": [field["id"] for field in plant.pv_systems],
         **tariff_settings,
     }
     scenarios, scenario_card = derive_scenarios(
@@ -178,7 +178,7 @@ def build_proposal(
         profile=profile,
         inverter=plant.inverter,
         battery=plant.battery,
-        pv_system=plant.pv_system,
+        pv_systems=plant.pv_systems,
         wallbox=ev.wallbox,
         heating_system=heating.system,
         pv_planned=plant.pv_planned,

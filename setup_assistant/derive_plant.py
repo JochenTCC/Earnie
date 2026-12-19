@@ -21,10 +21,17 @@ from setup_assistant.proposal import (
     Item,
     fmt_number,
 )
-from setup_assistant.questions import DIRECTIONS, PITCHES, PLAN, STEP_PV_BATTERIE
+from setup_assistant.answers import pv_fields
+from setup_assistant.questions import (
+    CUSTOM_DIRECTION,
+    DIRECTIONS,
+    PITCHES,
+    PLAN,
+    STEP_PV_BATTERIE,
+)
 
 INVERTER_LABEL = "Wechselrichter"
-PV_LABEL = "PV-Anlage"
+PV_LABEL = "PV-Feld"
 BATTERY_LABEL = "Batterie"
 PLANNED_SUFFIX = " (geplant)"
 
@@ -32,10 +39,10 @@ PLANNED_SUFFIX = " (geplant)"
 @dataclass(frozen=True)
 class PlantProposal:
     inverter: dict[str, Any] | None
-    pv_system: dict[str, Any] | None
+    pv_systems: tuple[dict[str, Any], ...]
     battery: dict[str, Any] | None
     card: Card
-    pv_planned: dict[str, Any] | None = None
+    pv_planned: tuple[dict[str, Any], ...] = ()
     battery_planned: dict[str, Any] | None = None
 
 
@@ -47,6 +54,15 @@ def _tilt(values: dict[str, Any], defaults: dict[str, Any]) -> tuple[float, Item
     tilt = float(defaults["pv"]["tilt_deg"][pitch])
     label = PITCHES[pitch].split(" (")[0]
     return tilt, Item("Neigung", f"{fmt_number(tilt)}° ({label})", ORIGIN_TYPE_DEFAULT)
+
+
+def _azimuth(values: dict[str, Any]) -> tuple[float, str]:
+    """(model azimuth, shown text): a compass point or the user's angle."""
+    if values["direction"] == CUSTOM_DIRECTION:
+        azimuth = float(values["azimuth_deg"])
+        return azimuth, f"{fmt_number(azimuth)}° (0° = Süd, −90° = Ost, 90° = West)"
+    label, azimuth = DIRECTIONS[values["direction"]]
+    return azimuth, label
 
 
 def _round_up(value: float, step: float) -> float:
@@ -68,37 +84,42 @@ def planned_battery_kwh(annual_kwh: float, pv_kwp: float | None, defaults: dict[
     return max(step, math.floor(size / step + 1e-9) * step)
 
 
-def _pv(
-    values: dict[str, Any], defaults: dict[str, Any], *, annual_kwh: float
+def _pv_field(
+    number: int,
+    values: dict[str, Any],
+    defaults: dict[str, Any],
+    *,
+    planned: bool,
+    annual_kwh: float,
 ) -> tuple[dict[str, Any], list[Item]]:
-    planned = values["has_pv"] == PLAN
-    direction_label, azimuth = DIRECTIONS[values["direction"]]
+    """PV field ``number`` (from 1) from its answers."""
+    azimuth, direction_text = _azimuth(values)
     tilt, tilt_item = _tilt(values, defaults)
     if values.get("kwp") is not None:
         kwp = float(values["kwp"])
-        kwp_item = Item("PV-Leistung", f"{fmt_number(kwp, 1)} kWp", ORIGIN_ANSWER)
+        kwp_item = Item("Leistung", f"{fmt_number(kwp, 1)} kWp", ORIGIN_ANSWER)
     else:
         kwp = planned_kwp(annual_kwh, defaults)
         rule = float(defaults["planning"]["pv_kwp_per_mwh"])
         kwp_item = Item(
-            "PV-Leistung",
+            "Leistung",
             f"{fmt_number(kwp, 1)} kWp",
             ORIGIN_CALCULATED,
             f"{fmt_number(rule, 1)} kWp je 1.000 kWh Jahresverbrauch (Typ-Vorgabe)",
         )
-    label = PV_LABEL + (PLANNED_SUFFIX if planned else "")
+    name = f"{PV_LABEL} {number}"
     pv = {
-        "id": "pv_anlage_geplant" if planned else "pv_anlage",
-        "label": label,
+        "id": f"pv_feld_{number}" + ("_geplant" if planned else ""),
+        "label": name + (PLANNED_SUFFIX if planned else ""),
         "kwp": kwp,
         "pv_tilt": tilt,
         "pv_azimuth": azimuth,
         "dc_loss_fraction": DEFAULT_PV_DC_LOSS_FRACTION,
     }
-    prefix = "Geplant: " if planned else ""
+    prefix = ("Geplant: " if planned else "") + f"{name}: "
     items = [
         Item(prefix + kwp_item.label, kwp_item.value, kwp_item.origin, kwp_item.explanation),
-        Item(prefix + "Ausrichtung", direction_label, ORIGIN_ANSWER),
+        Item(prefix + "Ausrichtung", direction_text, ORIGIN_ANSWER),
         Item(prefix + tilt_item.label, tilt_item.value, tilt_item.origin, tilt_item.explanation),
     ]
     return pv, items
@@ -164,23 +185,27 @@ def _battery(
     return battery, items
 
 
+def _total_kwp(pv: list[dict[str, Any]]) -> float:
+    return round(sum(float(field["kwp"]) for field in pv), 3)
+
+
 def _inverter(
-    pv: dict[str, Any] | None, battery: dict[str, Any] | None, defaults: dict[str, Any]
+    pv: list[dict[str, Any]], battery: dict[str, Any] | None, defaults: dict[str, Any]
 ) -> tuple[dict[str, Any], list[Item]]:
+    """One inverter for all PV fields and the battery; its AC power follows the summed kWp."""
     rules = defaults["inverter"]
     ratio = float(rules["dc_ac_ratio"])
     candidates: list[tuple[float, str]] = []
-    if pv is not None:
-        candidates.append(
-            (pv["kwp"] / ratio, f"{fmt_number(pv['kwp'], 1)} kWp / {fmt_number(ratio, 1)}")
-        )
+    if pv:
+        kwp = _total_kwp(pv)
+        candidates.append((kwp / ratio, f"{fmt_number(kwp, 1)} kWp / {fmt_number(ratio, 1)}"))
     if battery is not None:
         candidates.append(
             (battery["battery_max_discharge_power_kw"], "Entladeleistung der Batterie")
         )
     ac_kw, why = max(candidates, key=lambda item: item[0])
-    kind = "hybrid" if pv is not None and battery is not None else (
-        "pv_string" if pv is not None else "battery"
+    kind = "hybrid" if pv and battery is not None else (
+        "pv_string" if pv else "battery"
     )
     inverter = {
         "id": "wechselrichter",
@@ -232,32 +257,37 @@ def derive_plant(
     values = answers[STEP_PV_BATTERIE]
     items: list[Item] = []
     notes: list[str] = []
-    pv = battery = inverter = None
-    if values["has_pv"] in ("yes", PLAN):
-        pv, pv_items = _pv(values, defaults, annual_kwh=annual_kwh)
-        items += pv_items
+    pv: list[dict[str, Any]] = []
+    battery = inverter = None
+    planned = values["has_pv"] == PLAN
+    if values["has_pv"] == "yes" or planned:
+        for number, field in enumerate(pv_fields(values), start=1):
+            spec, pv_items = _pv_field(
+                number, field, defaults, planned=planned, annual_kwh=annual_kwh
+            )
+            pv.append(spec)
+            items += pv_items
     else:
         notes.append("Keine PV-Anlage.")
     if values["has_battery"] in ("yes", PLAN):
         battery, battery_items = _battery(
-            values, defaults, annual_kwh=annual_kwh, pv_kwp=pv["kwp"] if pv else None
+            values, defaults, annual_kwh=annual_kwh, pv_kwp=_total_kwp(pv) if pv else None
         )
         items += battery_items
     else:
         notes.append("Keine Batterie.")
-    if pv is not None or battery is not None:
+    if pv or battery is not None:
         inverter, inverter_items = _inverter(pv, battery, defaults)
         items += inverter_items
-        _hang_on_inverter(inverter, pv, battery)
+        _hang_on_inverter(inverter, *pv, battery)
     notes += _planned_note(values)
-    pv_planned = pv if values["has_pv"] == PLAN else None
     battery_planned = battery if values["has_battery"] == PLAN else None
     card = Card(STEP_PV_BATTERIE, "PV und Batterie", tuple(items), notes=tuple(notes))
     return PlantProposal(
         inverter=inverter,
-        pv_system=None if pv_planned else pv,
+        pv_systems=() if planned else tuple(pv),
         battery=None if battery_planned else battery,
         card=card,
-        pv_planned=pv_planned,
+        pv_planned=tuple(pv) if planned else (),
         battery_planned=battery_planned,
     )

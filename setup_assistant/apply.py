@@ -33,7 +33,7 @@ _COMPONENT_KINDS: tuple[tuple[str, str, str], ...] = (
     # (proposal attribute, components.json list, created key)
     ("inverter", "inverters", "inverter_id"),
     ("battery", "batteries", "battery_id"),
-    ("pv_system", "pv_systems", "pv_system_id"),
+    ("pv_systems", "pv_systems", "pv_system_id"),
     ("wallbox", "wallboxes", "wallbox_id"),
     ("heating_system", "heating_systems", "heating_system_id"),
     ("pv_planned", "pv_systems", "pv_planned_id"),
@@ -45,6 +45,27 @@ _SCENARIO_REF_KEYS: dict[str, str] = {
     "pv_system_id": "pv_system_ids",
     "pv_planned_id": "pv_system_ids",
 }
+
+
+# PV can have several fields: the first id is stored under the created key, the rest here.
+_MORE_IDS_KEYS: dict[str, str] = {
+    "pv_system_id": "more_pv_system_ids",
+    "pv_planned_id": "more_pv_planned_ids",
+}
+
+
+def component_ids(created: dict, created_key: str) -> list[str]:
+    """All ids of one kind the assistant owns, in order."""
+    first = created.get(created_key)
+    more = created.get(_MORE_IDS_KEYS.get(created_key, "")) or []
+    return [*([first] if first else []), *more]
+
+
+def _store_component_ids(created: dict, created_key: str, ids: list[str]) -> None:
+    if ids:
+        created[created_key] = ids[0]
+    if ids[1:]:
+        created[_MORE_IDS_KEYS[created_key]] = ids[1:]
 
 
 class ApplyError(ValueError):
@@ -114,7 +135,7 @@ def _check_live_refs(settings: dict, created: dict[str, str]) -> None:
         ("pv_system_ids", "pv_system_id", "PV-Feld"),
     ):
         for item in settings.get(key) or []:
-            if str(item).strip() and str(item).strip() != created.get(created_key):
+            if str(item).strip() and str(item).strip() not in component_ids(created, created_key):
                 foreign.append(f"{label} '{item}'")
     if foreign:
         raise ApplyError(
@@ -133,22 +154,27 @@ def _place_components(
 ) -> dict:
     """Components with the assistant's objects placed; ``id_map``: proposal id → written id."""
     out = {key: list(value) if isinstance(value, list) else value for key, value in components.items()}
-    ids: dict[str, str] = {}
+    own_ids: set[str] = set()
     for attr, list_key, created_key in _COMPONENT_KINDS:
-        spec = getattr(proposal, attr)
-        items = [dict(item) for item in out.get(list_key) or []]
-        previous = created.get(created_key)
-        existing = {str(item.get("id")) for item in items}
-        if spec is None:
-            # The answer changed to „nein“: the assistant's own object goes.
-            out[list_key] = [item for item in items if item.get("id") != previous]
-            continue
-        own = _own_id(previous, spec["label"], existing)
-        id_map[spec["id"]] = own
-        ids[created_key] = own
-        new_created[created_key] = own
-        out[list_key] = _with_placed(items, spec, own)
-    _link_own_inverter(out, ids)
+        value = getattr(proposal, attr)
+        specs = list(value) if isinstance(value, tuple) else [value] if value is not None else []
+        previous = component_ids(created, created_key)
+        # The answer changed to „nein“ or a PV field was removed: the assistant's own object goes.
+        gone = set(previous[len(specs) :])
+        items = [dict(item) for item in out.get(list_key) or [] if item.get("id") not in gone]
+        placed: list[str] = []
+        for index, spec in enumerate(specs):
+            existing = {str(item.get("id")) for item in items}
+            own = _own_id(
+                previous[index] if index < len(previous) else None, spec["label"], existing
+            )
+            id_map[spec["id"]] = own
+            placed.append(own)
+            items = _with_placed(items, spec, own)
+        out[list_key] = items
+        own_ids.update(placed)
+        _store_component_ids(new_created, created_key, placed)
+    _link_own_inverter(out, new_created.get("inverter_id"), own_ids)
     return out
 
 
@@ -162,19 +188,18 @@ def _with_placed(items: list[dict], spec: dict, own: str) -> list[dict]:
     return [placed if i == index else item for i, item in enumerate(items)]
 
 
-def _link_own_inverter(components: dict, ids: dict[str, str]) -> None:
+def _link_own_inverter(components: dict, inverter_id: str | None, own_ids: set[str]) -> None:
     """The assistant's batteries and PV arrays hang on the assistant's inverter."""
-    inverter_id = ids.get("inverter_id")
     if not inverter_id:
         return
     for list_key in ("batteries", "pv_systems"):
         for item in components.get(list_key) or []:
-            if item.get("id") in ids.values():
+            if item.get("id") in own_ids:
                 item["inverter_id"] = inverter_id
 
 
 def _referenced_elsewhere(
-    scenarios: list[dict], skip_ids: set[str], removed: dict[str, str]
+    scenarios: list[dict], skip_ids: set[str], removed: list[tuple[str, str]]
 ) -> list[str]:
     """Labels of foreign scenarios that still use a component the assistant removes."""
     hits: list[str] = []
@@ -182,7 +207,7 @@ def _referenced_elsewhere(
         if str(scenario.get("id", "")).strip() in skip_ids:
             continue
         settings = scenario.get("settings") or {}
-        for key, item_id in removed.items():
+        for key, item_id in removed:
             if item_id in (settings.get(_SCENARIO_REF_KEYS[key]) or []):
                 hits.append(f"{scenario.get('label') or scenario.get('id')}")
     return hits
@@ -231,7 +256,7 @@ def _live_settings(current: dict, proposal: Proposal, ids: dict[str, str]) -> di
     settings.update(proposal.live_settings)
     settings["house_profile_id"] = ids["house_profile_id"]
     settings["battery_ids"] = [ids["battery_id"]] if "battery_id" in ids else []
-    settings["pv_system_ids"] = [ids["pv_system_id"]] if "pv_system_id" in ids else []
+    settings["pv_system_ids"] = component_ids(ids, "pv_system_id")
     settings.pop("battery_id", None)
     return settings
 
@@ -395,11 +420,11 @@ def _refuse_removal_in_use(
     scenarios: list[dict], skip_ids: set[str], created: dict, new_created: dict
 ) -> None:
     """``ApplyError`` when a foreign scenario still uses a component the assistant removes."""
-    removed = {
-        key: created[key]
+    removed = [
+        (key, item_id)
         for key in _SCENARIO_REF_KEYS
-        if created.get(key) and key not in new_created
-    }
+        for item_id in component_ids(created, key)[len(component_ids(new_created, key)) :]
+    ]
     users = _referenced_elsewhere(scenarios, skip_ids, removed)
     if users:
         raise ApplyError(

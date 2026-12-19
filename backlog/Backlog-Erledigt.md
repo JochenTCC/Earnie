@@ -2,6 +2,25 @@
 
 Archive of completed work. Open todos → [Backlog.md](Backlog.md) · Bugfixes → [Backlog-Bugfixes.md](Backlog-Bugfixes.md).
 
+### SetupAssistant P4 — First result (2026-12-19)
+
+- [x] **SetupAssistant P4 — First result** `[feat]` *(after P2, P3; due for the user tests of 2027-01-14)*: answer „planen“ for PV and battery in step 5 (P1 asks yes / no) and the comparison scenarios („planen“, dynamic tariff), „Jetzt rechnen“ into the Szenarien-Explorer, list „So wird das Ergebnis genauer“, re-open and re-apply with a diff per object; German user docs; dry run with a person who does not know Earnie. **Done:** findings of the dry run fixed or recorded here. **Status 2026-12-11:** built (planen + comparison scenarios, „Jetzt rechnen“, list „So wird das Ergebnis genauer“, re-apply change list; design § 10 „P4 as built“; one confirmation for all objects instead of one per card). Review fixes before the push (`916382b8`): step Strom asks for the export tariff also when PV is „planen“ (a planned PV could not finish the interview), and „Jetzt rechnen“ during a running calculation is dropped with a notice. Open: the dry run (maintainer), then its findings.
+  - **Closed (2026-12-19, maintainer):** the dry run is dropped; the first test with a person runs in the test environment of **SetupAssistant P8** ([Backlog](Backlog.md)).
+
+### SetupAssistant — changes after the first test on an installed image (2026-12-19)
+
+- [x] **SetupAssistant — map, PV fields, clock times** `[feat]` *(maintainer's test of the page „Einrichtung“, 2026-12-19)*: design note `docs/dev/setup-assistant.md` § 10.
+  - The exact place is marked by a click on the map; width:height stays between 3:1 and 1:2 (`ui/position_map_component.py`).
+  - Several PV fields, numbered from the first one; a complete field offers the next. Direction also as an angle.
+  - Times are chosen as HH:MM (full hours), also in the house configurator (EV day plans, reference start of a device).
+  - Tests: `tests/test_setup_assistant.py` (section „several PV fields“), `tests/apptest/test_page_setup_assistant_apptest.py`.
+
+### Bugfix: Docker image with the setup assistant verified in production (2026-12-19)
+
+- [x] **Bugfix — Docker image without `setup_assistant/`** *(found 2026-12-11: the `2.9.0-dev.1` image failed at app start with `ModuleNotFoundError`; fixed 2026-12-11)*: `docker/Dockerfile` copies the packages one by one, and the new package `setup_assistant/` was missing from the list.
+  - **Fixed (`f904a7b0`, `1dd6a9dc`):** `COPY setup_assistant/`; `tests/test_stripped_release_image.py` checks that every repo package imported by shipped code is copied into the image (dev scripts allowed to import packages outside the image are named in the test).
+  - **Verified (2026-12-19, maintainer):** the page „Einrichtung“ opens on an installed image.
+
 ### Thermal PWM profile — full-power day refused after rounding (2026-12-14)
 
 - [x] **Day at full heat pump power refused** `[bug]`: the house model rounds a day's electric kWh to 3 decimals (`optimizer/thermal_house_sim.py`), so a day on which the heat pump runs all 24 h at nominal power can arrive half a step above 24 h × nominal; the PWM profile (`data/heating_need_pwm.py`) allowed only 1e-6 h and stopped `generate_cons_data`. Found in the calculator rerun of the viability study (2 houses of the 2-person variant: 28.526 kWh against 24 h × 1.188571 kW = 28.525704 kWh).

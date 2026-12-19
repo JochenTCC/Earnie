@@ -10,22 +10,30 @@ Oben zeigt eine Zeile die Schritte; ein Häkchen heißt, dass der Schritt vollst
 
 | Schritt | Fragen | Pflicht |
 | --- | --- | --- |
-| 1 Haus | Land, Ort (Suche), Koordinaten, Netzbetreiber bzw. Netzbereich | Land, Koordinaten, Netzbereich |
+| 1 Haus | Land, Ort (Suche), Position auf der Karte oder Koordinaten, Netzbetreiber bzw. Netzbereich | Land, Koordinaten, Netzbereich |
 | 2 Haushalt | Personen im Haushalt, Jahresverbrauch laut Stromrechnung, ob werktags tagsüber jemand zu Hause ist | Personen; die Anwesenheit, sobald ein Gerät angekreuzt ist |
 | 3 Geräte | Waschmaschine, Wäschetrockner, Geschirrspüler: vorhanden? Effizienzklasse A–G oder „weiß ich nicht“ und dann das Alter | Klasse bzw. Alter je angekreuztem Gerät |
-| 4 E-Auto | E-Auto, das zu Hause lädt, ja/nein; Größe (Kleinwagen, Kompaktklasse, SUV / Mittelklasse, Van / Bus) oder eigene Werte für Akku und Verbrauch; Strecke an einem Werktag und an einem Wochenendtag; werktags weg ab und zurück um (Uhr); Laden an Haushaltssteckdose oder Wallbox 3,7 / 11 / 22 kW | ja/nein; mit E-Auto alle Angaben |
+| 4 E-Auto | E-Auto, das zu Hause lädt, ja/nein; Größe (Kleinwagen, Kompaktklasse, SUV / Mittelklasse, Van / Bus) oder eigene Werte für Akku und Verbrauch; Strecke an einem Werktag und an einem Wochenendtag; werktags weg ab und zurück um (Uhrzeit, volle Stunden); Laden an Haushaltssteckdose oder Wallbox 3,7 / 11 / 22 kW | ja/nein; mit E-Auto alle Angaben |
 | 5 Heizung | Wärmequelle (Wärmepumpe Luft, Erdreich oder Grundwasser, Stromdirektheizung, Gas, Öl, Pellets, Stückholz, Fernwärme) oder „nicht betrachten“; beheizte Wohnfläche; Zustand des Gebäudes; Heizleistung, falls bekannt | Wärmequelle oder „nicht betrachten“; sonst Wohnfläche und Zustand |
-| 6 PV und Batterie | PV-Anlage ja/nein/planen; Leistung in kWp, Ausrichtung, Dachneigung; Batterie ja/nein/planen, nutzbare Kapazität in kWh | Leistung und Kapazität, wenn vorhanden; bei „planen“ Ausrichtung und Dachneigung, Leistung und Kapazität dürfen leer bleiben |
+| 6 PV und Batterie | PV-Anlage ja/nein/planen; je PV-Feld Leistung in kWp, Ausrichtung (Himmelsrichtung oder Winkel), Dachneigung; Batterie ja/nein/planen, nutzbare Kapazität in kWh | Leistung und Kapazität, wenn vorhanden; bei „planen“ Ausrichtung und Dachneigung, Leistung und Kapazität dürfen leer bleiben |
 | 7 Strom | Stromtarif (Bezug), Einspeisetarif (nur mit vorhandener oder geplanter PV-Anlage); jeweils aus der Tarifliste oder als eigener Festpreis | beide |
 | 8 Vorschlag | Vorschlag prüfen und **Übernehmen** | |
 
 ### Ort suchen
 
-Geben Sie den Ortsnamen ein, klicken Sie **Suchen** und wählen Sie einen Treffer. Earnie übernimmt Koordinaten, Zeitzone und das Bundesland bzw. den Kanton (für die Feiertage) und zeigt die Position auf einer kleinen Karte. Die Koordinaten bleiben änderbar, falls Sie die Position genauer setzen wollen.
+Geben Sie den Ortsnamen ein, klicken Sie **Suchen** und wählen Sie einen Treffer. Earnie übernimmt Koordinaten, Zeitzone und das Bundesland bzw. den Kanton (für die Feiertage) und zeigt die Position auf einer Karte.
 
-- Die Suche findet Orte und manche Postleitzahlen, aber keine Straßenadressen. Wählen Sie den Ort und korrigieren Sie bei Bedarf die Koordinaten.
-- Für die Suche sendet Earnie nur den Suchtext und das Land an den Ortsdienst von [Open-Meteo](https://open-meteo.com/). Weitere Angaben verlassen den Rechner nicht.
+Das Haus lässt sich auf der Karte genau markieren: Karte mit der Maus oder dem Finger verschieben, mit **+** und **−** (auch Strg + Mausrad oder zwei Finger) vergrößern und auf das Haus klicken. Earnie trägt die Koordinaten der Markierung ein. Breiten- und Längengrad lassen sich auch von Hand ändern.
+
+- Die Suche findet Orte und manche Postleitzahlen, aber keine Straßenadressen. Wählen Sie den Ort und markieren Sie das Haus danach auf der Karte.
+- Für die Suche sendet Earnie nur den Suchtext und das Land an den Ortsdienst von [Open-Meteo](https://open-meteo.com/). Die Kartenbilder lädt der Browser von [OpenStreetMap](https://www.openstreetmap.org/copyright); der Dienst sieht dabei Ihre IP-Adresse und den gezeigten Ausschnitt, also ungefähr, wo Ihr Haus liegt, aber nicht den genauen Punkt. Ihre übrigen Antworten schickt der Assistent an keinen der beiden Dienste.
 - Ist der Dienst nicht erreichbar, zeigt der Schritt eine Fehlermeldung. Geben Sie dann Breiten- und Längengrad von Hand ein. Earnie setzt nie eine Standard-Position ein.
+
+### PV-Felder
+
+Jede Dachfläche mit eigener Ausrichtung oder Neigung ist ein PV-Feld; die Felder sind nummeriert. Sobald ein Feld vollständig ist, fragt der Schritt nach einem weiteren (**PV-Feld 2 hinzufügen**). Bei mehreren Feldern steht an jedem Feld ein Knopf zum Entfernen.
+
+Die Ausrichtung ist eine Himmelsrichtung oder mit **eigener Winkel** eine Gradzahl: 0° = Süd, −90° = Ost, 90° = West, wie im Hauskonfigurator. Aus einem Kompasswert ergibt sie sich durch Abziehen von 180, zum Beispiel 210° auf dem Kompass = 30°.
 
 ### Netzbetreiber
 
@@ -50,11 +58,11 @@ So leitet der Assistent die Werte ab:
 - **E-Auto:** ein E-Auto mit einer Wallbox (bei der Haushaltssteckdose eine Wallbox mit 10 A einphasig). Akku und Verbrauch kommen aus der Größe oder aus Ihren Werten. Aus der Strecke berechnet Earnie, mit wie viel Prozent das Auto heimkommt: Ladeziel 80 % minus Strecke × Verbrauch ÷ Akku. Beispiel Kompaktklasse (60 kWh, 16,4 kWh/100 km) mit 40 km: 80 % − 10,9 % = 69,1 %. Werktags darf Earnie von „zurück um“ bis „weg ab“ laden, am Wochenende von 14 bis 9 Uhr. Phasen und Stromstärke kommen aus dem Anschluss (3,7 kW einphasig 16 A, 11 kW dreiphasig 16 A, 22 kW dreiphasig 32 A), die Ladeverluste aus Messungen des ADAC (Steckdose 14,2 %, 3,7 kW 9,4 %, 11 und 22 kW 6,9 %). Braucht eine Strecke mehr, als der Akku zwischen 80 % und 10 % hergibt, zeigt der Schritt die Zahlen und **Übernehmen** bleibt gesperrt; Laden unterwegs bildet Earnie nicht ab.
 - **Heizung:** ein Heizsystem „Heizung“ mit Ihrer Wärmequelle im Hausprofil (Gruppe **Heizung**); im Hausprofil ist **Heizung betrachten** eingeschaltet, Wohnfläche und Gebäudeklasse sind gesetzt. Der Zustand bestimmt die Gebäudeklasse und den Wärmebedarf je m²: Passivhaus = Klasse 1 (15 kWh/m² im Jahr), Neubau oder umfassend saniert = 2 (45), Bestand teilweise saniert = 3 (80), Altbau unsaniert = 4 (130). Dazu kommt Warmwasser mit 2 kWh je Person und Tag. Beispiel: 140 m² Bestand, 3 Personen = 11.200 + 2.184 = 13.384 kWh Wärme im Jahr; eine Luft-Wärmepumpe (Jahresarbeitszahl 3,5) braucht dafür etwa 3.824 kWh Strom. Ohne Ihre Heizleistung schätzt Earnie sie aus der Heizwärme geteilt durch die Vollbenutzungsstunden: rund 1.000 Stunden im Jahr für Passivhaus und Neubau, rund 1.800 Stunden für Bestand und Altbau (Werte nach nPro, die sich auf den Leitfaden Energienutzungsplan Bayern und den Recknagel stützen). Im Beispiel 11.200 ÷ 1.800 = 6,2, aufgerundet 6,5 kW. Das ist ein Überschlag; tragen Sie die Heizleistung vom Typenschild oder aus der Heizlastberechnung ein, wenn Sie sie kennen. Der Vorschlag rechnet ohne Wetter; der Szenario-Explorer rechnet den Wärmebedarf mit dem Wetter am Ort. Gas, Öl, Pellets, Stückholz und Fernwärme brauchen keinen Strom und zählen nicht zum Jahresverbrauch.
 - **Bezeichnung des Hauses:** „Haus“ und der Ortsname, ohne Ortssuche „Mein Haus“.
-- **PV-Anlage:** ein PV-Feld mit Ihrer Leistung, der Ausrichtung (Süd = 0°, Ost = −90°, West = 90°) und der Neigung (flach 10°, normal 35°, steil 50° oder Ihr Winkel).
+- **PV-Anlage:** je Angabe ein PV-Feld (**PV-Feld 1**, **PV-Feld 2** …) mit Ihrer Leistung, der Ausrichtung (Süd = 0°, Ost = −90°, West = 90° oder Ihr Winkel) und der Neigung (flach 10°, normal 35°, steil 50° oder Ihr Winkel).
 - **Batterie:** Ihre nutzbare Kapazität; Lade- und Entladeleistung = Kapazität × 0,5 (z. B. 5 kW bei 10 kWh), Ladebereich 10–100 %, Wirkungsgrad 95 %.
-- **Wechselrichter:** einer für PV und Batterie. Seine AC-Leistung ist der größere Wert aus PV-Leistung ÷ 1,1 und der Entladeleistung der Batterie; Wirkungsgrad 97 %.
+- **Wechselrichter:** einer für PV und Batterie. Seine AC-Leistung ist der größere Wert aus der Summe der PV-Leistung ÷ 1,1 und der Entladeleistung der Batterie; Wirkungsgrad 97 %.
 - **Strom:** die gewählten Tarife oder Ihre Festpreise. Ohne PV-Anlage speist das Haus nichts ein; der Einspeisetarif im Ist-Szenario ist dann ein Festpreis von 0 Cent/kWh.
-- **Geplante PV-Anlage oder Batterie („planen“):** Earnie legt sie als eigene Komponente mit „(geplant)“ im Namen an und rechnet sie nur in einem Vergleichsszenario, nicht im Ist-Szenario. Ohne Ihre Angabe kommt die Größe aus einer Faustformel: PV 1,5 kWp je 1.000 kWh Jahresverbrauch (auf 0,5 kWp aufgerundet), Batterie 1 kWh je 1.000 kWh Jahresverbrauch (auf ganze kWh abgerundet), höchstens 1,5 kWh je kWp PV. Die HTW Berlin empfiehlt PV mit mindestens 0,5 kW und eine Batterie mit höchstens 1,5 kWh je 1.000 kWh Jahresverbrauch und höchstens 1,5 kWh je kW PV; die Faustformel liegt innerhalb dieser Grenzen, die Faktoren 1,5 und 1 selbst sind Annahmen von Earnie.
+- **Geplante PV-Anlage oder Batterie („planen“):** Earnie legt sie als eigene Komponente mit „(geplant)“ im Namen an und rechnet sie nur in einem Vergleichsszenario, nicht im Ist-Szenario. Ohne Ihre Angabe kommt die Größe aus einer Faustformel (bei PV nur mit einem einzigen Feld; bei mehreren braucht jedes seine Leistung): PV 1,5 kWp je 1.000 kWh Jahresverbrauch (auf 0,5 kWp aufgerundet), Batterie 1 kWh je 1.000 kWh Jahresverbrauch (auf ganze kWh abgerundet), höchstens 1,5 kWh je kWp PV. Die HTW Berlin empfiehlt PV mit mindestens 0,5 kW und eine Batterie mit höchstens 1,5 kWh je 1.000 kWh Jahresverbrauch und höchstens 1,5 kWh je kW PV; die Faustformel liegt innerhalb dieser Grenzen, die Faktoren 1,5 und 1 selbst sind Annahmen von Earnie.
 - **Vergleichsszenarien:** „Mit PV … kWp“ (Ist-Szenario plus geplante PV-Anlage mit Ihrem Einspeisetarif), „Mit Batterie … kWh“ (plus geplante Batterie, bei geplanter PV auch mit ihr) und, wenn Ihr Bezugstarif ein Festpreis ist, „Mit dynamischem Tarif“ (Ist-Szenario mit einem stündlichen Börsentarif Ihres Landes: Österreich aWATTar HOURLY, Deutschland Tibber Dynamic, Schweiz EKZ Dynamischer Tarif). Die Karte **Szenarien** im Vorschlag listet sie.
 
 Die Typ-Vorgaben stehen mit ihren Quellen in `share/config/setup_type_defaults.json`.
@@ -76,7 +84,7 @@ Woher die E-Auto-Werte kommen: Akku und Verbrauch je Größe sind die Mediane de
 **Übernehmen** schreibt in einem Schritt:
 
 - das Hausprofil mit den Geräten, dem E-Auto und der Heizung (`house_profiles.json`),
-- Wechselrichter, PV-Feld, Batterie, Wallbox und Heizsystem, soweit vorhanden (`components.json`),
+- Wechselrichter, PV-Felder, Batterie, Wallbox und Heizsystem, soweit vorhanden (`components.json`),
 - das Ist-Szenario mit Hausprofil, Komponenten und Tarifen (`backtesting_scenarios.json`),
 - die Vergleichsszenarien (`backtesting_scenarios.json`),
 - bei eigenem Netzentgelt den eigenen Netzbereich (`user_grid_fees.json`).

@@ -160,13 +160,13 @@ def derive_ev(answers: dict[str, dict[str, Any]], defaults: dict[str, Any]) -> E
         ),
         Item(
             "Laden werktags",
-            f"ab {back} Uhr bis {leaves} Uhr · Ankunft mit {fmt_number(weekday['daily_rest_soc'], 1)} %",
+            f"ab {back:02d}:00 bis {leaves:02d}:00 Uhr · Ankunft mit {fmt_number(weekday['daily_rest_soc'], 1)} %",
             ORIGIN_CALCULATED,
             "Zeiten aus Ihren Angaben, Rest aus Strecke und Verbrauch",
         ),
         Item(
             "Laden am Wochenende",
-            f"ab {weekend['car_available_from_hour']} Uhr bis {weekend['ready_by_hour']} Uhr · "
+            f"ab {weekend['car_available_from_hour']:02d}:00 bis {weekend['ready_by_hour']:02d}:00 Uhr · "
             f"Ankunft mit {fmt_number(weekend['daily_rest_soc'], 1)} %",
             ORIGIN_TYPE_DEFAULT,
             "Zeiten als Typ-Vorgabe, Rest aus Strecke und Verbrauch",
