@@ -461,8 +461,8 @@
             "markup_percent": 0.0,
             "prices_include_vat": false,
             "vat_percent": 8.1,
-            "settlement_mtu": "60min",
-            "notes": "EKZ bepreist Endkunden zwar viertelstuendlich (\"Energie- und Netznutzungstarif koennen sich alle 15 Minuten aendern\", ekz.ch/de/angebote/strom/tarife/dynamischer-wahltarif.html), aber ueber einen eigenen, netzlastbasierten Algorithmus — die EPEX-Boerse fuer CH liefert bis zur MTU-Umstellung am 03.11.2026 weiterhin nur Stundenpreise (epexspot.com/en/15-minute-products-market-coupling), und Earnies CH-Datenquelle (Energy-Charts CH) ist ebenfalls stuendlich. \"15min\" waere daher aus EPEX-Rohdaten nicht rekonstruierbar; 60min spiegelt die tatsaechlich verfuegbare Datengrundlage wider.",
+            "settlement_mtu": "15min",
+            "notes": "Naeherung: reiner EPEX Spot CH, das Preisniveau stimmt nicht. Der Energietarif von EKZ folgt nur im Tagesverlauf dem Day-Ahead-Preis CH (Viertelstunden); im Tagesmittel ueber das Standardlastprofil kostet er so viel wie der Standardtarif (2027 netto 13,00 Rp./kWh Oktober bis Maerz, 8,80 Rp./kWh April bis September), begrenzt auf +/- 5 Rp./kWh. Nicht enthalten: der zugehoerige dynamische Netztarif EKZ Netz 400D und der Grundtarif von 3,00 CHF/Monat netto. Veroeffentlichte Preise: api.tariffs.ekz.ch. Quelle: EKZ, Dynamischer Tarif 2027, Technischer Beschrieb (12.08.2026); geprueft 19.12.2026.",
             "supplier_id": "ekz_elektrizitaetswerke_des_kantons_zuerich"
         },
         {

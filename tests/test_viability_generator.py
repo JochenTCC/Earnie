@@ -638,6 +638,22 @@ def test_german_pack_passes_the_tariff_check(params_de, tmp_path):
     ]) == 0
 
 
+def test_swiss_study_tariffs_load_and_carry_the_published_prices():
+    from tared.tariff import parse_tariff
+
+    folder = REPO_ROOT / "studies/viability/tarife_ch"
+    doc = json.loads((folder / "user_tariffs.json").read_text(encoding="utf-8"))
+    raw = {t["id"]: t for t in doc["import_tariffs"]}
+    assert set(raw) == {"user_ch_lkw_free", "user_ch_lkw_classic", "user_ch_ekz_energie_erneuerbar"}
+    for tariff in raw.values():
+        parse_tariff(tariff, "import")
+        assert (tariff["currency"], tariff["vat_percent"], tariff["prices_include_vat"]) == ("CHF", 8.1, False)
+    # EKZ publishes gross prices: 14.05 Rp. in winter, 9.51 Rp. in summer.
+    ekz = raw["user_ch_ekz_energie_erneuerbar"]
+    assert round(ekz["fix_cent_kwh"] * 1.081, 2) == 14.05
+    assert round(ekz["rules"][0]["effect"]["value"] * 1.081, 2) == 9.51
+
+
 def test_missing_study_tariff_file_fails_loud(params_de, tmp_path, monkeypatch):
     from studies.viability import make_houses
 
