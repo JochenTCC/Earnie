@@ -17,6 +17,8 @@ COL_VERBRAUCH_PROGNOSE = "Verbrauch-Prognose (kW)"
 COL_BATTERIE_AKTION = "Geplante Batterie-Aktion (kW)"
 COL_NETZBEZUG = "Netzbezug (kW)"
 COL_SOC = "Simulierter SoC (%)"
+# Raised SoC floor of the plan in this slot (virtual reserve); empty where it is min_soc.
+COL_RESERVE_FLOOR_SOC = "Reserve-Boden SoC (%)"
 # Automatik discharge limit of the slot (import cap); popped by ``finalize_chart_row_energy``.
 AUTOMATIK_DISCHARGE_CAP_KEY = "_automatik_discharge_cap_kw"
 
@@ -283,7 +285,17 @@ def _chart_row_from_schedule_slot(
     if SLOT_LIMIT_KEY in slot:
         result[1][SLOT_LIMIT_KEY] = slot[SLOT_LIMIT_KEY]
         result[1][SLOT_CAUSE_KEY] = slot[SLOT_CAUSE_KEY]
+    result[1].update(reserve_floor_marks(slot))
     return result
+
+
+def reserve_floor_marks(slot: dict) -> dict:
+    """Chart column of a schedule slot's raised SoC floor (empty when the slot has none)."""
+    from optimizer.milp_result import RESERVE_FLOOR_SOC_KEY
+
+    if RESERVE_FLOOR_SOC_KEY not in slot:
+        return {}
+    return {COL_RESERVE_FLOOR_SOC: float(slot[RESERVE_FLOOR_SOC_KEY])}
 
 
 def horizon_end_soc_from_chart_rows(chart_rows: list[dict]) -> float | None:
