@@ -19,7 +19,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 # Schedule slot key: the primary battery's lower SoC bound (%) at the end of the slot where the
-# plan raised it above the configured min_soc (virtual reserve floor, device minimum SoC).
+# virtual reserve raised it above the configured min_soc (not for the device minimum SoC alone).
 RESERVE_FLOOR_SOC_KEY = "reserve_floor_soc_percent"
 # Raised by less than this (SoC %) counts as not raised (float noise of the bound).
 _RAISED_FLOOR_MIN_PCT = 0.05
@@ -187,16 +187,20 @@ def _planned_soc_by_ess_at(model: MilpHorizonModel, hour_index: int) -> dict[str
 
 
 def raised_floor_soc_by_slot(model: MilpHorizonModel) -> list[float | None]:
-    """Primary battery's raised SoC floor (%) per slot; ``None`` where it is the base min_soc.
+    """Primary battery's raised SoC floor (%) per slot; ``None`` where the reserve raises nothing.
 
-    The floor is the energy bound at the end of the slot (``reserve_floor_kwh``), set only
-    with a virtual reserve. The base is the configured min_soc under the reserve.
+    The floor is the energy bound at the end of the slot (``reserve_floor_kwh``). That bound
+    also carries the device minimum SoC, so only the slots the reserve itself raises count
+    (``reserve_raised_slots``). The base is the configured min_soc under the reserve.
     """
     horizon = int(model.horizon)
     floors = model.reserve_floor_kwh
     ess_ids = model.ess_ids or []
     if not floors or not ess_ids:
         return [None] * horizon
+    raised = model.reserve_raised_slots
+    if raised is None:
+        raise ValueError("Reserve-Boden: reserve_floor_kwh ohne reserve_raised_slots.")
     params = (model.battery_params_by_id or {})[ess_ids[0]]
     capacity = float(params["battery_capacity_kwh"])
     if capacity <= 0.0:
@@ -204,8 +208,8 @@ def raised_floor_soc_by_slot(model: MilpHorizonModel) -> list[float | None]:
     base_pct = float(params.get(BASE_MIN_SOC_KEY, params["min_soc"]))
     out: list[float | None] = []
     for t in range(horizon):
-        pct = float(floors[t]) / capacity * 100.0 if t < len(floors) else base_pct
-        out.append(round(pct, 1) if pct > base_pct + _RAISED_FLOOR_MIN_PCT else None)
+        pct = float(floors[t]) / capacity * 100.0
+        out.append(round(pct, 1) if raised[t] and pct > base_pct + _RAISED_FLOOR_MIN_PCT else None)
     return out
 
 

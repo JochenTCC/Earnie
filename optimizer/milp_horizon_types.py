@@ -38,6 +38,8 @@ class MilpHorizonModel:
     plant_start_energy_kwh: float | None = None
     # Primary battery: energy lower bound per slot with the virtual reserve (Reserve P2).
     reserve_floor_kwh: list[float] | None = None
+    # Slots where the reserve itself raises that bound (not the device minimum SoC); for the chart.
+    reserve_raised_slots: list[bool] | None = None
     reserve_start_kwh: float | None = None
     # Live: store plan per heat pump with a store (HeatControl P3 charge target).
     live_store_plans: dict[str, Any] | None = None

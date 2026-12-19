@@ -333,17 +333,18 @@ def _apply_reserve_price_floor(
     current_soc_by_id: dict[str, float] | None,
     *,
     dt_h: float,
-) -> tuple[list[float], float] | None:
+) -> tuple[list[float], float, list[bool]] | None:
     """Raise the primary battery's energy bound in the slots where the reserve pays (Reserve P2).
 
-    Returns the lower bound per slot (kWh, end of slot) and the primary battery's start energy,
-    or ``None`` without a virtual reserve.
+    Returns the lower bound per slot (kWh, end of slot), the primary battery's start energy and
+    the slots where the reserve itself raises the bound above the base ``min_soc`` (the device
+    minimum SoC does not count), or ``None`` without a virtual reserve.
     A start inside the tolerance band at the floor is held (Reserve P3, ``banded_floor_kwh``);
     a floor the battery cannot reach from its start energy is lowered to what it can reach
     (``reachable_floor_kwh``). A start below the base ``min_soc`` is led back by
     ``add_soc_recovery_constraints`` with these per-slot bounds.
     """
-    from .ess_min_soc import device_bound_kwh
+    from .ess_min_soc import base_min_soc, device_bound_kwh
     from .reserve_price_floor import effective_floor_kwh
 
     primary_id = grid_vars.ess_ids[0]
@@ -366,7 +367,9 @@ def _apply_reserve_price_floor(
         # No virtual reserve: the device bound never lies above the start energy, so nothing
         # has to be built (``reserve_floor_kwh`` stays the reserve's own).
         return None
-    return [float(v.lowBound) for v in e_vars], e_init
+    base_kwh = base_min_soc(bat) / 100.0 * float(bat["battery_capacity_kwh"])
+    raised = [floor > base_kwh + 1e-9 for floor in effective[1]]
+    return [float(v.lowBound) for v in e_vars], e_init, raised
 
 
 def _sink_held_bounds(
@@ -437,7 +440,7 @@ def _build_milp_model(
     )
     if reserve_floor is not None:
         primary = grid_vars.e_batt_by_ess[grid_vars.ess_ids[0]]
-        reserve_floor = ([float(v.lowBound) for v in primary], reserve_floor[1])
+        reserve_floor = ([float(v.lowBound) for v in primary], *reserve_floor[1:])
     relaxed_soc_bounds = _add_power_balance_and_soc_dynamics(
         prob,
         matrix,
@@ -478,6 +481,7 @@ def _build_milp_model(
         relaxed_soc_bounds_percent=relaxed_soc_bounds or None,
         reserve_floor_kwh=reserve_floor[0] if reserve_floor else None,
         reserve_start_kwh=reserve_floor[1] if reserve_floor else None,
+        reserve_raised_slots=reserve_floor[2] if reserve_floor else None,
         plant_start_energy_kwh=sum(
             _initial_energy_by_ess(grid_vars, current_soc, current_soc_by_id).values()
         ),

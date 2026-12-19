@@ -8,6 +8,7 @@ import plotly.graph_objects as go
 import pytest
 
 from optimizer import battery as bat
+from optimizer.ess_min_soc import DEVICE_MIN_SOC_KEY
 from optimizer.milp_result import RESERVE_FLOOR_SOC_KEY
 from optimizer.sim_chart_rows import COL_RESERVE_FLOOR_SOC, _chart_row_from_schedule_slot
 from tests.test_ess_mode_soc_underlay import _BATTERY, _chart_df
@@ -53,6 +54,26 @@ def test_schedule_marks_the_slots_with_the_raised_reserve_floor() -> None:
 def test_flat_prices_mark_no_slot() -> None:
     schedule = _schedule(_matrix([30.0] * 16), _BASE_SOC, _prepared(_reserve(state="empty")))
     assert not any(RESERVE_FLOOR_SOC_KEY in slot for slot in schedule)
+
+
+def test_device_minimum_soc_alone_marks_no_slot() -> None:
+    # Once Earnie wrote set_ess_min_soc the device holds the floor in every slot; the band still
+    # shows only the slots where the reserve pays.
+    battery = {**_prepared(_reserve()), DEVICE_MIN_SOC_KEY: _FLOOR_SOC}
+    schedule = _schedule(_matrix([30.0] * 16), _FLOOR_SOC, battery)
+    assert not any(RESERVE_FLOOR_SOC_KEY in slot for slot in schedule)
+
+
+def test_device_minimum_soc_keeps_the_marks_of_the_paying_slots() -> None:
+    plain = _prepared(_reserve(state="empty"))
+    device = {**plain, DEVICE_MIN_SOC_KEY: _FLOOR_SOC}
+    marked = [
+        [t for t, slot in enumerate(_schedule(_matrix(_PRICE_STEP), _FLOOR_SOC, battery))
+         if RESERVE_FLOOR_SOC_KEY in slot]
+        for battery in (plain, device)
+    ]
+    assert marked[0], "reserve pays in no slot"
+    assert marked[1] == marked[0]
 
 
 def test_chart_row_carries_the_raised_floor() -> None:
