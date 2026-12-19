@@ -30,7 +30,7 @@
     "_snap": "SNAP gilt erst ab 01.04.2026. Die Studie rechnet ein fiktives Jahr mit Preisen des Preisjahrs und Tarifstand 2026, daher gilt SNAP dort im ganzen Preisjahr. Der Abschlag gilt nur auf den Arbeitspreis, nicht auf Netzverlust und Abgaben im Katalog.",
     "snap_im_preisjahr": true,
     "_nutzer_tarife": "Ordner unter studies/viability mit user_tariffs.json und user_grid_fees.json, die jedes Paket mitbekommt (Studientarife ausserhalb des eingefrorenen Katalogs), oder null.",
-    "nutzer_tarife": null
+    "nutzer_tarife": "tarife_at"
   },
   "geraete": {
     "_hinweis": "Ohne Quelle fuer die Staffelung nach Personen (Plan F18). Die Energie stammt aus dem Haushaltsstrom. Die zufaelligen Starts gelten in L0 und L1 als feste Last.",
@@ -131,12 +131,18 @@
     "fahrzeuge": {"keins": [], "pendler": ["pendler"], "zuhause": ["zuhause"], "zwei": ["pendler", "zuhause"]}
   },
   "szenarien": {
-    "_hinweis": "Tarif-IDs aus share/config/tariffs.json. Das erste Szenario eines Hauses ist das Live-Szenario.",
+    "_hinweis": "Tarif-IDs aus tarife_at/user_tariffs.json (Stand 18.12.2026) und share/config/tariffs.json. Das erste Szenario eines Hauses ist das Live-Szenario.",
     "_duo": "Normalpreis ohne befristeten Rabatt, Einspeisung VKW Flex (Plan F15). duo_fix ist der fruehere Fall mit fixer Einspeisung, nur als Sensitivitaet.",
-    "duo": {"import_tariff_id": "at_vkw_strom_duo_normalpreis", "export_tariff_id": "at_vkw_pv_flex"},
-    "duo_fix": {"import_tariff_id": "at_vkw_strom_duo_normalpreis", "export_tariff_id": "at_verbund_v_strom_sonneneinspeisung_fix"},
-    "dynamisch": {"import_tariff_id": "at_vkw_strom_dynamisch", "export_tariff_id": "at_vkw_pv_dynamisch"},
-    "duo_pvdyn": {"import_tariff_id": "at_vkw_strom_duo_normalpreis", "export_tariff_id": "at_vkw_pv_dynamisch"}
+    "duo": {"import_tariff_id": "user_at_vkw_strom_duo", "export_tariff_id": "user_at_vkw_pv_flex"},
+    "duo_fix": {"import_tariff_id": "user_at_vkw_strom_duo", "export_tariff_id": "at_verbund_v_strom_sonneneinspeisung_fix"},
+    "dynamisch": {"import_tariff_id": "user_at_vkw_strom_dynamisch", "export_tariff_id": "user_at_vkw_pv_dynamisch"},
+    "duo_pvdyn": {"import_tariff_id": "user_at_vkw_strom_duo", "export_tariff_id": "user_at_vkw_pv_dynamisch"},
+    "_tiwag": "Tirol, nur mit netzbereich AT-TIROL: dual fix privat bzw. flex privat, Einspeisung in beiden flex PV (TIWAG bietet neuen Vertraegen nur das an).",
+    "tiwag_fix": {"import_tariff_id": "user_at_tiwag_dual_fix_privat", "export_tariff_id": "user_at_tiwag_flex_pv"},
+    "tiwag_dynamisch": {"import_tariff_id": "user_at_tiwag_flex_privat", "export_tariff_id": "user_at_tiwag_flex_pv"},
+    "_verbund": "Ueberregionaler Anbieter: V-Strom Oesterreich zum Preis ab dem 2. Jahr (12 Monate Mindestlaufzeit) bzw. V-Strom SPOT, Einspeisung in beiden Abnahme-Float.",
+    "verbund_fix": {"import_tariff_id": "user_at_verbund_v_strom_oesterreich", "export_tariff_id": "user_at_verbund_abnahme_float"},
+    "verbund_dynamisch": {"import_tariff_id": "user_at_verbund_v_strom_spot", "export_tariff_id": "user_at_verbund_abnahme_float"}
   },
   "standard_szenarien": ["duo", "dynamisch"],
   "stichproben": [

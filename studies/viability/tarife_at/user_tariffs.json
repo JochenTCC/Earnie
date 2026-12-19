@@ -1,0 +1,555 @@
+{
+  "tariff_format": 1,
+  "import_tariffs": [
+    {
+      "id": "user_at_vkw_strom_duo",
+      "label": "VKW — Strom Duo, Normalpreis (Studie)",
+      "type": "fixed_cent",
+      "supplier_id": "vkw",
+      "prices_include_vat": false,
+      "vat_percent": 20.0,
+      "monthly_fee_eur": 3.0,
+      "land": "AT",
+      "currency": "EUR",
+      "markup_percent": 0.0,
+      "last_verified": "2026-12-18",
+      "fix_cent_kwh": 12.2,
+      "settlement_fee_cent_kwh": 0.0,
+      "rules": [
+        {
+          "id": "sommer",
+          "label": "Sommerpreis 10 bis 16 Uhr",
+          "valid_from": null,
+          "valid_to": null,
+          "months": [
+            4,
+            5,
+            6,
+            7,
+            8,
+            9
+          ],
+          "weekdays": null,
+          "time": {
+            "from": "10:00",
+            "to": "16:00"
+          },
+          "effect": {
+            "mode": "absolute_cent",
+            "value": 11.2
+          }
+        }
+      ],
+      "source": "E-Control Tarifkalkulator 17.12.2026 (PLZ 6900): 12,20 ct/kWh und 36 EUR/Jahr netto, keine Bindefrist. Ohne den Sonderrabatt von 2,80 ct netto bis 31.03.2027 (vkw.at, 18.12.2026: mit Rabatt 11,28 und im Sommerfenster 10,08 ct brutto = 9,40 und 8,40 netto); Sommerpreis ohne Rabatt 8,40 + 2,80 = 11,20 ct netto, taeglich 10-16 Uhr, 1.4. bis 30.9."
+    },
+    {
+      "id": "user_at_vkw_strom_dynamisch",
+      "label": "VKW — Strom Dynamisch (Studie)",
+      "type": "spot_hourly",
+      "supplier_id": "vkw",
+      "prices_include_vat": false,
+      "vat_percent": 20.0,
+      "monthly_fee_eur": 3.1,
+      "land": "AT",
+      "currency": "EUR",
+      "markup_percent": 0.0,
+      "last_verified": "2026-12-18",
+      "settlement_fee_cent_kwh": 1.24,
+      "settlement_mtu": "15min",
+      "source": "vkw.at/produkte/strom/strom-dynamisch, 18.12.2026: EPEX Spot AT Day-Ahead (Viertelstunde) + 1,24 ct/kWh netto, Grundpreis 44,64 EUR/Jahr brutto = 37,20 netto, keine Vertragsbindung. E-Control Tarifkalkulator gleich."
+    },
+    {
+      "id": "user_at_tiwag_dual_fix_privat",
+      "label": "TIWAG — dual fix privat (Studie)",
+      "type": "fixed_cent",
+      "supplier_id": "tiwag",
+      "prices_include_vat": false,
+      "vat_percent": 20.0,
+      "monthly_fee_eur": 2.5,
+      "land": "AT",
+      "currency": "EUR",
+      "markup_percent": 0.0,
+      "last_verified": "2026-12-18",
+      "fix_cent_kwh": 12.8,
+      "settlement_fee_cent_kwh": 0.0,
+      "rules": [
+        {
+          "id": "sommer",
+          "label": "Sommerpreis 10 bis 16 Uhr",
+          "valid_from": null,
+          "valid_to": null,
+          "months": [
+            4,
+            5,
+            6,
+            7,
+            8,
+            9
+          ],
+          "weekdays": null,
+          "time": {
+            "from": "10:00",
+            "to": "16:00"
+          },
+          "effect": {
+            "mode": "absolute_cent",
+            "value": 6.4
+          }
+        }
+      ],
+      "source": "tiwag.at, dual fix privat, 18.12.2026: 15,36 ct/kWh brutto = 12,80 netto, taeglich 10-16 Uhr vom 1.4. bis 30.9. 7,68 brutto = 6,40 netto, Grundpreis 36 EUR/Jahr brutto = 30 netto; Vertrag auf 24 Monate befristet, jederzeit mit 2 Wochen kuendbar."
+    },
+    {
+      "id": "user_at_tiwag_flex_privat",
+      "label": "TIWAG — flex privat (Studie)",
+      "type": "spot_hourly",
+      "supplier_id": "tiwag",
+      "prices_include_vat": false,
+      "vat_percent": 20.0,
+      "monthly_fee_eur": 2.5,
+      "land": "AT",
+      "currency": "EUR",
+      "markup_percent": 0.0,
+      "last_verified": "2026-12-18",
+      "settlement_fee_cent_kwh": 1.2,
+      "settlement_mtu": "15min",
+      "source": "tiwag.at, flex privat, 18.12.2026: EPEX Spot AT Day-Ahead (Viertelstunde) + 1,20 ct/kWh netto, Grundpreis 36 EUR/Jahr brutto = 30 netto, keine Vertragsbindung. E-Control Tarifkalkulator gleich."
+    },
+    {
+      "id": "user_at_verbund_v_strom_oesterreich",
+      "label": "VERBUND — V-Strom Österreich, Preis ab dem 2. Jahr (Studie)",
+      "type": "fixed_cent",
+      "supplier_id": "verbund",
+      "prices_include_vat": false,
+      "vat_percent": 20.0,
+      "monthly_fee_eur": 4.99,
+      "land": "AT",
+      "currency": "EUR",
+      "markup_percent": 0.0,
+      "last_verified": "2026-12-18",
+      "fix_cent_kwh": 16.0,
+      "settlement_fee_cent_kwh": 0.0,
+      "source": "Produktblatt V-Strom-ÖSTERREICH-H-KW5126 (verbund.com, 18.12.2026): 16,00 ct/kWh und 4,99 EUR/Monat netto. Ohne den Neukundenrabatt von 3,00 ct netto im 1. Jahr (dann 13,00). Mindestvertragslaufzeit 12 Monate."
+    },
+    {
+      "id": "user_at_verbund_v_strom_spot",
+      "label": "VERBUND — V-Strom SPOT (Studie)",
+      "type": "spot_hourly",
+      "supplier_id": "verbund",
+      "prices_include_vat": false,
+      "vat_percent": 20.0,
+      "monthly_fee_eur": 3.99,
+      "land": "AT",
+      "currency": "EUR",
+      "markup_percent": 0.0,
+      "last_verified": "2026-12-18",
+      "settlement_fee_cent_kwh": 1.4,
+      "settlement_mtu": "15min",
+      "source": "Produktblatt V-Strom-SPOT-H-KW4925 (verbund.com, 18.12.2026): EPEX Spot AT Day-Ahead (Viertelstunde) + 1,40 ct/kWh netto, Grundpreis 4,79 EUR/Monat brutto = 3,99 netto, keine Mindestvertragslaufzeit. Ohne den befristeten Rabatt auf den Grundpreis."
+    }
+  ],
+  "export_tariffs": [
+    {
+      "id": "user_at_vkw_pv_flex",
+      "label": "VKW — PV-Einspeisetarif Flex (Studie)",
+      "type": "monthly_table",
+      "supplier_id": "vkw",
+      "prices_include_vat": false,
+      "vat_percent": 0.0,
+      "land": "AT",
+      "currency": "EUR",
+      "markup_percent": 0.0,
+      "last_verified": "2026-12-18",
+      "settlement_fee_cent_kwh": 0.0,
+      "monthly_rates": [
+        {
+          "year": 2023,
+          "month": 12,
+          "tariff_cent_kwh": 6.86
+        },
+        {
+          "year": 2024,
+          "month": 1,
+          "tariff_cent_kwh": 7.41
+        },
+        {
+          "year": 2024,
+          "month": 2,
+          "tariff_cent_kwh": 5.56
+        },
+        {
+          "year": 2024,
+          "month": 3,
+          "tariff_cent_kwh": 4.0
+        },
+        {
+          "year": 2024,
+          "month": 4,
+          "tariff_cent_kwh": 2.5
+        },
+        {
+          "year": 2024,
+          "month": 5,
+          "tariff_cent_kwh": 2.72
+        },
+        {
+          "year": 2024,
+          "month": 6,
+          "tariff_cent_kwh": 3.62
+        },
+        {
+          "year": 2024,
+          "month": 7,
+          "tariff_cent_kwh": 3.65
+        },
+        {
+          "year": 2024,
+          "month": 8,
+          "tariff_cent_kwh": 5.13
+        },
+        {
+          "year": 2024,
+          "month": 9,
+          "tariff_cent_kwh": 5.24
+        },
+        {
+          "year": 2024,
+          "month": 10,
+          "tariff_cent_kwh": 5.57
+        },
+        {
+          "year": 2024,
+          "month": 11,
+          "tariff_cent_kwh": 11.46
+        },
+        {
+          "year": 2024,
+          "month": 12,
+          "tariff_cent_kwh": 12.7
+        },
+        {
+          "year": 2025,
+          "month": 1,
+          "tariff_cent_kwh": 12.53
+        },
+        {
+          "year": 2025,
+          "month": 2,
+          "tariff_cent_kwh": 11.9
+        },
+        {
+          "year": 2025,
+          "month": 3,
+          "tariff_cent_kwh": 5.79
+        },
+        {
+          "year": 2025,
+          "month": 4,
+          "tariff_cent_kwh": 2.01
+        },
+        {
+          "year": 2025,
+          "month": 5,
+          "tariff_cent_kwh": 0.87
+        },
+        {
+          "year": 2025,
+          "month": 6,
+          "tariff_cent_kwh": 0.99
+        },
+        {
+          "year": 2025,
+          "month": 7,
+          "tariff_cent_kwh": 5.29
+        },
+        {
+          "year": 2025,
+          "month": 8,
+          "tariff_cent_kwh": 2.59
+        },
+        {
+          "year": 2025,
+          "month": 9,
+          "tariff_cent_kwh": 4.22
+        },
+        {
+          "year": 2025,
+          "month": 10,
+          "tariff_cent_kwh": 8.23
+        },
+        {
+          "year": 2025,
+          "month": 11,
+          "tariff_cent_kwh": 9.62
+        },
+        {
+          "year": 2025,
+          "month": 12,
+          "tariff_cent_kwh": 10.64
+        },
+        {
+          "year": 2026,
+          "month": 1,
+          "tariff_cent_kwh": 13.33
+        },
+        {
+          "year": 2026,
+          "month": 2,
+          "tariff_cent_kwh": 7.54
+        },
+        {
+          "year": 2026,
+          "month": 3,
+          "tariff_cent_kwh": 5.32
+        },
+        {
+          "year": 2026,
+          "month": 4,
+          "tariff_cent_kwh": 1.08
+        },
+        {
+          "year": 2026,
+          "month": 5,
+          "tariff_cent_kwh": 3.14
+        },
+        {
+          "year": 2026,
+          "month": 6,
+          "tariff_cent_kwh": 4.93
+        },
+        {
+          "year": 2026,
+          "month": 7,
+          "tariff_cent_kwh": 6.23
+        },
+        {
+          "year": 2026,
+          "month": 8,
+          "tariff_cent_kwh": 8.8
+        },
+        {
+          "year": 2026,
+          "month": 9,
+          "tariff_cent_kwh": 9.91
+        }
+      ],
+      "source": "vkw.at/pv-einspeisetarif-flex, 18.12.2026: Referenzmarktwert PV (Par. 13 EAG) minus 0,62 ct/kWh. Monatswerte = econtrol_referenzmarktwert_pv_monthly des Katalogs minus 0,62, der Abschlag ist darin schon abgezogen."
+    },
+    {
+      "id": "user_at_vkw_pv_dynamisch",
+      "label": "VKW — Einspeisetarif Dynamisch (Studie)",
+      "type": "spot_hourly",
+      "supplier_id": "vkw",
+      "prices_include_vat": false,
+      "vat_percent": 0.0,
+      "land": "AT",
+      "currency": "EUR",
+      "markup_percent": 0.0,
+      "last_verified": "2026-12-18",
+      "settlement_fee_cent_kwh": 0.62,
+      "settlement_mtu": "15min",
+      "source": "vkw.at/einspeisetarif-dynamisch, 18.12.2026: EPEX Spot AT Day-Ahead (Viertelstunde) minus 0,62 ct/kWh, ohne USt."
+    },
+    {
+      "id": "user_at_tiwag_flex_pv",
+      "label": "TIWAG — flex PV (Studie)",
+      "type": "spot_hourly",
+      "supplier_id": "tiwag",
+      "prices_include_vat": false,
+      "vat_percent": 0.0,
+      "land": "AT",
+      "currency": "EUR",
+      "markup_percent": 0.0,
+      "last_verified": "2026-12-18",
+      "settlement_fee_cent_kwh": 1.2,
+      "settlement_mtu": "15min",
+      "source": "tiwag.at, flex PV, 18.12.2026: EPEX Spot AT Day-Ahead (Viertelstunde) minus 1,20 ct/kWh, braucht einen TIWAG-Stromliefervertrag. Negative Viertelstunden werden im Monat verrechnet, die Monatsgutschrift faellt nicht unter 0 (nicht modelliert)."
+    },
+    {
+      "id": "user_at_verbund_abnahme_float",
+      "label": "VERBUND — Abnahme-Float 09/24 (Studie)",
+      "type": "monthly_table",
+      "supplier_id": "verbund",
+      "prices_include_vat": false,
+      "vat_percent": 0.0,
+      "land": "AT",
+      "currency": "EUR",
+      "markup_percent": 0.0,
+      "last_verified": "2026-12-18",
+      "settlement_fee_cent_kwh": 0.0,
+      "monthly_rates": [
+        {
+          "year": 2023,
+          "month": 12,
+          "tariff_cent_kwh": 5.818
+        },
+        {
+          "year": 2024,
+          "month": 1,
+          "tariff_cent_kwh": 6.2855
+        },
+        {
+          "year": 2024,
+          "month": 2,
+          "tariff_cent_kwh": 4.713
+        },
+        {
+          "year": 2024,
+          "month": 3,
+          "tariff_cent_kwh": 3.387
+        },
+        {
+          "year": 2024,
+          "month": 4,
+          "tariff_cent_kwh": 2.112
+        },
+        {
+          "year": 2024,
+          "month": 5,
+          "tariff_cent_kwh": 2.299
+        },
+        {
+          "year": 2024,
+          "month": 6,
+          "tariff_cent_kwh": 3.064
+        },
+        {
+          "year": 2024,
+          "month": 7,
+          "tariff_cent_kwh": 3.0895
+        },
+        {
+          "year": 2024,
+          "month": 8,
+          "tariff_cent_kwh": 4.3475
+        },
+        {
+          "year": 2024,
+          "month": 9,
+          "tariff_cent_kwh": 4.441
+        },
+        {
+          "year": 2024,
+          "month": 10,
+          "tariff_cent_kwh": 4.7215
+        },
+        {
+          "year": 2024,
+          "month": 11,
+          "tariff_cent_kwh": 9.728
+        },
+        {
+          "year": 2024,
+          "month": 12,
+          "tariff_cent_kwh": 10.782
+        },
+        {
+          "year": 2025,
+          "month": 1,
+          "tariff_cent_kwh": 10.6375
+        },
+        {
+          "year": 2025,
+          "month": 2,
+          "tariff_cent_kwh": 10.102
+        },
+        {
+          "year": 2025,
+          "month": 3,
+          "tariff_cent_kwh": 4.9085
+        },
+        {
+          "year": 2025,
+          "month": 4,
+          "tariff_cent_kwh": 1.6955
+        },
+        {
+          "year": 2025,
+          "month": 5,
+          "tariff_cent_kwh": 0.7265
+        },
+        {
+          "year": 2025,
+          "month": 6,
+          "tariff_cent_kwh": 0.8285
+        },
+        {
+          "year": 2025,
+          "month": 7,
+          "tariff_cent_kwh": 4.4835
+        },
+        {
+          "year": 2025,
+          "month": 8,
+          "tariff_cent_kwh": 2.1885
+        },
+        {
+          "year": 2025,
+          "month": 9,
+          "tariff_cent_kwh": 3.574
+        },
+        {
+          "year": 2025,
+          "month": 10,
+          "tariff_cent_kwh": 6.9825
+        },
+        {
+          "year": 2025,
+          "month": 11,
+          "tariff_cent_kwh": 8.164
+        },
+        {
+          "year": 2025,
+          "month": 12,
+          "tariff_cent_kwh": 9.031
+        },
+        {
+          "year": 2026,
+          "month": 1,
+          "tariff_cent_kwh": 11.3175
+        },
+        {
+          "year": 2026,
+          "month": 2,
+          "tariff_cent_kwh": 6.396
+        },
+        {
+          "year": 2026,
+          "month": 3,
+          "tariff_cent_kwh": 4.509
+        },
+        {
+          "year": 2026,
+          "month": 4,
+          "tariff_cent_kwh": 0.905
+        },
+        {
+          "year": 2026,
+          "month": 5,
+          "tariff_cent_kwh": 2.656
+        },
+        {
+          "year": 2026,
+          "month": 6,
+          "tariff_cent_kwh": 4.1775
+        },
+        {
+          "year": 2026,
+          "month": 7,
+          "tariff_cent_kwh": 5.2825
+        },
+        {
+          "year": 2026,
+          "month": 8,
+          "tariff_cent_kwh": 7.467
+        },
+        {
+          "year": 2026,
+          "month": 9,
+          "tariff_cent_kwh": 8.4105
+        }
+      ],
+      "source": "verbund.com, VERBUND-Abnahme-Float 09/24, 18.12.2026: Referenzmarktwert PV (Par. 13 EAG) x 0,85 minus 0,54 ct/kWh, nicht unter 0, braucht einen VERBUND-Stromliefervertrag. Monatswerte = econtrol_referenzmarktwert_pv_monthly des Katalogs nach dieser Formel."
+    }
+  ]
+}

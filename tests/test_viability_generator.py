@@ -579,10 +579,28 @@ def test_german_pack_carries_the_study_tariffs_and_prices_in_de_lu(params_de, tm
     assert json.loads((config / "grid_fees.json").read_text(encoding="utf-8")) == catalog
 
 
-def test_austrian_pack_has_no_study_tariff_files(params, tmp_path):
-    root = write_pack(derive_house(_house(), params), params, tmp_path / "T")
-    assert not (root / "pack/config/user_tariffs.json").exists()
-    assert not (root / "pack/config/user_grid_fees.json").exists()
+@pytest.mark.parametrize(("area", "scenarios"), [
+    ("AT-VBG", ["duo", "dynamisch"]), ("AT-TIROL", ["tiwag_fix", "tiwag_dynamisch"]),
+    ("AT-VBG", ["verbund_fix", "verbund_dynamisch"]),
+])
+def test_austrian_pack_carries_the_study_tariffs_and_passes_the_check(params, tmp_path, area, scenarios):
+    from scripts.validate_tariffs import main as validate_tariffs
+
+    doc = copy.deepcopy(params)
+    doc["annahmen"]["netzbereich"] = area
+    root = write_pack(derive_house(_house(szenarien=scenarios), doc), doc, tmp_path / "T")
+    config = root / "pack/config"
+    for name in ("user_tariffs.json", "user_grid_fees.json"):
+        source = REPO_ROOT / "studies/viability/tarife_at" / name
+        assert (config / name).read_text(encoding="utf-8") == source.read_text(encoding="utf-8")
+    profile = json.loads((config / "house_profiles.json").read_text(encoding="utf-8"))["profiles"][0]
+    assert profile["netznutzung"]["area_id"] == area
+    assert validate_tariffs([
+        "--tariffs", str(config / "tariffs.json"),
+        "--scenarios", str(config / "backtesting_scenarios.json"),
+        "--grid-fees", str(config / "grid_fees.json"),
+        "--house-profiles", str(config / "house_profiles.json"),
+    ]) == 0
 
 
 def test_scenarios_of_two_market_zones_fail_loud(params_de):
@@ -631,11 +649,20 @@ def test_missing_study_tariff_file_fails_loud(params_de, tmp_path, monkeypatch):
 
 
 def test_duo_scenario_uses_flex_with_all_months_of_the_price_year(params):
-    assert params["szenarien"]["duo"]["export_tariff_id"] == "at_vkw_pv_flex"
+    assert params["szenarien"]["duo"]["export_tariff_id"] == "user_at_vkw_pv_flex"
+    study = json.loads((REPO_ROOT / "studies/viability/tarife_at/user_tariffs.json").read_text(encoding="utf-8"))
+    flex = next(t for t in study["export_tariffs"] if t["id"] == "user_at_vkw_pv_flex")
+    rates = {(r["year"], r["month"]): r["tariff_cent_kwh"] for r in flex["monthly_rates"]}
+    assert {(2024, 12)} | {(2025, m) for m in range(1, 13)} <= set(rates)
+    # The published reference market value of the catalog minus VKW's deduction of 0.62 ct.
     catalog = json.loads((REPO_ROOT / "share/config/tariffs.json").read_text(encoding="utf-8"))
-    flex = next(t for t in catalog["export_tariffs"] if t["id"] == "at_vkw_pv_flex")
-    months = {(r["year"], r["month"]) for r in flex["monthly_rates"]}
-    assert {(2024, 12)} | {(2025, m) for m in range(1, 13)} <= months
+    reference = {(r["year"], r["month"]): r["tariff_cent_kwh"] for r in catalog["econtrol_referenzmarktwert_pv_monthly"]}
+    assert all(rate == pytest.approx(reference[month] - 0.62) for month, rate in rates.items())
+    # VERBUND pays 85 % of the reference market value minus 0.54 ct, for the same months.
+    float_rates = next(t for t in study["export_tariffs"] if t["id"] == "user_at_verbund_abnahme_float")["monthly_rates"]
+    verbund = {(r["year"], r["month"]): r["tariff_cent_kwh"] for r in float_rates}
+    assert set(verbund) == set(rates)
+    assert all(rate == pytest.approx(0.85 * reference[month] - 0.54, abs=1e-4) for month, rate in verbund.items())
 
 
 def test_study_runs_skip_the_reference_without_pv_and_battery():

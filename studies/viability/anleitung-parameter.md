@@ -1,7 +1,7 @@
 # Anleitung: Häuser-Generator der Wirtschaftlichkeitsstudie
 
 Stand 05.11.2026. Der Generator leitet Häuser aus wenigen freien Achsen ab und schreibt je Haus ein Earnie-Paket auf
-Datenmodell 5. Alle Werte stehen in [`haeuser.json`](haeuser.json), `params.py` prüft die Datei beim Start. Die deutsche Variante [`haeuser_de.json`](haeuser_de.json) unterscheidet sich nur im Tarif- und Netzrahmen (Tibber, Netze BW 2026, Preise DE-LU, Studientarife in [`tarife_de/`](tarife_de/README.md)); ein Test hält beide Dateien sonst gleich. Abo-Stufen und
+Datenmodell 5. Alle Werte stehen in [`haeuser.json`](haeuser.json), `params.py` prüft die Datei beim Start. Die deutsche Variante [`haeuser_de.json`](haeuser_de.json) unterscheidet sich nur im Tarif- und Netzrahmen (Tibber, Netze BW 2026, Preise DE-LU, Studientarife in [`tarife_de/`](tarife_de/README.md)); ein Test hält beide Dateien sonst gleich. Die österreichischen Tarife (VKW und TIWAG, Stand 18.12.2026, ohne befristete Rabatte) stehen in [`tarife_at/`](tarife_at/README.md). Abo-Stufen und
 Abo-Preise gehören nicht hierher (Betriebsdaten, nicht Teil dieses Repos).
 
 Befehle laufen im Repo-Root in PowerShell; vorher einmal `$env:PYTHONUTF8='1'` setzen.
@@ -59,7 +59,7 @@ geschichtete Stichprobe mit festem Seed.
 |---|---|
 | Achsen, Regeln, Annahmen, Tarif-IDs | `make_houses` neu, dann rechnen |
 | Anderer Standort, andere PV- oder Kollektor-Ausrichtung | Einmal mit `--allow-network` bauen und rechnen, damit die Wetterdateien entstehen |
-| Anderes Preisjahr | Preis-CSV holen, mit Jahresrand und 8 Tagen Vorlauf für den Forecast-Modus (`python -m studies.poc_cloud.fetch_prices --start 2023-12-20 --end 2025-01-04 --out studies/poc_cloud/cache/prices_AT_2024.csv`; der Generator sucht `prices_AT_<Jahr>.csv`), Brennstoffpreise unter `brennstoffpreise.<Jahr>` eintragen, Monatstabellen der Tarife in `share/config/tariffs.json` prüfen (Duo und VKW Flex beginnen sonst erst im Dezember 2024; die Flex-Werte kommen über `python -m scripts.update_tariff_curves --refmarkt JJJJ-MM=CENT` aus dem E-Control-Referenzmarktwert), Wetter-Cache des Jahres und seiner Nachbarjahre einmal mit `--allow-network` bauen und rechnen. Das Jahr muss ein volles Archivjahr sein. `make_houses` und `run_houses` setzen `EARNIE_CLIMATE_REFERENCE_YEAR` auf das Preisjahr, damit Wärmemodell, Grundlast und Modellprofile mit dessen Klima rechnen statt mit dem letzten vollen Kalenderjahr. Für 2024 ist alles vorbereitet (08.11.2026) |
+| Anderes Preisjahr | Preis-CSV holen, mit Jahresrand und 8 Tagen Vorlauf für den Forecast-Modus (`python -m studies.poc_cloud.fetch_prices --start 2023-12-20 --end 2025-01-04 --out studies/poc_cloud/cache/prices_AT_2024.csv`; der Generator sucht `prices_AT_<Jahr>.csv`), Brennstoffpreise unter `brennstoffpreise.<Jahr>` eintragen, Monatstabellen der Tarife in `tarife_at/user_tariffs.json` prüfen (VKW Flex beginnt im Dezember 2023; der Referenzmarktwert im Katalog kommt über `python -m scripts.update_tariff_curves --refmarkt JJJJ-MM=CENT` von E-Control, die Studientabelle ist dieser Wert minus 0,62 ct), Wetter-Cache des Jahres und seiner Nachbarjahre einmal mit `--allow-network` bauen und rechnen. Das Jahr muss ein volles Archivjahr sein. `make_houses` und `run_houses` setzen `EARNIE_CLIMATE_REFERENCE_YEAR` auf das Preisjahr, damit Wärmemodell, Grundlast und Modellprofile mit dessen Klima rechnen statt mit dem letzten vollen Kalenderjahr. Für 2024 ist alles vorbereitet (08.11.2026) |
 
 ## 4. Stolperstellen
 
