@@ -99,7 +99,8 @@ def read_entries(
                 if not line.strip():
                     continue
                 try:
-                    entry = json.loads(line)
+                    # NUL bytes of a write cut off by a power loss; the entry behind them is whole.
+                    entry = json.loads(line.lstrip("\0"))
                 except json.JSONDecodeError as exc:
                     bad.append(f"{path}:{number}: {exc}")
                     continue

@@ -27,6 +27,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Iterator
 
+from runtime_store.jsonl_append import append_jsonl_line
 from runtime_store.persist_paths import runtime_path
 
 logger = logging.getLogger("cycle_stats")
@@ -306,8 +307,7 @@ def append_record(record: dict, *, path: Path | None = None) -> None:
     target = path or stats_path()
     try:
         target.parent.mkdir(parents=True, exist_ok=True)
-        with target.open("a", encoding="utf-8") as fh:
-            fh.write(json.dumps(record, ensure_ascii=False) + "\n")
+        append_jsonl_line(target, json.dumps(record, ensure_ascii=False))
         _prune_if_due(target, now=datetime.fromisoformat(record["tick"]))
     except OSError as exc:
         logger.warning("cycle_stats: write to %s failed: %s", target, exc)
@@ -317,9 +317,9 @@ def load_records(path: Path | None = None) -> list[dict]:
     """Return the readable records; unreadable lines are skipped with a WARNING.
 
     A line is unreadable when it is not JSON, not an object or has no parseable
-    ``tick`` (e.g. a write cut off by a power loss, with the next append glued
-    onto it). Decided 2026-11-28: skip and name count + line numbers, so one bad
-    line can't stop every cycle; the next prune rewrites the file without it.
+    ``tick`` (e.g. a write cut off by a power loss). Decided 2026-11-28: skip and
+    name count + line numbers, so one bad line can't stop every cycle; the next
+    prune rewrites the file without it.
     """
     source = path or stats_path()
     if not source.is_file():
@@ -348,7 +348,8 @@ def load_records(path: Path | None = None) -> list[dict]:
 
 def _parse_record(line: str) -> dict | None:
     try:
-        row = json.loads(line)
+        # NUL bytes of a write cut off by a power loss; the record behind them is whole.
+        row = json.loads(line.lstrip("\0"))
     except ValueError:
         return None
     if not isinstance(row, dict):

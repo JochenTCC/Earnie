@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Iterator
 
 from runtime_store.env_vars import is_truthy
+from runtime_store.jsonl_append import append_jsonl_line
 from runtime_store.persist_paths import runtime_path
 
 logger = logging.getLogger("cycle_timing")
@@ -119,8 +120,7 @@ class CycleTimer:
         path = jsonl_path()
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
-            with path.open("a", encoding="utf-8") as fh:
-                fh.write(json.dumps(payload, ensure_ascii=False) + "\n")
+            append_jsonl_line(path, json.dumps(payload, ensure_ascii=False))
         except OSError as exc:
             logger.warning("cycle_timing: JSONL write failed: %s", exc)
 

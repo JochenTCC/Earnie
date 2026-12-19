@@ -24,6 +24,7 @@ import config
 from data.planning_window import align_to_planning_timezone
 from .history_line_index import HistoryLineIndex, LineRef, file_identity, iter_lines_from_end
 from .file_metadata import OPTIMIZATION_HISTORY_SCHEMA, stamp_payload, strip_metadata
+from .jsonl_append import append_jsonl_line
 from .log_slot_time import log_entry_instant, parse_utc_instant
 from .month_file_rotation import (
     DEFAULT_BACKUP_COUNT,
@@ -140,9 +141,7 @@ def append_production_run(payload: dict[str, Any]) -> None:
     _ROLLOVER_AT = next_at
     entry = stamp_payload(dict(payload), schema_version=OPTIMIZATION_HISTORY_SCHEMA)
     line = json.dumps(entry, ensure_ascii=False)
-    with open(path, "a", encoding="utf-8", newline="\n") as f:
-        f.write(line)
-        f.write("\n")
+    append_jsonl_line(path, line)
 
 
 def _parse_timestamp(value: str | None) -> datetime | None:
@@ -246,7 +245,8 @@ def _parse_line(line: bytes, path: str, line_no: int) -> dict[str, Any] | None:
     if not text:
         return None
     try:
-        entry = json.loads(text)
+        # NUL bytes of a write cut off by a power loss; the entry behind them is whole.
+        entry = json.loads(text.lstrip(b"\0"))
     except ValueError as exc:
         if line_no:
             logger.warning(

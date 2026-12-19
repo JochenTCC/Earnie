@@ -26,6 +26,7 @@ from optimizer.slot_duration import fixed_offset_local
 from runtime_store.history_chart_rows import (
     _import_price_cent_from_entry,
 )
+from runtime_store.jsonl_append import append_jsonl_line
 from runtime_store.log_slot_time import log_entry_instant
 from runtime_store.persist_paths_base import (
     savings_ledger_file,
@@ -144,8 +145,7 @@ def append_row(row: dict[str, Any], path: str | None = None) -> None:
     parent = os.path.dirname(path)
     if parent:
         os.makedirs(parent, exist_ok=True)
-    with open(path, "a", encoding="utf-8", newline="\n") as handle:
-        handle.write(json.dumps(row, ensure_ascii=False, sort_keys=False) + "\n")
+    append_jsonl_line(path, json.dumps(row, ensure_ascii=False, sort_keys=False))
 
 
 def last_line_has_day(path: str, day_start: str, chain_start: str) -> bool:
@@ -206,8 +206,7 @@ def append_day_slots(record: dict[str, Any], path: str | None = None) -> None:
     parent = os.path.dirname(path)
     if parent:
         os.makedirs(parent, exist_ok=True)
-    with open(path, "a", encoding="utf-8", newline="\n") as handle:
-        handle.write(json.dumps(record, ensure_ascii=False) + "\n")
+    append_jsonl_line(path, json.dumps(record, ensure_ascii=False))
 
 
 def _check_record_shape(record: Any) -> None:

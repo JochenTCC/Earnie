@@ -10,6 +10,7 @@ import os
 from datetime import datetime, timedelta
 from typing import Any
 
+from runtime_store.jsonl_append import append_jsonl_line
 from runtime_store.power_sampler_samples import _iso
 
 # Same logger name as before the split: log records keep their source.
@@ -82,8 +83,7 @@ def _log_raw_sample(
         os.makedirs(folder, exist_ok=True)
         target = os.path.join(folder, f"{moment:%Y-%m-%d}.jsonl")
         is_new_day = not os.path.exists(target)
-        with open(target, "a", encoding="utf-8", newline="\n") as handle:
-            handle.write(json.dumps(line) + "\n")
+        append_jsonl_line(target, json.dumps(line))
         if is_new_day:
             _prune_sample_log(folder, keep_from=(moment - timedelta(days=days - 1)).date())
     except Exception as exc:  # noqa: BLE001 — a diagnostics log never stops sampling
