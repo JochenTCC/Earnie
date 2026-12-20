@@ -59,25 +59,25 @@ def build_synthetic(
         days = max(365, retention * 31) if retention > 0 else 395
         start = end - timedelta(days=days)
 
-    kwp = float(config.get("PV_KWP", cast=float) or 6.0)
     house_profile = require_runtime_house_profile()
     from house_config.baseload import ensure_baseload_not_over_allocated
 
     ensure_baseload_not_over_allocated(
         house_profile, context="cons_data-Generierung"
     )
-    from data.modeled_climate import planning_dc_loss_fraction
-
-    climate = ModeledClimateContext.for_house_profile(
-        house_profile,
-        kwp=kwp,
-        dc_loss_fraction=planning_dc_loss_fraction(config.get_planning_pv_systems()),
+    # Every PV system with its own tilt, azimuth and losses, as the simulation models them.
+    # No PV system in the live scenario means no PV in the data.
+    climate = ModeledClimateContext.from_scenario(
+        {
+            "_house_profile": house_profile,
+            "_planning_pv_systems": config.get_planning_pv_systems(),
+        }
     )
     df = build_synthetic_dataframe_from_house_profile(
         house_profile,
         start=start,
         end=end,
-        kwp=kwp,
+        kwp=sum(system.kwp for system in climate.pv_systems),
         source=SOURCE_SYNTHETIC,
         climate=climate,
         progress=progress,
