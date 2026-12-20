@@ -30,8 +30,23 @@ def _align_like(reference: datetime, dt: datetime) -> datetime:
     return dt
 
 
+def matrix_slot_start(matrix: list, index: int) -> datetime:
+    """Start time of a matrix slot, to the quarter hour.
+
+    For every comparison with a moment (deadline, arrival, latest start). A row without
+    ``slot_datetime`` knows only its hour.
+    """
+    slot = matrix[index].get("slot_datetime")
+    if isinstance(slot, datetime):
+        return slot
+    return matrix_slot_datetime(matrix, index)
+
+
 def matrix_slot_datetime(matrix: list, index: int) -> datetime:
-    """Ermittelt den Zeitpunkt einer Matrix-Stunde."""
+    """Full hour of a matrix slot: the plan hour of thermal plans and hourly windows.
+
+    Not for comparisons with a deadline or an arrival: use ``matrix_slot_start``.
+    """
     row = matrix[index]
     slot = row.get("slot_datetime")
     if isinstance(slot, datetime):
@@ -325,7 +340,7 @@ def _is_slot_charging_eligible(
     available_from: datetime | None,
     use_time_window: bool,
 ) -> bool:
-    slot_dt = matrix_slot_datetime(matrix, t)
+    slot_dt = matrix_slot_start(matrix, t)
     if available_from is not None and slot_dt < available_from:
         return False
     if deadline is not None and slot_dt >= deadline:
@@ -366,7 +381,7 @@ def consumer_charging_eligible_indices(
     ctx = charging_context or {}
     deadline = ctx.get("deadline")
     if deadline is None and charging_schedule_enabled(consumer):
-        horizon_start = matrix_slot_datetime(matrix, 0)
+        horizon_start = matrix_slot_start(matrix, 0)
         day_sched = ctx.get("config_day_schedule") or config_day_schedule(consumer, horizon_start)
         deadline = deadline_from_ready_hour(horizon_start, day_sched.get("ready_by_hour"))
     use_time_window = bool(ctx.get("use_time_window"))

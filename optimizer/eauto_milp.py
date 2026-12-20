@@ -8,7 +8,7 @@ from optimizer.charging_context import (
     consumer_charging_eligible_indices,
     hours_needed_to_deliver,
     latest_start_datetime,
-    matrix_slot_datetime,
+    matrix_slot_start,
     schedule_indices_for_consumer,
 )
 from house_config.wallboxes import is_pool_ev
@@ -272,7 +272,9 @@ def _preset_must_charge_now(
     _, max_kw = power_limits_kw(consumer)
     if max_kw <= 1e-9:
         return False
-    now = matrix_slot_datetime(matrix, 0)
+    now = matrix_slot_start(matrix, 0)
+    if now >= deadline:
+        return False  # too late for the car; the MILP has no eligible slot here either
     must_start = latest_start_datetime(deadline, remaining_kwh, max_kw)
     if now >= must_start:
         return True

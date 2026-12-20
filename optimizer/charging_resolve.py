@@ -12,7 +12,7 @@ from optimizer.charging_schedule import (
     config_day_schedule,
     deadline_from_ready_hour,
     matrix_charging_anchor,
-    matrix_slot_datetime,
+    matrix_slot_start,
     parse_loxone_ready_by_time,
     resolve_charging_deadline,
 )
@@ -392,7 +392,7 @@ def resolve_charging_context(
     sched = consumer.get("charging_schedule")
     if not sched or not sched.get("enabled"):
         return {"active": True, "deadline": None, "target_kwh": None, "use_time_window": False}
-    horizon_start = matrix_slot_datetime(matrix, 0)
+    horizon_start = matrix_slot_start(matrix, 0)
     target_source = consumer.get("daily_target_source", "config")
     if is_pool_ev(consumer) and not consumer[VIEW_POOL_KEY]:
         return _loxone_inactive_context(
