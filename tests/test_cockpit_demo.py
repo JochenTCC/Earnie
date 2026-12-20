@@ -228,3 +228,9 @@ def test_now_is_the_first_plan_slot(base):
     assert day.slots[-1].start == datetime(2027, 1, 15, 23, 45, tzinfo=TZ)
     assert day.ev_live[house.EV_ID].plugged
     assert not demo.build_day(base, HOME - 1, THURSDAY, TZ).ev_live[house.EV_ID].plugged
+
+
+def test_the_weekly_plan_assumes_the_charge_the_car_comes_home_with():
+    """The weekly plan shows this value; it said 60 % while the car arrived with 35 %."""
+    weekday = demo._EV["charging_schedule"]["weekday"]
+    assert weekday["daily_rest_soc"] == house.EV_SOC_ARRIVAL

@@ -59,7 +59,11 @@ _EV = {
     "name": "Familienauto",
     "charging_schedule": {
         "target_soc_percent": house.DEFAULT_WISH.target_soc,
-        "weekday": {"car_available_from_hour": 17, "ready_by_hour": 7, "daily_rest_soc": 60.0},
+        "weekday": {
+            "car_available_from_hour": 17,
+            "ready_by_hour": 7,
+            "daily_rest_soc": house.EV_SOC_ARRIVAL,
+        },
         "weekend": {"car_available_from_hour": 20, "ready_by_hour": 9, "daily_rest_soc": 40.0},
     },
 }
