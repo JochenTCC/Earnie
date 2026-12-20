@@ -26,6 +26,9 @@ the file format, and the tests.
 
 Notes:
 
+- The switch „Jetzt laden“ shows on only if E3 reaches E2 (or was set in the Cockpit); a lower
+  smarthome floor is a permanent minimum, shown as its own line. Switching off removes the Cockpit
+  entry; it writes 0 only if the smarthome's own floor reaches E2.
 - E1–E3 are **vehicle** fields (`ev.<EV>.*`, `ehal/qualified_ids.py::EV_KINDS`), so there is one
   entry per EV, not one per plant. The file is keyed by qualified ID.
 - E4 is effective today as **house profile `absent_mode` OR live `sens_absent_mode`**

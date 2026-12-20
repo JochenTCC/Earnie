@@ -168,3 +168,50 @@ def test_active_charge_now_can_be_switched_off_without_a_limit(panel, monkeypatc
     toggle = at.toggle(key="cockpit_input::e_golf::now")
     assert toggle.value is True
     assert not toggle.disabled
+
+
+def _smarthome_floor(monkeypatch, floor: int, limit: int = 99) -> str:
+    """Smarthome reports charge limit and immediate minimum; returns the floor's qualified ID."""
+    monkeypatch.setattr(ehal_marker_resolve, "marker_get_evcs_limit_soc", lambda _c: "limit_io")
+    monkeypatch.setattr(ehal_marker_resolve, "marker_get_evcs_soc_min_immediate", lambda _c: "now_io")
+    from ui.cockpit_inputs_panel import inputs_now
+
+    read = inputs_now().isoformat()
+    qid = store.ev_qid("e_golf", store.KIND_SOC_MIN_IMMEDIATE)
+    store.save_state({"schema_version": store.SCHEMA_VERSION, "signals": {
+        key: {"cockpit": None, "smarthome": {"value": value, "read_at": read, "changed_at": None}}
+        for key, value in ((store.ev_qid("e_golf", store.KIND_LIMIT_SOC), limit), (qid, floor))
+    }})
+    return qid
+
+
+def test_smarthome_minimum_below_the_limit_is_not_charge_now(panel, monkeypatch):
+    """Bug 2026-12-20: a permanent immediate minimum of 15 % showed „Jetzt laden“ switched on."""
+    _smarthome_floor(monkeypatch, 15)
+    at = _run()
+    assert at.toggle(key="cockpit_input::e_golf::now").value is False
+    assert "Bis mindestens 15 % lädt Earnie immer sofort · aus dem Smarthome" in _captions(at)
+
+
+def test_switching_charge_now_off_restores_the_smarthome_minimum(panel, monkeypatch):
+    """Bug 2026-12-20: switching off wrote 0 % and suspended the smarthome's minimum."""
+    qid = _smarthome_floor(monkeypatch, 15)
+    at = _run()
+    at.toggle(key="cockpit_input::e_golf::now").set_value(True).run()
+    assert store.load_state()["signals"][qid]["cockpit"]["value"] == 99
+    assert at.toggle(key="cockpit_input::e_golf::now").value is True
+    at.toggle(key="cockpit_input::e_golf::now").set_value(False).run()
+    assert not at.exception
+    assert store.load_state()["signals"][qid]["cockpit"] is None
+    assert at.toggle(key="cockpit_input::e_golf::now").value is False
+
+
+def test_charge_now_from_the_smarthome_shows_on_and_can_be_switched_off(panel, monkeypatch):
+    """A smarthome floor that reaches the limit is „Jetzt laden“; only an exception ends it."""
+    qid = _smarthome_floor(monkeypatch, 100)
+    at = _run()
+    assert at.toggle(key="cockpit_input::e_golf::now").value is True
+    at.toggle(key="cockpit_input::e_golf::now").set_value(False).run()
+    assert not at.exception
+    assert store.load_state()["signals"][qid]["cockpit"]["value"] == 0
+    assert at.toggle(key="cockpit_input::e_golf::now").value is False

@@ -164,6 +164,20 @@ def _on_limit(ev: dict) -> None:
     _write(change)
 
 
+def _charge_now_on(floor, origin: rule.Origin, limit) -> bool:
+    """Whether the immediate minimum (E3) means „Jetzt laden“, i.e. reaches the charge limit.
+
+    A smarthome can hold a permanent lower minimum (e.g. 15 %), which is not „Jetzt laden“.
+    A Cockpit floor above 0 was set by the switch itself. While the limit is not read yet,
+    any smarthome floor counts, so that the switch stays usable for switching off.
+    """
+    if floor is None or float(floor) <= 0:
+        return False
+    if origin.origin == rule.ORIGIN_COCKPIT or limit is None:
+        return True
+    return float(floor) >= float(limit)
+
+
 def _on_charge_now(ev: dict) -> None:
     on = bool(st.session_state.get(_key(ev["id"], "now")))
 
@@ -171,8 +185,14 @@ def _on_charge_now(ev: dict) -> None:
         limit, _origin = active_input(state, ev, store.KIND_LIMIT_SOC, now)
         if on and limit is None:
             raise ValueError("„Jetzt laden“ braucht ein bekanntes Ladeziel.")
-        floor = int(limit) if on else 0
         qid = store.ev_qid(str(ev["id"]), store.KIND_SOC_MIN_IMMEDIATE)
+        if not on:
+            # Back to the smarthome's own minimum; 0 only if that alone is „Jetzt laden“.
+            cleared = store.clear_cockpit(state, qid)
+            own, own_origin = active_input(cleared, ev, store.KIND_SOC_MIN_IMMEDIATE, now)
+            if not _charge_now_on(own, own_origin, limit):
+                return cleared
+        floor = int(limit) if on else 0
         return store.set_cockpit(
             state, qid, floor, now=now, expires_at=_cycle_deadline(state, ev, now)
         )
@@ -249,20 +269,24 @@ def _render_limit(ev: dict, limit, origin: rule.Origin, now: datetime) -> None:
     st.caption(origin_label(origin, now))
 
 
-def _render_charge_now(state: dict, ev: dict, now: datetime, *, limit_known: bool) -> rule.Origin:
-    """E3; switching on needs a known charge limit (it charges up to it), switching off not."""
+def _render_charge_now(state: dict, ev: dict, now: datetime, *, limit) -> rule.Origin:
+    """E3; switching on needs a known charge limit (it charges up to it), switching off not.
+    A smarthome minimum below the limit is shown as its own line, not as switched on."""
     key = _key(str(ev["id"]), "now")
     floor, origin = active_input(state, ev, store.KIND_SOC_MIN_IMMEDIATE, now)
-    on = bool(floor) and float(floor) > 0
+    on = _charge_now_on(floor, origin, limit)
     st.session_state[key] = on
     st.toggle(
         "⚡ Jetzt laden (bis zum Ladeziel, ohne auf günstigen Strom zu warten)",
         key=key,
-        disabled=not limit_known and not on,
+        disabled=limit is None and not on,
         on_change=_on_charge_now,
         args=(ev,),
     )
-    st.caption(origin_label(origin, now))
+    label = origin_label(origin, now)
+    if floor and not on:
+        label = f"Bis mindestens {int(floor)} % lädt Earnie immer sofort · {label}"
+    st.caption(label)
     return origin
 
 
@@ -275,7 +299,7 @@ def render_ev_inputs(state: dict, ev: dict, now: datetime, *, heading: bool = Tr
     ready_origin = _render_ready(state, ev, now)
     limit, limit_origin = active_input(state, ev, store.KIND_LIMIT_SOC, now)
     _render_limit(ev, limit, limit_origin, now)
-    floor_origin = _render_charge_now(state, ev, now, limit_known=limit is not None)
+    floor_origin = _render_charge_now(state, ev, now, limit=limit)
 
     if any(o.origin == rule.ORIGIN_COCKPIT for o in (ready_origin, limit_origin, floor_origin)):
         st.button(

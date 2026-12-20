@@ -2,6 +2,11 @@
 
 Archive of completed work. Open todos → [Backlog.md](Backlog.md) · Bugfixes → [Backlog-Bugfixes.md](Backlog-Bugfixes.md).
 
+### Cockpit — „Jetzt laden“ shown on for a low smarthome minimum (2026-12-20)
+
+- [x] **Cockpit — „Jetzt laden“ wrongly on** `[bug]` *(found 2026-12-20 on the live site, 2.9.0-dev.4)*: the switch showed on for every `get_evcs_soc_min_immediate` above 0, so a permanent minimum of 15 % looked like charge now; switching it off wrote 0 % and suspended that minimum until the deadline. Display only: the plan was correct.
+  - **Fixed (2026-12-20, `main`):** on only when the floor reaches the charge limit (or was set in the Cockpit); a lower smarthome minimum is its own line; switching off restores it and writes 0 only if the smarthome itself asks for charge now (`ui/cockpit_inputs_panel.py`, design note § 2, handbook § Cockpit; `tests/apptest/test_cockpit_inputs_panel_apptest.py`).
+
 ### SetupAssistant P4 — First result (2026-12-19)
 
 - [x] **SetupAssistant P4 — First result** `[feat]` *(after P2, P3; due for the user tests of 2027-01-14)*: answer „planen“ for PV and battery in step 5 (P1 asks yes / no) and the comparison scenarios („planen“, dynamic tariff), „Jetzt rechnen“ into the Szenarien-Explorer, list „So wird das Ergebnis genauer“, re-open and re-apply with a diff per object; German user docs; dry run with a person who does not know Earnie. **Done:** findings of the dry run fixed or recorded here. **Status 2026-12-11:** built (planen + comparison scenarios, „Jetzt rechnen“, list „So wird das Ergebnis genauer“, re-apply change list; design § 10 „P4 as built“; one confirmation for all objects instead of one per card). Review fixes before the push (`916382b8`): step Strom asks for the export tariff also when PV is „planen“ (a planned PV could not finish the interview), and „Jetzt rechnen“ during a running calculation is dropped with a notice. Open: the dry run (maintainer), then its findings.
