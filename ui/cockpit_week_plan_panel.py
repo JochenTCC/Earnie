@@ -3,7 +3,9 @@
 Two rows, „Werktage (Mo–Fr)“ and „Wochenende (Sa–So)“, the house profile's
 ``charging_schedule.weekday`` / ``weekend``: charging on / off and „Fertig um“ (full hour).
 The arrival hour and ``daily_rest_soc`` (the expected charge on arrival, an assumption and not
-a wish) are set in the house configurator only. A change is permanent and goes to the house
+a wish) are shown, and set in the house configurator only. A day type switched off and on
+again gets its last plan back; the browser session remembers it, a new session starts from
+the defaults. A change is permanent and goes to the house
 profile (``house_config.ev_week_plan``), unlike the inputs above it, which are exceptions until
 the next ready-by time (P3). The house file is the truth: each run seeds the widgets from it,
 writes run in ``on_change`` callbacks (rule ``streamlit-ui-state.mdc``). In demo mode (P7)
@@ -54,19 +56,38 @@ def _save(ev_id: str, day_key: str, **change) -> None:
         st.session_state[_ERROR_KEY] = str(exc)
 
 
-def _on_toggle(ev_id: str, day_key: str) -> None:
-    _save(ev_id, day_key, enabled=bool(st.session_state.get(_key(ev_id, day_key, "on"))))
+def _on_toggle(ev_id: str, day_key: str, last: dict | None) -> None:
+    on = bool(st.session_state.get(_key(ev_id, day_key, "on")))
+    _save(ev_id, day_key, enabled=on, restore=last)
 
 
 def _on_ready(ev_id: str, day_key: str) -> None:
     _save(ev_id, day_key, ready_by_hour=int(st.session_state[_key(ev_id, day_key, "ready")]))
 
 
+def _last_plan(ev_id: str, day_key: str, block: dict | None) -> dict | None:
+    """The plan last seen in this session, for switching the day type on again."""
+    profile = "demo" if demo.active() else _active_profile_id()
+    key = _key(f"{profile}::{ev_id}", day_key, "last")
+    if block is not None:
+        st.session_state[key] = dict(block)
+    return st.session_state.get(key)
+
+
+def _assumptions(block: dict) -> str:
+    """Arrival hour and expected charge on arrival in force, e.g. „Ankunft 18:00 mit 40 %“."""
+    hour = block.get("car_available_from_hour")
+    arrival = "Ankunft" if hour is None else f"Ankunft ab {int(hour):02d}:00"
+    soc = f"{round(float(block['daily_rest_soc']), 1):g}".replace(".", ",")
+    return f"Angenommen: {arrival} mit {soc} % Ladestand (Rest-SOC im Hauskonfigurator)"
+
+
 def _render_day(ev_id: str, day_key: str, block: dict | None) -> None:
     on_key = _key(ev_id, day_key, "on")
     ready_key = _key(ev_id, day_key, "ready")
     st.session_state[on_key] = block is not None
-    shown = block or plan.DEFAULT_DAY_PLANS[day_key]
+    last = _last_plan(ev_id, day_key, block)
+    shown = block or last or plan.DEFAULT_DAY_PLANS[day_key]
     st.session_state[ready_key] = int(shown.get("ready_by_hour", 0)) % 24
     col_day, col_ready = st.columns([2, 1])
     with col_day:
@@ -74,10 +95,11 @@ def _render_day(ev_id: str, day_key: str, block: dict | None) -> None:
             plan.DAY_LABELS[day_key],
             key=on_key,
             on_change=_on_toggle,
-            args=(ev_id, day_key),
+            args=(ev_id, day_key, last),
             help=(
-                "Beim Einschalten gelten die Vorgaben für Ankunft und Rest-SOC (Ladestand bei "
-                "Ankunft). Beides lässt sich im Hauskonfigurator ändern (E-Auto → Ladeplan)."
+                "Nach dem Wiedereinschalten gilt der letzte Plan, nach einem Neuladen der Seite "
+                "die Vorgabe. Ankunft und Rest-SOC (Ladestand bei Ankunft) lassen sich im "
+                "Hauskonfigurator ändern (E-Auto → Ladeplan)."
             ),
         )
     with col_ready:
@@ -90,7 +112,11 @@ def _render_day(ev_id: str, day_key: str, block: dict | None) -> None:
             on_change=_on_ready,
             args=(ev_id, day_key),
         )
-    if block is not None and block.get("daily_rest_soc") is None:
+    if block is None:
+        return
+    if block.get("daily_rest_soc") is not None:
+        st.caption(_assumptions(block))
+    else:
         st.caption(
             "Kein tägliches Laden an diesem Tagtyp: Im Hauskonfigurator fehlt der Rest-SOC "
             "(E-Auto → Ladeplan)."

@@ -128,6 +128,48 @@ def test_add_weekend_then_remove_it_again(ev_pack):
     assert not _stored_schedule(ev_pack)["weekend"]  # {} = no plan, as the configurator stores it
 
 
+def _with_own_weekday(house_path: Path) -> dict:
+    """Own weekday values (not the defaults) and a weekend plan, so weekday can go off."""
+    house = json.loads(house_path.read_text(encoding="utf-8"))
+    ev = next(c for c in house["profiles"][0]["consumers"] if c["id"] == _EV_ID)
+    own = {"car_available_from_hour": 16, "ready_by_hour": 6, "daily_rest_soc": 62.5}
+    ev["charging_schedule"]["weekday"] = dict(own)
+    ev["charging_schedule"]["weekend"] = {
+        "car_available_from_hour": 20, "ready_by_hour": 9, "daily_rest_soc": 30.0,
+    }
+    house_path.write_text(json.dumps(house), encoding="utf-8")
+    _reinit_config_offline()
+    return own
+
+
+def test_switching_off_and_on_again_keeps_the_own_values(ev_pack):
+    """Review bug: off and on again replaced the household's arrival hour and Rest-SOC with the
+    defaults, and the Cockpit showed neither."""
+    own = _with_own_weekday(ev_pack)
+    at = _run()
+    at.toggle(key=_key("weekday", "on")).set_value(False).run()
+    assert not _stored_schedule(ev_pack)["weekday"]
+    assert at.selectbox(key=_key("weekday", "ready")).value == 6
+    at.session_state["page"] = "anderswo"
+    at.run()
+    at.session_state["page"] = "cockpit"
+    at.run()
+    at.toggle(key=_key("weekday", "on")).set_value(True).run()
+    assert not at.exception and not at.error
+    assert _stored_schedule(ev_pack)["weekday"] == own
+
+
+def test_arrival_and_rest_soc_in_force_are_visible(ev_pack):
+    """A new session starts a switched-off day type from the defaults; the row shows them."""
+    _with_own_weekday(ev_pack)
+    at = _run()
+    assert any("16:00" in c.value and "62,5 %" in c.value for c in at.caption)
+    at.toggle(key=_key("weekday", "on")).set_value(False).run()
+    other = _run()
+    other.toggle(key=_key("weekday", "on")).set_value(True).run()
+    assert any("18:00" in c.value and "40 %" in c.value for c in other.caption)
+
+
 def test_last_day_plan_cannot_be_switched_off(ev_pack):
     at = _run()
     at.toggle(key=_key("weekday", "on")).set_value(False).run()

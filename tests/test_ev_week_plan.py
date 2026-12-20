@@ -55,6 +55,15 @@ def test_switch_on_empty_block_starts_from_defaults():
     assert _sched(out)["weekend"] == plan.DEFAULT_DAY_PLANS["weekend"]
 
 
+def test_switch_on_restores_the_given_plan_but_never_replaces_a_stored_one():
+    own = {"car_available_from_hour": 16, "ready_by_hour": 8, "daily_rest_soc": 62.5}
+    raw = _raw(weekday=dict(_WEEKDAY), weekend={})
+    out = plan.with_day_plan(raw, "haus", "e_golf", "weekend", restore=own)
+    assert _sched(out)["weekend"] == own
+    out = plan.with_day_plan(raw, "haus", "e_golf", "weekday", restore=own)
+    assert _sched(out)["weekday"] == _WEEKDAY
+
+
 def test_switch_off_removes_block_unless_it_is_the_last():
     raw = _raw(weekday=dict(_WEEKDAY), weekend=dict(plan.DEFAULT_DAY_PLANS["weekend"]))
     out = plan.with_day_plan(raw, "haus", "e_golf", "weekend", enabled=False)

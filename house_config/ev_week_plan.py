@@ -71,14 +71,16 @@ def with_day_plan(
     *,
     ready_by_hour: int | None = None,
     enabled: bool = True,
+    restore: dict | None = None,
 ) -> dict:
     """Copy of ``raw`` with one day type of one EV changed.
 
     ``enabled=False`` removes the block (no charging on that day type); refused when the
-    other day type has no plan either. Switching a day type on starts from
-    ``DEFAULT_DAY_PLANS``; a given hour replaces the stored one, ``car_available_from_hour``
-    and ``daily_rest_soc`` (expected charge on arrival) stay as stored. A block without
-    ``daily_rest_soc`` keeps none (no daily charging on that day type).
+    other day type has no plan either. Switching a day type on starts from ``restore`` (its
+    plan before it was switched off), else from ``DEFAULT_DAY_PLANS``; a given
+    hour replaces the stored one, ``car_available_from_hour`` and ``daily_rest_soc`` (expected
+    charge on arrival) stay as stored. A block without ``daily_rest_soc`` keeps none (no
+    daily charging on that day type).
     """
     _check_day(day_key)
     doc = copy.deepcopy(raw)
@@ -92,7 +94,7 @@ def with_day_plan(
             )
         sched.pop(day_key, None)
     else:
-        block = dict(sched.get(day_key) or DEFAULT_DAY_PLANS[day_key])
+        block = dict(sched.get(day_key) or restore or DEFAULT_DAY_PLANS[day_key])
         if ready_by_hour is not None:
             block["ready_by_hour"] = validate_ready_hour(ready_by_hour)
         sched[day_key] = block
