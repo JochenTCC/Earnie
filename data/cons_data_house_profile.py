@@ -164,13 +164,19 @@ def cons_data_consumer_ids(profile: dict) -> list[str]:
 # Bump when the synthesis algorithm changes the generated series for unchanged inputs,
 # so existing cons_data files are reported as stale.
 # 2: WP envelope H fixed from the reference year (no per-bundle recalibration).
-CONS_DATA_SYNTHESIS_VERSION = 2
+# 3: PV per PV system on its own surface (before: the whole kWp on the profile's roof).
+CONS_DATA_SYNTHESIS_VERSION = 3
+
+
+# What the synthesis reads of a PV system (``modeled_climate.ModeledPvSystem``).
+_PV_SYNTHESIS_KEYS = ("pv_kwp", "pv_tilt", "pv_azimuth", "dc_loss_fraction")
 
 
 def house_profile_cons_data_fingerprint(
     profile: dict,
     *,
     pv_kwp: float | None = None,
+    pv_systems: list[dict] | None = None,
 ) -> str:
     """Stabiler Hash über alle für cons_data-Synthese relevanten Eingaben.
 
@@ -181,6 +187,7 @@ def house_profile_cons_data_fingerprint(
     Referenzfenster ersetzt, siehe docs/dev/reference-climate-window-plan.md).
     """
     from data.open_meteo_solar_archive import last_full_archive_year
+    from data.solar_horizon import horizon_from_profile, horizon_token
 
     payload = {
         "id": profile.get("id"),
@@ -193,6 +200,7 @@ def house_profile_cons_data_fingerprint(
         "timezone_name": profile.get("timezone_name"),
         "default_pv_tilt": profile.get("default_pv_tilt"),
         "default_pv_azimuth": profile.get("default_pv_azimuth"),
+        "horizon": horizon_token(horizon_from_profile(profile)),
         "total_profile_csv": profile.get("total_profile_csv"),
         "consumers": profile.get("consumers", []),
     }
@@ -204,17 +212,26 @@ def house_profile_cons_data_fingerprint(
         }
     if pv_kwp is not None:
         payload["pv_kwp"] = round(float(pv_kwp), 6)
+    if pv_systems is not None:
+        payload["pv_systems"] = [
+            {
+                key: None if system.get(key) is None else round(float(system[key]), 6)
+                for key in _PV_SYNTHESIS_KEYS
+            }
+            for system in pv_systems
+        ]
     encoded = json.dumps(payload, sort_keys=True, ensure_ascii=False, default=str)
     return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
 
 
 def current_cons_data_synthesis_fingerprint() -> str | None:
-    """Fingerprint des aktiven Hausprofils inkl. Live-PV_KWP; None ohne Profil."""
+    """Fingerprint des aktiven Hausprofils inkl. PV-Anlagen des Ist-Szenarios; None ohne Profil."""
     profile = resolve_runtime_house_profile()
     if profile is None:
         return None
-    kwp = float(config.get("PV_KWP", cast=float) or 0.0)
-    return house_profile_cons_data_fingerprint(profile, pv_kwp=kwp)
+    return house_profile_cons_data_fingerprint(
+        profile, pv_systems=config.get_planning_pv_systems()
+    )
 
 
 def expected_cons_data_consumer_ids() -> list[str]:

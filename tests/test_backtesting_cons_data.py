@@ -196,16 +196,12 @@ def test_cons_data_consumer_match_reason_pv_kwp_mismatch(tmp_path, monkeypatch):
         "data.cons_data_house_profile.resolve_runtime_house_profile",
         lambda: profile,
     )
-    kwp = {"value": 6.0}
-
-    def _get(key, cast=None, **_kw):
-        if key == "PV_KWP":
-            return kwp["value"]
-        return None
-
-    monkeypatch.setattr("data.cons_data_house_profile.config.get", _get)
+    system = {"id": "pv", "pv_kwp": 6.0, "pv_tilt": 30.0, "pv_azimuth": 0.0, "dc_loss_fraction": 0.1}
+    monkeypatch.setattr(
+        "data.cons_data_house_profile.config.get_planning_pv_systems", lambda: [system]
+    )
     cons_data_store.save_cons_data(_sample_df(), str(path), apply_retention=False)
-    kwp["value"] = 10.0
+    system["pv_kwp"] = 10.0
     assert cons_data_store.cons_data_consumer_match_reason(str(path)) == "profile_mismatch"
 
 
