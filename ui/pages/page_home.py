@@ -8,7 +8,7 @@ no EV). Plan data come from the last live snapshot of the daemon; the battery an
 and the power flow are read live. A failed read is named on its card, never replaced.
 
 Demo mode (P7, ``EARNIE_COCKPIT_DEMO=1``, ``ui/cockpit_demo.py``): every figure comes from
-the example day instead; the page shows the banner „Beispielhaus“ and leaves out the links
+the example house at the clock of its time lapse instead; the page shows the banner „Beispielhaus“ and leaves out the links
 to the Monitor and the start page setting.
 """
 from __future__ import annotations
@@ -274,6 +274,13 @@ def _render_absence_card(state: dict | None, now: datetime) -> None:
 
 def render() -> None:
     render_page_title_with_help(_PAGE_TITLE, _HELP, key="home_scope_help", page_docs_key="cockpit")
+    if demo.active():
+        demo.render_playing(_render_content)
+    else:
+        _render_content()
+
+
+def _render_content() -> None:
     now = _now()
     if demo.active():
         demo.render_banner(now)

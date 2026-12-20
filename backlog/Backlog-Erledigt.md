@@ -2,6 +2,16 @@
 
 Archive of completed work. Open todos → [Backlog.md](Backlog.md) · Bugfixes → [Backlog-Bugfixes.md](Backlog-Bugfixes.md).
 
+### Cockpit P7b — Time lapse of the example house (2026-12-20)
+
+- [x] **Cockpit P7b — Time lapse of the example house** `[dev]` *(2026-12-20, maintainer; for the Cockpit user test of April 2027)*: the demo mode of P7 showed one frozen moment with hand-written plan rows; the test needs a fictional day in fast motion that shows several situations one after the other.
+  - **Done (2026-12-20):**
+    - `ui/cockpit_demo_house.py` (pure) replaces `scripts/generate_cockpit_demo_day.py` and `ui/assets/cockpit_example_day.json`: only prices, sun, household, heat need and the car are made up; the plan comes from `milp_horizon_schedule`. It reads nothing from the installation (test with every config getter raising). `without_earnie` is the same house and tariff with immediate charging, an even heat pump and a battery for surplus sun only.
+    - `ui/cockpit_demo.py`: clock from 7:00 to 7:00 in the session, play / pause, a halt at each of seven scenes, jump to a scene, „Neue Testperson“; the controls are in the sidebar, the page content runs as a fragment with a timer. When the wish for the car differs from the planned one (input, expired exception, weekly plan), the rest of the day is planned again (0.2–0.5 s), the past stays. Going back starts the day over without inputs. A failed plan is shown.
+    - The story starts on the last day up to today that has a working day after it and no clock change.
+    - Tests: `tests/test_cockpit_demo.py`, `tests/apptest/test_cockpit_demo_apptest.py`. Looked at in the browser on both pages.
+  - **Simplifications:** perfect forecast, fixed heat energy instead of a thermal model, the absence changes the status sentence only, the savings tile (312 €) stays a fixed example value.
+
 ### Cockpit — „Jetzt laden“ shown on for a low smarthome minimum (2026-12-20)
 
 - [x] **Cockpit — „Jetzt laden“ wrongly on** `[bug]` *(found 2026-12-20 on the live site, 2.9.0-dev.4)*: the switch showed on for every `get_evcs_soc_min_immediate` above 0, so a permanent minimum of 15 % looked like charge now; switching it off wrote 0 % and suspended that minimum until the deadline. Display only: the plan was correct.

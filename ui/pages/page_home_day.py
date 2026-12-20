@@ -122,6 +122,13 @@ def _render_inputs(evs: list[dict], now: datetime) -> None:
 
 def render() -> None:
     render_page_title_with_help(_PAGE_TITLE, _HELP, key="home_day_help", page_docs_key="mein-tag")
+    if demo.active():
+        demo.render_playing(_render_content)
+    else:
+        _render_content()
+
+
+def _render_content() -> None:
     now = home._now()
     if demo.active():
         demo.render_banner(now)

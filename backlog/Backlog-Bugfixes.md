@@ -66,6 +66,9 @@ Fix is **implemented** (code + tests + optional PATCH in `version.py`), but **pr
 
 ## New Bugs (Do not remove this chapter — even if empty)
 
+- [ ] **Bugfix — „Tagesziel“ in the Cockpit's weekly plan means the opposite of its label** *(found 2026-12-20 in the code review of the time lapse; not fixed)*: „Jede Woche“ (`ui/cockpit_week_plan_panel.py`) and the handbook describe `daily_rest_soc` as the charge the car has at least at the ready-by time. The house configurator calls the same field „Rest-SOC“, and the calculation uses it as the charge left on arrival: energy = charge limit minus `daily_rest_soc` (`settings/flexible_consumers.py` `target_kwh_from_rest_soc`). Raising the „Tagesziel“ therefore plans less energy for a car that is away; for a plugged-in car with a known SoC the value has no effect.
+  - **To do:** decide the name and the help text (expected charge on arrival) or leave the field out of the Cockpit; correct the handbook § Cockpit.
+
 - **Note (2026-11-30) — bug groups G1–G8 done** (one session per group, each in its own worktree and branch, merged into `main` 2026-11-30; see `Backlog-Erledigt.md`). **Still need a maintainer decision:** "Jahresverbrauch" on a short CSV (extrapolate or label the span); baselines and the virtual reserve; `limits_from_live` (setup check, docs note or both); regenerated baseline, code part (2).
 
 
