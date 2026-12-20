@@ -28,11 +28,11 @@ def _sched(doc: dict) -> dict:
     return doc["profiles"][0]["consumers"][1]["charging_schedule"]
 
 
-def test_change_keeps_arrival_and_leaves_input_untouched():
+def test_change_keeps_arrival_and_rest_soc_and_leaves_input_untouched():
     raw = _raw(weekday=dict(_WEEKDAY))
-    out = plan.with_day_plan(raw, "haus", "e_golf", "weekday", ready_by_hour=6, daily_rest_soc=55)
+    out = plan.with_day_plan(raw, "haus", "e_golf", "weekday", ready_by_hour=6)
     assert _sched(out)["weekday"] == {
-        "car_available_from_hour": 18, "ready_by_hour": 6, "daily_rest_soc": 55.0,
+        "car_available_from_hour": 18, "ready_by_hour": 6, "daily_rest_soc": 40.0,
     }
     assert _sched(raw)["weekday"] == _WEEKDAY
 
@@ -43,11 +43,6 @@ def test_hour_change_adds_no_daily_target():
     block = {"car_available_from_hour": 18, "ready_by_hour": 7}
     out = plan.with_day_plan(_raw(weekday=dict(block)), "haus", "e_golf", "weekday", ready_by_hour=6)
     assert plan.day_plan(out, "haus", "e_golf", "weekday") == {"car_available_from_hour": 18, "ready_by_hour": 6}
-
-
-def test_target_change_keeps_the_hour():
-    out = plan.with_day_plan(_raw(weekday=dict(_WEEKDAY)), "haus", "e_golf", "weekday", daily_rest_soc=55)
-    assert plan.day_plan(out, "haus", "e_golf", "weekday")["ready_by_hour"] == 7
 
 
 def test_switch_on_starts_from_defaults():
@@ -68,20 +63,17 @@ def test_switch_off_removes_block_unless_it_is_the_last():
         plan.with_day_plan(out, "haus", "e_golf", "weekday", enabled=False)
 
 
-@pytest.mark.parametrize(
-    ("hour", "soc"), [(24, 40.0), (-1, 40.0), (6.5, 40.0), (7, 100.5), (7, -1.0)]
-)
-def test_values_outside_the_configurator_ranges_are_refused(hour, soc):
-    with pytest.raises(ValueError):
+@pytest.mark.parametrize("hour", [24, -1, 6.5])
+def test_values_outside_the_configurator_ranges_are_refused(hour):
+    with pytest.raises(ValueError, match="Fertig um"):
         plan.with_day_plan(
-            _raw(weekday=dict(_WEEKDAY)), "haus", "e_golf", "weekday",
-            ready_by_hour=hour, daily_rest_soc=soc,
+            _raw(weekday=dict(_WEEKDAY)), "haus", "e_golf", "weekday", ready_by_hour=hour
         )
 
 
 def test_range_edges_are_accepted():
     out = plan.with_day_plan(
-        _raw(weekday=dict(_WEEKDAY)), "haus", "e_golf", "weekday", ready_by_hour=23, daily_rest_soc=0
+        _raw(weekday=dict(_WEEKDAY)), "haus", "e_golf", "weekday", ready_by_hour=23
     )
     assert _sched(out)["weekday"]["ready_by_hour"] == 23
 

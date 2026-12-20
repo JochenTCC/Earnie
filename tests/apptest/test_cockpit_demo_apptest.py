@@ -232,15 +232,6 @@ def test_the_halt_setting_survives_a_page_change(files):
     assert at.toggle(key=demo._STOPS_WIDGET_KEY).value is False
 
 
-def test_the_weekly_target_does_not_change_the_plan(files):
-    """As on a real install: a plugged-in car is planned from its measured charge."""
-    at = _cockpit()
-    before = at.session_state["cockpit_demo::run"].slots
-    at.number_input(key=f"cockpit_week::{_EV}::weekday::soc").set_value(20.0).run(timeout=30)
-    assert not at.exception, at.exception
-    assert at.session_state["cockpit_demo::run"].slots == before
-
-
 @pytest.mark.parametrize("key", ["cockpit_demo::scene::0", "cockpit_demo::start_over"])
 def test_going_back_or_a_new_person_forgets_the_inputs(files, key):
     at = _ready_at(_cockpit(), time(6, 0))
