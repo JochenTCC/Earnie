@@ -47,6 +47,8 @@ def child_env(root: Path, commit: str, base: Mapping[str, str]) -> dict[str, str
             f"EARNIE_{ROOT_ENV_SUFFIX}": str(root),
             f"EARNIE_{COMMIT_ENV_SUFFIX}": commit,
             "EARNIE_ENV_PATH": str(workspace),
+            # Without it Earnie falls back to a .env in the checkout when the workspace has none.
+            "EARNIE_DOTENV_PATH": str(workspace / "config" / ".env"),
             # The file names of the weather cache contain the coordinates.
             "EARNIE_OPEN_METEO_CACHE_PATH": str(workspace / "cache" / "open_meteo_utc"),
             "EARNIE_UI_MODES": "scenario_explorer",

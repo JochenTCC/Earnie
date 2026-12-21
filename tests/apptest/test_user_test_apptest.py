@@ -130,6 +130,22 @@ def test_failed_storing_is_shown_and_warns_before_the_reset(root):
     assert user_test.list_results(root) == []
 
 
+def test_an_unexpected_error_while_storing_does_not_block_the_app(root, monkeypatch):
+    """Regression 2026-12-21 (review): it escaped, and no page and no reset came up any more."""
+    import ui.backtesting
+
+    def broken(_log):
+        raise KeyError("invented")
+
+    at = _start_test(_run(AppTest.from_file(str(_APP))))
+    _finished_log(root)
+    monkeypatch.setattr(ui.backtesting, "log_stale_reason", broken)
+    _run(at)
+    assert any("nicht gespeichert" in e.value and "invented" in e.value for e in at.error)
+    assert _titles(at) == ["Einrichtung"]
+    assert "user_test_reset" in _keys(at)
+
+
 def test_app_outside_the_workspace_stops_with_an_error(root, tmp_path, monkeypatch):
     monkeypatch.setenv("EARNIE_ENV_PATH", str(tmp_path / "other"))
     at = _run(AppTest.from_file(str(_APP)))

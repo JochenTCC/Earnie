@@ -236,6 +236,9 @@ Read and delete results:
 .venv\Scripts\python.exe -m scripts.user_test_results --root C:\path\to\test-folder delete Testkandidat-2027-01-14-01
 ```
 
+The result of the current person can be deleted only after „Nächste Testperson“; the open page would
+store it again.
+
 Deviations and additions:
 
 - `EARNIE_USER_TEST_ROOT` (set by the launcher) switches the mode on; there is no separate flag. The app

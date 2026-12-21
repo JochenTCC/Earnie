@@ -196,6 +196,9 @@ def record_consent(root: Path, *, now: datetime) -> None:
 
 
 def note_run_started(root: Path, *, now: datetime) -> None:
+    """Remember the start; a start while a simulation is running is refused and changes nothing."""
+    if is_simulation_running(root):
+        return
     _write_json(
         _runtime_file(root, RUN_STARTED_FILE), {"started_at": now.isoformat(timespec="seconds")}
     )
@@ -326,7 +329,9 @@ def _store_run(root: Path, log: dict[str, Any], *, now: datetime, config_matches
         for name, doc in documents.items():
             _write_json(staging / name, scrub(doc))
         _write_json(staging / _LOG_JSON, scrub(log))
-        shutil.copyfile(workspace / "runtime" / _LOG_CSV, staging / _LOG_CSV)
+        # Scenario names a person typed are in the CSV too; bytes keep encoding and line ends.
+        table = (workspace / "runtime" / _LOG_CSV).read_bytes().decode("utf-8")
+        (staging / _LOG_CSV).write_bytes(scrub(table).encode("utf-8"))
         os.replace(staging, target)
     except BaseException:
         shutil.rmtree(staging, ignore_errors=True)
@@ -334,39 +339,47 @@ def _store_run(root: Path, log: dict[str, Any], *, now: datetime, config_matches
     return target
 
 
-def _place_scrubber(haus: dict[str, Any], profiles_doc: dict[str, Any]):
-    """A function that removes the place from a document: names, search text, exact coordinates."""
+def _place_pattern(haus: dict[str, Any]) -> re.Pattern[str] | None:
+    """Matches the place names of the answers as whole words; ``None`` without a name."""
+    from house_config.id_slug import slug_id
+
     label = str(haus.get("place_label") or "")
     query = str(haus.get("place_query") or "")
     # Region and country in the label („…, Vorarlberg“) say no more than the grid area does.
     names = {label.split(",")[0].strip(), *(part.strip() for part in query.split(","))}
-    words = sorted((n for n in names if re.search(r"[^\W\d_]", n)), key=len, reverse=True)
-    pattern = (
-        re.compile(
-            r"(?<![^\W_])(?:" + "|".join(re.escape(w) for w in words) + r")(?![^\W_])",
-            re.IGNORECASE,
-        )
-        if words
-        else None
-    )
+    names = {n for n in names if re.search(r"[^\W\d_]", n)}
+    if not names:
+        return None
+    # Ids carry the name as a slug („batterie_haus_bad_neudorf“).
+    names |= {slug_id(n) for n in names}
+    words = "|".join(re.escape(w) for w in sorted(names, key=len, reverse=True))
+    return re.compile(rf"(?<![^\W_])(?:{words})(?![^\W_])", re.IGNORECASE)
+
+
+def _place_scrubber(haus: dict[str, Any], profiles_doc: dict[str, Any]):
+    """A function that removes the place from a document: names, search text, exact coordinates."""
+    pattern = _place_pattern(haus)
     profile_ids = {
         str(p["id"]): f"haus_{number}"
         for number, p in enumerate(_profiles(profiles_doc), start=1)
     }
+
+    def clean_leaf(value: Any, key: str) -> Any:
+        if key in ("place_label", "place_query"):
+            return None
+        if key in ("latitude", "longitude") and isinstance(value, (int, float)):
+            return round(float(value), COORDINATE_DECIMALS)
+        if not isinstance(value, str):
+            return value
+        value = profile_ids.get(value, value)
+        return pattern.sub(PLACE_REPLACEMENT, value) if pattern else value
 
     def clean(value: Any, key: str = "") -> Any:
         if isinstance(value, dict):
             return {profile_ids.get(k, k): clean(v, k) for k, v in value.items()}
         if isinstance(value, list):
             return [clean(item, key) for item in value]
-        if key in ("place_label", "place_query"):
-            return None
-        if key in ("latitude", "longitude") and isinstance(value, (int, float)):
-            return round(float(value), COORDINATE_DECIMALS)
-        if isinstance(value, str):
-            value = profile_ids.get(value, value)
-            return pattern.sub(PLACE_REPLACEMENT, value) if pattern else value
-        return value
+        return clean_leaf(value, key)
 
     return clean
 
@@ -526,4 +539,9 @@ def delete_result(root: Path, result_id: str) -> None:
         raise UserTestError(f"{root} ist kein Testordner ({MARKER_NAME} fehlt).")
     if result_id not in result_ids(root):
         raise UserTestError(f"Es gibt kein Ergebnis „{result_id}“.")
+    if result_id == current_id(root):
+        raise UserTestError(
+            f"„{result_id}“ gehört zur aktuellen Testperson; die offene Seite würde es wieder "
+            "speichern. Bitte zuerst „Nächste Testperson“ wählen, dann löschen."
+        )
     shutil.rmtree(root / RESULTS_NAME / result_id)

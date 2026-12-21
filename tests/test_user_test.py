@@ -201,6 +201,40 @@ def test_a_short_place_name_only_replaces_whole_words(root):
     }
 
 
+def test_a_place_name_of_several_words_is_removed_from_ids_too():
+    """Regression 2026-12-21 (review): „batterie_haus_bad_neudorf“ kept „bad“ or the whole name."""
+    clean = user_test._place_scrubber(
+        {"place_label": "Bad Neudorf, Vorarlberg", "place_query": "Bad Neudorf"},
+        {"profiles": [{"id": "haus_bad_neudorf"}]},
+    )
+    assert clean({"a": "batterie_haus_bad_neudorf", "b": "Haus Bad Neudorf"}) == {
+        "a": "batterie_haus_Ort", "b": "Haus Ort",
+    }
+
+
+def test_the_place_is_removed_from_the_csv(root):
+    """Regression 2026-12-21 (review): the CSV was copied with the labels the person typed."""
+    _fill(root)
+    csv_path = root / "workspace" / "runtime" / "backtesting.csv"
+    csv_path.write_text(
+        f"ts;scenario_id;scenario_label\n1;live;Mein Haus in {_PLACE}\n", encoding="utf-8"
+    )
+    stored = (_store(root) / "backtesting.csv").read_text(encoding="utf-8")
+    assert stored == "ts;scenario_id;scenario_label\n1;live;Mein Haus in Ort\n"
+
+
+def test_a_refused_second_start_keeps_the_start_time_of_the_running_one(root):
+    """Regression 2026-12-21 (review): a second tab overwrote the start time."""
+    lock = root / "workspace" / "runtime" / ".backtesting_run.lock"
+    user_test.note_run_started(root, now=_NOW)
+    lock.write_text(str(os.getpid()), encoding="utf-8")
+    user_test.note_run_started(root, now=_NOW + timedelta(minutes=10))
+    started = json.loads(
+        (root / "workspace" / "runtime" / "user_test_run_started.json").read_text(encoding="utf-8")
+    )["started_at"]
+    assert datetime.fromisoformat(started) == _NOW
+
+
 def test_the_same_simulation_is_stored_once_and_the_next_gets_its_own_run(root):
     _fill(root)
     first = _store(root)
@@ -252,8 +286,8 @@ def test_numbers_count_per_day_and_are_never_given_twice(root):
     first_files = {p: p.read_bytes() for p in first.rglob("*") if p.is_file()}
     _next_person(root)
     assert _store(root).parent.name == "Testkandidat-2027-01-14-02"
-    user_test.delete_result(root, "Testkandidat-2027-01-14-02")
     _next_person(root)
+    user_test.delete_result(root, "Testkandidat-2027-01-14-02")
     assert _store(root).parent.name == "Testkandidat-2027-01-14-03"
     _next_person(root)
     assert _store(root, now=_NOW + timedelta(days=1)).parent.name == "Testkandidat-2027-01-15-01"
@@ -288,6 +322,21 @@ def test_child_env_drops_settings_of_another_installation(root):
     assert env["EARNIE_USAGE_PING"] == "off"
 
 
+def test_a_dotenv_in_the_repository_is_not_read(root, tmp_path, monkeypatch):
+    """Regression 2026-12-21 (review): without its own .env the app fell back to the one in cwd."""
+    from runtime_store.persist_paths import resolve_dotenv_path
+
+    checkout = tmp_path / "checkout"
+    checkout.mkdir()
+    (checkout / ".env").write_text("EARNIE_USAGE_PING=on\n", encoding="utf-8")
+    monkeypatch.chdir(checkout)
+    for name in [n for n in os.environ if n.startswith("EARNIE_")]:
+        monkeypatch.delenv(name)
+    for name, value in run_user_test.child_env(root, "abc1234", {}).items():
+        monkeypatch.setenv(name, value)
+    assert Path(resolve_dotenv_path()).resolve().is_relative_to(root / "workspace")
+
+
 # --- reading and deleting --------------------------------------------------------------------
 
 
@@ -315,9 +364,22 @@ def test_results_past_the_limit_are_marked(root):
     assert user_test.is_past_retention(result, date(2027, 4, 15)) is True
 
 
+def test_result_of_the_current_person_is_deleted_only_after_the_reset(root):
+    """Regression 2026-12-21 (review): the open page stored the deleted result again."""
+    _fill(root)
+    result_id = _store(root).parent.name
+    with pytest.raises(UserTestError, match="Nächste Testperson"):
+        user_test.delete_result(root, result_id)
+    assert user_test.result_ids(root) == [result_id]
+    user_test.reset_workspace(root)
+    user_test.delete_result(root, result_id)
+    assert user_test.result_ids(root) == []
+
+
 def test_delete_asks_for_the_id(root, monkeypatch, capsys):
     _fill(root)
     _store(root)
+    user_test.reset_workspace(root)
     args = ["--root", str(root), "delete", "Testkandidat-2027-01-14-01"]
     monkeypatch.setattr("builtins.input", lambda _prompt: "ja")
     assert user_test_results.main(args) == 1

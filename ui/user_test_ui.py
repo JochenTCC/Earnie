@@ -1,6 +1,7 @@
 """UI of the user test environment: consent page, automatic storing, reset for the next person."""
 from __future__ import annotations
 
+import logging
 from datetime import datetime
 from pathlib import Path
 
@@ -21,6 +22,8 @@ from runtime_store.user_test import (
     stored_run_of,
 )
 from ui.doc_links import PRIVACY_URL
+
+_log = logging.getLogger(__name__)
 
 # Changing this text needs a new CONSENT_TEXT_VERSION in runtime_store/user_test.py.
 CONSENT_TEXT = f"""
@@ -123,8 +126,11 @@ def _store_finished(root: Path) -> bool:
 
             store_result(root, now=_now(), config_matches_run=log_stale_reason(log) is None)
         result_id = current_id(root)
-    except UserTestError as exc:
-        st.error(f"Ergebnis nicht gespeichert. {exc}")
+    except Exception as exc:  # shown, never swallowed: the pages and the reset must stay usable
+        if not isinstance(exc, UserTestError):
+            _log.exception("user test: storing failed")
+        reason = str(exc) if isinstance(exc, UserTestError) else repr(exc)
+        st.error(f"Ergebnis nicht gespeichert. {reason}")
         st.button("Erneut speichern", key="user_test_store_again")  # any rerun tries again
         return True
     st.success(f"Ihr Ergebnis ist gespeichert als **{result_id}**. Bitte notieren Sie die Kennung.")
