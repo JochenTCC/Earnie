@@ -79,6 +79,23 @@ Purpose: record what is **final** in the ordinance text, what is still **open**,
 - **Consequence:** the start date is a real per-Netzbereich parameter with values from 2027-07-01 to 2028-07-01, not one national default; enter dates in the catalog only from the final SNE-T-V or an operator announcement.
 - **Next check:** final SNE-T-V on RIS with the per-Netzbereich dates in § 5 Abs. 2; confirmation for Salzburg and Vorarlberg.
 
+### Update 2026-12-21
+
+- **Start dates per Netzbereich read in a primary draft text** [S33]: draft amendment of the SNE-G-V (V SNE 02/26, "Entwurf", 5 pages, signed 2026-11-17), based on § 135 Abs. 1 ElWG and on the operators' readiness reports due 2026-11-11. It replaces § 6 Abs. 3a and § 7 Abs. 4a with one transition period per Netzbereich, the same in both paragraphs. The tiered NE 7 capacity price applies from the day after:
+
+  | Netzbereich | Transition ends | Tiered capacity price from (draft) |
+  |---|---|---|
+  | Kärnten | 2027-06-30 | 2027-07-01 |
+  | Salzburg | 2027-09-30 | 2027-10-01 |
+  | Burgenland, Klagenfurt, Niederösterreich, Oberösterreich, Linz, Steiermark, Graz, Tirol, Innsbruck, **Vorarlberg**, Wien | 2027-12-31 | **2028-01-01** |
+  | Kleinwalsertal | 2028-06-30 | 2028-07-01 |
+
+- **Corrects the 2026-12-14 section:** the dates come from this SNE-G-V amendment, not from the SNE-T-V, and the article date of [S31] fits it. Vorarlberg 2028-01-01 is no longer an inference; it is in the draft text. The default 2027-12-01 of the SNE-G-V in force [S1] applies to no Netzbereich once the amendment is final.
+- **Other changes in the amendment draft:** § 9 Abs. 2: for shared energy use in the local area (§ 70 Abs. 6 Z 1–4 ElWG), the quarter-hour power that sets the capacity price is reduced by the shared energy assigned to the user in that quarter hour; the minimum of § 6 Abs. 3 still applies (Erläuterungen). § 14 Abs. 3 and § 18 Abs. 2 are clarifications on the connection fee. § 33 Abs. 3 (new): the transition rules expire on 2028-06-30.
+- **Not final yet:** neither the SNE-T-V 2027 nor the amendment is in the federal gazette. All BGBl. II entries from Nr. 330 (2026-11-24) to Nr. 371 (2026-12-18, the newest on RIS on 2026-12-21) were checked by title. Prices and dates stay **draft** values.
+- **Consequence:** a household in Vorarlberg pays no peak-based grid fee before 2028-01-01 under the draft. The quarter-hour reduction in § 9 Abs. 2 is not in the MILP model; it matters only for members of a local energy community.
+- **Next check:** SNE-T-V 2027 and the SNE-G-V amendment in BGBl. II from Nr. 372 on (both are needed by 2027-01-01).
+
 ## 3a. Does the meter count on whole quarter hours? (research 2026-11-07)
 
 Question: can Earnie measure in step with the official meter, without reading it?
@@ -154,5 +171,9 @@ Added 2026-12-14:
 
 - [S31] ORF, "Umstellung der Netzgebühren: Leistungspreise ab 2028", dated 2026-11-19 (start dates Kärnten, Salzburg, Kleinwalsertal): <https://orf.at/stories/3448651/>
 - [S32] weekend.at, Kärnten, "Stromrechnung 2027: neue Netztarife" (Klagenfurt excluded from July 2027; search excerpt only): <https://www.weekend.at/bundesland/kaernten/stromrechnung-2027-neue-netztarife>
+
+Added 2026-12-21:
+
+- [S33] E-Control, draft amendment of the SNE-G-V (V SNE 02/26, Begutachtungsversion, signed 2026-11-17, text extracted from the PDF): <https://www.e-control.at/documents/d/guest/v-sne-02_26-novelle-der-sne-g-v-begutachtungsversion-pdf>
 
 Verification level: [S1] read in full; [S2] read as summary only; [S3]–[S6] located, key figures taken from search excerpts; secondary sources not independently verified. Re-check [S2] and the SNE-T-V when the consultation draft is published.
