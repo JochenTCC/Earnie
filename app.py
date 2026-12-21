@@ -164,6 +164,13 @@ def main() -> None:
     inject_help_hint_css()
     inject_single_file_uploader_css()
     inject_checkbox_highlight_css()
+    from runtime_store.user_test import is_user_test
+
+    user_test = is_user_test()
+    if user_test:
+        from ui.user_test_ui import render_gate, render_status
+
+        render_status(render_gate())
     render_ui_mode_env_notices()
     render_sponsor_sidebar_button()
     render_backup_transfer_sidebar()
@@ -191,7 +198,8 @@ def main() -> None:
     if prev_on_se and not now_on_se:
         arm_scenario_explorer_review_prompt()
     st.session_state[SESSION_SE_WAS_ACTIVE_KEY] = now_on_se
-    maybe_prompt_scenario_explorer_review()
+    if not user_test:  # the test environment reports nothing to a server
+        maybe_prompt_scenario_explorer_review()
     # After nav: Banner der Wahrheit at page bottom; Info / About at sidebar bottom.
     render_truth_banner(where="main")
     render_info_sidebar()

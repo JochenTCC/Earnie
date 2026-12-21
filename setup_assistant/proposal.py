@@ -8,6 +8,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
+from setup_assistant.comparisons import TariffComparisonSet
+from setup_assistant.questions import STEP_HAUS
+
 ORIGIN_ANSWER = "answer"
 ORIGIN_TYPE_DEFAULT = "type_default"
 ORIGIN_CALCULATED = "calculated"
@@ -101,12 +104,14 @@ def build_proposal(
     tariff_labels: dict[tuple[str, str], str],
     grid_area_labels: dict[str, str],
     dynamic_import_ids: frozenset[str],
+    comparison: TariffComparisonSet | None = None,
 ) -> Proposal:
     """Proposal for complete ``answers`` (``IncompleteAnswersError`` when a step has gaps).
 
     ``tariff_labels`` maps ``("import" | "export", tariff_id)`` to the display label of the
     catalog; ``grid_area_labels`` maps area id to label; ``dynamic_import_ids`` are the
     catalog import tariffs with an hourly price (no comparison „mit dynamischem Tarif“ then).
+    ``comparison``: fixed comparison tariffs instead of that rule (user test environment).
     """
     from setup_assistant.answers import missing_answers
     from setup_assistant.derive_appliances import derive_appliances
@@ -114,7 +119,7 @@ def build_proposal(
     from setup_assistant.derive_heating import derive_heating
     from setup_assistant.derive_house import derive_house
     from setup_assistant.derive_plant import derive_plant
-    from setup_assistant.derive_scenarios import derive_scenarios
+    from setup_assistant.derive_scenarios import comparison_conflicts, derive_scenarios
     from setup_assistant.derive_tariffs import derive_tariffs
 
     gaps = missing_answers(answers)
@@ -144,6 +149,11 @@ def build_proposal(
             profile["annual_kwh"],
             appliances.annual_kwh + ev.annual_kwh + heating.annual_electric_kwh,
         ),
+        *comparison_conflicts(
+            comparison,
+            grid_area_id=answers[STEP_HAUS]["grid_area_id"],
+            grid_area_labels=grid_area_labels,
+        ),
     ]
     plant = derive_plant(answers, defaults, annual_kwh=profile["annual_kwh"])
     tariff_settings, tariff_card, planned_export = derive_tariffs(
@@ -164,6 +174,7 @@ def build_proposal(
         land=profile["land"],
         defaults=defaults,
         tariff_labels=tariff_labels,
+        comparison=comparison,
     )
     return Proposal(
         cards=(

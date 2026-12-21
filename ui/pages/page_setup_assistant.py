@@ -16,6 +16,7 @@ from setup_assistant.answers import (
     missing_answers,
     save_answers_document,
 )
+from setup_assistant.comparisons import TariffComparisonSet
 from setup_assistant.proposal import (
     ORIGIN_LABELS,
     Card,
@@ -142,6 +143,14 @@ def _dynamic_import_ids() -> frozenset[str]:
     from ui.house_config_io import list_import_tariffs
 
     return frozenset(str(t["id"]) for t in list_import_tariffs() if t.get("type") == "spot_hourly")
+
+
+def _comparison() -> TariffComparisonSet | None:
+    """The user test environment compares with the dynamic vkw tariffs; else the usual rule."""
+    from runtime_store.user_test import is_user_test
+    from setup_assistant.comparisons import VKW_COMPARISON
+
+    return VKW_COMPARISON if is_user_test() else None
 
 
 def _grid_area_labels() -> dict[str, str]:
@@ -292,6 +301,7 @@ def _render_proposal() -> None:
             tariff_labels=_tariff_labels(),
             grid_area_labels=_grid_area_labels(),
             dynamic_import_ids=_dynamic_import_ids(),
+            comparison=_comparison(),
         )
     except IncompleteAnswersError as exc:
         _render_gaps(exc)
