@@ -9,8 +9,8 @@ from integrations import ehal_live
 from optimizer.charging_schedule import (
     _facade_loxone_ready_raw,
     charging_schedule_enabled,
+    charging_deadline_after,
     config_day_schedule,
-    deadline_from_ready_hour,
     matrix_charging_anchor,
     matrix_slot_start,
     parse_loxone_ready_by_time,
@@ -222,8 +222,6 @@ def historical_charging_context(
     from . import targets as optimizer_targets
 
     charging_anchor = matrix_charging_anchor(matrix)
-    schedule_ref = charging_anchor or horizon_start
-    day_sched = config_day_schedule(consumer, schedule_ref)
     # Pass the consumer: without a list the helper takes the Live profile's consumers,
     # and an SE scenario on another house profile has consumers Live does not know.
     targets = optimizer_targets.resolve_horizon_consumer_targets_kwh(
@@ -233,7 +231,7 @@ def historical_charging_context(
     if charging_anchor is not None:
         deadline = charging_anchor
     else:
-        deadline = deadline_from_ready_hour(horizon_start, day_sched.get("ready_by_hour"))
+        deadline = charging_deadline_after(horizon_start, consumer)
     if realtime:
         source_label = "historical (Profil 24h-Horizont + Config-Zeitfenster)"
     else:
@@ -343,7 +341,6 @@ def _resolve_config_path_charging_context(
         capacity_kwh=capacity_kwh,
         limit_soc_percent=limit_soc,
     )
-    config_deadline = deadline_from_ready_hour(horizon_start, day_sched.get("ready_by_hour"))
     ready_raw = _facade_loxone_ready_raw(consumer)
     deadline, from_loxone = resolve_charging_deadline(
         consumer, horizon_start, horizon_start, ready_raw=ready_raw
@@ -355,13 +352,12 @@ def _resolve_config_path_charging_context(
         source_label = "config.json (daily_rest_soc → kWh, FertigUm Loxone)"
     else:
         source_label = "config.json (daily_rest_soc → kWh)"
-        deadline = config_deadline
+        deadline = charging_deadline_after(horizon_start, consumer)
     result = {
         "active": True,
         "deadline": deadline,
         "target_kwh": round(target_kwh, 3) if target_kwh is not None else None,
         "use_time_window": use_time_window,
-        "config_day_schedule": day_sched,
         "source_label": source_label,
     }
     out = _config_path_with_plugged_in(

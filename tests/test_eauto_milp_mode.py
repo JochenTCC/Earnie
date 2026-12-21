@@ -239,10 +239,6 @@ class TestEautoBacktestingPreset:
             "active": True,
             "deadline": deadline,
             "use_time_window": True,
-            "config_day_schedule": {
-                "car_available_from_hour": 18,
-                "ready_by_hour": 7,
-            },
         }
         power = eauto_preset_power_now(
             matrix, consumer, 2.5, [0], ctx, params
@@ -295,10 +291,6 @@ class TestEautoBacktestingPreset:
             "deadline": datetime(2025, 2, 4, 7),
             "target_kwh": target,
             "use_time_window": True,
-            "config_day_schedule": {
-                "car_available_from_hour": 18,
-                "ready_by_hour": 7,
-            },
         }
         schedule = milp_horizon_schedule(
             matrix,

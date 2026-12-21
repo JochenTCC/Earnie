@@ -41,7 +41,7 @@ Plugged-in contexts do not set these phases (connected path unchanged).
 Ordered:
 
 1. Live `get_evcs_ready_by_time` / FertigUm if parseable and `> horizon`
-2. Else config `ready_by_hour` via `deadline_from_ready_hour(horizon, …)` if `> horizon`
+2. Else config `ready_by_hour` of the departure day via `charging_deadline_after(horizon, …)` if `> horizon`
 3. Else `inactive` (true skip)
 
 Both Loxone and config `daily_target_source` paths use this chain. Context fields: `connect_phase`, `ready_at_source` (`live` | `config`).

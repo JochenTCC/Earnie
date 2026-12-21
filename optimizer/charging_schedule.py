@@ -217,22 +217,24 @@ def parse_loxone_ready_by_time(value: str | float | None, from_dt: datetime) -> 
     return _parse_loxone_ready_by_number(float(value), from_dt)
 
 
-def deadline_from_ready_hour(horizon_start: datetime, ready_hour: int | None) -> datetime | None:
-    if ready_hour is None:
+def charging_deadline_after(available_from: datetime, consumer: dict) -> datetime | None:
+    """Next ready-by time of the house profile after ``available_from``.
+
+    ``ready_by_hour`` belongs to the day of the departure: on a Sunday evening the weekday time
+    of Monday counts. A departure day without a ready-by time uses the one of the day of
+    ``available_from``; ``None`` if that day has none either (no plan on this day type).
+    """
+    own_hour = config_day_schedule(consumer, available_from).get("ready_by_hour")
+    if own_hour is None:
         return None
-    ready_h = int(ready_hour) % 24
     for offset in range(8):
-        day = horizon_start.date() + timedelta(days=offset)
-        deadline = _align_like(horizon_start, datetime.combine(day, time(hour=ready_h)))
-        if deadline > horizon_start:
+        midnight = datetime.combine(available_from.date() + timedelta(days=offset), time())
+        hour = config_day_schedule(consumer, midnight).get("ready_by_hour")
+        ready_h = int(own_hour if hour is None else hour) % 24
+        deadline = _align_like(available_from, midnight.replace(hour=ready_h))
+        if deadline > available_from:
             return deadline
     return None
-
-
-def charging_deadline_after(available_from: datetime, consumer: dict) -> datetime | None:
-    """Deadline (ready_by_hour) zum Ladezyklus ab prognostizierter Ankunft."""
-    day_sched = config_day_schedule(consumer, available_from)
-    return deadline_from_ready_hour(available_from, day_sched.get("ready_by_hour"))
 
 
 def _loxone_ready_raw(consumer: dict) -> str | float | None:
@@ -330,6 +332,25 @@ def hour_in_charging_window(hour: int, available_from_h: int, ready_by_h: int) -
     return hour >= available_from_h or hour < ready_by_h
 
 
+def _slot_in_day_window(slot_dt: datetime, consumer: dict, deadline: datetime | None) -> bool:
+    """Window of the slot's own day: the evening opens with the arrival day, the morning closes
+    with the departure day.
+
+    A departure day with an arrival but no ready-by time closes at ``deadline``, which then comes
+    from the previous day type (:func:`charging_deadline_after`).
+    """
+    day_sched = config_day_schedule(consumer, slot_dt)
+    from_h = day_sched.get("car_available_from_hour")
+    until_h = day_sched.get("ready_by_hour")
+    if from_h is None and until_h is None:
+        return True
+    if until_h is None and deadline is not None and slot_dt.date() == deadline.date():
+        return True  # the caller already closed the slots from the deadline on
+    from_h = int(from_h) if from_h is not None else 0
+    until_h = int(until_h) if until_h is not None else 24
+    return hour_in_charging_window(slot_dt.hour, from_h, until_h)
+
+
 def _is_slot_charging_eligible(
     t: int,
     matrix: list,
@@ -355,14 +376,7 @@ def _is_slot_charging_eligible(
         return False
     if not use_time_window:
         return True
-    day_sched = ctx.get("config_day_schedule") or config_day_schedule(consumer, slot_dt)
-    from_h = day_sched.get("car_available_from_hour")
-    until_h = day_sched.get("ready_by_hour")
-    if from_h is None and until_h is None:
-        return True
-    from_h = int(from_h) if from_h is not None else 0
-    until_h = int(until_h) if until_h is not None else 24
-    return hour_in_charging_window(slot_dt.hour, from_h, until_h)
+    return _slot_in_day_window(slot_dt, consumer, deadline)
 
 
 def consumer_charging_eligible_indices(
@@ -381,9 +395,7 @@ def consumer_charging_eligible_indices(
     ctx = charging_context or {}
     deadline = ctx.get("deadline")
     if deadline is None and charging_schedule_enabled(consumer):
-        horizon_start = matrix_slot_start(matrix, 0)
-        day_sched = ctx.get("config_day_schedule") or config_day_schedule(consumer, horizon_start)
-        deadline = deadline_from_ready_hour(horizon_start, day_sched.get("ready_by_hour"))
+        deadline = charging_deadline_after(matrix_slot_start(matrix, 0), consumer)
     use_time_window = bool(ctx.get("use_time_window"))
     available_from = ctx.get("available_from")
     return [

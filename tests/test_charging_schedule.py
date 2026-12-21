@@ -191,17 +191,18 @@ def test_parse_ready_by_number_past_hour_rolls_to_next_day():
 
 
 # ---------------------------------------------------------------------------
-# deadline_from_ready_hour
+# charging_deadline_after
 # ---------------------------------------------------------------------------
 
-def test_deadline_from_ready_hour_none_ready_hour():
+def test_charging_deadline_after_none_ready_hour():
     horizon_start = datetime(2026, 6, 22, 10, 0)
-    assert cs.deadline_from_ready_hour(horizon_start, None) is None
+    assert cs.charging_deadline_after(horizon_start, {"charging_schedule": {}}) is None
 
 
-def test_deadline_from_ready_hour_next_occurrence():
+def test_charging_deadline_after_next_occurrence():
     horizon_start = datetime(2026, 6, 22, 10, 0)
-    assert cs.deadline_from_ready_hour(horizon_start, 7) == datetime(2026, 6, 23, 7, 0)
+    consumer = {"charging_schedule": {"weekday": {"ready_by_hour": 7}}}
+    assert cs.charging_deadline_after(horizon_start, consumer) == datetime(2026, 6, 23, 7, 0)
 
 
 # ---------------------------------------------------------------------------
@@ -316,7 +317,7 @@ def test_eligible_indices_time_window_without_bounds_is_true():
     horizon_start = datetime(2026, 6, 22, 5, 0)
     matrix = _matrix(horizon_start, hours=1)
     consumer = {"charging_schedule": {}}
-    ctx = {"use_time_window": True, "config_day_schedule": {}}
+    ctx = {"use_time_window": True}
     assert cs.consumer_charging_eligible_indices(matrix, consumer, [0], ctx) == [0]
 
 

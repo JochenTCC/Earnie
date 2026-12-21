@@ -347,7 +347,8 @@ class TestLoxoneAbsentForecast:
       assert ctx["connect_phase"] == cc.PHASE_LATE_RETURN
       assert ctx["ready_at_source"] == cc.READY_AT_CONFIG
       deadline = ctx["deadline"]
-      assert deadline == datetime(2026, 7, 11, 7, 0)
+      # Friday, departure on Saturday: the weekend time counts.
+      assert deadline == datetime(2026, 7, 11, 10, 0)
       expected = cc.latest_start_datetime(
           deadline, ctx["target_kwh"], consumer["nominal_power_kw"]
       ) - timedelta(hours=cc.LATE_RETURN_CONNECT_BUFFER_H)

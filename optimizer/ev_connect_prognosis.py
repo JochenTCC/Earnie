@@ -9,8 +9,6 @@ from datetime import datetime, timedelta
 
 from optimizer.charging_schedule import (
     charging_deadline_after,
-    config_day_schedule,
-    deadline_from_ready_hour,
     next_scheduled_availability,
     parse_loxone_ready_by_time,
     resolve_charging_deadline,
@@ -159,8 +157,7 @@ def resolve_ready_at(
     live = parse_loxone_ready_by_time(ready_raw, horizon_start)
     if live is not None and live > horizon_start:
         return live, READY_AT_LIVE
-    day_sched = config_day_schedule(consumer, horizon_start)
-    config_dl = deadline_from_ready_hour(horizon_start, day_sched.get("ready_by_hour"))
+    config_dl = charging_deadline_after(horizon_start, consumer)
     if config_dl is not None and config_dl > horizon_start:
         return config_dl, READY_AT_CONFIG
     return None, None
