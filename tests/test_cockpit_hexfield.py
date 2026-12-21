@@ -213,6 +213,15 @@ def test_negative_prices_turn_cost_and_earning_around():
     assert field.money_text(replace(_NOW, grid_kw=-2.0, prices=prices)).startswith("Einspeisung kostet gerade 6,0 ct")
 
 
+def test_a_price_of_zero_keeps_the_usual_word():
+    """Review finding: selling for 0 ct read „Einspeisung kostet gerade 0,0 ct“."""
+    prices = replace(_PRICES, buy_ct=0.0, sell_ct=0.0)
+    selling, buying = (replace(_NOW, grid_kw=kw, prices=prices) for kw in (-2.0, 2.0))
+    assert field.money_text(selling).startswith("Einspeisung bringt gerade 0,0 ct")
+    assert field.money_text(buying).startswith("Bezug kostet gerade 0,0 ct")
+    assert "+0,0 ct/h" in _labels(selling)
+
+
 @pytest.mark.parametrize("change", [
     {"prices": None}, {"grid_kw": 0.0, "prices": _PRICES},
     {"grid_kw": -2.0, "prices": replace(_PRICES, sell_ct=None)},

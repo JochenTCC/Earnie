@@ -571,8 +571,9 @@ def money_text(now: EnergyNow) -> str | None:
         return None
     buying = now.grid_kw > 0
     price = now.prices.buy_ct if buying else now.prices.sell_ct
+    costs = money < 0 or (money == 0 and buying)  # selling for 0 ct earns 0 ct
     return (
-        f"{'Bezug' if buying else 'Einspeisung'} {'kostet' if money <= 0 else 'bringt'} gerade "
+        f"{'Bezug' if buying else 'Einspeisung'} {'kostet' if costs else 'bringt'} gerade "
         f"{_money(money)} pro Stunde ({_kw(now.grid_kw)} zu {_price(price)}/kWh)."
     )
 
