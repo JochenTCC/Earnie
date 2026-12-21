@@ -36,6 +36,11 @@ from runtime_store.user_test import (
 )
 from scripts.run_user_test import REPO_ROOT, child_env, current_commit
 
+PRICES_NAME = "prices"
+# As data.tared_market_range.CACHE_DIR_NAME; importing it would load the configuration of the
+# installation this command is started from.
+MARKET_CACHE_NAME = "tared_market"
+
 
 def _uploaded_files(doc: Any) -> list[str]:
     """Names of uploaded measurement files (``…_csv`` fields); the test does not store them."""
@@ -57,6 +62,11 @@ def _check_complete(run_folder: Path) -> None:
             )
 
 
+def _copy_prices(source: Path, target: Path) -> None:
+    if source.is_dir():
+        shutil.copytree(source, target, dirs_exist_ok=True)
+
+
 def calculate_run(run_folder: Path, commit: str) -> None:
     """Simulate one stored house in a temporary workspace and add the result to it."""
     read_result(run_folder)
@@ -69,6 +79,11 @@ def calculate_run(run_folder: Path, commit: str) -> None:
             (workspace / name).mkdir(parents=True)
         for name in house_files(run_folder):
             shutil.copyfile(run_folder / name, workspace / "config" / name)
+        # Exchange prices are the same for every house: kept in the test folder, so the service is
+        # not asked again for each house, and a repeated call loads only what was missing.
+        shared_prices = run_folder.parents[2] / PRICES_NAME
+        own_prices = workspace / "runtime" / MARKET_CACHE_NAME
+        _copy_prices(shared_prices, own_prices)
         env = child_env(base, commit, os.environ)
         # The workspace belongs to no launcher: it is not the app's test mode.
         env.pop(f"EARNIE_{ROOT_ENV_SUFFIX}")
@@ -79,6 +94,7 @@ def calculate_run(run_folder: Path, commit: str) -> None:
             env=env,
             check=False,
         )
+        _copy_prices(own_prices, shared_prices)
         if done.returncode != 0:
             raise UserTestError(f"Die Rechnung ist gescheitert (Code {done.returncode}).")
         add_calculation(
@@ -156,6 +172,8 @@ def calculate_all(root: Path) -> int:
         else:
             print("  gespeichert", flush=True)
     print(f"Fertig: {len(todo) - failed} gerechnet, {failed} gescheitert.")
+    if failed:
+        print("Den Befehl noch einmal starten rechnet nur die gescheiterten Häuser.")
     return failed
 
 

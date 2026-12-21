@@ -7,6 +7,8 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import subprocess
+import sys
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
@@ -423,6 +425,10 @@ def _fake_simulation(monkeypatch, fail_for: tuple[int, ...] = ()) -> list[dict]:
                 p.name: p.read_text(encoding="utf-8") for p in (workspace / "config").iterdir()
             },
         })
+        prices = workspace / "runtime" / "tared_market" / "market_archive" / "AT"
+        calls[-1]["prices"] = sorted(p.name for p in prices.glob("*.json"))
+        prices.mkdir(parents=True, exist_ok=True)
+        (prices / f"2026-{len(calls):02d}.json").write_text("{}", encoding="utf-8")
         if len(calls) in fail_for:
             return SimpleNamespace(returncode=1)
         _finish_simulation(workspace / "runtime")
@@ -468,6 +474,28 @@ def test_a_house_with_an_uploaded_csv_is_refused_not_calculated_without_it(root,
     assert user_test_calculate.main(["--root", str(root)]) == 1
     assert "total_profile_csv" in capsys.readouterr().err and calls == []
     assert user_test.read_result(folder)["calculation"] is None
+
+
+def test_the_command_does_not_load_the_configuration_of_the_installation():
+    from data.tared_market_range import CACHE_DIR_NAME
+
+    assert user_test_calculate.MARKET_CACHE_NAME == CACHE_DIR_NAME
+    code = "import sys, scripts.user_test_calculate; sys.exit('config' in sys.modules)"
+    assert subprocess.run([sys.executable, "-c", code], cwd=run_user_test.REPO_ROOT).returncode == 0
+
+
+def test_houses_and_a_repeated_call_share_the_exchange_prices(root, monkeypatch):
+    """Regression 2026-12-21 (dry run): every house loaded 13 months again; one answer was missing."""
+    _fill(root)
+    _store(root)
+    _next_person(root)
+    _store(root)
+    calls = _fake_simulation(monkeypatch, fail_for=(1,))
+    assert user_test_calculate.main(["--root", str(root)]) == 1
+    assert user_test_calculate.main(["--root", str(root)]) == 0
+    assert [call["prices"] for call in calls] == [
+        [], ["2026-01.json"], ["2026-01.json", "2026-02.json"],
+    ]
 
 
 def test_an_unreadable_run_does_not_stop_the_others(root, monkeypatch, capsys):
