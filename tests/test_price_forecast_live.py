@@ -438,7 +438,7 @@ def test_stood_in_power_day_is_refetched_after_the_backoff():
     day = datetime(2026, 11, 26).date()
     frame = pd.DataFrame({"eu_wind_mw": [1.0]})
     results = [(frame, ("be",)), (frame, ()), (frame, ())]
-    with patch.object(pfl, "_feature_failure_clock", lambda: now[0]), patch(
+    with patch("time.time", lambda: now[0]), patch(
         "data.eu_market_features.fetch_eu_power_hourly_with_stand_in", side_effect=results
     ) as fetch_mock, patch("data.eu_market_features.load_country_shares"):
         assert pfl._cached_eu_power_day(day)[1] == ("be",)

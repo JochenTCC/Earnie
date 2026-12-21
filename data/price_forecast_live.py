@@ -46,7 +46,7 @@ _model_fallback_warned = False
 # Network inputs of the EU features, keyed by (kind, start date, end date): the
 # planning window moves every hour, its calendar days do not.
 _feature_input_cache: dict[tuple[str, date, date], tuple[float, pd.DataFrame]] = {}
-# Reference day -> (EU power, stood-in countries, monotonic fetch time).
+# Reference day -> (EU power, stood-in countries, epoch fetch time).
 _power_day_cache: dict[date, tuple[pd.DataFrame, tuple[str, ...], float]] = {}
 # Feature frame attribute: countries whose power was stood in by their share.
 EU_POWER_STAND_IN_ATTR = "eu_power_stand_in"
@@ -305,23 +305,28 @@ def _cached_eu_power_day(ref_day: date) -> tuple[pd.DataFrame, tuple[str, ...]]:
     A country Energy-Charts has no data for is stood in by its share
     (``fetch_eu_power_hourly_with_stand_in``). A complete day is cached for good; a day
     with a stand-in only for ``LIVE_FEATURE_FAILURE_BACKOFF_SEC``, so data published later
-    (a country that only lags) replaces the estimate without asking in every cycle.
+    (a country that only lags) replaces the estimate without asking in every cycle. That
+    hour is refresh-ahead aware (``runtime_store.planning_clock.cache_valid_until``): the
+    prefetch renews an entry that would expire before the next cycle reads it. Only a real
+    download is reported as ``price_feature_refresh``.
     """
     from data.eu_market_features import fetch_eu_power_hourly_with_stand_in, load_country_shares
+    from runtime_store.planning_clock import cache_entry_fresh
 
     cached = _power_day_cache.get(ref_day)
     if cached is not None:
         frame, stand_in, fetched_at = cached
-        if not stand_in or _feature_failure_clock() - fetched_at < LIVE_FEATURE_FAILURE_BACKOFF_SEC:
+        if not stand_in or cache_entry_fresh(fetched_at, LIVE_FEATURE_FAILURE_BACKOFF_SEC):
             return frame, stand_in
     logger.info(
         "Preisprognose: lade EU-Leistungs-Archiv für %s (gecacht)…",
         ref_day.isoformat(),
     )
+    record_cycle_event(EVENT_PRICE_FEATURE_REFRESH)
     frame, stand_in = fetch_eu_power_hourly_with_stand_in(
         ref_day, ref_day + timedelta(days=1), load_country_shares()
     )
-    _power_day_cache[ref_day] = (frame, stand_in, _feature_failure_clock())
+    _power_day_cache[ref_day] = (frame, stand_in, time.time())
     return frame, stand_in
 
 
