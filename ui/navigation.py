@@ -200,10 +200,9 @@ def _append_konfiguration_and_echtzeit(
 
 def _restricted_page_specs(enabled_mode_keys: list[str]) -> list[PageSpec]:
     # Onboarding always needs daemon / EHAL-Com pages, even when EARNIE_UI_MODES
-    # is explorer-only (no live_environment key). Community Cloud demo and the user
-    # test environment stay config-only (no forced Daemon).
+    # is explorer-only (no live_environment key). Community Cloud demo stays
+    # config-only (no forced Daemon).
     from runtime_store.cloud_demo import is_cloud_demo
-    from runtime_store.user_test import is_user_test
 
     # live_environment: a real backend connection is the prerequisite for
     # everything else (house-profile appliance wiring benefits from having
@@ -220,10 +219,16 @@ def _restricted_page_specs(enabled_mode_keys: list[str]) -> list[PageSpec]:
         enabled_mode_keys,
         house_config_default=planning_start and profile_exists,
         setup_default=planning_start and not profile_exists,
-        force_echtzeit=not is_cloud_demo() and not is_user_test(),
+        force_echtzeit=not is_cloud_demo(),
         smarthome_backend_default=live_environment_active,
     )
     return _ensure_one_default(specs)
+
+
+def _user_test_page_specs() -> list[PageSpec]:
+    """User test environment: only setting up the house; the costs are calculated later."""
+    core = _konfiguration_core_specs(house_config_default=False, setup_default=True)
+    return [spec for spec in core if spec.url_path in ("setup", "house-config")]
 
 
 def _ensure_one_default(specs: list[PageSpec]) -> list[PageSpec]:
@@ -320,6 +325,10 @@ def _scenario_explorer_spec(*, is_default: bool) -> PageSpec:
 
 def build_page_specs(enabled_mode_keys: list[str]) -> list[PageSpec]:
     """Liefert die zu registrierenden Seiten anhand des Modus-Gatings."""
+    from runtime_store.user_test import is_user_test
+
+    if is_user_test():
+        return _user_test_page_specs()
     if is_setup_navigation_restricted():
         return _restricted_page_specs(enabled_mode_keys)
 

@@ -29,17 +29,19 @@ from runtime_store.user_test import (
 def _print_rows(rows: list[dict]) -> None:
     last = None
     for row in rows:
-        key = (row["id"], row["run"])
-        if key != last:
-            last = key
+        if row["id"] != last:
+            last = row["id"]
             late = f"  ! älter als {RETENTION_DAYS} Tage, bitte löschen" if row["past_retention"] else ""
-            changed = "" if row["config_matches_run"] else "  ! Konfiguration nach dem Lauf geändert"
+            period = f", {row['days']} Tage ab {row['period_start']}" if row["days"] else ""
             print(
                 f"\n{row['id']} (Lauf {row['run']}): {row['persons']} Personen, "
                 f"{row['annual_kwh']:.0f} kWh/Jahr, PV {row['has_pv']}, Batterie "
-                f"{row['has_battery']}, E-Auto {row['has_ev']}, Heizung {row['heat_source']}, "
-                f"{row['days']} Tage ab {row['period_start']}{late}{changed}"
+                f"{row['has_battery']}, E-Auto {row['has_ev']}, Heizung {row['heat_source']}"
+                f"{period}{late}"
             )
+        if row["cost_eur"] is None:
+            print("  noch nicht gerechnet (scripts.user_test_calculate)")
+            continue
         print(
             f"  {row['scenario']:<42} {row['cost_eur']:>10.2f} EUR  "
             f"{row['difference_to_present_eur']:>+10.2f} EUR zum Ist-Szenario"

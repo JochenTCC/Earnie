@@ -24,7 +24,6 @@ from runtime_store.user_test import (
     ROOT_ENV_SUFFIX,
     WORKSPACE_NAME,
     UserTestError,
-    is_simulation_running,
     prepare_root,
     reset_requested,
     reset_workspace,
@@ -138,7 +137,7 @@ def serve(root: Path, *, port: int, open_browser: bool) -> None:
         while True:
             if proc.poll() is not None:
                 raise UserTestError(f"Die App hat sich beendet (Code {proc.returncode}).")
-            if reset_requested(root) and not is_simulation_running(root):
+            if reset_requested(root):
                 stop_app(proc)
                 reset_workspace(root)
                 proc = start_app(env, port)

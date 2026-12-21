@@ -8,8 +8,9 @@
     <root>/results/<id>/lauf-NN/  stored results
     <root>/counter.json           last number per date
 
-The app writes the consent and the results and asks for a reset; only the launcher deletes the
-workspace (it restarts the app, so no cached value of a person survives). Every failure raises
+The app writes the consent, stores the house after „Übernehmen“ and asks for a reset; only the
+launcher deletes the workspace (it restarts the app, so no cached value of a person survives).
+``scripts/user_test_calculate.py`` adds the costs after the appointment. Every failure raises
 ``UserTestError`` with a German message; nothing is stored half.
 """
 from __future__ import annotations
@@ -39,11 +40,11 @@ WORKSPACE_DIRS = ("config", "runtime", "cache")
 CONSENT_FILE = "user_test_consent.json"
 CONTACT_FILE = "user_test_contact.json"
 STATE_FILE = "user_test_state.json"
-RUN_STARTED_FILE = "user_test_run_started.json"
 RESULT_FILE = "result.json"
 ID_PREFIX = "Testkandidat"
 RETENTION_DAYS = 90
-RESULT_FORMAT_VERSION = 1
+# 2: stored without a simulation; ``calculation`` is added later.
+RESULT_FORMAT_VERSION = 2
 # Changes with every edit of the consent page, so a result says which text was agreed to.
 CONSENT_TEXT_VERSION = 2
 # About 10 km: enough for sun and weather, not enough to find a house.
@@ -54,9 +55,15 @@ COST_NOTE = (
     "abzüglich Einspeiseerlös; ohne Brennstoffe wie Gas oder Pellets"
 )
 _CONFIG_FILES = ("house_profiles.json", "components.json", "backtesting_scenarios.json")
+# Only there with an own grid fee („Eigener Arbeitspreis“).
+_OPTIONAL_CONFIG_FILES = ("user_grid_fees.json",)
+# References to the shipped catalogs and the time zone: a place name in them stays, else the
+# calculation would not find the tariff. They say no more than tariff and grid area do.
+_CATALOG_KEYS = frozenset(
+    {"import_tariff_id", "export_tariff_id", "grid_area_id", "area_id", "timezone_name"}
+)
 _ANSWERS_FILE = "setup_assistant.json"
-_LOG_JSON = "backtesting_log.json"
-_LOG_CSV = "backtesting.csv"
+_CALCULATION_FILES = ("backtesting_log.json", "backtesting.csv")
 _ID_RE = re.compile(rf"{ID_PREFIX}-(\d{{4}}-\d{{2}}-\d{{2}})-(\d{{2,}})")
 _RUN_RE = re.compile(r"lauf-(\d{2,})")
 _MAIL_RE = re.compile(r"[^@\s]+@[^@\s.]+(\.[^@\s.]+)+")
@@ -209,34 +216,13 @@ def record_consent(root: Path, *, now: datetime, result_mail: str | None = None)
     )
 
 
-def note_run_started(root: Path, *, now: datetime) -> None:
-    """Remember the start; a start while a simulation is running is refused and changes nothing."""
-    if is_simulation_running(root):
-        return
-    _write_json(
-        _runtime_file(root, RUN_STARTED_FILE), {"started_at": now.isoformat(timespec="seconds")}
-    )
-
-
 def request_reset(root: Path) -> None:
     """Ask the launcher for an empty environment (it ends and restarts this app)."""
-    if is_simulation_running(root):
-        raise UserTestError("Es läuft noch eine Berechnung; Zurücksetzen erst nach ihrem Ende.")
     (root / RESET_REQUEST_NAME).touch()
 
 
 def reset_requested(root: Path) -> bool:
     return (root / RESET_REQUEST_NAME).is_file()
-
-
-def is_simulation_running(root: Path) -> bool:
-    from runtime_store.single_instance import is_pid_alive
-
-    try:
-        text = _runtime_file(root, ".backtesting_run.lock").read_text(encoding="utf-8").strip()
-    except FileNotFoundError:
-        return False
-    return text.isdigit() and is_pid_alive(int(text))
 
 
 # --- results ---------------------------------------------------------------------------------
@@ -285,50 +271,68 @@ def _assign_id(root: Path, day: date) -> str:
     return result_id
 
 
-def finished_log(root: Path) -> dict[str, Any] | None:
-    """The log of the last finished simulation; ``None`` without one or while one is running."""
-    path = _runtime_file(root, _LOG_JSON)
-    if is_simulation_running(root) or not path.is_file():
-        return None
-    return _read_json(path)
+def is_applied(root: Path) -> bool:
+    """The person pressed „Übernehmen“ at least once (the assistant created its objects)."""
+    path = root / WORKSPACE_NAME / "config" / _ANSWERS_FILE
+    return path.is_file() and bool(_read_json(path).get("created"))
 
 
-def stored_run_of(root: Path, log: dict[str, Any]) -> Path | None:
-    """The stored run of this simulation, or ``None`` while it is not stored."""
-    known = current_id(root)
-    if known is None:
-        return None
-    for folder in run_folders(root, known):
-        if _read_json(folder / RESULT_FILE)["log_created_at"] == log["created_at"]:
-            return folder
-    return None
+def store_house(root: Path, *, now: datetime) -> Path:
+    """Store answers and configuration of the current person; returns the folder of the run.
 
-
-def store_result(root: Path, *, now: datetime, config_matches_run: bool) -> Path:
-    """Store the last finished simulation; returns its folder (the existing one if stored already).
-
-    Each further simulation of the same person gets the next ``lauf-NN`` under the same id.
+    Without a change since the last run nothing is written and that run is returned. After a
+    change the person gets the next ``lauf-NN`` under the same id; no run is ever overwritten.
     """
     with _store_lock:
-        log = finished_log(root)
-        if log is None:
-            raise UserTestError("Es gibt kein fertiges Simulationsergebnis zum Speichern.")
-        existing = stored_run_of(root, log)
-        if existing is not None:
-            return existing
         if not has_consent(root):
             raise UserTestError("Ohne Einwilligung wird nichts gespeichert.")
+        if not is_applied(root):
+            raise UserTestError("Der Vorschlag ist noch nicht übernommen.")
         try:
-            return _store_run(root, log, now=now, config_matches_run=config_matches_run)
-        except (OSError, ValueError, KeyError, TypeError) as exc:
-            raise UserTestError(f"Das Ergebnis konnte nicht gespeichert werden: {exc!r}") from exc
+            return _last_unchanged_run(root) or _store_run(root, now=now)
+        except (OSError, ValueError, LookupError, TypeError) as exc:
+            raise UserTestError(f"Das Haus konnte nicht gespeichert werden: {exc!r}") from exc
 
 
-def _store_run(root: Path, log: dict[str, Any], *, now: datetime, config_matches_run: bool) -> Path:
-    workspace = root / WORKSPACE_NAME
-    answers = _read_json(workspace / "config" / _ANSWERS_FILE)["answers"]
-    documents = {name: _read_json(workspace / "config" / name) for name in _CONFIG_FILES}
+def has_unstored_changes(root: Path) -> bool:
+    """The configuration differs from the last stored run (e.g. edited in the Hauskonfigurator)."""
+    return is_applied(root) and _last_unchanged_run(root) is None
+
+
+def _scrubbed_house(root: Path) -> tuple[dict[str, Any], dict[str, dict[str, Any]], Any]:
+    """(answers, configuration documents, place label): the first two without the place."""
+    config = root / WORKSPACE_NAME / "config"
+    answers = _read_json(config / _ANSWERS_FILE)["answers"]
+    documents = _read_house_documents(config)
     scrub = _place_scrubber(answers["haus"], documents["house_profiles.json"])
+    return (
+        scrub(answers),
+        {name: scrub(doc) for name, doc in documents.items()},
+        answers["haus"].get("place_label"),
+    )
+
+
+def house_files(folder: Path) -> list[str]:
+    """Names of the configuration documents in a config folder or a stored run."""
+    return [*_CONFIG_FILES, *(n for n in _OPTIONAL_CONFIG_FILES if (folder / n).is_file())]
+
+
+def _read_house_documents(folder: Path) -> dict[str, dict[str, Any]]:
+    return {name: _read_json(folder / name) for name in house_files(folder)}
+
+
+def _last_unchanged_run(root: Path) -> Path | None:
+    known = current_id(root)
+    runs = run_folders(root, known) if known else []
+    if not runs:
+        return None
+    _answers, documents, _place = _scrubbed_house(root)
+    return runs[-1] if _read_house_documents(runs[-1]) == documents else None
+
+
+def _store_run(root: Path, *, now: datetime) -> Path:
+    answers, documents, place = _scrubbed_house(root)
+    result = _result_document(root, answers, documents, now=now)
     result_id = _assign_id(root, now.date())
     runs = run_folders(root, result_id)
     number = int(_RUN_RE.fullmatch(runs[-1].name).group(1)) + 1 if runs else 1
@@ -336,22 +340,16 @@ def _store_run(root: Path, log: dict[str, Any], *, now: datetime, config_matches
     target.parent.mkdir(parents=True, exist_ok=True)
     staging = Path(tempfile.mkdtemp(prefix=".tmp-", dir=target.parent))
     try:
-        result = _result_document(root, log, answers, documents, now=now)
-        result.update(id=result_id, run=number, config_matches_run=config_matches_run)
-        _write_json(staging / RESULT_FILE, scrub(result))
-        _write_json(staging / "answers.json", scrub(answers))
+        result.update(id=result_id, run=number)
+        _write_json(staging / RESULT_FILE, result)
+        _write_json(staging / "answers.json", answers)
         for name, doc in documents.items():
-            _write_json(staging / name, scrub(doc))
-        _write_json(staging / _LOG_JSON, scrub(log))
+            _write_json(staging / name, doc)
         contact = _runtime_file(root, CONTACT_FILE)
         if contact.is_file():
             # Agreed to on the consent page: address and place, but not the searched text (it may
             # be a street) and no exact coordinates.
-            place = answers["haus"].get("place_label")
             _write_json(staging / CONTACT_FILE, {**_read_json(contact), "place": place})
-        # Scenario names a person typed are in the CSV too; bytes keep encoding and line ends.
-        table = (workspace / "runtime" / _LOG_CSV).read_bytes().decode("utf-8")
-        (staging / _LOG_CSV).write_bytes(scrub(table).encode("utf-8"))
         os.replace(staging, target)
     except BaseException:
         shutil.rmtree(staging, ignore_errors=True)
@@ -376,30 +374,42 @@ def _place_pattern(haus: dict[str, Any]) -> re.Pattern[str] | None:
     return re.compile(rf"(?<![^\W_])(?:{words})(?![^\W_])", re.IGNORECASE)
 
 
+def _own_id_map(profiles_doc: dict[str, Any]) -> dict[str, str]:
+    """Ids built from the place („haus_bad_neudorf“ and its own grid area) -> neutral ones."""
+    from house_config.own_grid_fee import own_area_id
+
+    own_ids: dict[str, str] = {}
+    for number, profile in enumerate(_profiles(profiles_doc), start=1):
+        old, new = str(profile["id"]), f"haus_{number}"
+        own_ids |= {old: new, own_area_id(old): own_area_id(new)}
+    return own_ids
+
+
+def _clean_leaf(value: Any, key: str, own_ids: dict[str, str], pattern: re.Pattern | None) -> Any:
+    if key in ("place_label", "place_query"):
+        return None
+    if key in ("latitude", "longitude") and isinstance(value, (int, float)):
+        return round(float(value), COORDINATE_DECIMALS)
+    if not isinstance(value, str):
+        return value
+    if value in own_ids:
+        return own_ids[value]
+    if pattern is None or key in _CATALOG_KEYS:
+        return value
+    return pattern.sub(PLACE_REPLACEMENT, value)
+
+
 def _place_scrubber(haus: dict[str, Any], profiles_doc: dict[str, Any]):
     """A function that removes the place from a document: names, search text, exact coordinates."""
     pattern = _place_pattern(haus)
-    profile_ids = {
-        str(p["id"]): f"haus_{number}"
-        for number, p in enumerate(_profiles(profiles_doc), start=1)
-    }
-
-    def clean_leaf(value: Any, key: str) -> Any:
-        if key in ("place_label", "place_query"):
-            return None
-        if key in ("latitude", "longitude") and isinstance(value, (int, float)):
-            return round(float(value), COORDINATE_DECIMALS)
-        if not isinstance(value, str):
-            return value
-        value = profile_ids.get(value, value)
-        return pattern.sub(PLACE_REPLACEMENT, value) if pattern else value
+    own_ids = _own_id_map(profiles_doc)
 
     def clean(value: Any, key: str = "") -> Any:
         if isinstance(value, dict):
-            return {profile_ids.get(k, k): clean(v, k) for k, v in value.items()}
+            return {own_ids.get(k, k): clean(v, k) for k, v in value.items()}
         if isinstance(value, list):
             return [clean(item, key) for item in value]
-        return clean_leaf(value, key)
+        return _clean_leaf(value, key, own_ids, pattern)
 
     return clean
 
@@ -413,7 +423,6 @@ def _profiles(doc: dict[str, Any]) -> list[dict[str, Any]]:
 
 def _result_document(
     root: Path,
-    log: dict[str, Any],
     answers: dict[str, Any],
     documents: dict[str, dict[str, Any]],
     *,
@@ -421,14 +430,7 @@ def _result_document(
 ) -> dict[str, Any]:
     from version import __version__
 
-    period = log["period"]
-    start, end = date.fromisoformat(period["start"][:10]), date.fromisoformat(period["end"][:10])
-    totals = log["summary"]["total_eur"]
-    settings = {
-        s["id"]: s for s in documents["backtesting_scenarios.json"]["scenarios"]
-    }
-    started_path = _runtime_file(root, RUN_STARTED_FILE)
-    started = _read_json(started_path)["started_at"] if started_path.is_file() else None
+    live_id = _read_json(root / WORKSPACE_NAME / "config" / "config.json")["live_scenario_id"]
     pv, haushalt = answers["pv_batterie"], answers["haushalt"]
     return {
         "format_version": RESULT_FORMAT_VERSION,
@@ -436,61 +438,102 @@ def _result_document(
         "consent": _read_json(_runtime_file(root, CONSENT_FILE)),
         "earnie_version": __version__,
         "commit": read_env(COMMIT_ENV_SUFFIX) or None,
-        "log_created_at": log["created_at"],
-        "computing_seconds": _seconds_between(started, log["created_at"]),
-        "period": {"start": str(start), "end": str(end), "days": (end - start).days + 1},
         "house": {
             "persons": haushalt.get("persons"),
-            "annual_kwh": _live_profile(log, documents)["annual_kwh"],
+            "annual_kwh": _live_profile(live_id, documents)["annual_kwh"],
             "has_pv": pv.get("has_pv"),
             "has_battery": pv.get("has_battery"),
             "has_ev": answers["eauto"].get("has_ev"),
             "heat_source": answers["heizung"].get("heat_source"),
         },
-        "present_scenario_id": log["live_scenario_id"],
+        "present_scenario_id": live_id,
+        "calculation": None,
+    }
+
+
+# --- later calculation -----------------------------------------------------------------------
+
+
+def add_calculation(
+    run_folder: Path, runtime: Path, *, now: datetime, commit: str, seconds: int
+) -> None:
+    """Add the finished simulation in ``runtime`` to a stored run; ``result.json`` comes last.
+
+    So a run counts as calculated only when every file is there.
+    """
+    from version import __version__
+
+    result = read_result(run_folder)
+    log = _read_json(runtime / _CALCULATION_FILES[0])
+    try:
+        calculation = {
+            "calculated_at": now.isoformat(timespec="seconds"),
+            "earnie_version": __version__,
+            "commit": commit,
+            "computing_seconds": seconds,
+            **_costs(log, _read_json(run_folder / "backtesting_scenarios.json"), result),
+        }
+        for name in _CALCULATION_FILES:
+            part = run_folder / f".{name}.tmp"
+            shutil.copyfile(runtime / name, part)
+            os.replace(part, run_folder / name)
+        _write_json(run_folder / RESULT_FILE, {**result, "calculation": calculation})
+    except (OSError, ValueError, LookupError, TypeError) as exc:
+        raise UserTestError(f"Das Rechenergebnis ist unvollständig: {exc!r}") from exc
+
+
+def _costs(
+    log: dict[str, Any], scenarios_doc: dict[str, Any], result: dict[str, Any]
+) -> dict[str, Any]:
+    """Period and yearly costs per stored scenario; a missing scenario is an error."""
+    if log["live_scenario_id"] != result["present_scenario_id"]:
+        raise ValueError(f"Ist-Szenario ist {log['live_scenario_id']!r}")
+    start, end = (date.fromisoformat(log["period"][key][:10]) for key in ("start", "end"))
+    totals = log["summary"]["total_eur"]
+    return {
+        "period": {"start": str(start), "end": str(end), "days": (end - start).days + 1},
         "cost_note": COST_NOTE,
         "scenarios": [
             {
-                "id": scenario_id,
-                "label": log["labels"][scenario_id],
-                "import_tariff_id": settings[scenario_id]["settings"].get("import_tariff_id"),
-                "export_tariff_id": settings[scenario_id]["settings"].get("export_tariff_id"),
-                "cost_eur": totals[scenario_id],
+                "id": scenario["id"],
+                "label": log["labels"][scenario["id"]],
+                "import_tariff_id": scenario["settings"].get("import_tariff_id"),
+                "export_tariff_id": scenario["settings"].get("export_tariff_id"),
+                "cost_eur": float(totals[scenario["id"]]),
             }
-            for scenario_id in log["scenario_ids"]
-            if scenario_id in settings
+            for scenario in scenarios_doc["scenarios"]
         ],
     }
 
 
-def _live_profile(log: dict[str, Any], documents: dict[str, dict[str, Any]]) -> dict[str, Any]:
-    live = next(
-        s
-        for s in documents["backtesting_scenarios.json"]["scenarios"]
-        if s["id"] == log["live_scenario_id"]
-    )
-    wanted = live["settings"]["house_profile_id"]
-    return next(p for p in _profiles(documents["house_profiles.json"]) if p["id"] == wanted)
-
-
-def _seconds_between(started: str | None, finished: str) -> int | None:
-    if started is None:
-        return None
-    return round(
-        (datetime.fromisoformat(finished) - datetime.fromisoformat(started)).total_seconds()
-    )
+def _live_profile(live_id: str, documents: dict[str, dict[str, Any]]) -> dict[str, Any]:
+    """The house profile of the present scenario; ``LookupError`` without one."""
+    scenarios = {s["id"]: s for s in documents["backtesting_scenarios.json"]["scenarios"]}
+    profiles = {p["id"]: p for p in _profiles(documents["house_profiles.json"])}
+    return profiles[scenarios[live_id]["settings"]["house_profile_id"]]
 
 
 # --- reading and deleting --------------------------------------------------------------------
 
 
+def read_result(run_folder: Path) -> dict[str, Any]:
+    result = _read_json(run_folder / RESULT_FILE)
+    if result.get("format_version") != RESULT_FORMAT_VERSION:
+        raise UserTestError(
+            f"{run_folder} hat Format {result.get('format_version')!r}, erwartet wird "
+            f"{RESULT_FORMAT_VERSION}."
+        )
+    return result
+
+
+def latest_runs(root: Path) -> list[Path]:
+    """The last run of every person: an earlier one is the state before a correction."""
+    return [runs[-1] for result_id in result_ids(root) if (runs := run_folders(root, result_id))]
+
+
 def list_results(root: Path) -> list[dict[str, Any]]:
-    """The ``result.json`` of every stored run, by id and run."""
-    return [
-        _read_json(folder / RESULT_FILE)
-        for result_id in result_ids(root)
-        for folder in run_folders(root, result_id)
-    ]
+    """The ``result.json`` of every person's last run, by id."""
+    return [read_result(folder) for folder in latest_runs(root)]
 
 
 def contact_of(root: Path, result: dict[str, Any]) -> dict[str, Any] | None:
@@ -505,43 +548,56 @@ def is_past_retention(result: dict[str, Any], today: date) -> bool:
 
 
 CSV_COLUMNS = (
-    "id", "run", "stored_at", "past_retention", "period_start", "period_end", "days", "persons",
-    "annual_kwh", "has_pv", "has_battery", "has_ev", "heat_source", "scenario",
+    "id", "run", "stored_at", "past_retention", "persons", "annual_kwh", "has_pv", "has_battery",
+    "has_ev", "heat_source", "calculated_at", "period_start", "period_end", "days", "scenario",
     "import_tariff_id", "export_tariff_id", "cost_eur", "difference_to_present_eur",
-    "computing_seconds", "config_matches_run", "earnie_version", "commit",
+    "computing_seconds", "earnie_version", "commit", "calculated_with_commit",
 )
 
 
 def result_rows(results: list[dict[str, Any]], today: date) -> list[dict[str, Any]]:
-    """One row per scenario; the difference is scenario minus present tariff (negative: cheaper)."""
+    """One row per scenario, or a single one without costs while a house is not calculated.
+
+    The difference is scenario minus present tariff (negative: cheaper).
+    """
     rows = []
     for result in results:
-        present = next(
-            s["cost_eur"] for s in result["scenarios"] if s["id"] == result["present_scenario_id"]
-        )
-        for scenario in result["scenarios"]:
-            rows.append(
-                {
-                    "id": result["id"],
-                    "run": result["run"],
-                    "stored_at": result["stored_at"],
-                    "past_retention": is_past_retention(result, today),
-                    "period_start": result["period"]["start"],
-                    "period_end": result["period"]["end"],
-                    "days": result["period"]["days"],
-                    **result["house"],
-                    "scenario": scenario["label"],
-                    "import_tariff_id": scenario["import_tariff_id"],
-                    "export_tariff_id": scenario["export_tariff_id"],
-                    "cost_eur": round(scenario["cost_eur"], 2),
-                    "difference_to_present_eur": round(scenario["cost_eur"] - present, 2),
-                    "computing_seconds": result["computing_seconds"],
-                    "config_matches_run": result["config_matches_run"],
-                    "earnie_version": result["earnie_version"],
-                    "commit": result["commit"],
-                }
-            )
+        house = {
+            "id": result["id"],
+            "run": result["run"],
+            "stored_at": result["stored_at"],
+            "past_retention": is_past_retention(result, today),
+            **result["house"],
+            "earnie_version": result["earnie_version"],
+            "commit": result["commit"],
+        }
+        if result["calculation"] is None:
+            rows.append({**dict.fromkeys(CSV_COLUMNS), **house})
+        else:
+            rows.extend({**house, **cost} for cost in _cost_rows(result))
     return rows
+
+
+def _cost_rows(result: dict[str, Any]) -> list[dict[str, Any]]:
+    calculation = result["calculation"]
+    costs = {s["id"]: s["cost_eur"] for s in calculation["scenarios"]}
+    present = costs[result["present_scenario_id"]]
+    return [
+        {
+            "calculated_at": calculation["calculated_at"],
+            "period_start": calculation["period"]["start"],
+            "period_end": calculation["period"]["end"],
+            "days": calculation["period"]["days"],
+            "scenario": scenario["label"],
+            "import_tariff_id": scenario["import_tariff_id"],
+            "export_tariff_id": scenario["export_tariff_id"],
+            "cost_eur": round(scenario["cost_eur"], 2),
+            "difference_to_present_eur": round(scenario["cost_eur"] - present, 2),
+            "computing_seconds": calculation["computing_seconds"],
+            "calculated_with_commit": calculation["commit"],
+        }
+        for scenario in calculation["scenarios"]
+    ]
 
 
 def write_csv(rows: list[dict[str, Any]], path: Path) -> None:

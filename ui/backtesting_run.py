@@ -14,7 +14,6 @@ from ui.backtesting import (
 )
 
 import time
-from datetime import datetime
 
 import streamlit as st
 import pandas as pd
@@ -252,10 +251,6 @@ def _execute_backtesting_run(
     # "YYYY-MM": a bare month number would land in the year of the cons_data end.
     month_arg = None if test_month is None else f"{test_month.year}-{test_month.month:02d}"
     st.session_state.pop(_LAST_RESULT_KEY, None)
-    from runtime_store import user_test
-
-    if user_test.is_user_test():
-        user_test.note_run_started(user_test.active_root(), now=datetime.now().astimezone())
     try:
         run = start_backtesting_subprocess(
             start_month=month_arg,

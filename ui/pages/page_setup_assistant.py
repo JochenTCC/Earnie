@@ -233,6 +233,13 @@ def _render_applied_result() -> None:
     if "error" in result:
         st.error(result["error"])
         return
+    from runtime_store.user_test import is_user_test
+
+    if is_user_test():
+        from ui.user_test_ui import render_applied
+
+        render_applied()
+        return
     st.success(
         "Übernommen: Hausprofil, Komponenten, Ist-Szenario und Vergleichsszenarien sind "
         "gespeichert. **Jetzt rechnen** erzeugt die Verbrauchsdaten und rechnet alle Szenarien "

@@ -58,18 +58,29 @@ def _start_test(at: AppTest) -> AppTest:
     return _run(at.button(key="user_test_start").click())
 
 
-def _finished_log(root: Path) -> None:
-    runtime = root / "workspace" / "runtime"
-    log = {
-        "created_at": "2027-01-14T09:59:00+00:00",
-        "period": {"start": "2026-01-01", "end": "2026-12-31"},
-        "live_scenario_id": "live",
-        "scenario_ids": ["live"],
-        "labels": {"live": "Live"},
-        "summary": {"total_eur": {"live": 900.0}},
-    }
-    (runtime / "backtesting_log.json").write_text(json.dumps(log), encoding="utf-8")
-    (runtime / "backtesting.csv").write_text("ts;scenario_id\n", encoding="utf-8")
+def _answered(root: Path) -> AppTest:
+    """The app with all answers given; the person is at the proposal."""
+    from setup_assistant.answers import save_answers_document
+
+    _start_test(_run(AppTest.from_file(str(_APP))))
+    answers = complete_answers()
+    answers["strom"].update(
+        import_tariff_id="at_vkw_strom_einfach", export_tariff_id="at_vkw_pv_flex"
+    )
+    path = root / "workspace" / "config" / "setup_assistant.json"
+    save_answers_document(str(path), answers, {})
+    return _run(AppTest.from_file(str(_APP)))
+
+
+def _pages(at: AppTest) -> set[str]:
+    return set(at.session_state["_nav_pages_by_url"])
+
+
+def _change_house(root: Path) -> None:
+    path = root / "workspace" / "config" / "house_profiles.json"
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    doc["profiles"][0]["annual_kwh"] = 5000.0
+    path.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
 
 
 def test_starts_empty_with_consent_then_the_assistant(root):
@@ -106,64 +117,92 @@ def test_result_by_mail_needs_its_own_consent_and_a_valid_address(root):
     assert json.loads(contact.read_text(encoding="utf-8")) == {"email": "test@example.org"}
 
 
-def test_from_the_answers_to_the_stored_result_and_the_reset_request(root):
-    from setup_assistant.answers import save_answers_document
-
-    at = _start_test(_run(AppTest.from_file(str(_APP))))
-    answers = complete_answers()
-    answers["strom"].update(
-        import_tariff_id="at_vkw_strom_einfach", export_tariff_id="at_vkw_pv_flex"
-    )
-    config_dir = root / "workspace" / "config"
-    save_answers_document(str(config_dir / "setup_assistant.json"), answers, {})
-    at = _run(AppTest.from_file(str(_APP)))
+def test_from_the_answers_to_the_stored_house_and_the_reset_request(root):
+    at = _answered(root)
+    assert any("noch nichts gespeichert" in w.value for w in at.warning)
 
     _run(at.button(key="sa_apply").click())
 
     # Regression 2026-12-21: the page „Konfigurations-Migration“ came up here.
     assert _titles(at) == ["Einrichtung"]
-    assert "sa_compute" in _keys(at)
+    today = datetime.now(timezone.utc).astimezone().date().isoformat()
+    assert user_test.result_ids(root) == [f"Testkandidat-{today}-01"]
+    # At the top of every page and next to the button, where the person is looking.
+    assert sum(f"Testkandidat-{today}-01" in s.value for s in at.success) == 2
+    (result,) = user_test.list_results(root)
+    assert result["calculation"] is None
+    config_dir = root / "workspace" / "config"
     scenarios = json.loads((config_dir / "backtesting_scenarios.json").read_text(encoding="utf-8"))
     assert [s["label"] for s in scenarios["scenarios"]] == [
         "Live", "VKW dynamisch (Bezug)", "VKW dynamisch (Bezug und Einspeisung)",
     ]
 
-    _finished_log(root)
-    _run(at)
-    today = datetime.now(timezone.utc).astimezone().date().isoformat()
-    assert user_test.result_ids(root) == [f"Testkandidat-{today}-01"]
-    assert any(f"Testkandidat-{today}-01" in s.value for s in at.success)
-
     _run(at.checkbox(key="user_test_reset_confirm").check())
     _run(at.button(key="user_test_reset").click())
     assert user_test.reset_requested(root)
     assert any("geleert" in i.value for i in at.info)
+    assert len(user_test.run_folders(root, result["id"])) == 1
 
 
-def test_failed_storing_is_shown_and_warns_before_the_reset(root):
-    at = _start_test(_run(AppTest.from_file(str(_APP))))
-    _finished_log(root)  # without a house: nothing complete to store
+def test_no_calculation_can_be_started(root):
+    at = _answered(root)
+    assert _pages(at) == {"setup", "house-config"}
+    _run(at.button(key="sa_apply").click())
+    assert "sa_compute" not in _keys(at)
+    assert _pages(at) == {"setup", "house-config"}
+    assert _titles(_run(AppTest.from_file(str(_APP)))) == ["Einrichtung"]  # page reload
+
+
+def test_a_change_after_applying_is_stored_with_the_reset(root):
+    at = _answered(root)
+    _run(at.button(key="sa_apply").click())
+    _change_house(root)
     _run(at)
-    assert any("nicht gespeichert" in e.value for e in at.error)
-    assert any("ginge verloren" in w.value for w in at.warning)
-    assert at.button(key="user_test_reset").disabled
+    (result,) = user_test.list_results(root)
+    assert result["run"] == 1
+    assert any("mitgespeichert" in c.value for c in at.caption)
+
+    _run(at.checkbox(key="user_test_reset_confirm").check())
+    _run(at.button(key="user_test_reset").click())
+    (result,) = user_test.list_results(root)
+    assert (result["run"], result["house"]["annual_kwh"]) == (2, 5000.0)
+    assert user_test.reset_requested(root)
+
+
+@pytest.mark.parametrize("error", [user_test.UserTestError("invented"), KeyError("invented")])
+def test_failed_storing_is_shown_and_warns_before_the_reset(root, monkeypatch, error):
+    """Also an unexpected error: it must not take the pages and the reset away (2026-12-21)."""
+    def broken(*_args, **_kwargs):
+        raise error
+
+    at = _answered(root)
+    monkeypatch.setattr(user_test, "_store_run", broken)
+    _run(at.button(key="sa_apply").click())
+    assert any("nicht gespeichert" in e.value and "invented" in e.value for e in at.error)
+    assert any("verloren" in w.value for w in at.warning)
+    assert _titles(at) == ["Einrichtung"]
+    assert at.button(key="user_test_lossy_reset").disabled
     assert user_test.list_results(root) == []
 
 
-def test_an_unexpected_error_while_storing_does_not_block_the_app(root, monkeypatch):
-    """Regression 2026-12-21 (review): it escaped, and no page and no reset came up any more."""
-    import ui.backtesting
+def test_failed_storing_of_a_change_needs_a_second_choice(root, monkeypatch):
+    def broken(*_args, **_kwargs):
+        raise OSError("invented")
 
-    def broken(_log):
-        raise KeyError("invented")
-
-    at = _start_test(_run(AppTest.from_file(str(_APP))))
-    _finished_log(root)
-    monkeypatch.setattr(ui.backtesting, "log_stale_reason", broken)
+    at = _answered(root)
+    _run(at.button(key="sa_apply").click())
+    _change_house(root)
     _run(at)
-    assert any("nicht gespeichert" in e.value and "invented" in e.value for e in at.error)
-    assert _titles(at) == ["Einrichtung"]
-    assert "user_test_reset" in _keys(at)
+    monkeypatch.setattr(user_test, "_store_run", broken)
+    _run(at.checkbox(key="user_test_reset_confirm").check())
+    _run(at.button(key="user_test_reset").click())
+    assert not user_test.reset_requested(root)
+    assert any("Änderungen nicht gespeichert" in e.value for e in at.error)
+    assert at.button(key="user_test_lossy_reset").disabled
+
+    _run(at.checkbox(key="user_test_lossy_confirm").check())
+    _run(at.button(key="user_test_lossy_reset").click())
+    assert user_test.reset_requested(root)
 
 
 def test_app_outside_the_workspace_stops_with_an_error(root, tmp_path, monkeypatch):

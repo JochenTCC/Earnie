@@ -6,7 +6,8 @@ The dry run is by hand only (full-year simulations and live weather data, about 
     .venv\\Scripts\\python.exe -m scripts.run_pytest tests/apptest/e2e/test_user_test_two_runs.py -m e2e -n 0 -q -s
 
 ``scripts/run_user_test.py`` runs as in the real test. No step touches a file: consent,
-assistant, simulation, storing and reset go through the pages. The houses are invented.
+assistant, storing and reset go through the pages; afterwards ``scripts/user_test_calculate.py``
+calculates both houses. The houses are invented.
 """
 from __future__ import annotations
 
@@ -36,7 +37,6 @@ _long_run = pytest.mark.skipif(
     reason="long dry run; set EARNIE_E2E_USER_TEST=1",
 )
 _REPO = Path(__file__).resolve().parents[3]
-_RUN_TIMEOUT_S = 45 * 60
 _RESTART_TIMEOUT_MS = 90_000
 
 
@@ -118,24 +118,35 @@ def _interview(page: Page, *, place: str, persons: str, kwp: str, battery: bool)
     _next(page)
 
 
-def _simulate(page: Page, shots: Path, name: str) -> str:
+def _apply(page: Page, shots: Path, name: str) -> str:
     page.screenshot(path=shots / f"{name}-vorschlag.png", full_page=True)
     _click(page, _widget(page, "sa_apply").get_by_role("button"))
-    expect(page.get_by_text("Übernommen:")).to_be_visible(timeout=60_000)
-    _widget(page, "sa_compute").get_by_role("button").click()
-    started = time.monotonic()
-    saved = page.get_by_text("Ihr Ergebnis ist gespeichert als")
-    expect(saved).to_be_visible(timeout=_RUN_TIMEOUT_S * 1000)
-    print(f"\n{name}: {time.monotonic() - started:.0f} s bis zum gespeicherten Ergebnis")
-    _wait_until_idle(page)
-    page.screenshot(path=shots / f"{name}-ergebnis.png", full_page=True)
+    saved = page.get_by_text("Ihre Angaben sind gespeichert als")
+    expect(saved).to_be_visible(timeout=60_000)
+    expect(page.get_by_text("Übernommen:")).to_be_visible()
+    page.screenshot(path=shots / f"{name}-gespeichert.png", full_page=True)
     return saved.locator("strong").inner_text()
 
 
-def _next_person(page: Page) -> None:
+def _script(name: str, *args: str) -> str:
+    done = subprocess.run(
+        [sys.executable, "-m", f"scripts.{name}", *args],
+        cwd=_REPO, env={**os.environ, "PYTHONUTF8": "1"}, capture_output=True, text=True,
+        encoding="utf-8",
+    )
+    assert done.returncode == 0, done.stdout + done.stderr
+    return done.stdout
+
+
+def _next_person(page: Page, *, stored: bool) -> None:
+    confirm, button = (
+        ("user_test_reset_confirm", "user_test_reset")
+        if stored
+        else ("user_test_lossy_confirm", "user_test_lossy_reset")
+    )
     page.get_by_text("Test beenden").click()
-    _click(page, _widget(page, "user_test_reset_confirm").locator("label"))
-    _widget(page, "user_test_reset").get_by_role("button").click()
+    _click(page, _widget(page, confirm).locator("label"))
+    _widget(page, button).get_by_role("button").click()
 
 
 def test_open_tab_comes_back_empty_after_the_reset(page: Page, launcher):
@@ -147,7 +158,7 @@ def test_open_tab_comes_back_empty_after_the_reset(page: Page, launcher):
     _next(page)
     page.goto(f"{url}/house-config")  # not the start page
     _wait_until_idle(page)
-    _next_person(page)
+    _next_person(page, stored=False)
     expect(page.get_by_text("Willkommen zum Test von Earnie")).to_be_visible(
         timeout=_RESTART_TIMEOUT_MS
     )
@@ -165,9 +176,9 @@ def test_two_persons_in_a_row(page: Page, launcher, tmp_path):
 
     _consent(page)
     _interview(page, place="Dornbirn", persons="3", kwp="9", battery=True)
-    first = _simulate(page, shots, "person-1")
+    first = _apply(page, shots, "person-1")
     first_files = {p: p.read_bytes() for p in (root / "results").rglob("*") if p.is_file()}
-    _next_person(page)
+    _next_person(page, stored=True)
 
     _consent(page)  # the open tab comes back by itself after the restart
     page.screenshot(path=shots / "person-2-start.png")
@@ -182,7 +193,7 @@ def test_two_persons_in_a_row(page: Page, launcher, tmp_path):
     )
     assert (components["batteries"], components["pv_systems"]) == ([], [])
     _interview(page, place="Bludenz", persons="2", kwp="6", battery=False)
-    second = _simulate(page, shots, "person-2")
+    second = _apply(page, shots, "person-2")
 
     assert [first, second] == user_test.result_ids(root)
     assert first.endswith("-01") and second.endswith("-02")
@@ -190,8 +201,6 @@ def test_two_persons_in_a_row(page: Page, launcher, tmp_path):
     for folder in (root / "results").rglob("lauf-*"):
         stored = "".join(p.read_text(encoding="utf-8") for p in folder.glob("*.json")).lower()
         assert "dornbirn" not in stored and "bludenz" not in stored
-    print(subprocess.run(
-        [sys.executable, "-m", "scripts.user_test_results", "--root", str(root), "list"],
-        cwd=_REPO, env={**os.environ, "PYTHONUTF8": "1"}, capture_output=True, text=True,
-        encoding="utf-8",
-    ).stdout)
+    print(_script("user_test_calculate", "--root", str(root)))
+    assert all(result["calculation"] for result in user_test.list_results(root))
+    print(_script("user_test_results", "--root", str(root), "list"))

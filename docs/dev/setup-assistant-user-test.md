@@ -97,6 +97,11 @@ container gains nothing on the same PC; it becomes interesting if people are to 
 
 ## 5. Simulation
 
+**[Decided 2026-12-21, maintainer]** About 10 minutes per person on 2027-01-14, so nothing is calculated
+during the test. The scenarios below are still created at „Übernehmen“; `scripts/user_test_calculate.py`
+simulates the full year for every stored house after the appointment (§ 12). The parts on the run during
+the session are kept as the original proposal.
+
 **[Finding]** The assistant compares a fixed tariff with aWATTar (`planning.dynamic_import_tariff_by_land`),
 not with vkw. The catalog has both dynamic vkw tariffs: `at_vkw_strom_dynamisch` (import) and
 `at_vkw_pv_dynamisch` (feed-in).
@@ -125,21 +130,23 @@ that needs new code for merging the results.
 
 ## 6. What is stored
 
-**[Proposal]** The result is stored automatically when the simulation ends successfully.
+**[Decided 2026-12-21, maintainer]** Answers and configuration are stored automatically at „Übernehmen“,
+without a simulation. The later calculation adds the costs to the stored run.
 
 | Stored | Left out |
 | --- | --- |
-| `result.json`: id, date, Earnie version and commit, period, tariffs, costs per scenario, computing time, consent (text version, time) | name, contact, free text |
+| `result.json`: id, date, Earnie version and commit, consent (text version, time); after the calculation also period, tariffs, costs per scenario, computing time | name, contact, free text |
 | `user_test_contact.json`, only if the person wants the result by mail (2026-12-21): mail address and place name | searched text (may be a street), exact coordinates |
 | `answers.json`: the answers of the assistant | searched text and place name; coordinates rounded to one decimal (about 10 km) |
 | configuration documents (house profile, components, scenarios) | the same place data, uploads, `.env` |
-| `backtesting_log.json`, `backtesting.csv` | `backtesting_window_snapshots.jsonl` (13 to 18 MB per computed month) |
+| after the calculation: `backtesting_log.json`, `backtesting.csv` | `backtesting_window_snapshots.jsonl` (13 to 18 MB per computed month) |
 
 - **Name:** `Testkandidat-2027-01-14-01`. The number counts per day. It comes from `counter.json`, so a
   deleted result never gives its number to somebody else.
 - **Writing:** into a temporary folder first, then renamed. A half-written result never carries a valid name.
-- **Failure:** a failed simulation or a failed write is shown as an error with its reason and leaves the
-  workspace as it is, so that the step can be repeated. No result is stored for a failed run.
+- **Failure:** a failed write is shown as an error with its reason and leaves the workspace as it is, so
+  that the step can be repeated. A failed calculation is reported and leaves the stored house uncalculated,
+  so that the next call tries it again.
 - **Place:** outside every git repository, enforced by the launcher (§ 4). Results never reach Earnie's
   repository, its tests or its documentation. Tests use invented houses.
 - **How long:** until the evaluation is finished, at the latest 90 days after the test. `list` marks
@@ -170,9 +177,7 @@ request, with a checkbox of its own (not preset); only then the mail address and
 in a separate file next to the result. `list` shows them on the screen, the CSV never contains them, and
 `delete` removes them with the result. The mail is sent by hand; sent mails and the notes fall under the
 same limit of 90 days and are deleted by hand too. The page says that the costs are calculated after the
-appointment from the stored answers (decided 2026-12-21); storing at „Übernehmen“ and the later
-calculation are not built yet, § 5 and § 6 still describe the calculation during the test. This concept is not
-legal advice.
+appointment from the stored answers (decided 2026-12-21). This concept is not legal advice.
 
 ## 8. Reading the results
 
@@ -194,9 +199,8 @@ Explorer again is left for later.
 - **Number:** 01, 02 on one day, 01 on the next day, no reuse after a deletion.
 - **Reset:** the workspace is empty, results are unchanged; `earnie_env`, a git repository and a folder
   without the marker are refused.
-- **Whole path:** assistant → „Übernehmen“ → one simulated month → stored result, for a house without
-  heating and one with a battery (covers defects 1–3).
-- By hand: two runs in a row in the browser with a full year.
+- **Whole path:** assistant → „Übernehmen“ → stored house → reset request, through `app.py`.
+- By hand: two persons in a row in the browser, then the calculation of both houses over a full year.
 
 ## 10. Order of work
 
@@ -226,13 +230,21 @@ environment nor the online demo reaches a result for every house.
 | Folder rules, consent, numbers, storing, reset, list | `runtime_store/user_test.py` |
 | Launcher | `scripts/run_user_test.py` |
 | List, CSV, deletion | `scripts/user_test_results.py` |
-| Consent page, automatic storing, „Test beenden“ in the sidebar | `ui/user_test_ui.py`, called from `app.py` |
+| Calculation after the appointment | `scripts/user_test_calculate.py` |
+| Consent page, storing at „Übernehmen“, „Test beenden“ in the sidebar | `ui/user_test_ui.py`, called from `app.py` |
 | vkw comparison | `setup_assistant/comparisons.py`, used by `derive_scenarios.py` |
 
 Start (any folder outside the repositories; it is created):
 
 ```powershell
 .venv\Scripts\python.exe -m scripts.run_user_test --root C:\path\to\test-folder
+```
+
+Calculate all stored houses after the appointment (one after the other, without supervision; a house that is
+calculated already is skipped):
+
+```powershell
+.venv\Scripts\python.exe -m scripts.user_test_calculate --root C:\path\to\test-folder
 ```
 
 Read and delete results:
@@ -252,11 +264,15 @@ Deviations and additions:
 
 - `EARNIE_USER_TEST_ROOT` (set by the launcher) switches the mode on; there is no separate flag. The app
   stops with an error when its configuration folder is not the workspace of that root.
-- A person who computes again gets `lauf-02` under the same id; nothing is overwritten.
-- Storing is driven by the files, not by the browser session: a finished simulation is stored on the next
-  page run, also after a reload. A page has to be open for that.
-- If the configuration was changed after the simulation started, the result is stored and marked
-  (`config_matches_run`).
+- Only „Einrichtung“ and „Hauskonfigurator“ are in the navigation, so nobody can start a simulation.
+- A correction after „Übernehmen“ (also in the Hauskonfigurator) is stored with „Nächste Testperson“ as
+  `lauf-02` under the same id; nothing is overwritten. The list, the CSV and the calculation use the last run
+  of each person. `--reset` of the launcher does not store such a correction.
+- The calculation uses an empty workspace per house inside the person's result folder and deletes it
+  afterwards. It works with the place rounded to about 10 km and with the last 12 months at the time of the
+  calculation, not of the test.
+- A consumption CSV that a person uploads in the Hauskonfigurator is not stored; the calculation
+  refuses such a house with an error that names the field.
 - House profile ids are replaced (`haus_1`), because they contain the place name. The name of the place and
   the searched text are replaced in all stored texts, also in labels the person typed.
 - The star rating dialog is off in the test environment; nothing is reported to a server.
@@ -264,12 +280,8 @@ Deviations and additions:
   proposal. Replacement cost and cycle life are not asked. Without wear the simulation cycles the battery
   for small price differences too, so savings with a battery can come out too high.
 
-Dry run with two persons in a real browser: `tests/apptest/e2e/test_user_test_two_runs.py` (by hand, needs
-`EARNIE_E2E_USER_TEST=1`). Result on 2026-12-21: both persons ran through, ids `-01`
-and `-02`, about 3:15 minutes each from „Jetzt rechnen“ to the stored result (PV with and without battery,
-no EV, no heating). Houses with EV and heat pump take longer (estimate in the spike: 20 to 25 minutes, not
-measured over a full year).
-
-Seen in the dry run, not changed: the Szenario-Explorer shows file paths and the consumption data section
-above the result, the present tariffs appear as „Live“, and a yellow note asks to generate the data again
-for a house without flexible consumers.
+Dry run in a real browser: `tests/apptest/e2e/test_user_test_two_runs.py` (by hand, needs
+`EARNIE_E2E_USER_TEST=1`): two persons in a row up to the stored house, then the calculation of both. On
+2026-12-21 a house with PV took about 3 to 4 minutes to calculate, with or without battery, without EV and
+heating. Houses with EV and heat pump take longer (estimate in the spike: 20 to 25 minutes, not measured
+over a full year).

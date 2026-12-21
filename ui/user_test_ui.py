@@ -1,4 +1,4 @@
-"""UI of the user test environment: consent page, automatic storing, reset for the next person."""
+"""UI of the user test environment: consent page, storing the house, reset for the next person."""
 from __future__ import annotations
 
 import logging
@@ -12,18 +12,19 @@ from runtime_store.user_test import (
     UserTestError,
     active_root,
     current_id,
-    finished_log,
     has_consent,
-    is_simulation_running,
+    has_unstored_changes,
+    is_applied,
     record_consent,
     request_reset,
     reset_requested,
-    store_result,
-    stored_run_of,
+    run_folders,
+    store_house,
 )
 from ui.doc_links import PRIVACY_URL
 
 _log = logging.getLogger(__name__)
+_CHANGES_FAILED_KEY = "user_test_changes_failed"
 
 # Changing this text needs a new CONSENT_TEXT_VERSION in runtime_store/user_test.py.
 CONSENT_TEXT = f"""
@@ -128,51 +129,94 @@ def _render_consent(root: Path) -> None:
 
 
 def render_status(root: Path) -> None:
-    """Store a finished simulation and show its id; the reset sits in the sidebar."""
-    unsaved = _store_finished(root)
-    with st.sidebar.expander("Test beenden"):
-        _render_reset(root, unsaved=unsaved)
-
-
-def _store_finished(root: Path) -> bool:
-    """True while a finished simulation is not stored (the error is shown)."""
+    """Store the house after „Übernehmen“ and show its id; the reset sits in the sidebar."""
     try:
-        log = finished_log(root)
-        if log is None:
-            return False
-        if stored_run_of(root, log) is None:
-            from ui.backtesting import log_stale_reason
-
-            store_result(root, now=_now(), config_matches_run=log_stale_reason(log) is None)
-        result_id = current_id(root)
+        stored = _store_once(root)
+        changed = stored and has_unstored_changes(root)
     except Exception as exc:  # shown, never swallowed: the pages and the reset must stay usable
-        if not isinstance(exc, UserTestError):
-            _log.exception("user test: storing failed")
-        reason = str(exc) if isinstance(exc, UserTestError) else repr(exc)
-        st.error(f"Ergebnis nicht gespeichert. {reason}")
+        _show_store_error(exc)
         st.button("Erneut speichern", key="user_test_store_again")  # any rerun tries again
-        return True
-    st.success(f"Ihr Ergebnis ist gespeichert als **{result_id}**. Bitte notieren Sie die Kennung.")
-    return False
-
-
-def _render_reset(root: Path, *, unsaved: bool) -> None:
-    if is_simulation_running(root):
-        st.caption("Gesperrt, solange Earnie rechnet.")
+        with st.sidebar.expander("Test beenden"):
+            _render_lossy_reset(root, "Die Angaben dieser Person sind nicht gespeichert.")
         return
-    if unsaved:
-        st.warning("Das Ergebnis dieser Person ist nicht gespeichert und ginge verloren.")
-        question = "Ohne gespeichertes Ergebnis fortfahren"
-    elif current_id(root) is None:
-        st.warning("Für diese Person gibt es noch kein Ergebnis.")
-        question = "Ohne Ergebnis fortfahren"
+    if stored:
+        st.success(
+            f"Ihre Angaben sind gespeichert als **{current_id(root)}**. "
+            "Bitte notieren Sie die Kennung."
+        )
+    with st.sidebar.expander("Test beenden"):
+        if stored:
+            _render_reset(root, changed=changed)
+        else:
+            _render_lossy_reset(root, "Für diese Person ist noch nichts gespeichert.")
+
+
+def render_applied() -> None:
+    """Below „Übernehmen“: done, with the id (the message at the top may be out of sight)."""
+    root = active_root()
+    result_id = current_id(root)
+    if result_id is None or not run_folders(root, result_id):
+        st.error("Ihre Angaben sind noch nicht gespeichert, siehe Meldung oben auf der Seite.")
+        return
+    st.success(
+        f"Übernommen: Ihr Haus ist fertig eingerichtet und als **{result_id}** gespeichert. "
+        "Bitte notieren Sie diese Kennung. Die Kosten rechnen wir nach dem Termin."
+    )
+
+
+def _store_once(root: Path) -> bool:
+    """True when the person's house is stored; the first „Übernehmen“ stores it at once.
+
+    Later changes are stored with „Nächste Testperson“, not with every edit of a form.
+    """
+    if not is_applied(root):
+        return False
+    known = current_id(root)
+    if known is None or not run_folders(root, known):
+        store_house(root, now=_now())
+    return True
+
+
+def _show_store_error(exc: Exception) -> None:
+    if not isinstance(exc, UserTestError):
+        _log.exception("user test: storing failed", exc_info=exc)
+    st.error(f"Angaben nicht gespeichert. {_reason(exc)}")
+
+
+def _reason(exc: Exception) -> str:
+    return str(exc) if isinstance(exc, UserTestError) else repr(exc)
+
+
+def _render_reset(root: Path, *, changed: bool) -> None:
+    failed = st.session_state.get(_CHANGES_FAILED_KEY)
+    if failed:
+        st.error(f"Änderungen nicht gespeichert. {failed}")
+        if st.button("Erneut versuchen", key="user_test_store_changes_again"):
+            st.session_state.pop(_CHANGES_FAILED_KEY)
+            st.rerun()
+        _render_lossy_reset(root, "Die letzten Änderungen sind nicht gespeichert.")
+        return
+    if changed:
+        st.caption("Die Änderungen seit dem Übernehmen werden dabei mitgespeichert.")
+    confirmed = st.checkbox(
+        "Eingaben dieser Person löschen, gespeicherte Angaben behalten",
+        key="user_test_reset_confirm",
+    )
+    if not st.button("Nächste Testperson", disabled=not confirmed, key="user_test_reset"):
+        return
+    try:
+        store_house(root, now=_now())  # writes nothing without a change
+    except Exception as exc:  # shown on the rerun, with the explicit choice to go on without
+        _log.exception("user test: storing the changes failed")
+        st.session_state[_CHANGES_FAILED_KEY] = _reason(exc)
     else:
-        question = "Eingaben dieser Person löschen, Ergebnis behalten"
-    confirmed = st.checkbox(question, key="user_test_reset_confirm")
-    if st.button("Nächste Testperson", disabled=not confirmed, key="user_test_reset"):
-        try:
-            request_reset(root)
-        except UserTestError as exc:
-            st.error(str(exc))
-            return
+        request_reset(root)
+    st.rerun()
+
+
+def _render_lossy_reset(root: Path, warning: str) -> None:
+    st.warning(f"{warning} Sie gehen beim Fortfahren verloren.")
+    confirmed = st.checkbox("Trotzdem fortfahren", key="user_test_lossy_confirm")
+    if st.button("Nächste Testperson", disabled=not confirmed, key="user_test_lossy_reset"):
+        request_reset(root)
         st.rerun()
