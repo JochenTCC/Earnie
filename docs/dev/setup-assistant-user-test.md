@@ -241,8 +241,8 @@ Start (any folder outside the repositories; it is created):
 ```
 
 Calculate all stored houses after the appointment (one after the other, without supervision; a house that is
-calculated already is skipped; the exchange prices are kept in `<root>/prices` for all houses, so a repeated
-call after a failed download asks only for the missing months):
+calculated already is skipped; the exchange prices of a calculated house are kept in `<root>/prices` for the
+next ones):
 
 ```powershell
 .venv\Scripts\python.exe -m scripts.user_test_calculate --root C:\path\to\test-folder

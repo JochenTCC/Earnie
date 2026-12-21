@@ -80,7 +80,7 @@ def calculate_run(run_folder: Path, commit: str) -> None:
         for name in house_files(run_folder):
             shutil.copyfile(run_folder / name, workspace / "config" / name)
         # Exchange prices are the same for every house: kept in the test folder, so the service is
-        # not asked again for each house, and a repeated call loads only what was missing.
+        # not asked again for each house.
         shared_prices = run_folder.parents[2] / PRICES_NAME
         own_prices = workspace / "runtime" / MARKET_CACHE_NAME
         _copy_prices(shared_prices, own_prices)
@@ -94,7 +94,6 @@ def calculate_run(run_folder: Path, commit: str) -> None:
             env=env,
             check=False,
         )
-        _copy_prices(own_prices, shared_prices)
         if done.returncode != 0:
             raise UserTestError(f"Die Rechnung ist gescheitert (Code {done.returncode}).")
         add_calculation(
@@ -104,6 +103,12 @@ def calculate_run(run_folder: Path, commit: str) -> None:
             commit=commit,
             seconds=round(time.monotonic() - started),
         )
+        # Only after a success: a month with a gap from a failed download must not be kept.
+        try:
+            _copy_prices(own_prices, shared_prices)
+        except OSError as exc:
+            print(f"  Börsenpreise nicht aufgehoben, das nächste Haus lädt sie neu: {exc}",
+                  file=sys.stderr, flush=True)
     finally:
         shutil.rmtree(base, ignore_errors=True)
 

@@ -485,7 +485,10 @@ def test_the_command_does_not_load_the_configuration_of_the_installation():
 
 
 def test_houses_and_a_repeated_call_share_the_exchange_prices(root, monkeypatch):
-    """Regression 2026-12-21 (dry run): every house loaded 13 months again; one answer was missing."""
+    """Regression 2026-12-21 (dry run): every house loaded 13 months again; one answer was missing.
+
+    The prices of a failed house are not kept: a month with a gap would stay for every house.
+    """
     _fill(root)
     _store(root)
     _next_person(root)
@@ -494,8 +497,19 @@ def test_houses_and_a_repeated_call_share_the_exchange_prices(root, monkeypatch)
     assert user_test_calculate.main(["--root", str(root)]) == 1
     assert user_test_calculate.main(["--root", str(root)]) == 0
     assert [call["prices"] for call in calls] == [
-        [], ["2026-01.json"], ["2026-01.json", "2026-02.json"],
+        [], [], ["2026-02.json"],
     ]
+
+
+def test_a_finished_calculation_survives_a_failed_copy_of_the_prices(root, monkeypatch, capsys):
+    """Regression 2026-12-21 (review): the copy came first, its error discarded the result."""
+    _fill(root)
+    folder = _store(root)
+    _fake_simulation(monkeypatch)
+    (root / user_test_calculate.PRICES_NAME).write_text("not a folder", encoding="utf-8")
+    assert user_test_calculate.main(["--root", str(root)]) == 0
+    assert user_test.read_result(folder)["calculation"] is not None
+    assert "Börsenpreise" in capsys.readouterr().err
 
 
 def test_an_unreadable_run_does_not_stop_the_others(root, monkeypatch, capsys):
