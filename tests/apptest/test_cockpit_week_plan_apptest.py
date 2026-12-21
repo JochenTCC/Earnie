@@ -85,17 +85,26 @@ def test_rows_show_the_house_profile(ev_pack):
     at = _run()
     assert at.toggle(key=_key("weekday", "on")).value is True
     assert at.selectbox(key=_key("weekday", "ready")).value == 7
-    assert at.number_input(key=_key("weekday", "soc")).value == 40.0
     assert at.toggle(key=_key("weekend", "on")).value is False
+
+
+def test_the_charge_on_arrival_is_not_offered_as_a_target(ev_pack):
+    """Bug: ``daily_rest_soc`` (charge left on arrival) was shown as „Tagesziel (%)“, the charge
+    at the ready-by time, so a higher „target“ planned less energy. It is set in the house
+    configurator only; the Cockpit names it where switching a day type on resets it."""
+    at = _run()
+    assert not [w.label for w in at.number_input if str(w.key).startswith("cockpit_week::")]
+    texts = [w.value for w in at.caption] + [w.label for w in at.toggle]
+    assert not any("Tagesziel" in text for text in texts)
+    assert "Rest-SOC" in at.toggle(key=_key("weekday", "on")).help
 
 
 def test_change_reaches_house_profile_and_next_plan(ev_pack):
     at = _run()
     at.selectbox(key=_key("weekday", "ready")).set_value(6).run()
-    at.number_input(key=_key("weekday", "soc")).set_value(55.0).run()
     assert not at.exception and not at.error
     weekday = _stored_schedule(ev_pack)["weekday"]
-    assert weekday == {"car_available_from_hour": 18, "ready_by_hour": 6, "daily_rest_soc": 55.0}
+    assert weekday == {"car_available_from_hour": 18, "ready_by_hour": 6, "daily_rest_soc": 40.0}
 
     import config
     from optimizer.charging_schedule import config_day_schedule
@@ -104,7 +113,7 @@ def test_change_reaches_house_profile_and_next_plan(ev_pack):
     ev = next(c for c in config.get_flexible_consumers() if c["id"] == _EV_ID)
     monday = datetime(2026, 12, 14, 12, 0).astimezone()
     assert config_day_schedule(ev, monday)["ready_by_hour"] == 6
-    assert config_day_schedule(ev, monday)["daily_rest_soc"] == 55.0
+    assert config_day_schedule(ev, monday)["daily_rest_soc"] == 40.0
 
 
 def test_add_weekend_then_remove_it_again(ev_pack):
@@ -117,6 +126,48 @@ def test_add_weekend_then_remove_it_again(ev_pack):
     at.toggle(key=_key("weekend", "on")).set_value(False).run()
     assert not at.error, [e.value for e in at.error]
     assert not _stored_schedule(ev_pack)["weekend"]  # {} = no plan, as the configurator stores it
+
+
+def _with_own_weekday(house_path: Path) -> dict:
+    """Own weekday values (not the defaults) and a weekend plan, so weekday can go off."""
+    house = json.loads(house_path.read_text(encoding="utf-8"))
+    ev = next(c for c in house["profiles"][0]["consumers"] if c["id"] == _EV_ID)
+    own = {"car_available_from_hour": 16, "ready_by_hour": 6, "daily_rest_soc": 62.5}
+    ev["charging_schedule"]["weekday"] = dict(own)
+    ev["charging_schedule"]["weekend"] = {
+        "car_available_from_hour": 20, "ready_by_hour": 9, "daily_rest_soc": 30.0,
+    }
+    house_path.write_text(json.dumps(house), encoding="utf-8")
+    _reinit_config_offline()
+    return own
+
+
+def test_switching_off_and_on_again_keeps_the_own_values(ev_pack):
+    """Review bug: off and on again replaced the household's arrival hour and Rest-SOC with the
+    defaults, and the Cockpit showed neither."""
+    own = _with_own_weekday(ev_pack)
+    at = _run()
+    at.toggle(key=_key("weekday", "on")).set_value(False).run()
+    assert not _stored_schedule(ev_pack)["weekday"]
+    assert at.selectbox(key=_key("weekday", "ready")).value == 6
+    at.session_state["page"] = "anderswo"
+    at.run()
+    at.session_state["page"] = "cockpit"
+    at.run()
+    at.toggle(key=_key("weekday", "on")).set_value(True).run()
+    assert not at.exception and not at.error
+    assert _stored_schedule(ev_pack)["weekday"] == own
+
+
+def test_arrival_and_rest_soc_in_force_are_visible(ev_pack):
+    """A new session starts a switched-off day type from the defaults; the row shows them."""
+    _with_own_weekday(ev_pack)
+    at = _run()
+    assert any("16:00" in c.value and "62,5 %" in c.value for c in at.caption)
+    at.toggle(key=_key("weekday", "on")).set_value(False).run()
+    other = _run()
+    other.toggle(key=_key("weekday", "on")).set_value(True).run()
+    assert any("18:00" in c.value and "40 %" in c.value for c in other.caption)
 
 
 def test_last_day_plan_cannot_be_switched_off(ev_pack):
@@ -171,10 +222,9 @@ def test_hour_change_without_daily_target_adds_none(ev_pack):
     _reinit_config_offline()
 
     at = _run()
-    assert at.number_input(key=_key("weekday", "soc")).value is None
+    assert any("Kein tägliches Laden" in c.value and "Rest-SOC" in c.value for c in at.caption)
     at.selectbox(key=_key("weekday", "ready")).set_value(6).run()
     assert not at.exception, at.exception
     weekday = _stored_schedule(ev_pack)["weekday"]
     assert weekday["ready_by_hour"] == 6
     assert "daily_rest_soc" not in weekday
-    assert at.number_input(key=_key("weekday", "soc")).value is None

@@ -1,10 +1,13 @@
 """Weekly charging plan of an EV in the Cockpit (Cockpit P4).
 
 Two rows, „Werktage (Mo–Fr)“ and „Wochenende (Sa–So)“, the house profile's
-``charging_schedule.weekday`` / ``weekend``: charging on / off, „Fertig um“ (full hour) and
-the daily target (rest SoC). A change is permanent and goes to the house profile
-(``house_config.ev_week_plan``), unlike the inputs above it, which are exceptions until the
-next ready-by time (P3). The house file is the truth: each run seeds the widgets from it,
+``charging_schedule.weekday`` / ``weekend``: charging on / off and „Fertig um“ (full hour).
+The arrival hour and ``daily_rest_soc`` (the expected charge on arrival, an assumption and not
+a wish) are shown, and set in the house configurator only. A day type switched off and on
+again gets its last plan back; the browser session remembers it, a new session starts from
+the defaults. A change is permanent and goes to the house
+profile (``house_config.ev_week_plan``), unlike the inputs above it, which are exceptions until
+the next ready-by time (P3). The house file is the truth: each run seeds the widgets from it,
 writes run in ``on_change`` callbacks (rule ``streamlit-ui-state.mdc``). In demo mode (P7)
 the plan of the example EV lives in the browser session (``ui/cockpit_demo.py``).
 """
@@ -53,62 +56,71 @@ def _save(ev_id: str, day_key: str, **change) -> None:
         st.session_state[_ERROR_KEY] = str(exc)
 
 
-def _on_toggle(ev_id: str, day_key: str) -> None:
-    _save(ev_id, day_key, enabled=bool(st.session_state.get(_key(ev_id, day_key, "on"))))
+def _on_toggle(ev_id: str, day_key: str, last: dict | None) -> None:
+    on = bool(st.session_state.get(_key(ev_id, day_key, "on")))
+    _save(ev_id, day_key, enabled=on, restore=last)
 
 
 def _on_ready(ev_id: str, day_key: str) -> None:
     _save(ev_id, day_key, ready_by_hour=int(st.session_state[_key(ev_id, day_key, "ready")]))
 
 
-def _on_soc(ev_id: str, day_key: str) -> None:
-    """Only the target: a cleared field changes nothing (no target means no daily charging)."""
-    soc = st.session_state.get(_key(ev_id, day_key, "soc"))
-    if soc is not None:
-        _save(ev_id, day_key, daily_rest_soc=float(soc))
+def _last_plan(ev_id: str, day_key: str, block: dict | None) -> dict | None:
+    """The plan last seen in this session, for switching the day type on again."""
+    profile = "demo" if demo.active() else _active_profile_id()
+    key = _key(f"{profile}::{ev_id}", day_key, "last")
+    if block is not None:
+        st.session_state[key] = dict(block)
+    return st.session_state.get(key)
+
+
+def _assumptions(block: dict) -> str:
+    """Arrival hour and expected charge on arrival in force, e.g. „Ankunft 18:00 mit 40 %“."""
+    hour = block.get("car_available_from_hour")
+    arrival = "Ankunft" if hour is None else f"Ankunft ab {int(hour):02d}:00"
+    soc = f"{round(float(block['daily_rest_soc']), 1):g}".replace(".", ",")
+    return f"Angenommen: {arrival} mit {soc} % Ladestand (Rest-SOC im Hauskonfigurator)"
 
 
 def _render_day(ev_id: str, day_key: str, block: dict | None) -> None:
     on_key = _key(ev_id, day_key, "on")
     ready_key = _key(ev_id, day_key, "ready")
-    soc_key = _key(ev_id, day_key, "soc")
     st.session_state[on_key] = block is not None
-    shown = block or plan.DEFAULT_DAY_PLANS[day_key]
+    last = _last_plan(ev_id, day_key, block)
+    shown = block or last or plan.DEFAULT_DAY_PLANS[day_key]
     st.session_state[ready_key] = int(shown.get("ready_by_hour", 0)) % 24
-    if block is None:
-        st.session_state[soc_key] = float(plan.DEFAULT_DAY_PLANS[day_key]["daily_rest_soc"])
-    else:  # a stored block without target shows an empty field, not a default
-        target = block.get("daily_rest_soc")
-        st.session_state[soc_key] = None if target is None else float(target)
-    col_day, col_ready, col_soc = st.columns([2, 1, 1])
+    col_day, col_ready = st.columns([2, 1])
     with col_day:
-        st.toggle(plan.DAY_LABELS[day_key], key=on_key, on_change=_on_toggle, args=(ev_id, day_key))
-    disabled = block is None
+        st.toggle(
+            plan.DAY_LABELS[day_key],
+            key=on_key,
+            on_change=_on_toggle,
+            args=(ev_id, day_key, last),
+            help=(
+                "Nach dem Wiedereinschalten gilt der letzte Plan, nach einem Neuladen der Seite "
+                "die Vorgabe. Ankunft und Rest-SOC (Ladestand bei Ankunft) lassen sich im "
+                "Hauskonfigurator ändern (E-Auto → Ladeplan)."
+            ),
+        )
     with col_ready:
         st.selectbox(
             "Fertig um",
             options=_HOURS,
             format_func=lambda h: f"{h:02d}:00",
             key=ready_key,
-            disabled=disabled,
+            disabled=block is None,
             on_change=_on_ready,
             args=(ev_id, day_key),
         )
-    with col_soc:
-        st.number_input(
-            "Tagesziel (%)",
-            min_value=0.0,
-            max_value=100.0,
-            step=1.0,
-            format="%.0f",
-            key=soc_key,
-            disabled=disabled,
-            on_change=_on_soc,
-            args=(ev_id, day_key),
-            help="Ladestand, den das Auto an diesem Tagtyp zur Fertig-Zeit mindestens hat.",
+    if block is None:
+        return
+    if block.get("daily_rest_soc") is not None:
+        st.caption(_assumptions(block))
+    else:
+        st.caption(
+            "Kein tägliches Laden an diesem Tagtyp: Im Hauskonfigurator fehlt der Rest-SOC "
+            "(E-Auto → Ladeplan)."
         )
-    if block is not None and block.get("daily_rest_soc") is None:
-        st.caption("Ohne Tagesziel gespeichert: kein tägliches Laden an diesem Tagtyp.")
 
 
 def _read_blocks(ev_id: str) -> dict[str, dict | None]:

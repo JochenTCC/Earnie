@@ -87,12 +87,12 @@ def deliverable_indices(
 
 
 def _eligible_slot_labels(matrix: list, eligible_indices: list[int]) -> list[str]:
-    from .charging_context import matrix_slot_datetime
+    from .charging_context import matrix_slot_start
 
     labels: list[str] = []
     for index in eligible_indices:
         if 0 <= index < len(matrix):
-            labels.append(matrix_slot_datetime(matrix, index).strftime("%m-%d %H:%M"))
+            labels.append(matrix_slot_start(matrix, index).strftime("%m-%d %H:%M"))
     return labels
 
 

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 
-from optimizer.charging_schedule import matrix_slot_datetime
+from optimizer.charging_schedule import matrix_slot_start
 from settings.flexible_consumers import target_kwh_from_rest_soc
 
 URGENT_PLAN_KWH_EPSILON = 0.05
@@ -51,18 +51,18 @@ def asap_indices_for_urgent_min(
     """
     if urgent_min_kwh <= 1e-9 or max_kw <= 1e-9 or horizon <= 0 or not matrix:
         return []
-    now = matrix_slot_datetime(matrix, 0)
+    now = matrix_slot_start(matrix, 0)
     asap_end = now + timedelta(hours=hours_needed_to_deliver(urgent_min_kwh, max_kw))
     indices: list[int] = []
     for t in range(min(int(horizon), len(matrix))):
-        slot_dt = matrix_slot_datetime(matrix, t)
+        slot_dt = matrix_slot_start(matrix, t)
         if deadline is not None and slot_dt >= deadline:
             continue
         if slot_dt < asap_end:
             indices.append(t)
     if indices:
         return indices
-    slot0 = matrix_slot_datetime(matrix, 0)
+    slot0 = matrix_slot_start(matrix, 0)
     if deadline is None or slot0 < deadline:
         return [0]
     return []
@@ -101,7 +101,7 @@ def split_eligible_by_urgent_deadline(
     pre_urgent: list[int] = []
     urgent: list[int] = []
     for t in eligible_indices:
-        slot_dt = matrix_slot_datetime(matrix, t)
+        slot_dt = matrix_slot_start(matrix, t)
         if slot_dt >= deadline:
             continue
         if slot_dt < must_start:

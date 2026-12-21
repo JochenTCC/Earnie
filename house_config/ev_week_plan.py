@@ -1,10 +1,10 @@
 """Weekly charging plan of an EV in the house profile (Cockpit P4).
 
 The plan is the house profile's ``charging_schedule.weekday`` / ``weekend`` blocks
-(``ready_by_hour``, ``daily_rest_soc``, ``car_available_from_hour``). The Cockpit edits them
-here: read the raw file, change one day type of one EV, save through
-``save_house_profiles_document`` — the same normalization and validation as the house
-configurator, and Shadow Mode refuses the write there.
+(``ready_by_hour``, ``daily_rest_soc``, ``car_available_from_hour``). The Cockpit switches a
+day type on / off and changes its ready-by hour here: read the raw file, change one day type
+of one EV, save through ``save_house_profiles_document`` — the same normalization and
+validation as the house configurator, and Shadow Mode refuses the write there.
 
 A day type without a block has no daily charging target. At least one day type keeps a
 plan, as in the house configurator.
@@ -29,19 +29,6 @@ def validate_ready_hour(ready_by_hour: int) -> int:
     if hour != ready_by_hour or not 0 <= hour <= 23:
         raise ValueError(f"Fertig um: ganze Stunde 0–23 erwartet (erhalten: {ready_by_hour}).")
     return hour
-
-
-def validate_rest_soc(daily_rest_soc: float) -> float:
-    """Range of the house configurator widget: rest SoC 0–100 %."""
-    soc = float(daily_rest_soc)
-    if not 0.0 <= soc <= 100.0:
-        raise ValueError(f"Tagesziel: 0–100 % erwartet (erhalten: {daily_rest_soc}).")
-    return soc
-
-
-def validate_day_values(ready_by_hour: int, daily_rest_soc: float) -> tuple[int, float]:
-    """Ranges of the house configurator widgets: hour 0–23, rest SoC 0–100 %."""
-    return validate_ready_hour(ready_by_hour), validate_rest_soc(daily_rest_soc)
 
 
 def _profile(raw: dict, profile_id: str) -> dict:
@@ -83,16 +70,17 @@ def with_day_plan(
     day_key: str,
     *,
     ready_by_hour: int | None = None,
-    daily_rest_soc: float | None = None,
     enabled: bool = True,
+    restore: dict | None = None,
 ) -> dict:
     """Copy of ``raw`` with one day type of one EV changed.
 
     ``enabled=False`` removes the block (no charging on that day type); refused when the
-    other day type has no plan either. Switching a day type on starts from
-    ``DEFAULT_DAY_PLANS``; given values replace the stored ones, ``car_available_from_hour``
-    stays as stored. A block without daily target keeps none unless ``daily_rest_soc`` is
-    given (no daily charging on that day type).
+    other day type has no plan either. Switching a day type on starts from ``restore`` (its
+    plan before it was switched off), else from ``DEFAULT_DAY_PLANS``; a given
+    hour replaces the stored one, ``car_available_from_hour`` and ``daily_rest_soc`` (expected
+    charge on arrival) stay as stored. A block without ``daily_rest_soc`` keeps none (no
+    daily charging on that day type).
     """
     _check_day(day_key)
     doc = copy.deepcopy(raw)
@@ -106,11 +94,9 @@ def with_day_plan(
             )
         sched.pop(day_key, None)
     else:
-        block = dict(sched.get(day_key) or DEFAULT_DAY_PLANS[day_key])
+        block = dict(sched.get(day_key) or restore or DEFAULT_DAY_PLANS[day_key])
         if ready_by_hour is not None:
             block["ready_by_hour"] = validate_ready_hour(ready_by_hour)
-        if daily_rest_soc is not None:
-            block["daily_rest_soc"] = validate_rest_soc(daily_rest_soc)
         sched[day_key] = block
     ev["charging_schedule"] = sched
     return doc
