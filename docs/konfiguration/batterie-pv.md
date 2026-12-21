@@ -228,7 +228,7 @@ Steht die Sonne hinter einem Berg, einem Nachbarhaus oder einem Baum, erreicht s
             {"azimuth_deg": 90, "elevation_deg": 0}]
 ```
 
-**So rechnet Earnie:** Für jede Stunde bestimmt Earnie den Sonnenstand an vier Zeitpunkten. Liegt die Sonne unter dem Horizont ihrer Richtung, entfällt für diesen Teil der Stunde die direkte Einstrahlung auf die Fläche. Das diffuse Licht des Himmels und das vom Boden reflektierte Licht bleiben. Dafür fragt Earnie bei Open-Meteo zusätzlich die Direktstrahlung (`direct_normal_irradiance`) ab, und zwar nur, wenn ein Horizont eingeschaltet ist.
+**So rechnet Earnie:** Für jede Stunde bestimmt Earnie den Sonnenstand an mehreren Zeitpunkten (vier bei Archivdaten, sechs in der Live-Prognose). Liegt die Sonne unter dem Horizont ihrer Richtung, entfällt für diesen Teil der Stunde die direkte Einstrahlung auf die Fläche. Das diffuse Licht des Himmels und das vom Boden reflektierte Licht bleiben. Dafür braucht Earnie die Direktstrahlung (`direct_normal_irradiance`) von Open-Meteo. Die Live-Prognose enthält sie immer; bei Archivdaten fragt Earnie sie nur ab, wenn ein Horizont eingeschaltet ist.
 
 **Wo der Horizont wirkt:**
 

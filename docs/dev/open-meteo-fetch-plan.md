@@ -46,7 +46,8 @@ cannot be detected; only a maximum age covers them.
 
 One request with `temperature_2m`, `shortwave_radiation`, `direct_normal_irradiance` and
 `diffuse_radiation` for a fixed span of 7 forecast days (longer only if a caller needs more, up
-to 16). Up to 10 variables and 14 days count as one call.
+to 16). Up to 10 variables and 14 days count as one call. The default request spans 9 days (one past
+day, one extra day); the longest one spans 17 and may count as more than one call.
 
 Earnie computes the irradiance per surface itself: beam from DNI and the angle of incidence,
 isotropic sky diffuse, ground reflection with albedo 0.2, averaged over the preceding hour with
