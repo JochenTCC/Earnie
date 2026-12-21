@@ -284,5 +284,4 @@ Deviations and additions:
 Dry run in a real browser: `tests/apptest/e2e/test_user_test_two_runs.py` (by hand, needs
 `EARNIE_E2E_USER_TEST=1`): two persons in a row up to the stored house, then the calculation of both. On
 2026-12-21 a house with PV took about 3 to 4 minutes to calculate, with or without battery, without EV and
-heating. Houses with EV and heat pump take longer (estimate in the spike: 20 to 25 minutes, not measured
-over a full year).
+heating.
