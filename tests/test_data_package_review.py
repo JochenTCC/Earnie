@@ -11,6 +11,7 @@ from data import consumption_profiles as cp
 from data import cons_data_house_profile as chp
 from data import cons_data_store as store
 from data import outdoor_forecast as of
+from tests.fixtures.site_weather import fixed_surface_weather
 from data import pv_forecast as pf
 
 VIENNA = ZoneInfo("Europe/Vienna")
@@ -28,16 +29,14 @@ def vienna(monkeypatch):
 def test_open_meteo_pv_vector_accepts_aware_live_slots(monkeypatch, vienna):
     base = datetime.now().replace(minute=0, second=0, microsecond=0) - timedelta(hours=2)
 
-    def fake_fetch(lat, lon, *, forecast_days, hourly_vars, extra_params=None, payload_transform=None):
+    def fake_fetch(_lat, _lon, *, forecast_days):
         # −5 °C air = STC cell temperature, so the PV model leaves 500 W/m² × 10 kWp at 5 kW.
-        values = {of.HOURLY_TEMP_VAR: -5.0}
-        return {
-            var: [(base + timedelta(hours=i), values.get(var, 500.0)) for i in range(72)]
-            for var in hourly_vars
-        }
+        return fixed_surface_weather(
+            base, 72, irradiance=lambda h: 500.0, temperature=lambda h: -5.0
+        )
 
-    monkeypatch.setattr(of, "_fetch_open_meteo_hourly_vars", fake_fetch)
-    of._TILTED_CACHE.clear()
+    monkeypatch.setattr(of, "_fetch_site_weather", fake_fetch)
+    of._SITE_CACHE.clear()
     now = datetime.now(VIENNA).replace(minute=0, second=0, microsecond=0)
     slots = [now + timedelta(minutes=15 * i) for i in range(8)]
 
@@ -51,12 +50,11 @@ def test_open_meteo_pv_vector_accepts_aware_live_slots(monkeypatch, vienna):
 
 def test_outdoor_forecast_accepts_aware_start(monkeypatch, vienna):
     base = datetime(2026, 11, 21, 0)
-    monkeypatch.setattr(
-        of,
-        "_fetch_open_meteo_hourly",
-        lambda lat, lon, *, forecast_days: [(base + timedelta(hours=i), float(i)) for i in range(72)],
+    weather = fixed_surface_weather(
+        base, 72, irradiance=lambda h: 0.0, temperature=lambda h: float(h)
     )
-    of._CACHE.clear()
+    monkeypatch.setattr(of, "_fetch_site_weather", lambda *_a, **_k: weather)
+    of._SITE_CACHE.clear()
 
     values = of.get_hourly_outdoor_forecast_c(
         horizon=3, latitude=47.0, longitude=9.7, start=datetime(2026, 11, 21, 10, 20, tzinfo=VIENNA)

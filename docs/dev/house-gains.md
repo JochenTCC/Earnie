@@ -55,7 +55,7 @@ the serializer never writes it.
 
 ## Live (`optimizer/thermal_live_gains.py`)
 
-- Windows: `get_hourly_tilted_irradiance_forecast_wm2` per direction (cached like the collector),
+- Windows: `get_hourly_tilted_irradiance_forecast_wm2` per direction (computed from the site forecast like the collector),
   archive year fallback with a warning (same rule as ThermalHorizon P3).
 - Grundlast: hourly mean of the matrix column `expected_p_act` × factor. The observability
   snapshot has no matrix and uses the flat Grundlast of the year model.

@@ -19,6 +19,7 @@ from optimizer import thermal_live_gains as tlg
 from optimizer import thermal_live_store as tls
 from runtime_store import cycle_recorder
 from tests.config_fixtures import minimal_config_payload, write_minimal_config_tree
+from tests.fixtures.site_weather import fixed_surface_weather
 
 _NOW = datetime(2026, 11, 21, 10, 0, 0)
 _PROFILE = {"latitude": 47.4, "longitude": 9.7}
@@ -31,11 +32,9 @@ _THERMAL = {
 
 @pytest.fixture(autouse=True)
 def _clear_caches():
-    of._CACHE.clear()
-    of._TILTED_CACHE.clear()
+    of._SITE_CACHE.clear()
     yield
-    of._CACHE.clear()
-    of._TILTED_CACHE.clear()
+    of._SITE_CACHE.clear()
 
 
 def _fetch_forbidden(*_a, **_k):
@@ -50,16 +49,13 @@ def _surface(hours: dict, *reads: tuple[str, int, bool]) -> dict:
     }
 
 
-def _fake_fetch(calls: list):
-    def _fetch(lat, lon, *, forecast_days, hourly_vars, extra_params=None, payload_transform=None):
-        calls.append(extra_params)
-        day0 = _NOW.replace(hour=0)
-        return {
-            var: [(day0 + timedelta(hours=h), float(100 * (h % 24))) for h in range(72)]
-            for var in hourly_vars
-        }
-
-    return _fetch
+def _fake_fetch(_lat, _lon, *, forecast_days):
+    return fixed_surface_weather(
+        _NOW.replace(hour=0),
+        24 * forecast_days,
+        irradiance=lambda h: 100 * (h % 24),
+        temperature=lambda h: 5.0,
+    )
 
 
 def _cfg(tmp_path, monkeypatch):
@@ -123,7 +119,7 @@ def _record_cycle(tmp_path, monkeypatch, read) -> dict:
 
 
 def test_cycle_records_tilted_irradiance_per_surface(tmp_path, monkeypatch):
-    monkeypatch.setattr(of, "_fetch_open_meteo_hourly_vars", _fake_fetch([]))
+    monkeypatch.setattr(of, "_fetch_site_weather", _fake_fetch)
 
     def _read():
         of.get_hourly_tilted_irradiance_forecast_wm2(
@@ -152,7 +148,7 @@ def test_cycle_without_irradiance_read_records_empty_map(tmp_path, monkeypatch):
 
 
 def test_replay_serves_recorded_irradiance_without_fetch(monkeypatch):
-    monkeypatch.setattr(of, "_fetch_open_meteo_hourly_vars", _fetch_forbidden)
+    monkeypatch.setattr(of, "_fetch_site_weather", _fetch_forbidden)
     recorded = {
         "18|28|": _surface(
             {"2026-11-21T10:00": 0.0, "2026-11-21T11:00": 400.0, "2026-11-21T12:00": 800.0},
@@ -170,7 +166,7 @@ def test_replay_serves_recorded_irradiance_without_fetch(monkeypatch):
 
 
 def test_replay_of_recording_without_this_surface_fails_loud(monkeypatch):
-    monkeypatch.setattr(of, "_fetch_open_meteo_hourly_vars", _fetch_forbidden)
+    monkeypatch.setattr(of, "_fetch_site_weather", _fetch_forbidden)
     monkeypatch.setattr(tls, "_archive_year_collector_solar_kw", _fetch_forbidden)
 
     with of.replay_tilted_irradiance({}):
@@ -179,7 +175,7 @@ def test_replay_of_recording_without_this_surface_fails_loud(monkeypatch):
 
 
 def test_replay_of_short_recording_names_the_missing_hour(monkeypatch):
-    monkeypatch.setattr(of, "_fetch_open_meteo_hourly_vars", _fetch_forbidden)
+    monkeypatch.setattr(of, "_fetch_site_weather", _fetch_forbidden)
     recorded = {"18|28|": _surface({"2026-11-21T10:00": 0.0}, ("2026-11-21T10:00", 2, True))}
 
     with of.replay_tilted_irradiance(recorded):
@@ -191,7 +187,7 @@ def test_replay_of_short_recording_names_the_missing_hour(monkeypatch):
 
 
 def test_replay_of_old_recording_takes_archive_without_fetch_or_warning(monkeypatch, caplog):
-    monkeypatch.setattr(of, "_fetch_open_meteo_hourly_vars", _fetch_forbidden)
+    monkeypatch.setattr(of, "_fetch_site_weather", _fetch_forbidden)
     monkeypatch.setattr(
         tls, "_archive_year_collector_solar_kw", lambda *_a, **_k: [0.1, 0.2, 0.3]
     )
@@ -208,7 +204,7 @@ def test_replay_of_old_recording_takes_archive_without_fetch_or_warning(monkeypa
 
 
 def test_window_gains_of_old_recording_take_archive_without_fetch(monkeypatch, caplog):
-    monkeypatch.setattr(of, "_fetch_open_meteo_hourly_vars", _fetch_forbidden)
+    monkeypatch.setattr(of, "_fetch_site_weather", _fetch_forbidden)
     monkeypatch.setattr(tlg, "_archive_window_wm2", lambda *_a, **_k: [5.0, 6.0])
 
     with caplog.at_level(logging.INFO):
@@ -220,7 +216,7 @@ def test_window_gains_of_old_recording_take_archive_without_fetch(monkeypatch, c
 
 
 def test_window_gains_of_recording_without_surface_fail_loud(monkeypatch):
-    monkeypatch.setattr(of, "_fetch_open_meteo_hourly_vars", _fetch_forbidden)
+    monkeypatch.setattr(of, "_fetch_site_weather", _fetch_forbidden)
     monkeypatch.setattr(tlg, "_archive_window_wm2", _fetch_forbidden)
 
     with of.replay_tilted_irradiance({}):
@@ -229,12 +225,14 @@ def test_window_gains_of_recording_without_surface_fail_loud(monkeypatch):
 
 
 def test_mapping_error_names_the_irradiance_series(monkeypatch):
-    def _one_hour(lat, lon, *, forecast_days, hourly_vars, extra_params=None, payload_transform=None):
-        return {var: [(_NOW, 100.0)] for var in hourly_vars}
+    def _one_hour(_lat, _lon, *, forecast_days):
+        return fixed_surface_weather(
+            _NOW, 1, irradiance=lambda h: 100.0, temperature=lambda h: 5.0
+        )
 
-    monkeypatch.setattr(of, "_fetch_open_meteo_hourly_vars", _one_hour)
+    monkeypatch.setattr(of, "_fetch_site_weather", _one_hour)
 
-    with pytest.raises(ValueError, match="keine Einstrahlung .*global_tilted_irradiance"):
+    with pytest.raises(ValueError, match=r"keine Einstrahlung \(Fläche 18\|28\|\)"):
         of.get_hourly_tilted_irradiance_forecast_wm2(
             horizon=2, tilt_deg=18.0, azimuth_deg=28.0, latitude=47.4, longitude=9.7,
             start=_NOW,
@@ -249,7 +247,7 @@ def test_cycle_whose_live_read_failed_replays_the_archive_path(tmp_path, monkeyp
     def _down(*_a, **_k):
         raise OSError("Open-Meteo nicht erreichbar")
 
-    monkeypatch.setattr(of, "_fetch_open_meteo_hourly_vars", _down)
+    monkeypatch.setattr(of, "_fetch_site_weather", _down)
     monkeypatch.setattr(
         tls, "_archive_year_collector_solar_kw", lambda *_a, **_k: [0.1, 0.2, 0.3]
     )
@@ -261,7 +259,7 @@ def test_cycle_whose_live_read_failed_replays_the_archive_path(tmp_path, monkeyp
     start_state = _record_cycle(tmp_path, monkeypatch, _read)
     assert live["result"] == ([0.1, 0.2, 0.3], tls.SOLAR_SOURCE_ARCHIVE_FALLBACK)
 
-    monkeypatch.setattr(of, "_fetch_open_meteo_hourly_vars", _fetch_forbidden)
+    monkeypatch.setattr(of, "_fetch_site_weather", _fetch_forbidden)
     with of.replay_tilted_irradiance(start_state["tilted_irradiance"]):
         replayed = tls.resolve_live_collector_solar_kw(_THERMAL, _PROFILE, 3, start=_NOW)
 
@@ -271,7 +269,7 @@ def test_cycle_whose_live_read_failed_replays_the_archive_path(tmp_path, monkeyp
 def test_replay_of_a_read_the_cycle_did_not_make_fails_loud(monkeypatch):
     """The recording holds the hours, but no read over this start / horizon: the replay
     diverged from the cycle and must not serve hours another read left behind."""
-    monkeypatch.setattr(of, "_fetch_open_meteo_hourly_vars", _fetch_forbidden)
+    monkeypatch.setattr(of, "_fetch_site_weather", _fetch_forbidden)
     recorded = {
         "18|28|": _surface(
             {"2026-11-21T10:00": 0.0, "2026-11-21T11:00": 400.0, "2026-11-21T12:00": 800.0},
@@ -294,15 +292,14 @@ def test_failed_then_successful_read_of_one_surface_replay_in_call_order(
     path), read B of the same surface succeeded and stored its hours; the replay of A then
     served B's forecast values where the cycle had used the archive."""
     calls = {"n": 0}
-    fetch_ok = _fake_fetch([])
 
     def _down_once(*args, **kwargs):
         calls["n"] += 1
         if calls["n"] == 1:
             raise OSError("Open-Meteo nicht erreichbar")
-        return fetch_ok(*args, **kwargs)
+        return _fake_fetch(*args, **kwargs)
 
-    monkeypatch.setattr(of, "_fetch_open_meteo_hourly_vars", _down_once)
+    monkeypatch.setattr(of, "_fetch_site_weather", _down_once)
     monkeypatch.setattr(
         tls, "_archive_year_collector_solar_kw", lambda *_a, **_k: [0.1, 0.2, 0.3]
     )
@@ -316,7 +313,7 @@ def test_failed_then_successful_read_of_one_surface_replay_in_call_order(
     assert live[0][1] == tls.SOLAR_SOURCE_ARCHIVE_FALLBACK
     assert live[1][1] == tls.SOLAR_SOURCE_FORECAST
 
-    monkeypatch.setattr(of, "_fetch_open_meteo_hourly_vars", _fetch_forbidden)
+    monkeypatch.setattr(of, "_fetch_site_weather", _fetch_forbidden)
     with of.replay_tilted_irradiance(start_state["tilted_irradiance"]):
         replayed = [
             tls.resolve_live_collector_solar_kw(_THERMAL, _PROFILE, 3, start=_NOW),
@@ -327,7 +324,7 @@ def test_failed_then_successful_read_of_one_surface_replay_in_call_order(
 
 
 def test_replay_reading_more_often_reuses_only_a_uniform_outcome(monkeypatch):
-    monkeypatch.setattr(of, "_fetch_open_meteo_hourly_vars", _fetch_forbidden)
+    monkeypatch.setattr(of, "_fetch_site_weather", _fetch_forbidden)
     hours = {"2026-11-21T10:00": 0.0, "2026-11-21T11:00": 400.0}
     uniform = {"18|28|": _surface(hours, ("2026-11-21T10:00", 2, True))}
     mixed = {

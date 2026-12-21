@@ -119,8 +119,7 @@ def _clear_memory_caches() -> None:
     from data import open_meteo_solar_archive as archive
     from data import outdoor_forecast as outdoor
 
-    outdoor._CACHE.clear()
-    outdoor._TILTED_CACHE.clear()
+    outdoor._SITE_CACHE.clear()
     archive.clear_open_meteo_bundle_mem_cache()
 
 

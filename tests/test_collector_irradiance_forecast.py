@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timedelta
+from datetime import datetime
 from unittest.mock import patch
 
 import pytest
@@ -10,46 +10,35 @@ import pytest
 from data import outdoor_forecast as of
 from data.open_meteo_solar_archive import irradiance_wm2_to_thermal_kwh
 from optimizer import thermal_live_store as tls
+from tests.fixtures.site_weather import fixed_surface_weather
 
 _NOW = datetime(2026, 10, 15, 10, 0, 0)
 
 
 @pytest.fixture(autouse=True)
 def _clear_forecast_caches():
-    of._CACHE.clear()
-    of._TILTED_CACHE.clear()
+    of._SITE_CACHE.clear()
     yield
-    of._CACHE.clear()
-    of._TILTED_CACHE.clear()
+    of._SITE_CACHE.clear()
 
 
-def _series(start: datetime, hours: int, value) -> list[tuple[datetime, float]]:
-    return [(start + timedelta(hours=offset), value(offset)) for offset in range(hours)]
-
-
-def _fake_fetch(calls: list):
-    def _fetch(lat, lon, *, forecast_days, hourly_vars, extra_params=None):
-        calls.append(
-            {
-                "lat": lat,
-                "lon": lon,
-                "forecast_days": forecast_days,
-                "hourly_vars": hourly_vars,
-                "extra_params": extra_params,
-            }
-        )
-        day0 = _NOW.replace(hour=0)
-        return {
-            of.HOURLY_TEMP_VAR: _series(day0, 72, lambda h: 5.0 + h * 0.1),
-            of.HOURLY_TILTED_VAR: _series(day0, 72, lambda h: float(100 * (h % 24))),
-        }
-
-    return _fetch
-
-
-def test_tilted_forecast_one_request_rounds_surface_and_seeds_temperature(monkeypatch):
+def test_tilted_forecast_rounds_surface_and_shares_the_request_with_temperature(monkeypatch):
     calls: list = []
-    monkeypatch.setattr(of, "_fetch_open_meteo_hourly_vars", _fake_fetch(calls))
+    surfaces: list = []
+
+    def _fetch(lat, lon, *, forecast_days):
+        calls.append((lat, lon, forecast_days))
+        weather = fixed_surface_weather(
+            _NOW.replace(hour=0),
+            24 * forecast_days,
+            irradiance=lambda h: 100 * (h % 24),
+            temperature=lambda h: 5.0 + h * 0.1,
+        )
+        compute = weather.tilted_wm2
+        weather.tilted_wm2 = lambda *a: surfaces.append(a) or compute(*a)
+        return weather
+
+    monkeypatch.setattr(of, "_fetch_site_weather", _fetch)
     with patch.object(of, "datetime") as mock_dt:
         mock_dt.now.return_value = _NOW
         mock_dt.side_effect = lambda *a, **k: datetime(*a, **k)
@@ -61,35 +50,14 @@ def test_tilted_forecast_one_request_rounds_surface_and_seeds_temperature(monkey
             longitude=9.7,
             start=_NOW,
         )
-        with patch.object(of, "_fetch_open_meteo_hourly") as temp_fetch:
-            temps = of.get_hourly_outdoor_forecast_c(
-                horizon=6, latitude=47.4, longitude=9.7, start=_NOW
-            )
+        temps = of.get_hourly_outdoor_forecast_c(
+            horizon=6, latitude=47.4, longitude=9.7, start=_NOW
+        )
 
     assert wm2 == [1000.0, 1100.0, 1200.0, 1300.0, 1400.0, 1500.0]
-    assert len(calls) == 1
-    assert calls[0]["hourly_vars"] == (of.HOURLY_TEMP_VAR, of.HOURLY_TILTED_VAR)
-    assert calls[0]["extra_params"] == {"tilt": 18, "azimuth": 28}
-    temp_fetch.assert_not_called()
+    assert surfaces == [(18, 28, None)]
+    assert calls == [(47.4, 9.7, 7)]
     assert temps[0] == 6.0
-
-
-def test_fetch_vars_rejects_missing_irradiance(monkeypatch):
-    payload = {
-        "hourly": {
-            "time": ["2026-10-15T10:00", "2026-10-15T11:00"],
-            "temperature_2m": [5.0, 6.0],
-            "global_tilted_irradiance": [120.0, None],
-        }
-    }
-    monkeypatch.setattr(of, "_shadow_transport", lambda *_a: of._ReplayedResponse(payload))
-    with pytest.raises(ValueError, match="global_tilted_irradiance"):
-        of._fetch_open_meteo_hourly_vars(
-            47.4,
-            9.7,
-            forecast_days=2,
-            hourly_vars=(of.HOURLY_TEMP_VAR, of.HOURLY_TILTED_VAR),
-        )
 
 
 def _thermal(area: float = 10.3) -> dict:

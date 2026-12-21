@@ -15,6 +15,7 @@ import pandas as pd
 import pytest
 
 from data import outdoor_forecast as of
+from tests.fixtures.site_weather import fixed_surface_weather
 from data.open_meteo_climate_series import (
     OpenMeteoClimateBundle,
     TiltedSurface,
@@ -197,29 +198,27 @@ def test_shipped_packs_carry_dc_loss():
 
 @pytest.fixture
 def _clear_forecast_caches():
-    of._CACHE.clear()
-    of._TILTED_CACHE.clear()
+    of._SITE_CACHE.clear()
     yield
-    of._CACHE.clear()
-    of._TILTED_CACHE.clear()
+    of._SITE_CACHE.clear()
 
 
 def _fake_fetch(calls: list):
-    def _fetch(lat, lon, *, forecast_days, hourly_vars, extra_params=None, payload_transform=None):
-        calls.append(hourly_vars)
-        day0 = _NOW.replace(hour=0)
-        series = {
-            of.HOURLY_TILTED_VAR: [(day0 + timedelta(hours=h), 500.0) for h in range(72)],
-            of.HOURLY_TEMP_VAR: [(day0 + timedelta(hours=h), float(h % 24)) for h in range(72)],
-        }
-        return {var: series[var] for var in hourly_vars}
+    def _fetch(_lat, _lon, *, forecast_days):
+        calls.append(forecast_days)
+        return fixed_surface_weather(
+            _NOW.replace(hour=0),
+            24 * forecast_days,
+            irradiance=lambda h: 500.0,
+            temperature=lambda h: h % 24,
+        )
 
     return _fetch
 
 
 def test_pv_forecast_inputs_return_temperature_of_same_request(monkeypatch, _clear_forecast_caches):
     calls: list = []
-    monkeypatch.setattr(of, "_fetch_open_meteo_hourly_vars", _fake_fetch(calls))
+    monkeypatch.setattr(of, "_fetch_site_weather", _fake_fetch(calls))
     wm2, temps = of.get_hourly_tilted_pv_forecast_inputs(
         horizon=3, tilt_deg=30.0, azimuth_deg=0.0, latitude=47.24, longitude=9.6, start=_NOW
     )
@@ -231,7 +230,7 @@ def test_pv_forecast_inputs_return_temperature_of_same_request(monkeypatch, _cle
 def test_open_meteo_pv_vector_uses_temperature_model(monkeypatch, _clear_forecast_caches):
     from data import pv_forecast
 
-    monkeypatch.setattr(of, "_fetch_open_meteo_hourly_vars", _fake_fetch([]))
+    monkeypatch.setattr(of, "_fetch_site_weather", _fake_fetch([]))
     monkeypatch.setattr(of, "planning_now", lambda: _NOW)
     vector = pv_forecast._open_meteo_pv_vector(
         lat=47.24, lon=9.6, tilt=30.0, azimuth=0.0, kwp=10.0, dc_loss_fraction=0.1,
@@ -250,7 +249,7 @@ def test_replay_serves_recorded_temperature(monkeypatch, _clear_forecast_caches)
             "reads": [{"start": "2026-11-21T10:00", "horizon": 2, "ok": True}],
         }
     }
-    monkeypatch.setattr(of, "_fetch_open_meteo_hourly_vars", lambda *a, **k: pytest.fail("fetch"))
+    monkeypatch.setattr(of, "_fetch_site_weather", lambda *a, **k: pytest.fail("fetch"))
     with of.replay_tilted_irradiance(recorded):
         wm2, temps = of.get_hourly_tilted_pv_forecast_inputs(
             horizon=2, tilt_deg=30.0, azimuth_deg=0.0, latitude=47.24, longitude=9.6, start=_NOW
@@ -275,7 +274,7 @@ def test_replay_of_recording_without_temperature_fails_loud(monkeypatch, _clear_
 
 
 def test_capture_records_temperature_with_pv_read(monkeypatch, _clear_forecast_caches):
-    monkeypatch.setattr(of, "_fetch_open_meteo_hourly_vars", _fake_fetch([]))
+    monkeypatch.setattr(of, "_fetch_site_weather", _fake_fetch([]))
     bucket = of.open_forecast_capture()
     try:
         of.get_hourly_tilted_pv_forecast_inputs(

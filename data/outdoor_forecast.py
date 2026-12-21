@@ -1,15 +1,21 @@
-"""Stündliche Außentemperatur-Prognose (Open-Meteo)."""
+"""Stündliche Wetterprognose des Standorts (Open-Meteo): Außentemperatur und Einstrahlung.
+
+One request per site carries the air temperature and the irradiance components; the irradiance
+of every surface is computed from it (:mod:`data.tilted_irradiance`).
+"""
 from __future__ import annotations
 
 import logging
 from contextlib import contextmanager
 from contextvars import ContextVar
-from datetime import datetime, timedelta, timezone as _timezone
+from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta, timezone as _timezone
 from typing import Callable, Iterator, Optional
 from zoneinfo import ZoneInfo
 
 import config
 from data import opendata_session
+from data.tilted_irradiance import tilted_irradiance_wm2
 from opendata import open_meteo
 from opendata.http import requests_transport
 from opendata.open_meteo import utc_forecast_params  # noqa: F401  (re-export, used by eu_market_features)
@@ -24,15 +30,58 @@ logger = logging.getLogger(__name__)
 _UTC = _timezone.utc
 
 HOURLY_TEMP_VAR = "temperature_2m"
-HOURLY_TILTED_VAR = "global_tilted_irradiance"
+HOURLY_GHI_VAR = "shortwave_radiation"
+HOURLY_DNI_VAR = "direct_normal_irradiance"
+HOURLY_DIFFUSE_VAR = "diffuse_radiation"
+SITE_HOURLY_VARS = (HOURLY_TEMP_VAR, HOURLY_GHI_VAR, HOURLY_DNI_VAR, HOURLY_DIFFUSE_VAR)
 
-_CACHE: dict[tuple[float, float, int], tuple[datetime, list[tuple[datetime, float]]]] = {}
-# (lat, lon, forecast_days, tilt, azimuth, horizon token)
-#   → (fetched_at, hourly W/m², hourly °C of the same request)
-_TILTED_CACHE: dict[
-    tuple[float, float, int, int, int, str],
-    tuple[datetime, list[tuple[datetime, float]], list[tuple[datetime, float]]],
-] = {}
+
+@dataclass
+class SiteWeather:
+    """Hourly forecast of one site on UTC stamps, as answered by one request.
+
+    A ``None`` value is an hour Open-Meteo did not fill; reading that hour fails loud.
+    """
+
+    latitude: float
+    longitude: float
+    stamps_utc: list[datetime]
+    series: dict[str, list[float | None]]
+    # (tilt, azimuth, horizon token) → W/m² per stamp, computed on first use.
+    tilted: dict[tuple[int, int, str], list[float | None]] = field(default_factory=dict)
+
+    def tilted_wm2(self, tilt: int, azimuth: int, shading) -> list[float | None]:
+        key = (tilt, azimuth, shading.token() if shading is not None else "")
+        if key not in self.tilted:
+            self.tilted[key] = tilted_irradiance_wm2(
+                self.stamps_utc,
+                ghi_wm2=self.series[HOURLY_GHI_VAR],
+                dni_wm2=self.series[HOURLY_DNI_VAR],
+                diffuse_wm2=self.series[HOURLY_DIFFUSE_VAR],
+                lat=self.latitude,
+                lon=self.longitude,
+                tilt_deg=float(tilt),
+                azimuth_deg=float(azimuth),
+                horizon=shading,
+            )
+        return self.tilted[key]
+
+
+@dataclass
+class _CachedSite:
+    fetched_at: datetime
+    forecast_days: int
+    weather: SiteWeather
+    # Longest span a caller needed from this entry.
+    needed_days: int
+
+    @property
+    def last_day(self) -> date:
+        return self.fetched_at.date() + timedelta(days=self.forecast_days - 1)
+
+
+# (lat, lon) → the site's latest forecast
+_SITE_CACHE: dict[tuple[float, float], _CachedSite] = {}
 _CACHE_TTL = timedelta(minutes=30)
 # Longest series fetched while a cycle is open (recorder). None outside a cycle.
 _capture: ContextVar[dict | None] = ContextVar("earnie_outdoor_forecast_capture", default=None)
@@ -83,6 +132,8 @@ class _IrradianceReplay:
         self.next_read: dict[tuple[str, str, int], int] = {}
 _OPEN_METEO_MAX_FORECAST_DAYS = 16
 _OPEN_METEO_MIN_FORECAST_DAYS = 2
+# Fixed span of the site request, so callers with different horizons share it.
+_SITE_FORECAST_DAYS = 7
 
 
 def _required_forecast_days(start: datetime, horizon: int) -> int:
@@ -100,40 +151,64 @@ def _required_forecast_days(start: datetime, horizon: int) -> int:
     )
 
 
-def _fetch_open_meteo_hourly(
-    lat: float,
-    lon: float,
-    *,
-    forecast_days: int,
-) -> list[tuple[datetime, float]]:
-    return _fetch_open_meteo_hourly_vars(
-        lat, lon, forecast_days=forecast_days, hourly_vars=(HOURLY_TEMP_VAR,)
-    )[HOURLY_TEMP_VAR]
-
-
-def _fetch_open_meteo_hourly_vars(
-    lat: float,
-    lon: float,
-    *,
-    forecast_days: int,
-    hourly_vars: tuple[str, ...],
-    extra_params: dict | None = None,
-    payload_transform=None,
-) -> dict[str, list[tuple[datetime, float]]]:
+def _fetch_site_weather(lat: float, lon: float, *, forecast_days: int) -> SiteWeather:
     payload = open_meteo.forecast(
         opendata_session.session(transport=_shadow_transport),
         latitude=lat,
         longitude=lon,
         forecast_days=forecast_days,
-        hourly=hourly_vars,
-        extra_params=extra_params,
+        hourly=SITE_HOURLY_VARS,
     )
-    if payload_transform is not None:
-        # On the UTC stamps of the response, before the local wall clock.
-        payload = payload_transform(payload)
-    return _parse_open_meteo_hourly(
-        payload, hourly_vars, timezone=config.get_planning_timezone()
+    return _site_weather_from_payload(payload, lat, lon)
+
+
+def _site_weather_from_payload(payload, lat: float, lon: float) -> SiteWeather:
+    """Series of a ``timezone=UTC`` response; a missing or short variable fails loud."""
+    hourly = payload.get("hourly", {}) if isinstance(payload, dict) else {}
+    times = hourly.get("time") or []
+    series: dict[str, list[float | None]] = {}
+    for var in SITE_HOURLY_VARS:
+        values = hourly.get(var) or []
+        if not times or len(times) != len(values):
+            raise ValueError(f"Open-Meteo: hourly {var} unvollständig")
+        series[var] = [None if value is None else float(value) for value in values]
+    return SiteWeather(
+        latitude=lat,
+        longitude=lon,
+        stamps_utc=[datetime.fromisoformat(str(raw)) for raw in times],
+        series=series,
     )
+
+
+def _site_weather(lat: float, lon: float, start: datetime, horizon: int) -> SiteWeather:
+    """Forecast of the site covering ``start`` … ``start + horizon``: cached, else one request.
+
+    A refresh asks for the longest span a caller needed from the previous entry; otherwise
+    callers with a short and a long horizon would fetch in turns. Once nobody needs the long
+    span, the request returns to ``_SITE_FORECAST_DAYS``.
+    """
+    needed_days = _required_forecast_days(start, horizon)
+    cache_key = (round(lat, 4), round(lon, 4))
+    cached = _SITE_CACHE.get(cache_key)
+    now = datetime.now()
+    if (
+        cached is not None
+        and cached.last_day >= now.date() + timedelta(days=needed_days - 1)
+        and cache_entry_fresh(
+            cached.fetched_at.timestamp(),
+            _CACHE_TTL.total_seconds(),
+            now_epoch=now.timestamp(),
+        )
+    ):
+        cached.needed_days = max(cached.needed_days, needed_days)
+        return cached.weather
+    forecast_days = max(
+        _SITE_FORECAST_DAYS, needed_days, cached.needed_days if cached is not None else 0
+    )
+    record_cycle_event(EVENT_WEATHER_FETCH)
+    weather = _fetch_site_weather(lat, lon, forecast_days=forecast_days)
+    _SITE_CACHE[cache_key] = _CachedSite(now, forecast_days, weather, needed_days)
+    return weather
 
 
 class _ReplayedResponse:
@@ -190,38 +265,36 @@ def _shadow_transport(url: str, params: dict, timeout_s: float):
     return ext_get(replay=_replay, live=_live, allow_live_fallback=True)
 
 
-def _utc_stamps_to_local_naive(times: list, timezone: str) -> list[datetime]:
-    """UTC stamps of a ``timezone=UTC`` response -> naive local wall-clock of ``timezone``."""
+def _local_hourly(
+    stamps_utc: list[datetime], values: list[float | None], *, timezone: str
+) -> list[tuple[datetime, float]]:
+    """Hourly UTC series as naive local wall clock of ``timezone``.
+
+    The repeated hour of the autumn clock change is averaged; the skipped spring hour is absent.
+    An hour with a missing value is absent too: the reader of that hour fails loud.
+    """
     tz = ZoneInfo(timezone)
+    grouped: dict[datetime, list[float | None]] = {}
+    for stamp, value in zip(stamps_utc, values, strict=True):
+        local = stamp.replace(tzinfo=_UTC).astimezone(tz).replace(tzinfo=None)
+        grouped.setdefault(local, []).append(value)
     return [
-        datetime.fromisoformat(str(ts_text))
-        .replace(tzinfo=_UTC)
-        .astimezone(tz)
-        .replace(tzinfo=None)
-        for ts_text in times
+        (local, sum(vals) / len(vals)) for local, vals in grouped.items() if None not in vals
     ]
 
 
-def _parse_open_meteo_hourly(
-    payload, hourly_vars: tuple[str, ...], *, timezone: str
-) -> dict[str, list[tuple[datetime, float]]]:
-    """Hourly series of a UTC response as local wall-clock of ``timezone``.
-
-    The repeated hour of the autumn clock change is averaged; the skipped spring hour is absent.
-    """
-    hourly = payload.get("hourly", {}) if isinstance(payload, dict) else {}
-    times = hourly.get("time", [])
-    parsed_times = _utc_stamps_to_local_naive(times, timezone)
-    out: dict[str, list[tuple[datetime, float]]] = {}
-    for var in hourly_vars:
-        values = hourly.get(var, [])
-        if not times or not values or len(times) != len(values) or None in values:
-            raise ValueError(f"Open-Meteo: hourly {var} unvollständig")
-        grouped: dict[datetime, list[float]] = {}
-        for ts, value in zip(parsed_times, values):
-            grouped.setdefault(ts, []).append(float(value))
-        out[var] = [(ts, sum(vals) / len(vals)) for ts, vals in grouped.items()]
-    return out
+def _site_vector(
+    weather: SiteWeather,
+    values: list[float | None],
+    start: datetime,
+    horizon: int,
+    *,
+    series_label: str,
+) -> list[float]:
+    hourly = _local_hourly(
+        weather.stamps_utc, values, timezone=config.get_planning_timezone()
+    )
+    return _map_to_horizon(hourly, start, horizon, series_label=series_label)
 
 
 def _planning_wall_clock(moment: datetime) -> datetime:
@@ -310,22 +383,15 @@ def get_hourly_outdoor_forecast_c(
     start_dt = _planning_wall_clock(start or planning_now()).replace(
         minute=0, second=0, microsecond=0
     )
-    forecast_days = _required_forecast_days(start_dt, horizon)
-
-    cache_key = (round(lat, 4), round(lon, 4), forecast_days)
-    cached = _CACHE.get(cache_key)
-    now = datetime.now()
-    if cached and cache_entry_fresh(
-        cached[0].timestamp(), _CACHE_TTL.total_seconds(), now_epoch=now.timestamp()
-    ):
-        hourly = cached[1]
-    else:
-        record_cycle_event(EVENT_WEATHER_FETCH)
-        hourly = _fetch_open_meteo_hourly(lat, lon, forecast_days=forecast_days)
-        _CACHE[cache_key] = (now, hourly)
-
+    weather = _site_weather(lat, lon, start_dt, horizon)
     try:
-        return _map_to_horizon(hourly, start_dt, horizon)
+        return _site_vector(
+            weather,
+            weather.series[HOURLY_TEMP_VAR],
+            start_dt,
+            horizon,
+            series_label="Temperatur",
+        )
     except ValueError as exc:
         logger.warning("Open-Meteo-Mapping fehlgeschlagen: %s", exc)
         raise
@@ -399,14 +465,12 @@ def _tilted_forecast(
     """Hourly global tilted irradiance (W/m²) for one surface over ``horizon`` hours, plus the
     air temperature of the same request when ``with_temperature``.
 
-    Same Open-Meteo conventions as the archive path (``tilt``/``azimuth`` rounded
-    to whole degrees, azimuth 0° = south). One request also carries
-    ``temperature_2m`` and seeds the outdoor-temperature cache for the location.
+    Same conventions as the archive path (``tilt``/``azimuth`` rounded to whole degrees,
+    azimuth 0° = south). All surfaces, horizons and the outdoor temperature of a site share one
+    request; the surface value is computed from it (:mod:`data.tilted_irradiance`).
 
-    ``shading``: the site's :class:`data.solar_horizon.HorizonProfile` (SUSI P3a). Only then
-    the request also asks for ``direct_normal_irradiance`` and the beam is removed while the
-    sun is behind the horizon; without it the request is unchanged. (``horizon`` here is the
-    number of hours.)
+    ``shading``: the site's :class:`data.solar_horizon.HorizonProfile` (SUSI P3a); the beam is
+    left out while the sun is behind it. (``horizon`` here is the number of hours.)
     """
     if horizon < 1:
         raise ValueError("horizon muss mindestens 1 sein")
@@ -425,63 +489,22 @@ def _tilted_forecast(
             return wm2, None
         return wm2, _temperatures_from_recording(served, surface_key, start_dt, horizon)
     try:
-        forecast_days = _required_forecast_days(start_dt, horizon)
-
-        cache_key = (
-            round(lat, 4), round(lon, 4), forecast_days, tilt, azimuth,
-            shading.token() if shading is not None else "",
-        )
-        cached = _TILTED_CACHE.get(cache_key)
-        now = datetime.now()
-        if cached and cache_entry_fresh(
-            cached[0].timestamp(), _CACHE_TTL.total_seconds(), now_epoch=now.timestamp()
-        ):
-            hourly, hourly_temp = cached[1], cached[2]
-        else:
-            record_cycle_event(EVENT_WEATHER_FETCH)
-            if shading is None:
-                series = _fetch_open_meteo_hourly_vars(
-                    lat,
-                    lon,
-                    forecast_days=forecast_days,
-                    hourly_vars=(HOURLY_TEMP_VAR, HOURLY_TILTED_VAR),
-                    extra_params={"tilt": tilt, "azimuth": azimuth},
-                )
-            else:
-                from data.solar_horizon import DNI_VAR, shade_hourly_payload
-
-                def _shade(payload):
-                    return shade_hourly_payload(
-                        payload,
-                        tilted_var=HOURLY_TILTED_VAR,
-                        dni_var=DNI_VAR,
-                        lat=lat,
-                        lon=lon,
-                        tilt_deg=float(tilt),
-                        azimuth_deg=float(azimuth),
-                        horizon=shading,
-                    )
-
-                series = _fetch_open_meteo_hourly_vars(
-                    lat,
-                    lon,
-                    forecast_days=forecast_days,
-                    hourly_vars=(HOURLY_TEMP_VAR, HOURLY_TILTED_VAR, DNI_VAR),
-                    extra_params={"tilt": tilt, "azimuth": azimuth},
-                    payload_transform=_shade,
-                )
-            hourly = series[HOURLY_TILTED_VAR]
-            hourly_temp = series[HOURLY_TEMP_VAR]
-            _TILTED_CACHE[cache_key] = (now, hourly, hourly_temp)
-            _CACHE[(round(lat, 4), round(lon, 4), forecast_days)] = (now, hourly_temp)
-        vector = _map_to_horizon(
-            hourly,
+        weather = _site_weather(lat, lon, start_dt, horizon)
+        vector = _site_vector(
+            weather,
+            weather.tilted_wm2(tilt, azimuth, shading),
             start_dt,
             horizon,
-            series_label=f"Einstrahlung ({HOURLY_TILTED_VAR}, Fläche {surface_key})",
+            series_label=f"Einstrahlung (Fläche {surface_key})",
         )
         temps = (
-            _map_to_horizon(hourly_temp, start_dt, horizon, series_label="Temperatur")
+            _site_vector(
+                weather,
+                weather.series[HOURLY_TEMP_VAR],
+                start_dt,
+                horizon,
+                series_label="Temperatur",
+            )
             if with_temperature
             else None
         )

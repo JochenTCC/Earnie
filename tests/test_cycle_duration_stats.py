@@ -178,17 +178,23 @@ def test_regular_cycle_logs_punctuality_line(runtime, caplog):
 
 def test_outdoor_forecast_cache_miss_reports_weather_fetch(runtime, monkeypatch):
     from data import outdoor_forecast
+    from tests.fixtures.site_weather import fixed_surface_weather
 
-    monkeypatch.setattr(outdoor_forecast, "_CACHE", {})
+    monkeypatch.setattr(outdoor_forecast, "_SITE_CACHE", {})
     start = datetime(2026, 10, 15, 9, 0)
-    hourly = [(start + timedelta(hours=i), 10.0) for i in range(48)]
-    monkeypatch.setattr(outdoor_forecast, "_fetch_open_meteo_hourly", lambda *a, **k: hourly)
+    weather = fixed_surface_weather(
+        start, 48, irradiance=lambda h: 100.0, temperature=lambda h: 10.0
+    )
+    monkeypatch.setattr(outdoor_forecast, "_fetch_site_weather", lambda *a, **k: weather)
     with cycle_stats_session(trigger=TRIGGER_QH, version="t") as stats:
         outdoor_forecast.get_hourly_outdoor_forecast_c(
             horizon=2, latitude=47.4, longitude=9.7, start=start
         )
         outdoor_forecast.get_hourly_outdoor_forecast_c(
             horizon=2, latitude=47.4, longitude=9.7, start=start
+        )
+        outdoor_forecast.get_hourly_tilted_irradiance_forecast_wm2(
+            horizon=2, tilt_deg=30.0, azimuth_deg=0.0, latitude=47.4, longitude=9.7, start=start
         )
         assert stats.events == [EVENT_WEATHER_FETCH]
 

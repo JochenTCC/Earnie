@@ -4,8 +4,8 @@
 Order per system (``plant.pv_forecast_source``, default forecast.solar first): the primary
 source, then the other one, then :class:`PvForecastUnavailableError` (the cycle aborts; no
 invented curve). forecast.solar: API, in-memory cache, disk cache across restarts, Shadow:
-Prod feed. Open-Meteo: ``global_tilted_irradiance`` (model ``best_match``) for the system's
-tilt and azimuth.
+Prod feed. Open-Meteo: irradiance forecast of the site (model ``best_match``),
+computed for the system's tilt and azimuth (``data.tilted_irradiance``).
 """
 import json
 import os
@@ -415,10 +415,10 @@ def _open_meteo_pv_vector(
     target_hours: list,
     shading,
 ) -> list[float]:
-    """PV DC kW per target slot from Open-Meteo ``global_tilted_irradiance`` (forecast).
+    """PV DC kW per target slot from the Open-Meteo irradiance forecast on the surface.
 
     Same orientation convention as forecast.solar (azimuth 0° = south, -90° = east).
-    Hourly GTI is the mean of the preceding hour, so slot hour ``h`` takes the value
+    Hourly irradiance is the mean of the preceding hour, so slot hour ``h`` takes the value
     stamped ``h + 1`` (as ``scripts/pv_forecast_compare.py``) with the air temperature
     stamped ``h``. Conversion ``irradiance_wm2_to_pv_kw`` (SUSI temperature model and
     ``dc_loss_fraction``), the same as the Open-Meteo archive path.

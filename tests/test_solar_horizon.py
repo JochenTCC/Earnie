@@ -422,26 +422,24 @@ def test_previous_runs_with_horizon_use_the_dni_of_the_same_run(monkeypatch):
 
 @pytest.fixture
 def _clear_forecast_caches():
-    of._CACHE.clear()
-    of._TILTED_CACHE.clear()
+    of._SITE_CACHE.clear()
     yield
-    of._CACHE.clear()
-    of._TILTED_CACHE.clear()
+    of._SITE_CACHE.clear()
 
 
-def test_forecast_with_horizon_asks_for_dni_and_shades(monkeypatch, _clear_forecast_caches):
+def test_forecast_shades_from_the_same_request(monkeypatch, _clear_forecast_caches):
     calls: list = []
     today = datetime.now().date()
 
     def _forecast(_session, **kwargs):
         calls.append(kwargs)
         times, day = [], today - timedelta(days=1)
-        while day <= today + timedelta(days=3):
+        while day <= today + timedelta(days=7):
             times += [f"{day.isoformat()}T{hour:02d}:00" for hour in range(24)]
             day += timedelta(days=1)
         hourly = {"time": times}
         for name in kwargs["hourly"]:
-            value = {"temperature_2m": 5.0, "direct_normal_irradiance": 600.0}.get(name, 500.0)
+            value = {"temperature_2m": 5.0, "direct_normal_irradiance": 600.0}.get(name, 100.0)
             hourly[name] = [value] * len(times)
         return {"hourly": hourly}
 
@@ -453,18 +451,12 @@ def test_forecast_with_horizon_asks_for_dni_and_shades(monkeypatch, _clear_forec
     )
     plain = of.get_hourly_tilted_irradiance_forecast_wm2(**kwargs)
     shaded = of.get_hourly_tilted_irradiance_forecast_wm2(**kwargs, shading=_WALL)
-    assert calls[0]["hourly"] == ("temperature_2m", "global_tilted_irradiance")
-    assert calls[1]["hourly"] == (
-        "temperature_2m",
-        "global_tilted_irradiance",
-        "direct_normal_irradiance",
-    )
-    assert plain == [500.0] * 24
-    assert shaded[0] == 500.0  # midnight UTC
-    assert shaded[12] < 500.0
-    # Each horizon has its own cache entry; the unshaded one is not overwritten.
+    assert plain[0] == shaded[0] == 100.0  # midnight UTC: diffuse only
+    assert plain[12] > 200.0
+    assert shaded[12] == 100.0  # sun behind the wall: the diffuse part stays
+    # The unshaded surface is not overwritten, and both come from one request.
     assert of.get_hourly_tilted_irradiance_forecast_wm2(**kwargs) == plain
-    assert len(calls) == 2
+    assert len(calls) == 1
 
 
 # ------------------------------------------------------------------ house profile

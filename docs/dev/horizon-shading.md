@@ -55,15 +55,20 @@ a UTC stamp the sun position (`astral`, no `pvlib`) is sampled four times:
 
 ## Requests
 
+The Live forecast asks for all irradiance components once per site, with or without a horizon,
+and computes every surface itself (`data/tilted_irradiance.py`): the beam is left out while the
+sun is behind the line, with six instead of four samples per hour. See
+[`open-meteo-fetch-plan.md`](open-meteo-fetch-plan.md). The rest of this section is about the
+archive and previous-runs paths.
+
 `direct_normal_irradiance` is asked for only with a horizon, in the same request as the tilted
-irradiance of the surface. Without a horizon the request parameters, the shadow feed keys
-(`ext:outdoor:<hash>`), the opendata parity fixtures and the archive cache file name are the
-ones from before.
+irradiance of the surface. Without a horizon the request parameters, the opendata parity fixtures and the archive cache
+file name are the ones from before.
 
 | Path | Function | With a horizon |
 | --- | --- | --- |
 | Archive bundle | `build_open_meteo_climate_bundle` | every surface series shaded; cache file `…_<surfaces>_hzraw.json` (see below) |
-| Forecast | `get_hourly_tilted_irradiance_forecast_wm2(shading=…)` | own cache entry per horizon token |
+| Forecast | `get_hourly_tilted_irradiance_forecast_wm2(shading=…)` | no request of its own; computed from the site forecast |
 | Previous Runs (SE forecast mode) | `fetch_hourly_tilted_irradiance_day1_forecast_wm2_series` | `direct_normal_irradiance_previous_day1` of the same run |
 
 ## Archive cache

@@ -20,6 +20,7 @@ When a document becomes a maintained reference again, move it to the matching us
 | [heat-control-sg-ready.md](heat-control-sg-ready.md) | Draft (2026-11-14) — predictive heat control: generic EHAL signal set (SG-Ready and beyond), heat store and building as two stores |
 | [heat-control-reference-plant.md](heat-control-reference-plant.md) | Draft (2026-11-14) — plant-specific part of the heat-control design: reference plant with UVR 1611 |
 | [setup-assistant-user-test.md](setup-assistant-user-test.md) | Built (2026-12-21) — test environment for the user tests of the setup assistant (SetupAssistant P8) |
+| [open-meteo-fetch-plan.md](open-meteo-fetch-plan.md) | In progress (2026-12-21) — fewer Open-Meteo forecast requests: one request per site (P1 built), fetch by model run (P2, P3 open) |
 | [house-sim.md](house-sim.md) | House simulator HouseSim S1–S4 (`house_sim/`) |
 | [cloud-poc-study.md](cloud-poc-study.md) | In progress (2026-10-23) — offline cloud POC study: what it does, verification, next steps |
 | [data-model-stability-decisions.md](data-model-stability-decisions.md) | Decided (2026-10-25) — D1–D3 before the 2.8 migration steps |
