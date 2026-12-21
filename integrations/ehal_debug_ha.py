@@ -165,7 +165,7 @@ def _entity_binding_mapping(entities: list[dict], out: dict[str, str]) -> None:
 def ha_entity_scoped_live_mapping(house_doc: dict | None = None) -> dict[str, str]:
     """Entity-centric EHAL-Feld → HA entity_id (exchange IDs for Live tables)."""
     if house_doc is None:
-        from ui.house_config_io import load_house_profiles
+        from house_config.live_profile import load_house_profiles
 
         house_doc = load_house_profiles()
     from ehal.qualified_ids import qualified_plant_id

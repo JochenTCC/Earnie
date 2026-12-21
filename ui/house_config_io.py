@@ -10,10 +10,8 @@ from pathlib import Path
 
 import config
 from house_config.id_slug import slug_id
-from house_config.profiles_store import (
-    load_house_profiles_document,
-    save_house_profiles_document,
-)
+from house_config.live_profile import load_house_profiles  # re-exported
+from house_config.profiles_store import save_house_profiles_document
 from house_config.tariffs_store import append_monthly_rate, load_tariffs_document
 from runtime_store.persist_paths import (
     resolve_backtesting_scenarios_json_path,
@@ -91,9 +89,6 @@ def write_json_document(path: str, data: dict) -> None:
         encoding="utf-8",
     )
     os.replace(tmp, target)
-
-def load_house_profiles() -> dict:
-    return load_house_profiles_document(resolve_house_profiles_json_path())
 
 def house_doc_for_save(doc: dict) -> dict:
     """Normalize in-memory house doc (profiles dict|list) for ``save_house_profiles_document``."""

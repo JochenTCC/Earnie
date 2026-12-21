@@ -143,7 +143,7 @@ def test_build_synthetic_without_live_house_profile_fails_loud(monkeypatch):
     """
     from scripts import generate_cons_data as gcd
 
-    monkeypatch.setattr("ui.house_config_io.get_live_scenario_refs", lambda: {})
+    monkeypatch.setattr("house_config.live_profile.get_live_scenario_refs", lambda: {})
     with pytest.raises(ValueError, match="Szenarienkonfigurator ein Hausprofil"):
         gcd.build_synthetic(date(2025, 1, 1), date(2025, 1, 2))
 
@@ -152,11 +152,11 @@ def test_build_synthetic_with_unknown_live_house_profile_fails_loud(monkeypatch)
     from scripts import generate_cons_data as gcd
 
     monkeypatch.setattr(
-        "ui.house_config_io.get_live_scenario_refs",
+        "house_config.live_profile.get_live_scenario_refs",
         lambda: {"house_profile_id": "deleted_profile"},
     )
     monkeypatch.setattr(
-        "ui.house_config_io.load_house_profiles", lambda: {"profiles": {}}
+        "house_config.live_profile.load_house_profiles", lambda: {"profiles": {}}
     )
     with pytest.raises(ValueError, match="'deleted_profile'.*nicht gefunden"):
         gcd.build_synthetic(date(2025, 1, 1), date(2025, 1, 2))

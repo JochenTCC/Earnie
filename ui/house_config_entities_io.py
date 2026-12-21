@@ -1,10 +1,16 @@
 """PV/inverter/scenario CRUD and live/runtime refs for Hauskonfigurator.
 
-Battery CRUD lives in ``ui.house_config_battery_io`` and is re-exported here.
+Battery CRUD lives in ``ui.house_config_battery_io``, the live references in
+``house_config.live_profile``; both are re-exported here.
 """
 from __future__ import annotations
 
 import config
+from house_config.live_profile import (  # noqa: F401  (re-exported)
+    get_live_scenario_refs,
+    live_scenario_settings_or_none,
+    resolve_live_profile_id,
+)
 from runtime_store.persist_paths import resolve_components_json_path
 from settings.json_io import read_json_dict, write_json_dict
 from ui.house_config_battery_io import (  # noqa: F401 — re-exports (public CRUD API)
@@ -476,30 +482,9 @@ def _rewrite_id_list_in_scenarios(key: str, old_id: str, new_id: str) -> bool:
     return changed
 
 
-def _live_scenario_settings_or_none() -> dict | None:
-    """Settings of the Ist-Szenario; ``None`` when it does not exist (yet).
-
-    A missing live scenario is a real state (onboarding: no scenario file or no
-    ``live`` entry yet; the setup checklist names it). Callers that need a scenario
-    reference must treat ``None`` as "missing", not as an empty scenario.
-    """
-    from house_config.scenario_resolution import (
-        find_scenario_settings,
-        get_live_scenario_id,
-    )
-
-    raw_config = _load_config_document()
-    live_id = get_live_scenario_id(raw_config)
-    scenarios_path = config.CONFIG.backtesting_scenarios_path
-    try:
-        return find_scenario_settings(scenarios_path, live_id)
-    except ValueError:
-        return None
-
-
 def _live_scenario_settings() -> dict:
     """Settings of the Ist-Szenario; ``{}`` (no references) when it does not exist."""
-    settings = _live_scenario_settings_or_none()
+    settings = live_scenario_settings_or_none()
     return {} if settings is None else settings
 
 def get_planning_tariff_selection() -> tuple[str, str]:
@@ -516,64 +501,6 @@ def save_planning_tariff_selection(import_tariff_id: str, export_tariff_id: str)
             "export_tariff_id": export_tariff_id.strip(),
         }
     )
-
-def get_live_scenario_refs() -> dict:
-    """Entitäts-Referenzen des Ist-Szenarios aus backtesting_scenarios.json."""
-    from house_config.entity_resolution import (
-        normalize_battery_ids,
-        normalize_pv_system_ids,
-    )
-
-    found = _live_scenario_settings_or_none()
-    settings = dict(found or {})
-    if "battery_id" in settings and "battery_ids" not in settings:
-        bid = str(settings.pop("battery_id") or "").strip()
-        settings["battery_ids"] = [bid] if bid else []
-    else:
-        settings.pop("battery_id", None)
-    battery_ids = normalize_battery_ids(settings)
-    return {
-        "battery_ids": battery_ids,
-        # Compatibility for call sites still reading the primary battery.
-        "battery_id": battery_ids[0] if battery_ids else "",
-        "pv_system_ids": normalize_pv_system_ids(settings),
-        "import_tariff_id": str(settings.get("import_tariff_id", "") or "").strip(),
-        "export_tariff_id": str(settings.get("export_tariff_id", "") or "").strip(),
-        "house_profile_id": str(settings.get("house_profile_id", "") or "").strip(),
-        # True: there is no Ist-Szenario; the empty references above mean "missing".
-        "live_scenario_missing": found is None,
-    }
-
-
-def resolve_live_profile_id(house_doc: dict) -> str:
-    """House profile id of the Ist-Szenario.
-
-    An empty ``house_profile_id`` means the first profile, the same default the
-    daemon uses (``house_config.scenario_resolution._prepare_live_scenario_settings``).
-    A ``house_profile_id`` that names no profile in ``house_doc`` returns ``""``:
-    the optimizer rejects such a scenario, so callers must report it instead of
-    working on another profile. A missing Ist-Szenario returns ``""`` as well
-    (there is no reference to default from).
-    """
-    refs = get_live_scenario_refs()
-    if refs.get("live_scenario_missing"):
-        return ""
-    profile_id = str(refs.get("house_profile_id") or "").strip()
-    profiles = house_doc.get("profiles") or {}
-    if isinstance(profiles, dict):
-        ids = [str(key) for key in profiles if str(key or "").strip()]
-    elif isinstance(profiles, list):
-        ids = [
-            str(p["id"])
-            for p in profiles
-            if isinstance(p, dict) and str(p.get("id") or "").strip()
-        ]
-    else:
-        ids = []
-    if profile_id:
-        return profile_id if profile_id in ids else ""
-    return ids[0] if ids else ""
-
 
 def upsert_scenario(scenario: dict) -> str | None:
     """Save ``scenario``; return a German warning for the UI or ``None``.

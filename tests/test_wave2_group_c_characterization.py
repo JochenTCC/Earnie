@@ -109,7 +109,7 @@ def test_ha_entity_scoped_live_mapping_loads_house_and_plant_not_dict(
     debug_mapping_stubs, monkeypatch
 ):
     house = {"plant": "x", "profiles": []}
-    monkeypatch.setattr("ui.house_config_io.load_house_profiles", lambda: house)
+    monkeypatch.setattr("house_config.live_profile.load_house_profiles", lambda: house)
     debug_mapping_stubs["live"] = [{"id": "c1", "ehal_bindings": {"sens_p": "s.p"}}, {}]
     out = ehal_debug_ha.ha_entity_scoped_live_mapping()
     assert out == {"r.c1.sens_p": "s.p"}

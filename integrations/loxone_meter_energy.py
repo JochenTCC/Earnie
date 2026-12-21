@@ -257,9 +257,9 @@ def load_live_profile_consumers() -> list[dict[str, Any]]:
     try:
         import os
 
+        from house_config.live_profile import resolve_live_profile_id
         from house_config.profiles_store import load_house_profiles_document
         from runtime_store.persist_paths import resolve_house_profiles_json_path
-        from ui.house_config_entities_io import resolve_live_profile_id
     except ImportError as exc:
         logger.warning("Zählerenergie: Live-Hausprofil nicht ladbar (%s) — keine Verbraucher.", exc)
         return []

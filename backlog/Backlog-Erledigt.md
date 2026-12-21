@@ -2,6 +2,12 @@
 
 Archive of completed work. Open todos → [Backlog.md](Backlog.md) · Bugfixes → [Backlog-Bugfixes.md](Backlog-Bugfixes.md).
 
+### Daemon without Streamlit and Plotly (2026-12-21)
+
+- [x] **Daemon no longer loads Streamlit and Plotly** `[qual]` *(2026-12-21)*: the first planning cycle of `main.py` loaded both through `ui.house_config_io`. Reading the house profiles and the references of the Ist-Szenario moved to `house_config/live_profile.py`, which imports no UI; the pages keep their imports. No change in plans or setpoints.
+  - **Measured (Windows PC, test house, working set of the whole daemon process after one full cycle):** 197 → 160 MiB. Not measured on a Raspberry Pi.
+  - Tests: `tests/test_daemon_ui_free.py` (a real cycle in a fresh process, and every import statement reachable from `main.py`; both fail on the old code).
+
 ### Live checks on 2.9.0-dev.5 (2026-12-21)
 
 - [x] **Bugfix — „Tagesziel“ in the Cockpit's weekly plan means the opposite of its label** *(found and fixed 2026-12-20)*: the field held the charge left on arrival (`daily_rest_soc`), not a target; it is left out of the Cockpit and stays in the house configurator as „Rest-SOC“. A day type switched off and on again keeps its arrival and Rest-SOC within the browser session. Tests: `tests/apptest/test_cockpit_week_plan_apptest.py`.

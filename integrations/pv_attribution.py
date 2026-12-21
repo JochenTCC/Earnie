@@ -141,7 +141,7 @@ def load_house_for_attribution() -> dict:
     except Exception:
         pass
     try:
-        from ui.house_config_io import load_house_profiles
+        from house_config.live_profile import load_house_profiles
 
         doc = load_house_profiles()
         return doc if isinstance(doc, dict) else {}

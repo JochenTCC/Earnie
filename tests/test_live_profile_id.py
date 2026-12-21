@@ -4,12 +4,12 @@ from __future__ import annotations
 import json
 import logging
 
-from ui.house_config_entities_io import resolve_live_profile_id
+from house_config.live_profile import resolve_live_profile_id
 
 
 def _live_refs(monkeypatch, house_profile_id: str) -> None:
     monkeypatch.setattr(
-        "ui.house_config_entities_io.get_live_scenario_refs",
+        "house_config.live_profile.get_live_scenario_refs",
         lambda: {"house_profile_id": house_profile_id},
     )
 

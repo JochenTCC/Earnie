@@ -94,7 +94,7 @@ def hourly_total_kw_for_timestamps(
 
 def resolve_runtime_house_profile() -> dict | None:
     """Aktives Hausprofil aus runtime_settings.house_profile_id."""
-    from ui.house_config_io import get_live_scenario_refs, load_house_profiles
+    from house_config.live_profile import get_live_scenario_refs, load_house_profiles
 
     profile_id = str(get_live_scenario_refs().get("house_profile_id", "") or "").strip()
     if not profile_id:
@@ -113,7 +113,7 @@ def require_runtime_house_profile() -> dict:
     The cons_data synthesis needs it: consumers, PV orientation and climate all come from
     the house profile, so there is nothing to generate without one.
     """
-    from ui.house_config_io import get_live_scenario_refs
+    from house_config.live_profile import get_live_scenario_refs
 
     profile = resolve_runtime_house_profile()
     if profile is not None:
