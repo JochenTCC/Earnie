@@ -457,7 +457,7 @@ def test_command_calculates_the_last_run_of_each_person_once(root, monkeypatch, 
     for call in calls:
         assert "EARNIE_USER_TEST_ROOT" not in call["env"]
         assert call["workspace"] != root / "workspace" and not call["workspace"].exists()
-    assert [p.name for p in corrected.parent.iterdir()] == ["lauf-01", "lauf-02"]
+    assert sorted(p.name for p in corrected.parent.iterdir()) == ["lauf-01", "lauf-02"]
 
     assert user_test_calculate.main(args) == 0
     assert len(calls) == 2 and "Nichts zu rechnen" in capsys.readouterr().out
