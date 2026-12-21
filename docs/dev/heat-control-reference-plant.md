@@ -118,7 +118,7 @@ low store setpoint is made **in Loxone**, the controller only receives one analo
 sensor. Setpoint from `MAX(An)2`. Switch-on difference −2.0 K, switch-off difference +2.0 K
 (changed 2026-12-03 from +2.0 / +2.5 K: the old switch-on difference started a charge at
 setpoint + 2 K, and the 10 min minimum run time then carried S5 from 34.9 to 39.4 °C),
-minimum run time 10 min, base temperature 10 °C. **The enable input is in use:** NOT
+minimum run time 30 min (since 2026-12-21, 10 min before; design § 8.7), base temperature 10 °C. **The enable input is in use:** NOT
 (changeover valve hot water, A10), so there is no heating request during a hot-water charge.
 
 **`WW_ANF`:** request sensor S3 (store top), setpoint 50 °C, differences −2.0 / 2.0 K.

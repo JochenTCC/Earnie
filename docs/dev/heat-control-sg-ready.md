@@ -646,7 +646,7 @@ and 2 only where the store target signal is mapped (level 2).
    the partial last slot the first `min_on_quarterhours` slots of a run are full:
    `p[t + N − 1] ≥ P · (on[t] − on[t−1])`, so a run lasts at least N slots. Reference plant: 2
    (30 min; manufacturers recommend 20–30 min for a brine heat pump). The controller keeps its
-   own 10 min.
+   own minimum run time (reference plant: 30 min since 2026-12-21, 10 min before).
 4. **The pulse limit counts today's starts.** Starts are counted from the measured power of the
    closed slots (a slot above `HP_RUN_THRESHOLD_KW` after one below it, the definition of the
    check), Earnie's and the controller's own alike; the limit of the plan for today is
@@ -667,11 +667,21 @@ and 2 only where the store target signal is mapped (level 2).
    not planned. No new parameter: the tolerance is `heat_storage.tolerance_c` or the backend's
    `get_temperature_heat_storage_tolerance`, and it must match the controller.
 
-**Check after the rollout:** the median run per day (`heat_control.runs`). Reference plant: 4 K ×
-1.03 kWh/K ≈ 4.1 kWh per charge, ≈ 45–50 min at the data sheet's ≈ 5.5 kW of heat. Only if the
-median stays below about 30 min, widen the switch differences in the controller and set
-`tolerance_c` to the same value (a wider hysteresis keeps the store hotter on average, at a
-lower COP).
+**Check after the rollout (reference plant, 2026-12-14 to 12-20):** 6.4 starts per day, median run
+10 min, which is the controller's own minimum run time then set; 26 of 45 starts were the
+controller's own. The heat of a charge the controller starts is not hysteresis times the capacity of
+the whole store (4 K × 1.03 kWh/K ≈ 4.1 kWh), as assumed before: the request sensor S5 rises by 4 K
+in 8–10 min, that is about 1.4 kWh of heat, because the charge first warms the zone around the
+sensor. So `2 · tolerance · C` in item 6 is a planning minimum for Earnie's own starts, not what the
+controller charges. `heat_control.runs` counts whole quarter hours and shows such runs as 15 min or
+more.
+
+**Decision (maintainer, 2026-12-21):** the run length is set by the **controller's minimum run time**
+(10 → 30 min), not by wider switch differences. S5 stands at about 40 °C after 30 min, so 30 min
+would need about ±5 K; with `tolerance_c` set to match, item 6 would demand about 10 kWh of heat
+per planned start. Switch differences and `tolerance_c` stay at 2 K. Estimate: about 4.7 starts per
+day, S5 about 3 K higher after such runs; a start in the wall-heating window may end above the
+storage maximum of 49 °C. To be checked one to two weeks later; 20 min if 30 min is too long.
 
 ### 8.8 Implementation of P6: the building as a store (2026-12-15)
 
