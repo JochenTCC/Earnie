@@ -1,4 +1,4 @@
-"""Day axis of the Cockpit prototype B „Mein Tag“ (epic Cockpit, phase P6).
+"""Day axis of the Cockpit card „So plant Earnie“ (epic Cockpit, phase P6).
 
 One time axis over the next ``DAY`` from the current slot: the planned sun power, the price
 strip in thirds (as on the Cockpit cards), and one band per device that shows when it runs:

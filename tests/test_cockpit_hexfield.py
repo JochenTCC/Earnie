@@ -1,0 +1,253 @@
+"""Hexagon field „Energie gerade“: drawing (pure) and the figures behind it."""
+from __future__ import annotations
+
+import re
+from dataclasses import replace
+from xml.etree import ElementTree
+
+import pytest
+
+from ui import cockpit_energy_now as energy
+from ui import cockpit_hexfield as field
+from ui.chart_colors import BRAND_GOLD, BRAND_WHITE
+
+_CAR = field.Consumer(field.KIND_EV, "Golf", 7.4, soc=42.0)
+_NOW = field.EnergyNow(
+    pv_kw=(0.0,), grid_kw=9.1, battery_kw=-1.3, battery_socs=(38.0,), house_kw=7.8,
+    consumers=(_CAR,), dark=True,
+)
+
+
+def _svg(now: field.EnergyNow) -> ElementTree.Element:
+    html = field.field_svg(now)
+    return ElementTree.fromstring(html[html.index("<svg"):html.index("</svg>") + 6])
+
+
+def _labels(now: field.EnergyNow) -> list[str]:
+    return [t.text for t in _svg(now).iter("text")]
+
+
+def _label_boxes(now: field.EnergyNow) -> list[tuple[float, float, float, float]]:
+    rects = _svg(now).findall("rect")  # labels sit directly in the svg
+    return [tuple(float(r.get(k)) for k in ("x", "y", "width", "height")) for r in rects]
+
+
+def _flows(now: field.EnergyNow) -> dict[str, tuple[str, float]]:
+    """points → (colour, width) of the moving lines."""
+    lines = [p for p in _svg(now).iter("polyline") if p.get("class")]
+    return {p.get("points"): (p.get("stroke"), float(p.get("stroke-width"))) for p in lines}
+
+
+def test_labels_name_devices_and_figures():
+    labels = _labels(_NOW)
+    assert ["Golf 42%", "7,4 kW"] == labels[-2:]
+    assert "Netz" in labels and "9,1 kW" in labels
+    assert "lädt 38%" in labels and "1,3 kW" in labels
+    assert "0,4 kW" in labels  # the house without the car
+
+
+def test_ev_without_level_has_no_percent_line():
+    labels = _labels(replace(_NOW, consumers=(replace(_CAR, soc=None),)))
+    assert labels[-2:] == ["Golf", "7,4 kW"]
+
+
+def test_unmeasured_consumer_stays_with_the_house():
+    pump = field.Consumer(field.KIND_HEAT, "Heizung", None)
+    now = replace(_NOW, consumers=(_CAR, pump))
+    assert "kein Wert" in _labels(now)
+    assert now.rest_kw == pytest.approx(0.4)
+
+
+def test_free_wallbox():
+    free = field.Consumer(field.KIND_WALLBOX, "Wallbox", 0.0)
+    assert _labels(replace(_NOW, consumers=(free,)))[-2:] == ["Wallbox", "frei"]
+
+
+def test_the_ground_grows_with_the_equipment():
+    four = tuple(field.Consumer(field.KIND_DEVICE, f"Gerät {i}", 0.1) for i in range(4))
+    small, large = _svg(_NOW).get("viewBox").split(), _svg(replace(_NOW, consumers=four)).get("viewBox").split()
+    assert float(small[2]) < float(large[2]) and float(small[3]) < float(large[3])
+
+
+def _centers(pv: int, batteries: int, consumers: int) -> list[tuple[float, float]]:
+    """Tiles of the house in units of half a tile width and rows."""
+    house = [(2.0 * i, 0) for i in range(batteries + 1)]
+    above = [(2 * c, -1) for c in field.row_columns(pv)]
+    return house + above + [(2 * c, row) for c, row in field.consumer_places(consumers)]
+
+
+@pytest.mark.parametrize("pv", [1, 2, 3])
+@pytest.mark.parametrize("batteries", [0, 1, 2])
+@pytest.mark.parametrize("consumers", range(6))
+def test_the_tiles_of_the_house_touch_without_gaps(pv, batteries, consumers):
+    tiles = _centers(pv, batteries, consumers)
+    assert len(set(tiles)) == len(tiles)
+    reached, todo = set(), [tiles[0]]
+    while todo:
+        x, row = todo.pop()
+        reached.add((x, row))
+        near = [(x - 2, row), (x + 2, row), *((x + d, row + r) for d in (-1, 1) for r in (-1, 1))]
+        todo += [t for t in near if t in tiles and t not in reached]
+    assert reached == set(tiles)
+
+
+def test_a_bus_piece_carries_the_sum_behind_it():
+    five = tuple(field.Consumer(field.KIND_DEVICE, f"G{i}", 1.0) for i in range(5))
+    flows = _flows(replace(_NOW, consumers=five))
+    # places: -1/2, 1/2, 3/2, below the house, -3/2
+    assert flows["0,-12 0,43"][1] == 3.5 + 5 * 0.5
+    assert flows["0,43 -52,43"][1] == flows["0,43 52,43"][1] == 3.5 + 2 * 0.5
+    assert flows["-52,43 -104,43"][1] == flows["-104,43 -156,43"][1] == 4.0
+    assert flows["0,43 0,198"][1] == flows["52,43 52,93"][1] == 4.0
+
+
+def test_the_pv_bus_runs_to_the_house():
+    flows = _flows(replace(_NOW, pv_kw=(2.0, 3.0), grid_kw=-1.0, dark=False))
+    assert flows["0,-62 0,-12"] == (BRAND_GOLD, 6.0)
+    assert flows["-52,-62 0,-62"][1] == 4.5 and flows["52,-62 0,-62"][1] == 5.0
+
+
+def test_a_branch_without_power_stays_thin():
+    two = (_CAR, field.Consumer(field.KIND_HEAT, "Heizung", None))
+    assert not any(points.endswith("52,43 52,93") for points in _flows(replace(_NOW, consumers=two)))
+
+
+@pytest.mark.parametrize("consumers", range(6))
+def test_the_grid_tile_stands_apart(consumers):
+    x = field.grid_x(consumers)
+    for column, row in [(0.0, 0), *((c, -1) for c in field.row_columns(3)), *field.consumer_places(consumers)]:
+        dx, dy = column * field._W - x, row * field._PITCH
+        touching = field._W if row == 0 else field._W / 2  # shift at which two tiles meet
+        assert dx >= touching + 15 or dy > field._H
+
+
+def test_junction_dots_only_where_power_branches_off():
+    three = (_CAR, field.Consumer(field.KIND_WALLBOX, "Wallbox", 0.0), field.Consumer(field.KIND_POOL, "Pool", 1.0))
+    dots = [c for c in _svg(replace(_NOW, consumers=three)).findall("circle")]
+    assert {(c.get("cx"), c.get("cy")) for c in dots} == {("0", "43"), ("-52", "43"), ("156", "43")}
+
+
+def test_no_label_covers_a_bus():
+    five = tuple(field.Consumer(field.KIND_DEVICE, "Waschmaschine", 11.0) for _ in range(5))
+    now = replace(_NOW, pv_kw=(9.0, 9.0, 9.0), battery_socs=(50.0, 50.0), consumers=five)
+    for _x, y, _w, h in _label_boxes(now):
+        assert all(bus <= y - 5 or bus >= y + h + 5 for bus in (field._BUS_PV, field._BUS_LOAD))
+
+
+def test_more_than_five_consumers_are_summed_up():
+    many = tuple(field.Consumer(field.KIND_DEVICE, f"G{i}", 1.0 if i != 6 else None) for i in range(7))
+    shown = field.shown_consumers(many)
+    assert [c.name for c in shown] == ["G0", "G1", "G2", "G3", "Weitere"]
+    assert shown[-1].kw == 2.0
+
+
+def test_line_direction_and_color():
+    assert _flows(_NOW)["-124,-12 0,-12"][0] == BRAND_WHITE
+    selling = replace(_NOW, pv_kw=(5.0,), grid_kw=-2.0, dark=False)
+    assert _flows(selling)["0,-12 -124,-12"][0] == BRAND_GOLD
+    assert _flows(selling)["0,-62 0,-12"][0] == BRAND_GOLD  # from the PV to the house
+
+
+@pytest.mark.parametrize("pv", [1, 2, 3])
+@pytest.mark.parametrize("batteries", [0, 1, 2, 3])
+@pytest.mark.parametrize("consumers", range(8))
+def test_labels_never_overlap_and_stay_inside(pv, batteries, consumers):
+    kinds = (field.KIND_EV, field.KIND_WALLBOX, field.KIND_HEAT, field.KIND_POOL, field.KIND_DEVICE)
+    now = replace(
+        _NOW, pv_kw=(10.5,) * pv, grid_kw=-15.2, battery_kw=-11.5, battery_socs=(100.0,) * batteries,
+        house_kw=99.9,
+        consumers=tuple(
+            field.Consumer(kinds[i % 5], "Wärmepumpe Keller", 11.0, soc=100.0 if i % 5 == 0 else None)
+            for i in range(consumers)
+        ),
+    )
+    left, top, width, height = (float(v) for v in _svg(now).get("viewBox").split())
+    boxes = _label_boxes(now)
+    for x, y, w, h in boxes:
+        assert left <= x and x + w <= left + width and top <= y and y + h <= top + height
+    for i, (x, y, w, h) in enumerate(boxes):
+        for x2, y2, w2, h2 in boxes[i + 1:]:
+            assert x + w <= x2 or x2 + w2 <= x or y + h <= y2 or y2 + h2 <= y, (x, y, x2, y2)
+
+
+@pytest.mark.parametrize("soc, bars", [
+    (None, 0), (0.0, 0), (3.0, 1), (29.0, 1), (30.0, 2), (64.0, 3), (96.0, 5), (100.0, 5),
+])
+def test_battery_bars(soc, bars):
+    assert field.battery_bars(soc) == bars
+
+
+@pytest.mark.parametrize("soc, kw, css", [
+    (64.0, -2.0, "chx-in"), (64.0, 2.0, "chx-out"), (64.0, 0.0, None), (None, -2.0, None),
+    (100.0, -2.0, "chx-out"),  # full and still charging: the top bar
+])
+def test_one_bar_flashes_while_power_flows(soc, kw, css):
+    groups = _svg(replace(_NOW, battery_socs=(soc,), battery_kw=kw)).iter("g")
+    assert [g.get("class") for g in groups if g.get("class")] == ([css] if css else [])
+
+
+def test_no_bar_flashes_when_only_the_sum_of_two_batteries_is_known():
+    two = _svg(replace(_NOW, battery_socs=(64.0, 20.0), battery_kw=-2.0))
+    assert not [g for g in two.iter("g") if g.get("class")]
+
+
+def test_names_are_escaped():
+    html = field.field_svg(replace(_NOW, consumers=(field.Consumer(field.KIND_DEVICE, "<b>&", 1.0),)))
+    assert "<b>" not in html
+    assert not re.search(r"&(?!\w+;|#)", html)
+
+
+# --- figures ---------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("plugged, kind", [
+    (True, field.KIND_EV), (None, field.KIND_EV), (False, field.KIND_WALLBOX),
+])
+def test_only_a_known_unplugged_car_frees_the_wallbox(plugged, kind):
+    assert energy.ev_tile("Golf", 0.0, (plugged, 50.0, 40.0)).kind == kind
+
+
+_EVS = [{"id": "a", "name": "Golf", "type": "ev"}, {"id": "b", "name": "Zoe", "type": "ev"}]
+_LIVES = {"a": (True, 60.0, 40.0), "b": (False, 30.0, 40.0)}
+
+
+def test_changing_cars_get_one_tile_per_wallbox():
+    rows = [{"wallbox_id": "w1", "status": "assigned", "ev_id": "a"}]
+    tiles = energy.consumer_tiles(_EVS, {"a": 3.7}, _LIVES, dynamic_ids={"a", "b"}, wallbox_rows=rows)
+    assert tiles == (field.Consumer(field.KIND_EV, "Golf", 3.7, soc=60.0),)
+    rows = [{"wallbox_id": "w1", "status": "free"}]
+    tiles = energy.consumer_tiles(_EVS, {}, _LIVES, dynamic_ids={"a", "b"}, wallbox_rows=rows)
+    assert [t.kind for t in tiles] == [field.KIND_WALLBOX]
+    rows = [{"wallbox_id": "w1", "status": "plugged_unknown"}]
+    tiles = energy.consumer_tiles(_EVS, {}, _LIVES, dynamic_ids={"a", "b"}, wallbox_rows=rows)
+    assert (tiles[0].kind, tiles[0].kw) == (field.KIND_EV, None)
+
+
+def test_without_an_assignment_file_the_cars_stand_for_themselves():
+    tiles = energy.consumer_tiles(_EVS, {}, _LIVES, dynamic_ids={"a", "b"}, wallbox_rows=None)
+    assert [t.kind for t in tiles] == [field.KIND_EV, field.KIND_WALLBOX]
+
+
+def test_a_consumer_without_reading_has_no_figure():
+    washer = {"id": "washer", "name": "Waschmaschine", "type": "generic"}
+    (tile,) = energy.consumer_tiles([washer], {}, {}, dynamic_ids=set(), wallbox_rows=None)
+    assert tile == field.Consumer(field.KIND_DEVICE, "Waschmaschine", None)
+
+
+def test_a_heated_pool_is_no_second_heating():
+    """Found with a real house profile: the SwimSpa stood on the field as „Heizung“."""
+    spa = {"id": "pool_swimspa", "name": "SwimSpa", "daily_target_source": "thermal_annual"}
+    heating = {"id": "wp", "name": "Wärmepumpe", "daily_target_source": "thermal_annual"}
+    tiles = energy.consumer_tiles([spa, heating], {}, {}, dynamic_ids=set(), wallbox_rows=None)
+    assert [(t.kind, t.name) for t in tiles] == [(field.KIND_HEAT, "Heizung"), (field.KIND_POOL, "SwimSpa")]
+
+
+@pytest.mark.parametrize("total, fields, expected", [
+    (5.0, [3.0, 2.0], (3.0, 2.0)),
+    (5.0, None, (5.0,)),
+    (5.0, [3.0, 1.0], (5.0,)),  # a field is missing in the sum: no split
+    (4.0, [1.0, 1.0, 1.0, 1.0], (4.0,)),
+    (5.0, [5.0], (5.0,)),
+])
+def test_pv_fields_only_when_they_add_up(total, fields, expected):
+    assert energy.pv_figures(total, fields) == expected

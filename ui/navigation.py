@@ -1,7 +1,7 @@
 """Seiten-Registry für die native Menüstruktur (st.navigation / st.Page).
 
 Das Env-/Config-Gating (EARNIE_UI_MODES)
-steuert, welche Seiten registriert werden: Betrieb (Cockpit, Mein Tag, Monitor, Manuelle Geräte)
+steuert, welche Seiten registriert werden: Betrieb (Cockpit, Monitor, Manuelle Geräte)
 braucht ``sunset2sunset``; Daemon Control braucht ``live_environment``;
 Szenario-Explorer und Preis-Prognose (Dev) folgen ihren Keys.
 Konfigurations-Seiten bleiben über Setup-Readiness gesteuert.
@@ -251,7 +251,7 @@ def _ensure_one_default(specs: list[PageSpec]) -> list[PageSpec]:
 
 def _betrieb_page_specs(enabled_mode_keys: list[str]) -> list[PageSpec]:
     import config
-    from ui.pages import page_cockpit, page_consumer_analysis, page_devices, page_home, page_home_day
+    from ui.pages import page_cockpit, page_consumer_analysis, page_devices, page_home
 
     start_page = config.get_ui_start_page()
     specs = [
@@ -263,8 +263,6 @@ def _betrieb_page_specs(enabled_mode_keys: list[str]) -> list[PageSpec]:
             "cockpit",
             default=start_page == "cockpit",
         ),
-        # Cockpit prototype B (P6): not a start page choice.
-        PageSpec(page_home_day.render, "Mein Tag", "🗓️", SECTION_BETRIEB, "mein-tag"),
         PageSpec(
             page_cockpit.render,
             "Monitor",

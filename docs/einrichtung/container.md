@@ -86,7 +86,7 @@ Auf **Smarthome-Backend** und **EHAL-Com** zeigt Earnie „Letzter Aufruf vom Mi
 
 ## Beispielhaus für Vorführungen
 
-`EARNIE_COCKPIT_DEMO=1` zeigt auf den Seiten Cockpit und Mein Tag ein ausgedachtes Beispielhaus statt der eigenen Anlage, zum Vorführen bei Haushalten ohne Earnie. Die Seiten lesen dann weder Anlage noch Plan noch Ersparnis-Buch, und Eingaben werden nicht gespeichert. Earnie rechnet den Plan des Beispielhauses auf dem Gerät, beim Öffnen und nach jeder Eingabe zum Auto. `0` oder keine Variable schaltet den Demo-Modus aus; ein anderer Wert ist ein Konfigurationsfehler, den die Seiten anzeigen. Details: [Benutzer-Handbuch → Mein Tag](../user-manual/Benutzer-Handbuch-Earnie.md#mein-tag).
+`EARNIE_COCKPIT_DEMO=1` zeigt im Cockpit ein ausgedachtes Beispielhaus statt der eigenen Anlage, zum Vorführen bei Haushalten ohne Earnie. Die Seite liest dann weder Anlage noch Plan noch Ersparnis-Buch, und Eingaben werden nicht gespeichert. Earnie rechnet den Plan des Beispielhauses auf dem Gerät, beim Öffnen und nach jeder Eingabe zum Auto. `0` oder keine Variable schaltet den Demo-Modus aus; ein anderer Wert ist ein Konfigurationsfehler, den die Seite anzeigt. Details: [Benutzer-Handbuch → Startseite und Beispielhaus](../user-manual/Benutzer-Handbuch-Earnie.md#startseite-und-beispielhaus).
 
 ## Erstinstallation (NAS)
 

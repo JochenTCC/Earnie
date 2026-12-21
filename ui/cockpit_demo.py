@@ -1,14 +1,14 @@
-"""Demo mode of the Cockpit pages (epic Cockpit, phases P7 and P7b).
+"""Demo mode of the Cockpit page (epic Cockpit, phases P7 and P7b).
 
 For talks with households that have no Earnie: with ``EARNIE_COCKPIT_DEMO=1`` the Cockpit
-(``page_home``) and „Mein Tag“ (``page_home_day``) show the made-up house of
+(``page_home``) shows the made-up house of
 ``ui/cockpit_demo_house.py`` instead of the plant. Nothing is read from a backend, the live
 snapshot, the savings ledger or the house profile.
 
 Time lapse: the house lives through 24 hours, 7:00 to 7:00. The clock stands at 17:30 at
 first (the car has just come home); the controls in the sidebar play the day, stop at every
 scene or jump to one. ``tick`` moves the clock once per page run, everything else reads it
-from the session, so all cards of a run show the same moment on both pages.
+from the session, so all cards of a run show the same moment.
 
 Inputs (P3) and the weekly plan (P4) work as on a real install but live only in this browser
 session (``st.session_state``); ``runtime/cockpit_inputs.json`` and the house profile are

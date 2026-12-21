@@ -498,3 +498,22 @@ def _live_optimization_chart2_fragment() -> None:
     )
     if bundle is not None:
         render_optimization_chart2(bundle)
+
+
+def render_savings_chart(*, chart_key: str) -> None:
+    """Savings tile and Chart 2 for the Cockpit: the current window of the last daemon run.
+
+    Independent of the Monitor's session state: that may show an earlier window.
+    """
+    now = live_now()
+    snapshot = load_live_display_snapshot()
+    bundle = None
+    if snapshot is not None and not snapshot_no_plan(snapshot):
+        bundle = build_optimization_display_bundle_from_snapshot(
+            snapshot, cycle_offset=0, segment_index=0, now=now, span=get_s2_span()
+        )
+    render_ledger_kpi(now, bundle.savings_view.get("ledger_savings") if bundle is not None else None)
+    if bundle is None:
+        st.caption("Ohne aktuellen Plan gibt es hier keinen Chart.")
+        return
+    render_optimization_chart2(bundle, chart_key=chart_key)

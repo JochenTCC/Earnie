@@ -147,14 +147,3 @@ def test_pv_days_tomorrow_open_when_plan_ends_early():
 )
 def test_ev_reach(soc, capacity, km):
     assert cards.ev_reach_km(soc, capacity) == km
-
-
-def test_flow_lines_name_directions():
-    lines = cards.flow_lines({"pv": 3.2, "grid": -1.0, "battery": -1.5, "house": 0.7})
-    assert lines == [
-        "☀️ Sonne 3,2 kW", "🔌 Netz: Einspeisung 1,0 kW", "🔋 Batterie lädt mit 1,5 kW",
-        "🏠 Haus braucht 0,7 kW",
-    ]
-    night = cards.flow_lines({"pv": 0.0, "grid": 0.4, "battery": 0.6, "house": 1.0})
-    assert night == ["☀️ Sonne: keine", "🔌 Netz: Bezug 0,4 kW", "🔋 Batterie gibt 0,6 kW ab",
-                     "🏠 Haus braucht 1,0 kW"]

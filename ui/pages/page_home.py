@@ -1,11 +1,12 @@
 """Cockpit page (``url_path`` ``cockpit``): everyday view for households.
 
-Epic Cockpit. P5 = prototype A „Auf einen Blick“: cards in one column, mobile first, in the
-order of the household's questions: what does Earnie do now (status sentence, P2), where does
-the power flow, what did it save, battery, each EV with its inputs (P3 / P4), what comes
-next, price and sun, absence. A card is missing when its device is missing (no battery,
-no EV). Plan data come from the last live snapshot of the daemon; the battery and EV states
-and the power flow are read live. A failed read is named on its card, never replaced.
+Epic Cockpit, the merge of prototype A „Auf einen Blick“ (P5) and B „Mein Tag“ (P6): the total
+saving in the title, then cards in one column, mobile first: status sentence (P2), power flow
+as a hexagon field (``ui/cockpit_hexfield.py``), each EV with its inputs (P3 / P4), absence, „So plant Earnie“ (next
+steps, price and sun, the time axis of ``ui/cockpit_day.py`` to open), savings with the chart
+of the Monitor to open. A part is missing when its device is missing (no battery, no EV).
+Plan data come from the last live snapshot of the daemon; the battery and EV states and the
+power flow are read live. A failed read is named on its card, never replaced.
 
 Demo mode (P7, ``EARNIE_COCKPIT_DEMO=1``, ``ui/cockpit_demo.py``): every figure comes from
 the example house at the clock of its time lapse instead; the page shows the banner „Beispielhaus“ and leaves out the links
@@ -21,25 +22,26 @@ from zoneinfo import ZoneInfo
 import streamlit as st
 
 import config
+from runtime_store import cockpit_inputs as store
 from ui import cockpit_cards as cards
+from ui import cockpit_day as day
 from ui import cockpit_demo as demo
+from ui import cockpit_energy_now as energy
+from ui import cockpit_hexfield as hexfield
 from ui import cockpit_inputs_panel as inputs
 from ui.cockpit_status import CockpitStatus, StatusFacts, cockpit_status, status_facts_from_snapshot
 from ui.help_hint import render_page_title_with_help
+from ui.hexfield_component import hexfield as show_hexfield
 from ui.start_page_control import render_start_page_control
 
 _PAGE_TITLE = "🏡 Cockpit"
+SAVINGS_OPEN_KEY = "cockpit_savings_open"
 _HELP = (
     "Das Cockpit zeigt in einfachen Worten, was Earnie gerade tut und was es plant, und "
     "nimmt deine Wünsche fürs Laden und für die Abwesenheit an. Die ausführliche Ansicht "
     "mit allen Charts ist der **Monitor**."
 )
 logger = logging.getLogger(__name__)
-_PRICE_COLORS = {
-    cards.PRICE_LOW: "COCKPIT_PRICE_LOW",
-    cards.PRICE_MID: "COCKPIT_PRICE_MID",
-    cards.PRICE_HIGH: "COCKPIT_PRICE_HIGH",
-}
 
 
 def _now() -> datetime:
@@ -166,36 +168,31 @@ def _render_status_card(status: CockpitStatus, planned_at: datetime | None, conn
         st.caption(f"{plan} · {link}")
 
 
-def _render_flow_card(power: dict[str, float] | None) -> None:
+def _render_flow_card(power: dict[str, float] | None, lives: dict[str, tuple]) -> None:
+    """„Energie gerade“: the hexagon field with every device and its live power."""
     with _card():
         st.markdown("**Energie gerade**")
         if power is None:
             st.caption("Live-Werte gerade nicht lesbar.")
+            _render_battery_level()
             return
-        st.markdown("  \n".join(cards.flow_lines(power)))
+        if not any(power.values()):
+            from ui.sankey import dead_telemetry_warning_text
+
+            st.warning(dead_telemetry_warning_text())
+            return
+        now = energy.energy_now(power, lives)
+        show_hexfield(hexfield.field_svg(now), key="cockpit_energy_now")
+        if any(c.kw is None for c in now.consumers):
+            st.caption("„kein Wert“: nicht gemessen, der Verbrauch steckt beim Haus.")
 
 
-def _render_savings_card(now: datetime) -> None:
-    from ui.ledger_kpi import render_ledger_kpi
-
-    with _card():
-        if demo.active():
-            demo.render_savings(demo.day())
-        else:
-            render_ledger_kpi(now, None)
-
-
-def _render_battery_card(facts: StatusFacts) -> None:
+def _render_battery_level() -> None:
+    if not _has_house_battery():
+        return
     soc = battery_soc()
-    with _card():
-        mode = cards.battery_mode(facts.slots[0]) if facts.slots and not facts.no_plan else None
-        state = {
-            cards.BATTERY_CHARGE: "▲ lädt",
-            cards.BATTERY_DISCHARGE: "▼ versorgt das Haus",
-            cards.BATTERY_IDLE: "■ wartet",
-        }.get(mode, "")
-        level = "Ladestand nicht lesbar" if soc is None else f"{soc:.0f} %"
-        st.markdown(f"**🔋 Batterie** · {level} {state}".rstrip())
+    level = "Ladestand nicht lesbar" if soc is None else f"{soc:.0f} % voll"
+    st.markdown(f"🔋 Batterie · {level}")
 
 
 def ev_lives(evs: list[dict]) -> dict[str, tuple[bool | None, float | None, float | None]]:
@@ -227,41 +224,68 @@ def _render_ev_card(state: dict | None, ev: dict, now: datetime, live: tuple) ->
             inputs.render_ev_inputs(state, ev, now, heading=False)
 
 
-def _render_next_card(facts: StatusFacts, now: datetime) -> None:
+def _has_heat() -> bool:
+    if demo.active():
+        return demo.day().has_heat
+    from ui.cockpit_status import _is_house_heat
+
+    return any(_is_house_heat(c) for c in config.get_flexible_consumers())
+
+
+def _ready_markers(state: dict | None, evs: list[dict], now: datetime) -> tuple[day.ReadyMarker, ...]:
+    """Active ready-by time and charge limit of each EV; none while the inputs file is broken."""
+    if state is None:
+        return ()  # ``load_inputs_state`` has named the error
+    markers = []
+    for ev in evs:
+        deadline, _origin = inputs.active_input(state, ev, store.KIND_READY_BY, now)
+        limit, _origin = inputs.active_input(state, ev, store.KIND_LIMIT_SOC, now)
+        if isinstance(deadline, datetime):
+            markers.append(day.ready_marker(deadline, limit, now))
+    return tuple(markers)
+
+
+def _render_axis(facts: StatusFacts, state: dict | None, evs: list[dict], now: datetime) -> None:
+    from ui.number_format import localized_figure
+
+    axis = day.day_axis(
+        facts,
+        has_battery=_has_house_battery(),
+        has_ev=bool(evs),
+        has_heat=_has_heat(),
+        ready_markers=_ready_markers(state, evs, now),
+    )
+    if axis is None:
+        return
+    st.plotly_chart(
+        localized_figure(day.day_figure(axis, now)),
+        width="stretch",
+        config={"displayModeBar": False},
+        key="cockpit_day_axis",
+    )
+    st.caption("Preis: grün günstig, gelb mittel, rot teuer · 🔋 blau lädt, rot versorgt das Haus.")
+
+
+def _render_plan_card(facts: StatusFacts, state: dict | None, evs: list[dict], now: datetime) -> None:
+    """„So plant Earnie“: next steps, price and sun, the time axis of the day to open."""
     if facts.no_plan:
         return  # the status card says there is no plan
     steps = cards.next_steps(facts)
-    with _card():
-        st.markdown("**Als Nächstes**")
-        if not steps:
-            st.caption("Im Plan der nächsten 24 Stunden ändert sich nichts.")
-        if steps:
-            st.markdown("  \n".join(cards.step_label(step, now) for step in steps))
-
-
-def _price_strip_html(view: cards.PriceView) -> str:
-    from ui import chart_colors
-
-    cells = "".join(
-        f'<div title="{start:%H:%M} {price:.0f} ct" style="flex:1;height:14px;'
-        f'background:{getattr(chart_colors, _PRICE_COLORS[band])}"></div>'
-        for start, price, band in view.strip
-    )
-    return f'<div style="display:flex;gap:1px;border-radius:4px;overflow:hidden">{cells}</div>'
-
-
-def _render_price_card(facts: StatusFacts, now: datetime) -> None:
     view = cards.price_view(facts)
     sun = cards.pv_days(facts)
-    if view is None:
-        return
     with _card():
-        st.markdown(f"**{cards.price_line(view, now)}**")
-        st.markdown(_price_strip_html(view), unsafe_allow_html=True)
-        st.caption("Nächste 24 Stunden: grün günstig, gelb mittel, rot teuer.")
+        st.markdown("**So plant Earnie**")
+        if steps:
+            st.markdown("  \n".join(cards.step_label(step, now) for step in steps))
+        else:
+            st.caption("Im Plan der nächsten 24 Stunden ändert sich nichts.")
+        if view is not None:
+            st.write(cards.price_line(view, now))
         if sun is not None:
             tomorrow = "noch offen" if sun.tomorrow_kwh is None else f"{sun.tomorrow_kwh:.0f} kWh"
             st.write(f"☀️ Sonne heute noch {sun.today_rest_kwh:.0f} kWh · morgen {tomorrow}")
+        with st.expander("Die nächsten 24 Stunden im Bild", key="cockpit_day_open"):
+            _render_axis(facts, state, evs, now)
 
 
 def _render_absence_card(state: dict | None, now: datetime) -> None:
@@ -272,8 +296,50 @@ def _render_absence_card(state: dict | None, now: datetime) -> None:
         inputs.render_absence_input(state, now, heading=False)
 
 
+def _savings_title() -> tuple[str, str]:
+    """(page title with the total saving, line below it: since when, or why there is no figure)."""
+    from ui.ledger_kpi import LedgerKpiNotice, load_ledger_kpi
+    from ui.saving_text import saving_text
+
+    if demo.active():
+        example = demo.day()
+        title = f"{_PAGE_TITLE} · :small[{saving_text(example.savings_euro)}]"
+        return title, f"Mit Earnie gespart seit {example.savings_since:%d.%m.%Y} (Beispielwert)"
+    kpi = load_ledger_kpi()
+    if isinstance(kpi, LedgerKpiNotice):
+        return _PAGE_TITLE, kpi.text
+    since = f"{kpi.chain_start:%d.%m.%Y}"
+    if kpi.days == 0:
+        return _PAGE_TITLE, f"Mit Earnie gespart: noch kein abgeschlossener Tag, Zählung seit {since}."
+    if kpi.total_euro is None:
+        return _PAGE_TITLE, f"Mit Earnie gespart: nicht auswertbar, Zählung seit {since}."
+    return f"{_PAGE_TITLE} · :small[{saving_text(kpi.total_euro)}]", f"Vergleich mit und ohne Earnie seit {since}"
+
+
+def _render_savings_card() -> None:
+    """The savings chart of the Monitor; built only while the card is open."""
+    card = st.expander("**💶 Mit Earnie gespart**", key=SAVINGS_OPEN_KEY, on_change="rerun")
+    if not card.open:
+        return
+    with card:
+        if demo.active():
+            demo.render_savings(demo.day())
+            st.caption("Den Verlauf als Chart gibt es nur mit einer echten Anlage.")
+            return
+        from runtime_store.optimization_history import HistoryReadError
+        from ui.history_read_error import show_history_read_error
+        from ui.live_mode import render_savings_chart
+
+        try:
+            render_savings_chart(chart_key="cockpit_savings_chart")
+        except HistoryReadError as exc:
+            show_history_read_error(exc, what="Ersparnis")
+
+
 def render() -> None:
-    render_page_title_with_help(_PAGE_TITLE, _HELP, key="home_scope_help", page_docs_key="cockpit")
+    title, savings_line = _savings_title()
+    render_page_title_with_help(title, _HELP, key="home_scope_help", page_docs_key="cockpit")
+    st.caption(savings_line)
     if demo.active():
         demo.render_playing(_render_content)
     else:
@@ -290,16 +356,13 @@ def _render_content() -> None:
     lives = ev_lives(evs)
     facts = with_plugs(facts, lives)
     _render_status_card(cockpit_status(facts), planned_at, power is not None, now)
-    _render_flow_card(power)
-    _render_savings_card(now)
-    if _has_house_battery():
-        _render_battery_card(facts)
+    _render_flow_card(power, lives)
     state = inputs.load_inputs_state()
     for ev in evs:
         _render_ev_card(state, ev, now, lives[str(ev["id"])])
-    _render_next_card(facts, now)
-    _render_price_card(facts, now)
     _render_absence_card(state, now)
+    _render_plan_card(facts, state, evs, now)
+    _render_savings_card()
     if demo.active():
         return
     from ui.navigation import nav_page

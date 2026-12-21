@@ -1,4 +1,4 @@
-"""Day axis of Cockpit prototype B „Mein Tag“ (P6): model and figure."""
+"""Day axis of the Cockpit card „So plant Earnie“ (P6): model and figure."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -79,7 +79,7 @@ def test_figure_has_one_trace_per_row_and_the_markers():
 
 
 def test_price_row_flat_price_is_one_band():
-    """Review bug (also „Mein Tag“): a fixed price was drawn as 24 h „teuer“."""
+    """Review bug (also on the day axis): a fixed price was drawn as 24 h „teuer“."""
     axis = _axis([_slot(i, price_ct=30.0) for i in range(96)])
     assert set(axis.price_band) == {cards.PRICE_MID}
 

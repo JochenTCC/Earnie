@@ -1,6 +1,6 @@
-"""AppTest of the Cockpit demo mode (P7, P7b): both pages without a backend, inputs only in the session.
+"""AppTest of the Cockpit demo mode (P7, P7b): the page without a backend, inputs only in the session.
 
-Every backend read the pages use outside demo mode raises here, so a page that still reached
+Every backend read the page uses outside demo mode raises here, so a page that still reached
 one would fail. The inputs file and the house profile must stay untouched.
 """
 from __future__ import annotations
@@ -68,8 +68,9 @@ def test_cockpit_shows_the_example_house(files):
     assert "Beispielhaus" in text and "17:30" in text
     assert "Die Batterie versorgt gerade das Haus" in text
     assert "**🚗 Familienauto** · angeschlossen · 35 % · ca. 110 km" in text
-    assert "**🔋 Batterie** · 96 % ▼ versorgt das Haus" in text
-    assert [m.value for m in at.metric] == ["312,00 €"]
+    picture = json.loads(at.get("bidi_component")[0].proto.json)["markup"]
+    assert "gibt 96%" in picture and "Familie… 35%" in picture
+    assert at.title[0].value == "🏡 Cockpit · :small[312,00 € gespart]"
     assert not at.get("page_link"), "keine Links zu Monitor oder Startseite im Demo-Modus"
     _untouched(files)
 
@@ -97,8 +98,8 @@ def test_week_plan_stays_in_the_session(files):
     _untouched(files)
 
 
-def test_mein_tag_moves_the_ready_marker(files):
-    at = AppTest.from_file(str(_SCRIPTS / "run_page_home_day.py")).run(timeout=30)
+def test_the_time_axis_moves_the_ready_marker(files):
+    at = _cockpit()
     assert not at.exception, at.exception
     assert "Beispielhaus" in _texts(at)
     assert len(at.get("plotly_chart")) == 1

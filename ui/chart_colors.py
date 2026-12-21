@@ -420,3 +420,13 @@ COCKPIT_DAY_BATTERY_CHARGE = COLOR_ESS_UNDERLAY_CHARGE
 COCKPIT_DAY_BATTERY_DISCHARGE = COLOR_ESS_UNDERLAY_DISCHARGE
 COCKPIT_DAY_EV = color_from_hsl(270.0, 55.0, 60.0)
 COCKPIT_DAY_HEAT = color_from_hsl(25.0, 80.0, 55.0)
+
+# --- Earnie-Farben --------------------------------------------------------------
+# Wie auf earnie-hems.com: Kopfzeile (Goldverlauf), Titel, Linien, Überschriften.
+
+BRAND_GOLD = "#FFD700"
+BRAND_GOLD_DARK = "#B8960C"
+BRAND_GREEN = "#228B22"
+BRAND_LIME = "#32CD32"
+BRAND_SLATE = "#2F4F4F"
+BRAND_WHITE = "#FFFFFF"

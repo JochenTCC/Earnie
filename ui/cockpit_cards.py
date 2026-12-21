@@ -7,10 +7,9 @@ slots of ``StatusFacts`` (from the current slot on) and live values the page pas
 - ``price_view``: price now, cheapest two hours of the coming day, a strip in thirds.
 - ``pv_days``: planned sun energy for the rest of today and for tomorrow.
 - ``ev_reach_km``: estimated reach from SoC and capacity with a fixed consumption.
-- ``flow_lines``: the live power flow as a few plain lines (sun, grid, battery, house).
 
-Wording as in the status sentence: plain words, prices in ct, times of day. Only the flow
-and the PV energy show kW / kWh, as measured or planned amounts.
+Wording as in the status sentence: plain words, prices in ct, times of day. Only the PV
+energy shows kWh, as planned amounts.
 """
 from __future__ import annotations
 
@@ -213,25 +212,3 @@ def ev_reach_km(soc_percent: float | None, capacity_kwh: float | None) -> int | 
 
 
 # --- live flow ------------------------------------------------------------------------------
-
-
-def flow_lines(power: dict[str, float]) -> list[str]:
-    """Live power (``ehal_live.read_live_power_kw``: grid + = import, battery + = discharge)."""
-    from ui.number_format import format_decimal
-
-    def kw(value: float) -> str:
-        return f"{format_decimal(abs(value), 1)} kW"
-
-    lines = [f"☀️ Sonne {kw(power['pv'])}" if power["pv"] > _ACTIVE_KW else "☀️ Sonne: keine"]
-    grid = power["grid"]
-    if grid > _ACTIVE_KW:
-        lines.append(f"🔌 Netz: Bezug {kw(grid)}")
-    elif grid < -_ACTIVE_KW:
-        lines.append(f"🔌 Netz: Einspeisung {kw(grid)}")
-    battery = power["battery"]
-    if battery > _ACTIVE_KW:
-        lines.append(f"🔋 Batterie gibt {kw(battery)} ab")
-    elif battery < -_ACTIVE_KW:
-        lines.append(f"🔋 Batterie lädt mit {kw(battery)}")
-    lines.append(f"🏠 Haus braucht {kw(power['house'])}")
-    return lines

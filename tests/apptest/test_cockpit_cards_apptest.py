@@ -1,6 +1,7 @@
-"""AppTest smoke of Cockpit prototype A (P5): the cards with a plan, a battery and an EV."""
+"""AppTest smoke of the Cockpit: the cards with a plan, a battery and an EV."""
 from __future__ import annotations
 
+import json
 from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -39,6 +40,7 @@ def _facts(now: datetime, *, plan: bool = True) -> StatusFacts:
 
 @pytest.fixture
 def page(tmp_path, monkeypatch):
+    from ui import cockpit_energy_now as energy
     from ui import cockpit_inputs_panel as inputs
     from ui.pages import page_home
 
@@ -55,6 +57,11 @@ def page(tmp_path, monkeypatch):
     monkeypatch.setattr(page_home, "battery_soc", lambda: 64.0)
     monkeypatch.setattr(page_home, "_ev_live", lambda _ev: state["ev"])
     monkeypatch.setattr(inputs, "_ev_consumers", lambda: [dict(_EV)])
+    monkeypatch.setattr("ui.sankey._sankey_breakdown_consumers", lambda: [dict(_EV)])
+    monkeypatch.setattr(energy, "_measured_kw", lambda: {"e_golf": 0.0})
+    monkeypatch.setattr(energy, "_pv_field_kw", lambda: None)
+    monkeypatch.setattr(energy, "_battery_socs", lambda: (64.0,))
+    monkeypatch.setattr(energy, "_dynamic_ev_ids", lambda: set())
     for name in ("marker_get_evcs_ready_by_time", "marker_get_evcs_limit_soc",
                  "marker_get_evcs_soc_min_immediate"):
         monkeypatch.setattr(ehal_marker_resolve, name, lambda _c: "")
@@ -68,16 +75,37 @@ def _texts(at: AppTest) -> str:
     return "\n".join(parts)
 
 
+def _picture(at: AppTest) -> str:
+    """Markup of the hexagon field; a component, since ``st.html`` strips SVG (found in the browser)."""
+    return "".join(json.loads(c.proto.json)["markup"] for c in at.get("bidi_component"))
+
+
+def test_an_unplugged_car_leaves_a_free_wallbox(page):
+    page["ev"] = (False, 50.0, 40.0)
+    picture = _picture(AppTest.from_file(str(_SCRIPT)).run(timeout=30))
+    assert "Wallbox" in picture and "frei" in picture and "Golf" not in picture
+
+
+def test_dead_meters_show_a_warning_instead_of_the_picture(page):
+    page["power"] = {"pv": 0.0, "grid": 0.0, "battery": 0.0, "house": 0.0}
+    at = AppTest.from_file(str(_SCRIPT)).run(timeout=30)
+    assert not at.exception, at.exception
+    assert not at.get("bidi_component")
+    assert any("0 kW" in w.value for w in at.warning)
+
+
 def test_cards_render_in_order(page):
     at = AppTest.from_file(str(_SCRIPT)).run(timeout=30)
     assert not at.exception, at.exception
     text = _texts(at)
-    order = ["Die Sonne lädt gerade die Batterie", "Energie gerade", "**🔋 Batterie**",
-             "**🚗 Golf**", "Als Nächstes", "Jetzt 30 ct", "🏖️ Abwesenheit"]
+    order = ["Die Sonne lädt gerade die Batterie", "Energie gerade", "**🚗 Golf**",
+             "🏖️ Abwesenheit", "So plant Earnie", "Jetzt 30 ct"]
     positions = [text.find(item) for item in order]
     assert all(p >= 0 for p in positions), list(zip(order, positions))
     assert positions == sorted(positions)
-    assert "64 % ▲ lädt" in text
+    picture = _picture(at)
+    assert "<svg" in picture and not at.get("html")
+    assert "lädt 64%" in picture and "Golf 50%" in picture
     assert "angeschlossen · 50 % · ca. 110 km" in text
     assert "verbunden" in text
 
@@ -100,7 +128,9 @@ def test_without_plan_and_live_values_the_cards_say_so(page):
     assert "Stecker unbekannt" in text
     assert "Jetzt " not in text  # no price card without a plan
     # Review bug: the next-steps card said „ändert sich nichts“ although there is no plan.
-    assert "Als Nächstes" not in text
+    assert "So plant Earnie" not in text
+    assert not at.get("plotly_chart")
+    assert "🔋 Batterie · 64 % voll" in text
     assert "ändert sich nichts" not in text
 
 
@@ -113,4 +143,55 @@ def test_missing_devices_have_no_card(page, monkeypatch):
     at = AppTest.from_file(str(_SCRIPT)).run(timeout=30)
     assert not at.exception
     text = _texts(at)
-    assert "**🔋 Batterie**" not in text and "**🚗" not in text
+    assert "% voll" not in text and "**🚗" not in text
+
+
+def test_the_time_axis_is_part_of_the_plan_card(page):
+    at = AppTest.from_file(str(_SCRIPT)).run(timeout=30)
+    assert len(at.get("plotly_chart")) == 1
+
+
+def _kpi(**change):
+    from ui.ledger_kpi import LedgerKpi
+
+    figures = dict(chain_start=datetime(2026, 11, 1), days=50, incomplete_days=0, total_euro=81.5,
+                   chain_start_reason="", no_meter_names=(), openems=False)
+    return LedgerKpi(**{**figures, **change})
+
+
+@pytest.mark.parametrize("change, title, line", [
+    ({}, "🏡 Cockpit · :small[81,50 € gespart]", "seit 01.11.2026"),
+    ({"total_euro": -2.0}, "🏡 Cockpit · :small[2,00 € mehr ausgegeben]", "seit 01.11.2026"),
+    ({"days": 0, "total_euro": None}, "🏡 Cockpit", "noch kein abgeschlossener Tag"),
+    ({"total_euro": None}, "🏡 Cockpit", "nicht auswertbar"),
+])
+def test_the_title_names_the_saving(page, monkeypatch, change, title, line):
+    monkeypatch.setattr("ui.ledger_kpi.load_ledger_kpi", lambda: _kpi(**change))
+    at = AppTest.from_file(str(_SCRIPT)).run(timeout=30)
+    assert not at.exception, at.exception
+    assert at.title[0].value == title
+    assert any(line in c.value for c in at.caption)
+
+
+def test_an_unreadable_ledger_is_named_below_the_title(page, monkeypatch):
+    """Review nit: an unreadable savings ledger was shown as „hat noch keine Zahl“."""
+    from ui.ledger_kpi import NOTICE_UNREADABLE, LedgerKpiNotice
+
+    monkeypatch.setattr(
+        "ui.ledger_kpi.load_ledger_kpi", lambda: LedgerKpiNotice(NOTICE_UNREADABLE, is_warning=True)
+    )
+    at = AppTest.from_file(str(_SCRIPT)).run(timeout=30)
+    assert at.title[0].value == "🏡 Cockpit"
+    assert NOTICE_UNREADABLE in [c.value for c in at.caption]
+
+
+def test_the_savings_chart_is_built_only_when_the_card_is_open(page, monkeypatch):
+    drawn = []
+    monkeypatch.setattr("ui.live_mode.render_savings_chart", lambda *, chart_key: drawn.append(chart_key))
+    at = AppTest.from_file(str(_SCRIPT)).run(timeout=30)
+    assert not at.exception, at.exception
+    assert drawn == []
+    at.session_state["cockpit_savings_open"] = True
+    at.run(timeout=30)
+    assert not at.exception, at.exception
+    assert drawn == ["cockpit_savings_chart"]

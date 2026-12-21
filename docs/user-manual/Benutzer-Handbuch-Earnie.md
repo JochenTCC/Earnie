@@ -501,16 +501,16 @@ Die Abschnitte folgen der Navigation: zuerst die Seiten unter **Betrieb** (Cockp
 
 Das **Cockpit** unter **Betrieb → Cockpit** ist die Alltagsansicht für den Haushalt. Es zeigt Karten untereinander, am Handy in einer Spalte. Der Link **Zum Monitor** unten führt zur ausführlichen Ansicht mit allen Charts.
 
-1. **Was Earnie gerade tut:** ein Satz mit Grund, z. B. „Die Sonne lädt gerade die Batterie.“, darunter die Uhrzeit des letzten Plans und ob Earnie die Anlage erreicht.
-2. **Energie gerade:** Sonne, Netz (Bezug oder Einspeisung), Batterie und Hausverbrauch, live gemessen.
-3. **Mit Earnie gespart:** dieselbe Zahl wie im Monitor, aus dem Ersparnis-Buch.
-4. **Batterie:** Ladestand und ob sie gerade lädt, das Haus versorgt oder wartet.
-5. **Je E-Auto:** angeschlossen oder nicht, Ladestand und eine geschätzte Reichweite („ca.“, mit 18 kWh je 100 km gerechnet), darunter die Eingaben.
-6. **Als Nächstes:** die nächsten Schritte aus dem Plan der kommenden 24 Stunden, z. B. „17 Uhr · 🔋 versorgt das Haus“.
-7. **Preis und Sonne:** der Preis jetzt, die günstigsten zwei Stunden der kommenden 24 Stunden, ein Farbstreifen (grün günstig, gelb mittel, rot teuer) und die geplante Sonnenenergie für den Rest von heute und für morgen. Schwankt der Preis um weniger als 2 ct (z. B. bei einem Festpreis), ist der Streifen ganz gelb und die günstigsten zwei Stunden fehlen.
-8. **Abwesenheit:** siehe unten.
+Neben dem Seitentitel steht, wie viel du mit Earnie insgesamt gespart hast, darunter seit wann gezählt wird. Es ist dieselbe Zahl wie im Monitor, aus dem Ersparnis-Buch. Gibt es noch keine Zahl, steht dort der Grund.
 
-Fehlt ein Gerät, fehlt seine Karte. Ohne aktuellen Plan sagt der erste Satz das, und die Karten „Als Nächstes“ sowie Preis und Sonne fehlen. Kann Earnie einen Live-Wert nicht lesen, steht das auf der Karte.
+1. **Was Earnie gerade tut:** ein Satz mit Grund, z. B. „Die Sonne lädt gerade die Batterie.“, darunter die Uhrzeit des letzten Plans und ob Earnie die Anlage erreicht.
+2. **Energie gerade:** ein Bild deiner Anlage auf Sechseckfeldern, live gemessen, siehe [Energie gerade](#energie-gerade).
+3. **Je E-Auto:** angeschlossen oder nicht, Ladestand und eine geschätzte Reichweite („ca.“, mit 18 kWh je 100 km gerechnet), darunter die Eingaben.
+4. **Abwesenheit:** siehe unten.
+5. **So plant Earnie:** die nächsten Schritte aus dem Plan der kommenden 24 Stunden, z. B. „17 Uhr · 🔋 versorgt das Haus“, der Preis jetzt, die günstigsten zwei Stunden und die geplante Sonnenenergie für den Rest von heute und für morgen. Schwankt der Preis um weniger als 2 ct (z. B. bei einem Festpreis), fehlen die günstigsten zwei Stunden. **Die nächsten 24 Stunden im Bild** klappt die [Zeitachse](#zeitachse-im-cockpit) auf.
+6. **Mit Earnie gespart:** aufgeklappt die Ersparnis mit dem Chart „Ersparnis“ aus dem Monitor (Chart 2).
+
+Fehlt ein Gerät, fehlt seine Karte. Ohne aktuellen Plan sagt der erste Satz das, und die Karte „So plant Earnie“ fehlt. Kann Earnie einen Live-Wert nicht lesen, steht das auf der Karte.
 
 **Eingaben:** Im Cockpit lassen sich die Alltagswünsche einstellen, die sonst nur die Smarthome-Oberfläche anbietet. Je E-Auto:
 
@@ -527,23 +527,36 @@ Unter jeder Eingabe steht, woher der gültige Wert kommt: „im Cockpit geänder
 
 Sind die gespeicherten Eingaben nicht lesbar, zeigt das Cockpit den Fehler und **Eingaben zurücksetzen**; Earnie plant bis dahin ohne die Cockpit-Werte.
 
-### Mein Tag
+#### Energie gerade
 
-**Betrieb → Mein Tag** zeigt dieselben Daten wie das Cockpit auf einer Zeitachse über die nächsten 24 Stunden. Oben steht derselbe Satz wie im Cockpit, darunter untereinander auf gemeinsamer Zeitachse:
+Oben stehen die PV-Felder, in der Mitte Haus und Batterien, unten die Verbraucher. Das Stromnetz steht abgesetzt daneben, weil es nicht zum Haus gehört. Die PV-Felder hängen an einer gemeinsamen Leitung zum Haus, die Verbraucher an einer zweiten; sie zweigt zu jedem Gerät ab. Die Linien bewegen sich in die Richtung, in die der Strom fließt: je dicker, desto mehr Leistung. Die Farbe nennt die Hauptquelle: gelb Sonne, grün Batterie, weiß Netz. Eine dünne Linie heißt, dass gerade nichts fließt. Sind in deinem Betriebssystem die Animationseffekte ausgeschaltet, steht das Bild still.
+
+- **Haus:** der Verbrauch ohne die Geräte, die einen eigenen Messwert haben.
+- **Batterie:** Fünf Balken zeigen den Ladestand. Beim Laden blinkt der nächste Balken, beim Entladen der oberste gefüllte. Bei mehreren Batterien steht die Leistung für alle zusammen, dann blinkt kein Balken.
+- **E-Auto:** mit Ladestand, wenn Earnie ihn lesen kann. Ist kein Auto angesteckt, steht dort eine freie Wallbox. Ohne Stecker-Signal zeigt Earnie immer das Auto. Können Autos an verschiedenen Wallboxen laden, steht je Wallbox ein Feld; „Auto ?“ heißt, dass Earnie das angesteckte Auto noch nicht erkannt hat.
+- **„kein Wert“:** Das Gerät hat keinen eigenen Messwert, sein Verbrauch steckt beim Haus.
+- **PV-Felder:** Zwei oder drei Felder erscheinen einzeln, wenn jedes einen Messwert hat und die Summe stimmt, sonst ein Feld mit der Summe.
+- **Mehr als fünf Verbraucher:** Das fünfte Feld fasst die übrigen unter „Weitere“ zusammen.
+
+#### Zeitachse im Cockpit
+
+**So plant Earnie → Die nächsten 24 Stunden im Bild** zeigt untereinander auf gemeinsamer Zeitachse:
 
 - ☀️ die geplante Sonnenleistung,
-- der Preisstreifen (grün günstig, gelb mittel, rot teuer),
+- der Preisstreifen (grün günstig, gelb mittel, rot teuer; bei einem Festpreis ganz gelb),
 - 🔋 wann die Batterie lädt (blau) oder das Haus versorgt (rot),
 - 🚗 wann ein Auto lädt, mit der Marke „⏰ Fertig-Zeit · Ladeziel“,
 - ♨️ wann die Wärmepumpe läuft.
 
-Eine senkrechte Linie markiert „jetzt“. Eine Zeile fehlt, wenn es das Gerät nicht gibt und der Plan es nicht nutzt. Darunter stehen Kacheln mit dem Ladestand von Batterie und Autos und der Ersparnis; **Laden und Abwesenheit einstellen** klappt dieselben Eingaben auf wie im [Cockpit](#cockpit). Ohne aktuellen Plan zeigt die Seite keine Zeitachse. Als Startseite wählbar sind nur Cockpit und Monitor.
+Eine senkrechte Linie markiert „jetzt“. Eine Zeile fehlt, wenn es das Gerät nicht gibt und der Plan es nicht nutzt.
+
+#### Startseite und Beispielhaus
 
 **Startseite:** Earnie öffnet mit dem Cockpit oder mit dem Monitor. Unten auf beiden Seiten steht, welche der beiden die Startseite ist; auf der anderen legt **Als Startseite verwenden** sie fest. Die Wahl gilt ab dem nächsten Öffnen von Earnie und steht in `config.json` unter `ui.start_page`. Ohne Wahl gilt die Voreinstellung der Installation (Umgebungsvariable `EARNIE_DEFAULT_START_PAGE`, siehe [Container](../einrichtung/container.md)), sonst der Monitor.
 
 Die Seiten haben feste Adressen: `/cockpit` und `/monitor`. Die Startseite öffnet zusätzlich unter der Adresse der App ohne Pfad.
 
-**Beispielhaus (Demo-Modus):** Zum Vorführen ohne eigene Anlage zeigen Cockpit und Mein Tag ein ausgedachtes Haus mit PV, Hausbatterie, Wärmepumpe und einem E-Auto an einem sonnigen Tag, auf den ein trüber folgt. Preise, Wetter und Verbrauch sind erfunden, den Plan dazu rechnet Earnie wie bei einer echten Anlage. Ein blauer Hinweis **Beispielhaus** mit der Uhrzeit steht oben auf beiden Seiten. Die Uhr steht zuerst auf 17:30 Uhr: Das Auto ist gerade heimgekommen. In der Seitenleiste lässt **Zeitraffer → Abspielen** den Tag von 7:00 bis 7:00 Uhr laufen, eine Stunde dauert 8 Sekunden. Der Zeitraffer hält bei jeder Szene an (abschaltbar), und jede Szene lässt sich direkt wählen. Am Ende stehen die Stromkosten dieses Tages neben denen desselben Hauses mit demselben Tarif, aber ohne Earnie: Dort lädt das Auto sofort nach dem Anstecken, die Wärmepumpe läuft gleichmäßig, und die Batterie nimmt nur Sonnenstrom auf. Daneben steht, wie voll die Batterie in beiden Häusern noch ist. Es ist ein einzelner Beispieltag, kein Durchschnitt; die Ersparnis von 312 € ist ebenfalls nur ein Beispielwert. Alle Eingaben und der Wochenplan lassen sich bedienen: Nach einer Änderung von Fertig-Zeit, Ladeziel oder **Jetzt laden** plant Earnie den Rest des Tages neu. Die Abwesenheit ändert nur den Status-Satz. Ein Sprung zu einer früheren Szene und **Neue Testperson** löschen die Eingaben. Die Eingaben gelten nur im geöffneten Browser-Tab, nichts davon wird gespeichert. Der Link zum Monitor und die Startseiten-Wahl fehlen. Eingeschaltet wird der Demo-Modus mit der Umgebungsvariable `EARNIE_COCKPIT_DEMO=1` (siehe [Container](../einrichtung/container.md#beispielhaus-für-vorführungen)).
+**Beispielhaus (Demo-Modus):** Zum Vorführen ohne eigene Anlage zeigt das Cockpit ein ausgedachtes Haus mit PV, Hausbatterie, Wärmepumpe und einem E-Auto an einem sonnigen Tag, auf den ein trüber folgt. Preise, Wetter und Verbrauch sind erfunden, den Plan dazu rechnet Earnie wie bei einer echten Anlage. Ein blauer Hinweis **Beispielhaus** mit der Uhrzeit steht oben auf der Seite. Die Uhr steht zuerst auf 17:30 Uhr: Das Auto ist gerade heimgekommen. In der Seitenleiste lässt **Zeitraffer → Abspielen** den Tag von 7:00 bis 7:00 Uhr laufen, eine Stunde dauert 8 Sekunden. Der Zeitraffer hält bei jeder Szene an (abschaltbar), und jede Szene lässt sich direkt wählen. Am Ende stehen die Stromkosten dieses Tages neben denen desselben Hauses mit demselben Tarif, aber ohne Earnie: Dort lädt das Auto sofort nach dem Anstecken, die Wärmepumpe läuft gleichmäßig, und die Batterie nimmt nur Sonnenstrom auf. Daneben steht, wie voll die Batterie in beiden Häusern noch ist. Es ist ein einzelner Beispieltag, kein Durchschnitt; die Ersparnis von 312 € ist ebenfalls nur ein Beispielwert. Alle Eingaben und der Wochenplan lassen sich bedienen: Nach einer Änderung von Fertig-Zeit, Ladeziel oder **Jetzt laden** plant Earnie den Rest des Tages neu. Die Abwesenheit ändert nur den Status-Satz. Ein Sprung zu einer früheren Szene und **Neue Testperson** löschen die Eingaben. Die Eingaben gelten nur im geöffneten Browser-Tab, nichts davon wird gespeichert. Der Link zum Monitor, die Startseiten-Wahl und der Chart unter **Mit Earnie gespart** fehlen. Eingeschaltet wird der Demo-Modus mit der Umgebungsvariable `EARNIE_COCKPIT_DEMO=1` (siehe [Container](../einrichtung/container.md#beispielhaus-für-vorführungen)).
 
 ### Monitor
 
