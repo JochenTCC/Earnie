@@ -167,6 +167,37 @@ def price_view(facts: StatusFacts) -> PriceView | None:
     )
 
 
+@dataclass(frozen=True)
+class GridPrices:
+    """Prices of the current slot in ct/kWh with their band; good for the user is ``PRICE_LOW``."""
+
+    buy_ct: float  # with grid fee and VAT, as in the plan
+    buy_band: str
+    sell_ct: float | None  # None: the plan carries no feed-in price
+    sell_band: str
+
+
+def grid_prices(facts: StatusFacts) -> GridPrices | None:
+    """Buying and selling now, rated against the coming ``PRICE_DAY``; ``None`` without a plan."""
+    if facts.no_plan or not facts.slots:
+        return None
+    now_slot = facts.slots[0]
+    day = [s for s in facts.slots if s.start < now_slot.start + PRICE_DAY]
+    sell_ct = now_slot.feed_in_ct
+    sell_band = PRICE_MID
+    if sell_ct is not None:
+        # A high feed-in price is the good one, so rate the negated prices.
+        sell_band = price_bands([-s.feed_in_ct for s in day if s.feed_in_ct is not None])[0]
+        if sell_ct < 0:
+            sell_band = PRICE_HIGH  # selling costs money
+    return GridPrices(
+        buy_ct=now_slot.price_ct,
+        buy_band=price_bands([s.price_ct for s in day])[0],
+        sell_ct=sell_ct,
+        sell_band=sell_band,
+    )
+
+
 def price_line(view: PriceView, now: datetime) -> str:
     text = f"Jetzt {_ct(view.now_ct)}"
     if view.cheapest_start is not None and view.cheapest_avg_ct is not None:

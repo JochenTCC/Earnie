@@ -10,6 +10,7 @@ import pytest
 from ui import cockpit_energy_now as energy
 from ui import cockpit_hexfield as field
 from ui.chart_colors import BRAND_GOLD, BRAND_WHITE
+from ui.cockpit_cards import PRICE_HIGH, PRICE_MID, GridPrices
 
 _CAR = field.Consumer(field.KIND_EV, "Golf", 7.4, soc=42.0)
 _NOW = field.EnergyNow(
@@ -189,6 +190,70 @@ def test_one_bar_flashes_while_power_flows(soc, kw, css):
 def test_no_bar_flashes_when_only_the_sum_of_two_batteries_is_known():
     two = _svg(replace(_NOW, battery_socs=(64.0, 20.0), battery_kw=-2.0))
     assert not [g for g in two.iter("g") if g.get("class")]
+
+
+_PRICES = GridPrices(buy_ct=34.0, buy_band=PRICE_HIGH, sell_ct=8.0, sell_band=PRICE_MID)
+
+
+@pytest.mark.parametrize("grid_kw, line, sentence", [
+    (2.0, "−68 ct/h", "Bezug kostet gerade 68 ct pro Stunde (2,0 kW zu 34,0 ct/kWh)."),
+    (12.0, "−4,08 €/h", "Bezug kostet gerade 4,08 € pro Stunde (12,0 kW zu 34,0 ct/kWh)."),
+    (-0.5, "+4,0 ct/h", "Einspeisung bringt gerade 4,0 ct pro Stunde (0,5 kW zu 8,0 ct/kWh)."),
+])
+def test_the_grid_shows_what_it_costs_or_earns(grid_kw, line, sentence):
+    now = replace(_NOW, grid_kw=grid_kw, prices=_PRICES)
+    labels = _labels(now)
+    assert line in labels and "↓ 34,0 ct" in labels and "↑ 8,0 ct" in labels
+    assert field.money_text(now) == sentence
+
+
+def test_negative_prices_turn_cost_and_earning_around():
+    prices = replace(_PRICES, buy_ct=-5.0, sell_ct=-3.0)
+    assert field.money_text(replace(_NOW, grid_kw=2.0, prices=prices)).startswith("Bezug bringt gerade 10 ct")
+    assert field.money_text(replace(_NOW, grid_kw=-2.0, prices=prices)).startswith("Einspeisung kostet gerade 6,0 ct")
+
+
+@pytest.mark.parametrize("change", [
+    {"prices": None}, {"grid_kw": 0.0, "prices": _PRICES},
+    {"grid_kw": -2.0, "prices": replace(_PRICES, sell_ct=None)},
+])
+def test_no_amount_without_a_price_or_without_power(change):
+    now = replace(_NOW, **change)
+    assert field.money_text(now) is None
+    assert not [label for label in _labels(now) if label.endswith("/h")]
+
+
+@pytest.mark.parametrize("pv", [1, 2, 3])
+@pytest.mark.parametrize("consumers", [0, 2, 5])
+def test_price_tags_overlap_no_other_label(pv, consumers):
+    tiles = tuple(field.Consumer(field.KIND_DEVICE, "Waschmaschine", 11.0) for _ in range(consumers))
+    prices = replace(_PRICES, buy_ct=-134.5, sell_ct=-12.5)
+    now = replace(_NOW, pv_kw=(10.5,) * pv, consumers=tiles, prices=prices, grid_kw=11.5)
+    left = float(_svg(now).get("viewBox").split()[0])
+    boxes = _label_boxes(now)
+    assert min(x for x, *_ in boxes) >= left
+    for i, (x, y, w, h) in enumerate(boxes):
+        for x2, y2, w2, h2 in boxes[i + 1:]:
+            assert x + w <= x2 or x2 + w2 <= x or y + h <= y2 or y2 + h2 <= y, (x, y, x2, y2)
+
+
+@pytest.mark.parametrize("cloud, kind", [
+    (None, field.SKY_UNKNOWN), (0.0, field.SKY_CLEAR), (24.0, field.SKY_CLEAR),
+    (25.0, field.SKY_PARTLY), (79.0, field.SKY_PARTLY), (80.0, field.SKY_OVERCAST), (100.0, field.SKY_OVERCAST),
+])
+def test_sky_kind(cloud, kind):
+    assert field.sky_kind(cloud) == kind
+
+
+@pytest.mark.parametrize("dark, light", [(False, field._SUN_SHAPE), (True, field._MOON_SHAPE)])
+def test_the_sky_shows_the_forecast(dark, light):
+    def shapes(cloud: float | None) -> list[str]:
+        svg = _svg(replace(_NOW, dark=dark, cloud_pct=cloud, pv_kw=(0.0,)))
+        return [p.get("d") for p in svg.iter("path") if p.get("transform")]
+
+    assert shapes(None) == [light] and shapes(10.0) == [light]
+    assert shapes(50.0) == [light, field._CLOUD_SHAPE]
+    assert shapes(95.0) == [field._CLOUD_SHAPE] * 2
 
 
 def test_names_are_escaped():

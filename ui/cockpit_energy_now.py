@@ -9,6 +9,7 @@ only when the plug signal says so (unknown = the car stays, without a claim).
 from __future__ import annotations
 
 import logging
+from datetime import datetime, timezone
 
 import config
 from ui import cockpit_demo as demo
@@ -172,6 +173,13 @@ def _battery_socs() -> tuple[float | None, ...]:
     return tuple(by_id.get(str(battery.get("id") or "")) for battery in planning)
 
 
+def _sun_is_down() -> bool:
+    from data.solar_horizon import sun_position
+
+    lat, lon = config.get("LATITUDE", cast=float), config.get("LONGITUDE", cast=float)
+    return sun_position(lat, lon, datetime.now(timezone.utc))[0] < 0
+
+
 def _demo_energy(power: dict[str, float], lives: dict[str, EvLive]) -> field.EnergyNow:
     day = demo.day()
     slot = day.slots[0]
@@ -207,5 +215,5 @@ def energy_now(power: dict[str, float], lives: dict[str, EvLive]) -> field.Energ
             dynamic_ids=dynamic,
             wallbox_rows=_safe("Wallbox-Zuordnung", _wallbox_rows, None) if dynamic else None,
         ),
-        dark=power["pv"] < field.ACTIVE_KW,
+        dark=_safe("Sonnenstand", _sun_is_down, power["pv"] < field.ACTIVE_KW),
     )

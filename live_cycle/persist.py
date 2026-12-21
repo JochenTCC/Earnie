@@ -448,6 +448,19 @@ def _save_run_state(run_payload: dict) -> None:
         note_live_cycle_success()
 
 
+def _known_cloud_cover() -> dict[str, float]:
+    """Cloud cover for the sky in the Cockpit; a failure must not cost the plan its snapshot."""
+    from datetime import datetime, timezone
+
+    from data.outdoor_forecast import known_cloud_cover_pct
+
+    try:
+        return known_cloud_cover_pct(datetime.now(timezone.utc))
+    except Exception as exc:
+        logger.warning("Bewölkung für das Cockpit nicht lesbar: %s", exc)
+        return {}
+
+
 def _save_display_snapshot(
     run_payload: dict,
     savings: SavingsForecast,
@@ -481,6 +494,7 @@ def _save_display_snapshot(
                 planning_matrix=optimization_matrix,
                 planning_window=serialize_planning_window(planning_window),
             )
+            debug_payload["cloud_cover_pct"] = _known_cloud_cover()
             live_optimization_debug.save_debug_snapshot(debug_payload)
             logger.info(
                 "live_optimization_debug: Anzeige-Snapshot gespeichert (%d Sim-Zeilen).",

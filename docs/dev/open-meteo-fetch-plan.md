@@ -130,7 +130,7 @@ same code can serve several locations at once, wherever it runs.
 | P2 | `RefreshPolicy`, 60 min plus new run; EU weather 3 h; stored forecast on failure | → about 24–32 |
 | P3 | Compare 60 min against 3 h: change of forecast and measured yield over 2–3 weeks | → about 8, if equal |
 
-**P1 as built:** a refresh asks for 7 days, or for the longest span a caller needed from the previous
+**P1 as built:** the request also carries `cloud_cover` for the sky in the Cockpit (5 of 10 variables of one call); a gap there never fails the request. A refresh asks for 7 days, or for the longest span a caller needed from the previous
 answer (the PV snow switch asks for up to 16). An hour without a value fails only for the caller
 that reads it; before, one gap anywhere in the answer failed the request. Each process (daemon,
 UI) keeps its own cache, as before.

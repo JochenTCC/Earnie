@@ -1,7 +1,7 @@
 """Open-Meteo-Außentemperatur-Prognose."""
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
 import pytest
@@ -201,7 +201,8 @@ def test_fetch_requests_utc_with_one_past_day_and_one_extra_forecast_day():
     assert seen["past_days"] == 1
     assert seen["forecast_days"] == 8
     assert seen["hourly"] == (
-        "temperature_2m,shortwave_radiation,direct_normal_irradiance,diffuse_radiation"
+        "temperature_2m,shortwave_radiation,direct_normal_irradiance,diffuse_radiation,"
+        "cloud_cover"
     )
     assert "tilt" not in seen and "azimuth" not in seen
 
@@ -215,6 +216,47 @@ def test_answer_with_a_missing_or_short_variable_fails_loud(var):
     del payload["hourly"][var]
     with pytest.raises(ValueError, match=var):
         of._site_weather_from_payload(payload, 47.4, 9.7)
+
+
+@pytest.fixture
+def site_cache(monkeypatch):
+    monkeypatch.setattr(of.config, "get", lambda key, **_kw: {"LATITUDE": 47.4, "LONGITUDE": 9.7}[key])
+    of._SITE_CACHE.clear()
+
+    def _hold(payload: dict) -> None:
+        weather = of._site_weather_from_payload(payload, 47.4, 9.7)
+        of._SITE_CACHE[(47.4, 9.7)] = of._CachedSite(datetime(2026, 10, 24), 7, weather, 2)
+
+    yield _hold
+    of._SITE_CACHE.clear()
+
+
+_NOON = datetime(2026, 10, 24, 12, 20, tzinfo=timezone.utc)
+
+
+def test_known_cloud_cover_comes_from_the_held_forecast(site_cache):
+    clouds = [float(i) for i in range(24)]
+    clouds[13] = None
+    site_cache(_utc_payload("2026-10-24T00:00", [1.0] * 24, cloud_cover=clouds))
+    assert of.known_cloud_cover_pct(_NOON) == {
+        f"2026-10-24T{h}:00:00+00:00": float(h) for h in (12, 14, 15)
+    }
+
+
+def test_known_cloud_cover_never_fetches(site_cache):
+    with patch.object(of, "_fetch_site_weather") as fetch:
+        assert of.known_cloud_cover_pct(_NOON) == {}
+    fetch.assert_not_called()
+
+
+@pytest.mark.parametrize("clouds", [None, [50.0]])
+def test_missing_cloud_cover_does_not_fail_the_weather(site_cache, clouds):
+    payload = _utc_payload("2026-10-24T00:00", [1.0, 2.0])
+    if clouds:
+        payload["hourly"]["cloud_cover"] = clouds
+    site_cache(payload)
+    assert of.known_cloud_cover_pct(datetime(2026, 10, 24, tzinfo=timezone.utc)) == {}
+    assert [value for _stamp, value in _local(payload)] == [1.0, 2.0]
 
 
 def test_an_unfilled_hour_fails_only_for_the_reader_of_that_hour(monkeypatch):

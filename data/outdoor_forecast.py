@@ -34,6 +34,8 @@ HOURLY_GHI_VAR = "shortwave_radiation"
 HOURLY_DNI_VAR = "direct_normal_irradiance"
 HOURLY_DIFFUSE_VAR = "diffuse_radiation"
 SITE_HOURLY_VARS = (HOURLY_TEMP_VAR, HOURLY_GHI_VAR, HOURLY_DNI_VAR, HOURLY_DIFFUSE_VAR)
+# Only for the picture of the sky in the Cockpit: no plan reads it, so a gap never fails a request.
+HOURLY_CLOUD_VAR = "cloud_cover"
 
 
 @dataclass
@@ -47,6 +49,8 @@ class SiteWeather:
     longitude: float
     stamps_utc: list[datetime]
     series: dict[str, list[float | None]]
+    # Cloud cover in % per stamp; ``None`` when the answer carried none.
+    cloud_cover_pct: list[float | None] | None = None
     # (tilt, azimuth, horizon token) → W/m² per stamp, computed on first use.
     tilted: dict[tuple[int, int, str], list[float | None]] = field(default_factory=dict)
 
@@ -157,7 +161,7 @@ def _fetch_site_weather(lat: float, lon: float, *, forecast_days: int) -> SiteWe
         latitude=lat,
         longitude=lon,
         forecast_days=forecast_days,
-        hourly=SITE_HOURLY_VARS,
+        hourly=(*SITE_HOURLY_VARS, HOURLY_CLOUD_VAR),
     )
     return _site_weather_from_payload(payload, lat, lon)
 
@@ -172,11 +176,18 @@ def _site_weather_from_payload(payload, lat: float, lon: float) -> SiteWeather:
         if not times or len(times) != len(values):
             raise ValueError(f"Open-Meteo: hourly {var} unvollständig")
         series[var] = [None if value is None else float(value) for value in values]
+    cloud = hourly.get(HOURLY_CLOUD_VAR) or []
+    if len(cloud) != len(times):
+        logger.warning("Open-Meteo: hourly %s unvollständig, Himmel im Cockpit ohne Wetter", HOURLY_CLOUD_VAR)
+        cloud = None
     return SiteWeather(
         latitude=lat,
         longitude=lon,
         stamps_utc=[datetime.fromisoformat(str(raw)) for raw in times],
         series=series,
+        cloud_cover_pct=(
+            None if cloud is None else [None if value is None else float(value) for value in cloud]
+        ),
     )
 
 
@@ -209,6 +220,26 @@ def _site_weather(lat: float, lon: float, start: datetime, horizon: int) -> Site
     weather = _fetch_site_weather(lat, lon, forecast_days=forecast_days)
     _SITE_CACHE[cache_key] = _CachedSite(now, forecast_days, weather, needed_days)
     return weather
+
+
+def known_cloud_cover_pct(now: datetime, *, hours: int = 3) -> dict[str, float]:
+    """Cloud cover from the hour before ``now`` to ``hours`` ahead, keyed by UTC hour (ISO).
+
+    Reads the site forecast this process already holds and never fetches; empty without one.
+    """
+    lat = round(config.get("LATITUDE", cast=float), 4)
+    lon = round(config.get("LONGITUDE", cast=float), 4)
+    cached = _SITE_CACHE.get((lat, lon))
+    if cached is None or cached.weather.cloud_cover_pct is None:
+        return {}
+    now_utc = now.astimezone(_UTC).replace(tzinfo=None)
+    first, last = now_utc - timedelta(hours=1), now_utc + timedelta(hours=hours)
+    pairs = zip(cached.weather.stamps_utc, cached.weather.cloud_cover_pct, strict=True)
+    return {
+        stamp.replace(tzinfo=_UTC).isoformat(): value
+        for stamp, value in pairs
+        if value is not None and first <= stamp <= last
+    }
 
 
 class _ReplayedResponse:

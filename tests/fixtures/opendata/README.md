@@ -13,6 +13,9 @@ Data sources and licences:
 
 ## Edits after recording
 
+- 2026-12-21, `site_outdoor_forecast`: the request also asks for `cloud_cover` (sky in the Cockpit).
+  Only the request key changed; the stored answer has no `cloud_cover`, so the case also covers an
+  answer without it. Both outputs are unchanged.
 - 2026-12-21, `site_outdoor_forecast` and `site_tilted_forecast`: one request per site instead of
   one per surface (`docs/dev/open-meteo-fetch-plan.md`, P1). The two old forecast responses are
   replaced by one with temperature, GHI, DNI and diffuse irradiance for the same UTC days

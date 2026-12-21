@@ -147,3 +147,26 @@ def test_pv_days_tomorrow_open_when_plan_ends_early():
 )
 def test_ev_reach(soc, capacity, km):
     assert cards.ev_reach_km(soc, capacity) == km
+
+
+# --- grid prices ----------------------------------------------------------------------------
+
+
+def test_grid_prices_rate_a_high_feed_in_price_as_good():
+    slots = _plan(s0={"price_ct": 34.0, "feed_in_ct": 15.0}, s4_40={"price_ct": 12.0, "feed_in_ct": 2.0})
+    prices = cards.grid_prices(_facts(slots))
+    assert prices == cards.GridPrices(34.0, cards.PRICE_HIGH, 15.0, cards.PRICE_LOW)
+
+
+def test_grid_prices_with_fixed_prices_are_all_middle():
+    prices = cards.grid_prices(_facts(_plan()))
+    assert (prices.buy_band, prices.sell_band) == (cards.PRICE_MID, cards.PRICE_MID)
+
+
+def test_grid_prices_selling_below_zero_is_bad_and_a_missing_one_stays_missing():
+    assert cards.grid_prices(_facts(_plan(s0_95={"feed_in_ct": -1.0}))).sell_band == cards.PRICE_HIGH
+    assert cards.grid_prices(_facts(_plan(s0={"feed_in_ct": None}))).sell_ct is None
+
+
+def test_grid_prices_need_a_plan():
+    assert cards.grid_prices(_facts([], no_plan=NO_PLAN_MISSING)) is None

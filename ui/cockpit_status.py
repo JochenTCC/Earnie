@@ -90,6 +90,7 @@ class StatusFacts:
     # Every EV reads „not plugged in“ (the page sets it from its live reads): the plan's EV
     # charging then rests on the arrival forecast.
     ev_unplugged: bool = False
+    cloud_pct: float | None = None  # forecast cloud cover now; None: not known
 
 
 @dataclass(frozen=True)
@@ -136,6 +137,14 @@ def _slot_from_row(row: dict, ev_cols: list[str], heat_cols: list[str]) -> PlanS
     )
 
 
+def cloud_pct_at(by_hour: dict[str, float], now: datetime) -> float | None:
+    """Value of the hour next to ``now`` (UTC ISO keys); ``None`` when none is within an hour."""
+    near = {abs(datetime.fromisoformat(hour) - now): value for hour, value in by_hour.items()}
+    if not near or min(near) > timedelta(hours=1):
+        return None
+    return float(near[min(near)])
+
+
 def status_facts_from_snapshot(
     snapshot: dict[str, Any] | None,
     consumers: list[dict],
@@ -154,8 +163,12 @@ def status_facts_from_snapshot(
     if now.tzinfo is None:
         raise ValueError("now must be timezone-aware")
 
+    cloud_pct = cloud_pct_at((snapshot or {}).get("cloud_cover_pct") or {}, now)
+
     def _facts(no_plan: str | None, slots: tuple[PlanSlot, ...] = ()) -> StatusFacts:
-        return StatusFacts(now=now, connected=connected, absent=absent, no_plan=no_plan, slots=slots)
+        return StatusFacts(
+            now=now, connected=connected, absent=absent, no_plan=no_plan, slots=slots, cloud_pct=cloud_pct,
+        )
 
     if not snapshot or not fresh:
         return _facts(NO_PLAN_MISSING)

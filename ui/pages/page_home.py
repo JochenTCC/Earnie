@@ -168,7 +168,9 @@ def _render_status_card(status: CockpitStatus, planned_at: datetime | None, conn
         st.caption(f"{plan} · {link}")
 
 
-def _render_flow_card(power: dict[str, float] | None, lives: dict[str, tuple]) -> None:
+def _render_flow_card(
+    power: dict[str, float] | None, lives: dict[str, tuple], facts: StatusFacts
+) -> None:
     """„Energie gerade“: the hexagon field with every device and its live power."""
     with _card():
         st.markdown("**Energie gerade**")
@@ -181,8 +183,12 @@ def _render_flow_card(power: dict[str, float] | None, lives: dict[str, tuple]) -
 
             st.warning(dead_telemetry_warning_text())
             return
-        now = energy.energy_now(power, lives)
+        now = replace(
+            energy.energy_now(power, lives), prices=cards.grid_prices(facts), cloud_pct=facts.cloud_pct
+        )
         show_hexfield(hexfield.field_svg(now), key="cockpit_energy_now")
+        if money := hexfield.money_text(now):
+            st.caption(money)
         if any(c.kw is None for c in now.consumers):
             st.caption("„kein Wert“: nicht gemessen, der Verbrauch steckt beim Haus.")
 
@@ -356,7 +362,7 @@ def _render_content() -> None:
     lives = ev_lives(evs)
     facts = with_plugs(facts, lives)
     _render_status_card(cockpit_status(facts), planned_at, power is not None, now)
-    _render_flow_card(power, lives)
+    _render_flow_card(power, lives, facts)
     state = inputs.load_inputs_state()
     for ev in evs:
         _render_ev_card(state, ev, now, lives[str(ev["id"])])

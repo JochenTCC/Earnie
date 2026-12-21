@@ -86,6 +86,22 @@ def test_an_unplugged_car_leaves_a_free_wallbox(page):
     assert "Wallbox" in picture and "frei" in picture and "Golf" not in picture
 
 
+def test_the_grid_names_its_price_and_what_it_costs(page):
+    page["power"] = {"pv": 0.0, "grid": 2.0, "battery": 0.0, "house": 2.0}
+    at = AppTest.from_file(str(_SCRIPT)).run(timeout=30)
+    assert not at.exception, at.exception
+    assert "↓ 30,0 ct" in _picture(at) and "−60 ct/h" in _picture(at)
+    assert any(c.value.startswith("Bezug kostet gerade 60 ct pro Stunde") for c in at.caption)
+
+
+def test_without_a_plan_the_grid_shows_no_price(page):
+    page["plan"] = False
+    page["power"] = {"pv": 0.0, "grid": 2.0, "battery": 0.0, "house": 2.0}
+    at = AppTest.from_file(str(_SCRIPT)).run(timeout=30)
+    assert not at.exception, at.exception
+    assert "2,0 kW" in _picture(at) and " ct" not in _picture(at)
+
+
 def test_dead_meters_show_a_warning_instead_of_the_picture(page):
     page["power"] = {"pv": 0.0, "grid": 0.0, "battery": 0.0, "house": 0.0}
     at = AppTest.from_file(str(_SCRIPT)).run(timeout=30)

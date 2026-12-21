@@ -25,7 +25,11 @@ from ui.chart_colors import (
     BRAND_LIME,
     BRAND_SLATE,
     BRAND_WHITE,
+    COCKPIT_PRICE_HIGH,
+    COCKPIT_PRICE_LOW,
+    COCKPIT_PRICE_MID,
 )
+from ui.cockpit_cards import PRICE_HIGH, PRICE_LOW, PRICE_MID, GridPrices
 
 ACTIVE_KW = 0.05
 MAX_CONSUMERS = 5
@@ -59,10 +63,14 @@ _NIGHT, _INK = BRAND_SLATE, "#132222"
 _TILE, _TILE_EDGE, _TILE_SIDE = BRAND_GREEN, "#4FAE4F", "#145214"
 _CAR = ("#A9F0A9", "#6BDD6B", "#2AA82A")
 _WHITE = (BRAND_WHITE, "#DDE3EE", "#AEB7C9")
+_PRICE_COLOR = {
+    PRICE_LOW: COCKPIT_PRICE_LOW, PRICE_MID: COCKPIT_PRICE_MID, PRICE_HIGH: COCKPIT_PRICE_HIGH,
+}
 _GRAY = ("#C9CEDB", "#8E96AB", "#6A7288")
 _CSS = (
     ".chx text{font-family:ui-monospace,Consolas,Menlo,monospace;font-size:12px;fill:#F4F1E4}"
     ".chx .chx-m{fill:#B9CCCC}"
+    f".chx .chx-p{{fill:{_INK};font-weight:600}}"
     ".chx polygon,.chx rect{shape-rendering:crispEdges}"
     ".chx .chx-in{opacity:0}"
     "@media (prefers-reduced-motion:no-preference){"
@@ -94,6 +102,16 @@ class EnergyNow:
     house_kw: float  # the whole house, consumers included
     consumers: tuple[Consumer, ...]
     dark: bool
+    cloud_pct: float | None = None  # cloud cover of the forecast; None: not known
+    prices: GridPrices | None = None  # None: no current plan, so no price is shown
+
+    @property
+    def grid_ct_per_hour(self) -> float | None:
+        """Money at the present power: < 0 costs, > 0 earns; ``None`` when idle or not known."""
+        if self.prices is None or abs(self.grid_kw) < ACTIVE_KW:
+            return None
+        price = self.prices.buy_ct if self.grid_kw > 0 else self.prices.sell_ct
+        return None if price is None else -self.grid_kw * price
 
     @property
     def rest_kw(self) -> float:
@@ -347,12 +365,58 @@ _DRAW_CONSUMER = {
 }
 
 
-def _sky(x: float, y: float, dark: bool) -> str:
-    shape, color = (
-        ("M6 0h12v4h-6v4h-4v10h4v4h6v4h-12v-4h-4v-18h4z", "#EEF2FF") if dark
-        else ("M4 0h16v4h4v16h-4v4h-16v-4h-4v-16h4z", _SUN)
+SKY_CLEAR, SKY_PARTLY, SKY_OVERCAST, SKY_UNKNOWN = "clear", "partly", "overcast", "unknown"
+_SUN_SHAPE = "M4 0h16v4h4v16h-4v4h-16v-4h-4v-16h4z"
+_MOON_SHAPE = "M6 0h12v4h-6v4h-4v10h4v4h6v4h-12v-4h-4v-18h4z"
+_CLOUD_SHAPE = (
+    "M8 22h-4v-3h-3v-7h3v-3h6v-5h3v-3h12v3h4v4h7v3h4v3h3v6h-3v2z"
+)
+
+
+def sky_kind(cloud_pct: float | None) -> str:
+    if cloud_pct is None:
+        return SKY_UNKNOWN
+    if cloud_pct < 25:
+        return SKY_CLEAR
+    return SKY_PARTLY if cloud_pct < 80 else SKY_OVERCAST
+
+
+def _shape(x: float, y: float, scale: float, shape: str, color: str) -> str:
+    return f'<path transform="translate({x:g} {y:g}) scale({scale:g})" d="{shape}" fill="{color}"/>'
+
+
+def _rays(x: float, y: float) -> str:
+    """Eight pixel rays around (x, y)."""
+    turns = [(math.cos(math.tau * i / 8), math.sin(math.tau * i / 8)) for i in range(8)]
+    return "".join(
+        f'<rect x="{x + 24 * dx - 2.5:.1f}" y="{y + 24 * dy - 2.5:.1f}" width="5" height="5" fill="{_SUN}"/>'
+        for dx, dy in turns
     )
-    return f'<path transform="translate({x:g} {y:g}) scale(.8)" d="{shape}" fill="{color}"/>'
+
+
+def _stars(x: float, y: float) -> str:
+    return "".join(
+        f'<rect x="{x + dx}" y="{y + dy}" width="3" height="3" fill="{BRAND_WHITE}"/>'
+        for dx, dy in ((40, 6), (52, 22), (38, 38))
+    )
+
+
+def _sky(x: float, y: float, dark: bool, cloud_pct: float | None) -> str:
+    """Sun or moon, large in a clear sky, behind a cloud, or clouds alone; about 60 wide."""
+    kind = sky_kind(cloud_pct)
+    shape, color = (_MOON_SHAPE, BRAND_WHITE) if dark else (_SUN_SHAPE, _SUN)
+    cloud = "#8FA3A3" if dark else "#E8EEF0"
+    if kind == SKY_UNKNOWN:
+        return _shape(x, y, 0.8, shape, color)
+    if kind == SKY_CLEAR:
+        around = _stars(x, y) if dark else _rays(x + 28, y + 28)
+        picture = around + _shape(x + 13, y + 13, 1.25, shape, color)
+    elif kind == SKY_PARTLY:
+        picture = _shape(x + 6, y + 2, 1.1, shape, color) + _shape(x + 12, y + 20, 1.05, _CLOUD_SHAPE, cloud)
+    else:
+        back = "#6B7F7F" if dark else "#A9B7BA"
+        picture = _shape(x, y + 4, 0.95, _CLOUD_SHAPE, back) + _shape(x + 12, y + 18, 1.05, _CLOUD_SHAPE, cloud)
+    return f"<g><title>Bewölkung {cloud_pct:.0f} %</title>{picture}</g>"
 
 
 # --- labels and lines -----------------------------------------------------------------------
@@ -467,6 +531,57 @@ def grid_x(consumers: int) -> float:
     return -_W * (2 if consumers > 4 else 1) - _GRID_GAP
 
 
+def _money(ct: float) -> str:
+    """„71 ct“, small sums with a decimal, from one euro on „3,60 €“; without a sign."""
+    from ui.number_format import format_decimal
+
+    amount = abs(ct)
+    if amount >= 99.5:
+        return f"{format_decimal(amount / 100, 2)} €"
+    return f"{format_decimal(amount, 1 if amount < 9.95 else 0)} ct"
+
+
+def _price(ct: float) -> str:
+    from ui.number_format import format_decimal
+
+    return f"{format_decimal(ct, 1 if abs(ct) < 99.95 else 0)} ct"
+
+
+def _price_tag(x: float, y: float, text: str, band: str) -> str:
+    width = len(text) * _CHAR_W + 4
+    return (
+        f'<rect x="{x:g}" y="{y:g}" width="{width:g}" height="{_LINE_H}" fill="{_PRICE_COLOR[band]}"/>'
+        f'<text class="chx-p" x="{x + 2:g}" y="{y + 10:g}">{escape(text)}</text>'
+    )
+
+
+def _price_tags(x: float, prices: GridPrices) -> list[str]:
+    """Above the pylon: ↓ price for buying, ↑ price for selling, coloured by its band."""
+    left, y = x - _W / 2 - 2, -_H / 2 - 2 * _LINE_H - 10
+    tags = [_price_tag(left, y, f"↓ {_price(prices.buy_ct)}", prices.buy_band)]
+    if prices.sell_ct is not None:
+        tags.append(_price_tag(left, y + _LINE_H + 2, f"↑ {_price(prices.sell_ct)}", prices.sell_band))
+    return tags
+
+
+def money_text(now: EnergyNow) -> str | None:
+    """What the grid costs or earns now, as a sentence; ``None`` when nothing flows."""
+    money = now.grid_ct_per_hour
+    if money is None or now.prices is None:
+        return None
+    buying = now.grid_kw > 0
+    price = now.prices.buy_ct if buying else now.prices.sell_ct
+    return (
+        f"{'Bezug' if buying else 'Einspeisung'} {'kostet' if money <= 0 else 'bringt'} gerade "
+        f"{_money(money)} pro Stunde ({_kw(now.grid_kw)} zu {_price(price)}/kWh)."
+    )
+
+
+def _money_line(now: EnergyNow) -> list[str]:
+    money = now.grid_ct_per_hour
+    return [] if money is None else [f"{'−' if money < 0 else '+'}{_money(money)}/h"]
+
+
 def _add_grid(out: _Layers, now: EnergyNow, source: str) -> None:
     kw = now.grid_kw
     x = grid_x(len(now.consumers))
@@ -474,7 +589,9 @@ def _add_grid(out: _Layers, now: EnergyNow, source: str) -> None:
     out.line(x, 0, -kw, _GRID if kw > 0 else source)
     title = "verkauft" if active and kw < 0 else "Netz"
     value = _kw(kw) if active else "Pause"
-    out.device(x, 0, _draw_grid(x, _DEVICE_DY), "Stromnetz", title, value)
+    out.device(x, 0, _draw_grid(x, _DEVICE_DY), "Stromnetz", title, value, *_money_line(now))
+    if now.prices is not None:
+        out.labels.extend(_price_tags(x, now.prices))
 
 
 def _battery_verb(kw: float) -> str:
@@ -540,7 +657,7 @@ def field_svg(now: EnergyNow) -> str:
         f'<div class="chx"><svg viewBox="{left:g} {top:g} {width:g} {height:g}" role="img" '
         f'aria-label="{escape(alt_text(now))}" style="display:block;margin:0 auto;width:100%;'
         f'max-width:{1.35 * width:.0f}px;border-radius:4px;background:{_NIGHT}">'
-        f"{_sky(left + 10, top + 10, now.dark)}{out.markup()}</svg></div>"
+        f"{_sky(left + 8, top + 8, now.dark, now.cloud_pct)}{out.markup()}</svg></div>"
     )
 
 
@@ -551,7 +668,7 @@ def alt_text(now: EnergyNow) -> str:
         parts.append(f"Batterie {'gibt' if now.battery_kw > 0 else 'lädt'} {_kw(now.battery_kw)}")
     parts.append(f"Haus {_kw(now.rest_kw)}")
     parts += [_consumer_alt(c) for c in now.consumers]
-    return "Energie gerade: " + ", ".join(parts)
+    return "Energie gerade: " + ", ".join(parts) + (f". {money_text(now)}" if money_text(now) else "")
 
 
 def _consumer_alt(consumer: Consumer) -> str:
