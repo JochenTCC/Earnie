@@ -192,6 +192,41 @@ def test_stored_files_do_not_tell_the_place(root):
     assert scenarios["scenarios"][0]["settings"]["house_profile_id"] == "haus_1"
 
 
+def test_mail_address_and_place_are_stored_only_on_request(root, tmp_path, capsys):
+    _fill(root)
+    without = _store(root)
+    assert not (without / user_test.CONTACT_FILE).exists()
+
+    _next_person(root)
+    user_test.record_consent(root, now=_NOW, result_mail=" test@example.org ")
+    folder = _store(root)
+    contact = json.loads((folder / user_test.CONTACT_FILE).read_text(encoding="utf-8"))
+    assert contact == {"email": "test@example.org", "place": f"{_PLACE}, Bezirk {_PLACE}, Vorarlberg"}
+    for path in folder.iterdir():
+        text = path.read_text(encoding="utf-8")
+        assert "Testweg" not in text and "47.41427" not in text, path.name
+        if path.name != user_test.CONTACT_FILE:
+            assert "example.org" not in text and _PLACE.lower() not in text.lower(), path.name
+
+    table = tmp_path / "results.csv"
+    assert user_test_results.main(["--root", str(root), "list", "--csv", str(table)]) == 0
+    shown = capsys.readouterr().out
+    assert shown.count("test@example.org") == 1 and f"{folder.parent.name} (Lauf 1): test@" in shown
+    assert "example.org" not in table.read_text(encoding="utf-8-sig")
+
+    user_test.reset_workspace(root)
+    user_test.delete_result(root, folder.parent.name)
+    left = [p for p in root.rglob("*") if p.is_file()]
+    assert not any("example.org" in p.read_text(encoding="utf-8") for p in left)
+
+
+@pytest.mark.parametrize("bad", ["", "test", "test@example", "a b@example.org", "a@example..org"])
+def test_an_invalid_mail_address_is_refused_and_gives_no_consent(root, bad):
+    with pytest.raises(UserTestError, match="gültige E-Mail"):
+        user_test.record_consent(root, now=_NOW, result_mail=bad)
+    assert not user_test.has_consent(root)
+
+
 def test_a_short_place_name_only_replaces_whole_words(root):
     clean = user_test._place_scrubber(
         {"place_label": "Au, Bezirk Bregenz, Vorarlberg", "place_query": "au"}, {"profiles": []}

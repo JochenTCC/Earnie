@@ -17,6 +17,7 @@ from runtime_store.user_test import (
     RESULTS_NAME,
     RETENTION_DAYS,
     UserTestError,
+    contact_of,
     delete_result,
     list_results,
     result_rows,
@@ -45,12 +46,24 @@ def _print_rows(rows: list[dict]) -> None:
         )
 
 
+def _print_contacts(root: Path, results: list[dict]) -> None:
+    """Who wants the result by mail; only on the screen, never in the CSV."""
+    contacts = [(result, contact_of(root, result)) for result in results]
+    if any(contact for _result, contact in contacts):
+        print("\nErgebnis per E-Mail gewünscht:")
+    for result, contact in contacts:
+        if contact:
+            print(f"  {result['id']} (Lauf {result['run']}): {contact['email']}, Ort {contact['place']}")
+
+
 def _list(root: Path, csv_path: Path | None) -> None:
-    rows = result_rows(list_results(root), date.today())
+    results = list_results(root)
+    rows = result_rows(results, date.today())
     if not rows:
         print("Keine gespeicherten Ergebnisse.")
         return
     _print_rows(rows)
+    _print_contacts(root, results)
     print(f"\n{COST_NOTE}. Differenz negativ = günstiger als die bisherigen Tarife.")
     if csv_path is not None:
         write_csv(rows, csv_path)

@@ -130,6 +130,7 @@ that needs new code for merging the results.
 | Stored | Left out |
 | --- | --- |
 | `result.json`: id, date, Earnie version and commit, period, tariffs, costs per scenario, computing time, consent (text version, time) | name, contact, free text |
+| `user_test_contact.json`, only if the person wants the result by mail (2026-12-21): mail address and place name | searched text (may be a street), exact coordinates |
 | `answers.json`: the answers of the assistant | searched text and place name; coordinates rounded to one decimal (about 10 km) |
 | configuration documents (house profile, components, scenarios) | the same place data, uploads, `.env` |
 | `backtesting_log.json`, `backtesting.csv` | `backtesting_window_snapshots.jsonl` (13 to 18 MB per computed month) |
@@ -162,7 +163,15 @@ with a location. **[Proposal]**
   loses the id can then not be matched, and the page says so.
 - The workspace of the person is deleted with the reset, in every case.
 
-**[Open]** The wording of the page and the named contact need the maintainer's approval. This concept is not
+**[Decided 2026-12-21, maintainer]** Text version 2: the page also names the observer's notes (without a
+name, no picture or sound), says that the result lies on Earnie's computer (the person may take part by
+screen sharing) and that the exact entries are deleted right after the test. New: the result by mail on
+request, with a checkbox of its own (not preset); only then the mail address and the place name are stored,
+in a separate file next to the result. `list` shows them on the screen, the CSV never contains them, and
+`delete` removes them with the result. The mail is sent by hand; sent mails and the notes fall under the
+same limit of 90 days and are deleted by hand too. The page says that the costs are calculated after the
+appointment from the stored answers (decided 2026-12-21); storing at „Übernehmen“ and the later
+calculation are not built yet, § 5 and § 6 still describe the calculation during the test. This concept is not
 legal advice.
 
 ## 8. Reading the results

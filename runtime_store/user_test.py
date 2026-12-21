@@ -37,6 +37,7 @@ WORKSPACE_NAME = "workspace"
 RESULTS_NAME = "results"
 WORKSPACE_DIRS = ("config", "runtime", "cache")
 CONSENT_FILE = "user_test_consent.json"
+CONTACT_FILE = "user_test_contact.json"
 STATE_FILE = "user_test_state.json"
 RUN_STARTED_FILE = "user_test_run_started.json"
 RESULT_FILE = "result.json"
@@ -44,7 +45,7 @@ ID_PREFIX = "Testkandidat"
 RETENTION_DAYS = 90
 RESULT_FORMAT_VERSION = 1
 # Changes with every edit of the consent page, so a result says which text was agreed to.
-CONSENT_TEXT_VERSION = 1
+CONSENT_TEXT_VERSION = 2
 # About 10 km: enough for sun and weather, not enough to find a house.
 COORDINATE_DECIMALS = 1
 PLACE_REPLACEMENT = "Ort"
@@ -58,6 +59,7 @@ _LOG_JSON = "backtesting_log.json"
 _LOG_CSV = "backtesting.csv"
 _ID_RE = re.compile(rf"{ID_PREFIX}-(\d{{4}}-\d{{2}}-\d{{2}})-(\d{{2,}})")
 _RUN_RE = re.compile(r"lauf-(\d{2,})")
+_MAIL_RE = re.compile(r"[^@\s]+@[^@\s.]+(\.[^@\s.]+)+")
 _store_lock = threading.Lock()
 
 
@@ -188,7 +190,19 @@ def has_consent(root: Path) -> bool:
     return _runtime_file(root, CONSENT_FILE).is_file()
 
 
-def record_consent(root: Path, *, now: datetime) -> None:
+def record_consent(root: Path, *, now: datetime, result_mail: str | None = None) -> None:
+    """Store the consent; with ``result_mail`` also the address the person wants the result at.
+
+    The address stays in a file of its own, so it reaches neither ``result.json`` nor the CSV.
+    """
+    contact = _runtime_file(root, CONTACT_FILE)
+    if result_mail is None:
+        contact.unlink(missing_ok=True)
+    else:
+        address = result_mail.strip()
+        if len(address) > 254 or not _MAIL_RE.fullmatch(address):
+            raise UserTestError("Bitte geben Sie eine gültige E-Mail-Adresse ein.")
+        _write_json(contact, {"email": address})
     _write_json(
         _runtime_file(root, CONSENT_FILE),
         {"text_version": CONSENT_TEXT_VERSION, "given_at": now.isoformat(timespec="seconds")},
@@ -329,6 +343,12 @@ def _store_run(root: Path, log: dict[str, Any], *, now: datetime, config_matches
         for name, doc in documents.items():
             _write_json(staging / name, scrub(doc))
         _write_json(staging / _LOG_JSON, scrub(log))
+        contact = _runtime_file(root, CONTACT_FILE)
+        if contact.is_file():
+            # Agreed to on the consent page: address and place, but not the searched text (it may
+            # be a street) and no exact coordinates.
+            place = answers["haus"].get("place_label")
+            _write_json(staging / CONTACT_FILE, {**_read_json(contact), "place": place})
         # Scenario names a person typed are in the CSV too; bytes keep encoding and line ends.
         table = (workspace / "runtime" / _LOG_CSV).read_bytes().decode("utf-8")
         (staging / _LOG_CSV).write_bytes(scrub(table).encode("utf-8"))
@@ -471,6 +491,12 @@ def list_results(root: Path) -> list[dict[str, Any]]:
         for result_id in result_ids(root)
         for folder in run_folders(root, result_id)
     ]
+
+
+def contact_of(root: Path, result: dict[str, Any]) -> dict[str, Any] | None:
+    """Address and place of a person who wants the result by mail, else ``None``."""
+    path = root / RESULTS_NAME / result["id"] / f"lauf-{result['run']:02d}" / CONTACT_FILE
+    return _read_json(path) if path.is_file() else None
 
 
 def is_past_retention(result: dict[str, Any], today: date) -> bool:

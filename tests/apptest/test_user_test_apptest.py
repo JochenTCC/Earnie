@@ -86,6 +86,26 @@ def test_starts_empty_with_consent_then_the_assistant(root):
     assert not json.loads(profiles.read_text(encoding="utf-8")).get("profiles")
 
 
+def test_result_by_mail_needs_its_own_consent_and_a_valid_address(root):
+    contact = root / "workspace" / "runtime" / user_test.CONTACT_FILE
+    at = _run(AppTest.from_file(str(_APP)))
+    assert not at.checkbox(key="user_test_wants_mail").value
+    assert not at.text_input
+    _run(at.checkbox(key="user_test_wants_mail").check())
+    assert at.button(key="user_test_start").disabled  # the mail wish alone is no consent
+
+    _run(at.checkbox(key="user_test_consent").check())
+    _run(at.text_input(key="user_test_mail").input("test@"))
+    _run(at.button(key="user_test_start").click())
+    assert any("gültige E-Mail" in e.value for e in at.error)
+    assert not user_test.has_consent(root)
+
+    _run(at.text_input(key="user_test_mail").input("test@example.org"))
+    _run(at.button(key="user_test_start").click())
+    assert _titles(at) == ["Einrichtung"]
+    assert json.loads(contact.read_text(encoding="utf-8")) == {"email": "test@example.org"}
+
+
 def test_from_the_answers_to_the_stored_result_and_the_reset_request(root):
     from setup_assistant.answers import save_answers_document
 

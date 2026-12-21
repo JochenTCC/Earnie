@@ -27,26 +27,35 @@ _log = logging.getLogger(__name__)
 
 # Changing this text needs a new CONSENT_TEXT_VERSION in runtime_store/user_test.py.
 CONSENT_TEXT = f"""
-Sie richten jetzt Earnie für Ihr Haus oder für ein Beispielhaus ein. Danach rechnet Earnie, was
-der Strom mit Ihren bisherigen Tarifen und mit den dynamischen Tarifen der vkw kostet.
+Sie richten jetzt Earnie für Ihr Haus oder für ein Beispielhaus ein. Nach dem Termin rechnen wir aus
+den gespeicherten Angaben, was der Strom mit Ihren bisherigen Tarifen und mit den dynamischen
+Tarifen der vkw kostet.
 
 **Was wird gespeichert?** Ihre Antworten zu Haus, Haushalt, Geräten, E-Auto, Heizung, PV-Anlage,
-Batterie und Stromtarif, die daraus erstellte Konfiguration und das Rechenergebnis. Ihr Name wird
-nicht gespeichert. Den Ort speichern wir nur ungenau: auf etwa 10 km gerundet, ohne Ortsnamen,
-dazu das Netzgebiet.
+Batterie und Stromtarif, die daraus erstellte Konfiguration und später das Rechenergebnis. Nach Ihrem Namen
+fragen wir nicht. Den Ort speichern wir nur ungenau: auf etwa 10 km gerundet, ohne Ortsnamen, dazu
+das Netzgebiet. Ihre genauen Eingaben löschen wir gleich nach dem Test.
+
+**Notizen:** Während des Tests machen wir uns Notizen dazu, wo Sie zögern und was Sie dazu sagen, ohne
+Ihren Namen. Bild oder Ton nehmen wir nicht auf.
+
+**Ergebnis per E-Mail:** Auf Wunsch schicken wir Ihnen Ihr Ergebnis nach dem Termin gerne per E-Mail. Nur
+in diesem Fall speichern wir zusätzlich Ihre E-Mail-Adresse und den Namen des Ortes.
 
 **Wofür?** Um zu verstehen, wo der Einrichtungsassistent gut funktioniert und wo nicht, und um
 ihn zu verbessern.
 
-**Wo und wie lange?** Auf dem Computer, an dem Sie den Test machen, höchstens {RETENTION_DAYS} Tage.
-Die Ergebnisse werden nicht veröffentlicht.
+**Wo und wie lange?** Auf dem Computer von Earnie, auf dem der Test läuft, höchstens
+{RETENTION_DAYS} Tage. Das gilt auch für die Notizen, die E-Mail-Adresse und den Ort. Die Ergebnisse
+werden nicht veröffentlicht.
 
 **Was verlässt den Computer?** Der Ort, den Sie suchen, und seine Koordinaten gehen an den
 Wetterdienst Open-Meteo. Die Karte lädt Ihr Browser von OpenStreetMap.
 
 **Freiwillig:** Die Teilnahme ist freiwillig, Sie können jederzeit aufhören. Ihre Einwilligung
 können Sie später widerrufen; dann löschen wir Ihr Ergebnis. Dafür brauchen wir die Kennung, die
-Sie am Ende sehen, bitte notieren Sie sie. Ohne Kennung können wir Ihr Ergebnis nicht zuordnen.
+Sie nach dem Einrichten sehen, bitte notieren Sie sie. Ohne Kennung oder gespeicherte E-Mail-Adresse können wir
+Ihr Ergebnis nicht zuordnen.
 
 Verantwortlich und erreichbar: siehe [Datenschutzerklärung]({PRIVACY_URL}).
 """
@@ -103,8 +112,18 @@ def _render_consent(root: Path) -> None:
     agreed = st.checkbox(
         "Ich habe das gelesen und bin mit der Speicherung einverstanden.", key="user_test_consent"
     )
+    wants_mail = st.checkbox(
+        "Bitte schicken Sie mir mein Ergebnis per E-Mail. Ich bin einverstanden, dass dafür meine "
+        "E-Mail-Adresse und der Ort gespeichert werden. (freiwillig)",
+        key="user_test_wants_mail",
+    )
+    mail = st.text_input("E-Mail-Adresse", key="user_test_mail") if wants_mail else None
     if st.button("Test starten", type="primary", disabled=not agreed, key="user_test_start"):
-        record_consent(root, now=_now())
+        try:
+            record_consent(root, now=_now(), result_mail=mail)
+        except UserTestError as exc:
+            st.error(str(exc))
+            return
         st.rerun()
 
 
