@@ -102,8 +102,8 @@ def test_unfinished_run_is_rejected(tmp_path: Path) -> None:
 
 def test_recorder_solver_records_inside_window(tmp_path: Path) -> None:
     stage = _write_stage(tmp_path)
-    exact = {"stage": "strict", "strict_elapsed_sec": 1.0, "strict_time_limit_hit": False}
-    slow = {"stage": "gap", "strict_elapsed_sec": 5.0, "strict_time_limit_hit": True}
+    exact = {"stage": "strict", "final_status": "Optimal", "strict_elapsed_sec": 1.0, "strict_time_limit_hit": False}
+    slow = {"stage": "gap", "final_status": "Optimal", "strict_elapsed_sec": 5.0, "strict_time_limit_hit": True}
     _write_recorder(stage, [[exact], [exact, slow], [exact]])
     report = bmr.analyze_stage(stage)
     assert report.solves == 4
@@ -142,7 +142,7 @@ def test_all_optimal_single_run_records_pass(tmp_path: Path) -> None:
 
 def test_strict_unlimited_counts_as_exact(tmp_path: Path) -> None:
     stage = _write_stage(tmp_path)
-    _write_recorder(stage, [[{"stage": "strict_unlimited", "strict_elapsed_sec": 2.0}]])
+    _write_recorder(stage, [[{"stage": "strict_unlimited", "final_status": "Optimal", "strict_elapsed_sec": 2.0}]])
     report = bmr.analyze_stage(stage)
     assert report.solves == 1
     assert report.inexact_solves == 0
@@ -152,13 +152,48 @@ def test_strict_unlimited_counts_as_exact(tmp_path: Path) -> None:
 def test_unknown_solver_stage_fails_loud(tmp_path: Path) -> None:
     stage = _write_stage(tmp_path)
     _write_recorder(stage, [[{"stage": "future_mode", "elapsed_sec": 0.1}]])
-    with pytest.raises(ValueError, match="future_mode"):
+    with pytest.raises(bmr.MeasureError, match="future_mode"):
         bmr.analyze_stage(stage)
+
+
+@pytest.mark.parametrize(
+    "record",
+    [
+        # ``solve_single_run`` writes stop "optimal" for every proven end, also without a plan.
+        {"stage": "single_run", "stop": "optimal", "elapsed_sec": 0.02, "final_status": "Infeasible"},
+        {"stage": "strict", "strict_elapsed_sec": 0.02, "final_status": "Infeasible"},
+        {"stage": "strict_unlimited", "strict_elapsed_sec": 0.02, "final_status": "Infeasible"},
+    ],
+    ids=lambda record: record["stage"],
+)
+def test_solve_without_a_plan_is_not_exact(tmp_path: Path, record: dict) -> None:
+    stage = _write_stage(tmp_path)
+    _write_recorder(stage, [[record]])
+    report = bmr.analyze_stage(stage)
+    assert report.inexact_solves == 1
+    verdicts = {c: v for c, v, _ in bmr.acceptance(report, None)}
+    assert verdicts["not exact <= 5 %"] == "FAIL"
+
+
+@pytest.mark.parametrize(
+    "record",
+    [
+        {"stage": "future_mode", "elapsed_sec": 0.1, "final_status": "Optimal"},
+        {"elapsed_sec": 0.1, "final_status": "Optimal"},
+        {"stage": "single_run", "stop": "optimal", "elapsed_sec": 0.1},
+    ],
+    ids=["unknown stage", "no stage", "no final_status"],
+)
+def test_main_reports_an_unreadable_solver_record(tmp_path: Path, capsys, record: dict) -> None:
+    stage = _write_stage(tmp_path)
+    _write_recorder(stage, [[record]])
+    assert bmr.main([str(stage)]) == 1
+    assert "box_measure_report: C: solver record" in capsys.readouterr().err
 
 
 def test_recorder_entries_outside_window_are_ignored(tmp_path: Path) -> None:
     stage = _write_stage(tmp_path, hours=24)
-    _write_recorder(stage, [[{"stage": "strict", "strict_elapsed_sec": 1.0}]], offset_hours=30)
+    _write_recorder(stage, [[{"stage": "strict", "final_status": "Optimal", "strict_elapsed_sec": 1.0}]], offset_hours=30)
     report = bmr.analyze_stage(stage)
     assert report.solves == 0
 
@@ -167,21 +202,21 @@ def test_recorder_window_uses_container_offset_not_host(tmp_path: Path) -> None:
     # Cycle 30 min before the start: as +01:00 wall clock it reads 00:30 later than UTC,
     # so interpreting it with the host's +0000 would wrongly put it inside the window.
     stage = _write_stage(tmp_path)
-    _write_recorder(stage, [[{"stage": "strict", "strict_elapsed_sec": 1.0}]], offset_hours=-0.5)
+    _write_recorder(stage, [[{"stage": "strict", "final_status": "Optimal", "strict_elapsed_sec": 1.0}]], offset_hours=-0.5)
     report = bmr.analyze_stage(stage)
     assert report.solves == 0
 
 
 def test_recorder_without_container_offset_fails_loud(tmp_path: Path) -> None:
     stage = _write_stage(tmp_path, earnie_utc_offset=None)
-    _write_recorder(stage, [[{"stage": "strict", "strict_elapsed_sec": 1.0}]])
+    _write_recorder(stage, [[{"stage": "strict", "final_status": "Optimal", "strict_elapsed_sec": 1.0}]])
     with pytest.raises(bmr.MeasureError, match="earnie_utc_offset"):
         bmr.analyze_stage(stage)
 
 
 def test_offset_change_during_run_is_noted(tmp_path: Path) -> None:
     stage = _write_stage(tmp_path, earnie_utc_offset_end="+0200")
-    _write_recorder(stage, [[{"stage": "strict", "strict_elapsed_sec": 1.0}]])
+    _write_recorder(stage, [[{"stage": "strict", "final_status": "Optimal", "strict_elapsed_sec": 1.0}]])
     report = bmr.analyze_stage(stage)
     assert any("DST" in note for note in report.notes)
 
@@ -194,7 +229,7 @@ def test_parse_utc_offset_rejects_garbage() -> None:
 
 def test_truncated_recorder_file_keeps_complete_entries(tmp_path: Path) -> None:
     stage = _write_stage(tmp_path)
-    record = {"stage": "strict", "strict_elapsed_sec": 1.0}
+    record = {"stage": "strict", "final_status": "Optimal", "strict_elapsed_sec": 1.0}
     _write_recorder(stage, [[record], [record]])
     path = stage / "recorder" / "cycles_2025-12-13.jsonl.gz"
     whole = path.read_bytes()
@@ -292,7 +327,7 @@ def test_edge_cycle_outliers(tmp_path: Path) -> None:
 
 def test_acceptance_verdicts(tmp_path: Path) -> None:
     stage = _write_stage(tmp_path, sectors_written=2_000_000, mem_available_kb=(1_000_000, 400_000, 900_000))
-    exact = {"stage": "strict", "strict_elapsed_sec": 1.0}
+    exact = {"stage": "strict", "final_status": "Optimal", "strict_elapsed_sec": 1.0}
     _write_recorder(stage, [[exact]] * 20)
     report = bmr.analyze_stage(stage)
     verdicts = {name: verdict for name, verdict, _ in bmr.acceptance(report, endurance_tbw=40)}

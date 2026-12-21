@@ -331,6 +331,9 @@ _SINGLE_RUN_LIMIT_STOPS = ("limit", "no_result")
 # ``strict_unlimited`` is the strict solve without a time limit (``EARNIE_CBC_STRICT=1``).
 _EXACT_TWO_STAGE = ("strict", "strict_unlimited")
 _TWO_STAGE = (*_EXACT_TWO_STAGE, "strict_incumbent", "gap")
+# ``final_status`` of a solve with a plan. A model proven infeasible also has the stop
+# "optimal" or the stage "strict", so these alone do not make a solve exact.
+_STATUS_WITH_PLAN = "Optimal"
 
 
 def _add_solver_records(report: StageReport, records: list[dict[str, Any]], elapsed: list[float]) -> None:
@@ -349,9 +352,13 @@ def _add_solver_records(report: StageReport, records: list[dict[str, Any]], elap
                 report.time_limit_hits += 1
             inexact = stage not in _EXACT_TWO_STAGE
         else:
-            raise ValueError(f"unknown solver record stage {stage!r}: teach box_measure_report this format")
+            raise MeasureError(
+                f"{report.name}: solver record with unknown stage {stage!r}: teach box_measure_report this format"
+            )
+        if "final_status" not in record:
+            raise MeasureError(f"{report.name}: solver record without final_status (stage {stage!r})")
         report.solves += 1
-        if inexact:
+        if inexact or record["final_status"] != _STATUS_WITH_PLAN:
             report.inexact_solves += 1
 
 
