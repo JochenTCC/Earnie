@@ -2,6 +2,11 @@
 
 Archive of completed work. Open todos → [Backlog.md](Backlog.md) · Bugfixes → [Backlog-Bugfixes.md](Backlog-Bugfixes.md).
 
+### Bugfix — Cockpit „Fertig um“ in the repeated autumn DST hour (2026-12-21)
+
+- [x] **Cockpit „Fertig um“ in the repeated autumn DST hour** `[fix]` *(found in the review of 2026-12-12)*: a „Fertig um“ set during the second pass of the repeated hour to a time inside that hour was lost without a message, because times in one zone compare by wall clock.
+  - **Fixed (2026-12-21):** `next_deadline` (`ui/cockpit_inputs_panel.py`) and `set_cockpit` (`runtime_store/cockpit_inputs.py`) compare instants; the second occurrence of the time is tried before the next day. A time skipped in spring still moves to the next day. Tests: `tests/test_cockpit_ready_by_dst_regression.py`. No live check: only reachable in the night of the clock change.
+
 ### Cockpit P7b — Time lapse of the example house (2026-12-20)
 
 - [x] **Cockpit P7b — Time lapse of the example house** `[dev]` *(2026-12-20, maintainer; for the Cockpit user test of April 2027)*: the demo mode of P7 showed one frozen moment with hand-written plan rows; the test needs a fictional day in fast motion that shows several situations one after the other.

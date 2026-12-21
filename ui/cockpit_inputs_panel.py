@@ -118,9 +118,20 @@ def origin_label(origin: rule.Origin, now: datetime) -> str:
 
 
 def next_deadline(clock: time, now: datetime) -> datetime:
-    """Next occurrence of ``clock`` after ``now``."""
-    candidate = datetime.combine(now.date(), clock, tzinfo=now.tzinfo)
-    return candidate if candidate > now else candidate + timedelta(days=1)
+    """Next occurrence of ``clock`` after ``now``, by instant.
+
+    Times in one zone compare by wall clock, which is wrong in the repeated hour of the
+    autumn clock change: there ``clock`` occurs twice, and the first occurrence may have
+    passed although it reads later than ``now``. The second one (``fold=1``) is then next.
+    """
+    first = datetime.combine(now.date(), clock, tzinfo=now.tzinfo)
+    # The wall clock check keeps a time skipped in spring from counting as still to come.
+    if first > now and first.timestamp() > now.timestamp():
+        return first
+    second = first.replace(fold=1)
+    if second.timestamp() > now.timestamp():
+        return second
+    return first + timedelta(days=1)
 
 
 def _write(change) -> None:

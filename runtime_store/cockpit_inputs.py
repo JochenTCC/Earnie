@@ -209,7 +209,8 @@ def set_cockpit(
     kind = signal_kind(qid)
     if now.tzinfo is None or expires_at.tzinfo is None:
         raise ValueError("Cockpit-Eingabe: Zeitpunkte brauchen eine Zeitzone.")
-    if expires_at <= now:
+    # Instants: within one zone ``<=`` compares wall clocks, wrong in the repeated DST hour.
+    if expires_at.timestamp() <= now.timestamp():
         raise ValueError("Cockpit-Eingabe: das Ende liegt nicht in der Zukunft.")
     stored = value.isoformat() if isinstance(value, datetime) else value
     _validate_value(kind, stored, what=f"Wert für {qid!r}")
