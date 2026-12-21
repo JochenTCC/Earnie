@@ -55,6 +55,8 @@ Payload schema v1 (exact keys):
 
 Same process as UsagePing: `POST /review` → 204, append-only `reviews.jsonl` with server `received_at` (UTC). Shared in-memory per-IP rate limiter; no access log; no IP persistence. Body limit 4 KiB (a 500-char comment of 4-byte UTF-8 characters must fit). `review_id` must match `[a-z0-9_]{1,64}`.
 
+Retention: the server blanks `comment` 730 days after `received_at`; `review_id`, `app_version`, `ratings` and `received_at` stay.
+
 ## 5. SE call site
 
 - After a backtesting run is started → session flag `earnie_se_sim_started`.
