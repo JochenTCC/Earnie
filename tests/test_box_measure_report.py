@@ -107,10 +107,53 @@ def test_recorder_solver_records_inside_window(tmp_path: Path) -> None:
     _write_recorder(stage, [[exact], [exact, slow], [exact]])
     report = bmr.analyze_stage(stage)
     assert report.solves == 4
-    assert report.strict_limit_hits == 1
-    assert report.fallback_solves == 1
-    assert report.strict_elapsed["max"] == 5.0
-    assert report.strict_elapsed["p50"] == 1.0
+    assert report.time_limit_hits == 1
+    assert report.inexact_solves == 1
+    assert report.solve_elapsed["max"] == 5.0
+    assert report.solve_elapsed["p50"] == 1.0
+
+
+def test_single_run_records_count_only_unproven_stops(tmp_path: Path) -> None:
+    """Records of the one-run Live solve (stage ``single_run``) were all counted as fallback."""
+    stage = _write_stage(tmp_path)
+    optimal = {"stage": "single_run", "stop": "optimal", "elapsed_sec": 0.03, "final_status": "Optimal"}
+    quality = {"stage": "single_run", "stop": "quality", "elapsed_sec": 1.2, "final_status": "Optimal"}
+    limit = {"stage": "single_run", "stop": "limit", "elapsed_sec": 5.0, "final_status": "Optimal"}
+    _write_recorder(stage, [[optimal], [optimal], [quality], [limit]])
+    report = bmr.analyze_stage(stage)
+    assert report.solves == 4
+    assert report.inexact_solves == 2
+    assert report.time_limit_hits == 1
+    assert report.solve_elapsed["max"] == 5.0
+    verdicts = {c: v for c, v, _ in bmr.acceptance(report, None)}
+    assert verdicts["not exact <= 5 %"] == "FAIL"
+
+
+def test_all_optimal_single_run_records_pass(tmp_path: Path) -> None:
+    stage = _write_stage(tmp_path)
+    optimal = {"stage": "single_run", "stop": "optimal", "elapsed_sec": 0.03, "final_status": "Optimal"}
+    _write_recorder(stage, [[optimal]] * 4)
+    report = bmr.analyze_stage(stage)
+    verdicts = {c: v for c, v, _ in bmr.acceptance(report, None)}
+    assert report.inexact_solves == 0
+    assert verdicts["not exact <= 5 %"] == "PASS"
+    assert verdicts["solve p95 < 3 s"] == "PASS"
+
+
+def test_strict_unlimited_counts_as_exact(tmp_path: Path) -> None:
+    stage = _write_stage(tmp_path)
+    _write_recorder(stage, [[{"stage": "strict_unlimited", "strict_elapsed_sec": 2.0}]])
+    report = bmr.analyze_stage(stage)
+    assert report.solves == 1
+    assert report.inexact_solves == 0
+    assert report.solve_elapsed["max"] == 2.0
+
+
+def test_unknown_solver_stage_fails_loud(tmp_path: Path) -> None:
+    stage = _write_stage(tmp_path)
+    _write_recorder(stage, [[{"stage": "future_mode", "elapsed_sec": 0.1}]])
+    with pytest.raises(ValueError, match="future_mode"):
+        bmr.analyze_stage(stage)
 
 
 def test_recorder_entries_outside_window_are_ignored(tmp_path: Path) -> None:
@@ -256,8 +299,8 @@ def test_acceptance_verdicts(tmp_path: Path) -> None:
     # 2e6 sectors * 512 B = 1.024 GB/day; 40 TBW / (1.024 GB * 10 * 365) ≈ 10.7 y.
     assert verdicts["SD lifetime >= 10 y"] == "PASS"
     assert verdicts["MemAvailable >= 25 %"] == "FAIL"  # 400 MB of 2 GB = 20 %
-    assert verdicts["strict p95 < 3 s"] == "PASS"
-    assert verdicts["fallback <= 5 %"] == "PASS"
+    assert verdicts["solve p95 < 3 s"] == "PASS"
+    assert verdicts["not exact <= 5 %"] == "PASS"
     assert verdicts["Edge cycle <= 2x median"] == "n/a"
     assert verdicts["no throttling"] == "PASS"
 

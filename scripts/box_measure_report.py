@@ -36,8 +36,8 @@ DAY_SEC = 86400.0
 # Proposed box acceptance criteria; not decided yet.
 MIN_LIFETIME_YEARS = 10.0
 MIN_MEM_AVAILABLE_FRACTION = 0.25
-MAX_STRICT_P95_SEC = 3.0
-MAX_FALLBACK_SHARE = 0.05
+MAX_SOLVE_P95_SEC = 3.0
+MAX_INEXACT_SHARE = 0.05
 MAX_EDGE_CYCLE_RATIO = 2.0
 DEFAULT_AMPLIFICATION = (2.0, 10.0)
 
@@ -84,9 +84,9 @@ class StageReport:
     cycles: int = 0
     phase_stats: dict[str, dict[str, float]] = field(default_factory=dict)
     solves: int = 0
-    strict_elapsed: dict[str, float] = field(default_factory=dict)
-    strict_limit_hits: int = 0
-    fallback_solves: int = 0
+    solve_elapsed: dict[str, float] = field(default_factory=dict)
+    time_limit_hits: int = 0
+    inexact_solves: int = 0
     edge_cycle: dict[str, float] = field(default_factory=dict)
     notes: list[str] = field(default_factory=list)
 
@@ -323,15 +323,36 @@ def _recorder_entries(report: StageReport, path: Path):
         report.notes.append(f"{path.name}: truncated, read up to the cut ({exc})")
 
 
-def _add_solver_records(report: StageReport, records: list[dict[str, Any]], strict: list[float]) -> None:
+# Solve records of the Live cycle since 8a4d7fbd: one HiGHS run (``optimizer.live_solve``).
+_SINGLE_RUN = "single_run"
+_SINGLE_RUN_EXACT_STOP = "optimal"
+_SINGLE_RUN_LIMIT_STOPS = ("limit", "no_result")
+# Two-stage records (``optimizer.cbc_solver``): strict, then gap or the kept incumbent;
+# ``strict_unlimited`` is the strict solve without a time limit (``EARNIE_CBC_STRICT=1``).
+_EXACT_TWO_STAGE = ("strict", "strict_unlimited")
+_TWO_STAGE = (*_EXACT_TWO_STAGE, "strict_incumbent", "gap")
+
+
+def _add_solver_records(report: StageReport, records: list[dict[str, Any]], elapsed: list[float]) -> None:
     for record in records:
+        stage = record.get("stage")
+        if stage == _SINGLE_RUN:
+            if record.get("elapsed_sec") is not None:
+                elapsed.append(float(record["elapsed_sec"]))
+            if record.get("stop") in _SINGLE_RUN_LIMIT_STOPS:
+                report.time_limit_hits += 1
+            inexact = record.get("stop") != _SINGLE_RUN_EXACT_STOP
+        elif stage in _TWO_STAGE:
+            if record.get("strict_elapsed_sec") is not None:
+                elapsed.append(float(record["strict_elapsed_sec"]))
+            if record.get("strict_time_limit_hit"):
+                report.time_limit_hits += 1
+            inexact = stage not in _EXACT_TWO_STAGE
+        else:
+            raise ValueError(f"unknown solver record stage {stage!r}: teach box_measure_report this format")
         report.solves += 1
-        if record.get("strict_elapsed_sec") is not None:
-            strict.append(float(record["strict_elapsed_sec"]))
-        if record.get("strict_time_limit_hit"):
-            report.strict_limit_hits += 1
-        if record.get("stage") != "strict":
-            report.fallback_solves += 1
+        if inexact:
+            report.inexact_solves += 1
 
 
 def _apply_recorder(report: StageReport, recorder_dir: Path, meta: dict[str, Any]) -> None:
@@ -339,7 +360,7 @@ def _apply_recorder(report: StageReport, recorder_dir: Path, meta: dict[str, Any
     if not files:
         return
     start, end, local = _window(report, meta)
-    strict: list[float] = []
+    elapsed: list[float] = []
     for path in files:
         for entry in _recorder_entries(report, path):
             stamp = entry.get("timestamp")
@@ -349,9 +370,9 @@ def _apply_recorder(report: StageReport, recorder_dir: Path, meta: dict[str, Any
             if moment.tzinfo is None:
                 moment = moment.replace(tzinfo=local)
             if start <= moment <= end:
-                _add_solver_records(report, (entry.get("outputs") or {}).get("solver") or [], strict)
-    if strict:
-        report.strict_elapsed = _distribution(strict)
+                _add_solver_records(report, (entry.get("outputs") or {}).get("solver") or [], elapsed)
+    if elapsed:
+        report.solve_elapsed = _distribution(elapsed)
 
 
 def _apply_edge(report: StageReport, path: Path) -> None:
@@ -411,16 +432,16 @@ def acceptance(report: StageReport, endurance_tbw: float | None) -> list[tuple[s
     else:
         frac = report.mem_available_min_fraction
         rows.append(("MemAvailable >= 25 %", "PASS" if frac >= MIN_MEM_AVAILABLE_FRACTION else "FAIL", f"min {frac:.0%}"))
-    if not report.strict_elapsed:
-        rows.append(("strict p95 < 3 s", "n/a", "no solver records"))
+    if not report.solve_elapsed:
+        rows.append(("solve p95 < 3 s", "n/a", "no solver records"))
     else:
-        p95 = report.strict_elapsed["p95"]
-        rows.append(("strict p95 < 3 s", "PASS" if p95 < MAX_STRICT_P95_SEC else "FAIL", f"p95 {p95:.2f} s"))
+        p95 = report.solve_elapsed["p95"]
+        rows.append(("solve p95 < 3 s", "PASS" if p95 < MAX_SOLVE_P95_SEC else "FAIL", f"p95 {p95:.2f} s"))
     if report.solves == 0:
-        rows.append(("fallback <= 5 %", "n/a", "no solver records"))
+        rows.append(("not exact <= 5 %", "n/a", "no solver records"))
     else:
-        share = report.fallback_solves / report.solves
-        rows.append(("fallback <= 5 %", "PASS" if share <= MAX_FALLBACK_SHARE else "FAIL", f"{share:.1%} of {report.solves}"))
+        share = report.inexact_solves / report.solves
+        rows.append(("not exact <= 5 %", "PASS" if share <= MAX_INEXACT_SHARE else "FAIL", f"{share:.1%} of {report.solves}"))
     if not report.edge_cycle:
         rows.append(("Edge cycle <= 2x median", "n/a", "no --edge-channel data"))
     else:
@@ -478,13 +499,13 @@ def format_markdown(reports: list[StageReport], endurance_tbw: float | None) -> 
             out += ["", "Performance:", ""]
             for name, s in r.phase_stats.items():
                 out.append(f"- cycle phase {name}: p50 {s['p50']:.2f} s, p95 {s['p95']:.2f} s, max {s['max']:.2f} s (n={int(s['n'])})")
-            if r.strict_elapsed:
-                s = r.strict_elapsed
-                out.append(f"- strict solve: p50 {s['p50']:.2f} s, p95 {s['p95']:.2f} s, max {s['max']:.2f} s")
+            if r.solve_elapsed:
+                s = r.solve_elapsed
+                out.append(f"- solve time: p50 {s['p50']:.2f} s, p95 {s['p95']:.2f} s, max {s['max']:.2f} s")
             if r.solves:
                 out.append(
-                    f"- solves: {r.solves}, strict time limit hit {r.strict_limit_hits}, "
-                    f"not exact (gap stage or kept incumbent) {r.fallback_solves}"
+                    f"- solves: {r.solves}, stopped at a time limit {r.time_limit_hits}, "
+                    f"not proven optimal {r.inexact_solves}"
                 )
         if r.edge_cycle:
             e = r.edge_cycle
