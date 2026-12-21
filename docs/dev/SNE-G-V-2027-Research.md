@@ -94,6 +94,9 @@ Purpose: record what is **final** in the ordinance text, what is still **open**,
 - **Other changes in the amendment draft:** § 9 Abs. 2: for shared energy use in the local area (§ 70 Abs. 6 Z 1–4 ElWG), the quarter-hour power that sets the capacity price is reduced by the shared energy assigned to the user in that quarter hour; the minimum of § 6 Abs. 3 still applies (Erläuterungen). § 14 Abs. 3 and § 18 Abs. 2 are clarifications on the connection fee. § 33 Abs. 3 (new): the transition rules expire on 2028-06-30.
 - **Not final yet:** neither the SNE-T-V 2027 nor the amendment is in the federal gazette. All BGBl. II entries from Nr. 330 (2026-11-24) to Nr. 371 (2026-12-18, the newest on RIS on 2026-12-21) were checked by title. Prices and dates stay **draft** values.
 - **Consequence:** a household in Vorarlberg pays no peak-based grid fee before 2028-01-01 under the draft. The quarter-hour reduction in § 9 Abs. 2 is not in the MILP model; it matters only for members of a local energy community.
+- **E-Control's FAQ confirms the dates [S34]:** Kärnten 2027-07-01, Salzburg 2027-10-01, all others 2028-01-01, Kleinwalsertal 2028-07-01. It describes them as already set by the amendment ("festgelegt"), but the amendment is not promulgated (see above), so they stay draft in the legal sense. The FAQ expects the SNE-T-V to be decided and published in mid-December.
+- **§ 34 Abs. 1, existing connections (FAQ [S34]):** 10 kW of netzwirksame Leistung is assigned to every existing customer; higher peaks measured in 2026 (example 15 kW) are granted free of charge, with no back-billing. The FAQ treats this under the connection fee (Netzanschlussentgelt), which supports the reading in section 2 that § 34 does not set the monthly billing base. It is an FAQ, not the Erläuterungen.
+- **Not clarified:** neither the FAQ nor the draft amendment addresses the billing month or the quarter-hour alignment of the meter.
 - **Next check:** SNE-T-V 2027 and the SNE-G-V amendment in BGBl. II from Nr. 372 on (both are needed by 2027-01-01).
 
 ## 3a. Does the meter count on whole quarter hours? (research 2026-11-07)
@@ -175,5 +178,6 @@ Added 2026-12-14:
 Added 2026-12-21:
 
 - [S33] E-Control, draft amendment of the SNE-G-V (V SNE 02/26, Begutachtungsversion, signed 2026-11-17, text extracted from the PDF): <https://www.e-control.at/documents/d/guest/v-sne-02_26-novelle-der-sne-g-v-begutachtungsversion-pdf>
+- [S34] E-Control, FAQ "Neue Tarifstruktur" (undated, read 2026-12-21): <https://www.e-control.at/marktteilnehmer/strom/sne-g-v/faq-neue-tarifstruktur>
 
 Verification level: [S1] read in full; [S2] read as summary only; [S3]–[S6] located, key figures taken from search excerpts; secondary sources not independently verified. Re-check [S2] and the SNE-T-V when the consultation draft is published.
