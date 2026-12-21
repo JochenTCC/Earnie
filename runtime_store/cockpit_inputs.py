@@ -24,7 +24,8 @@ Layout of ``runtime/cockpit_inputs.json``::
     }
 
 Writers: the Cockpit page writes only ``cockpit`` sub-entries, the daemon writes ``smarthome``
-sub-entries and drops expired ``cockpit`` entries; it merges its result onto a fresh read right
+sub-entries, drops expired ``cockpit`` entries and moves the end of charge limit / „Jetzt laden“ to
+the ready-by time in force; it merges its result onto a fresh read right
 before saving (:func:`merge_daemon_result`), so a Cockpit write in between is not lost. Writes
 are atomic.
 

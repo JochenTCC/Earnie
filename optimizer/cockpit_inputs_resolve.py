@@ -7,6 +7,7 @@ Pure functions on the state of ``runtime_store.cockpit_inputs``, no I/O. Design:
   writes (a change of the normalized value), drops expired Cockpit entries.
 - :func:`winning_cockpit_value`: the Cockpit value of a signal if it wins now, else ``None``
   (then the existing resolution applies: current smarthome value or house profile default).
+- :func:`follow_ready_by`: charge limit and „Jetzt laden“ end with the ready-by time in force.
 - :func:`overrides`: all winning Cockpit values, for the daemon overlay.
 - :func:`describe`: origin of the active value, for the Cockpit page.
 
@@ -175,6 +176,47 @@ def winning_cockpit_value(state: dict[str, Any], qid: str, now: datetime) -> Any
         if set_at <= store.parse_ts(smarthome["changed_at"], what="changed_at"):
             return None  # the smarthome wrote later (ties included, § 5.4)
     return _loaded(kind, cockpit["value"])
+
+
+def default_ready_by(consumer: dict, now: datetime) -> datetime | None:
+    """E1 without a binding: the next ready-by time of the house profile, ``None`` without one."""
+    from optimizer.charging_schedule import charging_deadline_after
+
+    return charging_deadline_after(now, consumer)
+
+
+def follow_ready_by(
+    state: dict[str, Any], ev_id: str, now: datetime, *, default: datetime | None
+) -> tuple[dict[str, Any], list[str]]:
+    """E2 / E3 exceptions of ``ev_id`` end with the ready-by time in force (§ 5.5), with log lines.
+
+    In force is the winning Cockpit value, else the stored smarthome value, else ``default``
+    (house profile; the caller passes it for an unbound E1 only). Without a ready-by time ahead
+    the exceptions keep their end. An expired one is never extended, so a ready-by time that
+    moves on to the next day at its deadline does not carry them along.
+    """
+    out = store.validate_state(state)
+    events: list[str] = []
+    ready_qid = store.ev_qid(ev_id, store.KIND_READY_BY)
+    ready_entry = out["signals"].get(ready_qid) or {"smarthome": None}
+    deadline = winning_cockpit_value(out, ready_qid, now)
+    if deadline is None and ready_entry["smarthome"] is not None:
+        deadline = _loaded(store.KIND_READY_BY, ready_entry["smarthome"]["value"])
+    elif deadline is None:
+        deadline = default
+    if deadline is None or deadline.timestamp() <= now.timestamp():
+        return out, events
+    for kind in (store.KIND_LIMIT_SOC, store.KIND_SOC_MIN_IMMEDIATE):
+        qid = store.ev_qid(ev_id, kind)
+        cockpit = (out["signals"].get(qid) or {"cockpit": None})["cockpit"]
+        if cockpit is None:
+            continue
+        end = store.parse_ts(cockpit["expires_at"], what="expires_at")
+        if end.timestamp() <= now.timestamp() or end.timestamp() == deadline.timestamp():
+            continue
+        cockpit["expires_at"] = deadline.isoformat()
+        events.append(f"{qid}: Cockpit-Wert gilt jetzt bis {deadline.isoformat()}")
+    return out, events
 
 
 def overrides(state: dict[str, Any], now: datetime) -> dict[str, Any]:

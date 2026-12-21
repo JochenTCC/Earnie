@@ -110,7 +110,14 @@ def run_daemon_tick(consumers: list[dict], now: datetime) -> dict[str, Any]:
         )
         store.set_live_overlay({}, absence_until=None)
         return {}
-    result, events = rule.observe(base, read_smarthome(consumers, now), now)
+    readings = read_smarthome(consumers, now)
+    result, events = rule.observe(base, readings, now)
+    for consumer in ev_consumers(consumers):
+        ev_id = str(consumer["id"])
+        bound = readings[store.ev_qid(ev_id, store.KIND_READY_BY)].bound
+        default = None if bound else rule.default_ready_by(consumer, now)
+        result, moved = rule.follow_ready_by(result, ev_id, now, default=default)
+        events += moved
     for line in events:
         logger.info("Cockpit-Eingaben: %s", line)
     try:

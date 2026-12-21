@@ -7,7 +7,7 @@ value comes from (Cockpit, smarthome, house profile). The page never reads the s
 itself: the smarthome value shown is the one the daemon stored at its last tick.
 
 Exceptions expire: „Fertig um“ at the deadline, charge limit and „Jetzt laden“ at the
-deadline of the current charging cycle, absence at the return date. Below each EV the
+ready-by time in force (also when it changes later), absence at the return date. Below each EV the
 permanent weekly plan (P4, ``ui/cockpit_week_plan_panel.py``, house profile).
 
 Demo mode (P7, ``ui/cockpit_demo.py``): the same inputs act on a state in the browser
@@ -80,11 +80,8 @@ def _bound(ev: dict, kind: str) -> bool:
 
 def _default(ev: dict, kind: str, now: datetime):
     """House profile default of an unbound input (§ 2 of the design note)."""
-    from optimizer.charging_schedule import config_day_schedule, deadline_from_ready_hour
-
     if kind == store.KIND_READY_BY:
-        hour = config_day_schedule(ev, now).get("ready_by_hour")
-        return deadline_from_ready_hour(now, hour)
+        return rule.default_ready_by(ev, now)
     if kind == store.KIND_LIMIT_SOC:
         sched = ev.get("charging_schedule") or {}
         return int(round(float(sched.get("target_soc_percent", 100.0) or 100.0)))
@@ -158,7 +155,9 @@ def _on_ready(ev: dict) -> None:
     def change(state, now):
         deadline = next_deadline(clock, now)
         qid = store.ev_qid(str(ev["id"]), store.KIND_READY_BY)
-        return store.set_cockpit(state, qid, deadline, now=now, expires_at=deadline)
+        state = store.set_cockpit(state, qid, deadline, now=now, expires_at=deadline)
+        # The daemon does the same each cycle; here at once, so the captions show the new end.
+        return rule.follow_ready_by(state, str(ev["id"]), now, default=None)[0]
 
     _write(change)
 

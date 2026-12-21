@@ -145,6 +145,7 @@ def test_cockpit_write_between_two_ticks_changes_the_planned_deadline(runtime_fi
 
 
 def test_exception_expires_at_its_deadline(runtime_file, smarthome):
+    smarthome["ready"] = (T0 + timedelta(hours=1)).timestamp()
     state = store.set_cockpit(store.empty_state(), LIMIT, 60, now=T0, expires_at=T0 + timedelta(hours=1))
     store.save_state(state)
     assert cockpit_inputs_live.run_daemon_tick([EV], T0 + timedelta(minutes=15)) == {LIMIT: 60}
@@ -258,3 +259,76 @@ def test_dst_switch_is_no_smarthome_write(runtime_file, smarthome, monkeypatch):
     entry = store.load_state()["signals"][READY]["smarthome"]
     assert entry["changed_at"] is None
     assert datetime.fromisoformat(entry["value"]) == datetime(2027, 3, 28, 6, 0, tzinfo=summer)
+
+
+# --- exceptions of a charging cycle end with the ready-by time in force (found 2026-12-21) ----
+
+
+def _limit_and_floor_exceptions(now, expires_at):
+    state = store.load_state()
+    for qid, value in ((LIMIT, 60), (FLOOR, 60)):
+        state = store.set_cockpit(state, qid, value, now=now, expires_at=expires_at)
+    store.save_state(state)
+
+
+@pytest.mark.parametrize("moved", [timedelta(hours=5), timedelta(minutes=-30)])
+def test_exceptions_follow_a_ready_by_time_moved_in_the_smarthome(runtime_file, smarthome, moved):
+    cockpit_inputs_live.run_daemon_tick([EV], T0)
+    _limit_and_floor_exceptions(T0 + timedelta(minutes=5), DEADLINE_7)
+    new_deadline = DEADLINE_7 + moved
+    smarthome["ready"] = new_deadline.timestamp()
+    cockpit_inputs_live.run_daemon_tick([EV], T0 + timedelta(minutes=15))
+
+    last_tick = new_deadline - timedelta(minutes=15)
+    assert cockpit_inputs_live.run_daemon_tick([EV], last_tick) == {LIMIT: 60, FLOOR: 60}
+    # The alarm moves on to the next day at its deadline: the exceptions must not follow it.
+    smarthome["ready"] = (new_deadline + timedelta(days=1)).timestamp()
+    assert cockpit_inputs_live.run_daemon_tick([EV], new_deadline) == {}
+
+
+def test_exceptions_follow_the_weekly_plan_of_an_unbound_ev(runtime_file, monkeypatch):
+    for name in (
+        "marker_get_evcs_ready_by_time",
+        "marker_get_evcs_limit_soc",
+        "marker_get_evcs_soc_min_immediate",
+    ):
+        monkeypatch.setattr(ehal_marker_resolve, name, lambda _c: "")
+    ev = {**EV, "charging_schedule": {"weekday": {"ready_by_hour": 7}}}
+    cockpit_inputs_live.run_daemon_tick([ev], T0)
+    _limit_and_floor_exceptions(T0, DEADLINE_7)
+    ev = {**EV, "charging_schedule": {"weekday": {"ready_by_hour": 9}}}
+    cockpit_inputs_live.run_daemon_tick([ev], T0 + timedelta(minutes=15))
+    at_eight = DEADLINE_7 + timedelta(hours=1)
+    assert cockpit_inputs_live.run_daemon_tick([ev], at_eight) == {LIMIT: 60, FLOOR: 60}
+    assert cockpit_inputs_live.run_daemon_tick([ev], DEADLINE_7 + timedelta(hours=2)) == {}
+
+
+def test_exceptions_keep_their_end_while_the_ready_by_time_is_not_read(
+    runtime_file, smarthome, monkeypatch
+):
+    ev = {**EV, "charging_schedule": {"weekday": {"ready_by_hour": 9}}}
+    monkeypatch.setattr(ehal_live, "fetch_ready_by_time", lambda _io: None)
+    _limit_and_floor_exceptions(T0, DEADLINE_7)
+    assert LIMIT in cockpit_inputs_live.run_daemon_tick([ev], T0 + timedelta(minutes=15))
+    entry = store.load_state()["signals"][LIMIT]["cockpit"]
+    assert entry["expires_at"] == DEADLINE_7.isoformat()
+
+
+def test_exceptions_end_with_the_planner_deadline_across_a_day_type_change(runtime_file, monkeypatch):
+    """Sunday → Monday: the planner changes from the weekend to the weekday time at midnight."""
+    for name in (
+        "marker_get_evcs_ready_by_time",
+        "marker_get_evcs_limit_soc",
+        "marker_get_evcs_soc_min_immediate",
+    ):
+        monkeypatch.setattr(ehal_marker_resolve, name, lambda _c: "")
+    monkeypatch.setattr(charging_schedule, "marker_get_evcs_ready_by_time", lambda _c: "")
+    ev = {**EV, "charging_schedule": {"weekday": {"ready_by_hour": 7}, "weekend": {"ready_by_hour": 10}}}
+    sunday = datetime(2026, 12, 13, 22, 0, tzinfo=TZ)
+    monday = datetime(2026, 12, 14, 0, 15, tzinfo=TZ)
+    _limit_and_floor_exceptions(sunday, datetime(2026, 12, 14, 10, 0, tzinfo=TZ))
+    for now in (sunday, monday):
+        cockpit_inputs_live.run_daemon_tick([ev], now)
+        end = store.load_state()["signals"][LIMIT]["cockpit"]["expires_at"]
+        planned, _from_smarthome = charging_schedule.resolve_charging_deadline(ev, now, now)
+        assert datetime.fromisoformat(end).timestamp() == planned.timestamp()

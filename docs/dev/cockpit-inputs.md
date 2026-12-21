@@ -108,8 +108,8 @@ Fields:
 All timestamps are timezone-aware; naive timestamps are a load error.
 
 **Writers.** The UI writes only `cockpit` sub-entries (in the widget `on_change`, rule
-`streamlit-ui-state.mdc`); the daemon writes only `smarthome` sub-entries and drops expired
-`cockpit` entries. Both write atomically (`runtime_store/migration/io_util.write_json_atomic`:
+`streamlit-ui-state.mdc`); the daemon writes only `smarthome` sub-entries, drops expired
+`cockpit` entries and moves `expires_at` of E2 / E3 (§ 5.5). Both write atomically (`runtime_store/migration/io_util.write_json_atomic`:
 temp file + replace) and merge their own part onto a **fresh read** right before saving, so a
 Cockpit click between the daemon's read and its save is not lost (pattern of
 `pv_snow_state.merge_daemon_result`).
@@ -195,9 +195,15 @@ Cockpit values are exceptions ("only tomorrow"), not a new default; they must no
 | Input | `expires_at` |
 |---|---|
 | E1 | the deadline itself |
-| E2 | the deadline of the charging cycle the change belongs to (the active E1 deadline when it was set) |
+| E2 | the ready-by time in force (E1: Cockpit, smarthome or house profile); it moves with E1 as long as the entry has not expired |
 | E3 | the same deadline as E2; unplugging the car does not end it (Q5) |
 | E4 | the return date; the Cockpit does not accept an absence without one (Q4) |
+
+E2 and E3 follow E1 (`follow_ready_by`, since 2026-12-21; before, they kept the deadline that was
+active when they were set): the UI moves their end together with a Cockpit change of „Fertig um“,
+the daemon on each tick for a change in the smarthome or in the weekly plan. The daemon drops
+expired entries first, so an alarm that moves on to the next day at its deadline does not extend
+them. While E1 is bound but was never read, or lies in the past, they keep their end.
 
 An expired entry is never applied, even before the daemon has removed it (§ 5.1 checks `now`). The
 daemon drops expired entries on its next tick and logs one line per drop. After the expiry the
@@ -294,6 +300,8 @@ Unit tests of the pure rule (`tests/test_cockpit_inputs.py`), no Streamlit, fixe
 - **Expiry:** an entry is applied up to `expires_at` and not at `expires_at`; after expiry the
   current smarthome value, or the house profile default when unbound, with the matching origin;
   `observe` drops it.
+- **Moved ready-by time:** E2 / E3 set for 07:00, E1 moved later or earlier (Cockpit, smarthome,
+  weekly plan) → they end with the new time, and do not follow the roll-over to the next day.
 - **Read failures:** `None` readings neither write nor overwrite `smarthome.value`; an active
   Cockpit entry survives them.
 - **First read:** stored with `changed_at: null`; an earlier Cockpit entry keeps winning.

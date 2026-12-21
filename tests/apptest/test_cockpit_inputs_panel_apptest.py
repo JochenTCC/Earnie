@@ -215,3 +215,14 @@ def test_charge_now_from_the_smarthome_shows_on_and_can_be_switched_off(panel, m
     assert not at.exception
     assert store.load_state()["signals"][qid]["cockpit"]["value"] == 0
     assert at.toggle(key="cockpit_input::e_golf::now").value is False
+
+
+def test_limit_and_charge_now_end_with_a_ready_by_time_changed_afterwards(panel):
+    at = _run()
+    at.select_slider(key="cockpit_input::e_golf::limit").set_value(60).run()
+    at.toggle(key="cockpit_input::e_golf::now").set_value(True).run()
+    at.time_input(key="cockpit_input::e_golf::ready").set_value(time(12, 0)).run()
+    assert not at.exception
+    signals = store.load_state()["signals"]
+    ends = {signals[store.ev_qid("e_golf", k)]["cockpit"]["expires_at"] for k in store.EV_INPUT_KINDS}
+    assert len(ends) == 1 and datetime.fromisoformat(ends.pop()).time() == time(12, 0)
