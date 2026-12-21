@@ -379,6 +379,31 @@ def _is_slot_charging_eligible(
     return _slot_in_day_window(slot_dt, consumer, deadline)
 
 
+def _immediate_minimum_slots(
+    matrix: list, consumer: dict, ctx: dict, deadline: datetime | None
+) -> set[int]:
+    """Slots of the immediate minimum charge: open regardless of the house profile's window.
+
+    The car is plugged in, so its usual arrival time does not matter. Without these slots the
+    immediate energy would not count towards the charge target and be planned twice.
+    """
+    urgent_min_kwh = float(ctx.get("urgent_min_kwh") or 0.0)
+    if urgent_min_kwh <= 1e-9:
+        return set()
+    from optimizer.charging_urgent import asap_indices_for_urgent_min
+    from optimizer.consumer_power import power_limits_kw
+
+    return set(
+        asap_indices_for_urgent_min(
+            matrix,
+            horizon=len(matrix),
+            urgent_min_kwh=urgent_min_kwh,
+            max_kw=power_limits_kw(consumer)[1],
+            deadline=deadline,
+        )
+    )
+
+
 def consumer_charging_eligible_indices(
     matrix: list,
     consumer: dict,
@@ -398,6 +423,11 @@ def consumer_charging_eligible_indices(
         deadline = charging_deadline_after(matrix_slot_start(matrix, 0), consumer)
     use_time_window = bool(ctx.get("use_time_window"))
     available_from = ctx.get("available_from")
+    immediate = (
+        _immediate_minimum_slots(matrix, consumer, ctx, deadline)
+        if use_time_window
+        else set()
+    )
     return [
         t
         for t in schedule_indices
@@ -408,7 +438,7 @@ def consumer_charging_eligible_indices(
             ctx,
             deadline=deadline,
             available_from=available_from,
-            use_time_window=use_time_window,
+            use_time_window=use_time_window and t not in immediate,
         )
     ]
 

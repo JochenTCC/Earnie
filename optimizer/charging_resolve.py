@@ -156,6 +156,23 @@ def _loxone_absent_forecast_context(
     )
 
 
+def _immediate_minimum_fields(
+    consumer: dict, actual_soc: float | None, capacity_kwh: float | None
+) -> dict:
+    """Immediate minimum SoC of a plugged-in car („Jetzt laden“ or smarthome) and its energy."""
+    soc_min_immediate = _cc().resolve_get_evcs_soc_min_immediate(consumer)
+    urgent_min_kwh = urgent_min_kwh_from_soc(
+        consumer,
+        actual_soc=actual_soc,
+        soc_min_immediate=soc_min_immediate,
+        capacity_kwh=capacity_kwh,
+    )
+    return {
+        "soc_min_immediate": soc_min_immediate,
+        "urgent_min_kwh": round(urgent_min_kwh, 3),
+    }
+
+
 def fetch_loxone_charging_context(
     consumer: dict,
     horizon_start: datetime,
@@ -192,13 +209,6 @@ def fetch_loxone_charging_context(
         capacity_kwh=capacity_kwh,
         limit_soc_percent=limit_soc,
     )
-    soc_min_immediate = _cc().resolve_get_evcs_soc_min_immediate(consumer)
-    urgent_min_kwh = urgent_min_kwh_from_soc(
-        consumer,
-        actual_soc=soc_val,
-        soc_min_immediate=soc_min_immediate,
-        capacity_kwh=capacity_kwh,
-    )
     return {
         "active": True,
         "plugged_in": True,
@@ -206,8 +216,7 @@ def fetch_loxone_charging_context(
         "target_kwh": round(target_kwh, 3) if target_kwh is not None else None,
         "use_time_window": False,
         "source_label": "loxone (angeschlossen, SOC → kWh)",
-        "soc_min_immediate": soc_min_immediate,
-        "urgent_min_kwh": round(urgent_min_kwh, 3),
+        **_immediate_minimum_fields(consumer, soc_val, capacity_kwh),
     }
 
 
@@ -316,6 +325,7 @@ def _config_path_apply_live_ist_soc(
     )
     updated = dict(out)
     updated["target_kwh"] = round(target_kwh, 3) if target_kwh is not None else None
+    updated.update(_immediate_minimum_fields(consumer, soc_val, capacity_kwh))
     if from_loxone:
         updated["source_label"] = "config.json (Ist-SOC → kWh, FertigUm Loxone)"
     else:
