@@ -2,6 +2,20 @@
 
 Archive of completed work. Open todos → [Backlog.md](Backlog.md) · Bugfixes → [Backlog-Bugfixes.md](Backlog-Bugfixes.md).
 
+### Live checks on 2.9.0-dev.5 (2026-12-21)
+
+- [x] **Bugfix — „Tagesziel“ in the Cockpit's weekly plan means the opposite of its label** *(found and fixed 2026-12-20)*: the field held the charge left on arrival (`daily_rest_soc`), not a target; it is left out of the Cockpit and stays in the house configurator as „Rest-SOC“. A day type switched off and on again keeps its arrival and Rest-SOC within the browser session. Tests: `tests/apptest/test_cockpit_week_plan_apptest.py`.
+  - **Verified live (2026-12-21):** two rows without a percentage field; switching the working days off and on restored the house profile unchanged; a changed „Fertig um“ left the Rest-SOC as it was.
+- [x] **Bugfix — generated consumption data put every PV system on one roof** *(found and fixed 2026-12-20)*: `scripts/generate_cons_data.py` now models each PV system with its own tilt, azimuth and DC losses (`ModeledClimateContext.from_scenario`); existing data is reported as outdated once. Tests: `tests/test_cons_data_pv_surfaces_regression.py`.
+  - **Verified live (2026-12-21):** on a plant with a south and a north roof the regenerated PV of 2025 equals the simulation's PV model in every month (before: 17 % higher); all measured hours unchanged.
+- [x] **Signal thread — field check of the gapless samples** `[dev]` *(2026-12-10)*: raw log of the NAS Shadow, `python -m scripts.evaluate_grid_counter_mean`.
+  - **Result (2026-12-21):** 2.9.0-dev.2 from 2026-12-12 to 2026-12-21: 26876 samples, longest step 31 s also during the cycles, 0 of 894 quarter hours with a grid mismatch. 2.8.1-dev.1 on 2026-12-11: 0 of 94, one gap from the update.
+
+### Cockpit P6 — Prototype B „Mein Tag“ (2026-12-21)
+
+- [x] **Cockpit P6 — Prototype B „Mein Tag“** `[dev]` *(implemented 2026-12-12)*: page `ui/pages/page_home_day.py` (`mein-tag`) with one time axis over the next 24 h (sun, price thirds, battery, EV with ready-by marker, heat pump), tiles for battery, EV and savings, and the P3 / P4 inputs in a collapsible section; `ui/cockpit_day.py`. Tests: `tests/test_cockpit_day.py`, `tests/apptest/test_page_home_day_apptest.py`.
+  - **Verified live (2026-12-21, 2.9.0-dev.5):** every row matches the plan snapshot the Monitor shows; readable on desktop and at phone width.
+
 ### Bugfix — Setup assistant: no way from „Übernehmen“ to a result (2026-12-21)
 
 - [x] **Setup assistant: three defects between „Übernehmen“ and the first result** `[fix]` *(found 2026-12-21 while checking the assistant for SetupAssistant P8)*:
