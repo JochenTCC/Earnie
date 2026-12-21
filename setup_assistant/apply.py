@@ -21,8 +21,13 @@ from house_config.id_slug import slug_id
 from house_config.label_uniqueness import assert_unique_label, assert_unique_labels_in_list
 from house_config.own_grid_fee import OWN_AREA, persist_own_grid_fee, stored_own_grid_fee
 from house_config.profiles_store import save_house_profiles_document
+from house_config.required_signal_activation import (
+    activate_required_in_components,
+    activate_required_in_house,
+)
 from house_config.scenario_resolution import get_live_scenario_id
 from house_config.tariffs_store import USER_EXPORT_CENT_KEY, USER_IMPORT_CENT_KEY
+from runtime_store.ehal_setup import active_ehal_backend
 from runtime_store.persist_paths import user_grid_fees_path_for
 from settings.json_io import read_json_dict, write_json_dict
 from setup_assistant.answers import save_answers_document
@@ -483,7 +488,8 @@ def plan_apply(proposal: Proposal, *, created: dict, paths: ApplyPaths) -> Apply
     scenarios_doc = _read(paths.scenarios, {"scenarios": []})
     scenarios = [dict(s) for s in scenarios_doc.get("scenarios") or [] if isinstance(s, dict)]
     old_scenarios = copy.deepcopy(scenarios)
-    live_id = get_live_scenario_id(_read(paths.config_json, {}))
+    config_doc = _read(paths.config_json, {})
+    live_id = get_live_scenario_id(config_doc)
     live = _live_entry(scenarios, live_id)
     _check_live_refs((live or {}).get("settings") or {}, created)
 
@@ -511,7 +517,14 @@ def plan_apply(proposal: Proposal, *, created: dict, paths: ApplyPaths) -> Apply
     own_grid = profile["netznutzung"].get("area_id") == OWN_AREA
     if own_grid:
         profile["netznutzung"] = stored_own_grid_fee(profile["netznutzung"], profile_id=profile_id)
-    new_profiles_doc = _with_profile(profiles_doc, profiles, profile, index)
+    # Required signal keys (empty = not bound yet), as every save of the forms writes them:
+    # without them the configuration counts as not migrated and the app stops at the migration page.
+    new_components = activate_required_in_components(
+        new_components, backend=active_ehal_backend(config_doc)
+    )
+    new_profiles_doc = activate_required_in_house(
+        _with_profile(profiles_doc, profiles, profile, index)
+    )
     settings = _live_settings((live or {}).get("settings") or {}, proposal, new_created)
     scenarios = _with_live_settings(scenarios, live, live_id, settings)
     try:

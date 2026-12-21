@@ -16,11 +16,14 @@
     "dc_ac_ratio": 1.1
   },
   "battery": {
-    "source": "Charge and discharge power 0.5 C: typical of home lithium batteries (e.g. 5 kW at 10 kWh). One-way efficiency 0.95 (round trip about 0.9 with the inverter). SoC band 10–100 %: a reserve of 10 % as most home batteries keep it by default.",
+    "source": "Charge and discharge power 0.5 C: typical of home lithium batteries (e.g. 5 kW at 10 kWh). One-way efficiency 0.95 (round trip about 0.9 with the inverter). SoC band 10–100 %: a reserve of 10 % as most home batteries keep it by default. Wear off: the same default as a new battery in the Hauskonfigurator, because the replacement cost and cycle life of the user's battery are not asked.",
     "c_rate": 0.5,
     "efficiency": 0.95,
     "min_soc_percent": 10,
-    "max_soc_percent": 100
+    "max_soc_percent": 100,
+    "wear": {
+      "enabled": false
+    }
   },
   "appliances": {
     "source": "Checked 2026-12-11 (SetupAssistant P2a). kWh per run, washing machine (7 kg): EU Delegated Regulation 2019/2014, Annex II (classes A EEIW <= 52, B <= 60, C <= 69, D <= 80, E <= 91, F <= 102, G > 102) and Annex IV (SCEW = -0.0025 c^2 + 0.0846 c + 0.392 = 0.862 kWh at c = 7 kg); value = class middle EEIW (A 48, G 108) x SCEW / 100, i.e. the eco 40-60 label energy. Dishwasher (13 place settings): EU Delegated Regulation 2019/2017, Annex II (A EEI < 32, B < 38, C < 44, D < 50, E < 56, F < 62, G >= 62) and Annex IV (SPEC = 0.025 ps + 1.35 = 1.675 kWh); value = class middle EEI (A 29, G 65) x SPEC / 100. Text read at legislation.gov.uk (eur/2019/2014 and eur/2019/2017, annexes as adopted). Dryer (8 kg): EU Delegated Regulation 2023/2534, Annex II (A EEI <= 43, B <= 50, C <= 60, D <= 70, E <= 85, F <= 100, G > 100); its SEC formula could not be read, so the values are anchored on the EU Commission product page (energy-efficient-products.ec.europa.eu, tumble dryers, Ecodesign Impact Accounting 2024): heat-pump dryers 1.0 kWh/cycle, taken as class B, scaled by the class middle EEI; G = 2.7 kWh/cycle of condenser and vented dryers with a heating element. Label energy is the eco programme; the IKW (Zahlen zum Waschen in Deutschland 2014) gives 0.78 kWh per real wash of the 2014 stock (between class E and F here), which supports the age band 'older' = F. Runs per week: washing calibrated on IKW 2014 (90 washes per person and year, 'clearly more in 1-person households, clearly fewer in larger ones'; the household mix of the same sheet gives 7.1 of 7.3 billion washes a year with these values); dishwasher 220 cycles per year per machine (EU27 2020, EU Commission product page, dishwashers), about 4 a week for the 2-person household, spread over persons by assumption; dryer 107 cycles per year per dryer (EU27 2020, same source for tumble dryers), about 2 a week, by persons by assumption. Assumptions without a source: age band -> class (new B, up to 10 years D, older F), run length 2 h, start hours and shift windows by presence during the day, the class B anchor of the dryer.",

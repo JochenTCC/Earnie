@@ -97,9 +97,22 @@
         "c_rate",
         "efficiency",
         "min_soc_percent",
-        "max_soc_percent"
+        "max_soc_percent",
+        "wear"
       ],
       "properties": {
+        "wear": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "enabled"
+          ],
+          "properties": {
+            "enabled": {
+              "const": false
+            }
+          }
+        },
         "source": {
           "type": "string",
           "minLength": 1

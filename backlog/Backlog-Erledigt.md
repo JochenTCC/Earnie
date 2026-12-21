@@ -2,6 +2,15 @@
 
 Archive of completed work. Open todos → [Backlog.md](Backlog.md) · Bugfixes → [Backlog-Bugfixes.md](Backlog-Bugfixes.md).
 
+### Bugfix — Setup assistant: no way from „Übernehmen“ to a result (2026-12-21)
+
+- [x] **Setup assistant: three defects between „Übernehmen“ and the first result** `[fix]` *(found 2026-12-21 while checking the assistant for SetupAssistant P8)*:
+  - After „Übernehmen“ the app showed the page „Konfigurations-Migration“ (every house with PV, battery or EV): the written components lacked the required signal keys. `setup_assistant/apply.py` now activates them like every save of the forms.
+  - The simulation process ended with a circular import (`data.market_prices` → `data.ols_forecaster` → `optimizer` → `data.price_forecast_live` → `data.market_prices`) for a house without heating and battery. The price source names moved to `data/price_sources.py`, which imports nothing from Earnie.
+  - The simulation stopped with „battery_wear fehlt“ for a house with a battery. The type defaults now carry a wear block (off, as for a new battery in the Hauskonfigurator), shown in the proposal.
+  - Tests: `tests/test_setup_assistant_to_result_regression.py` (each fails without its fix).
+  - **Note:** the circular import is also on the `release/2.8` line; whether it is fixed there is a separate decision.
+
 ### Bugfix — Cockpit „Fertig um“ in the repeated autumn DST hour (2026-12-21)
 
 - [x] **Cockpit „Fertig um“ in the repeated autumn DST hour** `[fix]` *(found in the review of 2026-12-12)*: a „Fertig um“ set during the second pass of the repeated hour to a time inside that hour was lost without a message, because times in one zone compare by wall clock.

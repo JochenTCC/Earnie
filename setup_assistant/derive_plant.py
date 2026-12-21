@@ -161,6 +161,7 @@ def _battery(
         "battery_min_soc": float(rules["min_soc_percent"]),
         "battery_max_soc": float(rules["max_soc_percent"]),
         "regulates_on": "grid",
+        "battery_wear": dict(rules["wear"]),
     }
     items = [
         Item(prefix + capacity_item.label, capacity_item.value, capacity_item.origin, capacity_item.explanation),
@@ -179,6 +180,11 @@ def _battery(
         Item(
             "Wirkungsgrad Batterie",
             f"{fmt_number(float(rules['efficiency']) * 100)} %",
+            ORIGIN_TYPE_DEFAULT,
+        ),
+        Item(
+            "Batterieverschleiß",
+            "eingerechnet" if rules["wear"]["enabled"] else "nicht eingerechnet",
             ORIGIN_TYPE_DEFAULT,
         ),
     ]

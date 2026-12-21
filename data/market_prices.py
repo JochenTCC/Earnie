@@ -12,12 +12,14 @@ from tared import api
 
 import config
 from data.ols_forecaster import METHOD_OLS, OlsForecaster, SeamAnchor
+from data.price_sources import (
+    PRICE_SOURCE_DAY_AHEAD,
+    PRICE_SOURCE_MIRRORED,
+    PRICE_SOURCE_PREDICTED,
+)
 
 logger = logging.getLogger(__name__)
 
-PRICE_SOURCE_DAY_AHEAD = "day_ahead"
-PRICE_SOURCE_MIRRORED = "mirrored"
-PRICE_SOURCE_PREDICTED = "predicted"
 MAX_MIRROR_LOOKBACK_DAYS = 7  # as far back as Earnie-TarEd's MirrorForecaster looks
 # Longest hole inside the price data that epex_prices_for_slots fills with the previous price
 # (spring DST hour, a single missing archive value); a longer one raises.

@@ -9,14 +9,17 @@ from pathlib import Path
 import pandas as pd
 import requests
 
-from data.market_prices import PRICE_SOURCE_DAY_AHEAD, PRICE_SOURCE_MIRRORED
 from data.price_forecast_model import (
     PriceForecastModel,
     load_price_model,
     predict_prices,
 )
-
-from data.market_prices import PRICE_SOURCE_PREDICTED
+from data.price_sources import (  # noqa: F401  (partly re-exported)
+    PRICE_SOURCE_DAY_AHEAD,
+    PRICE_SOURCE_MIRRORED,
+    PRICE_SOURCE_PREDICTED,
+    is_extrapolated_source,
+)
 from runtime_store.cycle_duration_stats import (
     EVENT_PRICE_FEATURE_REFRESH,
     record_event as record_cycle_event,
@@ -674,8 +677,3 @@ def resolve_market_slots_kwargs(target_hours: list) -> dict:
     kwargs.pop("forecast_model", None)
     kwargs.pop("forecast_model_path", None)
     return kwargs
-
-
-def is_extrapolated_source(price_source: str | None) -> bool:
-    """Chart/UI: extrapoliert = gespiegelt oder prognostiziert."""
-    return price_source in (PRICE_SOURCE_MIRRORED, PRICE_SOURCE_PREDICTED)

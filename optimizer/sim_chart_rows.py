@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from data.price_forecast_live import is_extrapolated_source
+from data.price_sources import is_extrapolated_source
 from optimizer import battery as bat
 from optimizer.consumer_power import uses_pv_follow
 from optimizer.import_cap_report import SLOT_CAUSE_KEY, SLOT_LIMIT_KEY
