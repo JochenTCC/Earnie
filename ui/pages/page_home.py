@@ -8,6 +8,10 @@ of the Monitor to open. A part is missing when its device is missing (no battery
 Plan data come from the last live snapshot of the daemon; the battery and EV states and the
 power flow are read live. A failed read is named on its card, never replaced.
 
+An open page follows the house without a click: the live part (status sentence, picture, plug
+and charge level of each EV) is one fragment on the interval of the Monitor's power flow, the
+plan card one on the interval of the charts. The inputs stand outside, a refresh leaves them alone.
+
 Demo mode (P7, ``EARNIE_COCKPIT_DEMO=1``, ``ui/cockpit_demo.py``): every figure comes from
 the example house at the clock of its time lapse instead; the page shows the banner „Beispielhaus“ and leaves out the links
 to the Monitor and the start page setting.
@@ -30,8 +34,10 @@ from ui import cockpit_energy_now as energy
 from ui import cockpit_hexfield as hexfield
 from ui import cockpit_inputs_panel as inputs
 from ui.cockpit_status import CockpitStatus, StatusFacts, cockpit_status, status_facts_from_snapshot
+from ui.fragment_refresh import CHARTS_FRAGMENT_RUN_EVERY, STATUS_FRAGMENT_RUN_EVERY
 from ui.help_hint import render_page_title_with_help
 from ui.hexfield_component import hexfield as show_hexfield
+from ui.runtime_config import reload_runtime_config
 from ui.start_page_control import render_start_page_control
 
 _PAGE_TITLE = "🏡 Cockpit"
@@ -169,7 +175,7 @@ def _render_status_card(status: CockpitStatus, planned_at: datetime | None, conn
 
 
 def _render_flow_card(
-    power: dict[str, float] | None, lives: dict[str, tuple], facts: StatusFacts
+    power: dict[str, float] | None, picture: hexfield.EnergyNow | None, facts: StatusFacts
 ) -> None:
     """„Energie gerade“: the hexagon field with every device and its live power."""
     with _card():
@@ -178,14 +184,12 @@ def _render_flow_card(
             st.caption("Live-Werte gerade nicht lesbar.")
             _render_battery_level()
             return
-        if not any(power.values()):
+        if picture is None:
             from ui.sankey import dead_telemetry_warning_text
 
             st.warning(dead_telemetry_warning_text())
             return
-        now = replace(
-            energy.energy_now(power, lives), prices=cards.grid_prices(facts), cloud_pct=facts.cloud_pct
-        )
+        now = replace(picture, prices=cards.grid_prices(facts), cloud_pct=facts.cloud_pct)
         show_hexfield(hexfield.field_svg(now), key="cockpit_energy_now")
         if money := hexfield.money_text(now):
             st.caption(money)
@@ -202,7 +206,7 @@ def _render_battery_level() -> None:
 
 
 def ev_lives(evs: list[dict]) -> dict[str, tuple[bool | None, float | None, float | None]]:
-    """One live read per EV and page run, shared by the status sentence and the cards."""
+    """One live read per EV and refresh, shared by the status sentence and the cards."""
     return {str(ev["id"]): _ev_live(ev) for ev in evs}
 
 
@@ -223,11 +227,13 @@ def _ev_line(live: tuple[bool | None, float | None, float | None]) -> str:
     return " · ".join(parts)
 
 
-def _render_ev_card(state: dict | None, ev: dict, now: datetime, live: tuple) -> None:
+def _render_ev_card(state: dict | None, ev: dict, now: datetime):
+    """The card with its inputs; returns the place of its live line (``_render_live``)."""
     with _card():
-        st.markdown(f"**🚗 {inputs.ev_label(ev)}** · {_ev_line(live)}")
+        line = st.empty()
         if state is not None:
             inputs.render_ev_inputs(state, ev, now, heading=False)
+    return line
 
 
 def _has_heat() -> bool:
@@ -352,24 +358,55 @@ def render() -> None:
         _render_content()
 
 
-def _render_content() -> None:
+def _render_live(evs: list[dict], ev_lines: dict) -> None:
+    """Status sentence, picture and the live line of each EV card, all from the same reads."""
     now = _now()
-    if demo.active():
-        demo.render_banner(now)
+    # The reads of one picture follow each other directly; loading the plan comes after them.
     power = _read_live_power()
-    facts, planned_at = _plan_facts(now, connected=power is not None)
-    evs = inputs.ev_consumers()
     lives = ev_lives(evs)
+    picture = energy.energy_now(power, lives) if power is not None and any(power.values()) else None
+    facts, planned_at = _plan_facts(now, connected=power is not None)
     facts = with_plugs(facts, lives)
     _render_status_card(cockpit_status(facts), planned_at, power is not None, now)
-    _render_flow_card(power, lives, facts)
-    state = inputs.load_inputs_state()
+    _render_flow_card(power, picture, facts)
     for ev in evs:
-        _render_ev_card(state, ev, now, lives[str(ev["id"])])
-    _render_absence_card(state, now)
+        cid = str(ev["id"])
+        ev_lines[cid].markdown(f"**🚗 {inputs.ev_label(ev)}** · {_ev_line(lives[cid])}")
+
+
+@st.fragment(run_every=STATUS_FRAGMENT_RUN_EVERY)
+def _live_fragment(evs: list[dict], ev_lines: dict) -> None:
+    reload_runtime_config()
+    _render_live(evs, ev_lines)
+
+
+def _render_plan(state: dict | None, evs: list[dict]) -> None:
+    now = _now()
+    facts, _planned_at = _plan_facts(now, connected=True)  # the plan card does not use the link
     _render_plan_card(facts, state, evs, now)
+
+
+@st.fragment(run_every=CHARTS_FRAGMENT_RUN_EVERY)
+def _plan_fragment(state: dict | None, evs: list[dict]) -> None:
+    reload_runtime_config()
+    _render_plan(state, evs)
+
+
+def _render_content() -> None:
+    now = _now()
+    in_demo = demo.active()  # the time lapse draws the whole content again (``render_playing``)
+    if in_demo:
+        demo.render_banner(now)
+    evs = inputs.ev_consumers()
+    live_area = st.container()
+    state = inputs.load_inputs_state()
+    ev_lines = {str(ev["id"]): _render_ev_card(state, ev, now) for ev in evs}
+    with live_area:
+        (_render_live if in_demo else _live_fragment)(evs, ev_lines)
+    _render_absence_card(state, now)
+    (_render_plan if in_demo else _plan_fragment)(state, evs)
     _render_savings_card()
-    if demo.active():
+    if in_demo:
         return
     from ui.navigation import nav_page
 
