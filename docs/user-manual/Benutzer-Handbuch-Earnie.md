@@ -512,7 +512,7 @@ Neben dem Seitentitel steht, wie viel du mit Earnie insgesamt gespart hast, daru
 
 Fehlt ein Gerät, fehlt seine Karte. Ohne aktuellen Plan sagt der erste Satz das, und die Karte „So plant Earnie“ fehlt. Kann Earnie einen Live-Wert nicht lesen, steht das auf der Karte.
 
-Die offene Seite aktualisiert sich von selbst: der Satz oben, „Energie gerade“ sowie Stecker und Ladestand der E-Autos alle 10 Sekunden (einstellbar in `config.json` unter `ui.fragment_refresh_status_sec`), „So plant Earnie“ jede Minute (`ui.fragment_refresh_charts_sec`). Begonnene Eingaben bleiben dabei stehen. Weil das Smarthome seine Werte in Abständen sendet, folgt das Bild einer Änderung im Haus mit einigen Sekunden Verzögerung.
+Die offene Seite aktualisiert sich von selbst: der Satz oben, „Energie gerade“ sowie Stecker und Ladestand der E-Autos alle 10 Sekunden (einstellbar in `config.json` unter `ui.fragment_refresh_status_sec`), „So plant Earnie“ jede Minute (`ui.fragment_refresh_charts_sec`). Eine Änderung dieser Zeiten gilt nach einem Neustart der Oberfläche. Begonnene Eingaben bleiben dabei stehen. Weil das Smarthome seine Werte in Abständen sendet, folgt das Bild einer Änderung im Haus mit einigen Sekunden Verzögerung.
 
 **Eingaben:** Im Cockpit lassen sich die Alltagswünsche einstellen, die sonst nur die Smarthome-Oberfläche anbietet. Je E-Auto:
 
