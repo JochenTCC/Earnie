@@ -145,6 +145,8 @@ Its time (`changed_at`) is the tick in which the change was detected.
     reference). Without this, the Tna text `Morgen, 06:00` turning into `Heute, 06:00` at
     midnight, or a switch between the Unix value and the text backup, would look like a write and
     override a Cockpit exception set in the evening.
+    The cycle for 00:00 reads the text before midnight but plans for the new day; the push inbox
+    then resolves it against its receive time (since 2026-12-23).
   - E1 **roll-over**: the alarm clock moving on to its next occurrence after the stored deadline
     passed is not a user action; the new value is stored with `changed_at` unchanged. A change is
     a roll-over when (review fixes 2026-12-12):

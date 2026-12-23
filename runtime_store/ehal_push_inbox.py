@@ -20,7 +20,9 @@ import threading
 import time
 from datetime import datetime, timezone
 from typing import Any
+from zoneinfo import ZoneInfo
 
+from runtime_store.planning_clock import planning_now
 from runtime_store.push_inbox_file import (  # noqa: F401  (re-exported)
     INBOX_FILENAME,
     INBOX_FILENAME_LEGACY,
@@ -527,6 +529,7 @@ def read_push_ready_by_time(
 
     Never invents ``0`` as a deadline. Stale/missing → last-known numeric within the
     hold window, else ``None``. Non-numeric ``raw`` is returned only while fresh.
+    A relative text from before midnight comes back as the Unix time it means.
     """
     eid = str(ehal_id or "").strip()
     if not eid or not is_valid_ehal_id(eid):
@@ -561,11 +564,33 @@ def _read_push_ready_by_time_live(
                 return float(row["value"])
             raw = str(row.get("raw") or "").strip()
             if raw:
-                return raw
+                return _ready_by_text_across_midnight(raw, _parse_ts(row.get("last_ts")))
         state, value = _hold_last_known(held, now=ref, max_age_s=last_known_max_s)
         if state == STATE_LAST_KNOWN and value is not None:
             return float(value)
     return None
+
+
+def _ready_by_text_across_midnight(raw: str, received: datetime | None) -> str | float:
+    """„Morgen, 07:00“ received on the day before the planned slot: the Unix time it means.
+
+    The cycle for 00:00 starts before midnight and plans for the new day; read against that day
+    the text would be one day late. Every other text is returned as it is, also one whose time
+    is over by the planned slot (the parser then takes the next occurrence).
+    """
+    import config
+    from optimizer.charging_schedule import parse_loxone_relative_ready_by
+
+    if received is None:
+        return raw
+    tz = ZoneInfo(config.get_planning_timezone())
+    planned, received = planning_now(tz), received.astimezone(tz)
+    if received.date() >= planned.date():
+        return raw
+    deadline = parse_loxone_relative_ready_by(raw, received)
+    if deadline is None or deadline <= planned:
+        return raw
+    return deadline.timestamp()
 
 
 def wait_for_push_link(
