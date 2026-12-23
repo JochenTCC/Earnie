@@ -8,6 +8,7 @@ module; patch any other moved name in ``optimizer.milp_model``
 from __future__ import annotations
 
 import logging
+from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any
 
@@ -101,9 +102,10 @@ HEAT_FORCED_CHARGE_KEY = "heat_forced_charge"
 # HeatControl P6: room offset per heat pump [K] and the planned building level.
 ROOM_OFFSETS_KEY = "room_offsets"
 BUILDING_LEVELS_KEY = "building_levels"
-# ``milp_plan`` key: ids of the heat pumps the plan runs on their Live store plan. Their
-# remaining kWh is no delivery for the MILP (store band + terminal level only), so the
-# savings baselines take the plan's energy for them. Missing: no Live store plan.
+# ``milp_plan`` key: ids of the consumers the plan runs over the whole Live window: heat
+# pumps (with or without a store), pools on their water band, heating rods. Their remaining
+# kWh is no today-only delivery for the MILP, so the savings baselines take the plan's
+# energy and window for them. Missing: no such consumer.
 HEAT_STORE_PLANNED_KEY = "heat_store_planned"
 # ``milp_plan`` key: the executed plan over the whole horizon (``extract_horizon_schedule``
 # slots), shown by Chart 1 and the savings forecast. Missing on the Automatik fallback
@@ -370,6 +372,8 @@ def _solve_and_extract_controls(
         _add_heat_storage_plan(controls.milp_plan, model, matrix)
     if model.thermal_rc_levels:
         _add_thermal_rc_plan(controls.milp_plan, model)
+    if model.live_whole_window_ids:
+        _add_whole_window_ids(controls.milp_plan, model.live_whole_window_ids)
     urgent_observability = _collect_urgent_rule_observability(
         model, matrix, remaining, schedule_indices, contexts, filters
     )
@@ -411,8 +415,12 @@ def _add_thermal_rc_plan(milp_plan: dict, model: MilpHorizonModel) -> None:
     from optimizer.thermal_rc_live import report_thermal_rc_slack
 
     report_thermal_rc_slack(model)
+    _add_whole_window_ids(milp_plan, model.thermal_rc_levels or {})
+
+
+def _add_whole_window_ids(milp_plan: dict, ids: Iterable[str]) -> None:
     milp_plan[HEAT_STORE_PLANNED_KEY] = sorted(
-        set(milp_plan.get(HEAT_STORE_PLANNED_KEY) or ()) | set(model.thermal_rc_levels or {})
+        set(milp_plan.get(HEAT_STORE_PLANNED_KEY) or ()) | set(ids)
     )
 
 

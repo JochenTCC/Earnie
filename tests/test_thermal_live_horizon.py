@@ -150,8 +150,14 @@ def live(monkeypatch):
 
 
 def _solve(matrix: list[dict], profile: dict):
+    from optimizer.milp import HORIZON_SCHEDULE_KEY
+
+    return _solve_plan(matrix, profile)[HORIZON_SCHEDULE_KEY]
+
+
+def _solve_plan(matrix: list[dict], profile: dict) -> dict:
     """The Live control solve as ``main`` runs it (no SE book)."""
-    from optimizer.milp import HORIZON_SCHEDULE_KEY, milp_optimizer
+    from optimizer.milp import milp_optimizer
     from optimizer.targets import resolve_horizon_consumer_targets_kwh
 
     flex = collect_planning_flex_consumers(profile)
@@ -172,7 +178,7 @@ def _solve(matrix: list[dict], profile: dict):
         consumers=flex,
         consumer_remaining_kwh=remaining,
     )
-    return result[5][HORIZON_SCHEDULE_KEY]
+    return result[5]
 
 
 def _kwh(matrix: list[dict], schedule: list[dict], cid: str, start: datetime, end: datetime):
@@ -279,6 +285,22 @@ def test_gas_house_rod_runs_in_the_cheap_slots_after_midnight(live):
         total += float((slot.get("consumer_powers") or {}).get(_ROD_ID, 0.0) or 0.0) * DEFAULT_DT_H
         elapsed = (index + 1) * DEFAULT_DT_H + start_minute
         assert total <= plan.charge_room_heat_kwh_within(elapsed) + 1e-6
+
+
+@pytest.mark.parametrize("heat_source, storage, rod, expected", [
+    (_HP, None, False, [_CID]),  # no store: day targets over the whole horizon
+    (_GAS, _STORAGE, True, [_ROD_ID]),  # the rod's remaining kWh is only an upper bound
+])
+def test_plan_names_every_consumer_it_runs_over_the_whole_window(live, heat_source, storage, rod, expected):
+    """Without the id the forecast's BL Ziel had to deliver until midnight (NAS 2026-12-23)."""
+    from optimizer.milp import HEAT_STORE_PLANNED_KEY
+
+    profile = _profile(_consumer(heat_source, storage=storage, rod=rod))
+    if rod:
+        live(profile, plan=_store_plan(40.0, jaz=0.95, wp_kw=15.0))
+    else:
+        live(profile, house_slot_kwh=0.05)
+    assert _solve_plan(_matrix(), profile).get(HEAT_STORE_PLANNED_KEY) == expected
 
 
 def test_live_heat_pump_target_label_names_the_live_plan(live):

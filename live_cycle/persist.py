@@ -153,9 +153,9 @@ def forecast_savings(
                     horizon_schedule=horizon_schedule,
                     horizon_targets_kwh=prepared.consumer_remaining,
                     charging_contexts=prepared.charging_contexts,
-                    # The plan's batteries: live limits and reserves bind the baselines too.
+                    # The plan's batteries: live power limits bind the baselines too (not the reserve).
                     battery_params=prepared.battery_params,
-                    # Store-planned heat pumps: BL Ziel delivers the plan's energy.
+                    # Heat pumps, pools, rods: BL Ziel delivers the plan's energy in the plan's window.
                     plan_energy_ids=milp_plan.get(HEAT_STORE_PLANNED_KEY, ()),
                 )
                 savings_snapshot = optimizer.build_savings_snapshot(savings_info)

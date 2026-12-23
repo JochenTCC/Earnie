@@ -6,6 +6,7 @@ re-exported here; patch a moved name there (see ``.cursor/rules/import-facades.m
 from __future__ import annotations
 
 import logging
+from collections.abc import Collection
 
 import config
 from settings.flexible_consumers import flex_kw_lookup
@@ -128,6 +129,16 @@ def _matched_baseline_profile_kw(row: dict, consumer: dict) -> float:
     return flex_kw_lookup(row.get("expected_flex_kw") or {}, consumer)
 
 
+def _plan_delivery_indices(rows: list, consumer: dict, context: dict | None) -> list[int]:
+    """Slots the MILP may deliver ``consumer`` in: the day of slot 0, or up to its deadline."""
+    from optimizer.charging_schedule import schedule_indices_for_consumer
+    from optimizer.milp_inputs import _day_indices
+
+    return schedule_indices_for_consumer(
+        rows, len(rows), _day_indices(rows, len(rows)), consumer, context
+    )
+
+
 def build_matched_flex_kw_per_hour(
     optimization_matrix: list,
     consumer_targets_kwh: dict[str, float],
@@ -135,6 +146,7 @@ def build_matched_flex_kw_per_hour(
     *,
     consumers: list[dict] | None = None,
     plan_delivery_slots: bool = False,
+    whole_window_ids: Collection[str] = (),
 ) -> list[dict[str, float]]:
     """
     Skaliert das historische Flex-Profil auf die aktuellen Horizont-Ziele (kWh).
@@ -142,6 +154,8 @@ def build_matched_flex_kw_per_hour(
     ``plan_delivery_slots`` (Live control plan): the energy goes only into the slots the
     MILP may deliver it in — the day of slot 0, or up to the consumer's deadline
     (``schedule_indices_for_consumer``) — so BL Ziel gets no more time than the plan.
+    ``whole_window_ids``: consumers the plan runs over the whole window (Live heat pumps,
+    pools, rods); they keep every slot, so BL Ziel gets no less time either.
     Zeitliche Form bleibt erhalten (auch unter Nennleistung); außerhalb des
     Ladezeitfensters null – wie im MILP. Live-Snapshot-Slots zählen nicht als Profil.
     No slot exceeds the nominal power: the excess moves to other eligible slots
@@ -159,27 +173,15 @@ def build_matched_flex_kw_per_hour(
     rows = optimization_matrix
     hour_count = len(rows)
     contexts = charging_contexts or {}
-    schedule_indices = list(range(hour_count))
-    if plan_delivery_slots:
-        from optimizer.charging_schedule import schedule_indices_for_consumer
-        from optimizer.milp_inputs import _day_indices
-
-        day_indices = _day_indices(rows, hour_count)
-
     eligible_by_consumer: dict[str, set[int]] = {}
     for consumer in consumers_cfg:
         cid = consumer["id"]
-        candidates = (
-            schedule_indices_for_consumer(
-                rows, hour_count, day_indices, consumer, contexts.get(cid)
-            )
-            if plan_delivery_slots
-            else schedule_indices
-        )
         eligible = sim.consumer_charging_eligible_indices(
             rows,
             consumer,
-            candidates,
+            _plan_delivery_indices(rows, consumer, contexts.get(cid))
+            if plan_delivery_slots and cid not in whole_window_ids
+            else list(range(hour_count)),
             contexts.get(cid),
         )
         eligible_by_consumer[cid] = set(eligible)
@@ -381,11 +383,12 @@ def simulate_matched_baseline_horizon(
     battery_params: dict | list[dict] | None = None,
     consumers: list[dict] | None = None,
     plan_delivery_slots: bool = False,
+    whole_window_ids: Collection[str] = (),
 ) -> list:
     """
     Baseline mit gleicher Flex-Energie wie die Optimierung,
     aber ohne Preis-Lastverschiebung – Batterie nur PV-Überschuss.
-    ``plan_delivery_slots``: see ``build_matched_flex_kw_per_hour``.
+    ``plan_delivery_slots``, ``whole_window_ids``: see ``build_matched_flex_kw_per_hour``.
     """
     matched_flex = build_matched_flex_kw_per_hour(
         optimization_matrix,
@@ -393,6 +396,7 @@ def simulate_matched_baseline_horizon(
         charging_contexts,
         consumers=consumers,
         plan_delivery_slots=plan_delivery_slots,
+        whole_window_ids=whole_window_ids,
     )
     chart_rows = []
     sim_soc = initial_soc

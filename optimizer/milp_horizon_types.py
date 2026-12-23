@@ -43,6 +43,8 @@ class MilpHorizonModel:
     reserve_start_kwh: float | None = None
     # Live: store plan per heat pump with a store (HeatControl P3 charge target).
     live_store_plans: dict[str, Any] | None = None
+    # Live: heat pumps and heating rods, planned over the whole horizon (no today-only delivery)
+    live_whole_window_ids: tuple[str, ...] = ()
     # Live: (StoreLevelModel, StoreLevelVars) per heat pump with a store (HeatControl P4).
     live_store_levels: dict[str, tuple[Any, Any]] | None = None
     # HeatControl P6: (LiveBuilding, BuildingLevelVars, book) per heat pump with a house level.

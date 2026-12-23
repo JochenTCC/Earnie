@@ -603,3 +603,30 @@ def test_bl_ziel_delivers_in_the_plans_delivery_slots():
         rows = info[key]
         assert sum(r.get(col, 0.0) for r in rows[:8]) * 0.25 == pytest.approx(1.0), key
         assert sum(r.get(col, 0.0) for r in rows[8:]) == pytest.approx(0.0), key
+
+
+def test_bl_ziel_gives_store_planned_consumers_the_whole_window():
+    """NAS 2026-12-23 23:00: the pool plan ran 17.1 kWh up to 25.12., BL Ziel had only the hour
+    before midnight and dropped 14 kWh, so the forecast saving fell to -4.28 € in the evening."""
+    matrix = _two_day_matrix()[6:]  # 2 slots before midnight, 8 after
+    schedule = [{"consumer_powers": {"swimspa": 2.0 if 1 <= t <= 6 else 0.0}} for t in range(10)]
+    info = sim_costs.calculate_optimization_savings(
+        matrix,
+        50.0,
+        consumers=[dict(SPA)],
+        horizon_schedule=_schedule_like(matrix, schedule),
+        horizon_targets_kwh={"swimspa": 5.0},
+        charging_contexts={},
+        plan_energy_ids=["swimspa"],
+    )
+    col = consumer_column_name(SPA)
+    planned = sum(r.get(col, 0.0) for r in info["optimized_rows"]) * 0.25
+    matched = sum(r.get(col, 0.0) for r in info["matched_baseline_rows"]) * 0.25
+    assert planned == pytest.approx(3.0)
+    assert matched == pytest.approx(planned)  # before: 1.0 kWh, the rest was free for BL Ziel
+
+
+def _schedule_like(matrix: list[dict], powers: list[dict]) -> list[dict]:
+    """A control plan for ``matrix`` with the consumer powers replaced."""
+    plan = _control_plan(matrix, {"swimspa": 0.0})
+    return [{**slot, **power} for slot, power in zip(plan, powers)]

@@ -593,7 +593,7 @@ Der Monitor unter **Betrieb → Monitor** (Sunset-2-Sunset) zeigt Vergangenheit,
 
 Rechts von **Jetzt** zeigt Chart 1 genau den Plan, den Earnie in diesem Lauf an die Anlage gesendet hat. Findet die Optimierung keinen gültigen Plan, stellt Earnie die Batterie auf Automatik; Chart 1 zeigt dann „kein Plan (Automatik)“ statt eines Verlaufs, bis ein späterer Lauf wieder einen Plan hat.
 
-Ab **Jetzt** können zwei SoC-Verläufe zu sehen sein: **SoC** (Plan der Optimierung) und **SoC BL Ziel** (Gegenprobe ohne smarte Batterie und ohne preisabhängige Lastverschiebung, mit denselben Lade- und Entladegrenzen und derselben Energiereserve wie der Plan). Kurzfassung und Farben: [Charts & Panels – Chart 1](../ui/charts.md#chart-1-leistung-soc--preis)
+Ab **Jetzt** können zwei SoC-Verläufe zu sehen sein: **SoC** (Plan der Optimierung) und **SoC BL Ziel** (Gegenprobe ohne smarte Batterie und ohne preisabhängige Lastverschiebung, mit denselben Lade- und Entladegrenzen wie der Plan, aber ohne virtuelle Reserve). Kurzfassung und Farben: [Charts & Panels – Chart 1](../ui/charts.md#chart-1-leistung-soc--preis)
 
 ### Manuelle Geräte
 

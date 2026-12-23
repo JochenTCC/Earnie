@@ -195,6 +195,21 @@ def _thermal_schedule_indices(matrix: list[dict[str, Any]], inputs: _MilpInputs)
     return list(range(inputs.horizon))
 
 
+def _live_whole_window_ids(matrix: list[dict[str, Any]], inputs: _MilpInputs) -> tuple[str, ...]:
+    """Heat pumps and heating rods of a Live solve: ``_thermal_schedule_indices`` gives them the
+    whole horizon, and their remaining kWh is a need over it or only an upper bound (rod)."""
+    from optimizer.live_cycle_scope import is_live_thermal_planning
+    from optimizer.thermal_flex_base import is_heating_rod_consumer, is_thermal_flex_consumer
+
+    if inputs.book_indices is not None or not is_live_thermal_planning(matrix):
+        return ()
+    return tuple(
+        str(c["id"])
+        for c in inputs.active
+        if is_thermal_flex_consumer(c) or is_heating_rod_consumer(c)
+    )
+
+
 def _add_flex_side_constraints(
     model: MilpHorizonModel,
     matrix: list[dict[str, Any]],
@@ -246,6 +261,7 @@ def _add_flex_side_constraints(
     )
     from optimizer.thermal_flex_context import LIVE_STORE_PLAN_KEY
 
+    model.live_whole_window_ids = _live_whole_window_ids(matrix, inputs)
     model.live_store_plans = {
         str(cid): ctx[LIVE_STORE_PLAN_KEY]
         for cid, ctx in thermal_contexts.items()

@@ -1,6 +1,7 @@
 """Cost and savings helpers for horizon simulation outputs."""
 from __future__ import annotations
 
+from collections.abc import Collection
 from typing import NamedTuple
 
 import config
@@ -306,13 +307,15 @@ def _run_savings_horizons(
     horizon_schedule: list[dict] | None = None,
     horizon_targets_kwh: dict[str, float] | None = None,
     battery_params: dict | list[dict] | None = None,
+    plan_energy_ids: Collection[str] = (),
 ) -> _SavingsRows:
     """Optimierter Open-Loop-Lauf plus freie und ziel-gematchte Baseline.
 
     With ``horizon_schedule`` (Live) the optimized run shows that plan without a solve, and
     the matched baselines deliver its targets ``horizon_targets_kwh`` (remaining energy).
     ``battery_params``: the plan's batteries (live limits, reserves) for all runs; ``None``
-    reads the configured batteries.
+    reads the configured batteries. ``plan_energy_ids``: consumers the plan runs over the
+    whole window; the matched baselines may use the same window for them.
     """
     from optimizer.charging_context import apply_horizon_charging_limits
     from optimizer.sim_baseline import (
@@ -372,8 +375,10 @@ def _run_savings_horizons(
             charging_contexts,
             consumers=consumers,
             battery_params=battery_params,
-            # Live: BL Ziel delivers in the plan's delivery slots (today / until deadline).
+            # Live: BL Ziel delivers in the plan's delivery slots (today / until deadline /
+            # whole window for store-planned consumers).
             plan_delivery_slots=horizon_schedule is not None,
+            whole_window_ids=plan_energy_ids,
         )
     # Same base as resolve_matched_baseline_horizon_targets, without the profile fallback.
     if horizon_targets_kwh is not None:
@@ -396,6 +401,7 @@ def _run_savings_horizons(
                 consumers=consumers,
                 battery_params=battery_params,
                 plan_delivery_slots=horizon_schedule is not None,
+                whole_window_ids=plan_energy_ids,
             )
     else:
         matched_costed_rows = matched_baseline_rows
@@ -613,9 +619,10 @@ def calculate_optimization_savings(
     optimized run and every baseline use them, so the saving compares like with like (a live
     discharge limit of 0 binds the baselines too). ``None`` reads the configured batteries.
 
-    ``plan_energy_ids`` (Live): heat pumps on a Live store plan
-    (``milp_plan["heat_store_planned"]``). The plan only keeps their store in its band, so
-    their remaining kWh is no delivery; the baselines deliver the plan's energy for them.
+    ``plan_energy_ids`` (Live): heat pumps, pools and heating rods of the Live plan
+    (``milp_plan["heat_store_planned"]``). The plan has no today-only delivery for them, so
+    their remaining kWh is no delivery; the baselines deliver the plan's energy for them,
+    in the plan's window (all slots, not only today's).
 
     ``baseline_initial_soc`` is the savings ledger's shadow SoC (Ledger P11): the
     baselines start there, the plan at ``initial_soc``, and the saving figures take out
@@ -679,6 +686,7 @@ def calculate_optimization_savings(
         horizon_schedule=horizon_schedule,
         horizon_targets_kwh=horizon_targets_kwh,
         battery_params=battery_params,
+        plan_energy_ids=plan_energy_ids,
     )
     return _assemble_savings_dict(
         matrix,
