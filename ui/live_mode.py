@@ -185,6 +185,26 @@ def _render_pv_source_notice(main_state: dict | None) -> None:
     )
 
 
+_ECHO_LIMIT_LABELS = {
+    "charge": "max. Ladeleistung (`get_ess_max_charge_power`)",
+    "discharge": "max. Entladeleistung (`get_ess_max_discharge_power`)",
+}
+
+
+def _render_ess_limit_echo_notice(main_state: dict | None) -> None:
+    """Warn when the battery's live limit is Earnie's own setpoint read back."""
+    found = (main_state or {}).get("ess_limit_echo") or []
+    if not found:
+        return
+    st.warning(
+        "**Batteriegrenze wird zurückgelesen:** Der Lesewert "
+        + " und ".join(_ECHO_LIMIT_LABELS[direction] for direction in found)
+        + " folgt dem Wert, den Earnie selbst schreibt. Earnie plant dann mit seinem eigenen "
+        "Sollwert als Gerätegrenze. Bitte die feste Grenze des Geräts verbinden oder "
+        "„Grenzwerte im Live-Betrieb vom Wechselrichter / Speicher übernehmen“ abschalten."
+    )
+
+
 def _render_opt_in_simulation_prompt() -> None:
     st.caption(
         "Ohne aktuellen main.py-Lauf kann eine **einmalige** UI-Simulation "
@@ -206,10 +226,11 @@ def render_optimization_savings_and_chart(current_soc: float) -> None:
     """
     from ui.capacity_charge_panel import render_capacity_charge_panel
 
-    from ui.cons_data_refresh import render_stale_baseline_notice
+    from ui.cons_data_refresh import render_baseload_floor_notice, render_stale_baseline_notice
 
     reload_runtime_config()
     render_stale_baseline_notice()
+    render_baseload_floor_notice()
     _live_optimization_prepare_fragment(current_soc)
     _live_optimization_chart1_fragment(current_soc)
     render_s2_nav_buttons(now=live_now())
@@ -410,6 +431,7 @@ def _live_optimization_prepare_fragment(current_soc: float) -> None:
     current_slot = optimization_schedule.quarter_hour_slot_key()
     main_state = run_state.load_run_state()
     _render_pv_source_notice(main_state)
+    _render_ess_limit_echo_notice(main_state)
     snapshot = load_live_display_snapshot()
     persisted_at = snapshot_completed_at(snapshot)
     poll_sec = main_sync_poll_interval_sec()

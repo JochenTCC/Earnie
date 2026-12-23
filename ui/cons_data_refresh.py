@@ -71,6 +71,23 @@ def stale_baseline_reason() -> str | None:
     return cons_data_store.cons_data_consumer_match_reason()
 
 
+def render_baseload_floor_notice() -> None:
+    """Warn that the synthetic hours carry almost no base load; nothing is blocked.
+
+    The generation stores the finding in the meta (deriving it here would need weather data).
+    After a changed house profile the stale notice stands instead.
+    """
+    if not cons_data_store.is_cons_data_populated() or stale_baseline_reason() is not None:
+        return
+    message = (cons_data_store.load_cons_data_meta() or {}).get("baseload_floor_message")
+    if message:
+        st.warning(
+            f"**Kaum Grundlast in der Verbrauchs-Baseline:** {message} Für Stunden ohne "
+            "Messwerte plant Earnie sonst mit zu wenig Verbrauch. Nach der Änderung im "
+            "Hauskonfigurator die Baseline neu erzeugen."
+        )
+
+
 def render_stale_baseline_notice() -> None:
     """Live monitor: warn about a stale baseline and offer to regenerate it."""
     reason = stale_baseline_reason()

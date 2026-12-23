@@ -25,7 +25,9 @@ from runtime_store.power_interval_sampler import MIN_SAMPLE_COUNT_FOR_MEAN
 # 4 (decided 2026-11-24, maintainer): the shadow plant runs the plan battery's limits of each
 # slot's cycle (live charge/discharge limits, virtual reserve floor; spec § 3, § 9 item 16),
 # as the cycle's baselines do. Every chain restarts once.
-SAVINGS_V = 4
+# 5 (decided 2026-12-23, maintainer): v4 without the virtual reserve floor: a plant without
+# Earnie has no virtual reserve (spec § 3, § 9 item 17). Every chain restarts once.
+SAVINGS_V = 5
 
 
 # First version with the day replay (flex re-timing, spec § 7); ``SAVINGS_V`` reaches it in Ledger P9d.

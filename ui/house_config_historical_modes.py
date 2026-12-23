@@ -589,7 +589,7 @@ def _hourly_consumer_sum(consumer_series: dict[str, list[float]]) -> list[float]
     return totals
 
 def _baseload_display_equal(probe, *, annual_kwh: float, resolved: list[dict]):
-    """Flat annual residual baseload for Ist-vs-Modell charts."""
+    """Flat residual baseload for Ist-vs-Modell charts, over a year or the shorter CSV period."""
     from dataclasses import replace
 
     from data.consumption_profiles import MODELED_PROFILE_HOURS_PER_YEAR
@@ -597,17 +597,22 @@ def _baseload_display_equal(probe, *, annual_kwh: float, resolved: list[dict]):
     from ui.consumption_display.aggregation import (
         annual_kwh_actual,
         annual_kwh_from_bundle,
+        short_period_label,
     )
 
+    # A CSV shorter than a year: Ist, model and floor all count for its hours only.
+    hours = min(probe.hour_count(), MODELED_PROFILE_HOURS_PER_YEAR) or MODELED_PROFILE_HOURS_PER_YEAR
+    period = short_period_label(probe)
+    unit = "kWh/a" if period is None else f"kWh im Zeitraum {period}"
     trimmed = trim_baseload_floor_to_match_ist(
-        float(annual_kwh),
+        float(annual_kwh) * hours / MODELED_PROFILE_HOURS_PER_YEAR,
         resolved,
         annual_kwh_actual(probe),
         model_consumer_kwh=annual_kwh_from_bundle(probe),
     )
-    baseload_kw = float(trimmed["baseload_kwh"]) / MODELED_PROFILE_HOURS_PER_YEAR
+    baseload_kw = float(trimmed["baseload_kwh"]) / hours
     caption = (
-        f"Grundlast an Ist angepasst: {trimmed['baseload_kwh']:.0f} kWh/a "
+        f"Grundlast an Ist angepasst: {trimmed['baseload_kwh']:.0f} {unit} "
         f"(Ziel Ist {trimmed['ist_annual_kwh']:.0f} kWh; "
         f"effektive Untergrenze {format_decimal(100.0 * trimmed['floor_fraction'])} %, "
         f"mindestens 1 %)."

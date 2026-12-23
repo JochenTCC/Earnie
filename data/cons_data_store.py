@@ -209,6 +209,8 @@ def keep_measured_rows(synthetic: pd.DataFrame, existing: pd.DataFrame) -> pd.Da
 
 
 _CURRENT_FINGERPRINT = object()
+# Default of ``save_cons_data``: the base load warning in the meta stays as it is.
+_KEEP_STORED = object()
 
 
 def save_cons_data(
@@ -217,14 +219,19 @@ def save_cons_data(
     *,
     apply_retention: bool = True,
     synthesis_fingerprint: str | None | object = _CURRENT_FINGERPRINT,
+    baseload_floor_message: str | None | object = _KEEP_STORED,
 ) -> str:
     """Write cons_data and its meta.
 
     ``synthesis_fingerprint`` is the house profile the synthetic rows were generated
     from. Default: the current profile (a full generation). Appending measured hours
     passes the stored value instead, so older synthetic rows stay detectable as stale.
+    ``baseload_floor_message``: warning of a full generation whose synthetic base load sits
+    at the minimum (``None``: fine); default: the stored one stays.
     """
     path = path or get_output_path()
+    if baseload_floor_message is _KEEP_STORED:
+        baseload_floor_message = (load_cons_data_meta(path) or {}).get("baseload_floor_message")
     df = _normalize_cons_dataframe(df)
     if apply_retention:
         df = trim_retention(df)
@@ -254,6 +261,7 @@ def save_cons_data(
                 if synthesis_fingerprint is _CURRENT_FINGERPRINT
                 else synthesis_fingerprint
             ),
+            "baseload_floor_message": baseload_floor_message,
             "date_range": {"min": str(df.index.min()), "max": str(df.index.max())},
             "row_count": len(df),
             "source_counts": df["source"].value_counts().to_dict() if not df.empty else {},

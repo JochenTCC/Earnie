@@ -446,7 +446,8 @@ def test_live_discharge_limit_zero_binds_the_baselines():
     assert info["savings_matched_euro"] >= -1e-6
 
 
-def test_baselines_hold_the_virtual_reserve_floor():
+def test_baselines_do_not_hold_the_virtual_reserve_floor():
+    """Without Earnie there is no virtual reserve (decided 2026-12-23)."""
     from optimizer.reserve_price_floor import FLOOR_SOC_KEY
     from optimizer.sim_baseline import simulate_baseline_horizon
 
@@ -458,11 +459,9 @@ def test_baselines_hold_the_virtual_reserve_floor():
         battery_params={**BATTERY, FLOOR_SOC_KEY: 25.0},
     )
     socs = [float(row["Simulierter SoC (%)"]) for row in rows]
-    assert min(socs) >= 25.0 - 1e-6
-    assert socs[-1] == pytest.approx(25.0, abs=0.5)
-    # Without the floor the same battery goes below it.
     free = simulate_baseline_horizon(matrix, 30.0, consumers=[dict(SPA)], battery_params=BATTERY)
-    assert float(free[-1]["Simulierter SoC (%)"]) < 25.0
+    assert socs[-1] < 25.0
+    assert socs == [float(row["Simulierter SoC (%)"]) for row in free]
 
 
 def test_main_passes_the_plan_battery_to_the_forecast(monkeypatch):

@@ -79,44 +79,12 @@ def _baseline_battery_params(
             return batteries[0]
     from optimizer.sim_horizon_chart_soc import house_balance_batteries
 
-    house = house_balance_batteries(batteries)
-    return _with_plant_reserve_floor(plant_battery_params(house), house)
-
-
-def _with_plant_reserve_floor(plant: dict, house: list[dict]) -> dict:
-    """``plant`` with the virtual reserve floor as a share of the plant capacity.
-
-    ``plant_battery_params`` keeps the first battery's ``_virtual_reserve_floor_soc``, a share
-    of that battery's capacity (``powerstation_reserve._set_reserve_floor``); as ``min_soc`` of
-    the plant battery (``limited_vendor_step``) it would hold far too much energy. The plant's
-    floor is the energy the batteries hold: the floor of a battery with a reserve, the
-    ``min_soc`` of the others, over the plant capacity. The MILP holds only the primary
-    battery's floor (``milp_horizon._apply_reserve_price_floor``), so this is the same energy.
-    Without a reserve on any house battery the plant has no floor.
-    """
-    from optimizer.reserve_price_floor import FLOOR_SOC_KEY
-
-    if len(house) < 2:
-        return plant
-    if not any(FLOOR_SOC_KEY in b for b in house):
-        plant.pop(FLOOR_SOC_KEY, None)
-        return plant
-    capacity = float(plant["battery_capacity_kwh"])
-    if capacity <= 0.0:
-        raise ValueError("Baseline plant battery: the house batteries have no capacity.")
-    held_kwh = 0.0
-    for battery in house:
-        floor = float(battery["min_soc"])
-        if FLOOR_SOC_KEY in battery:
-            floor = max(floor, float(battery[FLOOR_SOC_KEY]))
-        held_kwh += floor / 100.0 * float(battery.get("battery_capacity_kwh") or 0.0)
-    plant[FLOOR_SOC_KEY] = held_kwh / capacity * 100.0
-    return plant
+    return plant_battery_params(house_balance_batteries(batteries))
 
 
 # Keys of the plan's battery that bind the vendor step (``limited_vendor_step``): live power
-# limits per direction and the virtual reserve floor (``reserve_price_floor.FLOOR_SOC_KEY``).
-PLAN_LIMIT_KEYS = ("max_charge_power_kw", "max_discharge_power_kw", "_virtual_reserve_floor_soc")
+# limits per direction. The virtual reserve is an Earnie feature: a plant without Earnie holds none.
+PLAN_LIMIT_KEYS = ("max_charge_power_kw", "max_discharge_power_kw")
 
 
 def plan_battery_limits(battery_params: dict | list[dict]) -> dict[str, float]:
@@ -135,22 +103,16 @@ def limited_vendor_step(
     """Vendor-mode slot under the battery's limits as the plan has them.
 
     The charge and discharge power limits apply per direction (a live limit such as
-    ``max_discharge_power_kw`` 0 binds the baseline as it binds the plan), and a virtual
-    reserve floor (``_virtual_reserve_floor_soc``) is held as the minimum SoC: the vendor
-    battery keeps the reserve in every slot. Without these keys the step is
-    ``vendor_mode_step`` unchanged.
+    ``max_discharge_power_kw`` 0 binds the baseline as it binds the plan). Without these
+    keys the step is ``vendor_mode_step`` unchanged. A virtual reserve floor
+    (``reserve_price_floor.FLOOR_SOC_KEY``) in ``battery_params`` is ignored: the comparison
+    is a plant without Earnie, which has no virtual reserve (decided 2026-12-23).
     """
-    from optimizer.reserve_price_floor import FLOOR_SOC_KEY
-
-    assert FLOOR_SOC_KEY in PLAN_LIMIT_KEYS
     params = battery_params
     limit_key = "max_charge_power_kw" if net_pv_surplus_kw >= 0.0 else "max_discharge_power_kw"
     limit = battery_params.get(limit_key)
     if limit is not None and float(limit) < float(battery_params["max_power_kw"]):
         params = {**params, "max_power_kw": max(0.0, float(limit))}
-    floor = battery_params.get(FLOOR_SOC_KEY)
-    if floor is not None and float(floor) > float(battery_params["min_soc"]):
-        params = {**params, "min_soc": float(floor)}
     return bat.vendor_mode_step(sim_soc, net_pv_surplus_kw, params, dt_h=dt_h)
 
 

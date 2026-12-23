@@ -367,7 +367,24 @@ def _run_payload(
     }
     if shadow_battery_limits is not None:
         run_payload["shadow_battery_limits"] = shadow_battery_limits
+    echo = _ess_limit_echo(control, prepared, writes)
+    if echo:
+        run_payload["ess_limit_echo"] = echo
     return run_payload
+
+
+def _ess_limit_echo(
+    control: ControlDecision, prepared: PreparedPlan, writes: SetpointWrites
+) -> list[str]:
+    """Directions whose live battery limit is Earnie's own setpoint; a failed check is logged."""
+    from live_cycle import ess_limit_echo
+
+    sent = writes.ehal_writes is not None or writes.loxone_writes is not None
+    try:
+        return ess_limit_echo.note_cycle(control, prepared.telemetry, setpoints_sent=sent)
+    except (TypeError, ValueError) as exc:
+        logger.warning("Prüfung auf zurückgelesene Batteriegrenzen nicht möglich: %s", exc)
+        return []
 
 
 def _shadow_battery_limits(battery_params) -> dict | None:

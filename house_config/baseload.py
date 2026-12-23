@@ -333,12 +333,26 @@ def baseload_allocation_message(
     )
 
 
+def profile_baseload_floor_message(profile: dict) -> str | None:
+    """Warning text when the profile's base load sits at the minimum, else ``None``.
+
+    Over-allocation is not covered here, it is an error (``ensure_baseload_not_over_allocated``).
+    """
+    consumer = profile_consumer_kwh(profile)
+    annual = float(profile["annual_kwh"])
+    if not allocation_diagnostics(annual, consumer)["baseload_floored"]:
+        return None
+    return baseload_allocation_message(
+        annual, consumer, profile_label=str(profile.get("label") or profile.get("id") or "")
+    )
+
+
 def ensure_baseload_not_over_allocated(profile: dict, *, context: str = "") -> None:
     """Raise ``BaseloadOverAllocatedError`` when Σ Verbraucher > Jahresverbrauch.
 
     ``profile`` is a normalized house profile; ``consumer_kwh`` is derived on first
     use. The softer ``baseload_floored`` case is not an error; use
-    ``baseload_allocation_message`` to show it as a warning.
+    ``profile_baseload_floor_message`` to show it as a warning.
     """
     consumer = profile_consumer_kwh(profile)
     annual = float(profile["annual_kwh"])

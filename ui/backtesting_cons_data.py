@@ -6,7 +6,11 @@ import streamlit as st
 
 from data import cons_data_store
 from opendata.http import ApiUnreachableError
-from ui.cons_data_refresh import progress_bar_report, regenerate_consumption_baseline
+from ui.cons_data_refresh import (
+    progress_bar_report,
+    regenerate_consumption_baseline,
+    render_baseload_floor_notice,
+)
 from ui.backtesting_results_helpers import cons_data_has_flex_energy
 from ui.backtesting_time_ranges import cons_data_section_caption, render_time_range_help
 from ui.consumption_display import ConsumptionDisplayMode, render_consumption_display
@@ -67,6 +71,7 @@ def _render_cons_data_status(path: str) -> bool:
     level, message = _format_match_status(match_reason)
     if level == "success":
         st.success(message)
+        render_baseload_floor_notice()
         _render_cons_data_balance(df)
     else:
         st.warning(message)

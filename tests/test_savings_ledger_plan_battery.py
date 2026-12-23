@@ -1,7 +1,7 @@
-"""Savings ledger v4: the shadow plant runs the plan battery's limits of each slot's cycle.
+"""Savings ledger v4/v5: the shadow plant runs the plan battery's limits of each slot's cycle.
 
-Live charge/discharge limits and the virtual reserve floor bind the shadow battery as they bind
-the cycle's baselines (``docs/dev/savings-ledger.md`` § 3, § 9 item 16).
+Live charge/discharge limits bind the shadow battery as they bind the cycle's baselines; the
+virtual reserve floor does not (``docs/dev/savings-ledger.md`` § 3, § 9 items 16 and 17).
 """
 
 from __future__ import annotations
@@ -71,10 +71,13 @@ def test_live_charge_limit_binds_the_shadow_battery():
     assert slot.export_kwh_without == pytest.approx(1.5 * DT)
 
 
-def test_virtual_reserve_floor_is_the_shadow_minimum():
-    slot = _step(_closed(pv=0.0, house=2.0, grid=2.0), 30.5, {FLOOR: 30.0})
+def test_virtual_reserve_floor_never_binds_the_shadow_battery():
+    """Regression (v5): a plant without Earnie has no virtual reserve; v4 log entries carry one."""
+    deficit = _closed(pv=0.0, house=2.0, grid=2.0)
+    slot = _step(deficit, 30.5, {FLOOR: 30.0})
 
-    assert slot.shadow_soc_next == pytest.approx(30.0)
+    assert slot.shadow_soc_next < 30.0
+    assert slot.shadow_soc_next == pytest.approx(_step(deficit, 30.5, None).shadow_soc_next)
 
 
 def test_day_replay_steps_each_slot_under_its_own_limits():
@@ -134,30 +137,24 @@ def test_plan_battery_limits_of_several_batteries_are_the_plant_battery():
     assert plan_battery_limits(first) == {
         "max_charge_power_kw": 2.0,
         "max_discharge_power_kw": 0.0,
-        FLOOR: 25.0,
     }
     plant = plan_battery_limits([first, second])
     assert plant["max_charge_power_kw"] == pytest.approx(3.0)
     assert plant["max_discharge_power_kw"] == pytest.approx(1.5)
-    # The floor is a share of the first battery's 10 kWh: 2.5 kWh held there plus the second
-    # battery's 1 kWh min_soc, over the 20 kWh plant (not 25 % of the plant).
-    assert plant[FLOOR] == pytest.approx(17.5)
-    without_reserve = {k: v for k, v in first.items() if k != FLOOR}
-    assert FLOOR not in plan_battery_limits([without_reserve, second])
+    assert FLOOR not in plant
 
 
-def test_baseline_plant_battery_holds_only_the_reserve_batterys_floor():
-    """A 10 kWh floor 50 % + B 10 kWh min 10 %: the plant holds 5 + 1 = 6 kWh (30 %), not 10."""
+def test_baseline_plant_battery_holds_no_reserve():
+    """A 10 kWh floor 50 % + B 10 kWh: the plant discharges to its 10 % min_soc."""
     reserve = {**BATTERY, "id": "a", FLOOR: 50.0}
     other = {**BATTERY, "id": "b"}
     plant = _baseline_battery_params([reserve, other])
 
     assert plant["battery_capacity_kwh"] == pytest.approx(20.0)
-    assert plant[FLOOR] == pytest.approx(30.0)
     soc = 40.0
-    for _ in range(8):
+    for _ in range(40):
         soc, _kw = limited_vendor_step(soc, -4.0, plant, dt_h=DT)
-    assert soc == pytest.approx(30.0)
+    assert soc == pytest.approx(10.0)
 
 
 def test_main_logs_the_plan_battery_limits_for_the_ledger(monkeypatch):

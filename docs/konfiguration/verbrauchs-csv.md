@@ -143,11 +143,13 @@ Die Gesamt-CSV ist optional. Sie dient dem Abgleich Ist vs. Modell und ist die G
 
 Die Kennzahlen **Ist-Jahresverbrauch** und **Modell-Jahresverbrauch** beziehen sich auf die **letzten 8760 Stunden** der CSV (ca. 12 Monate), auch wenn die Datei länger ist. Monats- und Wochencharts nutzen die gesamte Zeitreihe.
 
+Umfasst die CSV weniger als 8760 Stunden, zeigt Earnie stattdessen die Summe des abgedeckten Zeitraums, zum Beispiel **Ist-Verbrauch 01.10.–23.12.**, und daneben den **Modell-Verbrauch** für denselben Zeitraum. Der Hinweis auf eine Abweichung (mehr als 15 %) vergleicht dann diese beiden Werte. Auf ein ganzes Jahr hochgerechnet wird nicht.
+
 Für den Abgleich **Ist vs. Modell** (Hauskonfigurator, Abschnitt **Gesamt-Lastverhalten**) lässt sich die Verteilung der Modell-Basislast wählen (`baseload_distribution` am Hausprofil). Die Auswahl **Basislast-Verteilung** steht am Ende der Gruppe **Historische Messdaten (CSV)**, sobald eine Gesamt-CSV oder eine Bilanz vorliegt:
 
 | Modus | Verhalten |
 | ----- | --------- |
-| **Jahres-Rest gleichmäßig** (`equal`, Standard) | Eine konstante Grundlast aus dem Jahres-Rest Ist − Verbraucher (letzte 8760 h). Im Chart beträgt sie mindestens **1 %** des konfigurierten Jahresverbrauchs. Im Szenario-Explorer gleichmäßig über alle Stunden. |
+| **Jahres-Rest gleichmäßig** (`equal`, Standard) | Eine konstante Grundlast aus dem Jahres-Rest Ist − Verbraucher (letzte 8760 h; bei einer kürzeren CSV aus deren Zeitraum). Im Chart beträgt sie mindestens **1 %** des konfigurierten Jahresverbrauchs. Im Szenario-Explorer gleichmäßig über alle Stunden. |
 | **Monats-Rest je Monat** (`monthly`) | Pro Kalendermonat `max(0, Ist − Verbraucher)`, gleichmäßig auf die Stunden des Monats verteilt. Im Chart gibt es keine 1 %-Untergrenze. Monate, in denen die Verbraucher mehr als das Ist ergeben, bleiben ohne Basislast. **Gilt für die Charts und den Szenario-Explorer (außer beim stündlichen Rest)**, sofern eine Gesamt-CSV vorhanden ist. |
 
 Fehlt `baseload_distribution`, gilt `equal`. Einen anderen Wert als `equal` oder `monthly` lehnt Earnie beim Laden des Hausprofils mit einer Fehlermeldung ab.

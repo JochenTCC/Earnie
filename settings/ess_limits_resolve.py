@@ -94,6 +94,17 @@ def _writes_device_min_soc(ess_id: str | None, battery_params: dict[str, Any]) -
     return writes_device_min_soc(ess_id, battery_params)
 
 
+def live_power_limits_kw(
+    battery_params: dict[str, Any], *, telemetry: dict[str, Any] | None
+) -> tuple[float | None, float | None]:
+    """``(charge, discharge)`` limits read live for the battery (kW); ``None`` where not read."""
+    tel = telemetry_for_ess(telemetry, str(battery_params.get("id") or "").strip() or None)
+    return (
+        _telemetry_power_kw(tel, "get_ess_max_charge_power"),
+        _telemetry_power_kw(tel, "get_ess_max_discharge_power"),
+    )
+
+
 def resolve_effective_ess_limits(
     battery_params: dict[str, Any],
     *,
@@ -116,8 +127,7 @@ def resolve_effective_ess_limits(
     tel = telemetry_for_ess(telemetry, ess_id)
     live_min = _telemetry_soc_percent(tel, "get_ess_soc_min")
     live_max = _telemetry_soc_percent(tel, "get_ess_soc_max")
-    live_charge = _telemetry_power_kw(tel, "get_ess_max_charge_power")
-    live_discharge = _telemetry_power_kw(tel, "get_ess_max_discharge_power")
+    live_charge, live_discharge = live_power_limits_kw(battery_params, telemetry=telemetry)
 
     charge = hk["max_charge_power_kw"]
     if live_charge is not None:

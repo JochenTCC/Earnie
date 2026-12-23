@@ -26,6 +26,8 @@ from data.cons_data_house_profile import (
 )
 from data.modeled_climate import ModeledClimateContext
 
+_FLOOR_MESSAGE_ATTR = "baseload_floor_message"
+
 SOURCE_LOXONE = cons_data_store.SOURCE_LOXONE
 SOURCE_SYNTHETIC = cons_data_store.SOURCE_SYNTHETIC
 
@@ -60,11 +62,17 @@ def build_synthetic(
         start = end - timedelta(days=days)
 
     house_profile = require_runtime_house_profile()
-    from house_config.baseload import ensure_baseload_not_over_allocated
+    from house_config.baseload import (
+        ensure_baseload_not_over_allocated,
+        profile_baseload_floor_message,
+    )
 
     ensure_baseload_not_over_allocated(
         house_profile, context="cons_data-Generierung"
     )
+    floor_message = profile_baseload_floor_message(house_profile)
+    if floor_message is not None:
+        print(f"[WARN] {floor_message}")  # a warning only: the baseline is generated
     # Every PV system with its own tilt, azimuth and losses, as the simulation models them.
     # No PV system in the live scenario means no PV in the data.
     climate = ModeledClimateContext.from_scenario(
@@ -83,6 +91,7 @@ def build_synthetic(
         progress=progress,
     )
     df = cons_data_store._normalize_cons_dataframe(df)
+    df.attrs[_FLOOR_MESSAGE_ATTR] = floor_message
     consumer_ids = [
         col[: -len("_kw")]
         for col in df.columns
@@ -122,12 +131,13 @@ def generate(
     else:
         raise SystemExit(f"Unbekannte Quelle: {source}")
 
+    floor_message = df.attrs.get(_FLOOR_MESSAGE_ATTR)
     # Read right before writing: main.py appends measured hours to the same file.
     existing = load_cons_data(output)
     df = cons_data_store.keep_measured_rows(df, existing)
     measured = int((df["source"] != SOURCE_SYNTHETIC).sum()) if not df.empty else 0
     print(f"[OK] {measured} gemessene Stunden übernommen.")
-    save_cons_data(df, output)
+    save_cons_data(df, output, baseload_floor_message=floor_message)
     _warn_if_unbalanced(df)
     return df
 

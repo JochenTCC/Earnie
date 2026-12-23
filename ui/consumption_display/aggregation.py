@@ -301,6 +301,15 @@ def trailing_year_period_label(bundle: ConsumptionSeriesBundle) -> str | None:
     return f"{window.timestamps[0]} … {window.timestamps[-1]}"
 
 
+def short_period_label(bundle: ConsumptionSeriesBundle) -> str | None:
+    """Covered dates („01.10.–23.12.“) of a series shorter than a year; ``None`` for a full year."""
+    if not bundle.timestamps or bundle.hour_count() >= HOURS_PER_YEAR:
+        return None
+    first, last = (parse_timestamp(bundle.timestamps[i]) for i in (0, -1))
+    fmt = "%d.%m." if first.year == last.year else "%d.%m.%Y"
+    return f"{first:{fmt}}–{last:{fmt}}"
+
+
 def annual_kwh_from_bundle(bundle: ConsumptionSeriesBundle) -> float:
     """Sum model energy over the trailing 12 months (8760 h), not the full CSV horizon."""
     window = slice_bundle_trailing_hours(bundle)

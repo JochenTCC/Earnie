@@ -15,7 +15,13 @@ from ui.consumption_display.adapters import (
     with_imported_pv_overlay,
     with_modeled_pv_from_all_scenarios,
 )
-from ui.consumption_display.aggregation import annual_kwh_actual, annual_kwh_from_bundle
+from ui.consumption_display.aggregation import (
+    HOURS_PER_YEAR,
+    annual_kwh_actual,
+    annual_kwh_from_bundle,
+    short_period_label,
+    trailing_year_period_label,
+)
 from ui.consumption_display.bundle_cache import (
     get_or_build_consumption_bundle,
     modeled_profile_cache_key,
@@ -134,6 +140,26 @@ def _build_bundle(
     raise ValueError(f"Unbekannter Modus: {mode}")
 
 
+# Relative deviation from which the metrics name it.
+_DEVIATION_HINT_SHARE = 0.15
+
+
+def _render_short_period_metrics(period: str, actual_kwh: float, model_kwh: float) -> None:
+    """Metrics of a CSV shorter than a year: measured and model over the same period."""
+    col_a, col_b = st.columns(2)
+    col_a.metric(f"Ist-Verbrauch {period}", f"{actual_kwh:.0f} kWh")
+    col_b.metric(f"Modell-Verbrauch {period}", f"{model_kwh:.0f} kWh")
+    st.caption(
+        "Die CSV umfasst weniger als ein Jahr. Beide Werte gelten für diesen Zeitraum, "
+        "nicht für ein ganzes Jahr."
+    )
+    if model_kwh > 0 and abs(actual_kwh - model_kwh) / model_kwh > _DEVIATION_HINT_SHARE:
+        st.info(
+            f"Hinweis: Im Zeitraum {period} weicht das Modell ({model_kwh:.0f} kWh) "
+            f"vom Ist ({actual_kwh:.0f} kWh) ab."
+        )
+
+
 def _render_metrics(
     mode: ConsumptionDisplayMode,
     bundle: ConsumptionSeriesBundle,
@@ -144,19 +170,21 @@ def _render_metrics(
     if mode == ConsumptionDisplayMode.CSV_VALIDATION:
         actual_total = annual_kwh_actual(bundle)
         model_total = annual_kwh_from_bundle(bundle)
+        short_period = short_period_label(bundle)
+        if short_period is not None:
+            _render_short_period_metrics(short_period, actual_total, model_total)
+            return
         col_a, col_b = st.columns(2)
         col_a.metric(actual_total_label, f"{actual_total:.0f} kWh")
         col_b.metric("Modell-Jahresverbrauch", f"{model_total:.0f} kWh")
-        from ui.consumption_display.aggregation import trailing_year_period_label
-
         period = trailing_year_period_label(bundle)
-        if period and bundle.hour_count() > 8760:
+        if period and bundle.hour_count() > HOURS_PER_YEAR:
             st.caption(
                 f"Jahreskennzahlen: letzte 8760 Stunden ({period}). "
                 "Monats-/Wochencharts nutzen weiterhin die gesamte CSV."
             )
         if annual_kwh is not None and annual_kwh > 0:
-            if abs(actual_total - annual_kwh) / annual_kwh > 0.15:
+            if abs(actual_total - annual_kwh) / annual_kwh > _DEVIATION_HINT_SHARE:
                 st.info(
                     f"Hinweis: Konfigurierter Jahresverbrauch ({annual_kwh:.0f} kWh) "
                     f"weicht vom Ist ({actual_total:.0f} kWh) ab."
