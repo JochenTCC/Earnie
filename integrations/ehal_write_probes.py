@@ -20,6 +20,7 @@ from integrations.ehal_write_test_bounds import (
     clamp_probe_value,
     probe_kind,
 )
+from integrations.ehal_write_test_soft_fields import heat_setpoint_kind
 
 
 class WriteTestBatchError(ValueError):
@@ -123,6 +124,13 @@ def default_ev_nominal_a() -> float | None:
     return None
 
 
+def _is_consumer_setpoint(name: str) -> bool:
+    """Published by its qualified ID: flex ``set_enable`` and the heat pump setpoints."""
+    from ehal.flex_fields import flex_field_kind
+
+    return bool(flex_field_kind(name) or heat_setpoint_kind(name))
+
+
 def build_probe_setpoint(field: str, value: Any, *, adapter_id: str) -> dict[str, Any]:
     return build_probes_setpoint({field: value}, adapter_id=adapter_id)
 
@@ -132,7 +140,6 @@ def build_probes_setpoint(
 ) -> dict[str, Any]:
     """Plant-flat / EV setpoint document (no entity-scoped / flex keys)."""
     from ehal.ess_fields import is_ess_entity_scoped_field
-    from ehal.flex_fields import flex_field_kind
 
     ts = datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
     doc: dict[str, Any] = {
@@ -142,7 +149,7 @@ def build_probes_setpoint(
     }
     for field, value in values.items():
         name = canonical_probe_field(field)
-        if is_ess_entity_scoped_field(name) or flex_field_kind(name):
+        if is_ess_entity_scoped_field(name) or _is_consumer_setpoint(name):
             continue
         doc[probe_kind(field)] = value
     return doc
@@ -176,7 +183,6 @@ def _partition_probe_fields(
 ) -> tuple[dict[str, float], dict[str, float], dict[str, Any], dict[str, Any]]:
     """Split a probe batch into (entity-scoped, flex, EVCS, adapter) fields."""
     from ehal.ess_fields import is_ess_entity_scoped_field
-    from ehal.flex_fields import flex_field_kind
     from ehal.inverter_fields import is_inv_entity_scoped_field
 
     entity_scoped: dict[str, float] = {}
@@ -189,7 +195,7 @@ def _partition_probe_fields(
             evcs_fields[str(field)] = value
         elif is_ess_entity_scoped_field(name) or is_inv_entity_scoped_field(name):
             entity_scoped[name] = float(value)
-        elif flex_field_kind(name):
+        elif _is_consumer_setpoint(name):
             flex_fields[name] = float(value)
         else:
             adapter_values[field] = value

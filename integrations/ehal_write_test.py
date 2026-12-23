@@ -26,8 +26,10 @@ from integrations.ehal_write_test_bounds import (
     expected_loxone_wire_value,
     probe_kind,
     probe_value_bounds,
+    read_back_tolerance,
     values_match,
 )
+from integrations.ehal_write_test_soft_fields import restore_neutral_setpoints
 from integrations.ehal_write_probes import (  # noqa: F401  (re-exported)
     WriteTestBatchError,
     _dispatch_probe_writes,
@@ -366,7 +368,7 @@ def _roundtrip_read_back(field: str, written: Any) -> tuple[Any | None, Roundtri
             read_back=None,
             message=f"{field}: Schreiben OK, aber {backend_hint}",
         )
-    if values_match(written, echo):
+    if values_match(written, echo, abs_tol=read_back_tolerance(field)):
         return echo, RoundtripResult(
             status=RoundtripStatus.PASS,
             field=field,
@@ -447,7 +449,12 @@ def roundtrip_batch(
 
 
 def restore_safe_setpoints() -> None:
-    """Push Automatik + EVCS 0 A without re-checking Silent (caller already gated)."""
+    """Push Automatik + EVCS 0 A and the neutral heat pump, enable and target SoC values.
+
+    Does not re-check Silent (caller already gated). The neutral values go out first: they
+    only need the publish ledger, so a hub error in the push does not leave them set.
+    """
+    restore_neutral_setpoints()
     if ehal_live.is_ehal_network_backend():
         ehal_live._push_safe_setpoints_network()
     else:

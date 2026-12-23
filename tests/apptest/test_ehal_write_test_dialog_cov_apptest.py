@@ -136,7 +136,7 @@ def test_restore_yes_sends_safe_setpoints_once() -> None:
     assert _calls(at) == [("restore",)]
     assert "ehal_write_test_pending" not in at.session_state
     assert [s.value for s in at.success] == [
-        "Sichere Sollwerte gesendet (ESS Automatik, EVCS 0 A)."
+        "Sichere Sollwerte gesendet (ESS Automatik, EVCS 0 A, Freigaben aus, Wärmepumpe neutral)."
     ]
 
 

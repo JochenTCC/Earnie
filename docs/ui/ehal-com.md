@@ -373,7 +373,7 @@ The table lists **all** expected write fields. Values and success come from the 
 
 ### Schreibtest
 
-Under **Live-Schreiben**, the **Schreibtest** expander lists all activated write fields (plant, entity-scoped `ess.{slug}.set_*`, EV, flex enable). Enable **Senden** per row, set values, then write. Optional **Auto-Roundtrip**: for Loxone and HA, success = published into the ledger + hub `status.json` callback `fetched_at` (no hub value echo).
+Under **Live-Schreiben**, the **Schreibtest** expander lists all activated write fields (plant, entity-scoped `ess.{slug}.set_*`, EV, flex enable, heat pump). Enable **Senden** per row, set values, then write. A written value holds only until the next cycle publishes the plan (at most 15 minutes). Optional **Auto-Roundtrip**: for Loxone and HA, success = published into the ledger + hub `status.json` callback `fetched_at` (no hub value echo).
 
 **Preconditions**
 
@@ -393,6 +393,11 @@ Under **Live-Schreiben**, the **Schreibtest** expander lists all activated write
 | `set_evcs_mode` | `off` / `pv` / `now` |
 | `ess.<id>.set_ess_source_select` | `0` grid / `1` battery |
 | flex `set_enable` | `0` off / `1` on |
+| `heatpump.<id>.set_temperature_heat_storage_target` | `0` (no target) … maximum in °C: `get_temperature_heat_storage_max` when it reports a value, else store setpoint + boost from the house profile. Without both, the row says so and cannot be sent. |
+| `heatpump.<id>.set_temperature_room_offset` | `-1 … +1` K |
+| `heatpump.<id>.set_sg_ready_state` | `2` normal / `3` charge / `4` forced charge |
+| `ess.<id>.set_ess_target_soc` | `0 … 100` % (not on OpenEMS: no channel) |
+| `ess.<id>.set_ess_min_soc` | not sent: the device stores it in flash, so only Earnie itself writes it, with a daily limit |
 
 **Force ESS power:** `set_ess_active_power` (also entity-scoped) is always listed. The row stays locked until the Force checkbox is ticked. Force unlocks **Senden** (default 100 W, hard limit ±200 W) and requires a **second** confirmation.
 
@@ -400,11 +405,11 @@ Under **Live-Schreiben**, the **Schreibtest** expander lists all activated write
 
 | Result | Meaning |
 | ------ | ------- |
-| Pass | Write OK and the read-back matches (tolerance: absolute ≤ 1 or relative ≤ 1 %). |
+| Pass | Write OK and the read-back matches (tolerance: absolute ≤ 1 or relative ≤ 1 %; for the heat pump setpoints absolute ≤ 0.05 or relative ≤ 1 %). |
 | Partial | Write OK, but no readable read-back (for example OpenEMS without channel read-back). |
 | Fail / write error | Mismatch or adapter error. |
 
-After an Auto-Roundtrip, safe setpoints are always written (ESS automatic, EVCS 0 A). To do this manually, use the **Sicher wiederherstellen** button. Lab adapters are only flagged by a hint, not blocked.
+After an Auto-Roundtrip, safe setpoints are always written: ESS automatic and EVCS 0 A, and every enable, heat pump setpoint and target SoC Earnie has published goes back to its neutral value (enable `0`, store target `0`, room offset `0`, SG-Ready `2`, target SoC `99` %). To do this manually, use the **Sicher wiederherstellen** button. Lab adapters are only flagged by a hint, not blocked.
 
 ### HA YAML package
 

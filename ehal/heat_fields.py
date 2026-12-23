@@ -68,6 +68,13 @@ KIND_SET_STORE_TARGET = "set_temperature_heat_storage_target"
 # With ``sens_temperature_room`` it forms the function ``building_store`` (``ehal.functions``).
 KIND_SET_ROOM_OFFSET = "set_temperature_room_offset"
 
+# Heat pump setpoints next to ``set_enable``, in display order.
+HEAT_SETPOINT_KINDS: tuple[str, ...] = (
+    KIND_SET_SG_READY_STATE,
+    KIND_SET_STORE_TARGET,
+    KIND_SET_ROOM_OFFSET,
+)
+
 
 def sg_ready_state_for_plan(charges: bool, *, forced: bool = False) -> int:
     """State for one slot: 3 where the plan runs the generator, otherwise 2.

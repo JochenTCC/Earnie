@@ -1,10 +1,22 @@
 """Clamp / bounds helpers for EHAL-Com Schreibtest probes."""
 from __future__ import annotations
 
+import math
 from typing import Any
 
 from ehal.field_registry import require_loxone_write
+from ehal.heat_fields import KIND_SET_SG_READY_STATE
 from integrations.loxone_adapter import EVCS_MODE_VALUES
+from integrations.ehal_write_test_soft_fields import (
+    FINE_READ_BACK_TOLERANCE,
+    HEAT_SETPOINT_KINDS,
+    SG_READY_PROBE_LABELS,
+    STORE_MAX_UNKNOWN,
+    TARGET_SOC_KIND,
+    blocked_reason,
+    heat_setpoint_kind,
+    soft_field_range,
+)
 from optimizer.export_power_limit import EXPORT_LIMIT_UNCONSTRAINED_W
 
 SAFE_PROBE_FIELDS: tuple[str, ...] = (
@@ -42,6 +54,9 @@ LOXONE_KW_WRITE_FIELDS = frozenset(
         "set_inv_ac_power_limit",
     }
 )
+
+# Numeric setpoints whose range comes from ``soft_field_range``.
+SOFT_RANGE_KINDS = frozenset(HEAT_SETPOINT_KINDS) - {KIND_SET_SG_READY_STATE} | {TARGET_SOC_KIND}
 
 
 class WriteTestClampError(ValueError):
@@ -114,7 +129,7 @@ def probe_kind(field: str) -> str:
     from ehal.ess_fields import ess_field_kind
     from ehal.flex_fields import flex_field_kind
     from ehal.inverter_fields import inv_field_kind
-    from ehal.qualified_ids import evcs_field_kind
+    from ehal.qualified_ids import evcs_field_kind, qualified_plant_id
 
     name = canonical_probe_field(field)
     kind = ess_field_kind(name) or inv_field_kind(name) or evcs_field_kind(name)
@@ -123,7 +138,9 @@ def probe_kind(field: str) -> str:
     flex_kind = flex_field_kind(name)
     if flex_kind:
         return flex_kind
-    return name
+    if name == qualified_plant_id(EXPORT_LIMIT_FIELD):
+        return EXPORT_LIMIT_FIELD
+    return heat_setpoint_kind(name) or name
 
 
 def clamp_probe_value(
@@ -136,6 +153,9 @@ def clamp_probe_value(
 ) -> float | int | str:
     """Clamp/validate a probe value; raise WriteTestClampError on illegal force use."""
     kind = probe_kind(field)
+    blocked = blocked_reason(kind)
+    if blocked:
+        raise WriteTestClampError(f"{field}: {blocked}")
     if kind == FORCE_ESS_ACTIVE_POWER:
         return _clamp_ess_active_power(value, force_ess_active=force_ess_active)
 
@@ -159,7 +179,35 @@ def clamp_probe_value(
     if kind in (SOURCE_SELECT_FIELD, FLEX_SET_ENABLE_KIND):
         return _clamp_binary_select(value, kind)
 
+    if kind == KIND_SET_SG_READY_STATE:
+        return _clamp_sg_ready_state(value)
+
+    if kind in SOFT_RANGE_KINDS:
+        return _clamp_soft_range(field, kind, value)
+
     raise WriteTestClampError(f"Feld nicht als Schreibtest-Probe erlaubt: {kind}")
+
+
+def _clamp_sg_ready_state(value: Any) -> int:
+    raw = float(value)
+    if raw not in SG_READY_PROBE_LABELS:
+        raise WriteTestClampError(
+            f"{KIND_SET_SG_READY_STATE} muss 2, 3 oder 4 sein (angegeben {value!r})."
+        )
+    return int(raw)
+
+
+def _clamp_soft_range(field: str, kind: str, value: Any) -> float:
+    bounds = soft_field_range(field, kind)
+    if bounds is None:
+        raise WriteTestClampError(f"{field}: {STORE_MAX_UNKNOWN}")
+    low, high, unit, _source = bounds
+    raw = float(value)
+    if not math.isfinite(raw) or raw < low - 1e-9 or raw > high + 1e-9:
+        raise WriteTestClampError(
+            f"{kind} muss in {low:g}…{high:g} {unit} liegen (angegeben {raw:g})."
+        )
+    return max(low, min(high, raw))
 
 
 def _clamp_ess_active_power(value: Any, *, force_ess_active: bool) -> float:
@@ -248,6 +296,11 @@ def values_match(written: Any, read_back: Any, *, abs_tol: float = 1.0) -> bool:
     return abs(a - b) / scale <= 0.01
 
 
+def read_back_tolerance(field: str) -> float:
+    """``abs_tol`` for ``values_match``: ±1 for W and A, finer for K, °C and states."""
+    return FINE_READ_BACK_TOLERANCE if probe_kind(field) in HEAT_SETPOINT_KINDS else 1.0
+
+
 def expected_loxone_wire_value(field: str, ehal_value: Any) -> Any:
     """Value as stored on Loxone Merker (for unit-aware compare helpers/tests)."""
     kind = probe_kind(field)
@@ -258,6 +311,21 @@ def expected_loxone_wire_value(field: str, ehal_value: Any) -> Any:
     return ehal_value
 
 
+def _soft_value_bounds(
+    field: str, kind: str
+) -> tuple[float | None, float | None, str] | None:
+    """``probe_value_bounds`` of blocked, heat pump and SoC kinds; ``None`` for the others."""
+    blocked = blocked_reason(kind)
+    if blocked:
+        return None, None, blocked
+    if kind in SOFT_RANGE_KINDS:
+        bounds = soft_field_range(field, kind)
+        return bounds[:3] if bounds is not None else (None, None, STORE_MAX_UNKNOWN)
+    if kind == KIND_SET_SG_READY_STATE:
+        return None, None, " / ".join(SG_READY_PROBE_LABELS.values())
+    return None
+
+
 def probe_value_bounds(
     field: str,
     *,
@@ -265,8 +333,14 @@ def probe_value_bounds(
     ev_nominal_a: float | None = None,
     force_ess_active: bool = False,
 ) -> tuple[float | None, float | None, str]:
-    """Return (min, max, unit_hint) for UI number inputs; modes return (None, None, …)."""
+    """Return (min, max, unit_hint) for UI number inputs; modes return (None, None, …).
+
+    A field that cannot be sent also has no range; the third value is then the reason.
+    """
     kind = probe_kind(field)
+    soft = _soft_value_bounds(field, kind)
+    if soft is not None:
+        return soft
     if kind == FORCE_ESS_ACTIVE_POWER and force_ess_active:
         return -ACTIVE_POWER_MAX_ABS_W, ACTIVE_POWER_MAX_ABS_W, "W"
     if kind in LIMIT_FIELDS:

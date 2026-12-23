@@ -27,8 +27,18 @@ from integrations.ehal_write_test import (
 from integrations.ehal_write_test_bounds import (
     FLEX_SET_ENABLE_KIND,
     LIMIT_FIELDS,
+    SOFT_RANGE_KINDS,
     SOURCE_SELECT_FIELD,
     limit_power_bound_kw,
+)
+from integrations.ehal_write_test_soft_fields import (
+    KIND_SET_SG_READY_STATE,
+    KIND_SET_STORE_TARGET,
+    SG_READY_PROBE_LABELS,
+    TARGET_SOC_KIND,
+    TARGET_SOC_NEUTRAL_PCT,
+    not_sendable,
+    soft_field_range,
 )
 
 _SESSION_PENDING = "ehal_write_test_pending"
@@ -49,10 +59,11 @@ def _keep_open() -> None:
 
 def _render_write_test_intro() -> None:
     st.caption(
-        "Alle gemappten Schreib-Felder (Plant, Batterien entity-scoped, EV, Flex). "
+        "Alle gemappten Schreib-Felder (Plant, Batterien entity-scoped, EV, Flex, Wärmepumpe). "
         "**Senden** je Zeile aktivieren, Werte setzen, dann schreiben. "
         "Optional Auto-Roundtrip: Loxone = Publish + Miniserver-Callback "
-        "(kein Hub-HTTP-Echo)."
+        "(kein Hub-HTTP-Echo). Ein geschriebener Wert gilt nur, bis der nächste Zyklus "
+        "den Plan veröffentlicht (höchstens 15 Minuten)."
     )
     if looks_like_housesim():
         st.info(
@@ -126,7 +137,10 @@ def _render_write_test_buttons(
             key="ehal_write_test_restore_btn",
             on_click=_keep_open,
             disabled=silent,
-            help="ESS Automatik + EVCS 0 A (wie Startup-Safe-Push).",
+            help=(
+                "ESS Automatik + EVCS 0 A (wie Startup-Safe-Push), Freigaben aus, "
+                "Wärmepumpe neutral, Ziel-SoC 99 %."
+            ),
         ):
             _queue_action("restore", values={}, force=False, wait_s=0.0)
             st.rerun()
@@ -218,7 +232,7 @@ def _render_probe_table(
     for field in fields:
         kind = probe_kind(field)
         force_locked = kind == FORCE_ESS_ACTIVE_POWER and not force_ess_active
-        row_disabled = disabled or force_locked
+        row_disabled = disabled or force_locked or not_sendable(field, kind)
         cols = st.columns([0.8, 2.4, 2.8, 2.0])
         include = cols[0].checkbox(
             "Senden",
@@ -302,13 +316,24 @@ def _render_row_value(
             label_visibility="collapsed",
         )
 
+    if kind == KIND_SET_SG_READY_STATE:
+        return container.selectbox(
+            "Wert",
+            options=list(SG_READY_PROBE_LABELS),
+            format_func=lambda state: SG_READY_PROBE_LABELS[int(state)],
+            key=f"ehal_write_test_val_{field}",
+            on_change=_keep_open,
+            disabled=disabled,
+            label_visibility="collapsed",
+        )
+
     if lo is None or hi is None:
         container.caption(unit or "—")
         return None
 
     default = _default_probe_value(kind, hi=float(hi))
     step = 100.0 if unit == "W" and kind == FORCE_ESS_ACTIVE_POWER else (
-        1.0 if unit == "W" else 0.5
+        1.0 if unit in ("W", "%") else 0.5
     )
     return container.number_input(
         f"Wert ({unit})",
@@ -333,6 +358,13 @@ def _unit_note(field: str, *, max_power_kw: float, kind: str) -> str:
         return "W"
     if kind == "set_evcs_max_current":
         return "A"
+    if kind in SOFT_RANGE_KINDS:
+        bounds = soft_field_range(field, kind)
+        if bounds is None:
+            return ""
+        low, high, unit, source = bounds
+        note = f"{unit} · {low:g} bis {high:g}" + (f", max aus {source}" if source else "")
+        return f"{note} · 0 = kein Ziel" if kind == KIND_SET_STORE_TARGET else note
     return ""
 
 
@@ -341,6 +373,8 @@ def _default_probe_value(kind: str, *, hi: float) -> float:
         return min(_DEFAULT_FORCE_W, ACTIVE_POWER_MAX_ABS_W, hi if hi > 0 else _DEFAULT_FORCE_W)
     if "limit" in kind and hi > 0:
         return min(hi, 1000.0) if hi >= 1000 else hi
+    if kind == TARGET_SOC_KIND:
+        return TARGET_SOC_NEUTRAL_PCT
     return 0.0
 
 
@@ -362,7 +396,8 @@ def _queue_action(
 
 def _render_restore_confirm() -> None:
     st.markdown(
-        "Sichere Sollwerte schreiben (**ESS Automatik**, **EVCS 0 A**) "
+        "Sichere Sollwerte schreiben (**ESS Automatik**, **EVCS 0 A**, **Freigaben aus**, "
+        "**Wärmepumpe neutral**) "
         "auf das **live** Backend?"
     )
     col_yes, col_no = st.columns(2)
@@ -547,7 +582,10 @@ def _run_restore() -> None:
         restore_safe_setpoints()
         st.session_state[_SESSION_RESULT] = {
             "kind": "restore_ok",
-            "message": "Sichere Sollwerte gesendet (ESS Automatik, EVCS 0 A).",
+            "message": (
+                "Sichere Sollwerte gesendet (ESS Automatik, EVCS 0 A, Freigaben aus, "
+                "Wärmepumpe neutral)."
+            ),
         }
     except WriteTestSilentError as exc:
         st.session_state[_SESSION_RESULT] = {"kind": "silent", "message": str(exc)}

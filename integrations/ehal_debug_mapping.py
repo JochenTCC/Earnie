@@ -489,7 +489,7 @@ def _append_inverter_write_fields(fields: list[str]) -> None:
 
 
 def _append_consumer_write_fields(fields: list[str]) -> None:
-    """EV setpoints, else flex ``set_enable`` when the consumer has a Freigabe."""
+    """EV setpoints, else flex ``set_enable`` and the heat pump setpoints when activated."""
     from ehal.flex_fields import flex_set_enable
     from settings.ehal_marker_resolve import marker_flex_enable
 
@@ -504,6 +504,20 @@ def _append_consumer_write_fields(fields: list[str]) -> None:
             continue
         if marker_flex_enable(consumer):
             fields.append(live_write_consumer_field(consumer, flex_set_enable(cid)))
+        fields.extend(field for field, _io in _heat_setpoint_ios(consumer))
+
+
+def _heat_setpoint_ios(consumer: dict) -> list[tuple[str, str]]:
+    """(qualified field, Merker or activation id) of the activated heat pump setpoints."""
+    from ehal.heat_fields import HEAT_SETPOINT_KINDS
+    from settings.ehal_marker_resolve import resolve_output_marker
+
+    out: list[tuple[str, str]] = []
+    for kind in HEAT_SETPOINT_KINDS:
+        io_name = str(resolve_output_marker(consumer, kind) or "").strip()
+        if io_name:
+            out.append((live_write_consumer_field(consumer, kind), io_name))
+    return out
 
 
 
@@ -624,7 +638,7 @@ def _append_ev_write_io(index: dict[str, str], consumer: dict) -> None:
 
 
 def _append_consumer_write_io(index: dict[str, str]) -> None:
-    """EV setpoint Merkers, else the flex Freigabe Merker, per live consumer."""
+    """EV setpoint Merkers, else the flex Freigabe and heat pump setpoints, per live consumer."""
     from ehal.flex_fields import flex_set_enable
     from settings.ehal_marker_resolve import marker_flex_enable
 
@@ -638,6 +652,8 @@ def _append_consumer_write_io(index: dict[str, str]) -> None:
         enable = str(marker_flex_enable(consumer) or "").strip()
         if enable:
             index[enable] = live_write_consumer_field(consumer, flex_set_enable(cid))
+        for field, io_name in _heat_setpoint_ios(consumer):
+            index[io_name] = field
 
 
 def loxone_write_field_to_io() -> dict[str, str]:
