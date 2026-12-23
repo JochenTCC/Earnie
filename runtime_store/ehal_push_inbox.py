@@ -22,6 +22,7 @@ from datetime import datetime, timezone
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from ehal.qualified_ids import field_kind
 from runtime_store.planning_clock import planning_now
 from runtime_store.push_inbox_file import (  # noqa: F401  (re-exported)
     INBOX_FILENAME,
@@ -94,6 +95,7 @@ from runtime_store.push_signal_state import (  # noqa: F401  (re-exported)
 logger = logging.getLogger(__name__)
 
 INBOX_FLUSH_INTERVAL_S = 1.0
+READY_BY_KIND = "get_evcs_ready_by_time"
 MAX_IDS = 200
 _EMA_MIN_S = 0.5
 _EMA_MAX_S = 3600.0
@@ -238,11 +240,12 @@ def record_push(
     """Store one push. Returns ``"ok"``, ``"new"`` (first time this ID), or a reject reason.
 
     Reject reasons: ``"bad_id"``, ``"bad_raw"`` (empty/oversized), ``"full"`` (ID cap).
+    An empty ready-by time is stored: the smarthome says that no alarm is set.
     """
     if not is_valid_ehal_id(ehal_id):
         return "bad_id"
     text = str(raw if raw is not None else "").strip()
-    if not text or len(text) > MAX_RAW_LEN:
+    if not _is_valid_raw(ehal_id, text):
         return "bad_raw"
     stamp = now if now is not None else datetime.now(timezone.utc)
     with _lock:
@@ -253,6 +256,8 @@ def record_push(
             if len(rows) >= MAX_IDS:
                 return "full"
             row = {"first_ts": stamp.isoformat(), "count": 0, "interval_ema_s": None}
+        if not text:
+            _note_no_alarm(ehal_id, row)
         value = parse_push_value(text)
         _note_value_change(row, value, stamp)
         _note_push_interval(row, stamp)
@@ -282,6 +287,20 @@ def record_push(
     if is_new:
         logger.info("loxone push inbox: new signal %s (peer %s)", ehal_id, row["peer"])
     return "new" if is_new else "ok"
+
+
+def _is_valid_raw(ehal_id: str, text: str) -> bool:
+    """Empty is valid only for the ready-by time (no alarm set)."""
+    if not text:
+        return field_kind(ehal_id) == READY_BY_KIND
+    return len(text) <= MAX_RAW_LEN
+
+
+def _note_no_alarm(ehal_id: str, row: dict[str, Any]) -> None:
+    """An empty ready-by time ends the held value; logged when it starts (caller holds ``_lock``)."""
+    _last_known.pop(ehal_id, None)
+    if row.get("raw") != "":
+        logger.info("EHAL push: '%s' ist leer — kein Wecker gestellt", ehal_id)
 
 
 def _note_push_interval(row: dict[str, Any], stamp: datetime) -> None:
@@ -561,17 +580,22 @@ def _read_push_ready_by_time_live(
         row = signals.get(eid)
         held = _last_known.get(eid)
         if row is not None and not is_stale(row, repeat_s=repeat_s, now=ref):
-            if row.get("parse_ok", True) and row.get("value") is not None:
-                return float(row["value"])
-            raw = str(row.get("raw") or "").strip()
-            if raw:
-                return _ready_by_text_across_midnight(raw, _parse_ts(row.get("last_ts")))
-        state, value = _hold_last_known(held, now=ref, max_age_s=last_known_max_s)
-        if state == STATE_LAST_KNOWN and value is not None:
-            return float(value)
-    if row is None:
+            return _fresh_ready_by_time(row)
+        _state, value = _hold_last_known(held, now=ref, max_age_s=last_known_max_s)
+    if value is not None and value > 0:
+        return float(value)
+    return None if row is None else _held_ready_by_time(eid, row, now=now)
+
+
+def _fresh_ready_by_time(row: dict[str, Any]) -> str | float | None:
+    """Number or text of a fresh push; ``None`` for 0 and for an empty text (no alarm set)."""
+    if row.get("parse_ok", True) and row.get("value") is not None:
+        number = float(row["value"])
+        return number if number > 0 else None
+    raw = str(row.get("raw") or "").strip()
+    if not raw:
         return None
-    return _held_ready_by_time(eid, row, now=now)
+    return _ready_by_text_across_midnight(raw, _parse_ts(row.get("last_ts")))
 
 
 def _held_ready_by_time(eid: str, row: dict[str, Any], *, now: datetime | None) -> float | None:
@@ -594,6 +618,8 @@ def _held_ready_by_time(eid: str, row: dict[str, Any], *, now: datetime | None) 
     deadline = parse_loxone_ready_by_time(raw, received.astimezone(tz))
     if deadline is None or deadline <= planned:
         return None
+    if str(raw).lower().startswith("heute") and deadline.date() != received.astimezone(tz).date():
+        return None  # was over on receipt; the parser's next day is only a guess
     logger.info(
         "EHAL push: '%s' seit %s ohne neuen Wert — Fertig-Zeit %s gilt weiter",
         eid,

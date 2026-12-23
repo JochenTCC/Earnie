@@ -341,7 +341,7 @@ Only `sens_*` and `get_*` (measurements / inputs). The table lists **all** expec
 - **Plant PV:** there is no plant PV row; PV shows per inverter (`inv.<id>.sens_inv_power_pv`) and, where mapped, per PV system (`pv.<id>.sens_pv_production_active`).
 - **Plant fields that stay bare:** optional `sens_power_consumers`, `sens_temperature_outside`, `sens_absent_mode`, and `sens_pv_energy`.
 - **Consumers** use qualified EHAL IDs: EV → `evcs.{id}.*` / `ev.{id}.*`; flex power → `consumer.{slug}.sens_power_act` (or `heatpump.*` / `pool.*` by type); domain temperatures under the same namespace. No `set_*` fields or enables appear in Live-Lesen.
-- **`get_evcs_ready_by_time`:** Analog VO numeric next-entry, or fresh Tna text (`Morgen, 07:00`).
+- **`get_evcs_ready_by_time`:** Analog VO numeric next-entry, or Tna text (`Morgen, 07:00`). The last received time stays valid until it is over, also without repeats.
 - **Counters:** numeric counters (Loxone epoch since 2009-01-01) are converted to Unix time and shown in readable local form in the `Wert` column (`YYYY-MM-DD HH:MM:SS (unix …)`).
 
 **HA:** Live read/write uses the same push inbox + `GET /ehal/status.json` as Loxone. Telemetry on the wire is canonical EHAL units (carrier converts in HA). Fill `ENTITY_*` in the downloaded YAML and keep the periodic push cadence (default 10 s) — see [push cadence](../referenz/loxone-signals.md#push-cadence-sb-neutral). Derived house load: `—(derived)`. Optional caption for live power in kW.
