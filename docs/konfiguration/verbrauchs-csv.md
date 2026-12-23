@@ -143,7 +143,7 @@ Die Gesamt-CSV ist optional. Sie dient dem Abgleich Ist vs. Modell und ist die G
 
 Die Kennzahlen **Ist-Jahresverbrauch** und **Modell-Jahresverbrauch** beziehen sich auf die **letzten 8760 Stunden** der CSV (ca. 12 Monate), auch wenn die Datei länger ist. Monats- und Wochencharts nutzen die gesamte Zeitreihe.
 
-Umfasst die CSV weniger als 8760 Stunden, zeigt Earnie stattdessen die Summe des abgedeckten Zeitraums, zum Beispiel **Ist-Verbrauch 01.10.–23.12.**, und daneben den **Modell-Verbrauch** für denselben Zeitraum. Der Hinweis auf eine Abweichung (mehr als 15 %) vergleicht dann diese beiden Werte. Auf ein ganzes Jahr hochgerechnet wird nicht.
+Umfasst die CSV weniger als ein Jahr (es fehlt mehr als ein Tag auf 8760 Stunden), zeigt Earnie stattdessen die Summe des abgedeckten Zeitraums, zum Beispiel **Ist-Verbrauch 01.10.–23.12.**, und daneben den **Modell-Verbrauch** für denselben Zeitraum. Der Hinweis auf eine Abweichung (mehr als 15 %) vergleicht dann diese beiden Werte. Auf ein ganzes Jahr hochgerechnet wird nicht.
 
 Für den Abgleich **Ist vs. Modell** (Hauskonfigurator, Abschnitt **Gesamt-Lastverhalten**) lässt sich die Verteilung der Modell-Basislast wählen (`baseload_distribution` am Hausprofil). Die Auswahl **Basislast-Verteilung** steht am Ende der Gruppe **Historische Messdaten (CSV)**, sobald eine Gesamt-CSV oder eine Bilanz vorliegt:
 

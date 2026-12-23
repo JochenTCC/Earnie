@@ -70,6 +70,11 @@ def test_full_year_keeps_the_annual_labels(monkeypatch):
     assert [label for label, _ in page.metrics] == ["Ist-Jahresverbrauch (CSV)", "Modell-Jahresverbrauch"]
 
 
+def test_full_year_in_local_time_is_a_year():
+    """8759 rows: the spring hour does not exist, the autumn hour is stored once."""
+    assert short_period_label(_bundle(datetime(2025, 1, 1), 8759, actual=1.0, model=1.0)) is None
+
+
 def test_period_over_new_year_names_the_years():
     assert short_period_label(_bundle(datetime(2025, 12, 1), 48 * 24, actual=1.0, model=1.0)) == "01.12.2025–17.01.2026"
 

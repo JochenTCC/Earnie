@@ -278,6 +278,8 @@ def _slice_bundle(bundle: ConsumptionSeriesBundle, indices: list[int]) -> Consum
 
 
 HOURS_PER_YEAR = 8760
+# A full calendar year in local time has 8759 rows (no spring hour, the autumn hour once); a day may be missing.
+_FULL_YEAR_MIN_HOURS = HOURS_PER_YEAR - 24
 
 
 def slice_bundle_trailing_hours(
@@ -303,7 +305,7 @@ def trailing_year_period_label(bundle: ConsumptionSeriesBundle) -> str | None:
 
 def short_period_label(bundle: ConsumptionSeriesBundle) -> str | None:
     """Covered dates („01.10.–23.12.“) of a series shorter than a year; ``None`` for a full year."""
-    if not bundle.timestamps or bundle.hour_count() >= HOURS_PER_YEAR:
+    if not bundle.timestamps or bundle.hour_count() >= _FULL_YEAR_MIN_HOURS:
         return None
     first, last = (parse_timestamp(bundle.timestamps[i]) for i in (0, -1))
     fmt = "%d.%m." if first.year == last.year else "%d.%m.%Y"
