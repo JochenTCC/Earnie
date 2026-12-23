@@ -23,6 +23,12 @@ Fix is **implemented** (code + tests + optional PATCH in `version.py`), but **pr
 
 ## Bugfix Verifications Pending (Do not remove this chapter — even if empty) + Testing Todos
 
+- [ ] **Bugfix — the smarthome's ready-by time is lost when Loxone stops repeating it** *(found 2026-12-23 while preparing the midnight live check, 2.9.0-dev.8; fixed 2026-12-23, live check open)*: the AlarmClock output sends „Morgen, 07:00“ every 10 s, but at times stops for hours although the alarm is set. On 2026-12-23 the last push came at 17:47. The logs since 2026-11-02 show 20 finished pauses of about 2 to 17 h, 13 of them until midnight, when the text changes. Why Loxone stops is not known.
+  - **Failure case:** the text counted only while fresh (30 s). During a pause and without a Cockpit time, the plan used the house profile's ready-by time instead of the alarm.
+  - **Fixed:** the last received time stays valid until it is over or a new value arrives, also after a restart (`_held_ready_by_time`, `runtime_store/ehal_push_inbox.py`); the log says „Fertig-Zeit … gilt weiter“. Numeric values are held the same way, no longer for 5 min only. Test: `tests/test_ready_by_push_pause_regression.py`.
+  - **Accepted (maintainer, 2026-12-23):** an alarm switched off during a pause goes unnoticed until the next push.
+  - **Not covered:** a Shadow instance reads the feed and does not hold the time.
+  - **Live check:** during the next pause the log shows „gilt weiter“ with the time of the alarm, no „no ready_by_time“, and the charging context has that deadline (without a Cockpit time).
 - [ ] **Bugfix — the Schreibtest cannot send the heat pump's store target and other setpoints** *(found 2026-12-23 while forcing a heat pump run for a meter test, 2.9.0-dev.6; fixed 2026-12-23, live check open)*: on Loxone `set_temperature_heat_storage_target`, `set_temperature_room_offset` and `set_sg_ready_state` were missing from the Schreibtest table. `set_ess_target_soc`, `set_ess_min_soc` and `grid.meter.set_grid_export_power_limit` were listed without a value field and could not be sent.
   - **Failure case:** the store was warmer than the controller's own setpoint, so the enable alone would not have started the heat pump; the target had to be written into `ehal_published.json` by hand.
   - **Cause:** the write mapping (`integrations/ehal_debug_mapping.py`) knew only `set_enable` of a heat pump, the bounds and the clamp had no rule for these kinds, and the dispatch handed the heat pump setpoints to the plant adapter.

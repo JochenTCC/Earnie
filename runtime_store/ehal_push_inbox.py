@@ -527,8 +527,9 @@ def read_push_ready_by_time(
 ) -> str | float | None:
     """FertigUm from the inbox: numeric (Unix/Loxone epoch) or fresh raw text.
 
-    Never invents ``0`` as a deadline. Stale/missing → last-known numeric within the
-    hold window, else ``None``. Non-numeric ``raw`` is returned only while fresh.
+    Never invents ``0`` as a deadline. Stale → the last received time stays valid until it is
+    over (``_held_ready_by_time``); a numeric value that names no future time is held for
+    ``last_known_max_s``. Else ``None``.
     A relative text from before midnight comes back as the Unix time it means.
     """
     eid = str(ehal_id or "").strip()
@@ -568,7 +569,38 @@ def _read_push_ready_by_time_live(
         state, value = _hold_last_known(held, now=ref, max_age_s=last_known_max_s)
         if state == STATE_LAST_KNOWN and value is not None:
             return float(value)
-    return None
+    if row is None:
+        return None
+    return _held_ready_by_time(eid, row, now=now)
+
+
+def _held_ready_by_time(eid: str, row: dict[str, Any], *, now: datetime | None) -> float | None:
+    """The last received ready-by time as Unix time while it is still ahead, else ``None``.
+
+    An alarm names a point in time, so it does not age like a measurement. Loxone's AlarmClock
+    output stops repeating its text for hours while the alarm stays set. The text is read
+    against its receive time. An alarm switched off during such a pause goes unnoticed.
+    """
+    import config
+    from optimizer.charging_schedule import parse_loxone_ready_by_time
+
+    received = _parse_ts(row.get("last_ts"))
+    number = row.get("value")
+    if received is None or (number is not None and float(number) <= 0):
+        return None
+    tz = ZoneInfo(config.get_planning_timezone())
+    planned = planning_now(tz) if now is None else now
+    raw = str(row.get("raw") or "") if number is None else float(number)
+    deadline = parse_loxone_ready_by_time(raw, received.astimezone(tz))
+    if deadline is None or deadline <= planned:
+        return None
+    logger.info(
+        "EHAL push: '%s' seit %s ohne neuen Wert — Fertig-Zeit %s gilt weiter",
+        eid,
+        received.astimezone(tz).strftime("%d.%m. %H:%M"),
+        deadline.strftime("%d.%m. %H:%M"),
+    )
+    return deadline.timestamp()
 
 
 def _ready_by_text_across_midnight(raw: str, received: datetime | None) -> str | float:

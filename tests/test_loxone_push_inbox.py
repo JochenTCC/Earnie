@@ -368,7 +368,7 @@ def test_read_push_ready_by_time_numeric_and_text() -> None:
     assert inbox.read_push_ready_by_time(eid, now=now) == "Morgen, 16:03"
 
 
-def test_read_push_ready_by_time_stale_holds_numeric_not_zero() -> None:
+def test_read_push_ready_by_time_stale_holds_past_numeric_only_briefly() -> None:
     eid = "ev.e_auto.get_evcs_ready_by_time"
     t0 = _now()
     inbox.record_push(eid, "1735689600", now=t0)
@@ -378,8 +378,6 @@ def test_read_push_ready_by_time_stale_holds_numeric_not_zero() -> None:
     assert inbox.read_push_ready_by_time(eid, now=too_old) is None
     inbox.clear_inbox()
     assert inbox.read_push_ready_by_time(eid, now=t0) is None
-    inbox.record_push(eid, "Morgen, 08:00", now=t0)
-    assert inbox.read_push_ready_by_time(eid, now=t0 + timedelta(seconds=120)) is None
 
 
 # --- token as address prefix: http://host:8541/t/<token> + command /ehal/telemetry/... ----
