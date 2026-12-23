@@ -341,7 +341,7 @@ from them. Only the store setpoint needs a change in the controller.
 | Source temperature | Exists (S13, S14). |
 | Thermal power of the heat pump | **Missing.** Flow and return temperature exist (S11, S12) but no flow meter, and the charge pump is speed-controlled. A flow sensor in the heat pump circuit would give the measured COP. |
 | Solar heat | Exists (heat meter). |
-| Electric power of the heat pump | Exists in the smart home (confirmed 2026-11-16); not part of the controller. Also the "running" condition for the held source temperature. |
+| Electric power of the heat pump | Measured by a separate energy meter since 2026-12-23 18:20 (power and energy, through the smart home); before that the smart home reported request × 1.9 kW. Not part of the controller. Also the "running" condition for the held source temperature. |
 | Controller setpoints | Parameters, not on the print. |
 
 ## 7. Model parameters (to be measured)
