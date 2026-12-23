@@ -25,7 +25,7 @@ from runtime_store.cycle_duration_stats import (
     record_event as record_cycle_event,
 )
 from runtime_store.persist_paths import resolve_runtime_prefixed_path
-from runtime_store.planning_clock import planning_now
+from runtime_store.planning_clock import cache_lookahead_sec, planning_now
 
 MISSING_PRICE_STRATEGY_MIRROR = "mirror"
 MISSING_PRICE_STRATEGY_FORECAST = "forecast"
@@ -40,7 +40,8 @@ DEFAULT_MODEL_PATH = Path("share/data/price_model_coefficients.json")
 LEGACY_MODEL_PATH = Path("data/cache/price_model_coefficients.json")
 LIVE_FEATURE_CACHE_TTL_SEC = 45 * 60
 # After a failed EU feature load the network is not asked again for this long, so an
-# unreachable Energy-Charts costs one timeout per hour instead of one per cycle.
+# unreachable Energy-Charts costs one timeout per hour instead of one per cycle. The prefetch
+# retries up to one cycle earlier, so the retry does not fall into a cycle.
 LIVE_FEATURE_FAILURE_BACKOFF_SEC = 60 * 60
 
 logger = logging.getLogger(__name__)
@@ -427,7 +428,7 @@ def build_live_feature_frame_for_slots(slot_datetimes: list) -> pd.DataFrame | N
     use_archive = _archive_covers_slot_range(slot_datetimes)
     mode = "archive" if use_archive else "live_forecast"
     retry_at = _feature_failure_until.get(mode)
-    if retry_at is not None and _feature_failure_clock() < retry_at:
+    if retry_at is not None and _feature_failure_clock() + cache_lookahead_sec() < retry_at:
         logger.debug(
             "Preisprognose: EU-Features (mode=%s) nach Fehler pausiert, nächster Versuch in %.0f min.",
             mode,

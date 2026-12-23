@@ -16,6 +16,7 @@ Spec: ``docs/dev/done/early-start-scheduling.md`` §4.
 """
 from __future__ import annotations
 
+import time
 from contextlib import contextmanager
 from contextvars import ContextVar
 from datetime import datetime, timezone, tzinfo
@@ -123,10 +124,18 @@ def cache_entry_fresh(
 
     ``now_epoch``: the clock the cache stamped its entries with (default ``time.time()``).
     """
-    import time
-
     reference = time.time() if now_epoch is None else now_epoch
     until = _valid_until.get()
     if until is not None and until > reference:
         reference = until
     return reference - stored_at_epoch < ttl_sec
+
+
+def cache_lookahead_sec() -> float:
+    """Seconds from now to the moment of :func:`cache_valid_until`, 0 outside of it.
+
+    For waits kept on another clock (a pause after a failed load): one that ends within this
+    span would end before the next cycle has read its inputs, so the prefetch retries now.
+    """
+    until = _valid_until.get()
+    return 0.0 if until is None else max(0.0, until - time.time())

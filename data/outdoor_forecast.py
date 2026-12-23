@@ -86,7 +86,9 @@ class _CachedSite:
 
 # (lat, lon) → the site's latest forecast
 _SITE_CACHE: dict[tuple[float, float], _CachedSite] = {}
-_CACHE_TTL = timedelta(minutes=30)
+# Two cycles plus the margin the prefetch looks ahead (start of the next cycle + 2 min). With
+# exactly 30 min every prefetch would find the entry expired and fetch once per cycle.
+_CACHE_TTL = timedelta(minutes=35)
 # Longest series fetched while a cycle is open (recorder). None outside a cycle.
 _capture: ContextVar[dict | None] = ContextVar("earnie_outdoor_forecast_capture", default=None)
 # Recorded series while replaying. ``_REPLAY_MISSING`` forbids a live fetch.

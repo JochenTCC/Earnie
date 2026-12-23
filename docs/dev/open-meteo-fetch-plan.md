@@ -135,6 +135,10 @@ answer (the PV snow switch asks for up to 16). An hour without a value fails onl
 that reads it; before, one gap anywhere in the answer failed the request. Each process (daemon,
 UI) keeps its own cache, as before.
 
+**Corrected 2026-12-23:** measured after P1 were about 4 requests per hour, not 2. The prefetch asks
+whether an entry is still valid 2 min after the next start; an entry valid for exactly two cycles
+(30 min) never was. `_CACHE_TTL` is 35 min now: one request every second cycle, always in the idle time.
+
 P1 brings most of it and does not make the data older. P1 and P2 are separate commits.
 
 **Tests**
@@ -151,7 +155,7 @@ forecast of the same hour differs by at most 1 % from the old path.
 
 ## 6. Open decisions
 
-1. Maximum age for site weather: 60 min (proposal) or 3 h at once.
-2. Maximum age of the stored forecast after a failure: 6 h (proposal).
+1. Maximum age for site weather: **60 min** (decided 2026-12-23, maintainer).
+2. Maximum age of the stored forecast after a failure: **6 h** (decided 2026-12-23, maintainer).
 3. Name the model (`models=icon_seamless`) instead of `best_match`? Then the update times are known
    exactly, but RUC and other models may be lost. Proposal: keep `best_match`.
