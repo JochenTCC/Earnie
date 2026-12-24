@@ -226,3 +226,23 @@ def test_limit_and_charge_now_end_with_a_ready_by_time_changed_afterwards(panel)
     signals = store.load_state()["signals"]
     ends = {signals[store.ev_qid("e_golf", k)]["cockpit"]["expires_at"] for k in store.EV_INPUT_KINDS}
     assert len(ends) == 1 and datetime.fromisoformat(ends.pop()).time() == time(12, 0)
+
+
+def test_smarthome_limit_off_the_step_grid_is_shown_as_it_is(panel, monkeypatch):
+    """Bug 2026-12-22: a smarthome limit of 99 % was shown as 100 %."""
+    _smarthome_floor(monkeypatch, 15, limit=99)
+    slider = _run().select_slider(key="cockpit_input::e_golf::limit")
+    assert slider.value == 99
+    assert slider.options == [str(s) for s in (*range(20, 100, 5), 99, 100)]
+
+
+def test_smarthome_limit_off_the_step_grid_can_be_chosen_again(panel, monkeypatch):
+    """Moving the slider away and back wrote 100 % instead of the smarthome's 99 %."""
+    _smarthome_floor(monkeypatch, 15, limit=99)
+    qid = store.ev_qid("e_golf", store.KIND_LIMIT_SOC)
+    at = _run()
+    for value in (60, 99):
+        at.select_slider(key="cockpit_input::e_golf::limit").set_value(value).run()
+        assert not at.exception
+        assert store.load_state()["signals"][qid]["cockpit"]["value"] == value
+        assert at.select_slider(key="cockpit_input::e_golf::limit").value == value

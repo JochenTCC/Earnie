@@ -28,7 +28,10 @@ def _read_ready_by(consumer: dict, now: datetime) -> Reading:
     io_name = marker_get_evcs_ready_by_time(consumer)
     if not io_name:
         return Reading(False)
-    return Reading(True, rule.normalize_ready_by(ehal_live.fetch_ready_by_time(io_name), now))
+    value = rule.normalize_ready_by(ehal_live.fetch_ready_by_time(io_name), now)
+    if value is None and ehal_live.ready_by_time_is_off(io_name):
+        return Reading(True, no_alarm=True)
+    return Reading(True, value)
 
 
 def _read_percent(marker: Callable[[dict], str]) -> Callable[[dict, datetime], Reading]:
@@ -114,8 +117,9 @@ def run_daemon_tick(consumers: list[dict], now: datetime) -> dict[str, Any]:
     result, events = rule.observe(base, readings, now)
     for consumer in ev_consumers(consumers):
         ev_id = str(consumer["id"])
-        bound = readings[store.ev_qid(ev_id, store.KIND_READY_BY)].bound
-        default = None if bound else rule.default_ready_by(consumer, now)
+        ready = readings[store.ev_qid(ev_id, store.KIND_READY_BY)]
+        planned_from_profile = not ready.bound or ready.no_alarm
+        default = rule.default_ready_by(consumer, now) if planned_from_profile else None
         result, moved = rule.follow_ready_by(result, ev_id, now, default=default)
         events += moved
     for line in events:

@@ -1,0 +1,130 @@
+"""Regression: the Cockpit kept the old alarm after the smarthome reported that none is set.
+
+Found in a code review 2026-12-23: „no alarm“ (empty push or 0) was taken as a failed read. The
+plan used the house profile's time, but the Cockpit showed the old alarm and the end of charge
+limit and „Jetzt laden“ followed it.
+"""
+from __future__ import annotations
+
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
+
+import pytest
+
+from integrations import cockpit_inputs_live
+from optimizer import charging_schedule
+from optimizer import cockpit_inputs_resolve as rule
+from runtime_store import cockpit_inputs as store
+from runtime_store import ehal_push_inbox as inbox
+from settings import ehal_marker_resolve
+from ui import cockpit_inputs_panel as panel
+
+TZ = ZoneInfo("Europe/Vienna")
+TICK = timedelta(minutes=15)
+T0 = datetime(2026, 12, 14, 18, 0, tzinfo=TZ)
+ALARM = datetime(2026, 12, 15, 7, 0, tzinfo=TZ)
+PROFILE = datetime(2026, 12, 15, 9, 0, tzinfo=TZ)
+EV = {
+    "id": "e_golf",
+    "type": "ev",
+    "charging_schedule": {"enabled": True, "weekday": {"ready_by_hour": 9}},
+}
+READY = store.ev_qid("e_golf", store.KIND_READY_BY)
+LIMIT = store.ev_qid("e_golf", store.KIND_LIMIT_SOC)
+
+
+@pytest.fixture(autouse=True)
+def _house(tmp_path, monkeypatch):
+    """An EV whose ready-by time alone is bound, to the real push inbox."""
+    monkeypatch.setenv("EARNIE_RUNTIME_PATH", str(tmp_path))
+    monkeypatch.setattr("config.get_planning_timezone", lambda: "Europe/Vienna")
+    monkeypatch.setattr(store, "_path", lambda: str(tmp_path / store.FILENAME))
+    monkeypatch.setattr(ehal_marker_resolve, "marker_get_evcs_ready_by_time", lambda _c: READY)
+    monkeypatch.setattr(charging_schedule, "marker_get_evcs_ready_by_time", lambda _c: READY)
+    for name in ("marker_get_evcs_limit_soc", "marker_get_evcs_soc_min_immediate"):
+        monkeypatch.setattr(ehal_marker_resolve, name, lambda _c: "")
+    inbox.reset_memory_for_tests()
+    yield
+    inbox.reset_memory_for_tests()
+    store.set_live_overlay(None)
+
+
+def _tick(monkeypatch, now: datetime, push: str | None) -> dict:
+    """One daemon tick at ``now``; ``push`` arrived just before (``None``: nothing arrived)."""
+    if push is not None:
+        inbox.record_push(READY, push, now=now)
+    read = inbox.read_push_ready_by_time
+    monkeypatch.setattr(inbox, "read_push_ready_by_time", lambda eid: read(eid, now=now))
+    try:
+        cockpit_inputs_live.run_daemon_tick([EV], now)
+    finally:
+        monkeypatch.setattr(inbox, "read_push_ready_by_time", read)
+    return store.load_state()
+
+
+def _alarm() -> str:
+    return str(int(ALARM.timestamp()))
+
+
+def _shown(state: dict, now: datetime) -> datetime | None:
+    return panel.active_input(state, EV, store.KIND_READY_BY, now)[0]
+
+
+@pytest.mark.parametrize("off", ["", "0", "-"])
+def test_cockpit_shows_the_house_profile_time_once_no_alarm_is_set(monkeypatch, off):
+    assert _shown(_tick(monkeypatch, T0, _alarm()), T0) == ALARM
+    now = T0 + TICK
+    state = _tick(monkeypatch, now, off)
+    shown, origin = panel.active_input(state, EV, store.KIND_READY_BY, now)
+    planned, from_smarthome = charging_schedule.resolve_charging_deadline(EV, now, now)
+    assert not from_smarthome
+    assert shown == planned == PROFILE
+    label = panel.origin_label(origin, now)
+    assert "kein Wecker" in label and "Hausprofil" in label
+
+
+def test_limit_ends_with_the_house_profile_time(monkeypatch):
+    state = _tick(monkeypatch, T0, _alarm())
+    store.save_state(store.set_cockpit(state, LIMIT, 60, now=T0, expires_at=ALARM))
+    state = _tick(monkeypatch, T0 + TICK, "")
+    end = store.parse_ts(state["signals"][LIMIT]["cockpit"]["expires_at"], what="expires_at")
+    assert end == PROFILE
+
+
+def test_no_alarm_at_the_first_read(monkeypatch):
+    state = _tick(monkeypatch, T0, "")
+    assert _shown(state, T0) == PROFILE
+    assert _shown(_tick(monkeypatch, T0 + TICK, _alarm()), T0 + TICK) == ALARM
+
+
+def test_a_failed_read_keeps_the_stored_alarm(monkeypatch):
+    state = _tick(monkeypatch, T0, _alarm())
+    inbox.reset_memory_for_tests()
+    monkeypatch.setattr(inbox, "load_inbox", dict)
+    assert _shown(_tick(monkeypatch, T0 + TICK, None), T0 + TICK) == ALARM
+    assert state["signals"][READY]["smarthome"]["value"] == ALARM.isoformat()
+
+
+def test_no_alarm_leaves_a_cockpit_time_in_force_and_the_next_alarm_replaces_it(monkeypatch):
+    """Switching the alarm off is no write of a time; the same alarm again is none either."""
+    state = _tick(monkeypatch, T0, _alarm())
+    own = ALARM - timedelta(minutes=30)
+    set_at = T0 + timedelta(minutes=5)
+    store.save_state(store.set_cockpit(state, READY, own, now=set_at, expires_at=own))
+    state = _tick(monkeypatch, T0 + TICK, "")
+    assert rule.winning_cockpit_value(state, READY, T0 + TICK) == own
+    state = _tick(monkeypatch, T0 + 2 * TICK, _alarm())
+    assert rule.winning_cockpit_value(state, READY, T0 + 2 * TICK) == own
+    later = str(int((ALARM + timedelta(hours=1)).timestamp()))
+    state = _tick(monkeypatch, T0 + 3 * TICK, "")
+    state = _tick(monkeypatch, T0 + 4 * TICK, later)
+    now = T0 + 4 * TICK
+    assert rule.winning_cockpit_value(state, READY, now) is None
+    assert _shown(state, now) == ALARM + timedelta(hours=1)
+
+
+def test_a_stored_entry_without_value_needs_the_no_alarm_mark():
+    entry = {"value": None, "read_at": T0.isoformat(), "changed_at": None}
+    state = {"schema_version": 1, "signals": {READY: {"cockpit": None, "smarthome": entry}}}
+    with pytest.raises(ValueError):
+        store.validate_state(state)

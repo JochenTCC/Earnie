@@ -35,11 +35,13 @@ class Reading:
     """What the daemon read for one signal this tick.
 
     ``bound``: a binding exists. ``value``: the normalized value (E1 an absolute deadline,
-    E2 / E3 whole percent), ``None`` when the read failed.
+    E2 / E3 whole percent), ``None`` when the read failed. ``no_alarm`` (E1): the smarthome
+    reported that no alarm is set, which is no failed read; the house profile's time applies.
     """
 
     bound: bool
     value: Any = None
+    no_alarm: bool = False
 
 
 def normalize_ready_by(raw: Any, now: datetime) -> datetime | None:
@@ -114,6 +116,28 @@ def _drop_expired(signals: dict[str, Any], now: datetime, events: list[str]) -> 
             events.append(f"{qid}: Cockpit-Wert abgelaufen")
 
 
+def _smarthome_value(kind: str, smarthome: dict[str, Any] | None) -> Any | None:
+    """The stored smarthome value in force; ``None`` when never read or while no alarm is set."""
+    if smarthome is None or smarthome.get("no_alarm"):
+        return None
+    return _loaded(kind, smarthome["value"])
+
+
+def _observe_no_alarm(qid: str, entry: dict[str, Any], now: datetime, events: list[str]) -> None:
+    """Mark the smarthome entry: no alarm is set.
+
+    No write of a time: a Cockpit value stays in force. The last alarm stays stored, so that the
+    next one is compared with it (§ 5.2): the same time again is no write, another one is.
+    """
+    smarthome = entry["smarthome"]
+    if smarthome is None:
+        smarthome = {"value": None, "read_at": now.isoformat(), "changed_at": None}
+    elif smarthome.get("no_alarm"):
+        return
+    entry["smarthome"] = {**smarthome, "no_alarm": True}
+    events.append(f"{qid}: im Smarthome ist kein Wecker gestellt")
+
+
 def _observe_reading(
     qid: str, entry: dict[str, Any], reading: Reading, now: datetime, events: list[str]
 ) -> None:
@@ -122,11 +146,14 @@ def _observe_reading(
     if not reading.bound:
         entry["smarthome"] = None
         return
+    if reading.no_alarm:
+        _observe_no_alarm(qid, entry, now, events)
+        return
     if reading.value is None:
         return  # failed read: no reading, neither a write nor a new stored value
     smarthome = entry["smarthome"]
     new_stored = _stored(kind, reading.value)
-    if smarthome is None:
+    if smarthome is None or smarthome["value"] is None:
         entry["smarthome"] = {"value": new_stored, "read_at": now.isoformat(), "changed_at": None}
         return
     old = _loaded(kind, smarthome["value"])
@@ -191,7 +218,7 @@ def follow_ready_by(
     """E2 / E3 exceptions of ``ev_id`` end with the ready-by time in force (§ 5.5), with log lines.
 
     In force is the winning Cockpit value, else the stored smarthome value, else ``default``
-    (house profile; the caller passes it for an unbound E1 only). Without a ready-by time ahead
+    (house profile; the caller passes it for an unbound E1 or while no alarm is set). Without a ready-by time ahead
     the exceptions keep their end. An expired one is never extended, so a ready-by time that
     moves on to the next day at its deadline does not carry them along.
     """
@@ -200,9 +227,9 @@ def follow_ready_by(
     ready_qid = store.ev_qid(ev_id, store.KIND_READY_BY)
     ready_entry = out["signals"].get(ready_qid) or {"smarthome": None}
     deadline = winning_cockpit_value(out, ready_qid, now)
-    if deadline is None and ready_entry["smarthome"] is not None:
-        deadline = _loaded(store.KIND_READY_BY, ready_entry["smarthome"]["value"])
-    elif deadline is None:
+    if deadline is None:
+        deadline = _smarthome_value(store.KIND_READY_BY, ready_entry["smarthome"])
+    if deadline is None:
         deadline = default
     if deadline is None or deadline.timestamp() <= now.timestamp():
         return out, events
@@ -241,6 +268,7 @@ class Origin:
     expires_at: datetime | None = None
     smarthome_value: Any = None
     smarthome_changed_at: datetime | None = None
+    no_alarm: bool = False  # E1 bound, no alarm set in the smarthome: the house profile applies
 
 
 def describe(state: dict[str, Any], qid: str, now: datetime, *, bound: bool) -> Origin:
@@ -248,7 +276,7 @@ def describe(state: dict[str, Any], qid: str, now: datetime, *, bound: bool) -> 
     kind = store.signal_kind(qid)
     entry = state["signals"].get(qid) or {"cockpit": None, "smarthome": None}
     smarthome = entry["smarthome"]
-    sm_value = None if smarthome is None else _loaded(kind, smarthome["value"])
+    sm_value = _smarthome_value(kind, smarthome)
     sm_changed = (
         None
         if smarthome is None or smarthome["changed_at"] is None
@@ -265,6 +293,8 @@ def describe(state: dict[str, Any], qid: str, now: datetime, *, bound: bool) -> 
             smarthome_value=sm_value,
             smarthome_changed_at=sm_changed,
         )
+    if bound and smarthome is not None and smarthome.get("no_alarm"):
+        return Origin(ORIGIN_HOUSE_PROFILE, no_alarm=True)
     if bound:
         return Origin(ORIGIN_SMARTHOME, smarthome_value=sm_value, smarthome_changed_at=sm_changed)
     return Origin(ORIGIN_HOUSE_PROFILE)

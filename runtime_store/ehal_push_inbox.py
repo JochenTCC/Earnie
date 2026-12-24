@@ -38,6 +38,7 @@ from runtime_store.push_read_replay import (
     KIND_READY_BY_TIME,
     KIND_VALUE,
     note_push_read,
+    replay_active,
     served_push_read,
 )
 from runtime_store.loxone_push_parse import (  # noqa: F401  (re-exported)
@@ -585,6 +586,28 @@ def _read_push_ready_by_time_live(
     if value is not None and value > 0:
         return float(value)
     return None if row is None else _held_ready_by_time(eid, row, now=now)
+
+
+def push_says_no_alarm(ehal_id: str) -> bool:
+    """Whether the last push of a ready-by time said that no alarm is set (empty, ``0`` or „-“).
+
+    Tells „no alarm“ from a missing value, which :func:`read_push_ready_by_time` both returns as
+    ``None``. It holds until another value arrives. Always False during replay, which has no inbox.
+    """
+    eid = str(ehal_id or "").strip()
+    if replay_active() or not eid or not is_valid_ehal_id(eid):
+        return False
+    feed_overlay = _shadow_feed_overlay_if_active(eid)
+    with _lock:
+        signals = dict(_memory) if _memory else load_inbox()
+        if feed_overlay:
+            signals = {**signals, **feed_overlay}
+        row = signals.get(eid)
+    if row is None:
+        return False
+    if row.get("parse_ok", True) and row.get("value") is not None:
+        return float(row["value"]) <= 0
+    return str(row.get("raw") or "").strip() in ("", "-")
 
 
 def _fresh_ready_by_time(row: dict[str, Any]) -> str | float | None:

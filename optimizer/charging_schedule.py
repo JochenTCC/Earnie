@@ -142,6 +142,16 @@ def _deadline_from_unix(unix_ts: float, from_dt: datetime) -> datetime:
     return _align_like(from_dt, parsed)
 
 
+# Numbers from here up to the Unix range are Loxone time (seconds since 2009-01-01; the bound is
+# early 2012). Smaller ones above HHMM name no time.
+_LOXONE_SECONDS_MIN = 100_000_000
+
+
+def _unix_from_epoch_seconds(v: float) -> float | None:
+    """Unix time of a Unix or Loxone timestamp, ``None`` for any other number."""
+    return ehal_live.normalize_loxone_time_to_unix(v) if v >= _LOXONE_SECONDS_MIN else None
+
+
 def _strip_short_weekday_prefix(text: str) -> str:
     """Legacy 'Mo, 12:34' → '12:34' when the prefix isn't a full weekday/heute/morgen token."""
     if ", " not in text:
@@ -156,13 +166,14 @@ def _strip_short_weekday_prefix(text: str) -> str:
 
 
 def _parse_loxone_ready_by_text(text: str, from_dt: datetime) -> datetime | None:
-    # Prefer numeric Unix (SpecialState10 path may arrive as str).
+    # Prefer a numeric timestamp (SpecialState10 path may arrive as str).
     try:
         as_num = float(text.replace(",", "."))
     except ValueError:
         as_num = None
-    if as_num is not None and as_num > 1_000_000_000:
-        return _deadline_from_unix(as_num, from_dt)
+    unix = None if as_num is None else _unix_from_epoch_seconds(as_num)
+    if unix is not None:
+        return _deadline_from_unix(unix, from_dt)
 
     # Backup: AlarmClock Tna relative/absolute text (Heute/Morgen/Wochentag).
     relative = parse_loxone_relative_ready_by(text, from_dt)
@@ -185,8 +196,9 @@ def _parse_loxone_ready_by_text(text: str, from_dt: datetime) -> datetime | None
 
 
 def _parse_loxone_ready_by_number(v: float, from_dt: datetime) -> datetime | None:
-    if v > 1_000_000_000:
-        return _deadline_from_unix(v, from_dt)
+    unix = _unix_from_epoch_seconds(v)
+    if unix is not None:
+        return _deadline_from_unix(unix, from_dt)
     if 0 <= v < 24:
         hour = int(v)
         minute = int(round((v - hour) * 60)) % 60
@@ -206,7 +218,7 @@ def _parse_loxone_ready_by_number(v: float, from_dt: datetime) -> datetime | Non
 
 
 def parse_loxone_ready_by_time(value: str | float | None, from_dt: datetime) -> datetime | None:
-    """Wandelt Loxone FertigUm (Unix, Tna-Text-Backup, Legacy-Zahl) in eine Deadline um."""
+    """Wandelt Loxone FertigUm (Unix, Loxone-Zeit, Tna-Text-Backup, Legacy-Zahl) in eine Deadline um."""
     if value is None:
         return None
     if isinstance(value, str):

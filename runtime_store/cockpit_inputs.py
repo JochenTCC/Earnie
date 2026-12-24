@@ -23,6 +23,9 @@ Layout of ``runtime/cockpit_inputs.json``::
       }
     }
 
+``smarthome.no_alarm: true`` (ready-by time only): the smarthome reports that no alarm is set.
+``value`` then is the last alarm, kept for the comparison with the next one, or ``null``.
+
 Writers: the Cockpit page writes only ``cockpit`` sub-entries, the daemon writes ``smarthome``
 sub-entries, drops expired ``cockpit`` entries and moves the end of charge limit / „Jetzt laden“ to
 the ready-by time in force; it merges its result onto a fresh read right
@@ -124,7 +127,11 @@ def _validate_smarthome(qid: str, kind: str, entry: Any) -> None:
         raise ValueError(f"{FILENAME}: {qid!r} hat keinen Smarthome-Eintrag.")
     if not isinstance(entry, dict):
         raise ValueError(f"{FILENAME}: smarthome von {qid!r} muss ein Objekt sein.")
-    _validate_value(kind, entry.get("value"), what=f"smarthome.value von {qid!r}")
+    no_alarm = entry.get("no_alarm", False)
+    if not isinstance(no_alarm, bool) or (no_alarm and kind != KIND_READY_BY):
+        raise ValueError(f"{FILENAME}: smarthome.no_alarm von {qid!r} ist ungültig ({no_alarm!r}).")
+    if not (no_alarm and entry.get("value") is None):
+        _validate_value(kind, entry.get("value"), what=f"smarthome.value von {qid!r}")
     parse_ts(entry.get("read_at"), what=f"smarthome.read_at von {qid!r}")
     if "changed_at" not in entry:
         raise ValueError(f"{FILENAME}: smarthome.changed_at von {qid!r} fehlt.")

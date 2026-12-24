@@ -111,6 +111,8 @@ def origin_label(origin: rule.Origin, now: datetime) -> str:
         if origin.smarthome_changed_at is not None:
             return f"aus dem Smarthome, geändert {fmt_moment(origin.smarthome_changed_at, now)}"
         return "aus dem Smarthome"
+    if origin.no_alarm:
+        return "kein Wecker im Smarthome · Standard aus dem Hausprofil"
     return "Standard aus dem Hausprofil"
 
 
@@ -264,6 +266,12 @@ def _render_ready(state: dict, ev: dict, now: datetime) -> rule.Origin:
     return origin
 
 
+def _limit_options(limit: int, origin: rule.Origin) -> list[int]:
+    """The steps plus the value in force and the smarthome's own, which can lie between them."""
+    own = origin.smarthome_value
+    return sorted({*_LIMIT_STEPS, limit, *(() if own is None else (int(own),))})
+
+
 def _render_limit(ev: dict, limit, origin: rule.Origin, now: datetime) -> None:
     """E2; while its smarthome value is not read yet a line instead of the slider (a slider
     without value would show its first option)."""
@@ -272,9 +280,13 @@ def _render_limit(ev: dict, limit, origin: rule.Origin, now: datetime) -> None:
         st.caption(origin_label(origin, now))
         return
     key = _key(str(ev["id"]), "limit")
-    st.session_state[key] = min(_LIMIT_STEPS, key=lambda s: abs(s - int(limit)))
+    st.session_state[key] = int(limit)
     st.select_slider(
-        "Ladeziel (%)", options=_LIMIT_STEPS, key=key, on_change=_on_limit, args=(ev,)
+        "Ladeziel (%)",
+        options=_limit_options(int(limit), origin),
+        key=key,
+        on_change=_on_limit,
+        args=(ev,),
     )
     st.caption(origin_label(origin, now))
 

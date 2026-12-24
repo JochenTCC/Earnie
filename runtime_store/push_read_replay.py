@@ -50,6 +50,11 @@ def note_push_read(kind: str, ehal_id: str, result: Any) -> None:
     bucket[kind].setdefault(ehal_id, result)
 
 
+def replay_active() -> bool:
+    """Whether recorded reads are served instead of the inbox."""
+    return _serve.get() is not None
+
+
 def served_push_read(kind: str, ehal_id: str) -> tuple[bool, Any]:
     """``(True, result)`` during replay, ``(False, None)`` live."""
     serve = _serve.get()

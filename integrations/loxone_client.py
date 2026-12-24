@@ -236,6 +236,18 @@ def fetch_loxone_ready_by_time(io_name: str) -> str | float | None:
         return None
 
 
+def ready_by_time_is_off(io_name: str) -> bool:
+    """Whether the smarthome last reported that no alarm is set (not: nothing was read)."""
+    from ehal.loxone_push_source import resolve_push_binding
+    from runtime_store.ehal_push_inbox import push_says_no_alarm
+
+    name = str(io_name or "").strip()
+    if not name:
+        return False
+    binding = resolve_push_binding(name)
+    return push_says_no_alarm(binding.ehal_id if binding is not None else name)
+
+
 def _looks_like_ehal_id(name: str) -> bool:
     """True for qualified/bare EHAL IDs (never Merker-poll; push-only since 2.7.o / F)."""
     from ehal.qualified_ids import field_kind, parse_qualified_id

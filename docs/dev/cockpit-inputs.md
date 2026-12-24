@@ -162,6 +162,11 @@ Its time (`changed_at`) is the tick in which the change was detected.
   - E2 / E3: rounded to whole percent (unit conversion in the HA path can return `79.9999`).
 - A **failed read** (`None`) is no reading: it neither counts as a write nor overwrites
   `smarthome.value`.
+- **No alarm set** (E1; since 2026-12-24): an empty push, `0` or `-` is a reading of its own, not a
+  failed read. The entry gets `smarthome.no_alarm: true`; until the next alarm the house profile's
+  time applies as in the plan (origin `house_profile`, „kein Wecker im Smarthome“), also for the end
+  of E2 / E3. It is no write: a Cockpit value stays in force. `smarthome.value` keeps the last alarm
+  (or `null` if none was ever read), so the next alarm is compared with it as before.
 - **First read** of a field (no `smarthome` sub-entry yet): stored with `changed_at: null`; it is
   not a write. A Cockpit entry made before that read therefore still wins.
 
@@ -205,7 +210,7 @@ E2 and E3 follow E1 (`follow_ready_by`, since 2026-12-21; before, they kept the 
 active when they were set): the UI moves their end together with a Cockpit change of „Fertig um“,
 the daemon on each tick for a change in the smarthome or in the weekly plan. The daemon drops
 expired entries first, so an alarm that moves on to the next day at its deadline does not extend
-them. While E1 is bound but was never read, or lies in the past, they keep their end.
+them. While E1 is bound but was never read, or lies in the past, they keep their end; without an alarm (§ 5.2) they follow the house profile.
 
 An expired entry is never applied, even before the daemon has removed it (§ 5.1 checks `now`). The
 daemon drops expired entries on its next tick and logs one line per drop. After the expiry the
