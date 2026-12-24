@@ -167,7 +167,11 @@ Its time (`changed_at`) is the tick in which the change was detected.
   time applies as in the plan (origin `house_profile`, „kein Wecker im Smarthome“), also for the end
   of E2 / E3. It is no write: a Cockpit value stays in force. `smarthome.value` keeps the last alarm
   (or `null` if none was ever read), so the next alarm is compared with it as before.
+  With `null` the next alarm is always a write: it was set after a read that found none.
   An alarm switched off before its deadline did not run, so the next one is no roll-over.
+  Accepted limit: the daemon knows the switch-off only from its next tick. If that tick is at or
+  after the deadline, the alarm counts as run and an alarm for a later day as a roll-over; a
+  Cockpit time in force then stays until its own deadline.
 - **First read** of a field (no `smarthome` sub-entry yet): stored with `changed_at: null`; it is
   not a write. A Cockpit entry made before that read therefore still wins.
 

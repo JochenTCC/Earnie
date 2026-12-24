@@ -140,6 +140,8 @@ def _observe_no_alarm(qid: str, entry: dict[str, Any], now: datetime, events: li
 
 def _is_write(kind: str, smarthome: dict[str, Any], new: Any, now: datetime) -> bool:
     """Whether ``new`` is a smarthome write against the stored entry (§ 5.2)."""
+    if smarthome["value"] is None:
+        return True  # no alarm was set at the first read: this one was set since
     old = _loaded(kind, smarthome["value"])
     if _same(kind, old, new):
         return False
@@ -165,13 +167,14 @@ def _observe_reading(
         return  # failed read: no reading, neither a write nor a new stored value
     smarthome = entry["smarthome"]
     new_stored = _stored(kind, reading.value)
-    if smarthome is None or smarthome["value"] is None:
+    if smarthome is None:
         entry["smarthome"] = {"value": new_stored, "read_at": now.isoformat(), "changed_at": None}
         return
     changed_at = smarthome["changed_at"]
     if _is_write(kind, smarthome, reading.value, now):
         changed_at = now.isoformat()
-        events.append(f"{qid}: Smarthome-Wert geändert ({smarthome['value']} → {new_stored})")
+        old_text = "kein Wecker" if smarthome["value"] is None else smarthome["value"]
+        events.append(f"{qid}: Smarthome-Wert geändert ({old_text} → {new_stored})")
     entry["smarthome"] = {"value": new_stored, "read_at": now.isoformat(), "changed_at": changed_at}
 
 

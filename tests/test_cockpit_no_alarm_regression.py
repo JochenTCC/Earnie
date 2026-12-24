@@ -97,6 +97,18 @@ def test_no_alarm_at_the_first_read(monkeypatch):
     assert _shown(_tick(monkeypatch, T0 + TICK, _alarm()), T0 + TICK) == ALARM
 
 
+def test_the_first_alarm_after_none_was_set_is_a_smarthome_write(monkeypatch):
+    """Review of 92df5783: set after the Cockpit time, it was taken for a first read and lost."""
+    state = _tick(monkeypatch, T0, "")
+    own = ALARM + timedelta(hours=1)
+    set_at = T0 + timedelta(minutes=5)
+    store.save_state(store.set_cockpit(state, READY, own, now=set_at, expires_at=own))
+    now = T0 + TICK
+    state = _tick(monkeypatch, now, _alarm())
+    assert rule.winning_cockpit_value(state, READY, now) is None
+    assert _shown(state, now) == ALARM
+
+
 def test_a_failed_read_keeps_the_stored_alarm(monkeypatch):
     state = _tick(monkeypatch, T0, _alarm())
     inbox.reset_memory_for_tests()
