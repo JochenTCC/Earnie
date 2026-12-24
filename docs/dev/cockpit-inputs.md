@@ -176,6 +176,9 @@ Its time (`changed_at`) is the tick in which the change was detected.
     roll-over; a Cockpit time in force then stays until its own deadline.
   - An alarm clock that reports no alarm on free days counts as a write when its next alarm
     appears, and replaces a Cockpit time set before.
+  - If Earnie is down or cannot read the alarm for more than an hour right after a tick that found
+    none, an alarm that moved on by itself in that time counts as a write, too: only the time of
+    the next read is known.
 - **First read** of a field (no `smarthome` sub-entry yet): stored with `changed_at: null`; it is
   not a write. A Cockpit entry made before that read therefore still wins.
 
