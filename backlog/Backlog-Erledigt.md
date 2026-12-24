@@ -2,6 +2,12 @@
 
 Archive of completed work. Open todos → [Backlog.md](Backlog.md) · Bugfixes → [Backlog-Bugfixes.md](Backlog-Bugfixes.md).
 
+### Bugfix — Forecast saving negative in the evening (2026-12-24)
+
+- [x] **Bugfix — the forecast saving turns negative in the evening** *(found 2026-12-23 in the live check of 2.9.0-dev.9; fixed 2026-12-23)*: the plan runs heat pumps, pools and heating rods over the whole window, but BL Ziel had to deliver the same energy before midnight and dropped what did not fit (14 kWh for the pool at 23:00, -4.28 € instead of about +0.3 €). BL Ziel now uses the whole window for these consumers (`whole_window_ids`, `optimizer/sim_baseline.py`). Forecast only; control and the savings ledger were not affected. Test: `tests/test_chart1_control_plan.py::test_bl_ziel_gives_store_planned_consumers_the_whole_window`.
+  - **Verified live (2026-12-23 to 2026-12-24, 2.9.0-dev.10, one evening):** the forecast saving stayed between +0.42 € and +0.49 € from 23:31 to 00:00 (2.9.0-dev.9 at 23:15: -4.35 €), and the log names no missing energy for the pool or the heat pump.
+  - **Known remainder:** consumers with a limited window (dishwasher, washing machine, pool filter) can still miss energy in BL Ziel right before midnight, 0.94 kWh in total at 23:45 and none at 00:00. Not checked whether the plan delivers that energy; if it does, the forecast saving is slightly too low.
+
 ### Daemon without Streamlit and Plotly (2026-12-21)
 
 - [x] **Daemon no longer loads Streamlit and Plotly** `[qual]` *(2026-12-21)*: the first planning cycle of `main.py` loaded both through `ui.house_config_io`. Reading the house profiles and the references of the Ist-Szenario moved to `house_config/live_profile.py`, which imports no UI; the pages keep their imports. No change in plans or setpoints.
