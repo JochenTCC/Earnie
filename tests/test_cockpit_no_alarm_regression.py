@@ -172,6 +172,25 @@ def test_an_alarm_that_goes_off_at_its_deadline_still_rolls_over(monkeypatch):
     assert rule.winning_cockpit_value(state, READY, now) == own
 
 
+@pytest.mark.parametrize(
+    ("pause", "is_write"), [(timedelta(hours=1), False), (timedelta(hours=1) + TICK, True)]
+)
+def test_an_alarm_set_long_after_the_last_one_rang_is_a_smarthome_write(
+    monkeypatch, pause, is_write
+):
+    """Review of b897fad7: days after the alarm rang, a new one still counted as a roll-over."""
+    _tick(monkeypatch, ALARM - TICK, _alarm())
+    state = _tick(monkeypatch, ALARM, "")
+    own = ALARM + timedelta(hours=25)
+    set_at = ALARM + timedelta(minutes=5)
+    store.save_state(store.set_cockpit(state, READY, own, now=set_at, expires_at=own))
+    now = ALARM + pause
+    next_alarm = ALARM + timedelta(hours=23)
+    state = _tick(monkeypatch, now, str(int(next_alarm.timestamp())))
+    assert rule.winning_cockpit_value(state, READY, now) == (None if is_write else own)
+    assert _shown(state, now) == (next_alarm if is_write else own)
+
+
 def test_a_stored_entry_without_value_needs_the_no_alarm_mark():
     entry = {"value": None, "read_at": T0.isoformat(), "changed_at": None}
     state = {"schema_version": 1, "signals": {READY: {"cockpit": None, "smarthome": entry}}}

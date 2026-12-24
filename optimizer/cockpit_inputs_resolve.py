@@ -146,8 +146,12 @@ def _is_write(kind: str, smarthome: dict[str, Any], new: Any, now: datetime) -> 
     if _same(kind, old, new):
         return False
     off_since = smarthome.get("no_alarm_since")
-    if off_since is not None and store.parse_ts(off_since, what="no_alarm_since") < old:
-        return True  # switched off before its deadline: it did not run, so this is no roll-over
+    if off_since is not None:
+        off_at = store.parse_ts(off_since, what="no_alarm_since")
+        if off_at < old or now - off_at > ROLL_OVER_GRACE:
+            # Switched off before its deadline (it did not run), or without an alarm for longer
+            # than a source needs to move on to the next day: set by hand, no roll-over.
+            return True
     read_at = store.parse_ts(smarthome["read_at"], what="read_at")
     return not _is_roll_over(kind, old, new, now, read_at)
 
