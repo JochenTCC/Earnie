@@ -123,6 +123,43 @@ def test_no_alarm_leaves_a_cockpit_time_in_force_and_the_next_alarm_replaces_it(
     assert _shown(state, now) == ALARM + timedelta(hours=1)
 
 
+@pytest.mark.parametrize("off", ["", "0", "-"])
+@pytest.mark.parametrize("age", [timedelta(seconds=5), timedelta(minutes=2), timedelta(hours=1)])
+def test_an_alarm_switched_off_does_not_come_back_when_the_push_ages(off, age):
+    """Review of 748a7b04: two minutes after a „-“ the held number was the alarm again."""
+    inbox.record_push(READY, _alarm(), now=T0)
+    inbox.record_push(READY, off, now=T0 + timedelta(seconds=10))
+    now = T0 + timedelta(seconds=10) + age
+    assert rule.normalize_ready_by(inbox.read_push_ready_by_time(READY, now=now), now) is None
+    assert inbox.push_says_no_alarm(READY)
+
+
+def test_an_alarm_set_after_a_day_without_one_is_a_smarthome_write(monkeypatch):
+    """Review of 748a7b04: off before its deadline, so the next alarm is no daily roll-over."""
+    _tick(monkeypatch, T0, _alarm())
+    state = _tick(monkeypatch, T0 + timedelta(hours=1), "")
+    morning = ALARM + timedelta(hours=2)
+    own = ALARM + timedelta(hours=10)
+    store.save_state(store.set_cockpit(state, READY, own, now=morning, expires_at=own))
+    now = morning + timedelta(hours=1)
+    next_alarm = ALARM + timedelta(hours=23)
+    state = _tick(monkeypatch, now, str(int(next_alarm.timestamp())))
+    assert rule.winning_cockpit_value(state, READY, now) is None
+    assert _shown(state, now) == next_alarm
+
+
+def test_an_alarm_that_goes_off_at_its_deadline_still_rolls_over(monkeypatch):
+    """The output is empty after the alarm rang, then names the next day: nobody changed it."""
+    state = _tick(monkeypatch, ALARM - TICK, _alarm())
+    own = ALARM + timedelta(hours=6)
+    set_at = ALARM - timedelta(minutes=5)
+    store.save_state(store.set_cockpit(state, READY, own, now=set_at, expires_at=own))
+    _tick(monkeypatch, ALARM, "")
+    now = ALARM + TICK
+    state = _tick(monkeypatch, now, str(int((ALARM + timedelta(days=1)).timestamp())))
+    assert rule.winning_cockpit_value(state, READY, now) == own
+
+
 def test_a_stored_entry_without_value_needs_the_no_alarm_mark():
     entry = {"value": None, "read_at": T0.isoformat(), "changed_at": None}
     state = {"schema_version": 1, "signals": {READY: {"cockpit": None, "smarthome": entry}}}

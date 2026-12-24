@@ -163,10 +163,11 @@ Its time (`changed_at`) is the tick in which the change was detected.
 - A **failed read** (`None`) is no reading: it neither counts as a write nor overwrites
   `smarthome.value`.
 - **No alarm set** (E1; since 2026-12-24): an empty push, `0` or `-` is a reading of its own, not a
-  failed read. The entry gets `smarthome.no_alarm: true`; until the next alarm the house profile's
+  failed read. The entry gets `smarthome.no_alarm_since`; until the next alarm the house profile's
   time applies as in the plan (origin `house_profile`, „kein Wecker im Smarthome“), also for the end
   of E2 / E3. It is no write: a Cockpit value stays in force. `smarthome.value` keeps the last alarm
   (or `null` if none was ever read), so the next alarm is compared with it as before.
+  An alarm switched off before its deadline did not run, so the next one is no roll-over.
 - **First read** of a field (no `smarthome` sub-entry yet): stored with `changed_at: null`; it is
   not a write. A Cockpit entry made before that read therefore still wins.
 

@@ -118,7 +118,7 @@ def _drop_expired(signals: dict[str, Any], now: datetime, events: list[str]) -> 
 
 def _smarthome_value(kind: str, smarthome: dict[str, Any] | None) -> Any | None:
     """The stored smarthome value in force; ``None`` when never read or while no alarm is set."""
-    if smarthome is None or smarthome.get("no_alarm"):
+    if smarthome is None or "no_alarm_since" in smarthome:
         return None
     return _loaded(kind, smarthome["value"])
 
@@ -132,10 +132,22 @@ def _observe_no_alarm(qid: str, entry: dict[str, Any], now: datetime, events: li
     smarthome = entry["smarthome"]
     if smarthome is None:
         smarthome = {"value": None, "read_at": now.isoformat(), "changed_at": None}
-    elif smarthome.get("no_alarm"):
+    elif "no_alarm_since" in smarthome:
         return
-    entry["smarthome"] = {**smarthome, "no_alarm": True}
+    entry["smarthome"] = {**smarthome, "no_alarm_since": now.isoformat()}
     events.append(f"{qid}: im Smarthome ist kein Wecker gestellt")
+
+
+def _is_write(kind: str, smarthome: dict[str, Any], new: Any, now: datetime) -> bool:
+    """Whether ``new`` is a smarthome write against the stored entry (§ 5.2)."""
+    old = _loaded(kind, smarthome["value"])
+    if _same(kind, old, new):
+        return False
+    off_since = smarthome.get("no_alarm_since")
+    if off_since is not None and store.parse_ts(off_since, what="no_alarm_since") < old:
+        return True  # switched off before its deadline: it did not run, so this is no roll-over
+    read_at = store.parse_ts(smarthome["read_at"], what="read_at")
+    return not _is_roll_over(kind, old, new, now, read_at)
 
 
 def _observe_reading(
@@ -156,10 +168,8 @@ def _observe_reading(
     if smarthome is None or smarthome["value"] is None:
         entry["smarthome"] = {"value": new_stored, "read_at": now.isoformat(), "changed_at": None}
         return
-    old = _loaded(kind, smarthome["value"])
     changed_at = smarthome["changed_at"]
-    read_at = store.parse_ts(smarthome["read_at"], what="read_at")
-    if not _same(kind, old, reading.value) and not _is_roll_over(kind, old, reading.value, now, read_at):
+    if _is_write(kind, smarthome, reading.value, now):
         changed_at = now.isoformat()
         events.append(f"{qid}: Smarthome-Wert geändert ({smarthome['value']} → {new_stored})")
     entry["smarthome"] = {"value": new_stored, "read_at": now.isoformat(), "changed_at": changed_at}
@@ -293,7 +303,7 @@ def describe(state: dict[str, Any], qid: str, now: datetime, *, bound: bool) -> 
             smarthome_value=sm_value,
             smarthome_changed_at=sm_changed,
         )
-    if bound and smarthome is not None and smarthome.get("no_alarm"):
+    if bound and smarthome is not None and "no_alarm_since" in smarthome:
         return Origin(ORIGIN_HOUSE_PROFILE, no_alarm=True)
     if bound:
         return Origin(ORIGIN_SMARTHOME, smarthome_value=sm_value, smarthome_changed_at=sm_changed)

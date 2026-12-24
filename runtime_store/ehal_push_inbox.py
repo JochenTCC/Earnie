@@ -97,6 +97,7 @@ logger = logging.getLogger(__name__)
 
 INBOX_FLUSH_INTERVAL_S = 1.0
 READY_BY_KIND = "get_evcs_ready_by_time"
+_NO_ALARM_RAW = ("", "-")  # texts of a ready-by time without an alarm (a number: 0)
 MAX_IDS = 200
 _EMA_MIN_S = 0.5
 _EMA_MAX_S = 3600.0
@@ -257,8 +258,7 @@ def record_push(
             if len(rows) >= MAX_IDS:
                 return "full"
             row = {"first_ts": stamp.isoformat(), "count": 0, "interval_ema_s": None}
-        if not text:
-            _note_no_alarm(ehal_id, row)
+        _note_no_alarm(ehal_id, row, text)
         value = parse_push_value(text)
         _note_value_change(row, value, stamp)
         _note_push_interval(row, stamp)
@@ -297,10 +297,13 @@ def _is_valid_raw(ehal_id: str, text: str) -> bool:
     return len(text) <= MAX_RAW_LEN
 
 
-def _note_no_alarm(ehal_id: str, row: dict[str, Any]) -> None:
-    """An empty ready-by time ends the held value; logged when it starts (caller holds ``_lock``)."""
+def _note_no_alarm(ehal_id: str, row: dict[str, Any], text: str) -> None:
+    """A ready-by ``text`` without an alarm ends the held value; logged when it starts (caller
+    holds ``_lock``)."""
+    if text not in _NO_ALARM_RAW or field_kind(ehal_id) != READY_BY_KIND:
+        return
     _last_known.pop(ehal_id, None)
-    if row.get("raw") != "":
+    if row.get("raw") not in _NO_ALARM_RAW:
         logger.info("EHAL push: '%s' ist leer — kein Wecker gestellt", ehal_id)
 
 
@@ -607,7 +610,7 @@ def push_says_no_alarm(ehal_id: str) -> bool:
         return False
     if row.get("parse_ok", True) and row.get("value") is not None:
         return float(row["value"]) <= 0
-    return str(row.get("raw") or "").strip() in ("", "-")
+    return str(row.get("raw") or "").strip() in _NO_ALARM_RAW
 
 
 def _fresh_ready_by_time(row: dict[str, Any]) -> str | float | None:
