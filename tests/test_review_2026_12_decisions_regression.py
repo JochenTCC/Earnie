@@ -63,8 +63,10 @@ def test_changed_plant_makes_the_se_log_outdated(change):
         lambda s: s["_house_profile"].update(ha_fail_safe_values={"x": 2}),
         lambda s: s["_house_profile"]["consumers"][0].update(ehal_bindings={}),
         lambda s: s["_planning_inverters"][0].update(label="Neu", id_locked=False),
+        # Written into the loaded profile at the first use, not a change of the configuration.
+        lambda s: s["_house_profile"].update(baseload_kwh=714.6, consumer_kwh=3285.4, baseload_min_kwh=80.0),
     ],
-    ids=["house name", "fail-safe", "binding", "inverter name"],
+    ids=["house name", "fail-safe", "binding", "inverter name", "derived base load"],
 )
 def test_names_and_connections_keep_the_se_log_current(change):
     assert _fingerprint_after(change) == _fingerprint_after(lambda s: None)
