@@ -159,13 +159,13 @@ def format_display_data_basis_caption(
         if history_slot_count is not None:
             slots_note = f" {history_slot_count} Viertelstunden-Slots aus dem Log."
         merge_note = (
-            "**Merge-Pfad aktiv:** Chart und Tabelle nutzen dieselben Zeilen aus "
+            "**Merge-Pfad aktiv:** Der Chart nutzt die Zeilen aus "
             f"`build_chart_display_context` (Produktiv-Log + MILP-Tail).{slots_note}"
         )
     else:
         merge_note = (
             "**Kein Merge-Pfad:** nur MILP-Simulation (`optimized_df`) — "
-            "Produktiv-Log wird für Chart/Tabelle nicht eingemischt."
+            "Produktiv-Log wird für den Chart nicht eingemischt."
         )
     return (
         f"**Datenbasis Produktiv-Log** — {runtime_note}. {file_note} "

@@ -495,7 +495,7 @@ Die Schritte 1–2 und 6–8 gelten für alle Backends. Bei Lesen und Schreiben 
 
 Im Produktivbetrieb läuft der Optimierer dauerhaft: unter Docker gemeinsam mit der Oberfläche, lokal über `python main.py`. Er rechnet im **15-Minuten-Takt** (oder sofort, wenn das Smarthome-Backend eine Optimierung anfordert) und plant in **Viertelstunden-Slots**.
 
-Für die laufende Viertelstunde rechnet Earnie mit dem gemessenen Verbrauch und der gemessenen PV-Leistung, danach mit der Prognose. Wird die PV gerade abgeregelt, gilt die Prognose, wenn sie höher ist: Der Messwert zeigt dann nicht, wie viel die Anlage liefern könnte.
+Für die laufende Viertelstunde rechnet Earnie mit dem gemessenen Verbrauch und der gemessenen PV-Leistung, danach mit der Prognose. Der Verbrauch des Hauses ohne die gesteuerten Geräte (Grundlast) ist dabei der mittlere Wert (Median) der letzten fünf Minuten; melden die Geräte mehr Leistung, als das Haus bekommt, gilt für die Grundlast die Prognose. Wird die PV gerade abgeregelt, gilt die Prognose, wenn sie höher ist: Der Messwert zeigt dann nicht, wie viel die Anlage liefern könnte.
 
 Die Abschnitte folgen der Navigation: zuerst die Seiten unter **Betrieb** (Cockpit, Monitor, Manuelle Geräte, Analyse Verbrauch & Kosten), danach der Optimierer-Dienst unter **Daemon Control**.
 

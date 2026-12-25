@@ -89,6 +89,7 @@ def test_snapshot_bundle_renders_chart1_and_the_data_basis_expander() -> None:
     body = "\n".join(str(m.value) for m in at.markdown)
     assert "Datenbasis Produktiv-Log" in body
     assert "Merge-Pfad aktiv" in body
+    assert "Tabelle" not in body  # the Monitor has no simulation table
 
 
 def test_snapshot_without_rows_builds_no_bundle() -> None:

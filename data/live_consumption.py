@@ -85,8 +85,8 @@ def steady_baseload_kw(
 
     House minus the devices of ``snapshot``, per sample and not cut off at 0. A sample holds
     only measured devices: one that is missing there and takes power now makes the sample not
-    comparable, one at 0 now (also a device without a meter) counts as 0. With fewer than three
-    readings the one of now counts.
+    comparable, one at 0 now (also a device without a meter) counts as 0. Samples of a meter
+    outage (all exactly 0) are left out. With fewer than three readings the one of now counts.
     ``None``: the devices take more than the house gets, so their readings say nothing about
     the base load. Without measured devices the house is the base load, nothing to compare.
     """
@@ -96,6 +96,8 @@ def steady_baseload_kw(
         return now_kw
     readings = [now_kw]
     for sample in samples:
+        if is_dead_telemetry_snapshot(sample):
+            continue
         measured = sample.get("flex_kw") or {}
         if all(cid in measured or not kw for cid, kw in devices.items()):
             taken = sum(measured.get(cid, 0.0) for cid in devices)

@@ -68,6 +68,12 @@ def test_samples_without_a_running_device_are_not_compared():
     assert lc.steady_baseload_kw(now, _samples(*[(3.0, 0.0)] * 8)) == pytest.approx(0.5)
 
 
+def test_samples_of_a_meter_outage_do_not_empty_the_base_load():
+    """All meters at exactly 0 is an outage, not a house without load (review 2026-12-25)."""
+    outage = _samples(*[(0.0, 0.0)] * 6)
+    assert lc.steady_baseload_kw(_snapshot(2.0, car=0.0), outage) == pytest.approx(2.0)
+
+
 def test_without_devices_the_reading_of_now_counts():
     assert lc.steady_baseload_kw(_snapshot(2.0), _samples(*_CAR_OFF)) == 2.0
 
