@@ -426,7 +426,9 @@ def test_apply_typed_matches(monkeypatch):
         ),
     ):
         rep = gfi.ImportReport()
-        doc = gfi.apply_typed_matches(house, matches, profile_id="live", report=rep)
+        doc = gfi.apply_typed_matches(
+            house, matches, profile_id="live", report=rep, heating_power_kw=3.5
+        )
         out[name] = {"house": doc, "report": rep.as_dict()}
     out["no_consumers"] = gfi.apply_typed_matches(
         {"profiles": {"live": {}}}, matches[:1], profile_id="live"
@@ -460,7 +462,9 @@ def test_merge_efm(monkeypatch):
         ("empty", {"profiles": {"live": {}}, "plant": "bad"}),
     ):
         rep = gfi.ImportReport()
-        doc = gfi.merge_efm(house, _efm_doc(), profile_id="live", report=rep)
+        doc = gfi.merge_efm(
+            house, _efm_doc(), profile_id="live", report=rep, heating_power_kw=3.5
+        )
         out[name] = {"house": doc, "report": rep.as_dict()}
     out["no_meters"] = gfi.merge_efm({"profiles": {"live": {}}}, {"controls": {}}, profile_id="live")
     assert out == _EXPECTED["merge_efm"]
@@ -1352,11 +1356,10 @@ _EXPECTED: dict = {'consumer_is_ev': [True,
                                                                               'type': 'thermal_annual',
                                                                               'id_locked': False,
                                                                               'id_provisional_label': 'Wärmepumpe',
-                                                                              'nominal_power_kw': 1.0,
                                                                               'use_profile_csv': False,
                                                                               'heat_source': {'type': 'heat_pump',
                                                                                               'heat_pump_type': 'luft'},
-                                                                              'heating_surface_w_per_m2': 70.0,
+                                                                              'heating_surface_w_per_m2': 70.0, 'heating_power_kw': 3.5,
                                                                               'ehal_bindings': {'heatpump.waermepumpe.sens_power_act': '',
                                                                                                 'sens_energy_total': ''}}],
                                                                'heating_enabled': True,
@@ -1453,11 +1456,10 @@ _EXPECTED: dict = {'consumer_is_ev': [True,
                                                                         'type': 'thermal_annual',
                                                                         'id_locked': False,
                                                                         'id_provisional_label': 'Wärmepumpe',
-                                                                        'nominal_power_kw': 1.0,
                                                                         'use_profile_csv': False,
                                                                         'heat_source': {'type': 'heat_pump',
                                                                                         'heat_pump_type': 'luft'},
-                                                                        'heating_surface_w_per_m2': 70.0,
+                                                                        'heating_surface_w_per_m2': 70.0, 'heating_power_kw': 3.5,
                                                                         'ehal_bindings': {'heatpump.waermepumpe.sens_power_act': '',
                                                                                           'sens_energy_total': ''}}]}},
                                    'plant': {'ehal_bindings': {'sens_ess_power': '',

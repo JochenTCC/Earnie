@@ -49,6 +49,30 @@ _GENERIC_EV_LABEL_SLUGS = frozenset(
 )
 
 
+class HeatingPowerRequiredError(ValueError):
+    """The import would create a heat pump and nobody named its heating power."""
+
+
+def heat_pump_stub_fields(label: str, heating_power_kw: float | None) -> dict[str, Any]:
+    """Heat generation of an imported heat pump; its heating power comes from the user.
+
+    Loxone does not know the heating power (kW thermal) and there is no default: without it
+    the import stops (decided 2026-12-25).
+    """
+    if heating_power_kw is None:
+        raise HeatingPowerRequiredError(
+            f"Heizleistung (kW, thermisch) für die neue Wärmepumpe '{label}' fehlt — "
+            "bitte vor dem Import eintragen."
+        )
+    return {
+        "heat_source": {"type": "heat_pump", "heat_pump_type": "luft"},
+        "heating_power_kw": float(heating_power_kw),
+        # SUSI P7: flow temperature of the COP curve; low-temperature radiators (house
+        # default class 3), to be checked in the Hauskonfigurator like the other stub values.
+        "heating_surface_w_per_m2": 70.0,
+    }
+
+
 @dataclass(frozen=True)
 class EfmMeterCandidate:
     name: str
@@ -428,7 +452,11 @@ def propose_consumer_imports(
     ]
     for cand in candidates:
         action = _proposal_action(cand.role)
-        matched = _match_existing(cand.name, known) if action == "create" else None
+        matched = None
+        if action == "create":
+            matched = _match_existing(cand.name, known) or _match_heating_consumer(
+                cand.name, known
+            )
         if matched is not None:
             action = "match"
             cid, label = _merge_matched_label(matched, cand.name)
@@ -450,6 +478,18 @@ def propose_consumer_imports(
             )
         )
     return proposals
+
+
+def _match_heating_consumer(name: str, known: list[dict]) -> dict | None:
+    """The house's heating consumer for a heat-pump meter whose name fits no consumer.
+
+    A house has at most one ``thermal_annual`` consumer, so the meter belongs to it whatever
+    it is called (like the Merker signals, ``loxone_greenfield_import._find_merge_target``).
+    """
+    label = meter_display_name(name)
+    if _efm_create_hk_type(label, slug_id(label)) != "thermal_annual":
+        return None
+    return next((c for c in known if str(c.get("type") or "") == "thermal_annual"), None)
 
 
 def _proposal_action(role: str) -> str:
@@ -483,7 +523,7 @@ def _claim_new_consumer(
     cid = slug_id(label, existing=taken | {POOL_FILTER_ID}) if create else ""
     if cid:
         taken.add(cid)
-        known.append({"id": cid, "label": label, "type": "generic"})
+        known.append({"id": cid, "label": label, "type": _efm_create_hk_type(label, cid)})
     return cid, label
 
 
@@ -534,7 +574,9 @@ def _efm_create_hk_type(label: str, consumer_id: str) -> str:
     return "generic"
 
 
-def _new_efm_consumer(*, consumer_id: str, label: str) -> dict[str, Any]:
+def _new_efm_consumer(
+    *, consumer_id: str, label: str, heating_power_kw: float | None
+) -> dict[str, Any]:
     from house_config.entity_id_lock import ID_LOCKED_KEY, ID_PROVISIONAL_LABEL_KEY
 
     label_s = str(label or "").strip() or consumer_id
@@ -552,10 +594,8 @@ def _new_efm_consumer(*, consumer_id: str, label: str) -> dict[str, Any]:
         consumer["earnie_role"] = "known"
     elif hk_type == "thermal_annual":
         # Building fields live at the house (see apply_consumer_imports).
-        consumer["heat_source"] = {"type": "heat_pump", "heat_pump_type": "luft"}
-        # SUSI P7: flow temperature of the COP curve; low-temperature radiators (house
-        # default class 3), to be checked in the Hauskonfigurator like the other stub values.
-        consumer["heating_surface_w_per_m2"] = 70.0
+        consumer.pop("nominal_power_kw")
+        consumer.update(heat_pump_stub_fields(label_s, heating_power_kw))
     return consumer
 
 
@@ -583,6 +623,7 @@ def _imported_consumer(
     label: str,
     by_id: dict[str, dict[str, Any]],
     profile: dict[str, Any],
+    heating_power_kw: float | None,
 ) -> dict[str, Any]:
     """Matched consumer with merged label, or a new one (may enable heating on ``profile``)."""
     if action == "match" and cid in by_id:
@@ -593,7 +634,9 @@ def _imported_consumer(
             str(row.get("name") or row.get("label") or label),
         )
         return consumer
-    consumer = _new_efm_consumer(consumer_id=cid, label=label)
+    consumer = _new_efm_consumer(
+        consumer_id=cid, label=label, heating_power_kw=heating_power_kw
+    )
     if consumer["type"] == "thermal_annual":
         # A heat-pump meter: „Heizung betrachten“ on, building data to fill in.
         profile["heating_enabled"] = True
@@ -607,8 +650,12 @@ def apply_consumer_imports(
     profile_id: str,
     selected: list[dict[str, Any]],
     loxapp3_doc: dict[str, Any] | None = None,
+    heating_power_kw: float | None = None,
 ) -> dict:
-    """Create/update generic consumers from HITL selections; return new house doc."""
+    """Create/update generic consumers from HITL selections; return new house doc.
+
+    A new heat pump needs ``heating_power_kw`` (``HeatingPowerRequiredError`` without it).
+    """
     from integrations.loxone_meter_energy import controls_by_name
 
     house = dict(house_doc)
@@ -627,7 +674,13 @@ def apply_consumer_imports(
         bind_power = bool(row.get("bind_power", True))
         power = str(row.get("power_address") or "").strip()
         consumer = _imported_consumer(
-            row, action=action, cid=cid, label=label, by_id=by_id, profile=profile
+            row,
+            action=action,
+            cid=cid,
+            label=label,
+            by_id=by_id,
+            profile=profile,
+            heating_power_kw=heating_power_kw,
         )
         if bind_power and power:
             _bind_meter_power(

@@ -12,7 +12,10 @@ from integrations.loxone_connectivity import (
     loxone_env_configured,
     probe_loxone_http_access,
 )
-from integrations.loxone_greenfield_import import run_greenfield_import
+from integrations.loxone_greenfield_import import (
+    HeatingPowerRequiredError,
+    run_greenfield_import,
+)
 from integrations.loxone_structure import LoxoneStructureError, fetch_loxapp3_json
 from ui.doc_links import docs_blob_url
 from ui.house_config_io import load_house_profiles, save_house_profiles
@@ -23,6 +26,8 @@ _SESSION_LAST_REPORT = "greenfield_loxone_last_report"
 _SESSION_FLASH_OK = "greenfield_loxone_flash_ok"
 _SESSION_ACCESS = "greenfield_loxone_access"
 _GRID_AREA_KEY = "hk_loxone_import_grid_area"
+_SESSION_NEEDS_HEATING_POWER = "greenfield_loxone_needs_heating_power"
+_HEATING_POWER_KEY = "hk_loxone_import_heating_power"
 
 _SIGNALE_URL = docs_blob_url(
     "docs/referenz/loxone-signals.md",
@@ -165,12 +170,13 @@ def render_greenfield_import_section() -> None:
         st.warning(access_hint)
     grid_area_id, area_ok = _render_new_profile_grid_area()
     access_ok = access_ok and area_ok
+    heating_power_kw = _render_new_heat_pump_power()
 
     clicked = _render_import_buttons(show_onboarding, wizard=wizard, access_ok=access_ok)
     if not clicked:
         _render_last_import_result()
         return
-    _run_import(grid_area_id)
+    _run_import(grid_area_id, heating_power_kw)
 
 
 def _render_import_buttons(show_onboarding: bool, *, wizard: bool, access_ok: bool) -> bool:
@@ -231,7 +237,36 @@ def _render_new_profile_grid_area() -> tuple[str | None, bool]:
     return str(area_id), True
 
 
-def _run_import(grid_area_id: str | None) -> None:
+def _render_new_heat_pump_power() -> float | None:
+    """Heating power of the heat pump the last import attempt would have created (no default).
+
+    Shown only after such an attempt: whether a heat pump is new is known once LoxAPP3 is read.
+    """
+    if not st.session_state.get(_SESSION_NEEDS_HEATING_POWER):
+        return None
+    power = st.number_input(
+        "Heizleistung der neuen Wärmepumpe (kW, thermisch)",
+        min_value=0.1,
+        value=None,
+        step=0.5,
+        placeholder="Heizleistung eintragen …",
+        help=(
+            "Wärmeleistung laut Typenschild / Auslegung, nicht die elektrische Leistung. "
+            "Loxone kennt den Wert nicht. Wärmepumpentyp und Heizflächen danach im "
+            "Hauskonfigurator prüfen."
+        ),
+        key=_HEATING_POWER_KEY,
+    )
+    if power is None:
+        st.warning(
+            "Der Import legt eine neue Wärmepumpe an — noch nichts gespeichert. "
+            "Heizleistung eintragen und den Loxone-Import erneut starten."
+        )
+        return None
+    return float(power)
+
+
+def _run_import(grid_area_id: str | None, heating_power_kw: float | None) -> None:
     from runtime_store.ehal_setup import BACKEND_LOXONE
     from ui.ehal_connection import persist_ehal_backend
 
@@ -256,13 +291,23 @@ def _run_import(grid_area_id: str | None) -> None:
                 probe_username=user,
                 probe_password=password,
                 grid_area_id=grid_area_id,
+                heating_power_kw=heating_power_kw,
             )
+    except HeatingPowerRequiredError:
+        # The field for it sits above the button: shown on the next run.
+        st.session_state[_SESSION_NEEDS_HEATING_POWER] = True
+        st.rerun()
     except (ValueError, OSError) as exc:
         st.error(f"Loxone-Import fehlgeschlagen — nichts gespeichert: {exc}")
         return
     # Only after a successful import: house document and backend are written together.
-    save_house_profiles(result["house_doc"])
-    persist_ehal_backend(BACKEND_LOXONE)
+    try:
+        save_house_profiles(result["house_doc"])
+        persist_ehal_backend(BACKEND_LOXONE)
+    except (ValueError, OSError) as exc:
+        st.error(f"Loxone-Import konnte nicht gespeichert werden: {exc}")
+        return
+    st.session_state.pop(_SESSION_NEEDS_HEATING_POWER, None)
     report = result.get("report") or {}
     st.session_state[_SESSION_LAST_REPORT] = report
     st.session_state[_SESSION_FLASH_OK] = True
