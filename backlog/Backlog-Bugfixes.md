@@ -23,6 +23,12 @@ Fix is **implemented** (code + tests + optional PATCH in `version.py`), but **pr
 
 ## Bugfix Verifications Pending (Do not remove this chapter — even if empty) + Testing Todos
 
+- [ ] **Bugfix — a controlled consumer counted twice on Home Assistant** *(found and fixed 2026-12-25)*: only the heating rod's power left the base load; an EV, heat pump or pool stayed in the base load of the running quarter hour and of `cons_data`, next to its planned power. PV surplus charging switched on and off every quarter hour. Every measured consumer now leaves the base load. Tests: `tests/test_review_2026_12_flex_base_load_regression.py`.
+  - **Acceptance:** on Home Assistant, charge the car: the plan's current quarter hour shows the usual base load, and `cons_data.csv` has the car in its own column.
+  - **Follow-up:** hours recorded before the fix keep the consumer in the base load; repair them once from the logged `closed_interval.flex_kw` before they are a year old.
+- [ ] **Bugfix — `cons_data` took the new setpoint for a power measured before it** *(found and fixed 2026-12-25)*: for a Loxone consumer without a meter the first and last sample of a run was wrong. It now uses the power the last cycle sent. Same tests.
+  - **Acceptance:** none beyond the tests.
+  - **Known limit:** in the plan's running quarter hour the power of an unmetered Loxone consumer still stays in the base load.
 - [ ] **Bugfix — "Jahresverbrauch" on a CSV shorter than a year is a partial sum** *(found 2026-11-21; decided and fixed 2026-12-23)*: metrics of a CSV under 8760 h are labelled with the covered dates, the model shows the same period, and the deviation hint compares the two. The flat base load of the chart is now spread over the period, not over 8760 h. Tests: `tests/test_short_csv_period_regression.py`.
   - **Acceptance:** the house configurator shows both period values for a real short CSV.
 - [ ] **Bugfix — baselines hold the virtual reserve in every slot** *(found 2026-11-25; decided and fixed 2026-12-23)*: baselines and the savings ledger's shadow plant never hold the virtual reserve (`savings_v: 5`, every chain restarts once). Tests: `tests/test_chart1_control_plan.py`, `tests/test_savings_ledger_plan_battery.py`.

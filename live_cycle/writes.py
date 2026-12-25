@@ -7,6 +7,7 @@ tests and the EarlyStart runner patch them there.
 from __future__ import annotations
 
 import logging
+from datetime import timedelta, timezone
 
 import config
 from integrations import ehal_live, ev_assignment_live
@@ -22,9 +23,13 @@ from live_cycle.context import (
 )
 from settings.ehal_marker_resolve import marker_set_evcs_max_current
 from settings.ev_power import ampere_to_kw, ev_nominal_power_conversion
+from settings.flexible_consumers import runtime_consumer_id
 
 # The cycle's log lines keep the daemon's logger name (dump workflow, caplog tests).
 logger = logging.getLogger("main")
+
+_LAST_POWERS_MAX_AGE = timedelta(minutes=30)
+"""Two slots: older powers say nothing about what a consumer draws now."""
 
 
 def write_powerstation_setpoints(prepared: PreparedPlan) -> PowerstationSetpoints:
@@ -235,9 +240,14 @@ def measure_live_flex(
         flex_kw = {c["id"]: measured_flex.get(c["id"], 0.0) for c in live_consumers}
         flex_chart_kw = dict(flex_kw)
         live_flex_measured: set[str] = set(measured_flex)
+        # An EV session is booked from the plan here: the measured power belongs to the quarter
+        # hour that just ended, booking it as well would count one quarter hour too many.
+        booking_kw = {
+            c["id"]: 0.0 if c.get("type") == "ev" else flex_kw[c["id"]] for c in live_consumers
+        }
     else:
         live_flex = ehal_live.resolve_flexible_consumers_live_power(
-            fallbacks=solved.consumer_powers,
+            fallbacks=_powers_before_this_cycle(),
             consumers=live_consumers,
             filter_contexts=prepared.filter_contexts,
             slot_datetime=matrix_slot_datetime(prepared.optimization_matrix, 0),
@@ -245,6 +255,14 @@ def measure_live_flex(
         flex_kw = live_flex.kw
         flex_chart_kw = live_flex.chart_kw
         live_flex_measured = live_flex.measured_ids
+        # The booking of an unmetered consumer is about the power it gets from now on.
+        booking_kw = dict(flex_kw)
+        for consumer in live_consumers:
+            runtime_id = runtime_consumer_id(consumer)
+            if runtime_id not in live_flex_measured:
+                booking_kw[runtime_id] = float(
+                    solved.consumer_powers.get(consumer["id"], 0.0) or 0.0
+                )
     logger.info("cons_data Flex live (kW): %s", flex_kw)
     logger.info(
         "Chart-Ist Flex (kW): %s | gemessen: %s",
@@ -257,7 +275,34 @@ def measure_live_flex(
         flex_kw=flex_kw,
         flex_chart_kw=flex_chart_kw,
         measured_ids=live_flex_measured,
+        booking_kw=booking_kw,
     )
+
+
+def _powers_before_this_cycle() -> dict[str, float]:
+    """Powers [kW] the last cycle sent: what an unmetered consumer drew until now.
+
+    The house power was read at the start of the cycle, before the new setpoints. Empty when
+    nothing was sent (silent mode) or the last cycle is older than two slots; the consumer's
+    power then stays in the base load.
+    """
+    from runtime_store import optimization_history
+    from runtime_store.planning_clock import planning_now
+
+    if config.is_loxone_silent_mode():
+        return {}
+    try:
+        rows = optimization_history.recent_history_rows(1)
+    except OSError as exc:
+        logger.warning("cons_data: Leistungen des letzten Laufs nicht lesbar: %s", exc)
+        return {}
+    if not rows:
+        return {}
+    age = planning_now(timezone.utc) - optimization_history.row_instant(rows[-1])
+    if age > _LAST_POWERS_MAX_AGE:
+        return {}
+    powers = (rows[-1].get("_raw") or {}).get("consumer_powers_kw") or {}
+    return {cid: float(kw) for cid, kw in powers.items()}
 
 
 def sent_snapshot(

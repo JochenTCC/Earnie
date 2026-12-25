@@ -450,7 +450,7 @@ def _main_cycle(
             solved.consumer_powers,
             charging_contexts=prepared.charging_contexts,
             consumers=consumers.live_consumers,
-            live_flex_kw=measured.flex_kw,
+            live_flex_kw=measured.booking_kw,
             sent_flex_kw=sent_flex_kw,
             book_planned=not run.out_of_band,
         )

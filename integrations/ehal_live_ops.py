@@ -87,18 +87,18 @@ def fetch_flexible_consumers_live_kw(
 
 
 def fetch_network_flex_live_kw(consumers: list) -> dict[str, float]:
-    """Measured flex power on a network backend: the heating rods on HA, nothing on OpenEMS.
+    """Measured flex power on a network backend: every measured consumer on HA, nothing on OpenEMS.
 
-    Only measured consumers get a key (no fallback). Every other consumer keeps zero power
-    in the planning snapshot and ``cons_data`` on network backends.
+    Only measured consumers get a key (no fallback). The power of every other consumer stays
+    in the base load of the planning snapshot and ``cons_data``.
     """
     from integrations.ehal_live import is_ha_backend
 
     if not is_ha_backend():
         return {}
-    from integrations.ha_flex_power import read_ha_heating_rod_kw_live
+    from integrations.ha_flex_power import read_ha_measured_flex_kw_live
 
-    return read_ha_heating_rod_kw_live(list(consumers))
+    return read_ha_measured_flex_kw_live(list(consumers))
 
 
 def fetch_live_power() -> dict | None:

@@ -232,7 +232,7 @@ def _apply_live_snapshot(optimization_matrix: list) -> tuple[dict | None, dict[s
     flex_kw_for_matrix: dict[str, float] = {}
     if live_power:
         if ehal_live.is_ehal_network_backend():
-            # HA: only the heating rod is measured here; it leaves the base load.
+            # HA: the measured consumers leave the base load.
             flex_kw_for_matrix = ehal_live.fetch_network_flex_live_kw(
                 config.get_flexible_consumers()
             )
