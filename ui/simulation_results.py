@@ -400,50 +400,6 @@ def render_simulation_details(
         _render_simulation_table(df, slot_qualities)
 
 
-def persist_simulation_debug(
-    savings_info: dict,
-    optimized_df: pd.DataFrame,
-    baseline_df: pd.DataFrame,
-    *,
-    kind: str,
-    initial_soc: float,
-    main_state: dict | None = None,
-    quarter_hour_slot: str | None = None,
-    sync_reason: str | None = None,
-    optimized_df_raw: pd.DataFrame | None = None,
-    target_date: str | None = None,
-    historical_meta: dict | None = None,
-    matched_baseline_df: pd.DataFrame | None = None,
-) -> None:
-    """Schreibt Simulationsergebnis als JSON in runtime/ (Debug / Nachrechnen)."""
-    if matched_baseline_df is None and savings_info.get("matched_baseline_rows"):
-        matched_baseline_df = pd.DataFrame(savings_info["matched_baseline_rows"])
-    try:
-        payload = live_optimization_debug.build_debug_payload(
-            savings_info,
-            optimized_df.to_dict("records"),
-            baseline_df.to_dict("records"),
-            kind=kind,
-            initial_soc=initial_soc,
-            main_state=main_state,
-            quarter_hour_slot=quarter_hour_slot,
-            sync_reason=sync_reason,
-            optimized_rows_raw=(
-                optimized_df_raw.to_dict("records") if optimized_df_raw is not None else None
-            ),
-            target_date=target_date,
-            historical_meta=historical_meta,
-                    matched_baseline_rows=(
-                matched_baseline_df.to_dict("records")
-                if matched_baseline_df is not None
-                else None
-            ),
-            baseline_same_flex_rows=savings_info.get("baseline_same_flex_rows"),
-        )
-        live_optimization_debug.save_debug_snapshot(payload, kind=kind)
-    except (OSError, TypeError) as exc:
-        logger.warning("Debug-Snapshot konnte nicht gespeichert werden: %s", exc)
-
 from ui.simulation_display_bundle import (  # noqa: E402
     OptimizationDisplayBundle,
     build_optimization_display_bundle,
@@ -458,7 +414,6 @@ __all__ = [
     "build_optimization_display_bundle_from_snapshot",
     "format_display_data_basis_caption",
     "format_display_data_basis_path",
-    "persist_simulation_debug",
     "render_applied_targets",
     "render_display_data_basis_expander",
     "render_live_display_data_basis_expander",

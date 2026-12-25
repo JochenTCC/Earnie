@@ -322,7 +322,7 @@ Der Szenario-Explorer steht unter **Konfiguration → Szenario-Explorer**, sobal
 Er vergleicht eigene Szenarien mit dem Referenz-Szenario (dem Ist-Szenario) und mit weiteren Referenzen über einen langen Zeitraum, typischerweise 12 Monate (für Tests auch kürzer, z. B. nur März):
 
 - **Optimierte Szenarien:** mit Earnie-Planung (Batterie und flexible Verbraucher, sofern im Szenario vorhanden). Das Referenz-Szenario ist immer dabei.
-- **Historisch** (wählbar): das „nackte Haus“ ohne PV und ohne Speicher, mit den Tarifen des Referenz-Szenarios und ohne Lastverschiebung.
+- **Historisch** (wählbar): das „nackte Haus“ ohne PV und ohne Speicher, mit den Tarifen des Referenz-Szenarios und ohne Lastverschiebung. Eine Grundgebühr des Einspeise-Anbieters fällt nicht an, denn ein Haus ohne PV und Speicher speist nicht ein.
 - **Referenz ohne Speicher** (wählbar, je Szenario): Tarif und PV des Szenarios, ohne Speicher und ohne Lastverschiebung.
 - **Wechselrichter-Eigenverbrauch** (wählbar, je Szenario): der Speicher des Szenarios im Eigenverbrauchsmodus des Wechselrichters, ohne Preislogik und ohne Lastverschiebung.
 
@@ -625,7 +625,7 @@ Die Seite **Daemon Control → Optimierer-Dienst** steuert den Dienst, der im Hi
 
 - **Dienst:** Start, Stopp und Neustart.
 - **Jetzt neu berechnen:** Der Dienst rechnet nur im Viertelstunden-Takt (:00 / :15 / :30 / :45) neu. Konfigurationsänderungen, z. B. an Tarifen, Hausprofil oder Szenario, wirken deshalb erst im nächsten Lauf. Die Schaltfläche stößt sofort einen Lauf an. Sie ist nur aktiv, wenn der Dienst läuft und eine Konfigurationsdatei seit dem letzten Lauf geändert wurde. Ein Neustart des Dienstes beschleunigt nichts.
-- **Silent / Loud:** Im Silent-Modus schreibt der Dienst keine Sollwerte an das Smarthome-Backend, im Loud-Modus schon (siehe [EHAL-Com](#ehal-com)).
+- **Silent / Loud:** Im Silent-Modus schreibt der Dienst keine Sollwerte an das Smarthome-Backend, im Loud-Modus schon (siehe [EHAL-Com](#ehal-com)). Das Cockpit zeigt dann „Earnie beobachtet nur und steuert nichts (Silent).“
 - **Dienst-Log:** `earnie.log` mit Level-Filter (Standard: INFO und höher), automatischer Aktualisierung alle 10 Sekunden und der Schaltfläche **Gehe nach Oben**.
 
 Details: [Betrieb](../einrichtung/betrieb.md)

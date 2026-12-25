@@ -183,15 +183,9 @@ else
     export EARNIE_AUTO_START_MAIN=1
 fi
 
-# ehal_http_port: export for runtime env precedence (config.get_ehal_http_port); config.json
-# system.ehal_http_port is merged by runtime_store/addon_options.py with the same rule:
-# the legacy option ehal_loxone_http_port wins while ehal_http_port is empty or default 8541.
-EHAL_HTTP_PORT="$(_opt '.ehal_http_port' '')"
-EHAL_HTTP_PORT_LEGACY="$(_opt '.ehal_loxone_http_port' '')"
-if [ -n "$EHAL_HTTP_PORT_LEGACY" ] && { [ -z "$EHAL_HTTP_PORT" ] || [ "$EHAL_HTTP_PORT" = "8541" ]; }; then
-    EHAL_HTTP_PORT="$EHAL_HTTP_PORT_LEGACY"
-fi
-export EARNIE_EHAL_HTTP_PORT="${EHAL_HTTP_PORT:-8541}"
+# Fixed listen port: config.yaml maps container port 8541 only. The options ehal_http_port and
+# ehal_loxone_http_port are informational; another host port is set in the add-on's network settings.
+export EARNIE_EHAL_HTTP_PORT=8541
 
 # Mutual exclusion vs. the other channel (derived from self slug via Supervisor).
 _guard_sibling_not_running

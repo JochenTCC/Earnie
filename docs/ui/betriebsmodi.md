@@ -111,7 +111,7 @@ Die Beschriftung lautet z. B. „SA₀→SA₂ (Live)“ am Desktop bzw. „SA�
 
 Der Plan ab Jetzt stammt aus dem **Produktiv-Durchlauf** (`main.py` → `live_optimization_debug.json`). Fehlende Log-Slots bleiben **leer** und sind orange markiert; der letzte Wert wird nicht fortgeschrieben.
 
-**Wenn `main.py` nicht läuft:** Ist der Snapshot höchstens 1 h alt, zeigt die Seite ihn mit einem Hinweis an. Bei älteren Snapshots ist optional eine **einmalige** UI-Simulation möglich (opt-in, im Normalbetrieb ohne forecast.solar).
+**Wenn `main.py` nicht läuft:** Ist der Snapshot höchstens 1 h alt, zeigt die Seite ihn mit einem Hinweis an. Bei älteren Snapshots ist optional eine **einmalige** UI-Simulation möglich (opt-in, im Normalbetrieb ohne forecast.solar). Ihr Ergebnis gilt nur in der eigenen Browser-Sitzung; Cockpit und Geräte zeigen es nicht als Plan des Dienstes.
 
 ### Ist-Szenario (Entitäts-Referenzen)
 
@@ -161,7 +161,7 @@ Der Szenario-Explorer hat keine Sonnenaufgang-Navigation wie der Monitor und fü
 
 | Kästchen | Was gerechnet wird |
 |---|---|
-| **Historisch** | eine Reihe: das Referenz-Szenario ohne PV und ohne Speicher, mit seinem Tarif |
+| **Historisch** | eine Reihe: das Referenz-Szenario ohne PV und ohne Speicher, mit seinem Tarif, ohne Grundgebühr für die Einspeisung |
 | **Referenz ohne Speicher** | je Szenario: Tarif und PV des Szenarios, kein Speicher, Verbraucher zu ihren üblichen Zeiten |
 | **Wechselrichter-Eigenverbrauch (L1)** | je Szenario: der Speicher im Eigenverbrauchsmodus des Wechselrichters, ohne Preislogik, Verbraucher zu ihren üblichen Zeiten |
 

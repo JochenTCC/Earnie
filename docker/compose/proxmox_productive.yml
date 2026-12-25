@@ -57,7 +57,8 @@ services:
       --
       --server.enableCORS false
       --server.enableXsrfProtection false
-    restart: on-failure:3
+    # unless-stopped: starts again after a reboot or Docker update (on-failure stays down then).
+    restart: unless-stopped
     ports:
       - "8501:8501"
       - "8541:8541"

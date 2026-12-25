@@ -361,7 +361,7 @@ def test_store_opt_in_session_state_clears_the_confirmation(fake_st) -> None:
 @pytest.fixture
 def opt_in_run(fake_st, monkeypatch):
     """Everything around ``calculate_optimization_savings`` patched; returns the recorder."""
-    rec: dict = {"persist": [], "display": [], "applied": []}
+    rec: dict = {"display": [], "applied": []}
     window = SimpleNamespace(end="END")
     matrix = [{"slot": 0, "k": 1.0}]
     monkeypatch.setattr(live_mode, "_opt_in_planning_inputs", lambda: (window, list(matrix)))
@@ -404,9 +404,6 @@ def opt_in_run(fake_st, monkeypatch):
         "_store_opt_in_display_bundle",
         lambda *args: rec["display"].append(args),
     )
-    monkeypatch.setattr(
-        live_mode, "persist_simulation_debug", lambda *a, **k: rec["persist"].append((a, k))
-    )
     rec["window"] = window
     return rec
 
@@ -414,7 +411,7 @@ def opt_in_run(fake_st, monkeypatch):
 def test_run_opt_in_live_simulation_full_path(fake_st, opt_in_run) -> None:
     fake_st.session_state[live_mode.SESSION_OPT_IN_SIMULATION] = True
     main_state = {"completed_at": "2026-07-05T09:00:00", "soc_percent": 61.0}
-    live_mode._run_opt_in_live_simulation(40.0, main_state, "2026-07-05T10:30", "main_down")
+    live_mode._run_opt_in_live_simulation(40.0, main_state, "2026-07-05T10:30")
 
     m, soc, kwargs = opt_in_run["calc"]
     assert soc == 61.0  # SOC of the last main run wins over the live SOC
@@ -431,13 +428,18 @@ def test_run_opt_in_live_simulation_full_path(fake_st, opt_in_run) -> None:
     assert live_mode.SESSION_OPT_IN_SIMULATION not in state
     assert len(opt_in_run["display"]) == 1
 
-    (args, persist_kwargs), = opt_in_run["persist"]
-    assert persist_kwargs["kind"] == "live"
-    assert persist_kwargs["initial_soc"] == 61.0
-    assert persist_kwargs["sync_reason"] == "main_down"
-    assert persist_kwargs["quarter_hour_slot"] == "2026-07-05T10:30"
-    assert "overlay" not in persist_kwargs["optimized_df_raw"].columns  # raw kept separately
-    assert persist_kwargs["matched_baseline_df"].to_dict("records") == [{"Uhrzeit": "10:00", "m": 1}]
+
+def test_run_opt_in_live_simulation_leaves_the_daemon_snapshot(fake_st, opt_in_run, monkeypatch) -> None:
+    """The other pages would show the UI run as a plan of the running service (review 2026-12)."""
+    from runtime_store import live_optimization_debug
+
+    monkeypatch.setattr(
+        live_optimization_debug,
+        "save_debug_snapshot",
+        lambda *a, **k: pytest.fail("the UI simulation wrote the live snapshot"),
+    )
+    live_mode._run_opt_in_live_simulation(40.0, None, "slot")
+    assert len(opt_in_run["display"]) == 1
 
 
 def test_run_opt_in_live_simulation_without_main_state(fake_st, opt_in_run, monkeypatch) -> None:
@@ -446,7 +448,7 @@ def test_run_opt_in_live_simulation_without_main_state(fake_st, opt_in_run, monk
         "reject_live_matrix_snapshot_reason",
         lambda snap: "stale",
     )
-    live_mode._run_opt_in_live_simulation(40.0, None, "slot", "main_down")
+    live_mode._run_opt_in_live_simulation(40.0, None, "slot")
     m, soc, _ = opt_in_run["calc"]
     assert soc == 40.0  # live SOC
     assert m == [{"slot": 0, "k": 1.0}]  # rejected snapshot leaves the matrix alone
@@ -455,9 +457,8 @@ def test_run_opt_in_live_simulation_without_main_state(fake_st, opt_in_run, monk
 
 def test_run_opt_in_live_simulation_stops_without_planning_inputs(fake_st, opt_in_run, monkeypatch) -> None:
     monkeypatch.setattr(live_mode, "_opt_in_planning_inputs", lambda: None)
-    live_mode._run_opt_in_live_simulation(40.0, None, "slot", "main_down")
+    live_mode._run_opt_in_live_simulation(40.0, None, "slot")
     assert "calc" not in opt_in_run
-    assert opt_in_run["persist"] == []
 
 
 def test_run_opt_in_live_simulation_reuses_a_valid_cache(fake_st, opt_in_run, monkeypatch) -> None:
@@ -470,56 +471,9 @@ def test_run_opt_in_live_simulation_reuses_a_valid_cache(fake_st, opt_in_run, mo
             "live_savings_info": {},
         }
     )
-    live_mode._run_opt_in_live_simulation(40.0, None, "slot", "main_down")
+    live_mode._run_opt_in_live_simulation(40.0, None, "slot")
     assert restored == [1]
     assert "calc" not in opt_in_run
-
-
-# --- simulation_results.persist_simulation_debug ---------------------------------------
-
-
-def test_persist_simulation_debug_builds_and_saves_the_payload(monkeypatch) -> None:
-    saved: list = []
-    monkeypatch.setattr(
-        simulation_results.live_optimization_debug,
-        "save_debug_snapshot",
-        lambda payload, *, kind: saved.append((payload, kind)),
-    )
-    savings = {
-        "optimized_cost_euro": 1.0,
-        "baseline_cost_euro": 1.5,
-        "matched_baseline_rows": [{"Uhrzeit": "10:00", "x": 2}],
-        "baseline_same_flex_rows": [{"Uhrzeit": "10:00", "y": 3}],
-    }
-    simulation_results.persist_simulation_debug(
-        savings,
-        pd.DataFrame([{"Uhrzeit": "10:00", "Simulierter SoC (%)": 50.0}]),
-        pd.DataFrame([{"Uhrzeit": "10:00"}]),
-        kind="live",
-        initial_soc=50.0,
-        quarter_hour_slot="2026-07-05T10:00",
-        sync_reason="main_down",
-        optimized_df_raw=pd.DataFrame([{"Uhrzeit": "10:00", "raw": 1}]),
-    )
-    (payload, kind), = saved
-    assert kind == "live"
-    text = repr(payload)
-    # matched rows come from savings_info when no frame is passed
-    assert "'x': 2" in text
-    assert "'raw': 1" in text
-    assert "main_down" in text
-
-
-def test_persist_simulation_debug_logs_instead_of_raising(monkeypatch, caplog) -> None:
-    def _boom(payload, *, kind):
-        raise OSError("disk full")
-
-    monkeypatch.setattr(simulation_results.live_optimization_debug, "save_debug_snapshot", _boom)
-    with caplog.at_level(logging.WARNING, logger="app"):
-        simulation_results.persist_simulation_debug(
-            {}, pd.DataFrame(), pd.DataFrame(), kind="live", initial_soc=10.0
-        )
-    assert "disk full" in caplog.text
 
 
 def test_slot_quality_label() -> None:
