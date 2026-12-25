@@ -23,6 +23,12 @@ Fix is **implemented** (code + tests + optional PATCH in `version.py`), but **pr
 
 ## Bugfix Verifications Pending (Do not remove this chapter — even if empty) + Testing Todos
 
+- [ ] **Bugfix — weather of the wrong hour around a clock change** *(found and fixed 2026-12-25)*: live slots count real hours, but the Open-Meteo values were laid out by wall clock, so temperature and irradiance were one hour off after the change (PV only with Open-Meteo as source or substitute). Tests: `tests/test_review_2026_12_prices_regression.py`.
+  - **Acceptance:** none beyond the tests (next change: 2027-03-28).
+- [ ] **Bugfix — Scenario Explorer: changed levies did not renew stored results** *(found and fixed 2026-12-25)*: the price fingerprint held the name of the levy set, not its values. Results of houses with a levy set are computed once more. Same tests.
+  - **Acceptance:** none beyond the tests.
+- [ ] **Bugfix — price forecast with gaps in the EU data** *(found and fixed 2026-12-25)*: one missing weather value made the mean too low or not a number; a country without load data for some hours lowered the EU load without a stand-in. Same tests.
+  - **Acceptance:** none beyond the tests.
 - [ ] **Bugfix — editing a battery changed which one is controlled** *(found and fixed 2026-12-25)*: a saved battery moved to the end of the list, so another house battery, also one used only for comparison, became the first and got the setpoints. Tests: `tests/test_review_2026_12_ui_regression.py`.
   - **Acceptance:** none beyond the tests. A file reordered before keeps its order; the Live battery is resolved by its id since the cycle fixes of this review.
 - [ ] **Bugfix — "Übernehmen" pressed again in the setup assistant** *(found and fixed 2026-12-25)*: it overwrote changes made in the forms without showing the list. Test: `tests/apptest/test_page_setup_assistant_apptest.py`.

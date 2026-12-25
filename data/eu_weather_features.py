@@ -84,30 +84,29 @@ def _fetch_open_meteo_archive_month(
 def _weighted_eu_weather_from_points(
     point_frames: dict[str, pd.DataFrame],
 ) -> pd.DataFrame:
-    """Kapazitätsgewichteter EU-Mittelwert aus pro-Gitterpunkt-Frames."""
-    wind_sum = None
-    solar_sum = None
-    wind_weight_total = sum(p.wind_weight for p in WEATHER_GRID)
-    solar_weight_total = sum(p.solar_weight for p in WEATHER_GRID)
+    """Capacity-weighted EU mean of the grid points, per hour over the points with a value.
+
+    An hour without any value for a column is left out: the caller treats it as missing.
+    """
+    columns = (
+        ("wind_speed_kmh", "wind_weight", "eu_wind_speed_kmh"),
+        ("shortwave_radiation_wm2", "solar_weight", "eu_shortwave_radiation_wm2"),
+    )
+    values: dict[str, dict[str, pd.Series]] = {source: {} for source, _w, _eu in columns}
     for point in WEATHER_GRID:
         point_frame = point_frames.get(point.name)
         if point_frame is None or point_frame.empty:
             raise ValueError(f"EU-Wetterdaten fehlen für Gitterpunkt {point.name}.")
         point_frame = _dedupe_hourly_mean(point_frame)
-        weighted_wind = point_frame["wind_speed_kmh"] * point.wind_weight
-        weighted_solar = point_frame["shortwave_radiation_wm2"] * point.solar_weight
-        if wind_sum is None:
-            wind_sum = weighted_wind
-            solar_sum = weighted_solar
-        else:
-            wind_sum = wind_sum.add(weighted_wind, fill_value=0.0)
-            solar_sum = solar_sum.add(weighted_solar, fill_value=0.0)
-    if wind_sum is None or solar_sum is None:
-        raise ValueError("EU-Wetterdaten konnten nicht geladen werden.")
-    result = pd.DataFrame(index=wind_sum.index)
-    result["eu_wind_speed_kmh"] = wind_sum / wind_weight_total
-    result["eu_shortwave_radiation_wm2"] = solar_sum / solar_weight_total
-    return result.sort_index()
+        for source, _weight, _eu in columns:
+            values[source][point.name] = point_frame[source]
+    result: dict[str, pd.Series] = {}
+    for source, weight, eu_name in columns:
+        frame = pd.DataFrame(values[source]).astype(float)
+        weights = pd.Series({p.name: float(getattr(p, weight)) for p in WEATHER_GRID})
+        present = frame.notna().mul(weights, axis=1).sum(axis=1)
+        result[eu_name] = frame.mul(weights, axis=1).sum(axis=1) / present.where(present > 0.0)
+    return pd.DataFrame(result).dropna().sort_index()
 
 
 def fetch_eu_weather_hourly(start: date, end: date) -> pd.DataFrame:

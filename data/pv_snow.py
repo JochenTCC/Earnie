@@ -431,7 +431,8 @@ def fetch_day_forecasts(now: datetime, *, days: int) -> dict[date, list[float]]:
     """Open-Meteo hourly °C per local day from today 00:00 (complete days only)."""
     from data.outdoor_forecast import get_hourly_outdoor_forecast_c
 
-    midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    # Wall clock (naive): every day has its 24 hours here, also at a clock change.
+    midnight = now.replace(hour=0, minute=0, second=0, microsecond=0, tzinfo=None)
     values = get_hourly_outdoor_forecast_c(horizon=24 * days, start=midnight)
     return {
         now.date() + timedelta(days=idx): [float(v) for v in values[idx * 24 : idx * 24 + 24]]
