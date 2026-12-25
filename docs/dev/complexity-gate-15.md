@@ -125,7 +125,7 @@ Pure refactor; the same rules as the earlier splits:
 - **Optimizer** (`optimizer/`): golden-master regression (`python -m scripts.run_regression`) green after the
   package's last step; MILP results unchanged.
 - **UI**: Streamlit widget keys, session-state keys and persisted JSON shapes unchanged (rule
-  `streamlit-ui-state.mdc`); payload builders (`_battery_save_payload`, `build_scenario_settings`) compared
+  `streamlit-ui-state.md`); payload builders (`_battery_save_payload`, `build_scenario_settings`) compared
   on recorded inputs.
 - **house_sim**: split the core, run `python -m scripts.sync_house_sim_integration` (checked by
   `tests/test_house_sim_s4_packaging.py`), never edit the copy.

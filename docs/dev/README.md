@@ -5,7 +5,7 @@ Developer working documents that are **not** part of the maintained docs:
 - `docs/dev/` — open drafts, lab TODO lists, working notes that may still change.
 - `docs/dev/done/` — finished epics, research notes, test plans and historical plans. Kept for reference; content reflects the state at the time of writing.
 
-**Excluded** from doc reviews (the temporary review checklist lives here while a quality gate runs and moves to `docs/dev/done/` with the release), the quality / release gate (`.cursor/skills/quality-gate/`) and the doc-editor subagents. Statements here may be outdated — check the code or `docs/workflow/` before relying on them.
+**Excluded** from doc reviews (the temporary review checklist lives here while a quality gate runs and moves to `docs/dev/done/` with the release), the quality / release gate (`.claude/skills/quality-gate/`) and the doc-editor subagents. Statements here may be outdated — check the code or `docs/workflow/` before relying on them.
 
 New development and design documents are created here and written in **English**. Existing German ones are translated in one pass later.
 

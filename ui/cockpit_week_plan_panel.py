@@ -8,7 +8,7 @@ again gets its last plan back; the browser session remembers it, a new session s
 the defaults. A change is permanent and goes to the house
 profile (``house_config.ev_week_plan``), unlike the inputs above it, which are exceptions until
 the next ready-by time (P3). The house file is the truth: each run seeds the widgets from it,
-writes run in ``on_change`` callbacks (rule ``streamlit-ui-state.mdc``). In demo mode (P7)
+writes run in ``on_change`` callbacks (rule ``streamlit-ui-state.md``). In demo mode (P7)
 the plan of the example EV lives in the browser session (``ui/cockpit_demo.py``).
 """
 from __future__ import annotations

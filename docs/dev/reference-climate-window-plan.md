@@ -188,7 +188,7 @@ covered by the CSV time span** (`latest_full_12_month_window`); fewer than 12 mo
 4. Docs/backlog (per CLAUDE.md): German user docs (`docs/konfiguration/`, Hauskonfigurator + Szenario-Explorer) for the
    reference window and the over-allocation error; English backlog entries (`Backlog-Bugfixes.md`, anonymised);
    release-notes **draft** only. No `version.py` change. No config-pack JSON change (window is derived) → no migration wizard.
-5. Regression: run `scripts.run_regression` triage per `.cursor/skills/regression-triage` — numbers will move
+5. Regression: run `scripts.run_regression` triage per `.claude/skills/regression-triage` — numbers will move
    (baseload, reference load); verdict = intended, update goldens only after review.
 
 ## 5. Acceptance criteria (greenfield re-run)

@@ -2,7 +2,7 @@
 
 Single source of truth for handbook / tech-doc URLs used in page titles
 and captions. Keep in sync when nav labels or doc headings change
-(see ``.cursor/skills/streamlit-doc-links``).
+(see ``.claude/skills/streamlit-doc-links``).
 """
 from __future__ import annotations
 

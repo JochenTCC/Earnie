@@ -10,7 +10,7 @@ Import facade: shared helpers live in ``integrations.ha_carrier_common``, the Ji
 blocks in ``integrations.ha_carrier_jinja`` and the automations in
 ``integrations.ha_carrier_automations``; all are re-exported here. Patch a moved name in the
 sibling that uses it, a patch on this module reaches only code that still lives here
-(see ``.cursor/rules/import-facades.mdc``).
+(see ``.claude/rules/import-facades.md``).
 """
 from __future__ import annotations
 

@@ -2,7 +2,7 @@
 
 Design: ``docs/dev/cockpit-inputs.md``. The file ``runtime/cockpit_inputs.json`` is the truth:
 each run seeds the widgets from it before they render, writes run only in ``on_change`` /
-``on_click`` callbacks (rule ``streamlit-ui-state.mdc``). Every input shows where its active
+``on_click`` callbacks (rule ``streamlit-ui-state.md``). Every input shows where its active
 value comes from (Cockpit, smarthome, house profile). The page never reads the smarthome
 itself: the smarthome value shown is the one the daemon stored at its last tick.
 

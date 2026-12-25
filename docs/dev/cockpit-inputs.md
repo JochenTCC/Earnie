@@ -108,7 +108,7 @@ Fields:
 All timestamps are timezone-aware; naive timestamps are a load error.
 
 **Writers.** The UI writes only `cockpit` sub-entries (in the widget `on_change`, rule
-`streamlit-ui-state.mdc`); the daemon writes only `smarthome` sub-entries, drops expired
+`streamlit-ui-state.md`); the daemon writes only `smarthome` sub-entries, drops expired
 `cockpit` entries and moves `expires_at` of E2 / E3 (§ 5.5). Both write atomically (`runtime_store/migration/io_util.write_json_atomic`:
 temp file + replace) and merge their own part onto a **fresh read** right before saving, so a
 Cockpit click between the daemon's read and its save is not lost (pattern of
@@ -248,7 +248,7 @@ Absence is an OR, not a reconciliation (Q3):
 
 ## 6. Why the default is an explicit rule, not a silent fallback
 
-`no-implicit-fallbacks.mdc` forbids inventing a value to hide a gap. Steps 2 and 3 of § 5.1 are not
+`no-implicit-fallbacks.md` forbids inventing a value to hide a gap. Steps 2 and 3 of § 5.1 are not
 that:
 
 - They are the **existing, documented** resolution order of each field (§ 2: Loxone / HA value
