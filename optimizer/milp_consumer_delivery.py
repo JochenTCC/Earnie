@@ -74,16 +74,79 @@ def deliverable_indices(
     consumer: dict,
     eligible_indices: list[int],
     book_indices: list[int] | None = None,
+    free_indices: list[int] | None = None,
 ) -> list[int]:
     """Eligible slots that can really deliver: inside the book, and for a generic flex
-    consumer only those in a run of at least one ``min_on`` block (``generic_block_slots``)."""
+    consumer only those in a run of at least one ``min_on`` block (``generic_block_slots``).
+
+    ``free_indices`` (consumer with a native time program): all slots outside that program. A
+    run may go on past the eligible ones, for example past midnight, but not into the program.
+    """
     indices = list(eligible_indices)
     if book_indices is not None:
         book = set(book_indices)
         indices = [index for index in indices if index in book]
     if generic_flex_window(consumer):
         return generic_block_slots(indices, _min_on_hours(consumer))
+    if free_indices is not None:
+        blocks = set(generic_block_slots(free_indices, _min_on_hours(consumer)))
+        return [index for index in indices if index in blocks]
     return indices
+
+
+def _slots_outside_native_program(
+    horizon: int, filter_ctx: dict | None, book_indices: list[int] | None
+) -> list[int] | None:
+    """Horizon slots a pool filter may use; ``None`` without a native time program."""
+    blocked = set((filter_ctx or {}).get("blocked_indices") or [])
+    if not blocked:
+        return None
+    allowed = range(horizon) if book_indices is None else book_indices
+    return [index for index in allowed if index not in blocked]
+
+
+def _keep_ev_inside_its_window(
+    model: MilpHorizonModel, consumer: dict, eligible: list[int]
+) -> None:
+    """No charging before the car is here and none after its deadline.
+
+    The delivery constraint is a lower bound only: with a negative import price or PV that has
+    to go somewhere, the plan otherwise charges a car that is away.
+    """
+    last = max(eligible) + _min_on_hours(consumer) - 1
+    apply_slot_availability_constraints(
+        model.prob,
+        model.consumer_on,
+        consumer,
+        list(range(model.horizon)),
+        list(range(min(eligible), last + 1)),
+        model.consumer_p,
+        model.consumer_pv_follow,
+    )
+
+
+POOL_EV_SHORTFALL_CENT_PER_KWH = 1000.0
+
+
+def _add_delivery_target(
+    model: MilpHorizonModel, consumer: dict, eligible: list[int], target_kwh: float
+) -> None:
+    """At least ``target_kwh`` in the eligible slots.
+
+    Cars without a fixed wallbox share the free ones, so two of them may not fit together. Their
+    target can fall short at a price far above every tariff; a hard one would lose the whole plan.
+    """
+    from house_config.wallboxes import VIEW_POOL_KEY
+
+    delivered = _delivery_energy_expr(model, consumer, eligible)
+    if not consumer.get(VIEW_POOL_KEY):
+        model.prob += delivered >= target_kwh
+        return
+    shortfall = pulp.LpVariable(
+        f"ev_pool_shortfall_{consumer['id']}", lowBound=0, upBound=target_kwh
+    )
+    model.prob += delivered + shortfall >= target_kwh
+    model.prob.setObjective(model.prob.objective + POOL_EV_SHORTFALL_CENT_PER_KWH * shortfall)
 
 
 def _eligible_slot_labels(matrix: list, eligible_indices: list[int]) -> list[str]:
@@ -447,7 +510,8 @@ def _add_one_consumer_delivery_constraints(
     # and a generic flex consumer needs room for a whole block. Otherwise the constraint
     # would be infeasible and the whole step would fall back to the automatic mode; the
     # undelivered energy stays in the remaining target of the next step.
-    deliverable = deliverable_indices(consumer, eligible, book_indices)
+    free = _slots_outside_native_program(model.horizon, filters.get(cid), book_indices)
+    deliverable = deliverable_indices(consumer, eligible, book_indices, free)
     max_deliverable = _max_deliverable_kwh(
         consumer, deliverable, dt_h=model.dt_h
     )
@@ -463,7 +527,9 @@ def _add_one_consumer_delivery_constraints(
             )
         return
     effective_target = min(target, max_deliverable)
-    model.prob += _delivery_energy_expr(model, consumer, eligible) >= effective_target
+    _add_delivery_target(model, consumer, eligible, effective_target)
+    if ctx is not None:
+        _keep_ev_inside_its_window(model, consumer, eligible)
     _add_urgent_min_asap_constraint(
         model,
         matrix,

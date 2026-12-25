@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 
 import config
 from integrations import ehal_live
-from .charging_context import consumer_charging_eligible_indices, matrix_slot_datetime
+from .charging_context import consumer_charging_eligible_indices, matrix_slot_start
 
 logger = logging.getLogger(__name__)
 
@@ -18,8 +18,7 @@ def filter_schedule_enabled(consumer: dict) -> bool:
 
 
 def _wall_clock_slot(slot_dt: datetime) -> datetime:
-    """Vergleichsfähiger Stunden-Slot als naive Ortszeit (Planungs-TZ)."""
-    slot_dt = slot_dt.replace(minute=0, second=0, microsecond=0)
+    """Slot-Beginn als naive Ortszeit (Planungs-TZ)."""
     if slot_dt.tzinfo is None:
         return slot_dt
     tz = ZoneInfo(config.get_planning_timezone())
@@ -57,7 +56,7 @@ def native_blocked_indices(
     for t in schedule_indices:
         if t < 0 or t >= len(matrix):
             continue
-        slot_dt = matrix_slot_datetime(matrix, t)
+        slot_dt = matrix_slot_start(matrix, t)
         if slot_in_native_window(slot_dt, start_hour, duration_hours):
             blocked.append(t)
     return blocked

@@ -647,7 +647,7 @@ def test_consumer_windows_plain_consumer() -> None:
         ({"native_start_hour": 10}, None, None, None),
         ({}, None, None, None),
         ({"native_start_hour": 10, "native_duration_hours": 1}, {"native_start_hour": 7, "native_duration_hours": 0.5},
-         frozenset({4, 5, 6, 7}), slf.NATIVE_SOURCE_LOG),  # whole hour 07:xx
+         frozenset({4, 5}), slf.NATIVE_SOURCE_LOG),  # 07:00 to 07:30
     ],
 )
 def test_consumer_windows_filter_sources(fallback, logged, native, source) -> None:

@@ -23,6 +23,16 @@ Fix is **implemented** (code + tests + optional PATCH in `version.py`), but **pr
 
 ## Bugfix Verifications Pending (Do not remove this chapter — even if empty) + Testing Todos
 
+- [ ] **Bugfix — no plan at all in three situations** *(found and fixed 2026-12-25)*: the plan failed, and the house ran without control, when (1) a battery that Earnie does not control was full and PV was above the export cap, (2) two cars without a fixed wallbox did not fit on the free ones, (3) a pool filter had one free slot before its own time program. PV above the cap can be curtailed in (1) now, targets in (2) may fall short at a price above every tariff, and (3) does not count slots that cannot hold a run. Tests: `tests/test_review_2026_12_milp_regression.py`.
+  - **Acceptance:** no "no plan" entry in the log on a day with one of these situations.
+- [ ] **Bugfix — battery used to burn PV that has to be curtailed** *(found and fixed 2026-12-25)*: with battery wear off and an export cap, charging and discharging at once was free. Throughput costs 0.0001 ct/kWh now in plans where the cap can bind. Same tests.
+  - **Acceptance:** none beyond the tests.
+- [ ] **Bugfix — charging planned for a car that is away** *(found and fixed 2026-12-25)*: at negative prices or with PV above the export cap, the plan could charge before the arrival or after the deadline. Same tests.
+  - **Acceptance:** none beyond the tests.
+- [ ] **Bugfix — AC limit of a hybrid inverter ignored the planned battery charge** *(found and fixed 2026-12-25)*: the battery is charged before the AC side, so the limit was too high by the charge and the export cap was exceeded. Same tests.
+  - **Acceptance:** hybrid inverter with export cap at noon: the feed-in stays at the cap while the battery charges.
+- [ ] **Bugfix — pool filter program shorter than its whole hours** *(found and fixed 2026-12-25)*: a program of 1.5 h blocked 2 h, one of 0.25 h blocked 1 h. Same tests.
+  - **Acceptance:** none beyond the tests.
 - [ ] **Bugfix — "Jahresverbrauch" on a CSV shorter than a year is a partial sum** *(found 2026-11-21; decided and fixed 2026-12-23)*: metrics of a CSV under 8760 h are labelled with the covered dates, the model shows the same period, and the deviation hint compares the two. The flat base load of the chart is now spread over the period, not over 8760 h. Tests: `tests/test_short_csv_period_regression.py`.
   - **Acceptance:** the house configurator shows both period values for a real short CSV.
 - [ ] **Bugfix — baselines hold the virtual reserve in every slot** *(found 2026-11-25; decided and fixed 2026-12-23)*: baselines and the savings ledger's shadow plant never hold the virtual reserve (`savings_v: 5`, every chain restarts once). Tests: `tests/test_chart1_control_plan.py`, `tests/test_savings_ledger_plan_battery.py`.
