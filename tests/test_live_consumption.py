@@ -129,10 +129,13 @@ def test_apply_live_snapshot_maps_runtime_flex_to_canonical_ids():
         "name": "Smart",
     }
     with patch.object(lc.config, "get_flexible_consumers", return_value=[consumer]):
-        updated = lc.apply_live_snapshot_to_matrix(matrix, snapshot, hour_index=0)
+        updated = lc.apply_live_snapshot_to_matrix(matrix, snapshot, hour_index=0, baseload_kw=0.3)
+        forecast = lc.apply_live_snapshot_to_matrix(matrix, snapshot, hour_index=0, baseload_kw=None)
 
     assert updated[0]["expected_flex_kw"] == {"ev": 1.4}
     assert updated[0]["consumption_mode"] == "live_snapshot"
+    assert (updated[0]["expected_p_act"], updated[0]["expected_p_total"]) == (0.3, 1.7)
+    assert (forecast[0]["expected_p_act"], forecast[0]["expected_p_total"]) == (0.5, 1.9)
 
 
 def test_filter_contexts_for_ui_uses_config_fallback_without_main_state():

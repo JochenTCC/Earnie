@@ -358,6 +358,10 @@ def test_store_opt_in_session_state_clears_the_confirmation(fake_st) -> None:
 # --- the opt-in run itself -------------------------------------------------------------
 
 
+# The car just started, the grid meter is late: house minus car is negative.
+_SNAPSHOT = {"house_kw": 0.6, "flex_kw": {"ev": 1.5}}
+
+
 @pytest.fixture
 def opt_in_run(fake_st, monkeypatch):
     """Everything around ``calculate_optimization_savings`` patched; returns the recorder."""
@@ -368,13 +372,18 @@ def opt_in_run(fake_st, monkeypatch):
     monkeypatch.setattr(
         "data.planning_window.sunrise_anchor_slot_index", lambda pw: 7, raising=True
     )
-    monkeypatch.setattr(live_mode, "_opt_in_consumption_snapshot", lambda state: {"snap": 1})
+    monkeypatch.setattr(live_mode, "_opt_in_consumption_snapshot", lambda state: dict(_SNAPSHOT))
+    monkeypatch.setattr(
+        live_mode.power_interval_sampler,
+        "recent_samples",
+        lambda _sec: [{"house_kw": 0.6, "flex_kw": {"ev": 0.0}}] * 4,
+    )
     monkeypatch.setattr(
         live_mode.live_consumption, "reject_live_matrix_snapshot_reason", lambda snap: None
     )
 
-    def _apply(m, snap, *, hour_index):
-        rec["applied"].append((snap, hour_index))
+    def _apply(m, snap, *, hour_index, baseload_kw):
+        rec["applied"].append((snap, hour_index, baseload_kw))
         return [dict(row, live=True) for row in m]
 
     monkeypatch.setattr(live_mode.live_consumption, "apply_live_snapshot_to_matrix", _apply)
@@ -416,7 +425,7 @@ def test_run_opt_in_live_simulation_full_path(fake_st, opt_in_run) -> None:
     m, soc, kwargs = opt_in_run["calc"]
     assert soc == 61.0  # SOC of the last main run wins over the live SOC
     assert m == [{"slot": 0, "k": 1.0, "live": True}]  # live snapshot applied to hour 0
-    assert opt_in_run["applied"] == [({"snap": 1}, 0)]
+    assert opt_in_run["applied"] == [(_SNAPSHOT, 0, 0.6)]  # base load of the last minutes
     assert kwargs == {
         "consumer_daily_targets_kwh": {"pool": 3.0},
         "sunrise_soc_min_index": 7,

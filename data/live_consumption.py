@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import copy
 import logging
+import statistics
 from datetime import datetime
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -20,6 +21,13 @@ from settings.flexible_consumers import flex_kw_to_canonical
 logger = logging.getLogger(__name__)
 
 _DEAD_TELEMETRY_EPS = 1e-6
+
+# Samples of this time decide on the base load the plan starts with. The grid meter of a smart
+# home can follow a device by most of a minute (seen live: about 50 s), so the readings of one
+# moment may not fit together; over five minutes such a stretch stays in the minority.
+STEADY_BASELOAD_WINDOW_SEC = 5 * 60
+_MIN_STEADY_READINGS = 3
+_BASELOAD_TOLERANCE_KW = 0.15  # meters that agree still differ by this much
 
 
 def is_dead_telemetry_snapshot(snapshot: dict[str, Any] | None) -> bool:
@@ -68,6 +76,32 @@ def build_consumption_snapshot(
         "grid_kw": float(live_power["grid"]),
         "battery_kw": float(live_power["battery"]),
     }
+
+
+def steady_baseload_kw(
+    snapshot: dict[str, Any], samples: list[dict[str, Any]]
+) -> float | None:
+    """Base load to plan with: median over ``samples`` and the reading of now.
+
+    House minus the devices of ``snapshot``, per sample and not cut off at 0. A sample holds
+    only measured devices: one that is missing there and takes power now makes the sample not
+    comparable, one at 0 now (also a device without a meter) counts as 0. With fewer than three
+    readings the one of now counts.
+    ``None``: the devices take more than the house gets, so their readings say nothing about
+    the base load. Without measured devices the house is the base load, nothing to compare.
+    """
+    devices = snapshot["flex_kw"]
+    now_kw = float(snapshot["house_kw"]) - sum(devices.values())
+    if not devices:
+        return now_kw
+    readings = [now_kw]
+    for sample in samples:
+        measured = sample.get("flex_kw") or {}
+        if all(cid in measured or not kw for cid, kw in devices.items()):
+            taken = sum(measured.get(cid, 0.0) for cid in devices)
+            readings.append(float(sample["house_kw"]) - taken)
+    kw = statistics.median(readings) if len(readings) >= _MIN_STEADY_READINGS else now_kw
+    return None if kw < -_BASELOAD_TOLERANCE_KW else round(max(0.0, kw), 3)
 
 
 def _ui_slot_datetime() -> datetime:
@@ -136,8 +170,13 @@ def apply_live_snapshot_to_matrix(
     matrix: list,
     snapshot: dict[str, Any],
     hour_index: int = 0,
+    *,
+    baseload_kw: float | None,
 ) -> list:
-    """Ersetzt die aktuelle Stunde in der Optimierungsmatrix durch Live-Messwerte."""
+    """Ersetzt die aktuelle Stunde in der Optimierungsmatrix durch Live-Messwerte.
+
+    ``baseload_kw`` ``None``: the base load of the forecast stays (``steady_baseload_kw``).
+    """
     if not matrix or not snapshot:
         return matrix
     if hour_index < 0 or hour_index >= len(matrix):
@@ -145,8 +184,11 @@ def apply_live_snapshot_to_matrix(
 
     updated = copy.deepcopy(matrix)
     row = updated[hour_index]
-    row["expected_p_act"] = snapshot["baseload_kw"]
-    row["expected_p_total"] = snapshot["house_kw"]
+    if baseload_kw is not None:
+        row["expected_p_act"] = baseload_kw
+    row["expected_p_total"] = round(
+        float(row["expected_p_act"]) + sum(snapshot["flex_kw"].values()), 3
+    )
     row["expected_flex_kw"] = flex_kw_to_canonical(
         snapshot["flex_kw"],
         config.get_flexible_consumers(),

@@ -6,7 +6,12 @@ import pandas as pd
 
 from data import consumer_targets, live_consumption, profile_manager
 from data.tared_live_market import fetch_live_day_ahead_prices
-from runtime_store import main_daemon, run_state, savings_ledger_store
+from runtime_store import (
+    main_daemon,
+    power_interval_sampler,
+    run_state,
+    savings_ledger_store,
+)
 from runtime_store.live_optimization_debug import (
     NO_PLAN_AUTOMATIK,
     NO_PLAN_FORECAST_FAILED,
@@ -375,7 +380,17 @@ def _run_opt_in_live_simulation(
 
     snapshot = _opt_in_consumption_snapshot(main_state)
     if snapshot and live_consumption.reject_live_matrix_snapshot_reason(snapshot) is None:
-        matrix = live_consumption.apply_live_snapshot_to_matrix(matrix, snapshot, hour_index=0)
+        matrix = live_consumption.apply_live_snapshot_to_matrix(
+            matrix,
+            snapshot,
+            hour_index=0,
+            baseload_kw=live_consumption.steady_baseload_kw(
+                snapshot,
+                power_interval_sampler.recent_samples(
+                    live_consumption.STEADY_BASELOAD_WINDOW_SEC
+                ),
+            ),
+        )
 
     sim_soc = _opt_in_initial_soc(main_state, current_soc)
     targets = consumer_targets.resolve_consumer_daily_targets(matrix=matrix)

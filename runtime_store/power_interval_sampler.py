@@ -47,6 +47,7 @@ from runtime_store.power_sampler_samples import (  # noqa: F401 — re-exported
     _mean_float,
     _parse_ts,
     _sample_from_snapshot,
+    _sample_instant,
     _samples_in_interval,
     _utc_instant,
 )
@@ -463,6 +464,21 @@ def latest_sample(*, state_path: str | None = None) -> dict[str, Any] | None:
     with _state_lock:
         samples = _load_state(state_path or _state_path()).get("samples") or []
     return dict(samples[-1]) if samples else None
+
+
+def recent_samples(
+    max_age_sec: float, *, now: datetime | None = None, state_path: str | None = None
+) -> list[dict[str, Any]]:
+    """Samples of the last ``max_age_sec`` seconds, across the slot boundary while kept."""
+    instant = _utc_instant(now)
+    with _state_lock:
+        samples = _load_state(state_path or _state_path()).get("samples") or []
+    recent = []
+    for sample in samples:
+        at = _sample_instant(sample)
+        if at is not None and 0 <= (instant - at).total_seconds() <= max_age_sec:
+            recent.append(dict(sample))
+    return recent
 
 
 def note_decision_sample(

@@ -26,7 +26,12 @@ from optimizer import thermal_targets
 from optimizer.run_trigger import is_out_of_band_trigger
 from optimizer.thermal_live_store import collect_heat_storage_observability
 from optimizer.thermal_targets import thermal_horizon_hours_from_slots, thermal_rc_horizon_hours
-from runtime_store import cycle_duration_stats, cycle_recorder, optimization_history
+from runtime_store import (
+    cycle_duration_stats,
+    cycle_recorder,
+    optimization_history,
+    power_interval_sampler,
+)
 from runtime_store.cycle_timing import CycleTimer
 from runtime_store.log_slot_time import log_entry_instant
 from runtime_store.planning_clock import elapsed_sec, planning_now
@@ -259,13 +264,14 @@ def _apply_live_snapshot(optimization_matrix: list) -> tuple[dict | None, dict[s
                 float(matrix_snapshot.get("house_kw") or 0.0),
             )
         elif reject_reason is None:
+            baseload_kw = _planning_baseload_kw(matrix_snapshot)
             optimization_matrix = live_consumption.apply_live_snapshot_to_matrix(
-                optimization_matrix, matrix_snapshot, hour_index=0
+                optimization_matrix, matrix_snapshot, hour_index=0, baseload_kw=baseload_kw
             )
             logger.info(
                 "Live-Snapshot in Optimierungsmatrix: PV=%.2f kW, Grundlast=%.2f kW",
                 matrix_snapshot["pv_kw"],
-                matrix_snapshot["baseload_kw"],
+                optimization_matrix[0]["expected_p_act"],
             )
         else:
             logger.warning(
@@ -273,6 +279,29 @@ def _apply_live_snapshot(optimization_matrix: list) -> tuple[dict | None, dict[s
                 reject_reason,
             )
     return live_power, flex_kw_for_matrix, optimization_matrix
+
+
+def _planning_baseload_kw(snapshot: dict) -> float | None:
+    """Base load for slot 0 from the last minutes; ``None`` keeps the forecast (logged)."""
+    baseload_kw = live_consumption.steady_baseload_kw(
+        snapshot,
+        power_interval_sampler.recent_samples(live_consumption.STEADY_BASELOAD_WINDOW_SEC),
+    )
+    if baseload_kw is None:
+        logger.warning(
+            "Live-Telemetrie: Verbraucher melden %.2f kW, das Haus bekommt %.2f kW — "
+            "Grundlast bleibt beim Prognose-Wert.",
+            snapshot["flex_sum_kw"],
+            snapshot["house_kw"],
+        )
+    elif abs(baseload_kw - snapshot["baseload_kw"]) >= 0.5:
+        logger.info(
+            "Grundlast %.2f kW aus den letzten Minuten statt %.2f kW von jetzt "
+            "(Messwerte passen gerade nicht zusammen oder das Haus springt).",
+            baseload_kw,
+            snapshot["baseload_kw"],
+        )
+    return baseload_kw
 
 
 def plausible_soc(inputs: CycleInputs, plausibility_interval: dict | None):

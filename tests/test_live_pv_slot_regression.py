@@ -44,7 +44,9 @@ class Plant:
     def apply(self, row: dict[str, Any], pv_kw: float, *, grid: float = 0.5, battery: float = 0.0) -> dict[str, Any]:
         live = {"pv": pv_kw, "grid": grid, "battery": battery, "house": pv_kw + grid + battery}
         snapshot = live_consumption.build_consumption_snapshot(live, {})
-        return live_consumption.apply_live_snapshot_to_matrix([row], snapshot)[0]
+        return live_consumption.apply_live_snapshot_to_matrix(
+            [row], snapshot, baseload_kw=snapshot["baseload_kw"]
+        )[0]
 
     def balance_kw(self, row: dict[str, Any]) -> float:
         return house_balance_pv_kw(row, inverters=self.inverters, pv_systems=self.pv_systems)
