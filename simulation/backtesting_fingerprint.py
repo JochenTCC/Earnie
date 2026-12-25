@@ -39,7 +39,11 @@ _NO_RESULT_KEYS = frozenset({
 
 
 def _is_no_result_key(key: object) -> bool:
-    return str(key) in _NO_RESULT_KEYS or str(key).endswith("_bindings")
+    """Also the base load, derived from the profile and written into it at the first use."""
+    from house_config.baseload import DERIVED_BASELOAD_KEYS
+
+    name = str(key)
+    return name in _NO_RESULT_KEYS or name in DERIVED_BASELOAD_KEYS or name.endswith("_bindings")
 
 
 def _calculation_inputs(value: Any) -> Any:
