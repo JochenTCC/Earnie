@@ -8,10 +8,12 @@ nicht die Submodule direkt.
 """
 from datetime import datetime
 import json
+import logging
 import os
 
 import config
 from settings.flexible_consumers import flex_kw_lookup
+from settings.json_io import write_bytes_atomic
 from . import schedule
 from .charge_immediate import (
     apply_immediate_charge_to_matrix,
@@ -200,7 +202,6 @@ def _load_consumer_state(
             state = json.load(f)
         schema_version = read_schema_version(state, default=1)
         if schema_version > CONSUMER_STATE_SCHEMA:
-            import logging
             logging.getLogger(__name__).warning(
                 "flexible_consumers_state: neuere Schema-Version %s (aktuell %s) – lese best effort",
                 schema_version,
@@ -208,7 +209,13 @@ def _load_consumer_state(
             )
         state = strip_metadata(state)
         return normalize_consumer_state(state, today, charging_contexts, consumers_by_id)
-    except (OSError, TypeError, ValueError):
+    except (OSError, TypeError, ValueError) as exc:
+        logging.getLogger(__name__).warning(
+            "flexible_consumers_state: %s nicht lesbar (%s) – die heute gebuchte Energie der "
+            "Verbraucher geht verloren.",
+            CONSUMER_STATE_FILE,
+            exc,
+        )
         return normalize_consumer_state(
             {"date": today, "delivered": {}, "charging_sessions": {}, "generic_flex_run": {}},
             today,
@@ -219,8 +226,7 @@ def _load_consumer_state(
 
 def _save_consumer_state(state: dict) -> None:
     payload = stamp_payload(strip_metadata(state), schema_version=CONSUMER_STATE_SCHEMA)
-    with open(CONSUMER_STATE_FILE, "w", encoding="utf-8") as f:
-        json.dump(payload, f, indent=2)
+    write_bytes_atomic(CONSUMER_STATE_FILE, json.dumps(payload, indent=2).encode("utf-8"))
 
 
 def _remaining_daily_targets(

@@ -1,11 +1,10 @@
 """System- und UI-Einstellungen aus config.json / local_settings."""
 from __future__ import annotations
 
-import json
 import logging
 import os
 
-from settings.json_io import read_json_dict
+from settings.json_io import read_json_dict, write_json_atomic
 
 logger = logging.getLogger(__name__)
 
@@ -73,9 +72,7 @@ def write_silent_mode_to_local_settings(local_settings_path: str, silent: bool) 
     parent = os.path.dirname(path)
     if parent:
         os.makedirs(parent, exist_ok=True)
-    with open(path, "w", encoding="utf-8") as handle:
-        json.dump(document, handle, indent=2, ensure_ascii=False)
-        handle.write("\n")
+    write_json_atomic(path, document)
 
 
 def load_ehal_http_port(raw_config: dict) -> int:

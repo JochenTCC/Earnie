@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import logging
 from datetime import datetime
 
 import config
@@ -31,6 +32,8 @@ from settings.flexible_consumers import flex_kw_lookup
 from optimizer.charging_urgent import urgent_min_kwh_from_soc
 from optimizer.consumer_power import power_limits_kw
 from runtime_store.planning_clock import planning_now
+
+logger = logging.getLogger(__name__)
 
 
 def _cc():
@@ -434,7 +437,10 @@ def _load_consumer_state_json() -> dict:
         with open(path, encoding="utf-8") as fh:
             raw = json.load(fh)
         return raw if isinstance(raw, dict) else {}
-    except Exception:
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError) as exc:
+        logger.warning("Zustand der Verbraucher nicht lesbar (%s) – beginne leer.", exc)
         return {}
 
 

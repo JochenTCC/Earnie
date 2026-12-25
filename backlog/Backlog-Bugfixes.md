@@ -23,6 +23,14 @@ Fix is **implemented** (code + tests + optional PATCH in `version.py`), but **pr
 
 ## Bugfix Verifications Pending (Do not remove this chapter — even if empty) + Testing Todos
 
+- [ ] **Bugfix — config snapshots of the recorder held credentials** *(found and fixed 2026-12-25)*: passwords and user names, also inside URLs, are removed from new snapshots, and from older ones when a support package is built. Snapshots are now gzip files. Tests: `tests/test_review_2026_12_storage_regression.py`.
+  - **Acceptance:** a support package of an OpenEMS install contains neither the password nor the user name.
+- [ ] **Bugfix — the scenario explorer refused to run around the end of a month** *(found and fixed 2026-12-25)*: the default window took a month as complete before the day after it was recorded. Same tests.
+  - **Acceptance:** without explicit months, the explorer runs on the last day of a month and on the 1st.
+- [ ] **Bugfix — state files after a power cut** *(found and fixed 2026-12-25)*: savings ledger, `cons_data`, profiles, month peaks, heat pump runs, consumer state and local settings are written with fsync and rename; a damaged consumer state is named in the log; a damaged reserve file is moved aside instead of stopping every cycle; one torn recorder entry no longer drops the whole recording from the support package. Same tests.
+  - **Acceptance:** none beyond the tests.
+- [ ] **Bugfix — memory grew while cycles kept failing** *(found and fixed 2026-12-25)*: about 130 KB per failed cycle stayed in the recorder. Same tests.
+  - **Acceptance:** none beyond the tests.
 - [ ] **Bugfix — an interrupted migration or pack import left a mixed config** *(found and fixed 2026-12-25)*: `runtime_store/config_write.py` puts the backup back at the next start and shows a notice; the import makes a backup first. All config files are written with fsync and keep their mode. Tests: `tests/test_review_2026_12_config_regression.py`.
   - **Acceptance:** after the next real migration the daemon starts and no notice appears.
 - [ ] **Bugfix — an EV without charging power migrated into a config that does not load** *(found and fixed 2026-12-25)*: `dm6.wallboxes` asks for the power, the validation reads the wallboxes. Same tests.

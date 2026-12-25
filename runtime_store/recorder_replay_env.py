@@ -44,10 +44,13 @@ _ENV_CLEAR_SUFFIXES = (
 
 
 def load_config_snapshot(recorder_root: Path | str, config_hash: str) -> dict[str, Any]:
-    """Load ``configs/{config_hash}.json`` or raise."""
+    """Load ``configs/{config_hash}.json`` (or ``.json.gz``) or raise."""
+    from runtime_store.recorder_config_pack import find_snapshot, read_snapshot_bytes
+
     root = Path(recorder_root)
-    path = root / "configs" / f"{config_hash}.json"
-    if not path.is_file():
+    path = find_snapshot(root / "configs", config_hash)
+    if path is None:
+        path = root / "configs" / f"{config_hash}.json"
         hint = ""
         if (root / "configs.pack.json").is_file():
             hint = (
@@ -58,8 +61,7 @@ def load_config_snapshot(recorder_root: Path | str, config_hash: str) -> dict[st
             f"recorder config snapshot missing: {path} "
             f"(config_hash={config_hash!r}){hint}"
         )
-    with path.open(encoding="utf-8") as handle:
-        payload = json.load(handle)
+    payload = json.loads(read_snapshot_bytes(path).decode("utf-8"))
     if not isinstance(payload, dict) or "files" not in payload:
         raise ValueError(f"invalid config snapshot shape: {path}")
     return payload

@@ -64,12 +64,31 @@ def _parse_iso(raw: object) -> datetime | None:
     return value.astimezone(timezone.utc)
 
 
+def _set_aside(path: str, exc: ValueError) -> None:
+    """Rename a damaged state file: the reserves start empty instead of stopping every cycle."""
+    broken = f"{path}.broken-{datetime.now():%Y%m%d-%H%M%S}"
+    try:
+        os.replace(path, broken)
+    except FileNotFoundError:
+        return  # the other process (daemon or UI) was faster
+    logger.warning(
+        "powerstation_reserves: Datei beschädigt (%s), verschoben nach %s. Alle Reserven "
+        "beginnen neu mit dem Zustand leer.",
+        exc,
+        broken,
+    )
+
+
 def load_reserve_states() -> dict[str, dict[str, Any]]:
     path = _path()
     if not os.path.isfile(path):
         return {}
-    with open(path, encoding="utf-8") as handle:
-        raw = json.load(handle)
+    try:
+        with open(path, encoding="utf-8") as handle:
+            raw = json.load(handle)
+    except ValueError as exc:
+        _set_aside(path, exc)
+        return {}
     if not isinstance(raw, dict):
         raise ValueError(f"{path}: powerstation_reserves muss ein Objekt sein.")
     out: dict[str, dict[str, Any]] = {}
@@ -91,6 +110,8 @@ def _write_json_direct(path: str, data: dict[str, dict[str, Any]]) -> None:
     _ensure_parent(path)
     with open(path, "w", encoding="utf-8") as handle:
         json.dump(data, handle, indent=2, ensure_ascii=False)
+        handle.flush()
+        os.fsync(handle.fileno())
 
 
 def save_reserve_states(states: dict[str, dict[str, Any]]) -> None:

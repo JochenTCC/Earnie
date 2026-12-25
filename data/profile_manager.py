@@ -16,6 +16,7 @@ from runtime_store.persist_paths import (
     total_consumption_profiles_file,
 )
 from runtime_store.planning_clock import planning_now
+from settings.json_io import write_bytes_atomic
 
 logger = logging.getLogger(__name__)
 
@@ -154,6 +155,12 @@ def _flex_profile_export_spec(df: pd.DataFrame) -> tuple[list[str], dict[str, st
     return label_cols, rename_to_csv
 
 
+def _write_profile_csv(profile: pd.DataFrame, path: str) -> None:
+    """Replace the profile in one step: a cut file would be read as a lower base load."""
+    text = profile.to_csv(index=False, sep=";", lineterminator="\n")
+    write_bytes_atomic(path, text.encode("utf-8"))
+
+
 def generate_consumption_profile() -> None:
     """Berechnet Verbrauchsprofile aus cons_data.csv.
 
@@ -185,12 +192,12 @@ def generate_consumption_profile() -> None:
         profile = df.groupby(_PROFILE_SLOT)['BaseLoad'].mean().reset_index()
         profile.rename(columns={'BaseLoad': 'Consumption'}, inplace=True)
         profile['Consumption'] = profile['Consumption'].round(3)
-        profile.to_csv(consumption_profiles_file(), index=False, sep=';')
+        _write_profile_csv(profile, consumption_profiles_file())
 
         total_profile = df.groupby(_PROFILE_SLOT)['Total'].mean().reset_index()
         total_profile.rename(columns={'Total': 'Consumption'}, inplace=True)
         total_profile['Consumption'] = total_profile['Consumption'].round(3)
-        total_profile.to_csv(total_consumption_profiles_file(), index=False, sep=';')
+        _write_profile_csv(total_profile, total_consumption_profiles_file())
 
         label_cols, rename_to_csv = _flex_profile_export_spec(df)
         if label_cols:
@@ -200,7 +207,7 @@ def generate_consumption_profile() -> None:
             flex_profile.rename(columns=rename_to_csv, inplace=True)
             for csv_col in rename_to_csv.values():
                 flex_profile[csv_col] = flex_profile[csv_col].round(3)
-            flex_profile.to_csv(flexible_consumer_profiles_file(), index=False, sep=";")
+            _write_profile_csv(flex_profile, flexible_consumer_profiles_file())
     except Exception as exc:
         raise ConsumptionProfileUnavailableError(
             f"Verbrauchsprofile nicht berechenbar: {exc}. {_REMEDY_GENERATE_CONS_DATA}"
