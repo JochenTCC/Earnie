@@ -117,7 +117,8 @@ def check_and_record_version(current: str | None = None) -> str | None:
         )
         logger.warning("%s", warning)
     try:
-        _write_stored(current)
+        if previous != current.strip():
+            _write_stored(current)
     except OSError as exc:
         logger.warning("last_run_version konnte nicht geschrieben werden: %s", exc)
     _PENDING_WARNING = warning

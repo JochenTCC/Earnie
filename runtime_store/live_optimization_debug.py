@@ -6,9 +6,11 @@ Manuelle Geräte. Opt-in UI-Simulation kann optional mit source=app.py überschr
 """
 from __future__ import annotations
 
+import gzip
 import json
 import logging
 import os
+import zlib
 from datetime import datetime
 from typing import Any
 
@@ -22,6 +24,9 @@ logger = logging.getLogger(__name__)
 
 from runtime_store.persist_paths import runtime_path
 
+# Written every cycle, so compressed (SD card). ``DEBUG_LIVE_FILENAME``: plain text of versions
+# before 2.9, still read until the first cycle writes the new file.
+DEBUG_LIVE_FILENAME_GZ = "live_optimization_debug.json.gz"
 DEBUG_LIVE_FILENAME = "live_optimization_debug.json"
 DEBUG_HISTORICAL_FILENAME = "historical_optimization_debug.json"
 
@@ -45,12 +50,22 @@ _MAIN_RUN_KEYS = (
 
 def _debug_file(kind: str) -> str:
     """Call-time path so EARNIE_ENV_PATH alone resolves under env_root/runtime."""
-    name = DEBUG_LIVE_FILENAME if kind == "live" else DEBUG_HISTORICAL_FILENAME
+    name = DEBUG_LIVE_FILENAME_GZ if kind == "live" else DEBUG_HISTORICAL_FILENAME
     return runtime_path(name)
 
 
 def _candidate_paths(kind: str) -> list[str]:
+    """Files to read, newest format first."""
+    if kind == "live":
+        return [_debug_file(kind), runtime_path(DEBUG_LIVE_FILENAME)]
     return [_debug_file(kind)]
+
+
+def read_debug_json(path: str) -> Any:
+    """JSON of a snapshot file, compressed (``.gz``) or plain."""
+    opener = gzip.open if path.endswith(".gz") else open
+    with opener(path, "rt", encoding="utf-8") as handle:
+        return json.load(handle)
 
 
 def _ensure_parent_dir(path: str) -> None:
@@ -61,6 +76,10 @@ def _ensure_parent_dir(path: str) -> None:
 
 def _write_json(path: str, data: dict[str, Any]) -> None:
     _ensure_parent_dir(path)
+    if path.removesuffix(".tmp").endswith(".gz"):
+        with gzip.open(path, "wt", encoding="utf-8", compresslevel=6) as f:
+            json.dump(data, f, ensure_ascii=False)
+        return
     with open(path, "w", encoding="utf-8") as f:
         json.dump(data, f, indent=2, ensure_ascii=False)
 
@@ -132,11 +151,10 @@ def load_debug_snapshot(*, kind: str = "live", path: str | None = None) -> dict[
         if not os.path.isfile(target):
             continue
         try:
-            with open(target, encoding="utf-8") as handle:
-                data = json.load(handle)
+            data = read_debug_json(target)
             if isinstance(data, dict):
                 return data
-        except (json.JSONDecodeError, OSError) as exc:
+        except (json.JSONDecodeError, UnicodeDecodeError, EOFError, zlib.error, OSError) as exc:
             logger.warning("live_optimization_debug: Lesen von %s fehlgeschlagen: %s", target, exc)
     return None
 
@@ -262,12 +280,13 @@ def save_debug_snapshot(
 ) -> None:
     """Schreibt den letzten Debug-Snapshot (runtime-Verzeichnis mit Fallback)."""
     data = stamp_payload(payload, schema_version=LIVE_OPTIMIZATION_DEBUG_SCHEMA)
-    targets = [path] if path else _candidate_paths(kind)
-    errors: list[str] = []
-    for target in targets:
-        try:
-            _save_to_path(target, data)
-            return
-        except OSError as e:
-            errors.append(f"{target}: {e}")
-    raise OSError("; ".join(errors))
+    _save_to_path(path or _debug_file(kind), data)
+    if path is None and kind == "live":
+        _remove_plain_snapshot()
+
+
+def _remove_plain_snapshot() -> None:
+    """Drop the plain file of an older version: it holds an old plan from now on."""
+    plain = runtime_path(DEBUG_LIVE_FILENAME)
+    if os.path.isfile(plain):
+        os.remove(plain)

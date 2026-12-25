@@ -65,7 +65,7 @@ def get_retention_months() -> int:
 def get_write_mode() -> str:
     """hourly | daily – wie gemessene Stunden in die CSV geschrieben werden."""
     sim = config.get_scenario_explorer_conf()
-    mode = str(sim.get("cons_data_write_mode", "hourly")).strip().lower()
+    mode = str(sim.get("cons_data_write_mode", "daily")).strip().lower()
     return mode if mode in ("hourly", "daily") else "hourly"
 
 

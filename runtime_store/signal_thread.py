@@ -23,8 +23,9 @@ from typing import Any, Callable, Sequence
 logger = logging.getLogger(__name__)
 
 THREAD_NAME = "earnie-signal"
-# The heartbeat is stale after 180 s (``daemon_heartbeat.STALE_AFTER_SEC``).
-HEARTBEAT_INTERVAL_SEC = 10.0
+# The heartbeat is stale after 180 s (``daemon_heartbeat.STALE_AFTER_SEC``), so two may be
+# missed; more often only wears the SD card.
+HEARTBEAT_INTERVAL_SEC = 60.0
 
 
 class SignalThread:

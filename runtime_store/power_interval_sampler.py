@@ -11,6 +11,7 @@ from typing import Any, Callable
 from data.live_consumption import build_consumption_snapshot
 from optimizer.schedule import QUARTER_HOUR_MINUTES
 from optimizer.slot_duration import DEFAULT_DT_H
+from runtime_store.deferred_state import DeferredState
 from runtime_store.file_metadata import stamp_payload, strip_metadata
 from runtime_store.persist_paths import power_interval_sampler_state_file
 from runtime_store.power_sampler_counters import (  # noqa: F401 — re-exported
@@ -69,7 +70,7 @@ def _state_path() -> str:
     return power_interval_sampler_state_file()
 
 
-def _save_state(path: str, data: dict[str, Any]) -> None:
+def _write_state(path: str, data: dict[str, Any]) -> None:
     payload = stamp_payload(strip_metadata(data), schema_version=_SAMPLER_SCHEMA)
     parent = os.path.dirname(path)
     if parent:
@@ -81,7 +82,7 @@ def _save_state(path: str, data: dict[str, Any]) -> None:
     os.replace(tmp, path)
 
 
-def _load_state(path: str) -> dict[str, Any]:
+def _read_state(path: str) -> dict[str, Any]:
     if not os.path.isfile(path) or os.path.getsize(path) == 0:
         return _empty_state()
     try:
@@ -101,6 +102,18 @@ def _empty_state() -> dict[str, Any]:
         "energy_anchors": {},
         "import_knots": [],
     }
+
+
+_STATE = DeferredState(read=_read_state, write=_write_state)
+
+
+def _load_state(path: str) -> dict[str, Any]:
+    return _STATE.load(path)
+
+
+def _save_state(path: str, data: dict[str, Any], *, now: bool) -> None:
+    """``now``: a slot was closed or opened; samples alone wait (``DEFERRED_SAVE_SEC``)."""
+    _STATE.save(path, data, now=now)
 
 
 def _default_read_energy() -> dict[str, dict[str, float]] | None:
@@ -428,18 +441,19 @@ def tick(
         with _state_lock:
             state = _load_state(path)
             state["last_tick_at"] = _iso(moment)
-            _save_state(path, state)
+            _save_state(path, state, now=False)
         return False
     sample["ts_utc"] = _iso(instant)
     readings = _read_energy_once(read_energy)
     with _state_lock:
         state = _load_state(path)
+        open_slots = set(state.get("energy_anchors") or {})
         _append_sample(state, sample)
         _note_energy_open_anchor(state, moment=moment, readings=readings)
         _note_import_knot(state, moment=moment, readings=readings)
         state["last_tick_at"] = _iso(moment)
         state["sample_interval_sec"] = SAMPLE_INTERVAL_SEC
-        _save_state(path, state)
+        _save_state(path, state, now=set(state.get("energy_anchors") or {}) != open_slots)
     _log_raw_sample(moment, sample, readings=readings)
     return True
 
@@ -480,7 +494,7 @@ def note_decision_sample(
     with _state_lock:
         state = _load_state(path)
         _append_sample(state, sample)
-        _save_state(path, state)
+        _save_state(path, state, now=False)
 
 
 def finalize_closed_interval(
@@ -516,7 +530,7 @@ def finalize_closed_interval(
         end = start + timedelta(minutes=QUARTER_HOUR_MINUTES)
         _prune_import_knots(state, end)
         _drop_up_to_closed_slot(state, samples, end=end, start_utc=start_utc)
-        _save_state(path, state)
+        _save_state(path, state, now=True)
     logger.info(
         "power_interval_sampler: closed %s samples=%d pv=%.3f kW src=%s",
         closed["interval_start"],

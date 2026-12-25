@@ -39,6 +39,13 @@ x-persist-volumes: &persist-volumes
   - ./earnie_env/config:/app/config
   - ./earnie_env/runtime:/app/runtime
 
+x-logging: &logging
+  # Logs schonen die SD-Karte: begrenzte, komprimierte Dateien statt unbegrenztem json-file.
+  driver: local
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 x-common-env: &common-env
   TZ: Europe/Vienna
   # Volumes mount host …/{config,runtime} → /app/{config,runtime}; ENV_PATH=. derives both (not baked earnie_env/).
@@ -59,6 +66,7 @@ services:
       --server.enableXsrfProtection false
     # unless-stopped: starts again after a reboot or Docker update (on-failure stays down then).
     restart: unless-stopped
+    logging: *logging
     ports:
       - "8501:8501"
       - "8541:8541"
