@@ -84,6 +84,7 @@ def _inv_limit_fields_w(
         eligible_inv_limit_ids,
         force_discharge_kw_by_inverter,
         inv_ac_limit_setpoint_w,
+        planned_charge_kw_by_inverter,
         planned_discharge_kw_by_inverter,
         pv_kwp_by_inverter,
     )
@@ -105,6 +106,9 @@ def _inv_limit_fields_w(
         pv_kwp_by_inverter=pv_kwp_by_inverter(pv_systems),
         force_discharge_kw_by_inverter=force_discharge_kw_by_inverter(batteries),
         planned_discharge_by_inverter=planned_discharge_kw_by_inverter(
+            milp_plan, battery_params=batteries
+        ),
+        planned_charge_by_inverter=planned_charge_kw_by_inverter(
             milp_plan, battery_params=batteries
         ),
     )
