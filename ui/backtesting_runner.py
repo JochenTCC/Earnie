@@ -37,6 +37,12 @@ _DEBUGPY_ENV_PREFIXES = (
 )
 _PROGRESS_POLL_SEC = 0.5
 
+# Memory planned per worker process: a one-day run peaked at 196 MB (2026-12-25); a year keeps
+# the rows of every window on top, so twice that. The reserve is for the parent process, the UI
+# and the running service.
+WORKER_MEMORY_MB = 400
+RESERVED_MEMORY_MB = 400
+
 
 def project_root() -> Path:
     return Path(__file__).resolve().parents[1]
@@ -160,13 +166,42 @@ def count_backtesting_parallel_tasks(
     return plan.parallel_task_count(len(scenarios))
 
 
+def available_memory_mb(
+    *, meminfo: Path = Path("/proc/meminfo"), cgroup: Path = Path("/sys/fs/cgroup")
+) -> int | None:
+    """Memory free for new processes, within the container's limit; ``None`` where the system
+    does not say (Windows, macOS)."""
+    if not meminfo.is_file():
+        return None
+    fields = dict(line.split(":", 1) for line in meminfo.read_text().splitlines() if ":" in line)
+    free_mb = int(fields["MemAvailable"].split()[0]) // 1024
+    limit_file = cgroup / "memory.max"
+    limit = limit_file.read_text().strip() if limit_file.is_file() else "max"
+    if limit != "max":
+        stat = dict(line.split() for line in (cgroup / "memory.stat").read_text().splitlines())
+        # The file cache counts as used, but the kernel gives it back.
+        used = int((cgroup / "memory.current").read_text()) - int(stat["inactive_file"])
+        free_mb = min(free_mb, (int(limit) - used) // (1024 * 1024))
+    return free_mb
+
+
+def workers_by_memory() -> int | None:
+    """Workers that fit into the free memory (at least one); ``None`` when it is not known."""
+    free_mb = available_memory_mb()
+    if free_mb is None:
+        return None
+    return max(1, (free_mb - RESERVED_MEMORY_MB) // WORKER_MEMORY_MB)
+
+
 def auto_backtesting_workers(parallel_task_count: int) -> int:
-    """Parallele Worker für Referenz + Szenario-Simulationen (ein Kern reserviert)."""
+    """Parallele Worker für Referenz + Szenario-Simulationen (ein Kern reserviert), nur so
+    viele, wie in den freien Speicher passen: Der Dienst läuft auf demselben Gerät."""
     if parallel_task_count <= 1:
         return 1
     cpu_count = os.cpu_count() or 2
-    available = max(1, cpu_count - 1)
-    return min(parallel_task_count, available)
+    workers = min(parallel_task_count, max(1, cpu_count - 1))
+    by_memory = workers_by_memory()
+    return workers if by_memory is None else min(workers, by_memory)
 
 
 def suggest_test_month() -> pd.Period | None:

@@ -79,35 +79,42 @@ def test_port_merge_from_options(tmp_path, monkeypatch):
     assert addon_options.apply_addon_options(config_just_created=False) is True
     payload = _read_json(config_path)
     assert payload["ui"]["streamlit_port"] == 8511
-    assert payload["system"]["ehal_http_port"] == 8551
+    assert payload["system"]["ehal_http_port"] == 8541  # fixed container port
     assert "ehal_loxone_http_port" not in payload["system"]
     assert payload["ehal"]["backend"] == "ha"
 
 
 @pytest.mark.parametrize(
-    ("options", "expected"),
-    [
-        # Supervisor fills the renamed option with its default; the old custom value wins.
-        ({"ehal_http_port": 8541, "ehal_loxone_http_port": 8551}, 8551),
-        ({"ehal_loxone_http_port": 8551}, 8551),
-        # Once the new option holds a custom value, the legacy one is ignored.
-        ({"ehal_http_port": 8560, "ehal_loxone_http_port": 8551}, 8560),
-        ({"ehal_http_port": 8560}, 8560),
-    ],
+    "options",
+    [{"ehal_http_port": 8560}, {"ehal_http_port": 8541, "ehal_loxone_http_port": 8551}, {}],
 )
-def test_ehal_http_port_option_carries_over_legacy_name(tmp_path, monkeypatch, options, expected):
+def test_ehal_http_port_option_is_informational(tmp_path, monkeypatch, caplog, options):
+    """Only container port 8541 is mapped: another listen port cuts Home Assistant off."""
     monkeypatch.setenv("EARNIE_INSTALL_CONTEXT", "homeassistant_addon")
     config_path = tmp_path / "config.json"
     options_path = tmp_path / "options.json"
     _write_json(
         config_path,
-        {"ehal": {"backend": "ha", "adapter_id": "earnie-hems"}, "ui": {}, "system": {}},
+        {"ehal": {"backend": "ha", "adapter_id": "earnie-hems"}, "ui": {}, "system": {"ehal_http_port": 8560}},
     )
     _write_json(options_path, options)
     monkeypatch.setattr(addon_options, "resolve_config_json_path", lambda: str(config_path))
     monkeypatch.setattr(addon_options, "options_path", lambda: str(options_path))
-    assert addon_options.apply_addon_options(config_just_created=False) is True
-    assert _read_json(config_path)["system"]["ehal_http_port"] == expected
+    with caplog.at_level("WARNING", logger=addon_options.logger.name):
+        assert addon_options.apply_addon_options(config_just_created=False) is True
+    assert _read_json(config_path)["system"]["ehal_http_port"] == 8541
+    assert ("has no effect" in caplog.text) is bool(options)
+
+
+@pytest.mark.parametrize("channel", ["earnie", "earnie_prerelease"])
+def test_addon_start_listens_on_the_mapped_port(channel):
+    addon = Path(__file__).resolve().parents[1] / "packaging" / "homeassistant-addon" / channel
+    exports = [
+        line.strip()
+        for line in (addon / "run.sh").read_text(encoding="utf-8").splitlines()
+        if "EARNIE_EHAL_HTTP_PORT=" in line
+    ]
+    assert exports == ["export EARNIE_EHAL_HTTP_PORT=8541"]
 
 
 def _no_ping_spawn(monkeypatch) -> None:

@@ -92,8 +92,8 @@ def test_fingerprint_includes_spot_export_fees_when_provided():
 
 
 def test_fingerprint_ignores_unrelated_private_keys():
-    scenario_a = {"battery_capacity_kwh": 5.0, "_house_profile": {"id": "home_a"}}
-    scenario_b = {"battery_capacity_kwh": 5.0, "_house_profile": {"id": "home_b"}}
+    scenario_a = {"battery_capacity_kwh": 5.0, "_cache": {"id": "a"}}
+    scenario_b = {"battery_capacity_kwh": 5.0, "_cache": {"id": "b"}}
     fp_a = compute_backtesting_fingerprint(["live"], {"live": scenario_a})
     fp_b = compute_backtesting_fingerprint(["live"], {"live": scenario_b})
     assert fp_a == fp_b

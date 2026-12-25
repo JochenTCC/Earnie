@@ -23,6 +23,22 @@ Fix is **implemented** (code + tests + optional PATCH in `version.py`), but **pr
 
 ## Bugfix Verifications Pending (Do not remove this chapter — even if empty) + Testing Todos
 
+- [ ] **Bugfix — Scenario Explorer: old results shown as current after a change of the house** *(found 2026-12-25; decided and fixed 2026-12-25)*: the fingerprint of a log ignored house profile, heating, consumers and inverters. It now holds everything the simulation computes with, without names and smarthome connections. Every stored log counts as outdated once. Tests: `tests/test_review_2026_12_decisions_regression.py`.
+  - **Acceptance:** change the annual consumption of the house; the explorer shows the note about a changed configuration.
+- [ ] **Bugfix — "Historisch" paid the fee of the feed-in supplier** *(found, decided and fixed 2026-12-25)*: a scenario without PV and without a battery has no contract for feed-in. Savings against "Historisch" get smaller by that fee if import and export are at different suppliers. Same tests.
+  - **Acceptance:** none beyond the tests.
+- [ ] **Bugfix — Scenario Explorer run ignored the free memory** *(found, decided and fixed 2026-12-25)*: the number of workers is now also capped by the free memory (host and container limit); a note names it. Same tests.
+  - **Acceptance:** run on a device with 2 GB: the live service keeps running.
+- [ ] **Bugfix — start check of the live scenario never ran** *(found, decided and fixed 2026-12-25)*: it read the configuration from the wrong object. A plant that breaks a live rule (two tariffs, two controllers on the grid meter, two grid-tied house batteries) no longer starts, as documented. Only devices of the live scenario count, and a house without a battery or PV starts. Same tests.
+  - **Acceptance:** after the update the log says "Live-Topology-Startup-Prüfung: OK.".
+- [ ] **Bugfix — one-time UI simulation replaced the plan of the service** *(found, decided and fixed 2026-12-25)*: Cockpit and devices showed it as a running plan. It now stays in the browser session. Tests: `tests/test_ui_cov_live_mode.py`.
+  - **Acceptance:** none beyond the tests.
+- [ ] **Bugfix — Cockpit in Silent mode claimed actions** *(found, decided and fixed 2026-12-25)*: it now says that Earnie only observes. Same tests as above.
+  - **Acceptance:** switch to Silent, open the Cockpit.
+- [ ] **Bugfix — Docker: Earnie stayed down after a clean reboot or a Docker update** *(found, decided and fixed 2026-12-25)*: `unless-stopped` in the compose files for Synology, Proxmox and LoxBerry; existing installs need the new line. Same tests.
+  - **Acceptance:** reboot the host; Earnie starts by itself.
+- [ ] **Bugfix — HA add-on: option `ehal_http_port` cut Home Assistant off** *(found, decided and fixed 2026-12-25)*: only container port 8541 is mapped, so Earnie now always listens there and the option is informational. Tests: `tests/test_addon_options.py`.
+  - **Acceptance:** none beyond the tests; packages generated with another port need a new import.
 - [ ] **Bugfix — weather of the wrong hour around a clock change** *(found and fixed 2026-12-25)*: live slots count real hours, but the Open-Meteo values were laid out by wall clock, so temperature and irradiance were one hour off after the change (PV only with Open-Meteo as source or substitute). Tests: `tests/test_review_2026_12_prices_regression.py`.
   - **Acceptance:** none beyond the tests (next change: 2027-03-28).
 - [ ] **Bugfix — Scenario Explorer: changed levies did not renew stored results** *(found and fixed 2026-12-25)*: the price fingerprint held the name of the levy set, not its values. Results of houses with a levy set are computed once more. Same tests.

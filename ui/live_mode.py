@@ -38,7 +38,6 @@ from ui.simulation_results import (
     SESSION_LIVE_DISPLAY_BUNDLE,
     build_optimization_display_bundle,
     build_optimization_display_bundle_from_snapshot,
-    persist_simulation_debug,
     render_optimization_chart1,
     render_optimization_chart2,
     render_optimization_results_tail,
@@ -354,9 +353,12 @@ def _run_opt_in_live_simulation(
     current_soc: float,
     main_state: dict | None,
     current_slot: str,
-    sync_reason: str,
 ) -> None:
-    """Einmalige UI-Simulation — nur nach expliziter Nutzerbestätigung."""
+    """Einmalige UI-Simulation — nur nach expliziter Nutzerbestätigung.
+
+    Only for this session: the live snapshot stays the daemon's, else every page would show the
+    result as a plan of the running service.
+    """
     cache_key = _opt_in_cache_key(current_slot, main_state)
     if _opt_in_cache_valid(cache_key):
         _restore_cached_opt_in_bundle()
@@ -388,7 +390,6 @@ def _run_opt_in_live_simulation(
     optimized_df = pd.DataFrame(savings_info["optimized_rows"])
     baseline_df = pd.DataFrame(savings_info["baseline_rows"])
     matched_baseline_df = pd.DataFrame(savings_info.get("matched_baseline_rows", []))
-    optimized_df_raw = optimized_df.copy()
     if main_state:
         rows = optimizer.overlay_main_run_on_rows(optimized_df.to_dict("records"), main_state)
         optimized_df = pd.DataFrame(rows)
@@ -408,19 +409,6 @@ def _run_opt_in_live_simulation(
         matched_baseline_df,
         matrix,
         planning_window,
-    )
-
-    persist_simulation_debug(
-        savings_info,
-        optimized_df,
-        baseline_df,
-        kind="live",
-        initial_soc=sim_soc,
-        main_state=main_state,
-        quarter_hour_slot=current_slot,
-        sync_reason=sync_reason,
-        optimized_df_raw=optimized_df_raw,
-        matched_baseline_df=matched_baseline_df,
     )
 
 
@@ -479,7 +467,7 @@ def _live_optimization_prepare_fragment(current_soc: float) -> None:
 
     _render_main_down_notice(snapshot, persisted_fresh=False)
     if st.session_state.get(SESSION_OPT_IN_SIMULATION):
-        _run_opt_in_live_simulation(current_soc, main_state, current_slot, reason)
+        _run_opt_in_live_simulation(current_soc, main_state, current_slot)
         return
     # The opt-in flag is popped after the run; keep showing its result on later
     # fragment ticks for the same slot instead of dropping the charts again.

@@ -367,6 +367,8 @@ def _render_live(evs: list[dict], ev_lines: dict) -> None:
     picture = energy.energy_now(power, lives) if power is not None and any(power.values()) else None
     facts, planned_at = _plan_facts(now, connected=power is not None)
     facts = with_plugs(facts, lives)
+    if not demo.active():
+        facts = replace(facts, silent=config.is_silent_mode())
     _render_status_card(cockpit_status(facts), planned_at, power is not None, now)
     _render_flow_card(power, picture, facts)
     for ev in evs:

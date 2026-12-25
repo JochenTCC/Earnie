@@ -16,22 +16,23 @@ Rule table, first match wins (``CockpitStatus.rule``):
 | 2  | no_plan           | snapshot says ``NO_PLAN_AUTOMATIK``                           | „Earnie hat gerade keinen Plan.“                      |
 | 3  | plan_not_shown    | snapshot says ``NO_PLAN_FORECAST_FAILED``                     | „Earnie hat geplant, kann den Plan aber nicht zeigen.“|
 | 4  | plan_missing      | no snapshot, stale snapshot, or no slot for ``now``          | „Earnie hat noch keinen aktuellen Plan.“              |
-| 5  | absent            | absence is active                                            | „Du bist abwesend, Earnie spart für dich.“            |
-| 6  | battery_grid      | battery charges and the house buys from the grid             | „Earnie lädt die Batterie mit günstigem Netzstrom.“   |
-| 7  | ev_charging       | an EV charges in the current slot                            | „Das Auto lädt gerade.“                               |
-| 8  | heat_pump         | the heat pump (house heat) runs in the current slot          | „Die Wärmepumpe heizt mit Sonnenstrom vor.“           |
-| 9  | battery_pv        | battery charges, no grid purchase                            | „Die Sonne lädt gerade die Batterie.“                 |
-| 10 | battery_hold      | battery command is the discharge block (hold)                | „Earnie hält die Batterie für später voll.“           |
-| 11 | battery_supplies  | battery discharges                                           | „Die Batterie versorgt gerade das Haus.“              |
-| 12 | ev_waiting        | no EV charging now, but later in the plan                    | „Das Auto lädt ab 1 Uhr.“                             |
-| 13 | sun_covers        | PV covers the house                                          | „Alles ruhig: Die Sonne deckt den Hausverbrauch.“     |
-| 14 | grid_supplies     | anything else: the house buys from the grid                  | „Das Haus nimmt gerade Strom aus dem Netz.“           |
+| 5  | silent            | Silent mode is on                                            | „Earnie beobachtet nur und steuert nichts (Silent).“  |
+| 6  | absent            | absence is active                                            | „Du bist abwesend, Earnie spart für dich.“            |
+| 7  | battery_grid      | battery charges and the house buys from the grid             | „Earnie lädt die Batterie mit günstigem Netzstrom.“   |
+| 8  | ev_charging       | an EV charges in the current slot                            | „Das Auto lädt gerade.“                               |
+| 9  | heat_pump         | the heat pump (house heat) runs in the current slot          | „Die Wärmepumpe heizt mit Sonnenstrom vor.“           |
+| 10 | battery_pv        | battery charges, no grid purchase                            | „Die Sonne lädt gerade die Batterie.“                 |
+| 11 | battery_hold      | battery command is the discharge block (hold)                | „Earnie hält die Batterie für später voll.“           |
+| 12 | battery_supplies  | battery discharges                                           | „Die Batterie versorgt gerade das Haus.“              |
+| 13 | ev_waiting        | no EV charging now, but later in the plan                    | „Das Auto lädt ab 1 Uhr.“                             |
+| 14 | sun_covers        | PV covers the house                                          | „Alles ruhig: Die Sonne deckt den Hausverbrauch.“     |
+| 15 | grid_supplies     | anything else: the house buys from the grid                  | „Das Haus nimmt gerade Strom aus dem Netz.“           |
 
 Connection and plan state come first: a sentence about the plan would be wrong while the plan
-is not reaching the plant or does not exist. Absence comes before the device rules because it
-changes what Earnie does with every device. Among the device rules the grid purchase for the
-battery comes first (the action a household most wants explained), then the EV and the heat
-pump (large loads), then the battery's own state, then the quiet cases.
+is not reaching the plant, does not exist, or is not sent at all (Silent). Absence comes before
+the device rules because it changes what Earnie does with every device. Among the device rules
+the grid purchase for the battery comes first (the action a household most wants explained),
+then the EV and the heat pump (large loads), then the battery's own state, then the quiet cases.
 """
 from __future__ import annotations
 
@@ -91,6 +92,7 @@ class StatusFacts:
     # charging then rests on the arrival forecast.
     ev_unplugged: bool = False
     cloud_pct: float | None = None  # forecast cloud cover now; None: not known
+    silent: bool = False  # Silent mode: the plan is not sent to the plant
 
 
 @dataclass(frozen=True)
@@ -274,6 +276,13 @@ def _rule_state(facts: StatusFacts) -> CockpitStatus | None:
             "Earnie hat noch keinen aktuellen Plan.",
             "Der Plan wird alle 15 Minuten neu gerechnet.",
             "plan_missing",
+        )
+    if facts.silent:
+        return CockpitStatus(
+            "👀",
+            "Earnie beobachtet nur und steuert nichts (Silent).",
+            "Umschalten kannst du das auf der Seite „Optimierer-Dienst“.",
+            "silent",
         )
     if facts.absent:
         return CockpitStatus(

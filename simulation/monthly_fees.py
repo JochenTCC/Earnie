@@ -141,13 +141,32 @@ def grid_fixed_parts(params: dict | None) -> tuple[GridFixedPart, ...]:
     )
 
 
+def _can_export(params: dict) -> bool:
+    """PV or a battery that could feed in. Without both there is no contract for feed-in."""
+    return bool(
+        float(params.get("pv_kwp") or 0.0) > 0.0
+        or params.get("_planning_pv_systems")
+        or params.get("use_imported_pv")
+        or float(params.get("battery_capacity_kwh") or 0.0) > 0.0
+        or params.get("_planning_batteries")
+    )
+
+
+def _export_spec_for_fees(params: dict) -> dict | None:
+    """Export tariff without its supplier fee when nothing can be fed in ("Historisch")."""
+    spec = params.get("_export_tariff_spec")
+    if not isinstance(spec, dict) or not spec or _can_export(params):
+        return spec
+    return {**spec, "monthly_fee_eur": 0.0}
+
+
 def fee_breakdown_from_params(params: dict | None) -> ScenarioFeeBreakdown:
     if not isinstance(params, dict):
         return ScenarioFeeBreakdown()
     return replace(
         fee_breakdown_from_specs(
             params.get("_import_tariff_spec"),
-            params.get("_export_tariff_spec"),
+            _export_spec_for_fees(params),
         ),
         grid_monthly_eur=sum(part.gross_monthly_eur for part in grid_fixed_parts(params)),
     )

@@ -265,7 +265,7 @@ Migration step `dm4.topology` (`python -m scripts.migrate_config`) sets `regulat
 
 | Rule | Behaviour |
 | --- | --- |
-| (i) Root loops | Count of **grid-tied** house batteries with `regulates_on: grid` plus inverters with `regulates_on: grid` ≤ 1; else refuse (names P3/P4). Island packs are excluded from the count. |
+| (i) Root loops | Count of **grid-tied** house batteries with `regulates_on: grid` plus inverters with `regulates_on: grid` ≤ 1; else refuse (names P3/P4). Island packs are excluded from the count, and so are devices in `components.json` that the live scenario does not use. |
 | (ii) Multi house-ESS | At most one grid-tied house battery in the live plan; second → refuse (no warn-and-exclude). |
 | (iii) Single foreign loop | One `read_only` / `limits_only` house battery with `regulates_on: grid` is accepted (self-consumption pin). |
 

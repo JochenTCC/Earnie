@@ -56,7 +56,7 @@ Die Add-on-Optionen (`config.yaml` → `options`) sind ein optionales Zusatzange
 | Add-on-Option | Wirkung | Pflicht |
 |---|---|---|
 | `streamlit_port` (Default `8501`) | Merge nach `config.json` `ui.streamlit_port` (nur informativ). Der UI-Port des Add-ons bleibt `8501`; Streamlit läuft dahinter auf `8502` (ohne Ingress-Pfad direkt auf `8501`, siehe [Ingress](#ingress)). | nein |
-| `ehal_http_port` (Default `8541`) | Port des Daemon-HTTP für das Push-Verfahren mit Home Assistant; Merge nach `config.json` `system.ehal_http_port`. Steht in den Optionen noch `ehal_loxone_http_port`, gilt dessen Wert, solange `ehal_http_port` auf `8541` steht. Dann den Wert in `ehal_http_port` eintragen und den alten Eintrag entfernen. | nein |
+| `ehal_http_port` (Default `8541`) | Nur informativ: Im Add-on hört Earnie für das Push-Verfahren mit Home Assistant immer auf Port `8541`. Einen anderen Host-Port stellst du in den Netzwerk-Einstellungen des Add-ons ein; trage ihn dann auch im Home-Assistant-Paket ein. Das gilt ebenso für die frühere Option `ehal_loxone_http_port`. | nein |
 | `ui_modes` (Default `sunset2sunset,scenario_explorer,live_environment`) | `EARNIE_UI_MODES` | nein |
 | `auto_start_main` (Default `true`) | `EARNIE_AUTO_START_MAIN` | nein |
 | `timezone` (Default `Europe/Vienna`) | `TZ` | nein |
@@ -65,7 +65,7 @@ Die Add-on-Optionen (`config.yaml` → `options`) sind ein optionales Zusatzange
 ### Optionen und `config.json`
 
 - **Frische Installation:** Eine fehlende `config.json` wird aus der Minimal-Vorlage angelegt und im Add-on-Kontext auf `ehal.backend=ha` / `adapter_id=earnie-hems` gesetzt.
-- **Jeder Start:** `streamlit_port` und `ehal_http_port` aus `/data/options.json` werden in die genannten `config.json`-Keys (`ui.streamlit_port`, `system.ehal_http_port`) geschrieben. Eine bestehende Backend-Wahl bleibt unverändert.
+- **Jeder Start:** `streamlit_port` aus `/data/options.json` wird nach `ui.streamlit_port` in `config.json` geschrieben, `system.ehal_http_port` wird auf `8541` gesetzt. Eine bestehende Backend-Wahl bleibt unverändert.
 
 ### Home-Assistant-Anbindung im Add-on
 
