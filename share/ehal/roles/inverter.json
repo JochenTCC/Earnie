@@ -21,13 +21,12 @@
       "field": "sens_inv_power_pv",
       "required": false,
       "kind": "telemetry",
-      "notes": "PV input power ≥ 0 (W). Exchange: inv.{id}.sens_inv_power_pv. Product activation requires this key when the inverter has attached PV systems.",
+      "notes": "PV input power ≥ 0 (W). Exchange: inv.{id}.sens_inv_power_pv. Product activation requires this key when the inverter has attached PV systems. Loxone: a value below 0 within plant.balance_tolerance_w counts as 0, further below it is dropped.",
       "loxone": {
         "unit": "kW",
         "ehal_unit": "W",
         "factor": 1000,
         "sign": 1,
-        "omit_if": "negative",
         "read_required": false
       }
     },

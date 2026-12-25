@@ -23,6 +23,14 @@ Fix is **implemented** (code + tests + optional PATCH in `version.py`), but **pr
 
 ## Bugfix Verifications Pending (Do not remove this chapter — even if empty) + Testing Todos
 
+- [ ] **Bugfix — LoxBerry restarted Earnie every night** *(found and fixed 2026-12-25)*: the nightly image check restarted the container also without a new image, and a charging car lost its dynamic wallbox. Now only a changed image replaces it. Tests: `tests/test_review_2026_12_packaging_regression.py`.
+  - **Acceptance:** on a LoxBerry, `docker ps` shows an uptime of more than a day without a new image.
+- [ ] **Bugfix — HA add-on: two start problems** *(found and fixed 2026-12-25)*: an interrupted copy of the old config directory counted as complete; nginx did not start on a kernel without IPv6. Same tests.
+  - **Acceptance:** the add-on starts and shows the UI after the update.
+- [ ] **Bugfix — Loxone: a PV meter a few watts below 0 at night stopped the live reading** *(found and fixed 2026-12-25)*: down to `plant.balance_tolerance_w` the value counts as 0, a larger negative one stays an error. Tests: `tests/test_review_2026_12_loxone_regression.py`.
+  - **Acceptance:** none beyond the tests.
+- [ ] **Bugfix — Loxone: smaller findings** *(found and fixed 2026-12-25)*: the signal list shows W for the charge power reported by the car; the import takes "Netzwerkschrank" / "Netzteil …" as consumers; a push at the same time no longer loses the time of the last `status.json` fetch. Same tests.
+  - **Acceptance:** none beyond the tests.
 - [ ] **Bugfix — "Jahresverbrauch" on a CSV shorter than a year is a partial sum** *(found 2026-11-21; decided and fixed 2026-12-23)*: metrics of a CSV under 8760 h are labelled with the covered dates, the model shows the same period, and the deviation hint compares the two. The flat base load of the chart is now spread over the period, not over 8760 h. Tests: `tests/test_short_csv_period_regression.py`.
   - **Acceptance:** the house configurator shows both period values for a real short CSV.
 - [ ] **Bugfix — baselines hold the virtual reserve in every slot** *(found 2026-11-25; decided and fixed 2026-12-23)*: baselines and the savings ledger's shadow plant never hold the virtual reserve (`savings_v: 5`, every chain restarts once). Tests: `tests/test_chart1_control_plan.py`, `tests/test_savings_ledger_plan_battery.py`.

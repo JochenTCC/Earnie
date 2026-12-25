@@ -47,7 +47,15 @@
       "field": "sens_ev_charge_power",
       "required": false,
       "kind": "telemetry",
-      "notes": "Vehicle side: charge power in W reported by the car (EV namespace; test charge for dynamic wallbox assignment)."
+      "notes": "Vehicle side: charge power in W reported by the car (EV namespace; test charge for dynamic wallbox assignment). Loxone sends W here, not kW as for the other powers.",
+      "loxone": {
+        "unit": "W",
+        "ehal_unit": "W",
+        "factor": 1,
+        "sign": 1,
+        "clamp_min": 0,
+        "read_required": false
+      }
     },
     {
       "field": "get_evcs_nominal_current",
