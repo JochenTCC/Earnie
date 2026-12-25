@@ -153,7 +153,8 @@ The same inbox rule applies to **Loxone** (VO repetition) and **Home Assistant**
 | Link / heartbeat | While the link is fresh (heartbeat or another non-zero analog value arrived recently), the zero assumption below applies. |
 | Silent (power only, Loxone) | If a **power signal** stays away longer than the freshness limit and the link is fresh, Earnie assumes **0**. Status in Live Read: `0 angenommen (verstummt)`. Never sent while the link is fresh: `0 angenommen (nie gesendet)`. |
 | Silent power (Home Assistant) | The carrier pushes an explicit `0` and skips the push only while the entity is `unavailable` / `unknown`. A silent power is therefore a **missing** value, as in the next row: last value for 5 minutes, then `Lesefehler`; never sent: `Unbekannt (keine Verbindung)`. |
-| Silent (everything else) | Charge level, limits (`get_*`) and temperatures are **never** assumed to be 0. Earnie holds the last value for 5 minutes (`Zuletzt bekannt (gehalten)`), after that `Lesefehler` applies. Live Read and the Signalliste show the same as the optimizer's read path. |
+| Silent (everything else) | Charge level, limits (`get_*`) and temperatures are **never** assumed to be 0. Earnie holds the last value for 5 minutes (`Zuletzt bekannt (gehalten)`), after that `Lesefehler` applies. Exception: the EV ready-by time stays valid until it is over (on HA, Live Read shows `Lesefehler` for it meanwhile). Live Read and the Signalliste show the same as the optimizer's read path. |
+| Silent digital signals | Earnie keeps the last pushed state without a time limit. The HA carrier pushes nothing while the entity is `unavailable` / `unknown`, so a short dropout of a wallbox is not an unplugged car. |
 | Energy meters | Cumulative kWh fields (`*energy*`) are **never** assumed to be 0. Stale or never received → no value (no slot actual from an invented zero). |
 | Explicit 0 | A pushed value `0` counts as a held off (`0 (gehalten)`), not as "silent". For this, the Loxone templates send a **command off** with the value `0` for analog outputs (`/ehal/telemetry/<EHAL-ID>/0`). Without it, nothing arrives at value 0: an export limit of 0 kW, a maximum charge power of 0 or an outside temperature of 0.0 °C would then be unreadable. |
 
@@ -171,6 +172,8 @@ Adapt the polling or the Cmd check pattern to the JSON keys (plant: `set_ess_*` 
 ### 7. Earnie dead-man fallback (in Loxone Config)
 
 <a id="earnie-dead-fallback-in-loxone-config"></a>
+
+While Earnie runs but completes no optimization run for 20 minutes, or is switched to Silent, it releases its last setpoints itself (once, over `status.json`); the heartbeat goes on. In Silent mode `status.json` holds only the heartbeat and setpoints Earnie really sent before; planned values and signals never sent are missing. The watchdog below covers an Earnie that does not answer.
 
 Goal: If Earnie is unreachable or the Virtual In stops updating, the Miniserver should **ignore** Earnie's last setpoints and run local rules instead.
 

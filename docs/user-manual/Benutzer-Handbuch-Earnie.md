@@ -472,7 +472,7 @@ Die Schritte 1–2 und 6–8 gelten für alle Backends. Bei Lesen und Schreiben 
 
 #### Silent / Loud und Abwesenheitsmodus
 
-- **Silent / Loud:** Der Umschalter liegt auf der Seite [Optimierer-Dienst](#optimierer-dienst) (gespeichert in `runtime/local_settings.json`). Sollwerte erreichen das Smarthome-Backend nur im Loud-Modus und bei laufendem Dienst.
+- **Silent / Loud:** Der Umschalter liegt auf der Seite [Optimierer-Dienst](#optimierer-dienst) (gespeichert in `runtime/local_settings.json`). Sollwerte erreichen das Smarthome-Backend nur im Loud-Modus und bei laufendem Dienst. Beim Umschalten auf Silent gibt Earnie die letzten Sollwerte einmal frei (Batterie Automatik, Wärmepumpe Normalbetrieb; E-Auto und Freigaben bleiben unverändert).
 - **Abwesenheitsmodus:** Das Signal ist das EHAL-Feld `sens_absent_mode`; es wird in der **Signalliste** aktiviert (Loxone-Namenskatalog: `Earnie_Abwesend`; siehe [EHAL-Com](../ui/ehal-com.md), [Loxone-Signale](../referenz/loxone-signals.md) (auf Englisch)).
 
 #### Backend-spezifische Details
@@ -489,6 +489,8 @@ Die Schritte 1–2 und 6–8 gelten für alle Backends. Bei Lesen und Schreiben 
 ## Live-Betrieb
 
 Im Produktivbetrieb läuft der Optimierer dauerhaft: unter Docker gemeinsam mit der Oberfläche, lokal über `python main.py`. Er rechnet im **15-Minuten-Takt** (oder sofort, wenn das Smarthome-Backend eine Optimierung anfordert) und plant in **Viertelstunden-Slots**.
+
+Für die laufende Viertelstunde rechnet Earnie mit dem gemessenen Verbrauch und der gemessenen PV-Leistung, danach mit der Prognose. Wird die PV gerade abgeregelt, gilt die Prognose, wenn sie höher ist: Der Messwert zeigt dann nicht, wie viel die Anlage liefern könnte.
 
 Die Abschnitte folgen der Navigation: zuerst die Seiten unter **Live-Cockpit** (Monitor, Manuelle Geräte, Analyse Verbrauch & Kosten), danach der Optimierer-Dienst unter **Daemon Control**.
 

@@ -3,6 +3,8 @@ name: UI tests
 # Persistence and logic tests of the Streamlit UI (concept "Earnie UI-Persistenztests").
 # ui-fast: storage round trips + AppTests (headless, seconds). ui-e2e: a few smoke paths in a
 # real browser against `streamlit run app.py` (marker `e2e`, deselected in the normal suite).
+# The new-house journey is left out here: it needs the live Open-Meteo archive, which times
+# out from GitHub runners. It runs against the demo (ui-e2e-demo.yml) and locally.
 
 on:
   push:
@@ -71,6 +73,7 @@ jobs:
           PYTHONIOENCODING: utf-8
         run: >
           python -m pytest tests/apptest/e2e -m e2e -q --tb=short
+          --ignore tests/apptest/e2e/test_journey_new_house.py
           --tracing retain-on-failure --output test-results
 
       # TODO: pin to a commit SHA like the other actions in this repo.

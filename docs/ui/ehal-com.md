@@ -307,7 +307,7 @@ EHAL-Com has no status bar of its own. Write mode and service state live on **Op
 - **Silent-Modus** toggle (section *Schreibzugriffe*): when on, the optimizer does not write setpoints to the hub.
 - **Status**, **PID**, **Lock**, and **Letzter Optimierungslauf**: state of the optimizer service (`main.py`) and the age of its last run.
 
-Setpoints reach the hub only in **Loud mode while the service is running**. Loud mode with a stopped service writes nothing. EHAL-Com shows the outcome of the last run: **Live-Schreiben** reports `Silent-Modus beim letzten Lauf …` when that run was silent. If a Loud run stored no write records, it shows a warning instead and lists the planned setpoints, not the written ones. On Loxone, a caption at the top shows when the Miniserver last called Earnie (`Letzter Aufruf vom Miniserver`).
+Setpoints reach the hub only in **Loud mode while the service is running**. Loud mode with a stopped service writes nothing. Switching to Silent releases the last setpoints once (battery automatic without forced power, heat pump normal operation; EV and enables stay); the same happens when no run completes for 20 minutes. See [Betrieb](../einrichtung/betrieb.md) (in German). EHAL-Com shows the outcome of the last run: **Live-Schreiben** reports `Silent-Modus beim letzten Lauf …` when that run was silent. If a Loud run stored no write records, it shows a warning instead and lists the planned setpoints, not the written ones. On Loxone, a caption at the top shows when the Miniserver last called Earnie (`Letzter Aufruf vom Miniserver`).
 
 ### Live Read
 

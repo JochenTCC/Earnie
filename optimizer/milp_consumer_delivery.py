@@ -86,6 +86,30 @@ def deliverable_indices(
     return indices
 
 
+POOL_EV_SHORTFALL_CENT_PER_KWH = 1000.0
+
+
+def _add_delivery_target(
+    model: MilpHorizonModel, consumer: dict, eligible: list[int], target_kwh: float
+) -> None:
+    """At least ``target_kwh`` in the eligible slots.
+
+    Cars without a fixed wallbox share the free ones, so two of them may not fit together. Their
+    target can fall short at a price far above every tariff; a hard one would lose the whole plan.
+    """
+    from house_config.wallboxes import VIEW_POOL_KEY
+
+    delivered = _delivery_energy_expr(model, consumer, eligible)
+    if not consumer.get(VIEW_POOL_KEY):
+        model.prob += delivered >= target_kwh
+        return
+    shortfall = pulp.LpVariable(
+        f"ev_pool_shortfall_{consumer['id']}", lowBound=0, upBound=target_kwh
+    )
+    model.prob += delivered + shortfall >= target_kwh
+    model.prob.setObjective(model.prob.objective + POOL_EV_SHORTFALL_CENT_PER_KWH * shortfall)
+
+
 def _eligible_slot_labels(matrix: list, eligible_indices: list[int]) -> list[str]:
     from .charging_context import matrix_slot_datetime
 
@@ -444,7 +468,7 @@ def _add_one_consumer_delivery_constraints(
             )
         return
     effective_target = min(target, max_deliverable)
-    model.prob += _delivery_energy_expr(model, consumer, eligible) >= effective_target
+    _add_delivery_target(model, consumer, eligible, effective_target)
     _add_urgent_min_asap_constraint(
         model,
         matrix,

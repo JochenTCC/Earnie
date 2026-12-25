@@ -44,6 +44,12 @@ def load_silent_mode(raw_config: dict, local_settings: dict, local_settings_path
     return True
 
 
+def silent_mode_switched_on(local_settings_path: str) -> bool:
+    """Silent mode as saved right now; ``CONFIG`` only reloads it at the start of a cycle."""
+    document = load_local_settings_document(local_settings_path)
+    return bool(_read_silent_mode_from_mapping(document, local_settings_path))
+
+
 def load_loxone_silent_mode(raw_config: dict, local_settings: dict, local_settings_path: str) -> bool:
     """Deprecated alias for :func:`load_silent_mode`."""
     return load_silent_mode(raw_config, local_settings, local_settings_path)

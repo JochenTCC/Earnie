@@ -420,6 +420,7 @@ def _add_slot_power_balance_and_soc(
             suffix=str(eid).replace("-", "_"),
             # Self-consumption pin is single-ESS only (multi would fight over grid).
             apply_self_consumption=len(grid_vars.ess_ids) == 1,
+            p_curtail=None if export_cap_kw is None else grid_vars.p_pv_curtail[t],
         )
     add_inverter_slot_constraints(
         prob,

@@ -7,6 +7,12 @@ from integrations.loxone_status_json import build_loxone_status_payload
 
 
 @pytest.fixture(autouse=True)
+def _loud_mode(monkeypatch) -> None:
+    """The payload of Loud mode; the config of the tests is in Silent mode."""
+    monkeypatch.setattr("integrations.ehal_live_release.silent_now", lambda: False)
+
+
+@pytest.fixture(autouse=True)
 def _clear_ehal_published_ledger() -> None:
     """Isolate from ``ehal_published.json`` written by parallel xdist workers."""
     from integrations.ehal_write import clear_published_for_tests

@@ -24,6 +24,12 @@ from integrations.loxone_writes import (
 from optimizer.powerstation_live import _loxone_ps_wire_value, _status_key
 
 
+@pytest.fixture(autouse=True)
+def _loud_mode(monkeypatch) -> None:
+    """The payload of Loud mode; the config of the tests is in Silent mode."""
+    monkeypatch.setattr("integrations.ehal_live_release.silent_now", lambda: False)
+
+
 # ---------------------------------------------------------------------------
 # ESS modes
 # ---------------------------------------------------------------------------
@@ -367,13 +373,9 @@ def test_char_shadow_does_not_start_status_listener(monkeypatch) -> None:
     assert start_loxone_request_http(18541) is None
 
 
-def test_char_silent_status_json_still_serves_planned_setpoints() -> None:
-    """Known risk until push-only cutover / optional silent publish gate.
-
-    Plain silent skips direct ``/dev/sps/io`` writes but still builds
-    ``loxone_sent``; ``status.json`` mirrors those planned values if the
-    listener is running (Prod). No silent publish gate in q.A.
-    """
+def test_char_silent_status_json_serves_no_planned_setpoints(monkeypatch) -> None:
+    """A Silent cycle still builds ``loxone_sent``; ``status.json`` does not serve it."""
+    monkeypatch.setattr("integrations.ehal_live_release.silent_now", lambda: True)
     payload = build_loxone_status_payload(
         loxone_sent={
             "Earnie_Batterie_Sollleistung": -1.5,
@@ -386,5 +388,4 @@ def test_char_silent_status_json_still_serves_planned_setpoints() -> None:
         },
         now_ts=100.0,
     )
-    assert payload["set_ess_active_power"] == -1.5
-    assert payload["set_ess_mode"] == 1.0
+    assert payload == {"heartbeat_earnie": 100}
