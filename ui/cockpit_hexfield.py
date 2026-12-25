@@ -11,6 +11,9 @@ source.
 
 A device without a reading keeps its tile with „kein Wert“ and a thin line; its power is part
 of the house then. No figure is estimated here.
+
+The figures shown add up to 0 (sources minus loads): the house has no meter of its own, so its
+figure is what remains of the others as they are shown, rounded to 0.1 kW.
 """
 from __future__ import annotations
 
@@ -99,7 +102,6 @@ class EnergyNow:
     grid_kw: float
     battery_kw: float
     battery_socs: tuple[float | None, ...]  # one per battery, empty without a battery
-    house_kw: float  # the whole house, consumers included
     consumers: tuple[Consumer, ...]
     dark: bool
     cloud_pct: float | None = None  # cloud cover of the forecast; None: not known
@@ -115,14 +117,36 @@ class EnergyNow:
 
     @property
     def rest_kw(self) -> float:
-        """The house without the consumers that have a reading of their own."""
-        return max(0.0, self.house_kw - sum(c.kw or 0.0 for c in self.consumers))
+        """The house without the consumers that have a reading of their own.
+
+        Taken from the figures as shown, so that they add up. Below 0 the readings do not fit
+        together (they arrive some seconds apart); it is shown as it is, not cut off.
+        """
+        sources = [*self.pv_kw, self.grid_kw, self.battery_kw]
+        loads = [c.kw or 0.0 for c in shown_consumers(self.consumers)]
+        return _shown(sum(map(_shown, sources)) - sum(map(_shown, loads)))
+
+    @property
+    def below_zero_by_rounding(self) -> bool:
+        """The house is shown below 0, but the readings themselves fit together."""
+        measured = sum(self.pv_kw) + self.grid_kw + self.battery_kw
+        measured -= sum(c.kw or 0.0 for c in self.consumers)
+        return self.rest_kw < 0 and _shown(measured) >= 0
+
+
+def _shown(kw: float) -> float:
+    """``kw`` as the picture shows it, see ``_kw``."""
+    return round(kw, 1)
 
 
 def _kw(value: float) -> str:
     from ui.number_format import format_decimal
 
     return f"{format_decimal(abs(value), 1)} kW"
+
+
+def _house_value(now: EnergyNow) -> str:
+    return f"{'−' if now.rest_kw < 0 else ''}{_kw(now.rest_kw)}"
 
 
 def shown_consumers(consumers: tuple[Consumer, ...]) -> tuple[Consumer, ...]:
@@ -556,11 +580,14 @@ def _price_tag(x: float, y: float, text: str, band: str) -> str:
 
 
 def _price_tags(x: float, prices: GridPrices) -> list[str]:
-    """Above the pylon: ↓ price for buying, ↑ price for selling, coloured by its band."""
+    """Above the pylon: → price for buying, ← for selling, coloured by its band.
+
+    The arrows point like the line below: the house stands to the right of the grid.
+    """
     left, y = x - _W / 2 - 2, -_H / 2 - 2 * _LINE_H - 10
-    tags = [_price_tag(left, y, f"↓ {_price(prices.buy_ct)}", prices.buy_band)]
+    tags = [_price_tag(left, y, f"→ {_price(prices.buy_ct)}", prices.buy_band)]
     if prices.sell_ct is not None:
-        tags.append(_price_tag(left, y + _LINE_H + 2, f"↑ {_price(prices.sell_ct)}", prices.sell_band))
+        tags.append(_price_tag(left, y + _LINE_H + 2, f"← {_price(prices.sell_ct)}", prices.sell_band))
     return tags
 
 
@@ -646,7 +673,7 @@ def field_svg(now: EnergyNow) -> str:
     _add_pv(out, now)
     _add_grid(out, now, source)
     _add_batteries(out, now, source)
-    out.device(0, 0, _draw_house(0, _DEVICE_DY, now.dark), "Haus", "Haus", _kw(now.rest_kw))
+    out.device(0, 0, _draw_house(0, _DEVICE_DY, now.dark), "Haus", "Haus", _house_value(now))
     _add_consumers(out, shown_consumers(now.consumers), source)
 
     left = min(x for x, _y in out.centers) - _W / 2 - 6
@@ -664,10 +691,10 @@ def field_svg(now: EnergyNow) -> str:
 
 def alt_text(now: EnergyNow) -> str:
     """The figures as a sentence for screen readers."""
-    parts = [f"PV {_kw(sum(now.pv_kw))}", f"Netz {'Einspeisung' if now.grid_kw < 0 else 'Bezug'} {_kw(now.grid_kw)}"]
+    parts = [f"PV {_kw(sum(map(_shown, now.pv_kw)))}", f"Netz {'Einspeisung' if now.grid_kw < 0 else 'Bezug'} {_kw(now.grid_kw)}"]
     if now.battery_socs:
         parts.append(f"Batterie {'gibt' if now.battery_kw > 0 else 'lädt'} {_kw(now.battery_kw)}")
-    parts.append(f"Haus {_kw(now.rest_kw)}")
+    parts.append(f"Haus {_house_value(now)}")
     parts += [_consumer_alt(c) for c in now.consumers]
     return "Energie gerade: " + ", ".join(parts) + (f". {money_text(now)}" if money_text(now) else "")
 
