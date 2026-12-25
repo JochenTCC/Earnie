@@ -114,6 +114,23 @@ def _inv_limit_fields_w(
     }
 
 
+# Inverters whose last written AC limit is below their rating. Not kept over a restart: the start releases them.
+_curtailed_ids: frozenset[str] = frozenset()
+
+
+def curtailed_inverter_ids() -> frozenset[str]:
+    """Inverters Earnie holds below their rating since the last write."""
+    return _curtailed_ids
+
+
+def _note_curtailed(fields_w: dict[str, float], released_w: dict[str, float]) -> None:
+    from ehal.inverter_fields import parse_inv_entity_scoped
+
+    global _curtailed_ids
+    lowered = (field for field, watts in fields_w.items() if watts < released_w[field] - 1.0)
+    _curtailed_ids = frozenset(scoped[0] for scoped in map(parse_inv_entity_scoped, lowered) if scoped)
+
+
 def write_inv_ac_limits_from_plan(
     *,
     plant_curtail_kw: float = 0.0,
@@ -128,6 +145,7 @@ def write_inv_ac_limits_from_plan(
     )
     if not fields_w:
         return None, []
+    released_w = _inv_limit_fields_w(plant_curtail_kw=0.0, matrix_row=matrix_row, milp_plan=milp_plan)
 
     ts = datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
     if live.is_ehal_network_backend():
@@ -141,6 +159,8 @@ def write_inv_ac_limits_from_plan(
         error = writer(fields_w)
         if error is not None:
             live.persist_write_error(error)
+        else:
+            _note_curtailed(fields_w, released_w)
         return error, live.build_ehal_write_records(
             fields_w,
             written_at=ts,
@@ -152,6 +172,7 @@ def write_inv_ac_limits_from_plan(
     from integrations.loxone_writes import write_inv_ac_power_limits
 
     records = write_inv_ac_power_limits(fields_w)
+    _note_curtailed(fields_w, released_w)
     rows = [
         {
             "field": getattr(row, "io_name", ""),

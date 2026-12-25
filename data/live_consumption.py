@@ -12,6 +12,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 import config
+from data.live_pv_slot import apply_measured_pv_by_system
 from integrations import ehal_live
 from optimizer.filter_context import filter_schedule_enabled
 from settings.flexible_consumers import flex_kw_to_canonical
@@ -151,5 +152,6 @@ def apply_live_snapshot_to_matrix(
         config.get_flexible_consumers(),
     )
     row["expected_p_pv"] = snapshot["pv_kw"]
+    apply_measured_pv_by_system(row, snapshot)
     row["consumption_mode"] = "live_snapshot"
     return updated

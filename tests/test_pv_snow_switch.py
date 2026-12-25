@@ -237,9 +237,15 @@ def test_matrix_plans_without_pv_until_first_frost_free_day(state_file, forecast
     assert matrix[0]["expected_p_pv_by_system_raw"] == {"roof_east": 0.5, "roof_west": 2.0}
 
     monkeypatch.setattr(live_consumption.config, "get_flexible_consumers", lambda: [])
-    snapshot = {"baseload_kw": 0.3, "house_kw": 0.3, "flex_kw": {}, "pv_kw": 0.05}
+    monkeypatch.setattr("config.get_planning_pv_systems", lambda: PV_SYSTEMS)
+    monkeypatch.setattr(
+        "config.get_planning_inverters", lambda: [{"id": "inv_a", "ac_connection": "grid_tied", "efficiency": 1.0}]
+    )
+    snapshot = {"baseload_kw": 0.3, "house_kw": 0.3, "flex_kw": {}, "pv_kw": 0.05, "grid_kw": 0.25, "battery_kw": 0.0}
     live = live_consumption.apply_live_snapshot_to_matrix(matrix, snapshot, hour_index=0)
     assert live[0]["expected_p_pv"] == 0.05
+    assert live[0]["expected_p_pv_by_system"] == {"roof_east": 0.05, "roof_west": 0.0}
+    assert live[0]["expected_p_pv_by_system_raw"] == {"roof_east": 0.5, "roof_west": 2.0}
 
 
 def test_matrix_without_frost_free_day_plans_to_safety_limit(state_file, forecast, monkeypatch):

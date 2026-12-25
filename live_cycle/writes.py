@@ -9,6 +9,7 @@ from __future__ import annotations
 import logging
 
 import config
+from data.live_pv_slot import note_export_cap
 from integrations import ehal_live, ev_assignment_live
 from integrations.loxone_comm_trace import serialize_write_records
 from live_cycle.context import (
@@ -75,7 +76,9 @@ def dispatch_setpoints(
 
     if not should_invoke_setpoint_writes(silent=config.is_loxone_silent_mode()):
         _log_silent_setpoints()
+        note_export_cap(None)
         return SetpointWrites(ehal_writes=None, loxone_writes=None)
+    note_export_cap(control.export_cap)
     if ehal_live.is_ehal_network_backend():
         return SetpointWrites(
             ehal_writes=_write_network_setpoints(control, solved, prepared),

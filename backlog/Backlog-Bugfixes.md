@@ -23,6 +23,10 @@ Fix is **implemented** (code + tests + optional PATCH in `version.py`), but **pr
 
 ## Bugfix Verifications Pending (Do not remove this chapter — even if empty) + Testing Todos
 
+- [ ] **Bugfix — the plan used the PV forecast for the current quarter hour, the control the measurement** *(found and fixed 2026-12-25 in the code review, live check open; same code in 2.8.0)*: `apply_live_snapshot_to_matrix` replaced only the plant sum, the optimizer reads the values per PV system. In 43 of 275 recorded daylight cycles the battery decision differed, mostly "Entladesperre" at dusk while the house bought from the grid; flexible consumers started without sun.
+  - **Fixed:** `data/live_pv_slot.py` sets the values per PV system from the measurement, per inverter where it is measured, else by the forecast. While Earnie holds PV down (last AC limit below the rating, or the export at its limit) the higher forecast stays, else the curtailment would switch on and off every cycle.
+  - **Tests:** `tests/test_live_pv_slot_regression.py`.
+  - **Live check:** at dusk with a charged battery the mode stays Automatik; at a negative feed-in price the AC limit stays constant over several cycles.
 - [ ] **Bugfix — "Jahresverbrauch" on a CSV shorter than a year is a partial sum** *(found 2026-11-21; decided and fixed 2026-12-23)*: metrics of a CSV under 8760 h are labelled with the covered dates, the model shows the same period, and the deviation hint compares the two. The flat base load of the chart is now spread over the period, not over 8760 h. Tests: `tests/test_short_csv_period_regression.py`.
   - **Acceptance:** the house configurator shows both period values for a real short CSV.
 - [ ] **Bugfix — baselines hold the virtual reserve in every slot** *(found 2026-11-25; decided and fixed 2026-12-23)*: baselines and the savings ledger's shadow plant never hold the virtual reserve (`savings_v: 5`, every chain restarts once). Tests: `tests/test_chart1_control_plan.py`, `tests/test_savings_ledger_plan_battery.py`.
