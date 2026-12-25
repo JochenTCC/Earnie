@@ -13,7 +13,7 @@ Project rules live in `.cursor/rules/*.mdc` and `.cursor/skills/*/SKILL.md` (wri
 
   The wrapper adds `-n auto` (pytest-xdist) unless `-n` is given — full suite ≈ 2.5 min in parallel vs. > 10 min sequential. Use it for small subsets too (`... -m scripts.run_pytest tests/test_ha_adapter.py -q`). Sequential (`-n 0`) only for debugging, `--dead-fixtures`, mutmut.
 - **Machine-wide test queue:** `run_pytest` (directory targets / full suite) and `run_regression` wait for other sessions' runs (`scripts/suite_queue.py`, status: `python -m scripts.suite_queue status`). ≤ 3 explicit files / node ids run in the fast lane without queueing. Start the full suite with Bash `run_in_background: true` (queue wait + run can exceed the 10 min foreground limit); never bypass the queue (`--no-queue`, `EARNIE_TEST_QUEUE=off`).
-- UTF-8 env is required on Windows (cp1252 console crashes on `→`, umlauts). See `.cursor/skills/windows-unicode-console/`.
+- UTF-8 env is required on Windows (cp1252 console crashes on `→`, umlauts), as in the command above. New CLI scripts call `_configure_console_utf8()` at the start of `main()` (pattern: `scripts/replay_debug_dump.py`); never replace Unicode in UI texts or docs to avoid a console error.
 - Test health / quality gate: `.cursor/rules/test-health.mdc`, `.cursor/skills/quality-gate/`.
 - Backtesting / SE runs: always `--workers N` with the largest useful N (`.cursor/rules/backtesting-max-workers.mdc`).
 - Red golden-master regression case (`scripts.run_regression`, pre-push hook): triage with `.cursor/skills/regression-triage/SKILL.md` (report verdict → `--compare-at <baseline-sha>` → bisect → bug / intended / test data) before any `--update-golden`.
@@ -24,7 +24,7 @@ One checkout per line, no worktrees: parallel sessions share it and never switch
 
 ## Shell
 
-Windows PowerShell 5.x: no `&&` / `||` (`.cursor/rules/powershell-shell.mdc`). In the Bash tool (Git Bash) POSIX syntax is fine.
+Windows PowerShell 5.x: no `&&` / `||`. In the Bash tool (Git Bash) POSIX syntax is fine.
 
 ## Versioning, backlog, branching
 
@@ -36,7 +36,7 @@ Windows PowerShell 5.x: no `&&` / `||` (`.cursor/rules/powershell-shell.mdc`). I
 
 ## Chat language
 
-Reply in **German** in Claude Code chat (the user switches language spontaneously when needed — follow that). `.cursor/rules/english-chat.mdc` applies to Cursor only. Commit messages, backlog and `docs/dev/` + `docs/workflow/` stay English as in the rules below.
+Reply in **German** in Claude Code chat (the user switches language spontaneously when needed — follow that). Commit messages, backlog and `docs/dev/` + `docs/workflow/` stay English as in the rules below.
 
 ## Docs language
 
@@ -55,4 +55,3 @@ Reply in **German** in Claude Code chat (the user switches language spontaneousl
 - **HA mapping:** units via `integrations/ha_units.py` (only physically compatible bindings, factor from `unit_of_measurement` at runtime); function completeness via `ehal/functions.py` (a function is unavailable until all its fields are mapped).
 - **EHAL unit conversion:** no hardcoded `*1000` / sign flips in adapters — Loxone via role `loxone` blocks + `ehal/field_registry.py`; HA via `ha_units` only (`.cursor/rules/ehal-unit-conversion.mdc`).
 - **Config migration:** structural pack JSON changes go through `runtime_store/migration/` (wizard `ui/pages/page_config_migration.py`, CLI `python -m scripts.migrate_config`); rule `.cursor/rules/config-migration.mdc`, spec `docs/workflow/config-migration.md`; release notes helper `python -m scripts.migration_release_notes --since <tag>`.
-- `.cursorignore`: if something is blocked, ask the user instead of guessing (`cursorignore-access.mdc`).

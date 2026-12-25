@@ -97,12 +97,6 @@ Keep the schema from `backlog/Backlog.md` / `backlog/Backlog-Bugfixes.md` / `bac
 - **backlog/Backlog-Erledigt.md:** New section `### <Topic> (YYYY-MM-DD)` with date **today** (local time Europe/Vienna)
 - Document only what was actually completed in the session/diff — do not invent items
 - Leave open next steps for partially completed items
-- **Effort line per new completed section (optional):** Ask the user for Cursor token usage and relevant chat UUID(s), and add as the last line:
-  `_Effort: <value> Cursor tokens · Chats: <uuid>[, <uuid>…]_`
-  - Value comes **manually** from the Cursor usage dashboard (not in transcripts, not auto-detectable) — if "don't know"/no value, **omit** the line, do not estimate
-  - **Approximation by time window:** `scripts/token_commit_report.py` correlates a Cursor usage CSV export with minor-bump commits (= chapters) and reports events/total tokens/tokens w/o cache/cost per chapter. Time-based (no chat ID in export). Invoke:
-    `.venv\Scripts\python.exe -m scripts.token_commit_report --usage-csv "<path>\usage-events-*.csv"`
-  - Format details see `.cursor/rules/backlog.mdc`
 
 Include changed backlog file(s) in the commit.
 

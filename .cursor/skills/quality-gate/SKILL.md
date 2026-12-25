@@ -35,7 +35,7 @@ Quality gate:
 - [ ] 7. Record results in the open `X.Y.r` backlog chapter (do not bump version.py)
 ```
 
-Windows: prefix host Python with `$env:PYTHONIOENCODING='utf-8'; $env:PYTHONUTF8='1';` ([windows-unicode-console](../windows-unicode-console/SKILL.md)). Run the suite with `-m scripts.run_pytest` or `test_health_report run`, never plain `-m pytest`. PowerShell 5.x: no `&&`. Commands: [`.cursor/rules/test-health.mdc`](../../rules/test-health.mdc).
+Windows: prefix host Python with `$env:PYTHONIOENCODING='utf-8'; $env:PYTHONUTF8='1';`. Run the suite with `-m scripts.run_pytest` or `test_health_report run`, never plain `-m pytest`. PowerShell 5.x: no `&&`. Commands: [`.cursor/rules/test-health.mdc`](../../rules/test-health.mdc).
 
 ## 1. Coverage baseline
 

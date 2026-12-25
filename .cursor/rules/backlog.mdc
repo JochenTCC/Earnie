@@ -33,12 +33,6 @@ alwaysApply: false
 
 * Checkboxes: Entries must be formatted as `- [x] …`.
 
-* **Effort Line (Optional, last line of the section, italicized):**
-
-`_Effort: <Value> Cursor Tokens · Chats: <uuid>[, <uuid>…]_`
-
-*(Note: Determine values ​​manually from the cursor usage dashboard or via `scripts/token_commit_report.py`. Never invent estimates; omit if missing).*
-
 ## 3. Bugfix 3-Step Workflow
 
 Bugfixes go through three strict phases in `backlog/Backlog-Bugfixes.md`:
