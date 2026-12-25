@@ -18,6 +18,7 @@ from data.planning_window import (
     normalize_planning_hour_slot,
     parse_chart_row_slot_datetime,
     parse_row_slot_datetime,
+    sunrise_anchor_cycles,
     ui_chart_zones,
 )
 from runtime_store import optimization_history
@@ -70,46 +71,30 @@ def live_now() -> datetime:
 
 def max_sunrise_cycle_offset(now: datetime | None = None) -> int:
     """Max. SA-Zyklen zurück, solange SA₀ >= frühestem JSONL-Eintrag."""
-    earliest = optimization_history.earliest_replay_completed_at()
-    if earliest is None:
+    if optimization_history.earliest_replay_completed_at() is None:
         return 0
-    moment = now if now is not None else live_now()
-    if moment.tzinfo is None:
-        raise ValueError("now muss timezone-aware sein.")
-    lat = config.get("LATITUDE", cast=float)
-    lon = config.get("LONGITUDE", cast=float)
-    tz_name = config.get_planning_timezone()
-    earliest_slot = normalize_planning_hour_slot(earliest, tz_name)
-    offset = 0
-    while True:
-        next_offset = offset + 1
-        chart = compute_ui_chart_window(
-            moment, lat, lon, tz_name, cycle_offset=next_offset
-        )
-        if normalize_hour_slot(chart.sa0) < earliest_slot:
-            break
-        offset = next_offset
-    return offset
+    return len(s2_navigable_cycles(now)) - 1
 
 
 def s2_navigable_cycles(now: datetime | None = None) -> list[tuple[int, datetime]]:
-    """(cycle_offset, SA₀) für jeden navigierbaren Zyklus (0 = Live)."""
+    """(cycle_offset, SA₀) für jeden navigierbaren Zyklus (0 = Live), in einem Durchgang."""
     moment = now if now is not None else live_now()
     if moment.tzinfo is None:
         raise ValueError("now muss timezone-aware sein.")
     lat = config.get("LATITUDE", cast=float)
     lon = config.get("LONGITUDE", cast=float)
     tz_name = config.get_planning_timezone()
-    max_cycle = max_sunrise_cycle_offset(moment)
-    return [
-        (
-            offset,
-            compute_ui_chart_window(
-                moment, lat, lon, tz_name, cycle_offset=offset
-            ).sa0,
-        )
-        for offset in range(max_cycle + 1)
-    ]
+    earliest = optimization_history.earliest_replay_completed_at()
+    earliest_slot = (
+        None if earliest is None else normalize_planning_hour_slot(earliest, tz_name)
+    )
+    cycles: list[tuple[int, datetime]] = []
+    for offset, anchors in enumerate(sunrise_anchor_cycles(moment, lat, lon, tz_name)):
+        reachable = earliest_slot is not None and normalize_hour_slot(anchors.sa0) >= earliest_slot
+        if offset > 0 and not reachable:
+            break
+        cycles.append((offset, anchors.sa0))
+    return cycles
 
 
 def sa0_date_for_s2_cycle(cycle_offset: int, now: datetime | None = None) -> date:

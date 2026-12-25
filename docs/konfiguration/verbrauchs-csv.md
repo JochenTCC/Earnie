@@ -111,7 +111,8 @@ Datum;Zeit;Counter [kWh]
 | ----- | --------- |
 | Wert | Zählerstand in **kWh**, also integrierte Energie ∫P·dt (keine Momentanleistung) |
 | Umrechnung | \(P(t_i)=(E_{i+1}-E_i)/\Delta t_i\) mit \(\Delta t_i\) in Stunden (beliebige Abtastung) |
-| Erkennung | Kopfzeile mit `[kWh]` oder Namen wie `Zähler`/`Counter`/`Ertrag`; sonst eine Heuristik (selten nahe 0, kaum fallend, große Medianwerte) |
+| Erkennung | Kopf der gelesenen Spalte (`Leistung`, sonst die letzte) mit `[kWh]` oder Namen wie `Zähler`/`Counter`/`Ertrag`; sonst eine Heuristik (selten nahe 0, kaum fallend, große Medianwerte) |
+| Energie je Intervall | Fallen die Werte einer `[kWh]`-Spalte immer wieder, ist es kein Zählerstand (z. B. Viertelstundenwerte vom Smart-Meter-Portal). Earnie lehnt die Datei ab; bitte Zählerstand oder Leistung [kW] exportieren |
 | Leistung bleibt | Kopfzeile mit `[kW]` oder `Leistung` → normaler Import als Leistungsserie |
 | Zähler-Reset | Ein negatives Intervall wird **ignoriert** (`P=0`) und als Warnung im Log vermerkt |
 

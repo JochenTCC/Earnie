@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
+import numpy as np
 import pandas as pd
 import requests
 
@@ -240,14 +241,44 @@ def _missing_country_hours(total: pd.DataFrame, start: date, end: date) -> pd.Da
     """
     missing = pd.DataFrame(False, index=total.index, columns=list(GENERATION_COUNTRIES))
     for country in GENERATION_COUNTRIES:
-        tz = ZoneInfo(COUNTRY_TIMEZONES[country])
-        first = datetime.combine(start, time.min, tzinfo=tz)
-        stop = datetime.combine(end, time.min, tzinfo=tz)
-        expected = (total.index >= first) & (total.index < stop)
+        expected = _expected_hours(total, country, start, end)
         cols = [f"{base}_{country}" for base, _eu in EU_POWER_COLUMNS if f"{base}_{country}" in total]
         has_value = total[cols].notna().any(axis=1) if cols else pd.Series(False, index=total.index)
         missing[country] = expected & ~has_value.to_numpy()
     return missing
+
+
+def _expected_hours(total: pd.DataFrame, country: str, start: date, end: date) -> np.ndarray:
+    """Hours of ``total`` inside the country's own local days."""
+    tz = ZoneInfo(COUNTRY_TIMEZONES[country])
+    first = datetime.combine(start, time.min, tzinfo=tz)
+    stop = datetime.combine(end, time.min, tzinfo=tz)
+    return np.asarray((total.index >= first) & (total.index < stop))
+
+
+def _missing_shares(
+    total: pd.DataFrame, shares: CountryShares, start: date, end: date
+) -> dict[str, pd.DataFrame]:
+    """Per column (``wind_mw`` ...): share of each country in the hours it has no value for.
+
+    A country can stop reporting one column only (load, while its wind goes on). 0 where the
+    value is there, and where the country has no share, e.g. because it never reports it.
+    """
+    result: dict[str, pd.DataFrame] = {}
+    buckets = list(zip(total.index.month, total.index.hour, strict=True))
+    for base, _eu in EU_POWER_COLUMNS:
+        by_country = {}
+        for country in GENERATION_COUNTRIES:
+            column = f"{base}_{country}"
+            gap = _expected_hours(total, country, start, end)
+            if column in total:
+                gap = gap & total[column].isna().to_numpy()
+            by_country[country] = [
+                shares.share(country, base, int(month), int(hour)) if missing else 0.0
+                for (month, hour), missing in zip(buckets, gap, strict=True)
+            ]
+        result[base] = pd.DataFrame(by_country, index=total.index)
+    return result
 
 
 def _missing_hours_summary(missing: pd.DataFrame, country: str) -> str:
@@ -434,6 +465,10 @@ def load_country_shares(path: Path = DEFAULT_COUNTRY_SHARES_PATH) -> CountryShar
         return CountryShares.from_dict(json.load(handle))
 
 
+def _any_share(shares_missing: dict[str, pd.DataFrame], country: str) -> pd.Series:
+    return pd.concat([frame[country] != 0.0 for frame in shares_missing.values()], axis=1).any(axis=1)
+
+
 def fetch_eu_power_hourly_with_stand_in(
     start: date,
     end: date,
@@ -442,7 +477,7 @@ def fetch_eu_power_hourly_with_stand_in(
     """EU sums like :func:`fetch_eu_power_hourly`; a country without data is stood in.
 
     Energy-Charts answering 404 for a country (it publishes no data for it, e.g. Denmark
-    since 2026-11-04) does not drop the live forecast: the sum of the other countries is
+    since 2026-11-04) or missing hours of one column do not drop the live forecast: the sum of the other countries is
     scaled by ``1 / (1 - share)`` with the missing countries' share from ``shares`` (per
     column, month and hour). If the missing countries together exceed
     :data:`MAX_STAND_IN_SHARE` of a column in any hour, :class:`EuPowerIncompleteError`.
@@ -450,29 +485,20 @@ def fetch_eu_power_hourly_with_stand_in(
     """
     frames, not_found = fetch_country_power_frames(start, end, tolerate_missing_countries=True)
     total = _join_country_frames(frames, start, end)
-    missing = _missing_country_hours(total, start, end)
     result = _sum_eu_columns(total)
-    countries = tuple(c for c in GENERATION_COUNTRIES if missing[c].any())
+    shares_missing = _missing_shares(total, shares, start, end)
+    no_value = pd.DataFrame(
+        {c: _any_share(shares_missing, c) for c in GENERATION_COUNTRIES}, index=total.index
+    ) | _missing_country_hours(total, start, end)
+    countries = tuple(c for c in GENERATION_COUNTRIES if no_value[c].any())
     if not countries:
         return result, ()
     reasons = "; ".join(
-        f"Land {c}: keine Daten (404)" if c in not_found else _missing_hours_summary(missing, c)
+        f"Land {c}: keine Daten (404)" if c in not_found else _missing_hours_summary(no_value, c)
         for c in countries
     )
-    months = result.index.month
-    hours = result.index.hour
     for base, eu_name in EU_POWER_COLUMNS:
-        missing_share = pd.Series(
-            [
-                sum(
-                    shares.share(c, base, int(m), int(h))
-                    for c in countries
-                    if missing.at[slot, c]
-                )
-                for slot, m, h in zip(result.index, months, hours, strict=True)
-            ],
-            index=result.index,
-        )
+        missing_share = shares_missing[base].sum(axis=1)
         worst = float(missing_share.abs().max()) if len(missing_share) else 0.0
         if worst > MAX_STAND_IN_SHARE:
             raise EuPowerIncompleteError(

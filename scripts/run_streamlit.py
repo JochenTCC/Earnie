@@ -121,12 +121,13 @@ def main(argv: list[str] | None = None) -> int:
         load_config_or_exit()
 
     import logger_config
-    from ui.streamlit_server import streamlit_port
+    from ui.streamlit_server import store_served_port, streamlit_port
 
     logger_config.configure_utf8_stdio()
 
     args = _parse_args(argv)
     port = streamlit_port(require_config=not migration_mode)
+    store_served_port(port)
     print(
         f"Streamlit Port {port} (ui.streamlit_port / EARNIE_UI_STREAMLIT_PORT)",
         flush=True,

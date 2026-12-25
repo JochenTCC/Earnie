@@ -516,6 +516,7 @@ def test_detect_period_timing_shift_same_energy_different_shape():
     assert detect_period_timing_shift(
         {"pool": baseline["pool"], "baseload": [0.5] * 24},
         {"pool": optimized["pool"], "baseload": [0.5] * 24},
+        slot_h=1.0,
         energy_tolerance_kwh=0.1,
         hourly_l1_threshold_kwh=5.0,
     ) is True

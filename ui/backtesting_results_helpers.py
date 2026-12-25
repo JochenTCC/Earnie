@@ -146,6 +146,14 @@ def _format_plausibility_cell(block: dict | None) -> str:
     return f"{ok}/{total} OK"
 
 
+def _series_slot_h(timestamps: list[str]) -> float:
+    """Slot length of a series in hours (smallest step; the clock change has other ones)."""
+    if len(timestamps) < 2:
+        return 1.0
+    steps = pd.Series(pd.to_datetime(timestamps)).diff().dropna()
+    return float(steps[steps > pd.Timedelta(0)].min().total_seconds()) / 3600.0
+
+
 def _timing_shift_note(
     scenario_id: str,
     totals: dict,
@@ -172,7 +180,9 @@ def _timing_shift_note(
     )
     if overlay is None:
         return _DASH
-    if detect_period_timing_shift(overlay.baseline_kw, overlay.optimized_kw):
+    if detect_period_timing_shift(
+        overlay.baseline_kw, overlay.optimized_kw, slot_h=_series_slot_h(timestamps)
+    ):
         return _TIMING_SHIFT_NOTE
     return _DASH
 

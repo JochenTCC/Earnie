@@ -168,10 +168,14 @@ def _on_limit(ev: dict) -> None:
     value = int(st.session_state.get(_key(ev["id"], "limit")))
 
     def change(state, now):
+        deadline = _cycle_deadline(state, ev, now)
+        floor, origin = active_input(state, ev, store.KIND_SOC_MIN_IMMEDIATE, now)
+        if origin.origin == rule.ORIGIN_COCKPIT and floor:
+            # „Jetzt laden“ is on and means up to the charge limit, also the new one.
+            floor_qid = store.ev_qid(str(ev["id"]), store.KIND_SOC_MIN_IMMEDIATE)
+            state = store.set_cockpit(state, floor_qid, value, now=now, expires_at=deadline)
         qid = store.ev_qid(str(ev["id"]), store.KIND_LIMIT_SOC)
-        return store.set_cockpit(
-            state, qid, value, now=now, expires_at=_cycle_deadline(state, ev, now)
-        )
+        return store.set_cockpit(state, qid, value, now=now, expires_at=deadline)
 
     _write(change)
 

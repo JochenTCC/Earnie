@@ -234,7 +234,7 @@ def render_optimization_savings_and_chart(current_soc: float) -> None:
     _live_optimization_prepare_fragment(current_soc)
     _live_optimization_chart1_fragment(current_soc)
     render_s2_nav_buttons(now=live_now())
-    render_live_power_flow(current_soc)
+    render_live_power_flow()
     st.subheader(SAVINGS_SECTION_TITLE)
     _live_optimization_chart2_fragment()
     render_capacity_charge_panel()
