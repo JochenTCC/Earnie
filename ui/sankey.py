@@ -3,14 +3,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-import streamlit as st
-import plotly.graph_objects as go
-
 import config
 from data import live_consumption
 from integrations import ehal_live
 from runtime_store import run_state
 from runtime_store.ehal_setup import active_ehal_backend, backend_label
+from ui.frontend import go, st
 from ui.number_format import format_decimal
 from ui.fragment_refresh import STATUS_FRAGMENT_RUN_EVERY
 from ui.runtime_config import reload_runtime_config

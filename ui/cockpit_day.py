@@ -14,9 +14,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-import plotly.graph_objects as go
-from plotly.subplots import make_subplots
-
+from ui.frontend import go, make_subplots
 from ui import chart_colors
 from ui import cockpit_cards as cards
 from ui.cockpit_status import SLOT, StatusFacts

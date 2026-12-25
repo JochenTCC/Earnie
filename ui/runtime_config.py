@@ -1,9 +1,8 @@
 """Laufzeit-Konfiguration und Session-Cache für die Streamlit-UI."""
 from __future__ import annotations
 
-import streamlit as st
-
 import config
+from ui.frontend import st
 
 
 def reload_runtime_config() -> None:

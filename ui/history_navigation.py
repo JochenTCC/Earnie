@@ -3,9 +3,8 @@ from __future__ import annotations
 
 from datetime import date, datetime
 
-import streamlit as st
-
 from data.planning_window import ChartSpan
+from ui.frontend import st
 from ui.chart_context import (
     build_live_chart_context,
     cycle_offset_for_sa0_date,

@@ -14,11 +14,10 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Sequence
 
-import streamlit as st
-
 import config
 from runtime_store import savings_ledger as sl
 from runtime_store import savings_ledger_store as store
+from ui.frontend import st
 from ui.saving_text import euro_amount, saving_is_loss, saving_text, soc_correction_text
 
 logger = logging.getLogger(__name__)
@@ -204,18 +203,24 @@ def _since_text(kpi: LedgerKpi) -> str:
     return kpi.chain_start.strftime("%d.%m.%Y")
 
 
-def _render_figures(kpi: LedgerKpi) -> None:
+def figure_texts(kpi: LedgerKpi) -> tuple[str | None, str | None, str]:
+    """(label, amount, line below); label and amount are ``None`` without a result."""
+    since = _since_text(kpi)
     if kpi.days == 0:
-        st.caption(f"Mit Earnie gespart: Noch kein abgeschlossener Tag, Zählung seit {_since_text(kpi)}.")
-    elif kpi.total_euro is None:
-        st.caption(
-            f"Mit Earnie gespart: nicht auswertbar. Seit {_since_text(kpi)} "
-            "wurde keine Viertelstunde gebucht."
+        return None, None, f"Mit Earnie gespart: Noch kein abgeschlossener Tag, Zählung seit {since}."
+    if kpi.total_euro is None:
+        return None, None, (
+            f"Mit Earnie gespart: nicht auswertbar. Seit {since} wurde keine Viertelstunde gebucht."
         )
-    else:
-        label = "Mit Earnie mehr ausgegeben" if saving_is_loss(kpi.total_euro) else "Mit Earnie gespart"
-        st.metric(label, euro_amount(kpi.total_euro), help=tile_help(kpi))
-        st.caption(f"seit {_since_text(kpi)} ({_days_text(kpi.days)})")
+    label = "Mit Earnie mehr ausgegeben" if saving_is_loss(kpi.total_euro) else "Mit Earnie gespart"
+    return label, euro_amount(kpi.total_euro), f"seit {since} ({_days_text(kpi.days)})"
+
+
+def _render_figures(kpi: LedgerKpi) -> None:
+    label, amount, caption = figure_texts(kpi)
+    if amount is not None:
+        st.metric(label, amount, help=tile_help(kpi))
+    st.caption(caption)
 
 
 def render_ledger_kpi(now: datetime, ledger: dict[str, Any] | None) -> None:

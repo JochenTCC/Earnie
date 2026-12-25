@@ -27,9 +27,8 @@ from datetime import date, datetime, time, timedelta
 from typing import Any, Callable
 from zoneinfo import ZoneInfo
 
-import streamlit as st
-
 from runtime_store import cockpit_inputs as store
+from ui.frontend import st
 from ui import cockpit_demo_house as house
 from ui.cockpit_status import PlanSlot, StatusFacts
 

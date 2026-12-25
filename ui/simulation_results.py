@@ -4,7 +4,6 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 
-import streamlit as st
 import pandas as pd
 
 import config
@@ -17,6 +16,7 @@ from runtime_store.history_timeline import (
     SLOT_MISSING,
     SLOT_PRESENT,
 )
+from ui.frontend import st
 from ui.number_format import decimal_separator, format_decimal
 from ui.chart_account_render import render_account_chart
 from ui.chart_baseline_label import chart_baseline_label_context
@@ -43,6 +43,25 @@ logger = logging.getLogger("app")
 SESSION_LIVE_DISPLAY_BUNDLE = "live_display_bundle"
 
 
+def chart1_arguments(bundle: OptimizationDisplayBundle) -> dict:
+    """Everything Chart 1 takes from the bundle beside its three data frames (also ``ui/web``)."""
+    return {
+        "show_soc_plausibility": bundle.show_soc_plausibility,
+        "chart_window": bundle.chart_context.chart_window if bundle.chart_context else None,
+        "chart_now": bundle.chart_context.zone_reference if bundle.chart_context else None,
+        "chart_zones": bundle.chart_zones,
+        "sun_markers": bundle.sun_markers,
+        "slot_qualities": bundle.chart_qualities,
+        "history_slot_count": bundle.history_slot_count,
+        "chart_header_label": bundle.chart_header_label,
+        "slot_deviation_events": bundle.slot_deviation_events,
+        "optimization_matrix": bundle.optimization_matrix,
+        "battery_params": bundle.battery_params,
+        "show_baseline_soc": bundle.show_baseline_soc,
+        "slot_shadow_soc": bundle.slot_shadow_soc,
+    }
+
+
 def render_optimization_chart1(
     bundle: OptimizationDisplayBundle,
     *,
@@ -60,21 +79,9 @@ def render_optimization_chart1(
             bundle.display_df,
             bundle.baseline_df,
             bundle.display_matched,
-            show_soc_plausibility=bundle.show_soc_plausibility,
-            chart_window=bundle.chart_context.chart_window if bundle.chart_context else None,
-            chart_now=bundle.chart_context.zone_reference if bundle.chart_context else None,
-            chart_zones=bundle.chart_zones,
-            sun_markers=bundle.sun_markers,
-            slot_qualities=bundle.chart_qualities,
-            history_slot_count=bundle.history_slot_count,
-            chart_key=chart_key,
-            chart_header_label=bundle.chart_header_label,
+            **chart1_arguments(bundle),
             chart_header_help=bundle.chart_header_help,
-            slot_deviation_events=bundle.slot_deviation_events,
-            optimization_matrix=bundle.optimization_matrix,
-            battery_params=bundle.battery_params,
-            show_baseline_soc=bundle.show_baseline_soc,
-            slot_shadow_soc=bundle.slot_shadow_soc,
+            chart_key=chart_key,
             pv_compare_series=pv_compare_series,
         )
     if bundle.baseline_soc_hint:

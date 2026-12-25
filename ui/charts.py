@@ -6,12 +6,11 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
-import streamlit as st
 import pandas as pd
-import plotly.graph_objects as go
 
 from data.planning_window import UiChartWindow
 from optimizer.deviation_eval import DeviationEvent
+from ui.frontend import go, st
 from ui.chart_decorations import (
     ChartSunMarkers,
     _add_deviation_markers,

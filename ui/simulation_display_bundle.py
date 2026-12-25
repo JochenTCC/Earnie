@@ -4,7 +4,6 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 
-import streamlit as st
 import pandas as pd
 
 import config
@@ -18,6 +17,7 @@ from runtime_store.history_timeline import (
     SLOT_MISSING,
     SLOT_PRESENT,
 )
+from ui.frontend import st
 from ui.chart_consumer_stack import _chart_flex_consumers
 from ui.chart_context import (
     LiveChartContext,

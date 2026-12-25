@@ -6,11 +6,10 @@ import subprocess
 from typing import Literal
 from urllib.parse import urlparse
 
-import streamlit as st
-
 from runtime_store.env_vars import read_env
 from runtime_store.registry_entitlement import RegistryReport, registry_status
 from version import display_version
+from ui.frontend import st
 
 OFFICIAL_REPO_URL = "https://github.com/JochenTCC/Earnie"
 # GitHub organisation move, Step 1: the repo moves to the organisation after the

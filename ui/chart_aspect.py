@@ -11,8 +11,7 @@ from __future__ import annotations
 
 import re
 
-import streamlit as st
-
+from ui.frontend import st
 from ui.number_format import localized_figure
 from ui.s2_viewport import is_phone_request
 

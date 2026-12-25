@@ -3,9 +3,8 @@ from __future__ import annotations
 
 import re
 
-import streamlit as st
-
 from data.planning_window import ChartSpan
+from ui.frontend import st
 
 SESSION_S2_SPAN_OVERRIDE = "s2_span_override"
 

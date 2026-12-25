@@ -8,7 +8,6 @@ from datetime import datetime, timedelta
 
 import config
 import pandas as pd
-import plotly.graph_objects as go
 
 from data.planning_window import normalize_hour_slot
 from optimizer import battery as bat
@@ -18,6 +17,7 @@ from optimizer.slot_duration import (
     slot_step,
 )
 from runtime_store.history_timeline import CHART_IST_BATTERY_KW_COLUMN
+from ui.frontend import go
 from ui.chart_baseline_label import baseline_label
 from ui.chart_colors import (
     COLOR_ESS_UNDERLAY_CHARGE,
@@ -578,7 +578,6 @@ def add_anchored_counterfactual_soc_traces(
             if abs_start >= abs_end:
                 continue
             _add_counterfactual_soc_segment(fig, ctx, abs_start, abs_end, index)
-
 
 from ui.chart_soc_price import (  # noqa: E402  re-exported (import facade)
     add_export_price_on_soc_axis_trace,

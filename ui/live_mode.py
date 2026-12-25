@@ -1,7 +1,6 @@
 """Live-Modus: Sunset-Horizont-Anzeige aus main.py-Persistenz (opt-in UI-Simulation)."""
 from __future__ import annotations
 
-import streamlit as st
 import pandas as pd
 
 from data import consumer_targets, live_consumption, profile_manager
@@ -20,6 +19,7 @@ from runtime_store.live_display_loader import (
 )
 from optimizer import schedule as optimization_schedule
 import optimizer
+from ui.frontend import st
 from ui.chart_context import build_live_chart_context, live_now
 from ui.fragment_refresh import CHARTS_FRAGMENT_RUN_EVERY, main_sync_poll_interval_sec
 from ui.history_navigation import (
@@ -144,23 +144,23 @@ def _refresh_snapshot_bundle(snapshot: dict | None, cache_key: str) -> None:
         st.session_state[SESSION_SNAPSHOT_CACHE_KEY] = cache_key
 
 
-def _render_main_down_notice(snapshot: dict | None, *, persisted_fresh: bool) -> None:
+def main_down_notice_text(snapshot: dict | None, *, persisted_fresh: bool) -> str | None:
     completed = snapshot_completed_at(snapshot)
     if not completed:
-        return
+        return None
     label = completed[:16].replace("T", " ")
     if persisted_fresh:
-        st.info(
-            f"main.py nicht aktiv — Anzeige basiert auf letztem Lauf um **{label}**."
-        )
-    else:
-        st.warning(
-            f"Daten veraltet (>1 h) — main.py seit **{label}** nicht aktiv."
-        )
+        return f"main.py nicht aktiv — Anzeige basiert auf letztem Lauf um **{label}**."
+    return f"Daten veraltet (>1 h) — main.py seit **{label}** nicht aktiv."
 
 
-def _render_pv_source_notice(main_state: dict | None) -> None:
-    """Warn when the last main.py cycle planned a PV system with the substitute source."""
+def _render_main_down_notice(snapshot: dict | None, *, persisted_fresh: bool) -> None:
+    if text := main_down_notice_text(snapshot, persisted_fresh=persisted_fresh):
+        (st.info if persisted_fresh else st.warning)(text)
+
+
+def pv_source_notice_text(main_state: dict | None) -> str | None:
+    """Warning when the last main.py cycle planned a PV system with the substitute source."""
     from house_config.pv_forecast_source import (
         PV_FORECAST_SOURCE_LABELS,
         PV_SOURCE_FORECAST_SOLAR,
@@ -175,14 +175,19 @@ def _render_pv_source_notice(main_state: dict | None) -> None:
     substitute = substitute_source(primary)
     substituted = sorted(sid for sid, src in sources.items() if src == substitute)
     if not substituted:
-        return
+        return None
     primary_label = PV_FORECAST_SOURCE_LABELS[primary]
-    st.warning(
+    return (
         f"PV-Prognose ohne {primary_label}: Für **"
         + ", ".join(substituted)
         + f"** hat main.py mit {PV_FORECAST_SOURCE_LABELS[substitute]} geplant "
         f"({primary_label} lieferte keine Daten)."
     )
+
+
+def _render_pv_source_notice(main_state: dict | None) -> None:
+    if text := pv_source_notice_text(main_state):
+        st.warning(text)
 
 
 _ECHO_LIMIT_LABELS = {
@@ -191,18 +196,23 @@ _ECHO_LIMIT_LABELS = {
 }
 
 
-def _render_ess_limit_echo_notice(main_state: dict | None) -> None:
-    """Warn when the battery's live limit is Earnie's own setpoint read back."""
+def ess_limit_echo_notice_text(main_state: dict | None) -> str | None:
+    """Warning when the battery's live limit is Earnie's own setpoint read back."""
     found = (main_state or {}).get("ess_limit_echo") or []
     if not found:
-        return
-    st.warning(
+        return None
+    return (
         "**Batteriegrenze wird zurückgelesen:** Der Lesewert "
         + " und ".join(_ECHO_LIMIT_LABELS[direction] for direction in found)
         + " folgt dem Wert, den Earnie selbst schreibt. Earnie plant dann mit seinem eigenen "
         "Sollwert als Gerätegrenze. Bitte die feste Grenze des Geräts verbinden oder "
         "„Grenzwerte im Live-Betrieb vom Wechselrichter / Speicher übernehmen“ abschalten."
     )
+
+
+def _render_ess_limit_echo_notice(main_state: dict | None) -> None:
+    if text := ess_limit_echo_notice_text(main_state):
+        st.warning(text)
 
 
 def _render_opt_in_simulation_prompt() -> None:

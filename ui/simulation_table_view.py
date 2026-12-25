@@ -4,7 +4,7 @@ from __future__ import annotations
 import uuid
 
 import pandas as pd
-import streamlit as st
+from ui.frontend import st
 
 
 def _frozen_table_css(container_id: str) -> str:

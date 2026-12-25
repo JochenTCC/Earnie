@@ -6,8 +6,8 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 import pandas as pd
-import plotly.graph_objects as go
 
+from ui.frontend import go
 from ui.chart_consumer_stack import _chart_flex_consumers
 from optimizer.deviation_eval import DeviationEvent
 from runtime_store.history_timeline import SLOT_MISSING

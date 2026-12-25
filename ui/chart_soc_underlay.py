@@ -7,7 +7,6 @@ from datetime import datetime, timedelta
 
 import config
 import pandas as pd
-import plotly.graph_objects as go
 
 from data.planning_window import normalize_hour_slot
 from optimizer import battery as bat
@@ -18,6 +17,7 @@ from optimizer.slot_duration import (
 )
 from optimizer.sim_chart_rows import COL_RESERVE_FLOOR_SOC
 from runtime_store.history_timeline import CHART_IST_BATTERY_KW_COLUMN
+from ui.frontend import go
 from ui.chart_colors import (
     COLOR_ESS_UNDERLAY_CHARGE,
     COLOR_ESS_UNDERLAY_DISCHARGE,

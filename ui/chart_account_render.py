@@ -12,12 +12,10 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 
 import pandas as pd
-import plotly.graph_objects as go
-import streamlit as st
-from plotly.subplots import make_subplots
 
 from data.planning_window import UiChartWindow
 from runtime_store.history_timeline import SLOT_MISSING
+from ui.frontend import go, make_subplots, st
 from ui.chart_account_view import (
     ANCHOR_NOW,
     ANCHOR_START,

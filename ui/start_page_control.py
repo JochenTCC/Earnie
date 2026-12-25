@@ -5,8 +5,8 @@ Earnie is opened: the running session keeps its start page (``navigation.keep_se
 so the page under the user's URL does not change.
 """
 from __future__ import annotations
+from ui.frontend import st
 
-import streamlit as st
 
 _TITLES = {"cockpit": "Cockpit", "monitor": "Monitor"}
 _SUBJECTS = {"cockpit": "Das Cockpit", "monitor": "Der Monitor"}

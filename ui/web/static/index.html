@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Earnie</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<header>
+  <strong>Earnie</strong>
+  <nav aria-label="Seiten"><a href="#cockpit">🏡 Cockpit</a><a href="#monitor">🔋 Monitor</a></nav>
+  <span id="offline" role="status" hidden></span>
+</header>
+
+<main id="cockpit" hidden>
+  <h1 data-md="title"></h1>
+  <p class="caption" data-md="savings_line"></p>
+  <p class="notice warning" id="cockpit-error" role="alert" hidden></p>
+  <section class="card"><h2 id="status-line"></h2><p id="status-reason"></p><p class="caption" id="status-link"></p></section>
+  <section class="card"><h3>Energie gerade</h3><p class="notice warning" id="flow-warning" hidden></p><div id="flow"></div><div class="caption" id="flow-captions"></div></section>
+  <div id="evs"></div>
+  <section class="card" id="absence" hidden>
+    <h3>🏖️ Abwesenheit</h3>
+    <label class="switch"><input type="checkbox" id="absent"> Ich bin verreist</label>
+    <label>Zurück am <input type="date" id="absent-until"></label>
+    <p class="caption" id="absent-caption"></p>
+  </section>
+  <section class="card" id="plan" hidden>
+    <h3>So plant Earnie</h3>
+    <div id="plan-lines"></div>
+    <details id="axis-box"><summary>Die nächsten 24 Stunden im Bild</summary>
+      <div class="chart" id="axis"></div>
+      <p class="caption">Preis: grün günstig, gelb mittel, rot teuer · 🔋 blau lädt, rot versorgt das Haus.</p>
+    </details>
+  </section>
+  <details class="card" id="savings-box"><summary>💶 Mit Earnie gespart</summary><div class="savings"></div></details>
+</main>
+
+<main id="monitor" class="wide" hidden>
+  <h1>🔋 Monitor</h1>
+  <div id="notices"></div>
+  <h3 id="chart1-title"></h3>
+  <div class="chart" id="chart1"></div>
+  <div class="legend" id="chart1-legend"></div>
+  <p class="caption" id="chart1-captions"></p>
+  <div class="window-nav" id="window-nav">
+    <button data-go="back" aria-label="Einen Zyklus zurück">←</button>
+    <button data-go="today">Heute</button>
+    <input type="date" id="nav-date" aria-label="Datum wählen (nur Tage mit Log-Daten)">
+    <button data-go="forward" aria-label="Einen Zyklus vor">→</button>
+  </div>
+  <h2>⚡ Energiefluss (Live)</h2>
+  <p class="caption" id="sankey-caption"></p>
+  <p class="notice warning" id="sankey-warning" hidden></p>
+  <div class="chart" id="sankey"></div>
+  <p class="caption" id="sankey-scale"></p>
+  <h2>Earnie-Effekt</h2>
+  <div class="savings"></div>
+  <hr>
+  <p class="caption" id="countdown"></p>
+</main>
+</body>
+</html>

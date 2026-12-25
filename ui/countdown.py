@@ -3,10 +3,9 @@ from __future__ import annotations
 
 import time
 
-import streamlit as st
-
 from optimizer import schedule as optimization_schedule
 from runtime_store import main_daemon, run_state
+from ui.frontend import st
 from ui.fragment_refresh import STATUS_FRAGMENT_RUN_EVERY, main_sync_poll_interval_sec
 from ui.help_hint import render_status_with_help
 from ui.main_py_sync import MAIN_PY_SYNC_HELP, sync_footer_caption

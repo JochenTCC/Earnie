@@ -11,9 +11,8 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from datetime import datetime
 
-import plotly.graph_objects as go
-
 from runtime_store.pv_forecast_compare_view import hour_key, source_label
+from ui.frontend import go
 from ui.chart_colors import hsl
 from ui.chart_slot_axis import ChartSlotAxis
 

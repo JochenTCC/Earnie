@@ -25,6 +25,11 @@ UI_PACKAGES = frozenset({"streamlit", "plotly"})
 
 # Functions with a Streamlit import behind ``is_cloud_demo()`` (online demo: only the UI process).
 _CLOUD_DEMO_ONLY = "runtime_store.cloud_demo"
+# Web UI (POC, off by default): shares modules with the Streamlit pages, whose rendering functions
+# import Streamlit but never run in the daemon. ``ui/web/request.py`` raises if one does, and
+# ``tests/test_web_ui_poc.py`` checks ``sys.modules`` after every answer.
+_WEB_UI = "ui.web.server"
+_NOT_FOLLOWED = frozenset({_CLOUD_DEMO_ONLY, _WEB_UI})
 
 _CYCLE_SCRIPT = """
 import json, sys
@@ -110,7 +115,7 @@ def _daemon_import_graph() -> dict[str, str | None]:
     queue = deque(["main"])
     while queue:
         name = queue.popleft()
-        if name == _CLOUD_DEMO_ONLY:
+        if name in _NOT_FOLLOWED:
             continue
         for imported in _imported_names(name, _module_file(name)):
             for target in _with_parents(imported):
@@ -125,7 +130,7 @@ def test_no_import_statement_reachable_from_main_names_streamlit_or_plotly():
     # Sanity: the walk follows imports inside functions into the cycle and the startup checks.
     assert {"live_cycle.prepare", "scripts.startup_checks", "integrations.ha_adapter"} <= set(importer)
     offenders = []
-    for name in sorted(set(importer) - {_CLOUD_DEMO_ONLY}):
+    for name in sorted(set(importer) - _NOT_FOLLOWED):
         packages = {i.split(".")[0] for i in _imported_names(name, _module_file(name))}
         if packages & UI_PACKAGES:
             chain, step = [name], importer[name]

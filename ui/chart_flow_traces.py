@@ -8,7 +8,6 @@ from datetime import datetime
 from typing import Any, Literal
 
 import pandas as pd
-import plotly.graph_objects as go
 
 import config
 from data.planning_window import UiChartZones, chart_zone_kind_for_slot_start, parse_chart_row_slot_datetime
@@ -20,6 +19,7 @@ from optimizer.targets import (
     consumer_pv_follow_column_name,
 )
 
+from ui.frontend import go
 from ui.flow_balance_allocate import FlowAllocation, allocate_slot_flows
 from ui.chart_colors import (
     COLOR_BASELOAD,

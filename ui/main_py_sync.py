@@ -1,10 +1,9 @@
 """Hilfetexte und leichtgewichtiger Sync-Poll app.py ↔ main.py."""
 from __future__ import annotations
 
-import streamlit as st
-
 from optimizer import schedule as optimization_schedule
 from runtime_store import main_daemon, run_state
+from ui.frontend import st
 from ui.fragment_refresh import MAIN_SYNC_POLL_RUN_EVERY, main_sync_poll_interval_sec
 
 _MAX_SEC = optimization_schedule.APP_MAIN_SYNC_MAX_WAIT_SECONDS

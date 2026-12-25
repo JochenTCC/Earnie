@@ -5,8 +5,8 @@ Split from ``ui.chart_soc``, which re-exports every name here.
 from __future__ import annotations
 
 import pandas as pd
-import plotly.graph_objects as go
 
+from ui.frontend import go
 from ui.chart_slot_axis import ChartSlotAxis
 from ui.chart_trace_segments import (
     _EXPORT_PRICE_COLUMN,

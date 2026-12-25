@@ -1,0 +1,282 @@
+'use strict';
+// Web pages Cockpit and Monitor (POC). The daemon sends data, this script draws them.
+
+const $ = (id) => document.getElementById(id);
+const state = { page: null, meta: null, window: { cycle: 0, segment: 0 }, anchor: null, timers: [], axis: null, busy: new Set() };
+
+// Everything goes through here before it becomes HTML: names come from the user's configuration.
+const escapeHtml = (text) => String(text).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const markdown = (text) => escapeHtml(text ?? '')
+  .replace(/:small\[(.*?)\]/g, '<small>$1</small>')
+  .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+  .replace(/`(.+?)`/g, '<code>$1</code>')
+  .replace(/ {2}\n/g, '<br>');
+const paragraphs = (lines) => (lines ?? []).map((line) => `<p>${markdown(line)}</p>`).join('');
+
+function show(element, text) {
+  element.hidden = !text;
+  if (text) element.innerHTML = markdown(text);
+}
+
+async function api(path, options) {
+  let response;
+  try {
+    response = await fetch(path, options);
+  } catch {
+    show($('offline'), '○ Keine Verbindung zu Earnie');
+    throw new Error('offline');
+  }
+  show($('offline'), null);
+  const body = await response.json();
+  if (!response.ok) throw new Error(body.error);
+  return body;
+}
+
+let plotlyLoading = null;
+function plotly() {
+  plotlyLoading ??= new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = 'plotly.min.js';
+    script.onload = () => resolve(window.Plotly);
+    script.onerror = () => { plotlyLoading = null; reject(new Error('Chart-Bibliothek nicht geladen.')); };
+    document.head.append(script);
+  });
+  return plotlyLoading;
+}
+
+// The part of Plotly's Python default template the charts rely on: room for tick labels and titles.
+const AXIS = { automargin: true, title: { standoff: 15 } };
+const TEMPLATE = { layout: { xaxis: AXIS, yaxis: AXIS } };
+const TOUCH = matchMedia('(hover: none)').matches;
+
+async function draw(box, chart) {
+  box.hidden = !chart?.data;
+  if (box.hidden) return;
+  const lib = await plotly();
+  // Aspect rule of ui/chart_aspect.py: height from the width, never below the floor.
+  if (chart.ratio) {
+    box.style.aspectRatio = `${chart.ratio} / 1`;
+    box.style.minHeight = `${chart.min_height}px`;
+  }
+  const layout = { template: TEMPLATE, ...chart.layout, uirevision: 'keep', paper_bgcolor: 'rgba(0,0,0,0)', autosize: true };
+  await lib.react(box, chart.data, layout, { responsive: true, displaylogo: false, displayModeBar: box.id === 'axis' || TOUCH ? false : 'hover' });
+}
+
+function drawLegend(box, entries) {
+  box.replaceChildren(...(entries ?? []).map(([name, color]) => {
+    const item = document.createElement('span'), swatch = document.createElement('i');
+    swatch.style.backgroundColor = color;
+    item.append(swatch, name);
+    return item;
+  }));
+}
+
+// --- Cockpit ---------------------------------------------------------------------------------
+
+async function loadCockpitLive() {
+  const data = await api('api/cockpit/live');
+  $('status-line').innerHTML = markdown(`${data.status.icon} ${data.status.sentence}`);
+  $('status-reason').innerHTML = markdown(data.status.reason);
+  $('status-link').textContent = data.status.link;
+  show($('flow-warning'), data.flow.warning);
+  const flow = $('flow');
+  // An unchanged picture stays, so that its animation runs on.
+  if (flow.svgText !== data.flow.svg) { flow.svgText = data.flow.svg; flow.innerHTML = data.flow.svg ?? ''; }
+  $('flow-captions').innerHTML = data.flow.captions.map((line) => `<p>${escapeHtml(line)}</p>`).join('');
+  for (const [id, line] of Object.entries(data.evs)) {
+    const place = document.querySelector(`[data-ev="${CSS.escape(id)}"] .live`);
+    if (place) place.textContent = ` · ${line}`;
+  }
+}
+
+function evCard(ev) {
+  const card = document.createElement('section');
+  card.className = 'card';
+  card.dataset.ev = ev.id;
+  const live = document.querySelector(`[data-ev="${CSS.escape(ev.id)}"] .live`)?.textContent ?? '';
+  card.innerHTML = `<h3>🚗 ${escapeHtml(ev.label)}<span class="live"></span></h3>`;
+  card.querySelector('.live').textContent = live;
+  const v = ev.inputs;
+  if (!v) return card;
+  const options = v.limit_options.map((n) => `<option value="${n}"${n === v.limit ? ' selected' : ''}>${n} %</option>`).join('');
+  card.insertAdjacentHTML('beforeend', `
+    <p class="caption">Nur bis zur nächsten Fertig-Zeit – danach gilt wieder der Wochenplan.</p>
+    <div class="fields">
+      <div><label>Fertig um <input type="time" step="900" name="ready" value="${v.ready ?? ''}"></label><p class="caption">${escapeHtml(v.ready_origin)}</p></div>
+      <div>${v.limit === null ? 'Ladeziel: noch nicht gelesen' : `<label>Ladeziel <select name="limit">${options}</select></label>`}<p class="caption">${escapeHtml(v.limit_origin)}</p></div>
+      <div><label class="switch"><input type="checkbox" name="charge_now"${v.charge_now ? ' checked' : ''}${v.charge_now_disabled ? ' disabled' : ''}> ⚡ Jetzt laden (bis zum Ladeziel, ohne auf günstigen Strom zu warten)</label><p class="caption">${escapeHtml(v.charge_now_origin)}</p></div>
+      ${v.exceptions ? '<div><button name="reset">Ausnahmen beenden</button></div>' : ''}
+    </div>`);
+  const field = (name) => card.querySelector(`[name=${name}]`);
+  // „change“ of a time field fires while typing; it is saved when the field is left.
+  field('ready').addEventListener('blur', (e) => { if (e.target.value && e.target.value !== v.ready) save({ kind: 'ready', ev: ev.id, value: e.target.value }); });
+  field('limit')?.addEventListener('change', (e) => save({ kind: 'limit', ev: ev.id, value: Number(e.target.value) }));
+  field('charge_now').addEventListener('change', (e) => save({ kind: 'charge_now', ev: ev.id, on: e.target.checked }));
+  field('reset')?.addEventListener('click', () => save({ kind: 'reset', ev: ev.id }));
+  return card;
+}
+
+const editing = () => document.activeElement?.closest('#evs, #absence') && document.activeElement.matches('input, select');
+
+function showCockpitPage(data, { force = false } = {}) {
+  document.querySelector('[data-md=title]').innerHTML = markdown(data.title);
+  document.querySelector('[data-md=savings_line]').innerHTML = markdown(data.savings_line);
+  if (force || !editing()) {
+    show($('cockpit-error'), data.error);
+    $('evs').replaceChildren(...data.evs.map(evCard));
+    const absence = data.absence;
+    $('absence').hidden = !absence;
+    if (absence) {
+      $('absent').checked = absence.on;
+      Object.assign($('absent-until'), { value: absence.until, min: absence.min });
+      const smarthome = 'Auch im Smarthome als abwesend gesetzt: Das Cockpit kann das nicht aufheben, das geht nur im Smarthome.';
+      $('absent-caption').textContent = [absence.caption, absence.smarthome && smarthome].filter(Boolean).join(' · ');
+    }
+  }
+  $('plan').hidden = !data.plan;
+  if (data.plan) $('plan-lines').innerHTML = paragraphs(data.plan.lines);
+  state.axis = data.plan?.axis;
+  $('axis-box').hidden = !state.axis;
+  if ($('axis-box').open) return draw($('axis'), state.axis);
+}
+
+const loadCockpitPage = async () => showCockpitPage(await api('api/cockpit/page'));
+
+async function save(change) {
+  try {
+    const data = await api('api/input', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Earnie-Web': '1' }, body: JSON.stringify(change),
+    });
+    await showCockpitPage(data, { force: true });
+  } catch (error) {
+    // The fields go back to what is stored, the message says why.
+    await loadCockpitPage().catch(() => {});
+    show($('cockpit-error'), error.message);
+  }
+  run(loadCockpitLive);
+}
+
+async function loadCockpitSavings() {
+  if (!$('savings-box').open) return;
+  const query = new URLSearchParams(state.anchor ? { anchor: state.anchor } : {});
+  await showSavings(document.querySelector('#cockpit .savings'), await api(`api/cockpit/savings?${query}`), loadCockpitSavings);
+}
+
+// --- savings tile and Chart 2, on both pages -------------------------------------------------
+
+async function showSavings(box, data, reload) {
+  if (!box.firstChild) {
+    box.innerHTML = '<div class="tile"></div><h3></h3><details class="help"><summary>Wie wird gerechnet?</summary><div></div></details><fieldset class="anchors"></fieldset><p class="notice error" role="alert" hidden></p><div class="chart"></div><div class="legend"></div><div class="caption hints"></div>';
+  }
+  const part = (selector) => box.querySelector(selector), tile = data.savings, chart = data.chart2;
+  part('.tile').innerHTML = (tile.warning ? `<p class="notice warning">${markdown(tile.warning)}</p>` : '')
+    + (tile.amount ? `<div>${escapeHtml(tile.label)}</div><div class="amount">${escapeHtml(tile.amount)}</div>` : '')
+    + `<div class="caption">${paragraphs(tile.captions)}</div>`;
+  part('.help').hidden = !tile.help;
+  if (tile.help) part('.help div').innerHTML = tile.help.split('\n\n').map((text) => `<p>${markdown(text)}</p>`).join('');
+  part('h3').textContent = chart?.title ?? '';
+  part('.hints').innerHTML = chart ? paragraphs(chart.captions) : '<p>Ohne aktuellen Plan gibt es hier keinen Chart.</p>';
+  show(part('.notice.error'), chart?.error);
+  const anchors = part('.anchors');
+  anchors.innerHTML = Object.entries(chart?.anchors ?? {}).map(([key, label]) =>
+    `<label class="switch"><input type="radio" name="anchor-${state.page}" value="${key}"${key === chart.anchor ? ' checked' : ''}> ${escapeHtml(label)}</label>`).join('');
+  anchors.onchange = (e) => { state.anchor = e.target.value; run(reload); };
+  drawLegend(part('.legend'), chart?.legend);
+  await draw(part('.chart'), chart);
+}
+
+// --- Monitor ---------------------------------------------------------------------------------
+
+let chartsRequest = 0;
+async function loadMonitorCharts(move = {}) {
+  const query = new URLSearchParams({ ...state.window, ...(state.anchor && { anchor: state.anchor }), ...move });
+  const number = ++chartsRequest;
+  const data = await api(`api/monitor/charts?${query}`);
+  if (number !== chartsRequest) return; // a newer choice is on its way
+  state.window = { cycle: data.nav.cycle, segment: data.nav.segment };
+  const notices = [...data.notices, ...(data.no_plan ? [{ kind: 'info', text: data.no_plan }] : [])];
+  $('notices').innerHTML = notices.map((n) => `<p class="notice ${n.kind === 'warning' ? 'warning' : ''}">${markdown(n.text)}</p>`).join('');
+  $('chart1-title').textContent = data.chart1?.title ?? '';
+  $('chart1-captions').innerHTML = (data.chart1?.captions ?? []).map(markdown).join('<br>');
+  for (const button of document.querySelectorAll('#window-nav button')) button.disabled = !data.nav[button.dataset.go];
+  Object.assign($('nav-date'), { min: data.nav.min ?? '', max: data.nav.max ?? '', value: data.nav.date, disabled: !data.nav.min });
+  drawLegend($('chart1-legend'), data.chart1?.legend);
+  await draw($('chart1'), data.chart1);
+  await showSavings(document.querySelector('#monitor .savings'), data, loadMonitorCharts);
+}
+
+async function loadMonitorLive() {
+  const data = await api('api/monitor/live');
+  $('sankey-caption').innerHTML = markdown(data.caption);
+  show($('sankey-warning'), data.warning);
+  show($('sankey-scale'), data.scale);
+  const c = data.countdown;
+  $('countdown').innerHTML = markdown(`🔄 **Optimierungs-Takt:** Viertelstunden (:00 / :15 / :30 / :45) | ⏱️ Letzter Lauf (main.py): **${c.last ?? '–'}**  \n⏳ **Nächster main.py-Takt:** \`${c.next}\` (in \`${c.seconds}\` s)`);
+  await draw($('sankey'), data.chart);
+}
+
+// --- pages and refresh -----------------------------------------------------------------------
+
+async function run(load, ...args) {
+  if (state.busy.has(load) && !args.length) return; // the last refresh is still running
+  state.busy.add(load);
+  try {
+    await load(...args);
+  } catch (error) {
+    if (error.message !== 'offline') show($('offline'), error.message);
+  } finally {
+    state.busy.delete(load);
+  }
+}
+
+const PAGES = {
+  cockpit: { status: [loadCockpitLive], charts: [loadCockpitPage, loadCockpitSavings] },
+  monitor: { status: [loadMonitorLive], charts: [loadMonitorCharts] },
+};
+const refresh = (kind) => PAGES[state.page][kind].forEach((load) => run(load));
+
+function schedule() {
+  state.timers.forEach(clearInterval);
+  state.timers = document.hidden ? [] : [
+    setInterval(() => refresh('status'), state.meta.status_sec * 1000),
+    setInterval(() => refresh('charts'), state.meta.charts_sec * 1000),
+  ];
+}
+
+async function open() {
+  const wanted = location.hash.slice(1);
+  state.page = PAGES[wanted] ? wanted : state.meta.start_page;
+  for (const page of Object.keys(PAGES)) $(page).hidden = page !== state.page;
+  for (const link of document.querySelectorAll('nav a')) {
+    if (link.hash === `#${state.page}`) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
+  }
+  // The live line of an EV needs its card.
+  await run(PAGES[state.page].charts[0]);
+  refresh('status');
+  PAGES[state.page].charts.slice(1).forEach((load) => run(load));
+  schedule();
+}
+
+$('absent').addEventListener('change', (e) => save({ kind: 'absence', on: e.target.checked, until: $('absent-until').value }));
+$('absent-until').addEventListener('change', (e) => { if ($('absent').checked && e.target.value) save({ kind: 'absence', on: true, until: e.target.value }); });
+$('axis-box').addEventListener('toggle', () => { if ($('axis-box').open) run(async () => draw($('axis'), state.axis)); });
+$('savings-box').addEventListener('toggle', () => run(loadCockpitSavings));
+$('window-nav').addEventListener('click', (e) => {
+  const go = e.target.dataset.go;
+  if (go === 'today') state.window = { cycle: 0, segment: 0 };
+  if (go) run(loadMonitorCharts, go === 'today' ? { segment: 0 } : { go });
+});
+$('nav-date').addEventListener('change', (e) => { if (e.target.value) run(loadMonitorCharts, { date: e.target.value }); });
+window.addEventListener('hashchange', open);
+// A hidden window asks for nothing; it catches up when it is shown again.
+document.addEventListener('visibilitychange', () => { if (!state.meta) return; schedule(); if (!document.hidden) { refresh('charts'); refresh('status'); } });
+
+(async function start() {
+  try {
+    state.meta = await api('api/meta');
+  } catch {
+    setTimeout(start, 5000);
+    return;
+  }
+  await open();
+})();

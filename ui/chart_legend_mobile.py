@@ -3,8 +3,8 @@ from __future__ import annotations
 
 import html
 from typing import Any
+from ui.frontend import st
 
-import streamlit as st
 
 _COLLAPSIBLE_LEGEND_CSS = """
 <style>

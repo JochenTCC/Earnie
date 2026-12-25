@@ -12,11 +12,10 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
-import streamlit as st
-
 import config
 from data import pv_snow
 from runtime_store import pv_snow_state
+from ui.frontend import st
 
 _ERROR_KEY = "pv_snow_panel_error"
 _CHECKBOX_PREFIX = "pv_snow_cb::"

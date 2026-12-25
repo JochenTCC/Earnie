@@ -17,9 +17,8 @@ Three paths, one per way a number reaches the screen:
 """
 from __future__ import annotations
 
-import plotly.graph_objects as go
-import streamlit as st
 from tared.i18n import numbers
+from ui.frontend import go, st
 
 UI_LANGUAGE = "de"
 

@@ -1,8 +1,7 @@
 """Kleine Hilfe-Icons per Popover (Streamlit ≥ 1.30)."""
 from __future__ import annotations
 
-import streamlit as st
-
+from ui.frontend import st
 from ui.doc_links import PageDocs, get_page_docs, markdown_doc_link
 
 _HELP_ICON = ":material/help_outline:"

@@ -7,7 +7,7 @@ import zipfile
 from datetime import datetime
 from typing import Any
 
-import streamlit as st
+from ui.frontend import st
 
 import config
 from integrations.live_power_capture import capture_live_power

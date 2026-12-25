@@ -1,7 +1,7 @@
 """Show an unreadable Produktiv-Log on a page instead of a traceback (review 2026-11-30)."""
 from __future__ import annotations
 
-import streamlit as st
+from ui.frontend import st
 
 from runtime_store.optimization_history import HistoryReadError
 

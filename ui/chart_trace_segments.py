@@ -4,8 +4,8 @@ from __future__ import annotations
 from datetime import datetime
 
 import pandas as pd
-import plotly.graph_objects as go
 
+from ui.frontend import go
 from ui.chart_colors import CHART_PV_FILL_COLOR, CHART_PV_LINE_COLOR
 from ui.chart_slot_axis import (
     ChartSlotAxis,

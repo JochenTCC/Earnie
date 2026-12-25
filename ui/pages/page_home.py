@@ -24,10 +24,9 @@ from dataclasses import replace
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-import streamlit as st
-
 import config
 from runtime_store import cockpit_inputs as store
+from ui.frontend import st
 from ui import cockpit_cards as cards
 from ui import cockpit_day as day
 from ui import cockpit_demo as demo
@@ -39,7 +38,6 @@ from ui.cockpit_status import (
 )
 from ui.fragment_refresh import CHARTS_FRAGMENT_RUN_EVERY, STATUS_FRAGMENT_RUN_EVERY
 from ui.help_hint import render_page_title_with_help
-from ui.hexfield_component import hexfield as show_hexfield
 from ui.runtime_config import reload_runtime_config
 from ui.start_page_control import render_start_page_control
 
@@ -167,19 +165,38 @@ def _card():
     return st.container(border=True)
 
 
+def link_text(planned_at: datetime | None, connected: bool) -> str:
+    plan = f"Plan {planned_at:%H:%M}" if planned_at else "kein Plan"
+    link = "● verbunden" if connected else "○ keine Verbindung zur Anlage"
+    return f"{plan} · {link}"
+
+
 def _render_status_card(status: CockpitStatus, planned_at: datetime | None, connected: bool, now: datetime) -> None:
     with _card():
         st.markdown(f"### {status.icon} {status.sentence}")
         if status.reason:
             st.write(status.reason)
-        plan = f"Plan {planned_at:%H:%M}" if planned_at else "kein Plan"
-        link = "● verbunden" if connected else "○ keine Verbindung zur Anlage"
-        st.caption(f"{plan} · {link}")
+        st.caption(link_text(planned_at, connected))
 
 
 def _plain_markdown(text: str) -> str:
     """The user's names as they are, not read as Markdown."""
     return re.sub(r"([\\`*_\[\]$~<>|:#])", r"\\\1", text)
+
+
+def flow_hints(now: hexfield.EnergyNow) -> list[str]:
+    """Lines below the picture that explain values which may look wrong."""
+    hints = []
+    if any(c.kw is None for c in now.consumers):
+        hints.append("„kein Wert“: nicht gemessen, der Verbrauch steckt beim Haus.")
+    if now.below_zero_by_rounding:
+        hints.append("Haus unter 0: Das kommt nur vom Runden der Werte.")
+    elif now.rest_kw < 0:
+        hints.append(
+            "Haus unter 0: Die Geräte melden gerade mehr, als im Haus ankommt. "
+            "Meist kommen die Messwerte nur ein paar Sekunden versetzt an."
+        )
+    return hints
 
 
 def _render_flow_card(
@@ -197,21 +214,16 @@ def _render_flow_card(
 
             st.warning(dead_telemetry_warning_text())
             return
+        from ui.hexfield_component import hexfield as show_hexfield
+
         now = replace(picture, prices=cards.grid_prices(facts), cloud_pct=facts.cloud_pct)
         show_hexfield(hexfield.field_svg(now), key="cockpit_energy_now")
         if legend := hexfield.name_legend(now):
             st.caption(_plain_markdown(legend))
         if money := hexfield.money_text(now):
             st.caption(money)
-        if any(c.kw is None for c in now.consumers):
-            st.caption("„kein Wert“: nicht gemessen, der Verbrauch steckt beim Haus.")
-        if now.below_zero_by_rounding:
-            st.caption("Haus unter 0: Das kommt nur vom Runden der Werte.")
-        elif now.rest_kw < 0:
-            st.caption(
-                "Haus unter 0: Die Geräte melden gerade mehr, als im Haus ankommt. "
-                "Meist kommen die Messwerte nur ein paar Sekunden versetzt an."
-            )
+        for hint in flow_hints(now):
+            st.caption(hint)
 
 
 def _render_battery_level() -> None:
@@ -295,24 +307,30 @@ def _render_axis(facts: StatusFacts, state: dict | None, evs: list[dict], now: d
     st.caption("Preis: grün günstig, gelb mittel, rot teuer · 🔋 blau lädt, rot versorgt das Haus.")
 
 
+def plan_lines(facts: StatusFacts, now: datetime) -> list[str]:
+    """Next steps, price and sun of the plan card, one paragraph each."""
+    steps = cards.next_steps(facts)
+    lines = ["  \n".join(cards.step_label(step, now) for step in steps)] if steps else []
+    if not steps:
+        lines.append("Im Plan der nächsten 24 Stunden ändert sich nichts.")
+    if (view := cards.price_view(facts)) is not None:
+        lines.append(cards.price_line(view, now))
+    if (sun := cards.pv_days(facts)) is not None:
+        tomorrow = "noch offen" if sun.tomorrow_kwh is None else f"{sun.tomorrow_kwh:.0f} kWh"
+        lines.append(f"☀️ Sonne heute noch {sun.today_rest_kwh:.0f} kWh · morgen {tomorrow}")
+    return lines
+
+
 def _render_plan_card(facts: StatusFacts, state: dict | None, evs: list[dict], now: datetime) -> None:
     """„So plant Earnie“: next steps, price and sun, the time axis of the day to open."""
     if facts.no_plan:
         return  # the status card says there is no plan
-    steps = cards.next_steps(facts)
-    view = cards.price_view(facts)
-    sun = cards.pv_days(facts)
+    steps, *rest = plan_lines(facts, now)
     with _card():
         st.markdown("**So plant Earnie**")
-        if steps:
-            st.markdown("  \n".join(cards.step_label(step, now) for step in steps))
-        else:
-            st.caption("Im Plan der nächsten 24 Stunden ändert sich nichts.")
-        if view is not None:
-            st.write(cards.price_line(view, now))
-        if sun is not None:
-            tomorrow = "noch offen" if sun.tomorrow_kwh is None else f"{sun.tomorrow_kwh:.0f} kWh"
-            st.write(f"☀️ Sonne heute noch {sun.today_rest_kwh:.0f} kWh · morgen {tomorrow}")
+        (st.markdown if cards.next_steps(facts) else st.caption)(steps)
+        for line in rest:
+            st.write(line)
         with st.expander("Die nächsten 24 Stunden im Bild", key="cockpit_day_open"):
             _render_axis(facts, state, evs, now)
 
@@ -375,8 +393,8 @@ def render() -> None:
         _render_content()
 
 
-def _render_live(evs: list[dict], ev_lines: dict) -> None:
-    """Status sentence, picture and the live line of each EV card, all from the same reads."""
+def live_state(evs: list[dict]) -> tuple:
+    """(now, power, EV lives, picture, status, plan time, facts), all from the same reads."""
     now = _now()
     # The reads of one picture follow each other directly; loading the plan comes after them.
     power = _read_live_power()
@@ -390,7 +408,13 @@ def _render_live(evs: list[dict], ev_lines: dict) -> None:
             ev_kw=energy.kind_kw(picture.consumers, hexfield.KIND_EV, hexfield.KIND_WALLBOX),
             heat_kw=energy.kind_kw(picture.consumers, hexfield.KIND_HEAT),
         )
-    _render_status_card(cockpit_status(facts), planned_at, power is not None, now)
+    return now, power, lives, picture, cockpit_status(facts), planned_at, facts
+
+
+def _render_live(evs: list[dict], ev_lines: dict) -> None:
+    """Status sentence, picture and the live line of each EV card."""
+    now, power, lives, picture, status, planned_at, facts = live_state(evs)
+    _render_status_card(status, planned_at, power is not None, now)
     _render_flow_card(power, picture, facts)
     for ev in evs:
         cid = str(ev["id"])

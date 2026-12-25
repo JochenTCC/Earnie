@@ -18,11 +18,10 @@ from __future__ import annotations
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
-import streamlit as st
-
 import config
 from optimizer import cockpit_inputs_resolve as rule
 from runtime_store import cockpit_inputs as store
+from ui.frontend import st
 from ui import cockpit_demo as demo
 from ui.pv_snow_panel import fmt_moment
 
@@ -133,10 +132,15 @@ def next_deadline(clock: time, now: datetime) -> datetime:
     return first + timedelta(days=1)
 
 
+def apply_change(change) -> None:
+    """Load fresh, apply ``change(state, now)``, save (ValueError / OSError on failure)."""
+    _save_state(change(read_state(), _now()))
+
+
 def _write(change) -> None:
-    """Load fresh, apply ``change(state, now)``, save; errors go to the panel."""
+    """``apply_change`` for a widget callback; errors go to the panel."""
     try:
-        _save_state(change(read_state(), _now()))
+        apply_change(change)
         st.session_state.pop(_ERROR_KEY, None)
     except (ValueError, OSError) as exc:
         st.session_state[_ERROR_KEY] = str(exc)
@@ -149,11 +153,10 @@ def _cycle_deadline(state: dict, ev: dict, now: datetime) -> datetime:
     return deadline
 
 
-def _on_ready(ev: dict) -> None:
-    clock = st.session_state.get(_key(ev["id"], "ready"))
-    if not isinstance(clock, time):
-        return
+# --- changes, shared by the widgets below and the web UI (``ui/web/payload.py``) ---------------
 
+
+def ready_change(ev: dict, clock: time):
     def change(state, now):
         deadline = next_deadline(clock, now)
         qid = store.ev_qid(str(ev["id"]), store.KIND_READY_BY)
@@ -161,22 +164,20 @@ def _on_ready(ev: dict) -> None:
         # The daemon does the same each cycle; here at once, so the captions show the new end.
         return rule.follow_ready_by(state, str(ev["id"]), now, default=None)[0]
 
-    _write(change)
+    return change
 
 
-def _on_limit(ev: dict) -> None:
-    value = int(st.session_state.get(_key(ev["id"], "limit")))
-
+def limit_change(ev: dict, value: int):
     def change(state, now):
         qid = store.ev_qid(str(ev["id"]), store.KIND_LIMIT_SOC)
         return store.set_cockpit(
             state, qid, value, now=now, expires_at=_cycle_deadline(state, ev, now)
         )
 
-    _write(change)
+    return change
 
 
-def _charge_now_on(floor, origin: rule.Origin, limit) -> bool:
+def charge_now_on(floor, origin: rule.Origin, limit) -> bool:
     """Whether the immediate minimum (E3) means „Jetzt laden“, i.e. reaches the charge limit.
 
     A smarthome can hold a permanent lower minimum (e.g. 15 %), which is not „Jetzt laden“.
@@ -190,9 +191,7 @@ def _charge_now_on(floor, origin: rule.Origin, limit) -> bool:
     return float(floor) >= float(limit)
 
 
-def _on_charge_now(ev: dict) -> None:
-    on = bool(st.session_state.get(_key(ev["id"], "now")))
-
+def charge_now_change(ev: dict, on: bool):
     def change(state, now):
         limit, _origin = active_input(state, ev, store.KIND_LIMIT_SOC, now)
         if on and limit is None:
@@ -202,34 +201,31 @@ def _on_charge_now(ev: dict) -> None:
             # Back to the smarthome's own minimum; 0 only if that alone is „Jetzt laden“.
             cleared = store.clear_cockpit(state, qid)
             own, own_origin = active_input(cleared, ev, store.KIND_SOC_MIN_IMMEDIATE, now)
-            if not _charge_now_on(own, own_origin, limit):
+            if not charge_now_on(own, own_origin, limit):
                 return cleared
         floor = int(limit) if on else 0
         return store.set_cockpit(
             state, qid, floor, now=now, expires_at=_cycle_deadline(state, ev, now)
         )
 
-    _write(change)
+    return change
 
 
-def _on_reset_ev(ev: dict) -> None:
+def reset_ev_change(ev: dict):
     def change(state, now):
         del now
         for kind in store.EV_INPUT_KINDS:
             state = store.clear_cockpit(state, store.ev_qid(str(ev["id"]), kind))
         return state
 
-    _write(change)
+    return change
 
 
 def _return_moment(day: date, now: datetime) -> datetime:
     return datetime.combine(day, time(0, 0), tzinfo=now.tzinfo)
 
 
-def _on_absence() -> None:
-    on = bool(st.session_state.get(_key("absent")))
-    day = st.session_state.get(_key("absent_until"))
-
+def absence_change(on: bool, day: date | None):
     def change(state, now):
         if not on:
             return store.clear_cockpit(state, store.ABSENT_QID)
@@ -239,7 +235,33 @@ def _on_absence() -> None:
             state, store.ABSENT_QID, True, now=now, expires_at=_return_moment(day, now)
         )
 
-    _write(change)
+    return change
+
+
+# --- widget callbacks --------------------------------------------------------------------------
+
+
+def _on_ready(ev: dict) -> None:
+    clock = st.session_state.get(_key(ev["id"], "ready"))
+    if isinstance(clock, time):
+        _write(ready_change(ev, clock))
+
+
+def _on_limit(ev: dict) -> None:
+    _write(limit_change(ev, int(st.session_state.get(_key(ev["id"], "limit")))))
+
+
+def _on_charge_now(ev: dict) -> None:
+    _write(charge_now_change(ev, bool(st.session_state.get(_key(ev["id"], "now")))))
+
+
+def _on_reset_ev(ev: dict) -> None:
+    _write(reset_ev_change(ev))
+
+
+def _on_absence() -> None:
+    on = bool(st.session_state.get(_key("absent")))
+    _write(absence_change(on, st.session_state.get(_key("absent_until"))))
 
 
 def _on_reset_file() -> None:
@@ -248,6 +270,19 @@ def _on_reset_file() -> None:
         st.session_state.pop(_ERROR_KEY, None)
     except OSError as exc:
         st.session_state[_ERROR_KEY] = str(exc)
+
+
+def ready_caption(known: bool, origin: rule.Origin, now: datetime) -> str:
+    if not known and origin.origin == rule.ORIGIN_HOUSE_PROFILE:
+        return "Heute kein Ladeplan im Hausprofil"
+    return origin_label(origin, now)
+
+
+def charge_now_caption(floor, origin: rule.Origin, on: bool, now: datetime) -> str:
+    label = origin_label(origin, now)
+    if floor and not on:
+        return f"Bis mindestens {int(floor)} % lädt Earnie immer sofort · {label}"
+    return label
 
 
 def _render_ready(state: dict, ev: dict, now: datetime) -> rule.Origin:
@@ -259,14 +294,11 @@ def _render_ready(state: dict, ev: dict, now: datetime) -> rule.Origin:
     st.time_input(
         "Fertig um", key=key, step=timedelta(minutes=15), on_change=_on_ready, args=(ev,)
     )
-    if not known and origin.origin == rule.ORIGIN_HOUSE_PROFILE:
-        st.caption("Heute kein Ladeplan im Hausprofil")
-    else:
-        st.caption(origin_label(origin, now))
+    st.caption(ready_caption(known, origin, now))
     return origin
 
 
-def _limit_options(limit: int, origin: rule.Origin) -> list[int]:
+def limit_options(limit: int, origin: rule.Origin) -> list[int]:
     """The steps plus the value in force and the smarthome's own, which can lie between them."""
     own = origin.smarthome_value
     return sorted({*_LIMIT_STEPS, limit, *(() if own is None else (int(own),))})
@@ -283,7 +315,7 @@ def _render_limit(ev: dict, limit, origin: rule.Origin, now: datetime) -> None:
     st.session_state[key] = int(limit)
     st.select_slider(
         "Ladeziel (%)",
-        options=_limit_options(int(limit), origin),
+        options=limit_options(int(limit), origin),
         key=key,
         on_change=_on_limit,
         args=(ev,),
@@ -296,7 +328,7 @@ def _render_charge_now(state: dict, ev: dict, now: datetime, *, limit) -> rule.O
     A smarthome minimum below the limit is shown as its own line, not as switched on."""
     key = _key(str(ev["id"]), "now")
     floor, origin = active_input(state, ev, store.KIND_SOC_MIN_IMMEDIATE, now)
-    on = _charge_now_on(floor, origin, limit)
+    on = charge_now_on(floor, origin, limit)
     st.session_state[key] = on
     st.toggle(
         "⚡ Jetzt laden (bis zum Ladeziel, ohne auf günstigen Strom zu warten)",
@@ -305,10 +337,7 @@ def _render_charge_now(state: dict, ev: dict, now: datetime, *, limit) -> rule.O
         on_change=_on_charge_now,
         args=(ev,),
     )
-    label = origin_label(origin, now)
-    if floor and not on:
-        label = f"Bis mindestens {int(floor)} % lädt Earnie immer sofort · {label}"
-    st.caption(label)
+    st.caption(charge_now_caption(floor, origin, on, now))
     return origin
 
 
