@@ -11,23 +11,29 @@
 <body>
 <header>
   <strong>Earnie</strong>
-  <nav aria-label="Seiten"><a href="#cockpit">🏡 Cockpit</a><a href="#monitor">🔋 Monitor</a></nav>
+  <nav aria-label="Seiten" id="pages"></nav>
   <span id="offline" role="status" hidden></span>
 </header>
+
+<div id="shell-notices"></div>
 
 <main id="cockpit" hidden>
   <h1 data-md="title"></h1>
   <p class="caption" data-md="savings_line"></p>
-  <p class="notice warning" id="cockpit-error" role="alert" hidden></p>
+  <p class="notice error" id="cockpit-error" role="alert" hidden></p>
+  <button id="reset-inputs" hidden>Eingaben zurücksetzen</button>
+  <p class="notice" id="cockpit-message" role="status" hidden></p>
   <section class="card"><h2 id="status-line"></h2><p id="status-reason"></p><p class="caption" id="status-link"></p></section>
   <section class="card"><h3>Energie gerade</h3><p class="notice warning" id="flow-warning" hidden></p><div id="flow"></div><div class="caption" id="flow-captions"></div></section>
   <div id="evs"></div>
+  <section class="card" id="wallboxes" hidden></section>
   <section class="card" id="absence" hidden>
     <h3>🏖️ Abwesenheit</h3>
     <label class="switch"><input type="checkbox" id="absent"> Ich bin verreist</label>
     <label>Zurück am <input type="date" id="absent-until"></label>
     <p class="caption" id="absent-caption"></p>
   </section>
+  <section class="card" id="snow" hidden></section>
   <section class="card" id="plan" hidden>
     <h3>So plant Earnie</h3>
     <div id="plan-lines"></div>
@@ -62,5 +68,6 @@
   <hr>
   <p class="caption" id="countdown"></p>
 </main>
+<footer id="footer"></footer>
 </body>
 </html>

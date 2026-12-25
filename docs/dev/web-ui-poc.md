@@ -1,6 +1,6 @@
 # Web UI POC: Cockpit and Monitor drawn in the browser
 
-Status: proof of concept (2026-12-25), off by default. Question: how much memory does Earnie save when the browser draws the pages instead of a Streamlit process, and what would a complete rebuild bring?
+Status: proof of concept (2026-12-25), off by default; continued in [web-ui.md](web-ui.md), which describes the current state. Question: how much memory does Earnie save when the browser draws the pages instead of a Streamlit process, and what would a complete rebuild bring?
 
 ## Result
 

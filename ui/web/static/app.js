@@ -1,8 +1,8 @@
 'use strict';
-// Web pages Cockpit and Monitor (POC). The daemon sends data, this script draws them.
+// Web UI. The daemon sends data, this script draws them.
 
 const $ = (id) => document.getElementById(id);
-const state = { page: null, meta: null, window: { cycle: 0, segment: 0 }, anchor: null, timers: [], axis: null, busy: new Set() };
+const state = { page: null, meta: null, window: { cycle: 0, segment: 0 }, anchor: null, timers: [], axis: null, busy: new Set(), weekOpen: new Set() };
 
 // Everything goes through here before it becomes HTML: names come from the user's configuration.
 const escapeHtml = (text) => String(text).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -10,7 +10,9 @@ const markdown = (text) => escapeHtml(text ?? '')
   .replace(/:small\[(.*?)\]/g, '<small>$1</small>')
   .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
   .replace(/`(.+?)`/g, '<code>$1</code>')
-  .replace(/ {2}\n/g, '<br>');
+  .replace(/\[([^\]]+)\]\((https:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')
+  .replace(/ {2}\n/g, '<br>')
+  .replace(/\n\n/g, '<br>');
 const paragraphs = (lines) => (lines ?? []).map((line) => `<p>${markdown(line)}</p>`).join('');
 
 function show(element, text) {
@@ -89,6 +91,74 @@ async function loadCockpitLive() {
   }
 }
 
+// --- weekly plan, wallboxes, snow switch ------------------------------------------------------
+
+const lastDayPlan = {}; // the plan of a day type before it was switched off, for switching it on again
+
+function weekPlan(ev) {
+  const box = document.createElement('details');
+  box.className = 'week';
+  box.open = state.weekOpen.has(ev.id);
+  box.addEventListener('toggle', () => { if (box.isConnected) state.weekOpen[box.open ? 'add' : 'delete'](ev.id); });
+  const { error, intro, days = [] } = ev.week;
+  box.innerHTML = '<summary>📅 Jede Woche (Hausprofil)</summary>'
+    + (error ? `<p class="notice error">${markdown(error)}</p>` : `<p class="caption">${markdown(intro)}</p>`);
+  for (const day of days) {
+    const key = `${ev.id}/${day.day}`;
+    if (day.block) lastDayPlan[key] = day.block;
+    const last = lastDayPlan[key], ready = day.on || !last ? day.ready : last.ready_by_hour % 24;
+    const hours = Array.from({ length: 24 }, (_, h) => `<option value="${h}"${h === ready ? ' selected' : ''}>${String(h).padStart(2, '0')}:00</option>`).join('');
+    const row = document.createElement('div');
+    row.className = 'day';
+    row.innerHTML = `<label class="switch"><input type="checkbox"${day.on ? ' checked' : ''}> ${escapeHtml(day.label)}</label>
+      <label>Fertig um <select${day.on ? '' : ' disabled'}>${hours}</select></label><p class="caption">${escapeHtml(day.caption ?? '')}</p>`;
+    row.querySelector('input').addEventListener('change', (e) => save({ kind: 'week', ev: ev.id, day: day.day, on: e.target.checked, restore: last ?? null }));
+    row.querySelector('select').addEventListener('change', (e) => save({ kind: 'week', ev: ev.id, day: day.day, ready: Number(e.target.value) }));
+    box.append(row);
+  }
+  return box;
+}
+
+function showWallboxes(data) {
+  const box = $('wallboxes');
+  box.hidden = !data;
+  if (!data) return;
+  const chosen = Object.fromEntries([...box.querySelectorAll('select')].map((s) => [s.name, s.value]));
+  box.innerHTML = '<h3>🔌 Wallboxen</h3>';
+  for (const row of data.rows) {
+    const part = document.createElement('div');
+    part.className = 'wallbox';
+    part.innerHTML = `<p>${markdown(row.text)}</p>${row.note ? `<p class="caption">${escapeHtml(row.note)}</p>` : ''}`;
+    if (row.choices.length) {
+      const name = `${row.id}/${row.session}`;
+      const options = row.choices.map(([id, label]) => `<option value="${escapeHtml(id)}"${chosen[name] === id ? ' selected' : ''}>${escapeHtml(label)}</option>`).join('');
+      part.insertAdjacentHTML('beforeend', `<div class="pick"><label>Welches Auto steht hier? <select name="${escapeHtml(name)}">${options}</select></label><button>Zuordnen</button></div>`);
+      part.querySelector('button').addEventListener('click', () => save(
+        { kind: 'wallbox', wallbox: row.id, ev: part.querySelector('select').value, session: String(row.session) },
+        'Auswahl gesendet – Earnie übernimmt sie gleich.',
+      ));
+    }
+    box.append(part);
+  }
+  box.insertAdjacentHTML('beforeend', `<div class="caption">${paragraphs(data.captions)}</div>`);
+}
+
+function showSnow(data) {
+  const box = $('snow');
+  box.hidden = !data;
+  if (!data) return;
+  box.innerHTML = `<h3>❄️ Schnee auf der PV</h3>${data.error ? `<p class="notice error">${markdown(data.error)}</p><button>${escapeHtml(data.reset)}</button>` : ''}`
+    + (data.hint ? `<p class="caption">${escapeHtml(data.hint)}</p>` : '');
+  box.querySelector('button')?.addEventListener('click', () => save({ kind: 'snow_reset' }));
+  for (const plane of data.planes) {
+    const part = document.createElement('div');
+    part.innerHTML = `<label class="switch"><input type="checkbox"${plane.on ? ' checked' : ''}> ${escapeHtml(plane.label)}</label><p class="caption">${escapeHtml(plane.caption ?? '')}</p>`;
+    part.querySelector('input').addEventListener('change', (e) => save({ kind: 'snow', plane: plane.id, on: e.target.checked }));
+    box.append(part);
+  }
+  box.insertAdjacentHTML('beforeend', `<div class="caption">${paragraphs([data.help, ...data.notes].filter(Boolean))}</div>`);
+}
+
 function evCard(ev) {
   const card = document.createElement('section');
   card.className = 'card';
@@ -97,7 +167,7 @@ function evCard(ev) {
   card.innerHTML = `<h3>🚗 ${escapeHtml(ev.label)}<span class="live"></span></h3>`;
   card.querySelector('.live').textContent = live;
   const v = ev.inputs;
-  if (!v) return card;
+  if (!v) { card.append(weekPlan(ev)); return card; }
   const options = v.limit_options.map((n) => `<option value="${n}"${n === v.limit ? ' selected' : ''}>${n} %</option>`).join('');
   card.insertAdjacentHTML('beforeend', `
     <p class="caption">Nur bis zur nächsten Fertig-Zeit – danach gilt wieder der Wochenplan.</p>
@@ -113,16 +183,20 @@ function evCard(ev) {
   field('limit')?.addEventListener('change', (e) => save({ kind: 'limit', ev: ev.id, value: Number(e.target.value) }));
   field('charge_now').addEventListener('change', (e) => save({ kind: 'charge_now', ev: ev.id, on: e.target.checked }));
   field('reset')?.addEventListener('click', () => save({ kind: 'reset', ev: ev.id }));
+  card.append(weekPlan(ev));
   return card;
 }
 
-const editing = () => document.activeElement?.closest('#evs, #absence') && document.activeElement.matches('input, select');
+const editing = () => document.activeElement?.closest('#evs, #absence, #wallboxes, #snow') && document.activeElement.matches('input, select');
 
 function showCockpitPage(data, { force = false } = {}) {
   document.querySelector('[data-md=title]').innerHTML = markdown(data.title);
   document.querySelector('[data-md=savings_line]').innerHTML = markdown(data.savings_line);
   if (force || !editing()) {
     show($('cockpit-error'), data.error);
+    $('reset-inputs').hidden = !data.error;
+    showWallboxes(data.wallboxes);
+    showSnow(data.snow);
     $('evs').replaceChildren(...data.evs.map(evCard));
     const absence = data.absence;
     $('absence').hidden = !absence;
@@ -142,18 +216,23 @@ function showCockpitPage(data, { force = false } = {}) {
 
 const loadCockpitPage = async () => showCockpitPage(await api('api/cockpit/page'));
 
-async function save(change) {
+async function save(change, done = null) {
   try {
     const data = await api('api/input', {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Earnie-Web': '1' }, body: JSON.stringify(change),
     });
     await showCockpitPage(data, { force: true });
+    show($('cockpit-message'), data.message ?? done);
   } catch (error) {
     // The fields go back to what is stored, the message says why.
-    await loadCockpitPage().catch(() => {});
+    // Forced, because the refused field still has the focus.
+    await api('api/cockpit/page').then((data) => showCockpitPage(data, { force: true })).catch(() => {});
+    show($('cockpit-message'), null);
     show($('cockpit-error'), error.message);
   }
   run(loadCockpitLive);
+  // The daemon plans again now; show its answer before the next regular refresh.
+  if (change.kind === 'week' || change.kind === 'wallbox') setTimeout(() => { if (state.page === 'cockpit') run(loadCockpitPage); }, 8000);
 }
 
 async function loadCockpitSavings() {
@@ -229,9 +308,22 @@ async function run(load, ...args) {
   }
 }
 
+async function loadNotices() {
+  const list = await api('api/notices');
+  $('shell-notices').innerHTML = list.map((n) => `<p class="notice ${escapeHtml(n.kind)}">${markdown(n.text)}</p>`).join('');
+}
+
+const TITLES = { cockpit: '🏡 Cockpit', monitor: '🔋 Monitor' };
+function showFrame() {
+  const { pages, attribution, links } = state.meta;
+  $('pages').innerHTML = pages.map((page) => `<a href="#${page}">${TITLES[page]}</a>`).join('');
+  $('footer').innerHTML = `<p class="${attribution.unofficial ? 'notice warning' : attribution.bound ? 'bound' : 'unbound'}">${markdown(attribution.text)}</p>`
+    + `<p>${Object.entries(links).map(([label, url]) => markdown(`[${label}](${url})`)).join(' · ')}</p>`;
+}
+
 const PAGES = {
-  cockpit: { status: [loadCockpitLive], charts: [loadCockpitPage, loadCockpitSavings] },
-  monitor: { status: [loadMonitorLive], charts: [loadMonitorCharts] },
+  cockpit: { status: [loadCockpitLive], charts: [loadCockpitPage, loadCockpitSavings, loadNotices] },
+  monitor: { status: [loadMonitorLive], charts: [loadMonitorCharts, loadNotices] },
 };
 const refresh = (kind) => PAGES[state.page][kind].forEach((load) => run(load));
 
@@ -245,7 +337,7 @@ function schedule() {
 
 async function open() {
   const wanted = location.hash.slice(1);
-  state.page = PAGES[wanted] ? wanted : state.meta.start_page;
+  state.page = state.meta.pages.includes(wanted) ? wanted : state.meta.start_page;
   for (const page of Object.keys(PAGES)) $(page).hidden = page !== state.page;
   for (const link of document.querySelectorAll('nav a')) {
     if (link.hash === `#${state.page}`) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
@@ -257,6 +349,7 @@ async function open() {
   schedule();
 }
 
+$('reset-inputs').addEventListener('click', () => save({ kind: 'reset_file' }));
 $('absent').addEventListener('change', (e) => save({ kind: 'absence', on: e.target.checked, until: $('absent-until').value }));
 $('absent-until').addEventListener('change', (e) => { if ($('absent').checked && e.target.value) save({ kind: 'absence', on: true, until: e.target.value }); });
 $('axis-box').addEventListener('toggle', () => { if ($('axis-box').open) run(async () => draw($('axis'), state.axis)); });
@@ -278,5 +371,6 @@ document.addEventListener('visibilitychange', () => { if (!state.meta) return; s
     setTimeout(start, 5000);
     return;
   }
+  showFrame();
   await open();
 })();

@@ -9,6 +9,7 @@ so an automatic release shows up unticked on the next rerun; writes run only in 
 """
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -74,25 +75,30 @@ def _checkbox_key(plane: str) -> str:
     return f"{_CHECKBOX_PREFIX}{plane}"
 
 
+def set_snow(plane: str, covered: bool) -> None:
+    """Mark or release one plane (ValueError / OSError on failure)."""
+    state, now = pv_snow_state.load_state(), _now()
+    if covered:
+        state = pv_snow_state.activate(state, [plane], now=now, set_by="ui")
+    else:
+        state = pv_snow_state.release(state, [plane], now=now, reason=pv_snow_state.REASON_MANUAL)
+    pv_snow_state.save_state(state)
+
+
+def reset_state() -> None:
+    pv_snow_state.save_state(pv_snow_state.empty_state())
+
+
 def _on_toggle(plane: str) -> None:
-    ticked = bool(st.session_state.get(_checkbox_key(plane)))
     try:
-        state = pv_snow_state.load_state()
-        now = _now()
-        if ticked:
-            state = pv_snow_state.activate(state, [plane], now=now, set_by="ui")
-        else:
-            state = pv_snow_state.release(
-                state, [plane], now=now, reason=pv_snow_state.REASON_MANUAL
-            )
-        pv_snow_state.save_state(state)
+        set_snow(plane, bool(st.session_state.get(_checkbox_key(plane))))
     except (ValueError, OSError) as exc:
         st.session_state[_ERROR_KEY] = str(exc)
 
 
 def _on_reset_broken_file() -> None:
     try:
-        pv_snow_state.save_state(pv_snow_state.empty_state())
+        reset_state()
     except OSError as exc:
         st.session_state[_ERROR_KEY] = str(exc)
 
@@ -141,17 +147,17 @@ def _planes_without_own_measurement(planes: list[str]) -> list[str] | None:
     ]
 
 
-def _render_recent(state: dict, names: dict[str, str], now: datetime) -> None:
+def _recent_text(state: dict, names: dict[str, str], now: datetime) -> str | None:
     today = [
         h
         for h in state["history"]
         if datetime.fromisoformat(h["ended"]).astimezone(now.tzinfo).date() == now.date()
     ]
     if not today:
-        return
+        return None
     last = today[-1]
     ended = datetime.fromisoformat(last["ended"]).astimezone(now.tzinfo)
-    st.caption(
+    return (
         f"Schnee-Schalter für {names.get(last['plane'], last['plane'])} um "
         f"{ended.strftime('%H:%M')} beendet: {_REASON_DE.get(last['reason'], last['reason'])}."
     )
@@ -172,83 +178,114 @@ def _visible_without_marked_plane(now: datetime) -> tuple[bool, str | None]:
         )
 
 
-def _render_plane(
+PLANE_HELP = (
+    "Earnie plant dieses PV-Feld ohne Ertrag, bis die PV wieder liefert, ein "
+    "Tag ohne Frost war oder spätestens 14 Tage."
+)
+RESET_LABEL = "Schnee-Schalter-Zustand zurücksetzen"
+
+
+@dataclass(frozen=True)
+class PlaneSwitch:
+    plane: str
+    label: str
+    covered: bool
+    caption: str | None
+
+
+@dataclass(frozen=True)
+class SnowView:
+    """What the panel shows; ``error``: the state file is broken, only its reset is offered."""
+
+    planes: tuple[PlaneSwitch, ...] = ()
+    hint: str | None = None
+    notes: tuple[str, ...] = ()
+    error: str | None = None
+
+
+def _plane_switch(
     plane: str,
     label: str,
     state: dict,
-    active: set[str],
     ends: dict[str, tuple[datetime, str]],
     now: datetime,
-) -> None:
-    key = _checkbox_key(plane)
-    # The file is the truth (automatic release, other browser tab, daemon).
-    st.session_state[key] = plane in active
-    st.checkbox(
-        f"❄️ {label} verschneit",
-        key=key,
-        on_change=_on_toggle,
-        args=(plane,),
-        help=(
-            "Earnie plant dieses PV-Feld ohne Ertrag, bis die PV wieder liefert, ein "
-            "Tag ohne Frost war oder spätestens 14 Tage."
-        ),
-    )
-    if plane in active:
+) -> PlaneSwitch:
+    caption = None
+    if plane in ends:
         since = datetime.fromisoformat(state["planes"][plane]["since"])
         end, reason = ends[plane]
-        st.caption(
+        caption = (
             f"seit {fmt_moment(since, now)} · Planung ohne PV bis "
             f"{fmt_moment(end, now, is_end=True)} – {_END_REASON_DE.get(reason, reason)}"
         )
+    return PlaneSwitch(plane, f"❄️ {label} verschneit", plane in ends, caption)
 
 
-def render_pv_snow_panel() -> None:
+def _render_plane(switch: PlaneSwitch) -> None:
+    key = _checkbox_key(switch.plane)
+    # The file is the truth (automatic release, other browser tab, daemon).
+    st.session_state[key] = switch.covered
+    st.checkbox(switch.label, key=key, on_change=_on_toggle, args=(switch.plane,), help=PLANE_HELP)
+    if switch.caption:
+        st.caption(switch.caption)
+
+
+def snow_view() -> SnowView | None:
+    """The panel's content; ``None`` without a markable plane."""
     pv_systems = list(config.get_planning_pv_systems())
     options = plane_options(pv_systems)
     if not options:
-        return
+        return None
     names = {str(p["id"]): str(p.get("label") or p["id"]) for p in pv_systems}
-    error = st.session_state.pop(_ERROR_KEY, None)
-    if error:
-        st.error(error)
     now = _now()
     try:
         state = pv_snow_state.load_state()
     except (ValueError, OSError) as exc:
-        st.error(
+        return SnowView(error=(
             f"Schnee-Schalter: Zustand nicht lesbar ({exc}). Earnie plant ohne "
             "Schnee-Schalter, bis die Datei repariert oder zurückgesetzt ist."
-        )
-        st.button(
-            "Schnee-Schalter-Zustand zurücksetzen",
-            key="pv_snow_reset_broken",
-            on_click=_on_reset_broken_file,
-        )
-        return
+        ))
+    recent = _recent_text(state, names, now)
+    notes = [recent] if recent else []
     active = set(pv_snow_state.active_factors(state, now=now))
+    hint = None
     if not active:
         visible, hint = _visible_without_marked_plane(now)
         if not visible:
             # The checkboxes are not needed, but today's end stays readable.
-            _render_recent(state, names, now)
-            return
-        if hint:
-            st.caption(hint)
+            return SnowView(notes=tuple(notes))
     ends = _planned_ends(state, now) if active else {}
-    items = list(options.items())
-    per_row = min(len(items), _COLUMNS_PER_ROW)
-    for row_start in range(0, len(items), per_row):
-        row = items[row_start : row_start + per_row]
-        for column, (plane, label) in zip(st.columns(per_row), row):
-            with column:
-                _render_plane(plane, label, state, active, ends, now)
     unmeasured = _planes_without_own_measurement(sorted(active))
     if unmeasured:
-        st.caption(
+        notes.insert(
+            0,
             "Ohne eigene Leistungsmessung ("
             + ", ".join(names.get(p, p) for p in unmeasured)
             + ") prüft Earnie die Freigabe über die Summe des Wechselrichters. Für eine "
             "Freigabe je Feld in der Signalliste das Signal "
-            "`pv.<Kennung>.sens_pv_production_active` aktivieren."
+            "`pv.<Kennung>.sens_pv_production_active` aktivieren.",
         )
-    _render_recent(state, names, now)
+    switches = tuple(_plane_switch(pid, label, state, ends, now) for pid, label in options.items())
+    return SnowView(planes=switches, hint=hint, notes=tuple(notes))
+
+
+def render_pv_snow_panel() -> None:
+    view = snow_view()
+    if view is None:
+        return
+    if error := st.session_state.pop(_ERROR_KEY, None):
+        st.error(error)
+    if view.error:
+        st.error(view.error)
+        st.button(RESET_LABEL, key="pv_snow_reset_broken", on_click=_on_reset_broken_file)
+        return
+    if view.hint:
+        st.caption(view.hint)
+    per_row = min(len(view.planes), _COLUMNS_PER_ROW)
+    for row_start in range(0, len(view.planes), _COLUMNS_PER_ROW):
+        row = view.planes[row_start : row_start + _COLUMNS_PER_ROW]
+        for column, switch in zip(st.columns(per_row), row):
+            with column:
+                _render_plane(switch)
+    for note in view.notes:
+        st.caption(note)

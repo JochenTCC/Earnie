@@ -13,15 +13,22 @@ the plan of the example EV lives in the browser session (``ui/cockpit_demo.py``)
 """
 from __future__ import annotations
 
-import streamlit as st
-
 import config
 from house_config import ev_week_plan as plan
 from ui import cockpit_demo as demo
+from ui.frontend import st
 
 _ERROR_KEY = "cockpit_week_plan_error"
 _KEY = "cockpit_week::"
 _HOURS = list(range(24))
+INTRO = (
+    "Dauerhafte Einstellung: gilt jede Woche, bis du sie wieder änderst. "
+    "Für eine einmalige Ausnahme die Eingaben oben nutzen."
+)
+NO_REST_SOC = (
+    "Kein tägliches Laden an diesem Tagtyp: Im Hauskonfigurator fehlt der Rest-SOC "
+    "(E-Auto → Ladeplan)."
+)
 
 
 def _key(ev_id: str, day_key: str, field: str) -> str:
@@ -42,6 +49,11 @@ def _active_profile_id() -> str:
     return profile_id
 
 
+def save_to_profile(ev_id: str, day_key: str, **change) -> None:
+    """Change one day type in the house profile (raises on failure)."""
+    plan.save_day_plan(_house_path(), _active_profile_id(), ev_id, day_key, **change)
+
+
 def _save(ev_id: str, day_key: str, **change) -> None:
     from runtime_store.shadow.errors import ConfigReadOnlyError
 
@@ -49,7 +61,7 @@ def _save(ev_id: str, day_key: str, **change) -> None:
         if demo.active():
             demo.save_week_day_plan(ev_id, day_key, **change)
         else:
-            plan.save_day_plan(_house_path(), _active_profile_id(), ev_id, day_key, **change)
+            save_to_profile(ev_id, day_key, **change)
             config.reload_config()
         st.session_state.pop(_ERROR_KEY, None)
     except (ValueError, KeyError, OSError, ConfigReadOnlyError) as exc:
@@ -82,13 +94,23 @@ def _assumptions(block: dict) -> str:
     return f"Angenommen: {arrival} mit {soc} % Ladestand (Rest-SOC im Hauskonfigurator)"
 
 
+def day_caption(block: dict | None) -> str | None:
+    if block is None:
+        return None
+    return NO_REST_SOC if block.get("daily_rest_soc") is None else _assumptions(block)
+
+
+def ready_hour(shown: dict) -> int:
+    return int(shown.get("ready_by_hour", 0)) % 24
+
+
 def _render_day(ev_id: str, day_key: str, block: dict | None) -> None:
     on_key = _key(ev_id, day_key, "on")
     ready_key = _key(ev_id, day_key, "ready")
     st.session_state[on_key] = block is not None
     last = _last_plan(ev_id, day_key, block)
     shown = block or last or plan.DEFAULT_DAY_PLANS[day_key]
-    st.session_state[ready_key] = int(shown.get("ready_by_hour", 0)) % 24
+    st.session_state[ready_key] = ready_hour(shown)
     col_day, col_ready = st.columns([2, 1])
     with col_day:
         st.toggle(
@@ -112,18 +134,11 @@ def _render_day(ev_id: str, day_key: str, block: dict | None) -> None:
             on_change=_on_ready,
             args=(ev_id, day_key),
         )
-    if block is None:
-        return
-    if block.get("daily_rest_soc") is not None:
-        st.caption(_assumptions(block))
-    else:
-        st.caption(
-            "Kein tägliches Laden an diesem Tagtyp: Im Hauskonfigurator fehlt der Rest-SOC "
-            "(E-Auto → Ladeplan)."
-        )
+    if caption := day_caption(block):
+        st.caption(caption)
 
 
-def _read_blocks(ev_id: str) -> dict[str, dict | None]:
+def read_blocks(ev_id: str) -> dict[str, dict | None]:
     if demo.active():
         return {d: demo.week_day_plan(ev_id, d) for d in plan.DAY_KEYS}
     from house_config.profiles_store import _read_json
@@ -137,15 +152,12 @@ def render_week_plan(ev: dict) -> None:
     """The weekly plan of one EV (house profile), below its exceptions."""
     ev_id = str(ev["id"])
     with st.expander("📅 Jede Woche (Hausprofil)"):
-        st.caption(
-            "Dauerhafte Einstellung: gilt jede Woche, bis du sie wieder änderst. "
-            "Für eine einmalige Ausnahme die Eingaben oben nutzen."
-        )
+        st.caption(INTRO)
         error = st.session_state.get(_ERROR_KEY)
         if error:
             st.error(error)
         try:
-            blocks = _read_blocks(ev_id)
+            blocks = read_blocks(ev_id)
         except (ValueError, KeyError, OSError) as exc:
             st.error(f"Wochenplan nicht lesbar: {exc}")
             return

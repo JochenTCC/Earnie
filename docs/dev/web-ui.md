@@ -1,0 +1,56 @@
+# Web UI without Streamlit
+
+Status: in work on branch `claude/epic-thompson-9aapz9` (decided 2026-12-25: stays on the branch until further notice, not merged to `main`). Goal: Earnie runs on a 1 GB box without Streamlit; a reserve smaller than 25 % is accepted. Measurements and the reasons: [web-ui-poc.md](web-ui-poc.md).
+
+## Decisions
+
+- The daemon serves the UI (`ui/web/`), one process. The browser draws; there is no build step and no JavaScript framework.
+- Pages are rebuilt one at a time, each complete before the next. The Streamlit pages stay and share texts and rules with the web pages, so both can be compared and `main` can go on.
+- The **Monitor** is only in the expert version (`EARNIE_WEB_UI_EXPERT=1`). What a household needs from it moved to the web Cockpit: wallbox assignment, PV snow switch, plant notices.
+- The tariff editor of Earnie-TarEd (its own Streamlit UI, embedded in Earnie) is rebuilt too, on the branch of the same name in that repo. Otherwise Streamlit stays installed.
+- Scenario Explorer, price forecast (Dev) and the example house (`EARNIE_COCKPIT_DEMO`) stay Streamlit-only; none of them runs on the box.
+
+## Start
+
+| Variable | Effect |
+| --- | --- |
+| `EARNIE_UI=web` | The container's command starts the daemon with the web UI and no Streamlit (`scripts/run_web.py`); the health check asks the web UI. Default `streamlit` |
+| `EARNIE_WEB_UI_PORT` | Port. With `EARNIE_UI=web` by default the port of Streamlit; without it, setting the port runs the web UI next to Streamlit |
+| `EARNIE_WEB_UI_EXPERT=1` | Adds the Monitor |
+
+Wrong values stop the start.
+
+## Pages
+
+| # | Page | State |
+| --- | --- | --- |
+| 1 | Cockpit, page frame (notices, attribution, links), start without Streamlit | done 2026-12-25 |
+| 2 | Manual devices (`page_devices`) | open |
+| 3 | Optimizer service (`page_daemon`), logs, backup and support package | open |
+| 4 | Smarthome backend (`page_smarthome_backend`) | open |
+| 5 | EHAL-Com (`page_loxone_debug`) | open |
+| 6 | House configurator (`page_house_config`) | open |
+| 7 | Setup assistant (`page_setup_assistant`), first start without a configuration | open |
+| 8 | Tariffs (`page_tariffs`) and the Earnie-TarEd editor | open |
+| 9 | Scenario configurator (`page_scenario_editor`): what the box needs of it | open |
+| 10 | Analysis of consumption and costs (`page_consumer_analysis`) | open |
+| 11 | Configuration migration (`page_config_migration`) | open |
+| 12 | Packaging: image without Streamlit, Plotly and `pyarrow`; Home Assistant ingress | open |
+
+Until 7 and 11 are done, a new installation and a pending migration need Streamlit once; `run_web.py` says so for the migration.
+
+Memory after page 1 (PC lab, started with `EARNIE_UI=web`, right after a browser pass): 180 MB PSS for all of Earnie, 359 MB with Streamlit in the POC comparison.
+
+## Rules for a page
+
+- `ui/web/payload.py`, `panels.py` and `shell.py` return JSON types and never render. A text or rule both UIs need lives in the Streamlit module as a function without `st`.
+- The daemon's configuration is not reloaded from a request, because a cycle may be running. A change of the configuration is saved to its file, then a run is requested; every run reads the files again.
+- Every write goes through `POST /api/input`, checks its input and answers with the page as it is now. A refused input shows the stored value again.
+- Tests: rules and refusals per page (`tests/test_web_ui_<page>.py`), equality with the Streamlit content where both show the same (`tests/test_web_ui_poc.py`), one pass in a real browser on desktop and phone.
+
+## Left out of the Cockpit
+
+- Example house (see above) and the start page button: without the Monitor there is nothing to choose; in the expert version `ui.start_page` still applies.
+- "Support Earnie" button and contact form: planned with page 3.
+
+There is no login, as in the Streamlit UI: the port belongs in the home network only.

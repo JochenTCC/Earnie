@@ -1,6 +1,6 @@
-"""Web pages Cockpit and Monitor, served by the daemon (POC, ``docs/dev/web-ui-poc.md``).
+"""Web UI served by the daemon, without Streamlit (``docs/dev/web-ui.md``).
 
-Off by default; ``EARNIE_WEB_UI_PORT`` switches it on. The browser draws the charts, the daemon
+Off by default; ``EARNIE_WEB_UI_PORT`` switches it on (``scripts/run_web.py`` sets it). The browser draws the charts, the daemon
 only sends their data, so neither Streamlit nor Plotly is loaded here.
 
 All answers are built one after the other in one thread: several windows then do not multiply
@@ -31,6 +31,7 @@ from urllib.parse import parse_qsl, urlsplit
 logger = logging.getLogger(__name__)
 
 PORT_ENV = "EARNIE_WEB_UI_PORT"
+EXPERT_ENV = "EARNIE_WEB_UI_EXPERT"
 WRITE_HEADER = "X-Earnie-Web"
 MAX_BODY_BYTES = 4096
 CACHED_ANSWERS = 4
@@ -57,6 +58,14 @@ def configured_port() -> int | None:
     if not raw.isdecimal() or not 1 <= int(raw) <= 65535:
         raise ValueError(f"{PORT_ENV} muss ein Port von 1 bis 65535 sein (ist {raw!r}).")
     return int(raw)
+
+
+def is_expert() -> bool:
+    """Expert version: adds the Monitor. ``1`` on, unset / empty / ``0`` off, else an error."""
+    raw = os.environ.get(EXPERT_ENV, "").strip()
+    if raw not in ("", "0", "1"):
+        raise ValueError(f"{EXPERT_ENV}: 1 oder 0 erwartet (erhalten: {raw!r}).")
+    return raw == "1"
 
 
 def is_local_host(header: str | None) -> bool:
@@ -183,10 +192,14 @@ class _Handler(BaseHTTPRequestHandler):
     # --- answers ----------------------------------------------------------------------------
 
     def _answer(self, path: str, params: dict[str, str]) -> None:
-        from ui.web import payload
+        from ui.web import payload, shell
 
+        if path.startswith("/api/monitor/") and not is_expert():
+            self._error(404, f"Den Monitor gibt es nur in der Expertenversion ({EXPERT_ENV}=1).")
+            return
         plain_answers = {
-            "/api/meta": payload.meta,
+            "/api/meta": shell.meta,
+            "/api/notices": shell.notices,
             "/api/cockpit/live": payload.cockpit_live,
             "/api/cockpit/page": payload.cockpit_page,
             "/api/monitor/live": payload.monitor_live,
@@ -280,9 +293,10 @@ def start_web_ui(port: int, *, host: str = "0.0.0.0") -> WebServer:
 
     frontend.select_web()
     plotly_js_path()
+    is_expert()  # a wrong value stops the start, not the first request
     server = WebServer(port, host)
     threading.Thread(target=server.serve_forever, name="web-ui-http", daemon=True).start()
-    logger.info("Web UI (POC) listening on %s:%s", host, server.server_address[1])
+    logger.info("Web UI listening on %s:%s", host, server.server_address[1])
     return server
 
 

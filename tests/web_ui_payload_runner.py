@@ -53,7 +53,7 @@ def main() -> None:
 
     from ui import s2_viewport
     from ui.chart_account_view import ANCHOR_NOW
-    from ui.web import payload
+    from ui.web import payload, shell
     from ui.web.figure import plain
     from ui.web.request import WebRequest, web_request
 
@@ -62,6 +62,8 @@ def main() -> None:
         for device, agent in (("desktop", ""), ("phone", PHONE)):
             s2_viewport._request_user_agent = lambda agent=agent: agent
             calls = {
+                "meta": shell.meta,
+                "notices": shell.notices,
                 "cockpit_page": payload.cockpit_page,
                 "cockpit_live": payload.cockpit_live,
                 "cockpit_savings": lambda: payload.cockpit_savings({}),
@@ -75,7 +77,7 @@ def main() -> None:
     out.write_text(json.dumps({
         "answers": answers,
         "packages": sorted({m.split(".")[0] for m in sys.modules} & {"streamlit", "plotly"}),
-    }), encoding="utf-8")
+    }).replace(str(runtime), "<runtime>"), encoding="utf-8")
 
 
 if __name__ == "__main__":

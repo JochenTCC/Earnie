@@ -128,6 +128,7 @@ def test_web_ui_is_off_without_a_port(monkeypatch):
 
 @pytest.fixture
 def web_server(monkeypatch):
+    monkeypatch.setenv(server.EXPERT_ENV, "1")
     """The real server; ``payload`` runs here with the packages this test process has loaded."""
     import threading
 
@@ -148,6 +149,11 @@ def _ask(web_server, method: str, path: str, body: str | None = None, **headers:
     return response.status, raw
 
 
+def test_monitor_is_not_answered_outside_the_expert_version(web_server, monkeypatch):
+    monkeypatch.delenv(server.EXPERT_ENV)
+    assert _ask(web_server, "GET", "/api/monitor/live")[0] == 404
+
+
 def test_static_files_and_chart_library(web_server):
     for path in ("/", "/app.js", "/style.css"):
         assert _ask(web_server, "GET", path)[0] == 200
@@ -163,7 +169,7 @@ def test_write_needs_the_header_and_valid_input(web_server, monkeypatch):
     saved = []
     monkeypatch.setattr(payload.inputs, "apply_change", saved.append)
     monkeypatch.setattr(payload.inputs, "ev_consumers", lambda: [{"id": "ev"}])
-    monkeypatch.setattr(payload, "cockpit_page", lambda: {"title": "x"})
+    monkeypatch.setattr(payload, "cockpit_page", lambda message=None: {"title": "x"})
 
     def write(body, **headers):
         return _ask(web_server, "POST", "/api/input", json.dumps(body), **headers)

@@ -37,3 +37,11 @@ summary { cursor: pointer; font-weight: 600; min-height: 32px; }
 .amount { font-size: 2rem; font-weight: 600; }
 .anchors { border: 0; padding: 0; margin: 6px 0; display: flex; gap: 16px; flex-wrap: wrap; }
 .js-plotly-plot .sankey-node text { text-shadow: none !important; stroke: none !important; fill: black !important; }
+.week { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 10px; }
+.day { display: grid; grid-template-columns: 1fr auto; gap: 4px 16px; align-items: center; margin: 10px 0; }
+.day .caption { grid-column: 1 / -1; margin: 0; }
+.pick { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+#shell-notices { max-width: 760px; margin: 0 auto; padding: 0 16px; }
+footer { max-width: 760px; margin: 0 auto; padding: 8px 16px 24px; font-size: .85rem; color: var(--muted); }
+footer .bound { color: #008000; }
+footer .unbound { color: #c62828; }

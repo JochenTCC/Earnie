@@ -1,8 +1,7 @@
 """Sidebar button "Earnie unterstützen" (GitHub Sponsors) and its opt-out."""
 from __future__ import annotations
 
-import streamlit as st
-
+from ui.frontend import st
 from runtime_store.sponsoring import SPONSORS_URL, is_opted_out, set_opt_out
 
 SPONSOR_BUTTON_LABEL = "Earnie unterstützen"

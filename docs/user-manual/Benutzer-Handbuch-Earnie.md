@@ -569,7 +569,7 @@ Die Seiten haben feste Adressen: `/cockpit` und `/monitor`. Die Startseite öffn
 
 *Monitor (Chart 1): Vergangenheit, laufender Plan und Preisprognose in einem Sunset-2-Sunset-Fenster.*
 
-Gibt es E-Autos mit dynamischer Wallbox-Zuordnung, steht oben der Abschnitt **Wallboxen**: je Wallbox frei, angesteckt und noch nicht erkannt, Probeladung läuft, oder das zugeordnete Auto mit dem Beleg (Steckabgleich, Probeladung, Auswahl im Monitor). Bei einer angesteckten Wallbox wird das Auto aus der Liste gewählt und mit **Zuordnen** bestätigt; der Optimierer-Dienst übernimmt die Auswahl sofort. Ein dynamisches Auto, das noch nicht zugeordnet ist, plant Earnie mit **Prognose, wenn nicht angeschlossen** gegen die freien Wallboxen; Sollwerte bekommt es erst nach der Zuordnung.
+Gibt es E-Autos mit dynamischer Wallbox-Zuordnung, steht oben der Abschnitt **Wallboxen**: je Wallbox frei, angesteckt und noch nicht erkannt, Probeladung läuft, oder das zugeordnete Auto mit dem Beleg (Steckabgleich, Probeladung, Auswahl von Hand). Bei einer angesteckten Wallbox wird das Auto aus der Liste gewählt und mit **Zuordnen** bestätigt; der Optimierer-Dienst übernimmt die Auswahl sofort. Ein dynamisches Auto, das noch nicht zugeordnet ist, plant Earnie mit **Prognose, wenn nicht angeschlossen** gegen die freien Wallboxen; Sollwerte bekommt es erst nach der Zuordnung.
 
 Der Monitor unter **Betrieb → Monitor** (Sunset-2-Sunset) zeigt Vergangenheit, Gegenwart und Vorausschau in einem Cockpit. Am Desktop umfasst das Fenster SA₀→SA₂ (SA = Sonnenaufgang), auf dem Smartphone wird es in Abschnitte von Sonnenaufgang zu Sonnenaufgang geteilt. Chart 1, SoC-Linien und Sankey: [Charts & Panels](../ui/charts.md) · Modus: [Betriebsmodi](../ui/betriebsmodi.md)
 

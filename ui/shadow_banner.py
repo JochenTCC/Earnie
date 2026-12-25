@@ -3,18 +3,17 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-import streamlit as st
-
 from runtime_store.shadow.cycle import feed_health
 from runtime_store.shadow.mode import is_shadow_config_readonly, is_shadow_mode
 from runtime_store.shadow.writes import read_shadow_writes
+from ui.frontend import st
 from version import __version__
 
 
-def render_shadow_banner() -> None:
-    """Persistent banner on every page while Shadow Mode is active."""
+def shadow_notice() -> tuple[str, str, str] | None:
+    """(kind, text, versions) while Shadow Mode is active."""
     if not is_shadow_mode():
-        return
+        return None
     health = feed_health()
     age = health.get("heartbeat_age_sec")
     age_txt = f"{int(age)} s" if isinstance(age, (int, float)) else "?"
@@ -35,12 +34,20 @@ def render_shadow_banner() -> None:
         f"(Stand {stand}, Alter {age_txt}), keine Backend-Schreibzugriffe, "
         f"{cfg_note}"
     )
+    versions = f"Shadow v{__version__} · Prod v{health.get('prod_version') or '?'}"
     if health.get("stale"):
-        st.warning(msg + " — **Prod-Feed veraltet**")
-    else:
-        st.info(msg)
-    prod_ver = health.get("prod_version") or "?"
-    st.caption(f"Shadow v{__version__} · Prod v{prod_ver}")
+        return "warning", msg + " — **Prod-Feed veraltet**", versions
+    return "info", msg, versions
+
+
+def render_shadow_banner() -> None:
+    """Persistent banner on every page while Shadow Mode is active."""
+    notice = shadow_notice()
+    if notice is None:
+        return
+    kind, text, versions = notice
+    (st.warning if kind == "warning" else st.info)(text)
+    st.caption(versions)
 
 
 def render_shadow_would_write_table(*, limit: int = 50) -> None:

@@ -34,20 +34,23 @@ def _node(value: Any) -> Any:
     return value
 
 
+def _child(target: Node, key: str) -> Node:
+    child = target.get(key)
+    return child if isinstance(child, Node) else Node()
+
+
 def _merge(target: Node, updates: dict[str, Any]) -> Node:
     """Plotly's update: ``a_b=1`` means ``a={"b": 1}``, objects merge, ``None`` removes."""
     for key, value in updates.items():
         if "_" in key and key not in _WHOLE_KEYS:
             head, rest = key.split("_", 1)
-            child = target.get(head)
-            target[head] = _merge(child if isinstance(child, Node) else Node(), {rest: value})
+            target[head] = _merge(_child(target, head), {rest: value})
         elif value is None:
             target.pop(key, None)
         elif key == _TITLE_KEY and isinstance(value, str):
             target[key] = Node(text=value)
         elif isinstance(value, dict):
-            child = target.get(key)
-            target[key] = _merge(child if isinstance(child, Node) else Node(), value)
+            target[key] = _merge(_child(target, key), value)
         else:
             target[key] = _node(value)
     return target

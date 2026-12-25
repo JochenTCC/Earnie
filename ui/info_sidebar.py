@@ -4,8 +4,6 @@ from __future__ import annotations
 import logging
 from urllib.parse import quote
 
-import streamlit as st
-
 from ui.doc_links import MANUAL_URL
 from ui.github_issue_url import ISSUE_KIND_LABELS, build_github_issue_url
 from ui.sponsor_button import render_sponsor_opt_out_checkbox
@@ -16,6 +14,7 @@ from ui.truth_banner import (
     render_registry_status_caption,
     render_truth_banner,
 )
+from ui.frontend import st
 from version import __version__
 
 logger = logging.getLogger(__name__)
@@ -104,7 +103,7 @@ def render_info_sidebar() -> None:
         _render_private_support_expander(topic, description)
 
 
-def render_missing_next_month_tariff_sidebar() -> None:
+def missing_next_month_tariff_text() -> str | None:
     """Warn near month-end when live monthly_table tariffs lack next month."""
     from datetime import datetime
     from zoneinfo import ZoneInfo
@@ -118,12 +117,12 @@ def render_missing_next_month_tariff_sidebar() -> None:
 
     try:
         if config.is_runtime_params_deferred():
-            return
+            return None
         resolved = config.get_resolved_runtime_settings()
     except Exception:  # noqa: BLE001 — sidebar must not break the app
-        return
+        return None
     if not isinstance(resolved, dict):
-        return
+        return None
 
     try:
         tz_name = config.CONFIG.get_planning_timezone()
@@ -131,7 +130,7 @@ def render_missing_next_month_tariff_sidebar() -> None:
     except Exception:  # noqa: BLE001
         now = datetime.now().astimezone()
     if not is_within_days_of_next_month(now, days=2):
-        return
+        return None
     year, month = next_calendar_month(now.year, now.month)
     hints = missing_next_month_tariff_hints(
         import_tariff=resolved.get("_import_tariff_spec"),
@@ -140,11 +139,16 @@ def render_missing_next_month_tariff_sidebar() -> None:
         month=month,
     )
     if not hints:
-        return
+        return None
     lines = "\n".join(f"- {h}" for h in hints)
-    st.sidebar.warning(
+    return (
         f"**Monatstarif fehlt für {year}-{month:02d}** (nächster Monat):\n\n"
         f"{lines}\n\n"
         "Temporär Vorjahres-/Vormonatswert. "
         "Bitte im **Szenarienkonfigurator** den Cent/kWh-Wert ergänzen."
     )
+
+
+def render_missing_next_month_tariff_sidebar() -> None:
+    if text := missing_next_month_tariff_text():
+        st.sidebar.warning(text)

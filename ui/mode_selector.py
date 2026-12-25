@@ -2,13 +2,13 @@
 from __future__ import annotations
 
 import config
-import streamlit as st
 from runtime_store.env_vars import (
     DEVICE_DETECTION_MODE,
     HIDDEN_UI_MODE_KEYS,
     RULE_REFERENCE_MODE,
     read_env,
 )
+from ui.frontend import st
 
 UI_MODE_KEYS = (
     "sunset2sunset",

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Container HEALTHCHECK: Streamlit /_stcore/health + optional daemon heartbeat."""
+"""Container HEALTHCHECK: UI answers (Streamlit /_stcore/health, web UI /) + daemon heartbeat."""
 from __future__ import annotations
 
 import os
@@ -8,11 +8,15 @@ import urllib.request
 
 from runtime_store.daemon_heartbeat import STALE_AFTER_SEC, heartbeat_is_fresh
 from runtime_store.main_daemon import status as daemon_status
+from scripts.run_web import web_ui_selected
+
+
+def _streamlit_port() -> str:
+    return os.environ.get("EARNIE_UI_STREAMLIT_PORT", "8501").strip() or "8501"
 
 
 def streamlit_health_url() -> str:
-    port = os.environ.get("EARNIE_UI_STREAMLIT_PORT", "8501").strip() or "8501"
-    return f"http://127.0.0.1:{port}/_stcore/health"
+    return f"http://127.0.0.1:{_streamlit_port()}/_stcore/health"
 
 
 def check_streamlit_health(url: str | None = None, *, timeout_sec: float = 4.0) -> bool:
@@ -24,6 +28,11 @@ def check_streamlit_health(url: str | None = None, *, timeout_sec: float = 4.0) 
         return False
 
 
+def web_health_url() -> str:
+    port = os.environ.get("EARNIE_WEB_UI_PORT", "").strip()
+    return f"http://127.0.0.1:{port or _streamlit_port()}/"
+
+
 def check_daemon_heartbeat_if_running(*, now_ts: float | None = None) -> bool:
     """If optimizer daemon PID is alive, require a fresh heartbeat file."""
     if daemon_status().state != "running":
@@ -32,7 +41,11 @@ def check_daemon_heartbeat_if_running(*, now_ts: float | None = None) -> bool:
 
 
 def run_healthcheck() -> int:
-    if not check_streamlit_health():
+    if web_ui_selected():
+        if not check_streamlit_health(web_health_url()):
+            print(f"earnie: healthcheck FAIL — web UI not healthy at {web_health_url()}", file=sys.stderr)
+            return 1
+    elif not check_streamlit_health():
         print(f"earnie: healthcheck FAIL — Streamlit not healthy at {streamlit_health_url()}", file=sys.stderr)
         return 1
     if not check_daemon_heartbeat_if_running():

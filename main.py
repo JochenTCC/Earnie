@@ -521,7 +521,7 @@ if __name__ == "__main__":
     prepare_loxone_push_inbox_for_startup(
         start_http_fn=lambda: start_ehal_request_http(config.get_ehal_http_port()),
     )
-    # POC, off by default (EARNIE_WEB_UI_PORT, docs/dev/web-ui-poc.md).
+    # Off by default (EARNIE_WEB_UI_PORT, docs/dev/web-ui.md).
     from ui.web.server import start_configured_web_ui
 
     start_configured_web_ui()

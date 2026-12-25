@@ -108,6 +108,10 @@ def main(argv: list[str] | None = None) -> int:
     from runtime_store.shadow.hooks import shadow_migration_mode_refusal
 
     load_app_dotenv(override=True)
+    from scripts import run_web
+
+    if run_web.web_ui_selected():
+        return run_web.main()
     bootstrap.run()
 
     plan = plan_for_active_config()

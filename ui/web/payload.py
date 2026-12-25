@@ -1,4 +1,4 @@
-"""What the web pages Cockpit and Monitor show, as JSON types (POC, ``docs/dev/web-ui-poc.md``).
+"""What the web pages Cockpit and Monitor show, as JSON types (``docs/dev/web-ui.md``).
 
 Every figure and sentence comes from the functions the Streamlit pages use; this module only
 puts them together instead of rendering them. It runs in the daemon and therefore never
@@ -7,7 +7,7 @@ cycle would change its settings.
 
 Texts are the Markdown subset the pages use (bold, code, line break); ``static/app.js``
 escapes them first and then sets the format. Parts of the Streamlit pages that are missing here
-are listed in ``docs/dev/web-ui-poc.md``.
+are listed in ``docs/dev/web-ui.md``.
 """
 from __future__ import annotations
 
@@ -44,28 +44,16 @@ from ui.chart_context import (
 from ui.chart_legend_mobile import legend_entries_from_figure
 from ui.charts import build_power_soc_chart_figure
 from ui.cockpit_status import cockpit_status, with_live_power
-from ui.fragment_refresh import (
-    charts_fragment_interval_sec, main_sync_poll_interval_sec, status_fragment_interval_sec,
-)
+from ui.fragment_refresh import main_sync_poll_interval_sec
 from ui.number_format import localized_figure
 from ui.pages import page_home as home
 from ui.pv_snow_panel import fmt_moment
 from ui.s2_viewport import is_phone_request, resolve_s2_span
 from ui.simulation_display_bundle import build_optimization_display_bundle_from_snapshot
 from ui.simulation_results import chart1_arguments
+from ui.web import panels
 
 logger = logging.getLogger(__name__)
-
-
-def meta() -> dict[str, Any]:
-    from version import __version__
-
-    return {
-        "version": __version__,
-        "start_page": config.get_ui_start_page(),
-        "status_sec": status_fragment_interval_sec(),
-        "charts_sec": charts_fragment_interval_sec(),
-    }
 
 
 def _chart(figure, chart_id: str | None, *, min_height_px: int = DEFAULT_MIN_HEIGHT_PX,
@@ -160,20 +148,22 @@ def _day_axis(facts, state: dict | None, evs: list[dict], now: datetime) -> dict
     return None if axis is None else _chart(day.day_figure(axis, now), None, legend=False)
 
 
-def cockpit_page() -> dict[str, Any]:
+def cockpit_page(message: str | None = None) -> dict[str, Any]:
     """Title, inputs and plan card: what changes with the plan or an input."""
     now = home._now()
     evs = inputs.ev_consumers()
     title, savings_line = home._savings_title()
-    out: dict[str, Any] = {"title": title, "savings_line": savings_line, "error": None}
+    out: dict[str, Any] = {"title": title, "savings_line": savings_line, "error": None, "message": message}
     state: dict | None = None
     try:
         state = inputs.read_state()
     except (ValueError, OSError) as exc:
-        out["error"] = f"Eingaben nicht lesbar: {exc}"
+        out["error"] = f"Die Cockpit-Eingaben sind nicht lesbar: {str(exc).rstrip('.')}. Earnie plant ohne sie weiter."
+    out["wallboxes"], out["snow"] = panels.wallboxes(), panels.snow_panel()
     out["evs"] = [
         {"id": str(ev["id"]), "label": inputs.ev_label(ev),
-         "inputs": None if state is None else _ev_inputs(state, ev, now)}
+         "inputs": None if state is None else _ev_inputs(state, ev, now),
+         "week": panels.week_plan(str(ev["id"]))}
         for ev in evs
     ]
     out["absence"] = None if state is None else _absence(state, now)
@@ -184,37 +174,51 @@ def cockpit_page() -> dict[str, Any]:
     return out
 
 
+def _ev_change(kind: Any, ev: dict, body: dict[str, Any]):
+    if kind == "ready":
+        return inputs.ready_change(ev, time.fromisoformat(str(body.get("value"))))
+    if kind == "limit":
+        value = body.get("value")
+        if type(value) is not int or not 0 <= value <= 100:
+            raise ValueError(f"Ladeziel muss eine ganze Zahl von 0 bis 100 sein (ist {value!r}).")
+        return inputs.limit_change(ev, value)
+    if kind == "charge_now":
+        return inputs.charge_now_change(ev, panels.flag(body))
+    if kind == "reset":
+        return inputs.reset_ev_change(ev)
+    raise ValueError(f"Unbekannte Eingabe: {kind!r}.")
+
+
+def _change_ev(body: dict[str, Any]) -> str | None:
+    ev = next((ev for ev in inputs.ev_consumers() if str(ev["id"]) == body.get("ev")), None)
+    if ev is None:
+        raise ValueError(f"Unbekanntes E-Auto: {body.get('ev')!r}.")
+    if body.get("kind") == "week":
+        return panels.change_week(str(ev["id"]), body)
+    inputs.apply_change(_ev_change(body.get("kind"), ev, body))
+    return None
+
+
+def _change_absence(body: dict[str, Any]) -> None:
+    until = body.get("until")
+    inputs.apply_change(
+        inputs.absence_change(panels.flag(body), date.fromisoformat(until) if until else None)
+    )
+
+
+# Inputs that belong to no EV; everything else is one of an EV.
+_HOUSE_INPUTS = {
+    "absence": _change_absence,
+    "wallbox": panels.pick_ev,
+    "snow": panels.change_snow,
+    "snow_reset": lambda _body: panels.snow.reset_state(),
+    "reset_file": lambda _body: store.reset_file(),
+}
+
+
 def change_input(body: dict[str, Any]) -> dict[str, Any]:
     """One input of the Cockpit; the rules are those of the Streamlit widgets."""
-    kind = body.get("kind")
-    if kind == "absence":
-        until = body.get("until")
-        change = inputs.absence_change(_flag(body), date.fromisoformat(until) if until else None)
-    else:
-        ev = next((ev for ev in inputs.ev_consumers() if str(ev["id"]) == body.get("ev")), None)
-        if ev is None:
-            raise ValueError(f"Unbekanntes E-Auto: {body.get('ev')!r}.")
-        if kind == "ready":
-            change = inputs.ready_change(ev, time.fromisoformat(str(body.get("value"))))
-        elif kind == "limit":
-            value = body.get("value")
-            if type(value) is not int or not 0 <= value <= 100:
-                raise ValueError(f"Ladeziel muss eine ganze Zahl von 0 bis 100 sein (ist {value!r}).")
-            change = inputs.limit_change(ev, value)
-        elif kind == "charge_now":
-            change = inputs.charge_now_change(ev, _flag(body))
-        elif kind == "reset":
-            change = inputs.reset_ev_change(ev)
-        else:
-            raise ValueError(f"Unbekannte Eingabe: {kind!r}.")
-    inputs.apply_change(change)
-    return cockpit_page()
-
-
-def _flag(body: dict[str, Any]) -> bool:
-    if not isinstance(body.get("on"), bool):
-        raise ValueError(f"'on' muss true oder false sein (ist {body.get('on')!r}).")
-    return body["on"]
+    return cockpit_page(_HOUSE_INPUTS.get(str(body.get("kind")), _change_ev)(body))
 
 
 # --- Monitor -------------------------------------------------------------------------------
