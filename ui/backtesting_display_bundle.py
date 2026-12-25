@@ -346,7 +346,6 @@ def build_backtesting_display_bundle(
         matched_df,
         chart_context=chart_context,
         optimization_matrix=matrix,
-        simulation_table_title=None,
         battery_params=battery_params,
         chart_header_label=header_label,
         chart_header_help=header_help,

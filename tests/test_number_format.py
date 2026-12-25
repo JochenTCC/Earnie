@@ -4,11 +4,10 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-import pandas as pd
 import plotly.graph_objects as go
 import pytest
 
-from ui import number_format, simulation_results
+from ui import number_format
 from ui.consumer_cost_analysis_charts import battery_flow_balance_caption
 from ui.consumer_cost_battery_metrics import BatteryPeriodMetrics
 from ui.number_format import (
@@ -103,19 +102,6 @@ def test_battery_caption_follows_the_viewer(monkeypatch: pytest.MonkeyPatch) -> 
     assert "Laden 1,50 kWh · Entladen 0,25 kWh · Δ +1,25 kWh" in caption()
     _viewer(monkeypatch, "en-US,en;q=0.9")
     assert "Laden 1.50 kWh · Entladen 0.25 kWh · Δ +1.25 kWh" in caption()
-
-
-def test_simulation_table_uses_the_viewers_separator(monkeypatch: pytest.MonkeyPatch) -> None:
-    rendered: list[str] = []
-    monkeypatch.setattr(
-        simulation_results,
-        "render_frozen_simulation_table",
-        lambda styler: rendered.append(styler.to_html()),
-    )
-    frame = pd.DataFrame({"Uhrzeit": ["12:00"], "Netz (kW)": [1.5]})
-    simulation_results._render_simulation_table(frame, None)
-    assert "1,5" in rendered[0]
-    assert "1.5" not in rendered[0]
 
 
 def _figure_is_localized(call: ast.Call) -> bool:

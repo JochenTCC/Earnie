@@ -123,8 +123,6 @@ Die Parameter für PV, Batterie und Einspeisung kommen über Entitäts-IDs aus d
 |-------|-----------|
 | Charts 1 & 2 | Chart 1: Leistung, SoC und Preis. Chart 2: Kontostand mit und ohne Earnie (siehe [Kennzahlen-Horizont](#kennzahlen-horizont)) |
 | Sankey | Liegt **zwischen Navigation und Chart 2**. Zeigt die Anlagenleistungen (PV, Netz, Batterie) über das aktive EHAL-Backend; Flex-Knoten und das EV-SoC-Label gibt es mit Loxone und Home Assistant, nicht mit OpenEMS (siehe [Charts](charts.md#energiefluss-live-sankey)) |
-| Simulations-Tabelle | Rohdaten des sichtbaren Fensters; orange = fehlende Log-Einträge |
-| Energievergleich | Expander: Baseline gegen Optimierung |
 | Countdown / Optimierungs-Takt | immer sichtbar |
 | Auto-Refresh | Desktop: Live-Zyklus (`cycle_offset=0`); mobil: nur im Fenster SA₀→SA₁ |
 
@@ -134,7 +132,7 @@ Details: [Charts & Panels](charts.md).
 
 **Chart 2** ist eine Kontoansicht: Kontostand mit und ohne Earnie seit Fensterstart, links von Jetzt gebucht aus dem Ersparnis-Buch, rechts der Plan. Ein Umschalter wählt **Ist bei Jetzt** oder **Gemeinsamer Start**; der Abstand zwischen den Linien ist die Ersparnis (**Bisher**, **Erwartet**, **Gesamt**). Abgeschlossene Tage zeigen ihr **Ergebnis** aus dem Buch. Details: [Charts](charts.md#chart-2-kontostand-mit-und-ohne-earnie).
 
-Der **Energievergleich** und das MILP-Matching beziehen sich weiterhin auf **Jetzt → SA₂**, also den vollen Planungshorizont. Die Chart-Fenster dienen nur der Darstellung: Kumulierte Kurven darin sind Ausschnitte und bilden keine eigene Matching-Periode.
+Das MILP-Matching bezieht sich auf **Jetzt → SA₂**, also den vollen Planungshorizont. Die Chart-Fenster dienen nur der Darstellung: Kumulierte Kurven darin sind Ausschnitte und bilden keine eigene Matching-Periode.
 
 ## Szenario-Explorer
 

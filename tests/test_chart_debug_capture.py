@@ -217,7 +217,6 @@ def test_build_capture_payload_json_safe(tmp_path, monkeypatch):
             chart_header_label=None,
             chart_header_help=None,
             slot_deviation_events=(),
-            simulation_table_title=None,
         )
         payload = build_capture_payload(
             bundle,

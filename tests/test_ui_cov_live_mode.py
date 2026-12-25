@@ -15,7 +15,6 @@ import pandas as pd
 import pytest
 
 from ui import live_mode
-from ui import simulation_results
 from ui.simulation_results import SESSION_LIVE_DISPLAY_BUNDLE
 
 _NOW = datetime(2026, 7, 5, 10, 30, tzinfo=ZoneInfo("Europe/Vienna"))
@@ -483,13 +482,3 @@ def test_run_opt_in_live_simulation_reuses_a_valid_cache(fake_st, opt_in_run, mo
     live_mode._run_opt_in_live_simulation(40.0, None, "slot")
     assert restored == [1]
     assert "calc" not in opt_in_run
-
-
-def test_slot_quality_label() -> None:
-    from runtime_store.history_timeline import SLOT_MISSING, SLOT_PRESENT
-    from ui.chart_context import SLOT_MILP
-
-    assert simulation_results._slot_quality_label(SLOT_PRESENT) == "Produktiv-Log"
-    assert simulation_results._slot_quality_label(SLOT_MISSING) == "fehlend"
-    assert simulation_results._slot_quality_label(SLOT_MILP) == "MILP"
-    assert simulation_results._slot_quality_label("other") == "other"

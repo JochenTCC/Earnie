@@ -1,4 +1,4 @@
-"""AppTest: optimization result display (Chart 1 + 2, table, energy comparison, S-2 nav).
+"""AppTest: optimization result display (Chart 1 + 2, S-2 nav).
 
 Synthetic MILP rows for segment SA1->SA2, no optimizer run. Script:
 ``scripts/run_cov_optimization_display.py``.
@@ -42,7 +42,7 @@ def _values(raw) -> list:
     return list(raw)
 
 
-def test_results_render_chart1_chart2_table_and_energy_comparison() -> None:
+def test_results_render_chart1_and_chart2() -> None:
     at = _run("results")
     figures = _figures(at)
     assert len(figures) >= 2  # Chart 1 (power/SoC) and Chart 2 (account)
@@ -54,27 +54,6 @@ def test_results_render_chart1_chart2_table_and_energy_comparison() -> None:
     assert pv, names
     values = [float(v) for v in _values(pv[0]["y"]) if v is not None and v == v]
     assert max(values) == 2.0 and min(values) == 0.0
-
-    labels = [e.label for e in at.expander]
-    assert "⚡ Energievergleich Baseline vs. Optimierung" in labels
-    assert "📋 Simulations-Details (Sunset-2-Sunset-Fenster)" in labels
-
-    comparison = next(
-        df.value for df in at.dataframe if "Verbraucher" in getattr(df.value, "columns", [])
-    )
-    records = comparison.to_dict("records")
-    assert records[0]["Verbraucher"] == "Pool"
-    assert records[0]["BL Profil (kWh)"].endswith(" kWh")
-    assert records[0]["Optimierung"].endswith("kWh (Tagesziel)")
-    assert records[1]["Optimierung"].endswith(" kWh")  # no source -> no suffix
-    assert "(" not in records[1]["Optimierung"]
-    assert records[1]["BL Ziel (kWh)"].startswith("0")  # missing value counts 0
-
-    # Frozen simulation table: one HTML block with the MILP rows labelled "MILP".
-    html = "\n".join(str(m.value) for m in at.markdown) + "\n".join(
-        str(getattr(h, "proto", "")) for h in at.get("html")
-    )
-    assert "MILP" in html
 
 
 def test_results_s2_navigation_forward_then_today() -> None:

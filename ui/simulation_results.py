@@ -5,24 +5,16 @@ import logging
 from dataclasses import dataclass
 
 import streamlit as st
-import pandas as pd
 
 import config
 from data.planning_window import ui_chart_zones
 from optimizer.deviation_eval import DeviationEvent
-from optimizer.targets import consumer_column_name, consumer_immediate_charge_column_name
 from runtime_store import live_optimization_debug
 from runtime_store import optimization_history
-from runtime_store.history_timeline import (
-    SLOT_MISSING,
-    SLOT_PRESENT,
-)
-from ui.number_format import decimal_separator, format_decimal
 from ui.chart_account_render import render_account_chart
 from ui.chart_baseline_label import chart_baseline_label_context
-from ui.chart_consumer_stack import _chart_flex_consumers, chart_flex_consumers_context
+from ui.chart_consumer_stack import chart_flex_consumers_context
 from ui.chart_context import (
-    SLOT_MILP,
     align_rows_to_chart_slots,
     align_rows_to_display_slots,
     build_chart_display_context,
@@ -35,7 +27,6 @@ from ui.charts import (
     build_sun_markers,
     render_power_soc_chart,
 )
-from ui.simulation_table_view import render_frozen_simulation_table
 from ui.history_navigation import s2_zone_help_text
 
 logger = logging.getLogger("app")
@@ -104,23 +95,6 @@ def render_optimization_chart2(
             st.error(f"Chart 2 kann nicht gezeichnet werden: {exc}")
 
 
-def render_optimization_results_tail(bundle: OptimizationDisplayBundle) -> None:
-    with chart_flex_consumers_context(
-        list(bundle.flex_consumers) if bundle.flex_consumers else None
-    ):
-        if bundle.simulation_table_title:
-            table_title = bundle.simulation_table_title
-            if bundle.chart_context is not None:
-                table_title = "📋 Simulations-Details (Sunset-2-Sunset-Fenster)"
-            render_simulation_details(
-                bundle.table_df,
-                title=table_title,
-                slot_qualities=bundle.table_qualities,
-                gap_notice=bundle.table_gap_notice,
-            )
-    render_applied_targets(bundle.savings_info)
-
-
 def _cost_totals_from_savings(savings: dict) -> tuple[float | None, float | None]:
     """Gesamtkosten BL Ziel und optimiert aus dem Savings-Dict."""
     if "optimized_cost_euro" not in savings:
@@ -133,104 +107,6 @@ def _cost_totals_from_savings(savings: dict) -> tuple[float | None, float | None
     if matched_key not in savings:
         return None, None
     return savings[matched_key], savings["optimized_cost_euro"]
-
-
-def render_applied_targets(savings: dict) -> None:
-    """Zeigt Baseline- und Optimierungsenergie je Verbraucher in einer Tabelle."""
-    comparison = savings.get("energy_comparison") or []
-    if not comparison:
-        return
-
-    with st.expander("⚡ Energievergleich Baseline vs. Optimierung"):
-        st.caption(
-            "Horizont SA_0-->SA_2 (voller MILP-Plan). BL Profil: historisches Flex-Profil. "
-            "BL Ziel: gleiche Energie wie die Optimierung (Profil skaliert), ohne Lastverschiebung. "
-            "Profil ohne Ziel: Energie von Verbrauchern mit Tagesziel 0, die BL Ziel nur für den "
-            "Speicherverlauf mitsimuliert; sie zählt nicht zu den BL-Ziel-Kosten."
-        )
-
-        def _format_kwh_cell(kwh: float) -> str:
-            return f"{format_decimal(kwh, 1)} kWh"
-
-        def _format_optimization_cell(kwh: float, source: str) -> str:
-            formatted = _format_kwh_cell(kwh)
-            if source:
-                return f"{formatted} ({source})"
-            return formatted
-
-        st.dataframe(
-            pd.DataFrame([
-                {
-                    "Verbraucher": row["name"],
-                    "BL Profil (kWh)": _format_kwh_cell(row["baseline_kwh"]),
-                    "BL Ziel (kWh)": _format_kwh_cell(row.get("matched_baseline_kwh", 0.0)),
-                    "Profil ohne Ziel (kWh)": _format_kwh_cell(
-                        row.get("profile_fallback_kwh", 0.0)
-                    ),
-                    "Optimierung": _format_optimization_cell(
-                        row["optimization_kwh"],
-                        row.get("optimization_source", ""),
-                    ),
-                }
-                for row in comparison
-            ]),
-            width="stretch",
-            hide_index=True,
-        )
-
-
-SIMULATION_DETAILS_HELP = (
-    "Slots wie im Chart: **Produktiv-Log** (15 min, grauer Bereich) und "
-    "**MILP** (15-min-Soll-Slots ab Jetzt, neutraler und grüner Bereich). "
-    "**Orange** = kein Log-Eintrag (Werte leer, kein Hold-Forward)."
-)
-
-_TABLE_MISSING_ROW_COLOR = "background-color: #ffe0b2;"
-_SLOT_QUALITY_LABELS = {
-    SLOT_PRESENT: "Produktiv-Log",
-    SLOT_MISSING: "fehlend",
-    SLOT_MILP: "MILP",
-}
-
-
-def _slot_quality_label(quality: str) -> str:
-    return _SLOT_QUALITY_LABELS.get(quality, quality)
-
-
-def _simulation_table_column_order(columns: list[str]) -> list[str]:
-    """Uhrzeit und Flex-kW-Spalten nach vorne — weniger Verwechslung in der UI."""
-    front = [name for name in ("Uhrzeit", "Datenquelle") if name in columns]
-    flex_kw: list[str] = []
-    immediate: list[str] = []
-    pv_follow: list[str] = []
-    for consumer in _chart_flex_consumers():
-        power_col = consumer_column_name(consumer)
-        if power_col in columns:
-            flex_kw.append(power_col)
-        imm_col = consumer_immediate_charge_column_name(consumer)
-        if imm_col in columns:
-            immediate.append(imm_col)
-        pv_col = f"{consumer['name']} pv_follow"
-        if pv_col in columns:
-            pv_follow.append(pv_col)
-    used = set(front + flex_kw + immediate + pv_follow)
-    rest = [col for col in columns if col not in used]
-    return front + flex_kw + immediate + pv_follow + rest
-
-
-def _format_simulation_table_numbers(df: pd.DataFrame) -> pd.DataFrame:
-    """Gleiche Dezimaldarstellung wie im Chart-Hover (2 Nachkommastellen)."""
-    out = df.copy()
-    numeric_suffixes = (" (kW)", " (Cent/kWh)", " (%)")
-    for col in out.columns:
-        if not any(token in col for token in numeric_suffixes):
-            continue
-        out[col] = out[col].apply(
-            lambda value: None
-            if value is None or (isinstance(value, float) and pd.isna(value))
-            else round(float(value), 2)
-        )
-    return out
 
 
 def format_display_data_basis_path(
@@ -338,68 +214,6 @@ def render_live_display_data_basis_expander() -> None:
     )
 
 
-def _quality_at_row(row_index, frame_index: pd.Index, qualities: tuple[str, ...]) -> str:
-    position = int(frame_index.get_loc(row_index))
-    return qualities[position]
-
-
-def _style_simulation_table(
-    df: pd.DataFrame,
-    slot_qualities: tuple[str, ...],
-) -> pd.io.formats.style.Styler:
-    """
-    Zeilen-Hintergrund für fehlende Log-Slots (orange).
-
-    Wird als Pandas-Styler in die HTML-Tabelle (Freeze-Panes) übernommen.
-    """
-
-    def _highlight_row(row: pd.Series):
-        quality = _quality_at_row(row.name, df.index, slot_qualities)
-        if quality != SLOT_MISSING:
-            return [None] * len(row)
-        return [_TABLE_MISSING_ROW_COLOR] * len(row)
-
-    return df.style.apply(_highlight_row, axis=1)
-
-
-def _render_simulation_table(
-    df: pd.DataFrame,
-    slot_qualities: tuple[str, ...] | None,
-) -> None:
-    display_df = df.copy()
-    if slot_qualities is not None:
-        if len(slot_qualities) != len(display_df):
-            raise ValueError(
-                f"slot_qualities ({len(slot_qualities)}) passt nicht zur Tabelle "
-                f"({len(display_df)} Zeilen)."
-            )
-        display_df["Datenquelle"] = [_slot_quality_label(q) for q in slot_qualities]
-    if "slot_datetime" in display_df.columns:
-        display_df = display_df.drop(columns=["slot_datetime"])
-    display_df = _format_simulation_table_numbers(display_df)
-    display_df = display_df[_simulation_table_column_order(list(display_df.columns))]
-
-    if slot_qualities is not None:
-        styler = _style_simulation_table(display_df, slot_qualities)
-    else:
-        styler = display_df.style
-    render_frozen_simulation_table(styler.format(decimal=decimal_separator()))
-
-
-def render_simulation_details(
-    df: pd.DataFrame,
-    title: str = "📋 Simulations-Details (Nächste 24 Stunden)",
-    *,
-    slot_qualities: tuple[str, ...] | None = None,
-    gap_notice: str | None = None,
-) -> None:
-    with st.expander(title):
-        if gap_notice:
-            st.warning(gap_notice)
-        st.markdown(SIMULATION_DETAILS_HELP)
-        _render_simulation_table(df, slot_qualities)
-
-
 from ui.simulation_display_bundle import (  # noqa: E402
     OptimizationDisplayBundle,
     build_optimization_display_bundle,
@@ -414,11 +228,8 @@ __all__ = [
     "build_optimization_display_bundle_from_snapshot",
     "format_display_data_basis_caption",
     "format_display_data_basis_path",
-    "render_applied_targets",
     "render_display_data_basis_expander",
     "render_live_display_data_basis_expander",
     "render_optimization_chart1",
     "render_optimization_chart2",
-    "render_optimization_results_tail",
-    "render_simulation_details",
 ]

@@ -45,7 +45,6 @@ from ui.simulation_results import (
     build_optimization_display_bundle_from_snapshot,
     render_optimization_chart1,
     render_optimization_chart2,
-    render_optimization_results_tail,
 )
 
 SESSION_OPT_IN_SIMULATION = "live_opt_in_simulation_confirmed"
@@ -242,9 +241,6 @@ def render_optimization_savings_and_chart(current_soc: float) -> None:
     st.subheader(SAVINGS_SECTION_TITLE)
     _live_optimization_chart2_fragment()
     render_capacity_charge_panel()
-    bundle = st.session_state.get(SESSION_LIVE_DISPLAY_BUNDLE)
-    if bundle is not None:
-        render_optimization_results_tail(bundle)
 
 
 def _opt_in_cache_key(current_slot: str, main_state: dict | None) -> str:
