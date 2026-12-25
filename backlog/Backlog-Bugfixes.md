@@ -23,6 +23,10 @@ Fix is **implemented** (code + tests + optional PATCH in `version.py`), but **pr
 
 ## Bugfix Verifications Pending (Do not remove this chapter — even if empty) + Testing Todos
 
+- [ ] **Bugfix — „Energie gerade“ and the status sentence of the Cockpit do not agree** *(found 2026-12-25 by the maintainer on the live site; fixed 2026-12-25, live check open)*: the figures in the picture did not add up to 0, and the sentence said „Die Sonne deckt den Hausverbrauch“ above 0.2 kW from the grid.
+  - **Cause:** every tile was rounded on its own, PV fields were shown up to 10 % off the PV total, and a house below 0 was cut off. The sentence used only the plan's current slot, the picture the measured power.
+  - **Fixed:** the house is the remainder of the figures as shown; PV fields share out the PV total; a negative house is shown with a note. `with_live_power` (`ui/cockpit_status.py`) puts the measured power into the current slot for the sentence. Also: the price arrows at the grid point like the power (→ buying, ← selling). Tests: `tests/test_cockpit_hexfield.py`, `tests/test_cockpit_status.py`, `tests/apptest/test_cockpit_cards_apptest.py`.
+  - **Live check:** the figures add up at several moments of the day (also while a car starts or stops charging), and the sentence fits the lines.
 - [ ] **Bugfix — "Jahresverbrauch" on a CSV shorter than a year is a partial sum** *(found 2026-11-21; decided and fixed 2026-12-23)*: metrics of a CSV under 8760 h are labelled with the covered dates, the model shows the same period, and the deviation hint compares the two. The flat base load of the chart is now spread over the period, not over 8760 h. Tests: `tests/test_short_csv_period_regression.py`.
   - **Acceptance:** the house configurator shows both period values for a real short CSV.
 - [ ] **Bugfix — baselines hold the virtual reserve in every slot** *(found 2026-11-25; decided and fixed 2026-12-23)*: baselines and the savings ledger's shadow plant never hold the virtual reserve (`savings_v: 5`, every chain restarts once). Tests: `tests/test_chart1_control_plan.py`, `tests/test_savings_ledger_plan_battery.py`.

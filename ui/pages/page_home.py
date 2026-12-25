@@ -33,7 +33,9 @@ from ui import cockpit_demo as demo
 from ui import cockpit_energy_now as energy
 from ui import cockpit_hexfield as hexfield
 from ui import cockpit_inputs_panel as inputs
-from ui.cockpit_status import CockpitStatus, StatusFacts, cockpit_status, status_facts_from_snapshot
+from ui.cockpit_status import (
+    CockpitStatus, StatusFacts, cockpit_status, status_facts_from_snapshot, with_live_power,
+)
 from ui.fragment_refresh import CHARTS_FRAGMENT_RUN_EVERY, STATUS_FRAGMENT_RUN_EVERY
 from ui.help_hint import render_page_title_with_help
 from ui.hexfield_component import hexfield as show_hexfield
@@ -195,6 +197,11 @@ def _render_flow_card(
             st.caption(money)
         if any(c.kw is None for c in now.consumers):
             st.caption("„kein Wert“: nicht gemessen, der Verbrauch steckt beim Haus.")
+        if now.rest_kw < 0:
+            st.caption(
+                "Haus unter 0: Die Geräte melden gerade mehr, als im Haus ankommt. "
+                "Meist kommen die Messwerte nur ein paar Sekunden versetzt an."
+            )
 
 
 def _render_battery_level() -> None:
@@ -367,6 +374,12 @@ def _render_live(evs: list[dict], ev_lines: dict) -> None:
     picture = energy.energy_now(power, lives) if power is not None and any(power.values()) else None
     facts, planned_at = _plan_facts(now, connected=power is not None)
     facts = with_plugs(facts, lives)
+    if picture is not None:
+        facts = with_live_power(
+            facts, power,
+            ev_kw=energy.kind_kw(picture.consumers, hexfield.KIND_EV, hexfield.KIND_WALLBOX),
+            heat_kw=energy.kind_kw(picture.consumers, hexfield.KIND_HEAT),
+        )
     _render_status_card(cockpit_status(facts), planned_at, power is not None, now)
     _render_flow_card(power, picture, facts)
     for ev in evs:

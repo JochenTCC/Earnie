@@ -90,8 +90,20 @@ def test_the_grid_names_its_price_and_what_it_costs(page):
     page["power"] = {"pv": 0.0, "grid": 2.0, "battery": 0.0, "house": 2.0}
     at = AppTest.from_file(str(_SCRIPT)).run(timeout=30)
     assert not at.exception, at.exception
-    assert "↓ 30,0 ct" in _picture(at) and "−60 ct/h" in _picture(at)
+    assert "→ 30,0 ct" in _picture(at) and "−60 ct/h" in _picture(at)
     assert any(c.value.startswith("Bezug kostet gerade 60 ct pro Stunde") for c in at.caption)
+
+
+def test_the_sentence_agrees_with_the_picture(page):
+    """Found on the live site: „Die Sonne deckt den Hausverbrauch“ (plan) above 0.2 kW from the grid."""
+    page["power"] = {"pv": 0.4, "grid": 0.2, "battery": 0.0, "house": 0.6}
+    page["ev"] = (True, 100.0, 40.0)
+    at = AppTest.from_file(str(_SCRIPT)).run(timeout=30)
+    assert not at.exception, at.exception
+    text = _texts(at)
+    assert "Die Sonne lädt gerade die Batterie" not in text  # what the plan says
+    assert "Das Auto lädt ab" in text  # the next rule that fits the readings
+    assert "0,2 kW" in _picture(at) and "0,6 kW" in _picture(at)
 
 
 def test_without_a_plan_the_grid_shows_no_price(page):

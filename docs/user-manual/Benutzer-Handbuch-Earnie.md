@@ -503,7 +503,7 @@ Das **Cockpit** unter **Betrieb → Cockpit** ist die Alltagsansicht für den Ha
 
 Neben dem Seitentitel steht, wie viel du mit Earnie insgesamt gespart hast, darunter seit wann gezählt wird. Es ist dieselbe Zahl wie im Monitor, aus dem Ersparnis-Buch. Gibt es noch keine Zahl, steht dort der Grund.
 
-1. **Was Earnie gerade tut:** ein Satz mit Grund, z. B. „Die Sonne lädt gerade die Batterie.“, darunter die Uhrzeit des letzten Plans und ob Earnie die Anlage erreicht.
+1. **Was Earnie gerade tut:** ein Satz mit Grund, z. B. „Die Sonne lädt gerade die Batterie.“. Was gerade fließt, stammt aus denselben Messwerten wie das Bild darunter; Preise und Späteres stammen aus dem Plan. Darunter stehen die Uhrzeit des letzten Plans und ob Earnie die Anlage erreicht.
 2. **Energie gerade:** ein Bild deiner Anlage auf Sechseckfeldern, live gemessen, siehe [Energie gerade](#energie-gerade).
 3. **Je E-Auto:** angeschlossen oder nicht, Ladestand und eine geschätzte Reichweite („ca.“, mit 18 kWh je 100 km gerechnet), darunter die Eingaben.
 4. **Abwesenheit:** siehe unten.
@@ -534,12 +534,12 @@ Sind die gespeicherten Eingaben nicht lesbar, zeigt das Cockpit den Fehler und *
 Oben stehen die PV-Felder, in der Mitte Haus und Batterien, unten die Verbraucher. Das Stromnetz steht abgesetzt daneben, weil es nicht zum Haus gehört. Die PV-Felder hängen an einer gemeinsamen Leitung zum Haus, die Verbraucher an einer zweiten; sie zweigt zu jedem Gerät ab. Die Linien bewegen sich in die Richtung, in die der Strom fließt: je dicker, desto mehr Leistung. Die Farbe nennt die Hauptquelle: gelb Sonne, grün Batterie, weiß Netz. Eine dünne Linie heißt, dass gerade nichts fließt. Sind in deinem Betriebssystem die Animationseffekte ausgeschaltet, steht das Bild still.
 
 - **Himmel:** Links oben steht das Wetter aus der Prognose: große Sonne bei klarem Himmel (unter 25 % Bewölkung), Sonne mit Wolke bei wechselndem und nur Wolken bei trübem Wetter (ab 80 %), nachts der Mond. Eine kleine Sonne oder ein kleiner Mond ohne Wolken und Sterne heißt, dass Earnie die Bewölkung gerade nicht kennt.
-- **Stromnetz:** Darüber stehen die Preise je kWh aus dem Plan: „↓“ für den Bezug (mit Netzentgelt und Mehrwertsteuer), „↑“ für die Einspeisung. Grün ist im Vergleich der nächsten 24 Stunden gut für dich, gelb mittel, rot schlecht; bei einem Festpreis sind sie gelb. Fließt Strom, zeigt das Feld, was der Bezug pro Stunde kostet (−) oder die Einspeisung bringt (+), gerechnet mit der Leistung von jetzt. Unter dem Bild steht dasselbe als Satz. Ohne aktuellen Plan fehlen Preise und Betrag.
-- **Haus:** der Verbrauch ohne die Geräte, die einen eigenen Messwert haben.
+- **Stromnetz:** Darüber stehen die Preise je kWh aus dem Plan: „→“ (vom Netz zum Haus) für den Bezug mit Netzentgelt und Mehrwertsteuer, „←“ (vom Haus zum Netz) für die Einspeisung. Grün ist im Vergleich der nächsten 24 Stunden gut für dich, gelb mittel, rot schlecht; bei einem Festpreis sind sie gelb. Fließt Strom, zeigt das Feld, was der Bezug pro Stunde kostet (−) oder die Einspeisung bringt (+), gerechnet mit der Leistung von jetzt. Unter dem Bild steht dasselbe als Satz. Ohne aktuellen Plan fehlen Preise und Betrag.
+- **Haus:** der Verbrauch ohne die Geräte, die einen eigenen Messwert haben. Earnie errechnet ihn aus den übrigen Zahlen im Bild; deshalb geht die Summe immer auf: PV, Netzbezug und Entladen der Batterie ergeben zusammen Haus, Geräte, Laden der Batterie und Einspeisung. Steht beim Haus ein Minus, melden die Geräte gerade mehr, als im Haus ankommt, meist weil die Messwerte einige Sekunden versetzt eintreffen.
 - **Batterie:** Fünf Balken zeigen den Ladestand. Beim Laden blinkt der nächste Balken, beim Entladen der oberste gefüllte. Bei mehreren Batterien steht die Leistung für alle zusammen, dann blinkt kein Balken.
 - **E-Auto:** mit Ladestand, wenn Earnie ihn lesen kann. Ist kein Auto angesteckt, steht dort eine freie Wallbox. Ohne Stecker-Signal zeigt Earnie immer das Auto. Können Autos an verschiedenen Wallboxen laden, steht je Wallbox ein Feld; „Auto ?“ heißt, dass Earnie das angesteckte Auto noch nicht erkannt hat.
 - **„kein Wert“:** Das Gerät hat keinen eigenen Messwert, sein Verbrauch steckt beim Haus.
-- **PV-Felder:** Zwei oder drei Felder erscheinen einzeln, wenn jedes einen Messwert hat und die Summe stimmt, sonst ein Feld mit der Summe.
+- **PV-Felder:** Zwei oder drei Felder erscheinen einzeln, wenn jedes einen Messwert hat und die Summe bis auf 10 % zur gesamten PV-Leistung passt (die Felder teilen sich dann diese Leistung), sonst ein Feld mit der Summe.
 - **Mehr als fünf Verbraucher:** Das fünfte Feld fasst die übrigen unter „Weitere“ zusammen.
 
 #### Zeitachse im Cockpit

@@ -14,6 +14,7 @@ from ui.cockpit_status import (
     StatusFacts,
     cockpit_status,
     status_facts_from_snapshot,
+    with_live_power,
 )
 
 TZ = timezone(timedelta(hours=1))
@@ -314,6 +315,52 @@ def test_noise_below_threshold_is_no_action():
 def test_facts_without_slots_and_without_no_plan_are_an_error():
     with pytest.raises(ValueError):
         _status(())
+
+
+# --- measured power -------------------------------------------------------------------------
+
+
+def _live(first: PlanSlot, power: tuple[float, float, float], *, ev=None, heat=None, unplugged=False):
+    pv, grid, battery = power
+    live = {"pv": pv, "grid": grid, "battery": battery, "house": pv + grid + battery}
+    facts = replace(_facts(_plan(first)), ev_unplugged=unplugged)
+    return cockpit_status(with_live_power(facts, live, ev_kw=ev, heat_kw=heat))
+
+
+def test_grid_purchase_measured_beats_the_planned_sun():
+    """Found on the live site: the plan had no grid purchase, the picture showed 0.2 kW of it."""
+    planned = _slot(pv_kw=0.6, grid_kw=0.0)
+    assert _status(_plan(planned)).rule == "sun_covers"
+    assert _live(planned, (0.4, 0.2, 0.0)).rule == "grid_supplies"
+
+
+@pytest.mark.parametrize("power, rule", [
+    ((5.0, 0.0, -3.0), "battery_pv"),
+    ((5.0, 0.2, -3.0), "battery_pv"),  # the inverter's control lets a little grid power in
+    ((0.0, 3.5, -3.0), "battery_grid"),
+    ((0.0, 0.0, 1.5), "battery_supplies"),
+])
+def test_battery_sentence_follows_the_measured_power(power, rule):
+    assert _live(_slot(), power).rule == rule
+
+
+def test_a_discharging_battery_is_not_held():
+    hold = _slot(battery_command="Entladesperre aktiv")
+    assert _live(hold, (0.0, 0.5, 0.0)).rule == "battery_hold"
+    assert _live(hold, (0.0, 0.0, 0.5)).rule == "battery_supplies"
+
+
+def test_planned_devices_that_do_not_run_are_not_named():
+    planned = _slot(ev_kw=4.0, heat_kw=2.0, grid_kw=6.5)
+    assert _live(planned, (0.0, 0.5, 0.0), ev=0.0, heat=0.0).rule == "grid_supplies"
+    assert _live(planned, (0.0, 2.5, 0.0), ev=0.0).rule == "heat_pump"  # no reading: the plan
+    assert _live(planned, (0.0, 0.5, 0.0), ev=0.0, unplugged=True).rule == "ev_charging"
+
+
+def test_live_power_without_a_plan_changes_nothing():
+    facts = _facts(no_plan=NO_PLAN_MISSING)
+    power = {"pv": 1.0, "grid": 0.0, "battery": 0.0, "house": 1.0}
+    assert with_live_power(facts, power, ev_kw=None, heat_kw=None) == facts
 
 
 # --- snapshot adapter -----------------------------------------------------------------------
