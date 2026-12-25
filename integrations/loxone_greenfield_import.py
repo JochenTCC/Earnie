@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from house_config.id_slug import slug_id
+from house_config.planning_flex_bridge import POOL_FILTER_ID
 from integrations.loxone_efm_meters import (
     ConsumerImportProposal,
     apply_consumer_imports,
@@ -352,7 +353,11 @@ def _apply_consumer_match(
             by_id[merge_id], consumer_id=merge_id, incoming=match.bindings
         )
         return False
-    cid = slug_id(match.label, existing=taken)
+    pool_filter = match.entity_kind == POOL_FILTER_ID and POOL_FILTER_ID not in taken
+    # Only the filter signals give the filter id, never another device's name.
+    cid = POOL_FILTER_ID if pool_filter else slug_id(
+        match.label, existing=taken | {POOL_FILTER_ID}
+    )
     taken.add(cid)
     if hk_type == "thermal_annual":
         # A heat pump in Loxone: „Heizung betrachten“ on, building data to fill in.
@@ -364,6 +369,15 @@ def _apply_consumer_match(
         hk_type=hk_type,
         bindings=canonicalize_consumer_bindings(match.bindings, cid, hk_type),
     )
+    if pool_filter:
+        from house_config.entity_id_lock import ID_LOCKED_KEY, ID_PROVISIONAL_LABEL_KEY
+        from house_config.migrate_pool_filter import complete_pool_filter_fields
+
+        # A rename must not change this id; without the filter fields the migration gate
+        # would stop the optimizer after the import.
+        consumer[ID_LOCKED_KEY] = True
+        consumer.pop(ID_PROVISIONAL_LABEL_KEY, None)
+        complete_pool_filter_fields(consumer)
     by_id[cid] = consumer
     report.created_consumers.append(cid)
     return hk_type in {"thermal_annual", "thermal_rc"}

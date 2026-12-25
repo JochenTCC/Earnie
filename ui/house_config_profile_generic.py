@@ -1,7 +1,7 @@
 """Generic / Earnie-role consumer fields for Hausprofil form."""
 from __future__ import annotations
 
-from ui.house_config_profile_session import _scoped_key
+from ui.house_config_profile_session import _SESSION_CONSUMERS_KEY, _scoped_key
 
 import os
 
@@ -22,6 +22,8 @@ from house_config.generic_schedule import (
     reject_legacy_start_flexibility,
 )
 from house_config.id_slug import slug_id
+from house_config.migrate_pool_filter import default_filter_schedule
+from house_config.planning_flex_bridge import POOL_FILTER_ID
 from house_config.thermal_labels import (
     CONSUMER_TYPE_LABELS,
     building_class_option_label,
@@ -73,6 +75,9 @@ _EARNIE_ROLE_LABELS = {
     EARNIE_ROLE_FLEX: "Gesteuert (Optimierung)",
     EARNIE_ROLE_MANUAL: "Manuelles Gerät",
 }
+
+# Form value of the role select only: saved as consumer ``pool_filter`` without a role.
+_POOL_FILTER_LABEL = "Pool-Filter (Laufzeit aus der Poolsteuerung)"
 
 _EARNIE_ROLE_OPTIONS = [EARNIE_ROLE_KNOWN, EARNIE_ROLE_FLEX, EARNIE_ROLE_MANUAL]
 
@@ -400,20 +405,85 @@ def _render_generic_role_schedule(
     return item
 
 
+def _pool_filter_offered(consumer: dict, index: int) -> bool:
+    """One pool filter per house profile: not offered while another row is the filter."""
+    rows = st.session_state.get(_SESSION_CONSUMERS_KEY) or []
+    return all(
+        str(row.get("id") or "") != POOL_FILTER_ID
+        for i, row in enumerate(rows)
+        if i != index and isinstance(row, dict)
+    )
+
+
+def _render_pool_filter_fields(
+    consumer: dict, index: int, nominal: float, *, session_scope: str
+) -> dict:
+    """Window of the pool controller: ``filter_schedule.config_fallback``."""
+    st.info(
+        "Die Laufzeit pro Tag kommt aus der Poolsteuerung: Signal „Filter-Sollstunden“ "
+        "(`get_filter_remaining_hours`) unter **EHAL-Com** zuordnen. Ohne dieses Signal "
+        "plant Earnie den Filter nicht. Zum Ändern der Art den Verbraucher entfernen und "
+        "neu anlegen."
+    )
+    if nominal <= 0:
+        st.warning("Pool-Filter: Nennleistung über 0 kW eintragen, sonst plant Earnie nicht.")
+    stored = consumer.get("filter_schedule")
+    stored = dict(stored) if isinstance(stored, dict) else {}
+    default = default_filter_schedule(consumer)["config_fallback"]
+    fallback = {**default, **(stored.get("config_fallback") or {})}
+    start = labeled_hour_select(
+        "Eigenes Filterfenster der Poolsteuerung: Start (Uhrzeit)",
+        value=int(fallback["native_start_hour"]) % 24,
+        required=True,
+        ratios=WIDE_LABEL_RATIOS,
+        key=_scoped_key(session_scope, f"hc_filter_start_{index}"),
+    )
+    duration = labeled_number_input(
+        "Eigenes Filterfenster der Poolsteuerung: Dauer (h)",
+        min_value=0.0,
+        max_value=24.0,
+        value=float(fallback["native_duration_hours"]),
+        step=0.25,
+        key=_scoped_key(session_scope, f"hc_filter_duration_{index}"),
+        help=(
+            "In diesem Fenster läuft der Filter von selbst. Der Szenario-Explorer rechnet "
+            "immer damit, der Live-Betrieb nur, wenn die Poolsteuerung das Fenster nicht meldet."
+        ),
+    )
+    return {
+        "filter_schedule": {
+            "enabled": True,
+            **stored,
+            "config_fallback": {
+                **fallback,
+                "native_start_hour": int(start) % 24,
+                "native_duration_hours": float(duration),
+            },
+        }
+    }
+
+
 def _render_generic_role_select(
     consumer: dict,
     index: int,
     *,
     session_scope: str,
 ) -> str:
-    current_role = resolve_earnie_role(consumer)
-    if current_role not in _EARNIE_ROLE_OPTIONS:
-        current_role = EARNIE_ROLE_KNOWN
+    if str(consumer.get("id") or "") == POOL_FILTER_ID:
+        options, current_role = [POOL_FILTER_ID], POOL_FILTER_ID
+    else:
+        current_role = resolve_earnie_role(consumer)
+        if current_role not in _EARNIE_ROLE_OPTIONS:
+            current_role = EARNIE_ROLE_KNOWN
+        options = list(_EARNIE_ROLE_OPTIONS)
+        if _pool_filter_offered(consumer, index):
+            options.append(POOL_FILTER_ID)
+    labels = {**_EARNIE_ROLE_LABELS, POOL_FILTER_ID: _POOL_FILTER_LABEL}
     return labeled_selectbox(
         "Earnie-Berücksichtigung",
-        options=_EARNIE_ROLE_OPTIONS,
-        index=_EARNIE_ROLE_OPTIONS.index(current_role),
-        format_func=lambda value: _EARNIE_ROLE_LABELS[value],
+        options=options,
+        index=options.index(current_role),
+        format_func=lambda value: labels[value],
         key=_scoped_key(session_scope, f"hc_earnie_role_{index}"),
     )
 
@@ -461,6 +531,10 @@ def _render_generic_fields(
         "schedule": None,
         "earnie_role": earnie_role,
     }
+    if earnie_role == POOL_FILTER_ID:
+        item.update(
+            _render_pool_filter_fields(consumer, index, nominal, session_scope=session_scope)
+        )
     if runs <= 0:
         return _generic_zero_runs_item(item, earnie_role)
     return _render_generic_role_schedule(

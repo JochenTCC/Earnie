@@ -87,7 +87,11 @@ def load_config_or_exit() -> ModuleType:
     prepare_config_path()
     from runtime_store.migration.gate import abort_if_migration_pending
 
+    from runtime_store.config_write import restore_interrupted_write
+
     try:
+        # Before the gate: a half-written set would be judged wrongly.
+        restore_interrupted_write()
         # The gate reads the pack files too: invalid JSON there is a config error, no traceback.
         abort_if_migration_pending()
         import config as config_module

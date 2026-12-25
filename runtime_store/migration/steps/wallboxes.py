@@ -22,6 +22,7 @@ Until data model 5 an EV consumer carried both the car and its charger: the kW l
 from __future__ import annotations
 
 import copy
+import math
 from typing import Any, Iterator
 
 from house_config.wallboxes import (
@@ -43,6 +44,7 @@ from runtime_store.migration.types import (
     Blocker,
     Docs,
     MigrationStep,
+    Question,
     StepResult,
 )
 
@@ -74,6 +76,74 @@ def _iter_evs(house: Any) -> Iterator[tuple[dict[str, Any], dict[str, Any]]]:
             for consumer in profile.get(key) or []:
                 if isinstance(consumer, dict) and str(consumer.get("type") or "") == "ev":
                     yield profile, consumer
+
+
+def power_question_id(ev_id: str) -> str:
+    return f"{STEP_ID}.nominal_power_kw.{ev_id}"
+
+
+def _positive_kw(raw: Any) -> bool:
+    try:
+        return float(raw or 0.0) > 0.0
+    except (TypeError, ValueError):
+        # Not a number: the step reports it, no question can repair it.
+        return True
+
+
+def questions_for(docs: Docs) -> tuple[Question, ...]:
+    """Charging power of every EV stored without one; until data model 5 that was allowed
+    (the EV was not planned), a wallbox needs a maximum current above 0."""
+    questions: dict[str, Question] = {}
+    for _profile, consumer in _iter_evs(docs.get(HOUSE_FILE)):
+        ev_id = str(consumer.get("id") or "").strip()
+        if not _ev_pending(consumer) or _positive_kw(consumer.get("nominal_power_kw")):
+            continue
+        label = str(consumer.get("label") or ev_id)
+        questions[ev_id] = Question(
+            id=power_question_id(ev_id),
+            step_id=STEP_ID,
+            prompt_de=(
+                f"E-Auto „{label}“ ({ev_id}): höchste Ladeleistung in kW. Bisher ist keine "
+                "eingetragen, deshalb hat Earnie das E-Auto nicht geplant. Ab jetzt braucht "
+                "jede Wallbox eine Ladeleistung über 0, und Earnie plant das E-Auto mit. Soll "
+                "das nicht sein, das E-Auto nach der Migration im Hausprofil entfernen."
+            ),
+            kind="number",
+            required=True,
+        )
+    return tuple(questions.values())
+
+
+def _fill_answered_power(house: Any, answers: Answers) -> str | None:
+    """Write the answered power into the EVs (in place); German blocker text or None.
+
+    Without an answer the EV stays as it is: that is the preview, a run needs the answer.
+    """
+    for _profile, consumer in _iter_evs(house):
+        ev_id = str(consumer.get("id") or "").strip()
+        answer = answers.get(power_question_id(ev_id))
+        if answer in (None, "") or not _ev_pending(consumer):
+            continue
+        if _positive_kw(consumer.get("nominal_power_kw")):
+            continue
+        power = _answered_kw(answer)
+        low = float(consumer.get("min_power_kw") or 0.0)
+        if power is None or power < low:
+            return (
+                f"E-Auto '{ev_id}': die Ladeleistung muss eine Zahl über 0 sein"
+                + (f" und mindestens die Mindestleistung {low:g} kW" if low > 0 else "")
+                + f" (war {answer!r})."
+            )
+        consumer["nominal_power_kw"] = power
+    return None
+
+
+def _answered_kw(answer: Any) -> float | None:
+    try:
+        power = float(str(answer).strip().replace(",", "."))
+    except ValueError:
+        return None
+    return power if math.isfinite(power) and power > 0.0 else None
 
 
 def _ev_pending(consumer: dict[str, Any]) -> bool:
@@ -261,7 +331,6 @@ def _stamp_track_files(out: Docs) -> None:
 
 
 def apply(docs: Docs, answers: Answers) -> StepResult:
-    del answers
     out = {k: copy.deepcopy(v) for k, v in docs.items()}
     components = out.get(COMPONENTS_FILE)
     if not isinstance(components, dict):
@@ -269,6 +338,9 @@ def apply(docs: Docs, answers: Answers) -> StepResult:
             docs,
             "components.json fehlt: die Wallboxen der E-Autos werden dort angelegt.",
         )
+    message = _fill_answered_power(out.get(HOUSE_FILE), answers)
+    if message is not None:
+        return _blocked(docs, message)
     existing = components.get(WALLBOXES_KEY) or []
     if not isinstance(existing, list):
         return _blocked(docs, "components.json: wallboxes muss ein Array sein.")
@@ -305,4 +377,5 @@ STEP = MigrationStep(
     files=tuple(sorted(EARNIE_TRACK_FILES)),
     detect=detect,
     apply=apply,
+    questions_for=questions_for,
 )

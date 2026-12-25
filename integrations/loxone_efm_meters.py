@@ -6,6 +6,7 @@ from dataclasses import asdict, dataclass
 from typing import Any
 
 from house_config.id_slug import slug_id
+from house_config.planning_flex_bridge import POOL_FILTER_ID
 
 ROLE_GRID = "grid"
 ROLE_PV = "pv"
@@ -475,7 +476,9 @@ def _claim_new_consumer(
 ) -> tuple[str, str]:
     """``(consumer_id, label)``; a create reserves a fresh id and joins ``known``."""
     label = meter_display_name(name)
-    cid = slug_id(label, existing=taken) if create else ""
+    # A meter named "Pool Filter" is a measured device: only the filter signals or the
+    # choice in the form make a consumer the planned pool filter.
+    cid = slug_id(label, existing=taken | {POOL_FILTER_ID}) if create else ""
     if cid:
         taken.add(cid)
         known.append({"id": cid, "label": label, "type": "generic"})

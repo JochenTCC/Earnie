@@ -227,8 +227,7 @@ def migrate_plant_source_select_to_standby(
         address = _plant_source_select_address(plant)
         if not address:
             continue
-        if pattern_key not in merged:
-            merged[pattern_key] = address
+        if _take_plant_binding(merged, pattern_key, address):
             changed = True
         bindings = plant.get("ehal_bindings")
         if isinstance(bindings, dict) and _SOURCE_SELECT_KIND in bindings:
@@ -251,17 +250,36 @@ def _battery_by_id(batteries: Any, target_id: str, *, label: str) -> dict[str, A
     raise MigrateV4Error(f"{label}: battery '{target_id}' not found in components.")
 
 
+def _take_plant_binding(merged: dict[str, str], key: str, address: Any) -> bool:
+    """Move one plant address to the battery ``key``; True when ``merged`` changed.
+
+    An empty battery key only marks the signal as active and takes the plant's name. Two
+    different names cannot be decided here: ``MigrateV4Error`` (a blocker in the wizard).
+    """
+    moved = str(address or "").strip()
+    held = str(merged.get(key) or "").strip()
+    if held and moved and held != moved:
+        raise MigrateV4Error(
+            f"Das Signal '{key}' ist doppelt zugeordnet: '{moved}' an der Anlage "
+            f"(house_profiles.json, plant.ehal_bindings) und '{held}' an der Batterie "
+            "(components.json). Bitte den falschen Eintrag löschen, dann erneut migrieren."
+        )
+    if held or (key in merged and not moved):
+        return False
+    merged[key] = address if key not in merged else moved
+    return True
+
+
 def _move_flat_ess(
     flat_plants: list[tuple[dict, dict[str, str]]],
     target_id: str,
     merged: dict[str, str],
 ) -> None:
-    """Add flat plant ESS addresses to ``merged`` (existing keys win); strip them from plant."""
+    """Add flat plant ESS addresses to ``merged`` ;
+    strip them from plant."""
     for plant, flat in flat_plants:
         for kind, address in flat.items():
-            key = ess_field(target_id, kind)
-            if key not in merged:
-                merged[key] = address
+            _take_plant_binding(merged, ess_field(target_id, kind), address)
         bindings = plant.get("ehal_bindings")
         if isinstance(bindings, dict):
             for kind in list(flat.keys()):

@@ -355,6 +355,7 @@ def test_pack_import_runs_full_chain(tmp_path, monkeypatch):
     monkeypatch.setattr(
         config_pack, "resolve_uploads_dir", lambda: str(dest / "uploads")
     )
+    monkeypatch.setattr(config_pack, "config_dir", lambda: str(dest))
 
     written = import_config_pack_bytes(payload)
     assert "house_profiles.json" in written
