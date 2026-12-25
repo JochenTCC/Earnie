@@ -87,16 +87,15 @@ def test_failed_cons_data_write_keeps_the_previous_file(tmp_path, monkeypatch, n
     store.save_cons_data(_hours(), path)
     before = (tmp_path / "cons_data.csv").read_text(encoding="utf-8")
 
-    def broken_to_csv(self, target, *args, **kwargs):
-        with open(target, "w", encoding="utf-8") as handle:
-            handle.write("timestamp;total_kw\n2026-01-0")
+    def disk_full(_fd):
         raise OSError("disk full")
 
-    monkeypatch.setattr(pd.DataFrame, "to_csv", broken_to_csv)
+    monkeypatch.setattr("os.fsync", disk_full)
     with pytest.raises(OSError):
         store.save_cons_data(_hours(5), path)
 
     assert (tmp_path / "cons_data.csv").read_text(encoding="utf-8") == before
+    assert not list(tmp_path.glob("*.tmp")) and not list(tmp_path.glob(".*.tmp"))
 
 
 def test_unreadable_pending_buffer_is_kept_aside(tmp_path, monkeypatch, caplog):

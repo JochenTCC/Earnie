@@ -305,7 +305,7 @@ Eine Einstellung ist nicht nötig; die Datei bleibt lokal. Voraussetzung ist ein
 
 ### Cycle-Recorder
 
-Earnie speichert die Eingaben jedes Optimierungszyklus in einem lokalen Ringpuffer unter `runtime/recorder/`. Die Dateien enthalten **Lastprofile**, bleiben lokal und werden nicht hochgeladen.
+Earnie speichert die Eingaben jedes Optimierungszyklus in einem lokalen Ringpuffer unter `runtime/recorder/`. Die Dateien enthalten **Lastprofile**, bleiben lokal und werden nicht hochgeladen. Die Config-Snapshots enthalten keine Passwörter, Tokens und Benutzernamen, auch nicht in Adressen der Form `http://benutzer:passwort@…`. Schneidet ein Stromausfall eine Aufzeichnung ab, fehlt im Support-Paket nur dieser eine Zyklus.
 
 - **Standard:** an. Abschalten mit `recorder_enabled: false` in `runtime/local_settings.json`.
 - **Aufbewahrung:** `recorder_retention_days` (Standard 7 Tage).

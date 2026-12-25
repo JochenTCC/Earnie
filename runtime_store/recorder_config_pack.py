@@ -1,6 +1,6 @@
 """Compact form of the cycle recorder inside a debug dump.
 
-Config snapshots: each ``recorder/configs/<hash>.json`` carries every input file in
+Config snapshots: each ``recorder/configs/<hash>.json`` (``.json.gz`` in the runtime folder) carries every input file in
 full, including ``inputs/cons_data.csv`` (~2 MB) that changes on every snapshot only
 at its end. A dump of 150 snapshots therefore held ~300 MB of nearly identical text.
 The dump stores one ``recorder/configs.pack.json`` instead: a shared table of unique
@@ -23,6 +23,7 @@ import hashlib
 import json
 import lzma
 import re
+import zlib
 from pathlib import Path
 from typing import Any, Iterable
 
@@ -46,6 +47,74 @@ class ConfigPackError(ValueError):
 
 def _sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
+
+
+def find_snapshot(configs: Path, config_hash: str) -> Path | None:
+    """Snapshot file of ``config_hash``: ``.json.gz``, or ``.json`` (older, or from a dump)."""
+    for suffix in (".json.gz", ".json"):
+        path = configs / f"{config_hash}{suffix}"
+        if path.is_file():
+            return path
+    return None
+
+
+def read_snapshot_bytes(path: Path) -> bytes:
+    """JSON text of a snapshot file, compressed or not."""
+    data = path.read_bytes()
+    return gzip.decompress(data) if path.suffix == ".gz" else data
+
+
+_GZIP_MAGIC = b"\x1f\x8b\x08"
+
+
+def read_gzip_members(data: bytes) -> tuple[bytes, int]:
+    """``(text of all intact members, number of damaged parts)`` of a gzip file.
+
+    The recorder appends one member per cycle. A member cut by a power loss would make
+    ``gzip`` refuse the whole file; here only that member is left out.
+    """
+    parts: list[bytes] = []
+    damaged = 0
+    in_damage = False
+    pos = 0
+    while pos < len(data):
+        member = zlib.decompressobj(wbits=31)
+        try:
+            text = member.decompress(data[pos:])
+        except zlib.error:
+            text = b""
+        if member.eof:
+            parts.append(text)
+            pos = len(data) - len(member.unused_data)
+            in_damage = False
+            continue
+        if not in_damage:
+            damaged += 1
+            in_damage = True
+        following = data.find(_GZIP_MAGIC, pos + 1)
+        pos = len(data) if following < 0 else following
+    return b"".join(parts), damaged
+
+
+def _redacted_original(original: bytes) -> bytes | None:
+    """Snapshot bytes without secrets; ``None`` when the snapshot is not readable JSON.
+
+    Snapshots written before the recorder removed secrets still hold them.
+    """
+    from runtime_store.secret_redaction import redact_file_text
+
+    try:
+        doc = json.loads(original.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return None
+    files = doc.get("files") if isinstance(doc, dict) else None
+    if not isinstance(files, dict):
+        return original
+    clean = {
+        name: redact_file_text(name, text) if isinstance(text, str) else text
+        for name, text in files.items()
+    }
+    return original if clean == files else _serialize_snapshot({**doc, "files": clean})
 
 
 def _serialize_snapshot(doc: dict[str, Any]) -> bytes:
@@ -85,22 +154,24 @@ def _text_from_runs(lines: list[str], runs: list[list[int]]) -> str:
 def build_config_pack(snapshot_paths: Iterable[Path | str]) -> tuple[bytes, dict[str, Any]]:
     """Pack snapshot files; returns (pack JSON bytes, summary for the manifest).
 
-    A snapshot whose rebuild would not match its original bytes is stored
-    verbatim (``raw``) and counted in the summary, never altered.
+    Secrets are removed first. A snapshot whose rebuild would not match its bytes is then
+    stored verbatim (``raw``) and counted in the summary. One that is not readable JSON
+    cannot be checked for secrets: it is left out and counted.
     """
     table = _LineTable()
     snapshots: dict[str, Any] = {}
     raw_count = 0
     original_bytes = 0
+    unreadable = 0
     for path_like in sorted(Path(p) for p in snapshot_paths):
-        original = path_like.read_bytes()
+        original = _redacted_original(read_snapshot_bytes(path_like))
+        if original is None:
+            unreadable += 1
+            continue
         original_bytes += len(original)
-        name = path_like.stem
+        name = path_like.name.removesuffix(".gz").removesuffix(".json")
         entry: dict[str, Any] = {"sha256": _sha256(original)}
-        try:
-            doc = json.loads(original.decode("utf-8"))
-        except (UnicodeDecodeError, json.JSONDecodeError):
-            doc = None
+        doc = json.loads(original.decode("utf-8"))
         files = doc.get("files") if isinstance(doc, dict) else None
         if isinstance(files, dict) and all(isinstance(v, str) for v in files.values()):
             skeleton = dict(doc)
@@ -120,6 +191,7 @@ def build_config_pack(snapshot_paths: Iterable[Path | str]) -> tuple[bytes, dict
         "format": PACK_FORMAT,
         "snapshot_count": len(snapshots),
         "raw_snapshot_count": raw_count,
+        "unreadable_snapshot_count": unreadable,
         "unique_lines": len(table.lines),
         "original_bytes": original_bytes,
         "packed_bytes": len(data),
@@ -201,9 +273,11 @@ def segment_xz_arcname(arcname: str) -> str:
 
 
 def compress_segment_xz(gz_path: Path | str) -> tuple[bytes, int]:
-    """Re-compress one gzip segment with xz; returns (xz bytes, JSONL text length)."""
-    with gzip.open(Path(gz_path), "rb") as handle:
-        text = handle.read()
+    """Re-compress one gzip segment with xz; returns (xz bytes, JSONL text length).
+
+    Damaged entries are left out; the dump manifest names their number.
+    """
+    text, _damaged = read_gzip_members(Path(gz_path).read_bytes())
     return lzma.compress(text, preset=SEGMENT_XZ_PRESET), len(text)
 
 

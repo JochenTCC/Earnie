@@ -322,7 +322,7 @@ Für das **Backtesting** (Szenario-Explorer) legt `scenario_explorer_conf.price_
 - **CSV** (`price_source` ≠ `api`): eine Energy-Charts-CSV unter `path_price`, Spalte `Day Ahead Auktion (<Zone>)`.
 - `price_provider` ist ein Legacy-Feld und steuert die Reihenfolge nicht mehr.
 - Die Bidding-Zone kommt aus dem Live-Importtarif (`market_zone` / `land`), sonst aus `energy_charts_bzn`. Fehlen beide, bricht der Lauf ab.
-- `price_range` und der Simulations-Gesamtzeitraum kommen aus `cons_data` (12 Kalendermonate bis zum letzten vollständigen Monat).
+- `price_range` und der Simulations-Gesamtzeitraum kommen aus `cons_data` (12 Kalendermonate bis zum letzten vollständigen Monat). Ein Monat zählt als vollständig, sobald auch der Tag danach aufgezeichnet ist, weil der Plan des letzten Tages in den nächsten hineinreicht.
 
 ### Monatliche Fixtarife (Backtesting)
 

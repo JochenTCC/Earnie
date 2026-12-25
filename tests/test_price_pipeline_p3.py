@@ -159,7 +159,8 @@ def test_resolve_simulation_window_complete_month_end(monkeypatch):
 
     monkeypatch.setattr(
         "data.profile_manager.get_cons_data_date_bounds",
-        lambda: (date(2025, 7, 1), date(2026, 6, 30)),
+        # The plan of the last day looks into the next one, which must be complete as well.
+        lambda: (date(2025, 7, 1), date(2026, 7, 2)),
     )
     start, end = resolve_simulation_window()
     assert end.normalize() == pd.Timestamp("2026-06-30")
