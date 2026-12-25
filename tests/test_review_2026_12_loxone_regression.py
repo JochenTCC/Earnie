@@ -81,15 +81,15 @@ def test_lox7_newer_poll_time_survives_a_parallel_push(tmp_path, monkeypatch) ->
     cbs.record_loxone_callback("hub", status_json=True)
     first = cbs.load_loxone_callback_status()["status_json_ts"]
     has_read, go_on = threading.Event(), threading.Event()
-    load_raw = cbs._load_raw
+    current = cbs._current
 
     def slow_load(path: str) -> dict:
-        data = load_raw(path)
+        data = current(path)
         has_read.set()
         go_on.wait(2)
         return data
 
-    monkeypatch.setattr(cbs, "_load_raw", slow_load)
+    monkeypatch.setattr(cbs, "_current", slow_load)
     push = threading.Thread(target=cbs.record_loxone_callback, args=("hub",))
     push.start()
     assert has_read.wait(2)
@@ -101,5 +101,5 @@ def test_lox7_newer_poll_time_survives_a_parallel_push(tmp_path, monkeypatch) ->
     go_on.set()
     push.join()
     poll.join()
-    monkeypatch.setattr(cbs, "_load_raw", load_raw)
+    monkeypatch.setattr(cbs, "_current", current)
     assert cbs.load_loxone_callback_status()["status_json_ts"] > first
