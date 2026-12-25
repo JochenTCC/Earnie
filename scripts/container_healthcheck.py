@@ -6,17 +6,29 @@ import os
 import sys
 import urllib.request
 
-from runtime_store.daemon_heartbeat import STALE_AFTER_SEC, heartbeat_is_fresh
+from runtime_store.daemon_heartbeat import (
+    STALE_AFTER_SEC,
+    heartbeat_is_fresh,
+    served_port_path,
+)
 from runtime_store.main_daemon import status as daemon_status
 from scripts.run_web import web_ui_selected
 
 
-def _streamlit_port() -> str:
-    return os.environ.get("EARNIE_UI_STREAMLIT_PORT", "8501").strip() or "8501"
+def _served_port() -> str:
+    try:
+        return served_port_path().read_text(encoding="utf-8").strip()
+    except OSError:
+        return ""  # Not started yet.
+
+
+def _ui_port() -> str:
+    """The variable, else the port the UI was started on (config.json, ``.env``), else 8501."""
+    return os.environ.get("EARNIE_UI_STREAMLIT_PORT", "").strip() or _served_port() or "8501"
 
 
 def streamlit_health_url() -> str:
-    return f"http://127.0.0.1:{_streamlit_port()}/_stcore/health"
+    return f"http://127.0.0.1:{_ui_port()}/_stcore/health"
 
 
 def check_streamlit_health(url: str | None = None, *, timeout_sec: float = 4.0) -> bool:
@@ -30,7 +42,7 @@ def check_streamlit_health(url: str | None = None, *, timeout_sec: float = 4.0) 
 
 def web_health_url() -> str:
     port = os.environ.get("EARNIE_WEB_UI_PORT", "").strip()
-    return f"http://127.0.0.1:{port or _streamlit_port()}/"
+    return f"http://127.0.0.1:{port or _ui_port()}/"
 
 
 def check_daemon_heartbeat_if_running(*, now_ts: float | None = None) -> bool:

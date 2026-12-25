@@ -22,7 +22,7 @@ from __future__ import annotations
 import math
 import os
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Iterator
 
 EARLY_START_ENV = "EARNIE_EARLY_START"
@@ -159,11 +159,12 @@ def next_regular_start(now: datetime, lead_sec: float) -> tuple[datetime, dateti
     ``lead_sec`` before it, but never before ``now`` (a long previous cycle
     that ends inside the lead window starts the next one at once).
     """
-    from optimizer.schedule import QUARTER_HOUR_MINUTES, quarter_hour_slot_start
+    from optimizer.schedule import QUARTER_HOUR_SECONDS, quarter_hour_slot_start
+    from runtime_store.planning_clock import elapsed_sec, shift_elapsed
 
-    tick = quarter_hour_slot_start(now) + timedelta(minutes=QUARTER_HOUR_MINUTES)
-    start_at = max(now, tick - timedelta(seconds=float(lead_sec)))
-    return tick, start_at
+    tick = shift_elapsed(quarter_hour_slot_start(now), QUARTER_HOUR_SECONDS)
+    start_at = shift_elapsed(tick, -float(lead_sec))
+    return tick, start_at if elapsed_sec(start_at, now) > 0 else now
 
 
 def missed_slot_start(
@@ -179,6 +180,7 @@ def missed_slot_start(
     once. ``None``: the run planned the current slot (or a later one).
     """
     from optimizer.schedule import quarter_hour_slot_start
+    from runtime_store.planning_clock import elapsed_sec
 
     planned_slot = (
         quarter_hour_slot_start(planned_tick)
@@ -186,4 +188,4 @@ def missed_slot_start(
         else quarter_hour_slot_start(run_started_at)
     )
     current_slot = quarter_hour_slot_start(now)
-    return current_slot if planned_slot < current_slot else None
+    return current_slot if elapsed_sec(current_slot, planned_slot) > 0 else None

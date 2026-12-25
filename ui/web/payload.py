@@ -45,6 +45,7 @@ from ui.chart_legend_mobile import legend_entries_from_figure
 from ui.charts import build_power_soc_chart_figure
 from ui.cockpit_status import cockpit_status, with_live_power
 from ui.fragment_refresh import main_sync_poll_interval_sec
+from ui.frontend import st
 from ui.number_format import localized_figure
 from ui.pages import page_home as home
 from ui.pv_snow_panel import fmt_moment
@@ -86,10 +87,18 @@ def _flow_card(power: dict | None, picture: hexfield.EnergyNow | None, facts) ->
     return {"svg": hexfield.field_svg(now), "captions": captions}
 
 
+# The last picture whose readings fitted together. Streamlit keeps it per session; a request has
+# none, and every browser shows the same house.
+_fitting: dict[str, Any] = {}
+
+
 def cockpit_live() -> dict[str, Any]:
     """Status sentence, picture and EV lines from the same reads (``page_home._render_live``)."""
     evs = inputs.ev_consumers()
+    st.session_state.update(_fitting)
     now, power, lives, picture, status, planned_at, facts = home.live_state(evs)
+    if home._FITTING_KEY in st.session_state:
+        _fitting[home._FITTING_KEY] = st.session_state[home._FITTING_KEY]
     return {
         "status": {
             "icon": status.icon,

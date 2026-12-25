@@ -3,7 +3,7 @@
 The daemon HTTP listener and the optimizer read path share one process
 (``main.py``). ``record_push`` updates an in-process cache used by
 ``read_push_value`` immediately. The JSON file under ``runtime/`` is for the
-Streamlit UI (separate process) and is flushed at most once per second
+Streamlit UI (separate process) and is flushed at most every 10 s
 (``INBOX_FLUSH_INTERVAL_S``); the UI may lag up to that interval. Call
 ``flush_inbox_now`` for an immediate durable write (tests / shutdown).
 
@@ -95,7 +95,9 @@ from runtime_store.push_signal_state import (  # noqa: F401  (re-exported)
 
 logger = logging.getLogger(__name__)
 
-INBOX_FLUSH_INTERVAL_S = 1.0
+# Every push is new data, so this is the write rate of the file (SD card). A value counts as
+# missing after 3 repeats of 10 s: the UI still reads a fresh value as fresh.
+INBOX_FLUSH_INTERVAL_S = 10.0
 READY_BY_KIND = "get_evcs_ready_by_time"
 _NO_ALARM_RAW = ("", "-")  # texts of a ready-by time without an alarm (a number: 0)
 MAX_IDS = 200

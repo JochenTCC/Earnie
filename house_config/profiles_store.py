@@ -301,13 +301,9 @@ def save_house_profiles_document(path: str, doc: dict) -> None:
     serializable = serialize_house_profiles_document(path, doc)
     target = os.path.abspath(path)
     os.makedirs(os.path.dirname(target) or ".", exist_ok=True)
-    tmp = target + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as handle:
-        json.dump(serializable, handle, indent=4, ensure_ascii=False)
-        handle.write("\n")
-    from settings.json_io import replace_with_retry
+    from settings.json_io import write_json_atomic
 
-    replace_with_retry(tmp, target)
+    write_json_atomic(target, serializable)
     clear_house_profiles_doc_cache()
 
 

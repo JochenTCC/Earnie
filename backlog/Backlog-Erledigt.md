@@ -2,6 +2,10 @@
 
 Archive of completed work. Open todos → [Backlog.md](Backlog.md) · Bugfixes → [Backlog-Bugfixes.md](Backlog-Bugfixes.md).
 
+### Monitor — two expanders removed (2026-12-25)
+
+- [x] **Monitor: expanders „Simulations-Details“ and „Energievergleich Baseline vs. Optimierung“ removed** without replacement (maintainer's decision). The tables and their code are gone (`ui/simulation_results.py`, `ui/simulation_table_view.py`); the debug dump still contains the slot rows (`table_rows`), the main.py snapshot still contains `energy_comparison`.
+
 ### Bugfix — Cockpit follows the house, charge limit off the step grid (2026-12-25)
 
 - [x] **Bugfix — „Energie gerade“ in the Cockpit is out of step with the house** *(found 2026-12-21 by the maintainer on the live site, 2.9.0-dev.6; fixed 2026-12-21, verified live 2026-12-25)*: an open Cockpit page kept the live figures of its last load or click, while the real power flows moved on.

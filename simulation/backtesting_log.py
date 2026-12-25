@@ -636,7 +636,9 @@ def save_backtesting_log(
         results = clip_results_map_to_period(results, period_start, period_end)
 
     hourly_df = _hourly_to_csv(results, labels)
-    hourly_df.to_csv(csv_path, index=False, sep=";", decimal=",")
+    # Both files are complete before either replaces the last run's.
+    csv_tmp, json_tmp = f"{csv_path}.tmp", f"{json_path}.tmp"
+    hourly_df.to_csv(csv_tmp, index=False, sep=";", decimal=",")
 
     all_ts = _collect_all_timestamps(results)
     payload = _build_log_payload(
@@ -662,8 +664,10 @@ def save_backtesting_log(
     if heat_fuel:
         payload[HEAT_FUEL_KEY] = heat_fuel
 
-    with open(json_path, "w", encoding="utf-8") as f:
+    with open(json_tmp, "w", encoding="utf-8") as f:
         json.dump(payload, f, indent=2, ensure_ascii=False)
+    os.replace(csv_tmp, csv_path)
+    os.replace(json_tmp, json_path)
 
     return json_path
 

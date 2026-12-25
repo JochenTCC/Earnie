@@ -6,11 +6,14 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from house_config.id_slug import slug_id
+from house_config.planning_flex_bridge import POOL_FILTER_ID
 from integrations.loxone_efm_meters import (
     ConsumerImportProposal,
+    HeatingPowerRequiredError,  # noqa: F401 (re-exported for the UI)
     apply_consumer_imports,
     apply_plant_power_suggestions,
     extract_efm_meters,
+    heat_pump_stub_fields,
     propose_consumer_imports,
 )
 
@@ -179,7 +182,14 @@ def ensure_live_profile(
     return house, next(iter(profiles))
 
 
-def _stub_consumer(*, consumer_id: str, label: str, hk_type: str, bindings: dict[str, str]) -> dict:
+def _stub_consumer(
+    *,
+    consumer_id: str,
+    label: str,
+    hk_type: str,
+    bindings: dict[str, str],
+    heating_power_kw: float | None = None,
+) -> dict:
     from house_config.entity_id_lock import ID_LOCKED_KEY, ID_PROVISIONAL_LABEL_KEY
 
     label_s = str(label or "").strip() or consumer_id
@@ -211,14 +221,9 @@ def _stub_consumer(*, consumer_id: str, label: str, hk_type: str, bindings: dict
         consumer["min_on_quarterhours"] = 4
         consumer["charging_schedule"] = dict(_DEFAULT_EV_SCHEDULE)
     elif hk_type == "thermal_annual":
-        # Building fields live at the house (see apply_typed_matches). Heating power in kW
-        # thermal: the former 1 kW electric stub at the default JAZ 3.5 of an air heat pump.
+        # Building fields live at the house (see apply_typed_matches).
         consumer.pop("nominal_power_kw")
-        consumer["heat_source"] = {"type": "heat_pump", "heat_pump_type": "luft"}
-        consumer["heating_power_kw"] = 3.5
-        # SUSI P7: flow temperature of the COP curve; low-temperature radiators (house
-        # default class 3), to be checked in the Hauskonfigurator like the other stub values.
-        consumer["heating_surface_w_per_m2"] = 70.0
+        consumer.update(heat_pump_stub_fields(label_s, heating_power_kw))
     elif hk_type == "thermal_rc":
         consumer["thermal_rc"] = dict(_DEFAULT_THERMAL_RC)
     return consumer
@@ -282,8 +287,12 @@ def apply_typed_matches(
     *,
     profile_id: str,
     report: ImportReport | None = None,
+    heating_power_kw: float | None = None,
 ) -> dict:
-    """Write plant bindings and create typed consumers from Merker matches."""
+    """Write plant bindings and create typed consumers from Merker matches.
+
+    A new heat pump needs ``heating_power_kw`` (``HeatingPowerRequiredError`` without it).
+    """
     house = dict(house_doc)
     profiles = _profiles_as_dict(house)
     if profile_id not in profiles:
@@ -300,7 +309,12 @@ def apply_typed_matches(
             rep.plant_fields = sorted(match.bindings)
             continue
         if _apply_consumer_match(
-            match, by_id=by_id, taken=taken, profile=profile, report=rep
+            match,
+            by_id=by_id,
+            taken=taken,
+            profile=profile,
+            report=rep,
+            heating_power_kw=heating_power_kw,
         ):
             needs_geo = True
     if needs_geo:
@@ -338,6 +352,7 @@ def _apply_consumer_match(
     taken: set[str],
     profile: dict,
     report: ImportReport,
+    heating_power_kw: float | None,
 ) -> bool:
     """Merge into or create one typed consumer; True when a thermal one was created."""
     from ehal.flex_fields import canonicalize_consumer_bindings
@@ -352,7 +367,11 @@ def _apply_consumer_match(
             by_id[merge_id], consumer_id=merge_id, incoming=match.bindings
         )
         return False
-    cid = slug_id(match.label, existing=taken)
+    pool_filter = match.entity_kind == POOL_FILTER_ID and POOL_FILTER_ID not in taken
+    # Only the filter signals give the filter id, never another device's name.
+    cid = POOL_FILTER_ID if pool_filter else slug_id(
+        match.label, existing=taken | {POOL_FILTER_ID}
+    )
     taken.add(cid)
     if hk_type == "thermal_annual":
         # A heat pump in Loxone: „Heizung betrachten“ on, building data to fill in.
@@ -363,7 +382,17 @@ def _apply_consumer_match(
         label=match.label,
         hk_type=hk_type,
         bindings=canonicalize_consumer_bindings(match.bindings, cid, hk_type),
+        heating_power_kw=heating_power_kw,
     )
+    if pool_filter:
+        from house_config.entity_id_lock import ID_LOCKED_KEY, ID_PROVISIONAL_LABEL_KEY
+        from house_config.migrate_pool_filter import complete_pool_filter_fields
+
+        # A rename must not change this id; without the filter fields the migration gate
+        # would stop the optimizer after the import.
+        consumer[ID_LOCKED_KEY] = True
+        consumer.pop(ID_PROVISIONAL_LABEL_KEY, None)
+        complete_pool_filter_fields(consumer)
     by_id[cid] = consumer
     report.created_consumers.append(cid)
     return hk_type in {"thermal_annual", "thermal_rc"}
@@ -402,6 +431,7 @@ def merge_efm(
     *,
     profile_id: str,
     report: ImportReport | None = None,
+    heating_power_kw: float | None = None,
 ) -> dict:
     """Apply EFM meters; skip loads whose power name is already typed-bound."""
     house = dict(house_doc)
@@ -440,6 +470,7 @@ def merge_efm(
             profile_id=profile_id,
             selected=selected_consumers,
             loxapp3_doc=doc,
+            heating_power_kw=heating_power_kw,
         )
     if selected_plant:
         house = apply_plant_power_suggestions(
@@ -508,6 +539,23 @@ def merge_alarm_clock_ready_by(
     return house
 
 
+def _with_parked_consumers(house: dict, profile_id: str) -> dict:
+    """File shape of the profile: the heating consumer of a house with „Heizung betrachten“ off.
+
+    The loader parks it under ``inactive_consumers``. The import must find it there too, or it
+    would create a second heat pump and switch the heating on.
+    """
+    from house_config.house_thermal import INACTIVE_CONSUMERS_KEY
+
+    profiles = _profiles_as_dict(house)
+    profile = dict(profiles[profile_id])
+    parked = profile.pop(INACTIVE_CONSUMERS_KEY, None) or []
+    if not parked:
+        return house
+    profile["consumers"] = [*(profile.get("consumers") or []), *parked]
+    return {**house, "profiles": {**profiles, profile_id: profile}}
+
+
 def run_greenfield_import(
     doc: dict[str, Any],
     house_doc: dict | None = None,
@@ -519,10 +567,13 @@ def run_greenfield_import(
     probe_password: str | None = None,
     probe_timeout_sec: float = 5.0,
     grid_area_id: str | None = None,
+    heating_power_kw: float | None = None,
 ) -> dict[str, Any]:
     """Orchestrate Merker match + EFM merge; return house_doc + report.
 
     ``grid_area_id`` is required when ``house_doc`` has no profile yet (new profile ``live``).
+    ``heating_power_kw`` (kW thermal) is required when the import creates a heat pump, i.e. the
+    house has no heating consumer yet (``HeatingPowerRequiredError`` without it).
 
     Device-map / Earnie_* candidates are classified against the given LoxAPP3
     ``doc`` (control-name presence). ``probe_host`` / credentials are unused
@@ -551,8 +602,21 @@ def run_greenfield_import(
         report.probed_missing = sorted(probe_result.missing)
     from house_config.required_signal_activation import activate_required_in_house
 
-    house = apply_typed_matches(house, matches, profile_id=resolved_id, report=report)
-    house = merge_efm(house, doc, profile_id=resolved_id, report=report)
+    house = _with_parked_consumers(house, resolved_id)
+    house = apply_typed_matches(
+        house,
+        matches,
+        profile_id=resolved_id,
+        report=report,
+        heating_power_kw=heating_power_kw,
+    )
+    house = merge_efm(
+        house,
+        doc,
+        profile_id=resolved_id,
+        report=report,
+        heating_power_kw=heating_power_kw,
+    )
     house = merge_alarm_clock_ready_by(
         house, doc, profile_id=resolved_id, report=report
     )
@@ -570,12 +634,17 @@ def apply_and_save(
     *,
     profile_id: str | None = None,
     grid_area_id: str | None = None,
+    heating_power_kw: float | None = None,
 ) -> dict[str, Any]:
     """Run import and persist via ui.house_config_io.save_house_profiles."""
     from ui.house_config_io import save_house_profiles
 
     result = run_greenfield_import(
-        doc, house_doc, profile_id=profile_id, grid_area_id=grid_area_id
+        doc,
+        house_doc,
+        profile_id=profile_id,
+        grid_area_id=grid_area_id,
+        heating_power_kw=heating_power_kw,
     )
     save_house_profiles(result["house_doc"])
     return result

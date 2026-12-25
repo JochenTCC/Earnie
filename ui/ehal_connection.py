@@ -65,6 +65,24 @@ def render_anbindung_section(
         render_openems_connection_form(form_key=f"{form_key_prefix}_openems_form")
 
 
+def _activate_battery_signals(backend: str) -> None:
+    """The hub decides which battery signals are required (Loxone: ``set_ess_mode`` with
+    ``control: full``). Activated here, before the hub is stored: else the migration gate
+    would stop the optimizer at its next start."""
+    from house_config.required_signal_activation import activate_batteries_required
+    from ui.house_config_entities_io import (
+        _load_components_document,
+        _save_components_document,
+    )
+
+    components = _load_components_document()
+    batteries = activate_batteries_required(
+        components.get("batteries"), components.get("inverters"), backend=backend
+    )
+    if batteries != components.get("batteries"):
+        _save_components_document({**components, "batteries": batteries})
+
+
 def persist_ehal_backend(backend: str) -> None:
     """Write ehal.backend (+ matching default adapter_id) and reload runtime config."""
     resolved = normalize_backend(backend)
@@ -76,6 +94,7 @@ def persist_ehal_backend(backend: str) -> None:
         ehal["backend"] = resolved
     ehal["adapter_id"] = resolve_adapter_id(ehal.get("adapter_id"), resolved)
     data["ehal"] = ehal
+    _activate_battery_signals(resolved)
     save_main_config(data)
     reset_adapter_cache()
 
@@ -158,6 +177,7 @@ def _persist_openems_connection(data: dict, values: dict[str, str]) -> None:
         "ess_component": values["ess_component"],
     }
     payload["ehal"] = block
+    _activate_battery_signals(BACKEND_OPENEMS)
     save_main_config(payload)
     reset_adapter_cache()
     config.reinit_config(require_loxone_credentials=False)
@@ -197,6 +217,7 @@ def _persist_ha_connection(data: dict, ha: dict, *, adapter_id: str) -> None:
         existing_ha["sign"] = {}
     block["ha"] = existing_ha
     payload["ehal"] = block
+    _activate_battery_signals(BACKEND_HA)
     save_main_config(payload)
     reset_adapter_cache()
     config.reinit_config(require_loxone_credentials=False)

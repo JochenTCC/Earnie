@@ -19,7 +19,7 @@ from __future__ import annotations
 import time
 from contextlib import contextmanager
 from contextvars import ContextVar
-from datetime import datetime, timezone, tzinfo
+from datetime import datetime, timedelta, timezone, tzinfo
 from typing import Iterator
 
 # Aware UTC instant of the tick the running cycle plans for, or None.
@@ -31,6 +31,27 @@ _frozen: ContextVar[datetime | None] = ContextVar("earnie_planning_frozen", defa
 def _to_utc(moment: datetime) -> datetime:
     """Naive values are system-local, like ``datetime.now()``."""
     return moment.astimezone(timezone.utc)
+
+
+def _to_local_naive(moment: datetime) -> datetime:
+    """System-local naive time with its ``fold`` (``astimezone()`` drops it)."""
+    return datetime.fromtimestamp(moment.timestamp())
+
+
+def shift_elapsed(moment: datetime, seconds: float) -> datetime:
+    """``moment`` plus elapsed seconds, also across a change of the clock (summer/winter time).
+
+    ``moment + timedelta`` counts on the wall clock and is an hour off in those nights.
+    """
+    shifted = _to_utc(moment) + timedelta(seconds=float(seconds))
+    if moment.tzinfo is None:
+        return _to_local_naive(shifted)
+    return shifted.astimezone(moment.tzinfo)
+
+
+def elapsed_sec(later: datetime, earlier: datetime) -> float:
+    """Seconds between two moments, also across a change of the clock."""
+    return (_to_utc(later) - _to_utc(earlier)).total_seconds()
 
 
 @contextmanager
@@ -48,7 +69,7 @@ def anchored_tick() -> datetime | None:
     anchor = _anchor.get()
     if anchor is None:
         return None
-    return anchor.astimezone().replace(tzinfo=None)
+    return _to_local_naive(anchor)
 
 
 @contextmanager
@@ -87,13 +108,9 @@ def planning_now(tz: tzinfo | None = None) -> datetime:
         return _frozen_now(frozen, tz)
     real = datetime.now(tz)
     anchor = _anchor.get()
-    if anchor is None:
+    if anchor is None or _to_utc(real) >= anchor:
         return real
-    if tz is None:
-        anchor_local = anchor.astimezone().replace(tzinfo=None)
-    else:
-        anchor_local = anchor.astimezone(tz)
-    return max(real, anchor_local)
+    return _to_local_naive(anchor) if tz is None else anchor.astimezone(tz)
 
 
 # --- Refresh-ahead for in-process caches (EarlyStart prefetch) -------------

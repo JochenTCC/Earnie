@@ -5,7 +5,8 @@ left a gap of about 2 minutes per quarter hour in the samples. The signal thread
 sampler tick every ``sample_interval_sec`` whatever the main thread does; after a tick that
 stored a sample it runs the ``after_sample`` tasks (shadow feed flush, idle-drain learner).
 Before each tick it runs ``before_sample`` (repeat of the OpenEMS setpoints), whether or not the
-sample works. It also refreshes the daemon heartbeat.
+sample works. It also refreshes the daemon heartbeat and runs the ``always`` tasks (release of
+setpoints nobody renews), also while sampling is off.
 
 The cycle and every other wait-loop task stay in the main thread. The thread runs in an empty
 ``contextvars`` context, so its reads never land in a cycle's push-read capture, planning
@@ -22,8 +23,9 @@ from typing import Any, Callable, Sequence
 logger = logging.getLogger(__name__)
 
 THREAD_NAME = "earnie-signal"
-# The heartbeat is stale after 180 s (``daemon_heartbeat.STALE_AFTER_SEC``).
-HEARTBEAT_INTERVAL_SEC = 10.0
+# The heartbeat is stale after 180 s (``daemon_heartbeat.STALE_AFTER_SEC``), so two may be
+# missed; more often only wears the SD card.
+HEARTBEAT_INTERVAL_SEC = 60.0
 
 
 class SignalThread:
@@ -40,6 +42,7 @@ class SignalThread:
         before_sample: Sequence[Callable[[], Any]] = (),
         after_sample: Sequence[Callable[[], Any]] = (),
         heartbeat: Callable[[], Any],
+        always: Sequence[Callable[[], Any]] = (),
         sample_interval_sec: float,
         heartbeat_interval_sec: float = HEARTBEAT_INTERVAL_SEC,
         clock: Callable[[], float] = time.monotonic,
@@ -51,6 +54,7 @@ class SignalThread:
         self._before_sample = tuple(before_sample)
         self._after_sample = tuple(after_sample)
         self._heartbeat = heartbeat
+        self._always = tuple(always)
         self._sample_interval = float(sample_interval_sec)
         self._heartbeat_interval = float(heartbeat_interval_sec)
         self._clock = clock
@@ -113,6 +117,8 @@ class SignalThread:
             now = self._clock()
             if now >= next_heartbeat:
                 self._run("heartbeat", self._heartbeat)
+                for task in self._always:
+                    self._run(getattr(task, "__name__", repr(task)), task)
                 next_heartbeat = now + self._heartbeat_interval
             if now >= next_sample:
                 self._sample_once()

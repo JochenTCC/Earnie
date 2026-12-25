@@ -10,6 +10,10 @@ import pytest
 from integrations.integration_scanner import DiscoveredBackend
 from runtime_store.dotenv_io import read_loxone_dotenv_file
 from runtime_store.persist_paths import resolve_config_json_path
+from runtime_store.migration.gate import plan_for_active_config
+from tests.test_loxone_import_save_regression import (  # noqa: F401 (pack is a fixture)
+    _drop_heating, _edit_profile, _heating_consumers, _loxapp3, pack,
+)
 from ui.web import backend, backend_jobs, jobs
 from ui.web.request import WebRequest, web_request
 
@@ -127,14 +131,40 @@ def test_lan_subnet_and_other_dotenv(web, dotenv, monkeypatch, tmp_path):
 def test_import_needs_the_grid_area_only_for_a_new_profile(web, monkeypatch):
     seen: list = []
     source = backend_jobs.ehal_greenfield_import
-    monkeypatch.setattr(source, "import_from_miniserver", lambda area: seen.append(area) or {"matched_markers": [1, 2]})
+    monkeypatch.setattr(source, "import_from_miniserver", lambda area, power: seen.append((area, power)) or {"matched_markers": [1, 2]})
     monkeypatch.setattr(source, "new_profile_grid_areas", lambda: {"at-1": {"label": "Wien"}})
     with pytest.raises(ValueError, match="Netzbereich"):
         backend_jobs.import_loxone({"grid_area": ""})
     backend_jobs.import_loxone({"grid_area": "at-1"})
     monkeypatch.setattr(source, "new_profile_grid_areas", lambda: None)
     assert "Treffer: 2 Merker" in backend_jobs.import_loxone({"grid_area": ""})["message"]
-    assert seen == ["at-1", None]
+    assert seen == [("at-1", None), (None, None)]
+
+
+@pytest.mark.parametrize("value", ["8", True, 0, float("nan"), float("inf")])
+def test_import_refuses_a_wrong_heating_power(web, monkeypatch, value):
+    monkeypatch.setattr(backend_jobs.ehal_greenfield_import, "new_profile_grid_areas", lambda: None)
+    with pytest.raises(ValueError, match="Heizleistung"):
+        backend_jobs.import_loxone({"grid_area": "", "heating_power_kw": value})
+
+
+def test_import_asks_for_the_heating_power_and_then_earnie_still_starts(web, pack, monkeypatch):
+    """The whole import into a house without heating, but with pool filter and wallbox."""
+    source = backend_jobs.ehal_greenfield_import
+    for key, value in {"LOXONE_IP": "10.0.0.2", "LOXONE_USER": "earnie", "LOXONE_PASS": "x"}.items():
+        monkeypatch.setenv(key, value)
+    _edit_profile(pack, _drop_heating)  # also loads the configuration anew
+    monkeypatch.setattr(source, "fetch_loxapp3_json", lambda **_kw: _loxapp3())
+    before = {path.name: path.read_bytes() for path in pack.iterdir()}
+
+    asked = backend_jobs.run({"job": "import", "grid_area": ""})
+    assert asked == {"needs_heating_power": source.HEATING_POWER_MISSING}
+    assert {path.name: path.read_bytes() for path in pack.iterdir()} == before
+
+    done = backend_jobs.run({"job": "import", "grid_area": "", "heating_power_kw": 8})
+    assert "Treffer: " in done["message"]
+    assert len(_heating_consumers(pack)) == 1
+    assert not plan_for_active_config().pending_step_ids
 
 
 @pytest.mark.parametrize("failure", ["job", "start"])
@@ -198,6 +228,13 @@ def test_only_saving_restarts_and_a_refused_restart_saves_nothing(runner, monkey
     with pytest.raises(ValueError, match="Migration offen"):
         backend.run_job(b'{"job": "save_ha"}')
     assert len(runner) == 4
+
+
+def test_a_question_does_not_restart(runner, monkeypatch):
+    question = {"needs_heating_power": "Heizleistung eintragen"}
+    monkeypatch.setattr(backend, "run_script", lambda *a, **k: question)
+    assert backend.run_job(b'{"job": "import"}') == question
+    assert runner == ["check"]
 
 
 def test_refused_actions_and_the_lock_is_free_after_an_error(runner, monkeypatch):

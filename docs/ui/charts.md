@@ -9,7 +9,7 @@ Diese Seite beschreibt Charts und Panels der Seite **Monitor** (Sunset-2-Sunset;
 | Kopf | Seitentitel mit **?** (Geltungsbereich des Modus: Sunset-2-Sunset bzw. Szenario-Explorer) |
 | Sidebar | Hinweise zu Env und Setup, Fortschritt der Ersteinrichtung, **Sichern & Übertragen** (Konfigurations-ZIP, Support-Paket); unten **Info / About** (Banner, Version, Kontakt). PV- und Batterie-Parameter liegen im **Szenarienkonfigurator** bzw. Hauskonfigurator, nicht in der Sidebar. |
 | Menü | `st.navigation` mit den Abschnitten Betrieb, Konfiguration, Daemon Control |
-| Charts | Reihenfolge: Chart 1 → Navigation ←/→ → Sankey → Chart 2 → Simulations-Tabelle → Energievergleich (Expander) |
+| Charts | Reihenfolge: Chart 1 → Navigation ←/→ → Sankey → Chart 2 |
 | Sankey | Live-Energiefluss unter Chart 1 (nach der Navigation). Anlagenwerte (Plant) kommen über das EHAL-Backend; Flex und EV-SoC siehe [Energiefluss](#energiefluss-live-sankey). |
 | Footer | Trennlinie, dann **Datenbasis** (Expander, Log-Pfad), dann Optimierungs-Takt / Countdown |
 
@@ -108,6 +108,8 @@ PV, Last, Netz, Batterieflüsse und **Flex-Verbraucher** zeigen im grauen Bereic
 | SoC BL Ziel | Dieselbe Farbe, gepunktet, eine durchgehende Linie | Speicherstand der Vergleichsbatterie aus dem Ersparnis-Buch: links von **Jetzt** der gebuchte Verlauf des laufenden SA-Tages, rechts davon der Plan, der an derselben Stelle weiterläuft. Die Linie springt deshalb weder bei **Jetzt** noch beim SA-Tageswechsel. Ohne Ersparnis-Buch (erster Start, nicht lesbar) gibt es keine Linie, ein Hinweis unter dem Chart sagt das. Im Szenario-Explorer gibt es kein Buch: Dort beginnt die Linie bei **Jetzt** am Log-SOC. |
 | Preis (rot) | Strompreis skaliert | Hover: Cent/kWh |
 | Einspeisepreis (orange, gestrichelt) | Einspeisevergütung skaliert | Hover: Cent/kWh |
+
+**Verbraucher mit Tagesziel 0:** Verbraucher mit Tagesziel 0 (`daily_target_kwh` im Hausprofil) und Energie im Flex-Profil plant der Optimierer nicht. **SoC BL Ziel** enthält ihre Profil-Energie trotzdem, damit die Linie die Konkurrenz um den Speicher zeigt. In die BL-Ziel-Kosten und den BL-Ziel-Verbrauch in Chart 2 geht diese Energie nicht ein. So vergleicht **Erwartet** gleiche Energie mit gleicher Energie.
 
 **SoC-Plausibilität (Live-Monitor):** Der Abstand zwischen **SoC BL Ziel** und **SoC** entsteht durch Lastverschiebung (Flex oder E-Auto zeitlich anders platziert) und/oder durch die Batteriestrategie (Netzladen, Entladen, Halten).
 
@@ -221,16 +223,6 @@ Der **?**-Hilfetext nennt den Vergleich, seine Grenzen und die Anzahl der unvoll
 **Neue Zählung nach einem Update.** Ändert sich die Rechnung des Buchs, beginnt eine neue Zählung; die frühere Summe ist darin nicht enthalten. In der ersten Woche sagt das eine Zeile unter der Kachel. Wer die neue Zählung rückwirkend aus dem Verlauf füllen will, baut das Buch neu auf (Earnie vorher stoppen): `python -m scripts.build_savings_ledger --since <JJJJ-MM-TT> --rebuild`.
 
 Die Kachel und ihre Zeile **Heute bisher** bleiben beim Blättern in frühere Tage gleich. Fehlt ein Ergebnis, steht dort kein Betrag, sondern der Grund: Das Buch läuft noch nicht, es gibt noch keinen abgeschlossenen Tag oder keine gebuchte Viertelstunde. Ein unlesbares Buch erscheint als Warnung.
-
-## Expander: Simulations-Details
-
-Rohdaten-Tabelle aller Slots im sichtbaren Sunset-2-Sunset-Fenster (15-min-Log und MILP) mit der Spalte **Datenquelle**. Orange Zeilen markieren fehlende Log-Einträge. Der Erklärtext steht im Expander.
-
-## Expander: Energievergleich Baseline vs. Optimierung
-
-Tabelle je flexiblem Verbraucher über den Horizont SA₀→SA₂ mit den Spalten **BL Profil**, **BL Ziel**, **Profil ohne Ziel** und **Optimierung** (kWh).
-
-**Profil ohne Ziel:** Verbraucher mit Tagesziel 0 (`daily_target_kwh` im Hausprofil) und Energie im Flex-Profil plant der Optimierer nicht. BL Ziel simuliert ihre Profil-Energie trotzdem mit, damit **SoC BL Ziel** in Chart 1 die Konkurrenz um den Speicher zeigt. In die BL-Ziel-Kosten und den BL-Ziel-Verbrauch in Chart 2 geht diese Energie nicht ein. Dafür rechnet Earnie BL Ziel ein zweites Mal, nur mit den Zielen der Optimierung. So vergleicht **Ersparnis erwartet** gleiche Energie mit gleicher Energie.
 
 ## Energiefluss (Live-Sankey)
 

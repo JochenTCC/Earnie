@@ -410,9 +410,10 @@
         "cons_data_write_mode": {
           "type": "string",
           "enum": [
+            "daily",
             "hourly"
           ],
-          "description": "Schreibmodus für cons_data (derzeit nur hourly)."
+          "description": "Wann gemessene Stunden in die cons_data.csv geschrieben werden: daily = einmal nach Mitternacht (Standard, schont die SD-Karte), hourly = nach jeder Stunde. Bis dahin liegen sie in cons_data_pending.json."
         },
         "price_source": {
           "type": "string",

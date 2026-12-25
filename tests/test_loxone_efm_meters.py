@@ -178,12 +178,15 @@ def test_efm_only_waermepumpe_create_is_thermal_and_unlocked():
             "bind_power": True,
         }
     ]
-    out = apply_consumer_imports(house, profile_id="live", selected=selected)
+    out = apply_consumer_imports(
+        house, profile_id="live", selected=selected, heating_power_kw=8.0
+    )
     cons = out["profiles"]["live"]["consumers"][0]
     assert cons["id"] == "waermepumpe"
     assert cons["type"] == "thermal_annual"
     assert cons["id_locked"] is False
     assert cons["id_provisional_label"] == "Wärmepumpe"
+    assert cons["heating_power_kw"] == 8.0
     assert cons.get("heat_source") == {"type": "heat_pump", "heat_pump_type": "luft"}
 
 

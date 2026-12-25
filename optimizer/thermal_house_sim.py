@@ -92,6 +92,11 @@ def _step_hour_with_store(
     return result.temp_c, next_house, result.electric_kwh, space_kw, result.electric_kwh * jaz
 
 
+def _space_share(ww_electric_kw: float, wp_kw: float) -> float:
+    """Share of the nominal power left for the house beside the hot water."""
+    return max(0.0, 1.0 - ww_electric_kw / wp_kw) if wp_kw > 0.0 else 0.0
+
+
 def _step_hour_direct_wp(
     *,
     house_temp: float,
@@ -105,7 +110,11 @@ def _step_hour_direct_wp(
     gain_kw: float = 0.0,
     target_temp_c: float | None = None,
 ) -> tuple[float, float]:
-    """One hour without store: returns (house_temp, electric_kwh)."""
+    """One hour without store: returns (house_temp, electric_kwh).
+
+    The heat pump never takes more than its nominal power: hot water first, the rest of the hour
+    heats the house.
+    """
     request = house_requests_heat(
         house_temp,
         ambient_c,
@@ -114,8 +123,9 @@ def _step_hour_direct_wp(
         band_min_c=house_band_min,
         gain_kw=gain_kw,
     )
-    heat_in = max_heat_kw if request else 0.0
-    electric = (wp_kw if request else 0.0) + ww_electric_kw
+    ww_electric = min(ww_electric_kw, wp_kw)
+    heat_in = max_heat_kw * _space_share(ww_electric, wp_kw) if request else 0.0
+    electric = wp_kw if request else ww_electric
     next_house = step_house_hour(
         house_temp,
         ambient_c,
@@ -289,7 +299,8 @@ def _heat_hour(
         target_temp_c=p["target_temp_c"],
     )
     # The heat pump ran this hour iff it drew more than the warm-water share.
-    space = max_heat if electric > ww_electric + 1e-12 else 0.0
+    runs = electric > ww_electric + 1e-12
+    space = max_heat * _space_share(ww_electric, p["wp_kw"]) if runs else 0.0
     return store_temp, house_temp, electric, space, space + p["ww_kw"]
 
 

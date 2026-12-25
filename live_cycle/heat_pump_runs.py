@@ -10,7 +10,7 @@ import logging
 from datetime import datetime
 
 import config
-from optimizer.thermal_flex_base import is_thermal_flex_consumer
+from optimizer.thermal_flex_base import is_heating_rod_consumer, is_thermal_flex_consumer
 from runtime_store import heat_pump_run_store
 from settings.flexible_consumers import flex_kw_lookup
 
@@ -19,8 +19,13 @@ logger = logging.getLogger("main")
 SLOT_MINUTES = 15.0
 
 
+def _counts_starts(consumer: dict) -> bool:
+    """Heat pumps and heating rods: both have a limit of starts per day."""
+    return is_thermal_flex_consumer(consumer) or is_heating_rod_consumer(consumer)
+
+
 def _heat_pump_ids(consumers: list) -> list[str]:
-    return [str(c["id"]) for c in consumers if is_thermal_flex_consumer(c)]
+    return [str(c["id"]) for c in consumers if _counts_starts(c)]
 
 
 def book_closed_interval(closed: dict | None) -> None:
@@ -52,7 +57,7 @@ def mark_cycle_start(live_consumers: list, flex_kw: dict | None, now: datetime) 
             else None
         )
         for c in live_consumers
-        if is_thermal_flex_consumer(c)
+        if _counts_starts(c)
     }
     try:
         heat_pump_run_store.mark_cycle_start(measured, now)

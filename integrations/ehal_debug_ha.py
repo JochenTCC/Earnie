@@ -249,11 +249,13 @@ def expand_ha_writes_for_live(
         if str(consumer.get("id") or "").strip() and _m()._consumer_is_ev(consumer):
             ev_consumer = consumer
             break
+    from house_config.ess_bindings import live_battery_first
     from integrations.ha_push_read import (
         load_house_components_for_ha,
         setpoint_qualified_ids,
     )
 
     house_p, components = load_house_components_for_ha()
-    qualified = setpoint_qualified_ids(house_p, components)
+    batteries = live_battery_first(components.get("batteries") or [])
+    qualified = setpoint_qualified_ids(house_p, {**components, "batteries": batteries})
     return [_expand_ha_write_row(entry, ev_consumer, qualified) for entry in writes]

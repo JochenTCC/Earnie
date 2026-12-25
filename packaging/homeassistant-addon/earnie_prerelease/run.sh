@@ -36,6 +36,18 @@ _opt() {
     fi
 }
 
+_copy_config_dir() {
+    for entry in "$OLD_CONFIG_DIR"/* "$OLD_CONFIG_DIR"/.[!.]*; do
+        if [ ! -e "$entry" ] || [ "$entry" = "$OLD_CONFIG_DIR/config.json" ]; then
+            continue
+        fi
+        cp -a "$entry" "$NEW_CONFIG_DIR/" || return 1
+    done
+    cp -a "$OLD_CONFIG_DIR/config.json" "$NEW_CONFIG_DIR/config.json.part" || return 1
+    sync
+    mv "$NEW_CONFIG_DIR/config.json.part" "$NEW_CONFIG_DIR/config.json"
+}
+
 # One-time migrate: copy /data/earnie_env/config → /config, keep old dir renamed.
 _migrate_config_to_addon_config() {
     if [ -f "$NEW_CONFIG_DIR/config.json" ]; then
@@ -46,7 +58,9 @@ _migrate_config_to_addon_config() {
     fi
     echo "earnie-addon: migriere Konfiguration von ${OLD_CONFIG_DIR} nach ${NEW_CONFIG_DIR}"
     mkdir -p "$NEW_CONFIG_DIR"
-    if ! cp -a "$OLD_CONFIG_DIR/." "$NEW_CONFIG_DIR/"; then
+    # config.json last and in one step: it marks a finished copy. After an interrupted copy
+    # the next start copies everything again.
+    if ! _copy_config_dir; then
         echo "earnie-addon: FEHLER — Kopieren nach ${NEW_CONFIG_DIR} fehlgeschlagen; alter Ordner unverändert." >&2
         exit 1
     fi
@@ -169,15 +183,9 @@ else
     export EARNIE_AUTO_START_MAIN=1
 fi
 
-# ehal_http_port: export for runtime env precedence (config.get_ehal_http_port); config.json
-# system.ehal_http_port is merged by runtime_store/addon_options.py with the same rule:
-# the legacy option ehal_loxone_http_port wins while ehal_http_port is empty or default 8541.
-EHAL_HTTP_PORT="$(_opt '.ehal_http_port' '')"
-EHAL_HTTP_PORT_LEGACY="$(_opt '.ehal_loxone_http_port' '')"
-if [ -n "$EHAL_HTTP_PORT_LEGACY" ] && { [ -z "$EHAL_HTTP_PORT" ] || [ "$EHAL_HTTP_PORT" = "8541" ]; }; then
-    EHAL_HTTP_PORT="$EHAL_HTTP_PORT_LEGACY"
-fi
-export EARNIE_EHAL_HTTP_PORT="${EHAL_HTTP_PORT:-8541}"
+# Fixed listen port: config.yaml maps container port 8541 only. The options ehal_http_port and
+# ehal_loxone_http_port are informational; another host port is set in the add-on's network settings.
+export EARNIE_EHAL_HTTP_PORT=8541
 
 # Mutual exclusion vs. the other channel (derived from self slug via Supervisor).
 _guard_sibling_not_running
@@ -222,6 +230,7 @@ if [ -n "$INGRESS_ENTRY" ] && [ -f "$NGINX_TEMPLATE" ]; then
     # see debug-dumps HA log 20b22c55_…).
     INGRESS_ENTRY="$INGRESS_ENTRY" NGINX_TEMPLATE="$NGINX_TEMPLATE" NGINX_CONF="$NGINX_CONF" python - <<'PY'
 import os
+import socket
 from pathlib import Path
 
 template = Path(os.environ["NGINX_TEMPLATE"])
@@ -230,6 +239,11 @@ entry = os.environ["INGRESS_ENTRY"]
 text = template.read_text(encoding="utf-8")
 if "__INGRESS_ENTRY__" not in text:
     raise SystemExit("nginx template missing __INGRESS_ENTRY__ placeholder")
+try:
+    socket.socket(socket.AF_INET6).close()
+except OSError:
+    # Kernel without IPv6: nginx would refuse to start with this line.
+    text = text.replace("listen [::]:8501 default_server;", "")
 out.write_text(text.replace("__INGRESS_ENTRY__", entry), encoding="utf-8")
 PY
     nginx -c "$NGINX_CONF"

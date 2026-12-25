@@ -88,6 +88,8 @@ def _import_section(backend: str) -> dict[str, Any]:
         "hint": ehal_greenfield_import._IMPORT_HINT,
         "area_label": ehal_greenfield_import.GRID_AREA_LABEL,
         "area_help": ehal_greenfield_import.GRID_AREA_HELP,
+        "power_label": ehal_greenfield_import.HEATING_POWER_LABEL,
+        "power_help": ehal_greenfield_import.HEATING_POWER_HELP,
         "areas": None if areas is None else [[key, area["label"]] for key, area in areas.items()],
     }
 
@@ -141,7 +143,7 @@ def run_job(raw: bytes) -> dict[str, Any]:
         if job in _WRITING:
             check_restart()  # before anything is written
         answer = run_script("scripts.smarthome_job", raw, timeout_sec=_JOB_TIMEOUT_SEC, name="Der Vorgang")
-        if job in _WRITING:
+        if job in _WRITING and "needs_heating_power" not in answer:
             restart_soon()
             answer = {"message": f"{answer['message']} {RESTARTING}", "done": answer["message"], "restarting": True}
         return answer

@@ -53,6 +53,7 @@ from optimizer.thermal_store_model import add_store_level  # noqa: F401  (re-exp
 
 if TYPE_CHECKING:
     from data.modeled_climate import ModeledClimateContext
+    from optimizer.thermal_live_house import LiveHousePlan
 
 logger = logging.getLogger(__name__)
 
@@ -117,6 +118,8 @@ def _thermal_daily_for_date(
     from data.heating_need import heating_params_from_thermal
     from house_config.heating_systems import consumer_input_power_kw
 
+    if climate is not None:
+        return climate.thermal_daily_for_date(consumer, profile, day, daily_fn)
     thermal = consumer.get("thermal") or consumer
     params = heating_params_from_thermal(thermal)
     params["latitude"] = float(profile["latitude"])
@@ -124,20 +127,6 @@ def _thermal_daily_for_date(
     if "hp_electric_kw" not in params:
         params["hp_electric_kw"] = consumer_input_power_kw(consumer)
     day_index = day.timetuple().tm_yday - 1
-    if climate is not None:
-        from data.modeled_climate import collector_surface_from_thermal
-        from optimizer.house_gains import thermal_climate_kwargs
-
-        bundle = climate._bundle_for_calendar_year(day.year)
-        daily = daily_fn(
-            **params,
-            **thermal_climate_kwargs(
-                bundle, thermal, collector_surface_from_thermal(thermal, profile)
-            ),
-        )
-        if 0 <= day_index < len(daily):
-            return float(daily[day_index])
-        return 0.0
     daily = daily_fn(**params)
     if 0 <= day_index < len(daily):
         return float(daily[day_index])
@@ -278,7 +267,12 @@ def _heat_source_context(run: dict, consumer: dict, source: dict) -> dict:
         return live_ctx
     if is_live:
         # Live without storage: house-only horizon plan (ThermalHorizon P4).
-        slot_energy = _live_house_slot_energy_kwh(matrix, source, house_profile)
+        slot_energy, plan = _live_house_slot_energy_kwh(matrix, source, house_profile)
+        live_ctx = {
+            "live_pulse_limit": True,
+            "live_house_cold": plan.starts_cold,
+            "live_house_below_band_k": plan.starts_below_band_k,
+        }
     else:
         slot_energy = _slot_aligned_thermal_energy_kwh(
             source, matrix, climate=run["climate"]
@@ -287,6 +281,7 @@ def _heat_source_context(run: dict, consumer: dict, source: dict) -> dict:
         "daily_targets": _daily_targets_from_slot_energy(matrix, slot_energy),
         "slot_energy_kwh": slot_energy,
         "targets_slot_aligned": True,
+        **(live_ctx or {}),
     }
     if not is_live and _heat_source_is_electric(source):
         ctx[HP_STORE_CONTEXT_KEY] = hp_store_balance(
@@ -471,7 +466,8 @@ def _live_house_slot_energy_kwh(
     matrix: list,
     source: dict,
     house_profile: dict,
-) -> list[float]:
+) -> tuple[list[float], LiveHousePlan]:
+    """Electricity per slot and the horizon plan it comes from."""
     from optimizer.thermal_live_store import (
         hourly_electric_to_slot_energy_kwh,
         live_house_plan_for_matrix,
@@ -482,7 +478,7 @@ def _live_house_slot_energy_kwh(
         raise ValueError(
             f"Live-Hausplan für '{source.get('id')}' fehlt (Wärmespeicher aktiv?)."
         )
-    return hourly_electric_to_slot_energy_kwh(matrix, plan.electric_by_hour)
+    return hourly_electric_to_slot_energy_kwh(matrix, plan.electric_by_hour), plan
 
 
 def _live_store_flex_overlay(

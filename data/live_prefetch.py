@@ -19,7 +19,7 @@ from __future__ import annotations
 import logging
 import time
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime
 
 logger = logging.getLogger(__name__)
 
@@ -81,11 +81,11 @@ def prefetch_live_inputs(tick: datetime, start_at: datetime) -> PrefetchResult:
     """Warm the caches for the cycle that starts at ``start_at`` and plans for ``tick``."""
     from data import profile_manager
     from runtime_store.cycle_duration_stats import collect_events
-    from runtime_store.planning_clock import cache_valid_until, planning_anchor
+    from runtime_store.planning_clock import cache_valid_until, planning_anchor, shift_elapsed
 
     t0 = time.perf_counter()
     errors: list[str] = []
-    valid_until = start_at + timedelta(seconds=READ_MARGIN_SEC)
+    valid_until = shift_elapsed(start_at, READ_MARGIN_SEC)
     with planning_anchor(tick), cache_valid_until(valid_until), collect_events() as events:
         window = profile_manager.compute_live_planning_window()
         _step("Preise", errors, lambda: _prefetch_prices(window))

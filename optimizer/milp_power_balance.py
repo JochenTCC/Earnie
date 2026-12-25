@@ -86,6 +86,7 @@ def _add_slot_power_balance_and_soc(
             p_pv=p_pv,
             p_con=p_con,
             p_flex=p_flex,
+            p_curtail=None if export_cap_kw is None else grid_vars.p_pv_curtail[t],
         )
     add_inverter_slot_constraints(
         prob,
@@ -124,6 +125,7 @@ def _add_ess_slot_constraints(
     p_pv: Any,
     p_con: Any,
     p_flex: Any,
+    p_curtail: Any = None,
 ) -> None:
     """Exclusivity, SOC recursion and control constraints of one ESS in slot ``t``."""
     bat = grid_vars.battery_params_by_id[eid]
@@ -168,6 +170,7 @@ def _add_ess_slot_constraints(
         suffix=str(eid).replace("-", "_"),
         # Self-consumption pin is single-ESS only (multi would fight over grid).
         apply_self_consumption=len(grid_vars.ess_ids) == 1,
+        p_curtail=p_curtail,
     )
 
 

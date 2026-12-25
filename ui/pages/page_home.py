@@ -26,7 +26,7 @@ from zoneinfo import ZoneInfo
 
 import config
 from runtime_store import cockpit_inputs as store
-from ui.frontend import st
+from ui import cockpit_balance as balance
 from ui import cockpit_cards as cards
 from ui import cockpit_day as day
 from ui import cockpit_demo as demo
@@ -37,12 +37,14 @@ from ui.cockpit_status import (
     CockpitStatus, StatusFacts, cockpit_status, status_facts_from_snapshot, with_live_power,
 )
 from ui.fragment_refresh import CHARTS_FRAGMENT_RUN_EVERY, STATUS_FRAGMENT_RUN_EVERY
+from ui.frontend import st
 from ui.help_hint import render_page_title_with_help
 from ui.runtime_config import reload_runtime_config
 from ui.start_page_control import render_start_page_control
 
 _PAGE_TITLE = "🏡 Cockpit"
 SAVINGS_OPEN_KEY = "cockpit_savings_open"
+_FITTING_KEY = "cockpit_last_fitting_picture"
 _HELP = (
     "Das Cockpit zeigt in einfachen Worten, was Earnie gerade tut und was es plant, und "
     "nimmt deine Wünsche fürs Laden und für die Abwesenheit an. Die ausführliche Ansicht "
@@ -189,12 +191,15 @@ def flow_hints(now: hexfield.EnergyNow) -> list[str]:
     hints = []
     if any(c.kw is None for c in now.consumers):
         hints.append("„kein Wert“: nicht gemessen, der Verbrauch steckt beim Haus.")
-    if now.below_zero_by_rounding:
-        hints.append("Haus unter 0: Das kommt nur vom Runden der Werte.")
-    elif now.rest_kw < 0:
+    if now.grid_estimated:
         hints.append(
-            "Haus unter 0: Die Geräte melden gerade mehr, als im Haus ankommt. "
-            "Meist kommen die Messwerte nur ein paar Sekunden versetzt an."
+            "„ca.“: Der Netzzähler hinkt den Geräten gerade hinterher. Earnie berechnet das "
+            "Netz deshalb aus den Geräten und dem letzten passenden Wert fürs Haus."
+        )
+    elif not now.house_known:
+        hints.append(
+            "Haus „unklar“: Die Geräte melden gerade mehr, als im Haus ankommt. Die Messwerte "
+            "passen noch nicht zusammen."
         )
     return hints
 
@@ -393,6 +398,19 @@ def render() -> None:
         _render_content()
 
 
+def _settled(
+    power: dict[str, float], picture: hexfield.EnergyNow, now: datetime
+) -> tuple[dict[str, float], hexfield.EnergyNow]:
+    """Power and picture with the grid estimated while its meter is late (``ui/cockpit_balance.py``)."""
+    picture, st.session_state[_FITTING_KEY] = balance.settle(
+        picture, st.session_state.get(_FITTING_KEY), now
+    )
+    if picture.grid_estimated:
+        house = power["pv"] + picture.grid_kw + power["battery"]
+        power = {**power, "grid": picture.grid_kw, "house": house}
+    return power, picture
+
+
 def live_state(evs: list[dict]) -> tuple:
     """(now, power, EV lives, picture, status, plan time, facts), all from the same reads."""
     now = _now()
@@ -402,7 +420,11 @@ def live_state(evs: list[dict]) -> tuple:
     picture = energy.energy_now(power, lives) if power is not None and any(power.values()) else None
     facts, planned_at = _plan_facts(now, connected=power is not None)
     facts = with_plugs(facts, lives)
+    if not demo.active():
+        facts = replace(facts, silent=config.is_silent_mode())
     if picture is not None:
+        if not demo.active():  # its figures always fit, and its clock jumps
+            power, picture = _settled(power, picture, now)
         facts = with_live_power(
             facts, power,
             ev_kw=energy.kind_kw(picture.consumers, hexfield.KIND_EV, hexfield.KIND_WALLBOX),

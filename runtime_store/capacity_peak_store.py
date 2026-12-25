@@ -34,6 +34,7 @@ from runtime_store.power_interval_sampler import (
     MIN_IMPORT_WINDOW_SEC,
     MIN_SAMPLE_COUNT_FOR_MEAN,
 )
+from settings.json_io import write_bytes_atomic
 
 logger = logging.getLogger(__name__)
 
@@ -73,10 +74,8 @@ def _save(path: str, months: dict[str, Any]) -> None:
     parent = os.path.dirname(path)
     if parent:
         os.makedirs(parent, exist_ok=True)
-    tmp = f"{path}.tmp"
-    with open(tmp, "w", encoding="utf-8", newline="\n") as handle:
-        json.dump(stamp_payload({"months": months}, schema_version=_SCHEMA), handle, indent=2)
-    os.replace(tmp, path)
+    text = json.dumps(stamp_payload({"months": months}, schema_version=_SCHEMA), indent=2)
+    write_bytes_atomic(path, text.encode("utf-8"))
 
 
 def _slot(value: Any) -> datetime:

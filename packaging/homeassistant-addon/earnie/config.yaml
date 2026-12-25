@@ -65,8 +65,8 @@ options:
 schema:
   streamlit_port: "port?"
   ehal_http_port: "port?"
-  # Legacy name of ehal_http_port; kept in the schema so Supervisor does not drop
-  # a value saved before the rename (runtime_store/addon_options.py carries it over).
+  # Both ports are informational (Earnie listens on 8541). The old name stays in the schema so
+  # that Supervisor accepts options saved before the rename.
   ehal_loxone_http_port: "port?"
   ui_modes: "str?"
   auto_start_main: "bool?"

@@ -7,6 +7,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
+from data.live_consumption import STEADY_BASELOAD_WINDOW_SEC
 from optimizer.schedule import QUARTER_HOUR_MINUTES, quarter_hour_slot_start
 
 
@@ -196,9 +197,16 @@ def _drop_up_to_closed_slot(
     """Keep only samples and anchors after the closed slot.
 
     Also drops what lies before the closed slot: samples and anchors of slots no cycle closed
-    (restart, skipped cycle) are never asked for again.
+    (restart, skipped cycle) are never asked for again. The last minutes stay apart in
+    ``closed_samples`` for ``recent_samples`` (a regular cycle closes the slot before it plans).
     """
     end_utc = start_utc + timedelta(minutes=QUARTER_HOUR_MINUTES)
+    since = end_utc - timedelta(seconds=STEADY_BASELOAD_WINDOW_SEC)
+    state["closed_samples"] = [
+        sample
+        for sample in samples
+        if (at := _sample_instant(sample)) is not None and since <= at < end_utc
+    ]
     state["samples"] = [
         sample for sample in samples if _sample_after_slot(sample, end=end, end_utc=end_utc)
     ]

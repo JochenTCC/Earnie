@@ -8,7 +8,6 @@ from __future__ import annotations
 import json
 import logging
 import os
-import time
 from datetime import datetime, timedelta
 from typing import Iterable
 
@@ -30,6 +29,7 @@ from runtime_store.file_metadata import (
     stamp_payload,
     strip_metadata,
 )
+from settings.json_io import write_bytes_atomic
 
 logger = logging.getLogger(__name__)
 
@@ -41,28 +41,8 @@ SOURCE_SYNTHETIC = "synthetic"
 SOURCE_MEASURED = "measured"
 
 
-_REPLACE_ATTEMPTS = 3
-_REPLACE_SLEEP_SEC = 0.2
-
-
-def _replace_atomically(tmp_path: str, path: str) -> None:
-    """``os.replace`` with short retries (Windows: a reader may hold the target open)."""
-    for attempt in range(_REPLACE_ATTEMPTS):
-        try:
-            os.replace(tmp_path, path)
-            return
-        except PermissionError:
-            if attempt + 1 == _REPLACE_ATTEMPTS:
-                os.remove(tmp_path)
-                raise
-            time.sleep(_REPLACE_SLEEP_SEC * (attempt + 1))
-
-
 def _write_json_atomic(path: str, payload: dict, **dump_kwargs) -> None:
-    tmp_path = f"{path}.tmp"
-    with open(tmp_path, "w", encoding="utf-8") as f:
-        json.dump(payload, f, **dump_kwargs)
-    _replace_atomically(tmp_path, path)
+    write_bytes_atomic(path, json.dumps(payload, **dump_kwargs).encode("utf-8"))
 
 
 def get_output_path() -> str:
@@ -85,7 +65,7 @@ def get_retention_months() -> int:
 def get_write_mode() -> str:
     """hourly | daily – wie gemessene Stunden in die CSV geschrieben werden."""
     sim = config.get_scenario_explorer_conf()
-    mode = str(sim.get("cons_data_write_mode", "hourly")).strip().lower()
+    mode = str(sim.get("cons_data_write_mode", "daily")).strip().lower()
     return mode if mode in ("hourly", "daily") else "hourly"
 
 
@@ -238,11 +218,9 @@ def save_cons_data(
 
     export = df.reset_index()
     export["timestamp"] = export["timestamp"].dt.strftime("%Y-%m-%d %H:%M:%S")
-    # Write next to the target and replace it: a crash mid-write must not cut the
-    # only copy of the measured history.
-    tmp_path = f"{path}.tmp"
-    export.to_csv(tmp_path, sep=CSV_SEP, index=False, decimal=".")
-    _replace_atomically(tmp_path, path)
+    # Atomically: a crash mid-write must not cut the only copy of the measured history.
+    text = export.to_csv(sep=CSV_SEP, index=False, decimal=".", lineterminator="\n")
+    write_bytes_atomic(path, text.encode("utf-8"))
 
     meta_path = path[: -len(".csv")] + METADATA_SUFFIX if path.endswith(".csv") else path + METADATA_SUFFIX
     from data.cons_data_house_profile import (
@@ -385,7 +363,7 @@ def load_cons_data_meta(path: str | None = None) -> dict | None:
     try:
         with open(meta_path, "r", encoding="utf-8") as f:
             data = json.load(f)
-    except (json.JSONDecodeError, OSError):
+    except (ValueError, OSError):  # ValueError: no JSON, or bytes that are no UTF-8
         return None
     return data if isinstance(data, dict) else None
 
@@ -466,7 +444,7 @@ def _load_pending_state() -> dict:
         if "samples" not in payload:
             payload["samples"] = []
         return payload
-    except (json.JSONDecodeError, OSError) as e:
+    except (ValueError, OSError) as e:  # ValueError: no JSON, or bytes that are no UTF-8
         # Keep the unreadable file: the next save would otherwise overwrite the samples.
         kept = f"{PENDING_STATE_FILE}.unreadable-{datetime.now():%Y%m%d-%H%M%S}"
         try:

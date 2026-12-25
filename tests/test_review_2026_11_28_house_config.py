@@ -744,7 +744,8 @@ def test_d4_failed_write_keeps_the_old_file(tmp_path, monkeypatch):
     def boom(*_args, **_kwargs):
         raise OSError("disk full")
 
-    monkeypatch.setattr(json_io.json, "dump", boom)
+    # The disk is full when the temp file is written out, before the replace.
+    monkeypatch.setattr(json_io.os, "fsync", boom)
     with pytest.raises(OSError, match="disk full"):
         json_io.write_json_dict(str(path), {"new": 2})
     assert json.loads(path.read_text(encoding="utf-8")) == {"keep": 1}

@@ -49,7 +49,7 @@ Vorlage für Szenarien: [`backtesting_scenarios.example.json`](../../share/confi
 | `path_cons_data` | Stündliche Verbrauchs- und PV-Baseline (von `main.py` gepflegt); bestimmt den Gesamtzeitraum im Szenario-Explorer |
 | `path_price` | Optional: historische Börsenpreise (Energy-Charts-CSV) |
 | `cons_data_retention_months` | Aufbewahrungsdauer der Stundenwerte |
-| `cons_data_write_mode` | Schreibmodus (`hourly`) |
+| `cons_data_write_mode` | Wann gemessene Stunden in die `cons_data.csv` kommen: `daily` (Standard) = einmal nach Mitternacht, `hourly` = nach jeder Stunde. Bis dahin liegen sie in `cons_data_pending.json`. Auf einer SD-Karte `daily` wählen: Bei jedem Schreiben entsteht die ganze Datei neu. Bestehende Installationen behalten ihren Eintrag |
 | `price_source` | `api` = Energy-Charts über Earnie-TarEd (mit Monats-Cache); `csv` = historische Preise aus `path_price` |
 | `price_provider` | Legacy; ohne Wirkung (die API nutzt nur Energy-Charts) |
 | `price_range` | `last_12_months`: 12 Kalendermonate bis zum letzten **vollständigen** Monat in `cons_data` (rückwärts definiert, Tage chronologisch) |

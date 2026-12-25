@@ -520,6 +520,8 @@ function showBackendImport(section) {
   if (section.note) return;
   setHtml($('import-caption'), markdown(section.caption));
   setHtml($('import-hint'), markdown(section.hint));
+  setText($('import-power-label'), section.power_label);
+  setText($('import-power-help'), section.power_help);
   $('import-area-row').hidden = !section.areas;
   if (!section.areas) return;
   setText($('import-area-label'), section.area_label);
@@ -613,7 +615,15 @@ $('backend-lan-save').addEventListener('click', async () => {
   await scanBackends(false);
   show($('backend-message'), saved.message);
 });
-$('import-start').addEventListener('click', () => backendJob({ job: 'import', grid_area: $('import-area').value }));
+$('import-start').addEventListener('click', async () => {
+  const power = $('import-power');
+  if (!power.reportValidity()) return;
+  const data = await backendJob({ job: 'import', grid_area: $('import-area').value, heating_power_kw: power.value ? Number(power.value) : null });
+  if (!data?.needs_heating_power) return;
+  $('import-power-row').hidden = false;
+  setText($('import-power-missing'), data.needs_heating_power);
+  power.focus();
+});
 
 // --- backup, support package, contact ---------------------------------------------------------
 

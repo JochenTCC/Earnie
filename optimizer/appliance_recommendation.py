@@ -234,10 +234,12 @@ def _assign_stars(
             stars.append(STAR_MAX)
             continue
         if min_cost < _EPS:
-            stars.append(STAR_MIN)
-            continue
-        pct = (cost - min_cost) / min_cost * 100.0
-        raw = _stars_from_pct(pct, settings)
+            # Free or paid energy: no percentage of the cheapest cost, so place the start
+            # between the cheapest and the most expensive one.
+            span = (cost - min_cost) / (max(costs) - min_cost)
+            raw = STAR_MAX - (STAR_MAX - STAR_MIN) * span
+        else:
+            raw = _stars_from_pct((cost - min_cost) / min_cost * 100.0, settings)
         stars.append(int(min(STAR_MAX, max(STAR_MIN, round(raw)))))
     return stars
 

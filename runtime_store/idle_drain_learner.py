@@ -24,6 +24,7 @@ of the plant and the capacity is ambiguous, so the learner records the reason an
 """
 from __future__ import annotations
 
+import copy
 import json
 import logging
 import os
@@ -31,6 +32,7 @@ import statistics
 from datetime import datetime
 from typing import Any
 
+from runtime_store.deferred_state import DeferredState
 from runtime_store.file_metadata import stamp_payload, strip_metadata
 from runtime_store.persist_paths_base import idle_drain_learner_state_file
 
@@ -58,8 +60,7 @@ def _empty_state() -> dict[str, Any]:
     return {"battery_id": None, "capacity_kwh": None, "anchor": None, "last": None, "episodes": []}
 
 
-def load_state(state_path: str | None = None) -> dict[str, Any]:
-    path = state_path or _state_path()
+def _read_state(path: str) -> dict[str, Any]:
     if not os.path.isfile(path) or os.path.getsize(path) == 0:
         return _empty_state()
     try:
@@ -74,7 +75,7 @@ def load_state(state_path: str | None = None) -> dict[str, Any]:
     return {**_empty_state(), **strip_metadata(raw)}
 
 
-def _save_state(path: str, state: dict[str, Any]) -> None:
+def _write_state(path: str, state: dict[str, Any]) -> None:
     parent = os.path.dirname(path)
     if parent:
         os.makedirs(parent, exist_ok=True)
@@ -82,6 +83,13 @@ def _save_state(path: str, state: dict[str, Any]) -> None:
     with open(tmp, "w", encoding="utf-8", newline="\n") as handle:
         json.dump(stamp_payload(state, schema_version=_SCHEMA), handle, indent=2)
     os.replace(tmp, path)
+
+
+_STATE = DeferredState(read=_read_state, write=_write_state)
+
+
+def load_state(state_path: str | None = None) -> dict[str, Any]:
+    return _STATE.load(state_path or _state_path())
 
 
 def _parse_ts(value: Any) -> datetime | None:
@@ -118,7 +126,8 @@ def observe_sample(
     soc = float(sample["soc_percent"])
     battery_kw = float(sample.get("battery_kw") or 0.0)
     path = state_path or _state_path()
-    state = _state_for_battery(load_state(path), battery_id, capacity_kwh)
+    stored = load_state(path)
+    state = _state_for_battery(copy.deepcopy(stored), battery_id, capacity_kwh)
     idle = abs(battery_kw) <= hold_power_kw + _EPS
     anchor = state.get("anchor")
     last = state.get("last")
@@ -139,7 +148,9 @@ def observe_sample(
     state["last"] = {"ts": ts.isoformat(timespec="seconds"), "soc": soc}
     if episode is not None:
         _record_episode(state, episode, battery_id)
-    _save_state(path, state)
+    # Only the time of the last sample is new most of the time; that can wait.
+    learned = {**state, "last": None} != {**stored, "last": None}
+    _STATE.save(path, state, now=learned)
     return episode
 
 
@@ -245,7 +256,7 @@ def mark_unsupported(reason: str, *, state_path: str | None = None) -> None:
     state["unsupported"] = reason
     state["anchor"] = None
     state["last"] = None
-    _save_state(path, state)
+    _STATE.save(path, state, now=True)
     logger.info("idle_drain_learner: not learning - %s", reason)
 
 

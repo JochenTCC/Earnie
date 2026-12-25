@@ -170,10 +170,8 @@ def run_live_scenario_entity_check_on_startup() -> None:
     from runtime_store.config_load import load_config_or_exit
 
     config = load_config_or_exit()
-    raw = getattr(config, "_raw_config", None)
-    if not isinstance(raw, dict):
-        return
-    scenario_id = get_live_scenario_id(raw)
+    # Raw JSON lives on the Config instance (config.CONFIG), not on the module.
+    scenario_id = get_live_scenario_id(config.CONFIG._raw_config)
     try:
         settings = find_scenario_settings(
             resolve_backtesting_scenarios_json_path(),
@@ -189,17 +187,8 @@ def run_live_scenario_entity_check_on_startup() -> None:
             raise SystemExit(1) from exc
         return
 
+    # A house without a battery or without PV is complete.
     missing = []
-    bat_ids = settings.get("battery_ids")
-    has_bat = isinstance(bat_ids, list) and any(str(x or "").strip() for x in bat_ids)
-    if not has_bat and str(settings.get("battery_id", "") or "").strip():
-        has_bat = True  # legacy singular; bootstrap migrates to battery_ids[]
-    if not has_bat:
-        missing.append("battery_ids")
-    pv_ids = settings.get("pv_system_ids")
-    has_pv = isinstance(pv_ids, list) and any(str(x or "").strip() for x in pv_ids)
-    if not has_pv:
-        missing.append("pv_system_ids")
     for key in ("import_tariff_id", "export_tariff_id", "house_profile_id"):
         if not str(settings.get(key, "") or "").strip():
             missing.append(key)

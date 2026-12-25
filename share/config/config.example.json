@@ -29,7 +29,7 @@
     "scenario_explorer_conf": {
         "path_cons_data": "runtime/cons_data.csv",
         "cons_data_retention_months": 24,
-        "cons_data_write_mode": "hourly",
+        "cons_data_write_mode": "daily",
         "price_source": "api",
         "price_provider": "energy_charts",
         "price_range": "last_12_months",

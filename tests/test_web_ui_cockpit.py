@@ -3,12 +3,15 @@ from __future__ import annotations
 
 import subprocess
 import sys
+from datetime import datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pytest
 
 from runtime_store.optimize_request import OptimizeRequestError
 from scripts import container_healthcheck, run_streamlit, run_web
+from ui import cockpit_hexfield as hexfield
 from ui.web import panels, payload, server, shell
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -151,6 +154,41 @@ def test_broken_inputs_file_can_be_reset(monkeypatch):
 
 
 # --- frame ---------------------------------------------------------------------------------
+
+
+def test_the_grid_is_estimated_across_requests_while_its_meter_is_late(monkeypatch):
+    """A car starts, the grid meter follows later: each request is its own session."""
+    from ui.cockpit_status import NO_PLAN_MISSING, StatusFacts
+    from ui.web.request import WebRequest, streamlit_view, web_request
+
+    home = payload.home
+    now = datetime(2026, 12, 25, 12, tzinfo=ZoneInfo("Europe/Vienna"))
+    power = {"pv": 0.0, "grid": 0.5, "battery": 0.0, "house": 0.5}
+    cars: list[float] = []
+
+    def picture(_power, _lives):
+        devices = tuple(hexfield.Consumer(hexfield.KIND_EV, "Auto", kw) for kw in cars)
+        return hexfield.EnergyNow((0.0,), 0.5, 0.0, (), devices, dark=True)
+
+    for module in (payload, home):
+        monkeypatch.setattr(module, "st", streamlit_view)
+    monkeypatch.setattr(payload, "_fitting", {})
+    monkeypatch.setattr(payload.inputs, "ev_consumers", list)
+    monkeypatch.setattr(home, "_now", lambda: now)
+    monkeypatch.setattr(home, "_read_live_power", lambda: dict(power))
+    monkeypatch.setattr(home.energy, "energy_now", picture)
+    monkeypatch.setattr(home, "_plan_facts", lambda *_a, **_k: (StatusFacts(now, True, False, NO_PLAN_MISSING, ()), None))
+
+    def captions() -> str:
+        with web_request(WebRequest()):
+            return " ".join(payload.cockpit_live()["flow"]["captions"])
+
+    cars[:] = [0.0]
+    assert "ca." not in captions()
+    cars[:] = [3.5]
+    assert "„ca.“" in captions()
+    monkeypatch.setattr(payload, "_fitting", {})
+    assert "„unklar“" in captions()  # nothing to estimate from
 
 
 def test_monitor_only_in_the_expert_version(monkeypatch):

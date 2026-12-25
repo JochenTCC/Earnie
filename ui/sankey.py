@@ -532,9 +532,12 @@ def dead_telemetry_warning_text() -> str:
 
 
 @st.fragment(run_every=STATUS_FRAGMENT_RUN_EVERY)
-def render_live_power_flow(current_soc: float | None) -> None:
-    """Rendert die Live-Leistungsfluss-Ansicht mit CSS-Fix gegen den Text-Glow."""
-    _render_live_power_flow_body(current_soc)
+def render_live_power_flow() -> None:
+    """Rendert die Live-Leistungsfluss-Ansicht mit CSS-Fix gegen den Text-Glow.
+
+    The SoC is read here, with the powers: a value from the page run stays until the next one.
+    """
+    _render_live_power_flow_body(ehal_live.read_ess_soc())
 
 
 def _render_live_power_flow_body(current_soc: float | None) -> None:

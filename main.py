@@ -2,7 +2,7 @@
 import os
 import sys
 import time
-from datetime import datetime, timedelta
+from datetime import datetime
 import logging
 
 from runtime_store.config_load import load_config_or_exit, reinit_config_or_exit
@@ -45,7 +45,8 @@ from live_cycle.inputs import (
 )
 from live_cycle import heat_pump_runs
 from live_cycle.prepare import prepare_plan_inputs
-from runtime_store.planning_clock import planning_now as run_planning_now
+from runtime_store.memory_trim import release_free_memory
+from runtime_store.planning_clock import elapsed_sec, planning_now as run_planning_now, shift_elapsed
 from live_cycle.control import derive_control, solve_cycle
 from live_cycle.writes import (
     dispatch_setpoints,
@@ -73,10 +74,15 @@ from runtime_store.planning_clock import planning_anchor
 
 logger = logging.getLogger("main")
 
+# Wait at a closed setup gate or a skipped shadow cycle.
+_SETUP_WAIT_SEC = 60
+
 # Closed interval finalized by the previous regular cycle. An early-started cycle
 # plans before its own interval [T-15, T) is closed, so its SoC plausibility
 # check uses [T-30, T-15) (spec early-start-scheduling.md §4).
 _last_closed_interval: dict | None = None
+# ``(slot start, closed interval)`` until a cycle has stored it (an aborted cycle does not).
+_unsaved_interval: tuple[datetime, dict] | None = None
 
 
 
@@ -119,15 +125,26 @@ def main(
 
 def _finalize_previous_interval() -> dict | None:
     """Close ``[slot-15, slot)`` of the current (planning) slot in the sampler."""
-    global _last_closed_interval
-    previous_slot = optimization_schedule.quarter_hour_slot_start() - timedelta(
-        minutes=optimization_schedule.QUARTER_HOUR_MINUTES
+    global _last_closed_interval, _unsaved_interval
+    previous_slot = shift_elapsed(
+        optimization_schedule.quarter_hour_slot_start(),
+        -optimization_schedule.QUARTER_HOUR_SECONDS,
     )
     _last_closed_interval = power_interval_sampler.finalize_closed_interval(previous_slot)
     if _last_closed_interval is not None:
+        _unsaved_interval = (previous_slot, _last_closed_interval)
         _record_month_peak(_last_closed_interval)
         heat_pump_runs.book_closed_interval(_last_closed_interval)
+    elif _unsaved_interval is not None and _unsaved_interval[0] == previous_slot:
+        # Closed by a cycle that was aborted before it stored anything: this one stores it.
+        _last_closed_interval = _unsaved_interval[1]
     return _last_closed_interval
+
+
+def _interval_stored() -> None:
+    """The history row of the cycle holds the closed interval: no later cycle stores it again."""
+    global _unsaved_interval
+    _unsaved_interval = None
 
 
 def _record_month_peak(closed: dict) -> None:
@@ -227,8 +244,16 @@ def _make_signal_thread():
         before_sample=(_refresh_openems_setpoints,),
         after_sample=(_flush_shadow_feed_after_sample, _observe_idle_drain),
         heartbeat=touch_daemon_heartbeat,
+        always=(_release_setpoints_when_due,),
         sample_interval_sec=power_interval_sampler.SAMPLE_INTERVAL_SEC,
     )
+
+
+def _release_setpoints_when_due() -> None:
+    """Release the published setpoints in Silent mode or without a completed cycle."""
+    from integrations.ehal_live_release import RELEASE
+
+    RELEASE.tick()
 
 
 def _observe_idle_drain() -> None:
@@ -280,6 +305,67 @@ def _wait_after_aborted_cycle() -> str:
     )
 
 
+def _closed_setup_gate() -> tuple[str, str] | None:
+    """Key and log text of the first setup gate that holds the daemon, or ``None``."""
+    from runtime_store.dotenv_io import needs_loxone_setup
+    from runtime_store.env_vars import is_planning_offline_gated
+    from ui.setup_readiness import is_planning_ready, needs_planning_onboarding
+
+    if needs_loxone_setup():
+        return (
+            "loxone_setup",
+            "Loxone-Zugangsdaten fehlen oder sind noch Platzhalter. "
+            "Bitte in der Streamlit-UI (Port %s) die Ersteinrichtung abschließen. "
+            "Erneuter Versuch in %s Sekunden.",
+        )
+    if is_planning_offline_gated():
+        return (
+            "planning_offline",
+            "Ist-Szenario unvollständig (Planung offline). "
+            "Bitte in der Streamlit-UI (Port %s) das Ist-Szenario im "
+            "Szenarienkonfigurator vervollständigen (Entitäts-Referenzen speichern). "
+            "Erneuter Versuch in %s Sekunden.",
+        )
+    if needs_planning_onboarding() and not is_planning_ready():
+        return (
+            "planning_onboarding",
+            "Planungs-Konfiguration unvollständig. "
+            "Bitte in der Streamlit-UI (Port %s) Hauskonfigurator und Runtime-Szenario abschließen. "
+            "Erneuter Versuch in %s Sekunden.",
+        )
+    return None
+
+
+def _setup_gates_open(signal_thread, state: dict) -> bool:
+    """Whether a cycle may run now; ``False`` after one wait at a closed gate.
+
+    An error (e.g. a config file that is just being replaced) must not end the daemon: it is
+    logged and the gates are checked again after the wait.
+    """
+    from runtime_store.dotenv_loader import load_app_dotenv
+    from runtime_store.setup_gate_log import log_setup_gate_wait
+
+    try:
+        signal_thread.ensure_running()
+        gate = _closed_setup_gate()
+        if gate is None:
+            return True
+        key, text = gate
+        signal_thread.pause_sampling()
+        log_setup_gate_wait(state, key, text, config.get_ui_streamlit_port(), _SETUP_WAIT_SEC)
+        time.sleep(_SETUP_WAIT_SEC)
+        if key == "loxone_setup":
+            load_app_dotenv(override=True)
+        config.reinit_config()
+    except Exception:  # noqa: BLE001 — logged; the daemon goes on and checks again
+        logger.exception(
+            "🚨 Prüfung der Einrichtung fehlgeschlagen — erneuter Versuch in %s Sekunden.",
+            _SETUP_WAIT_SEC,
+        )
+        time.sleep(_SETUP_WAIT_SEC)
+    return False
+
+
 def _hold_until_tick(
     tick: datetime,
     *,
@@ -297,7 +383,7 @@ def _hold_until_tick(
     """
     from optimizer.start_scheduler import LATE_WARN_SEC
 
-    remaining = (tick - now_fn()).total_seconds()
+    remaining = elapsed_sec(tick, now_fn())
     if remaining <= 0:
         late = -remaining
         level = logging.WARNING if late > LATE_WARN_SEC else logging.INFO
@@ -329,7 +415,7 @@ def _prefetch_for_next_cycle(tick: datetime, start_at: datetime) -> None:
     """Warm slow input caches for the next cycle in the idle time (spec §8)."""
     from data.live_prefetch import MIN_IDLE_SEC, prefetch_live_inputs
 
-    idle = (start_at - datetime.now()).total_seconds()
+    idle = elapsed_sec(start_at, datetime.now())
     if idle < MIN_IDLE_SEC:
         logger.info("Prefetch übersprungen: nur %.0f s bis zum nächsten Start.", idle)
         return
@@ -450,7 +536,7 @@ def _main_cycle(
             solved.consumer_powers,
             charging_contexts=prepared.charging_contexts,
             consumers=consumers.live_consumers,
-            live_flex_kw=measured.flex_kw,
+            live_flex_kw=measured.booking_kw,
             sent_flex_kw=sent_flex_kw,
             book_planned=not run.out_of_band,
         )
@@ -471,6 +557,8 @@ def _main_cycle(
         persist_cycle(
             run, inputs, consumers, prepared, solved, control, writes, measured, savings, outputs
         )
+    if closed_interval is not None:
+        _interval_stored()
     return True
 
 
@@ -530,13 +618,6 @@ if __name__ == "__main__":
     ev_assignment_live.start()
     ehal_live.push_safe_setpoints_on_startup()
 
-    from runtime_store.dotenv_io import needs_loxone_setup
-    from runtime_store.dotenv_loader import load_app_dotenv
-    from runtime_store.env_vars import is_planning_offline_gated
-    from runtime_store.setup_gate_log import log_setup_gate_wait
-    from ui.setup_readiness import is_planning_ready, needs_planning_onboarding
-
-    _SETUP_WAIT_SEC = 60
     _setup_gate_state: dict = {}
     next_trigger = TRIGGER_QUARTER_HOUR
     cold_start = True
@@ -552,54 +633,8 @@ if __name__ == "__main__":
     signal_thread.start()
 
     while True:
-        signal_thread.ensure_running()
-        if needs_loxone_setup():
-            signal_thread.pause_sampling()
-            log_setup_gate_wait(
-                _setup_gate_state,
-                "loxone_setup",
-                "Loxone-Zugangsdaten fehlen oder sind noch Platzhalter. "
-                "Bitte in der Streamlit-UI (Port %s) die Ersteinrichtung abschließen. "
-                "Erneuter Versuch in %s Sekunden.",
-                config.get_ui_streamlit_port(),
-                _SETUP_WAIT_SEC,
-            )
-            time.sleep(_SETUP_WAIT_SEC)
-            load_app_dotenv(override=True)
-            config.reinit_config()
+        if not _setup_gates_open(signal_thread, _setup_gate_state):
             continue
-
-        if is_planning_offline_gated():
-            signal_thread.pause_sampling()
-            log_setup_gate_wait(
-                _setup_gate_state,
-                "planning_offline",
-                "Ist-Szenario unvollständig (Planung offline). "
-                "Bitte in der Streamlit-UI (Port %s) das Ist-Szenario im "
-                "Szenarienkonfigurator vervollständigen (Entitäts-Referenzen speichern). "
-                "Erneuter Versuch in %s Sekunden.",
-                config.get_ui_streamlit_port(),
-                _SETUP_WAIT_SEC,
-            )
-            time.sleep(_SETUP_WAIT_SEC)
-            config.reinit_config()
-            continue
-
-        if needs_planning_onboarding() and not is_planning_ready():
-            signal_thread.pause_sampling()
-            log_setup_gate_wait(
-                _setup_gate_state,
-                "planning_onboarding",
-                "Planungs-Konfiguration unvollständig. "
-                "Bitte in der Streamlit-UI (Port %s) Hauskonfigurator und Runtime-Szenario abschließen. "
-                "Erneuter Versuch in %s Sekunden.",
-                config.get_ui_streamlit_port(),
-                _SETUP_WAIT_SEC,
-            )
-            time.sleep(_SETUP_WAIT_SEC)
-            config.reinit_config()
-            continue
-
         _setup_gate_state.clear()
         signal_thread.resume_sampling()
         try:
@@ -627,12 +662,14 @@ if __name__ == "__main__":
 
             cycle_woke_at, woke_at = woke_at, None
             cycle_cold_start, cold_start = cold_start, False
-            cycle_tick, pending_tick = pending_tick, None
+            # ``pending_tick`` stays until a cycle completed: after an abort or an error the
+            # retry still plans for this tick, not for the slot that is about to end.
+            cycle_tick = pending_tick
             if next_trigger != TRIGGER_QUARTER_HOUR or (
                 # Stale after a skipped/failed iteration: plan for the current slot.
                 cycle_tick is not None
-                and datetime.now() >= cycle_tick
-                + timedelta(minutes=optimization_schedule.QUARTER_HOUR_MINUTES)
+                and elapsed_sec(datetime.now(), cycle_tick)
+                >= optimization_schedule.QUARTER_HOUR_SECONDS
             ):
                 cycle_tick = None
             cycle_started_at, cycle_trigger = datetime.now(), next_trigger
@@ -647,6 +684,7 @@ if __name__ == "__main__":
                 next_trigger = _wait_after_aborted_cycle()
                 woke_at = datetime.now()
                 continue
+            pending_tick = None
             next_trigger = TRIGGER_QUARTER_HOUR
             after_prod_cycle()
             from runtime_store.usage_ping import spawn_maybe_send_ping
@@ -684,8 +722,9 @@ if __name__ == "__main__":
             next_tick, start_at = next_regular_start(now, decision.lead_sec)
             _prefetch_for_next_cycle(next_tick, start_at)
             _measure_solver_index(start_at)
+            release_free_memory()
             now = datetime.now()
-            wait_sec = max(0.0, (start_at - now).total_seconds())
+            wait_sec = max(0.0, elapsed_sec(start_at, now))
             if early_start_on:
                 pending_tick, pending_lead_sec = next_tick, decision.lead_sec
                 logger.info(

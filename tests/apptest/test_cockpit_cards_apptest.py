@@ -44,10 +44,11 @@ def page(tmp_path, monkeypatch):
     from ui import cockpit_inputs_panel as inputs
     from ui.pages import page_home
 
-    state = {"plan": True, "power": {"pv": 2.0, "grid": 0.0, "battery": -1.5, "house": 0.5},
+    state = {"silent": False, "plan": True, "power": {"pv": 2.0, "grid": 0.0, "battery": -1.5, "house": 0.5},
              "ev": (True, 50.0, 40.0)}
     monkeypatch.setattr(store, "_path", lambda: str(tmp_path / store.FILENAME))
     monkeypatch.setattr(config, "get_ui_start_page", lambda: "cockpit")
+    monkeypatch.setattr(config, "is_silent_mode", lambda: state["silent"])
     monkeypatch.setattr(page_home, "_read_live_power", lambda: state["power"])
     monkeypatch.setattr(
         page_home, "_plan_facts",
@@ -107,17 +108,34 @@ def test_the_sentence_agrees_with_the_picture(page):
     assert "0,2 kW" in _picture(at) and "0,6 kW" in _picture(at)
 
 
-@pytest.mark.parametrize("grid, battery, car_kw, note", [
-    (0.14, 0.14, 0.28, "nur vom Runden"),
-    (0.5, 0.0, 3.7, "Die Geräte melden gerade mehr"),
-])
-def test_a_house_below_zero_names_its_cause(page, monkeypatch, grid, battery, car_kw, note):
-    page["power"] = {"pv": 0.0, "grid": grid, "battery": battery, "house": grid + battery}
+def _car_at(page, monkeypatch, *, grid: float, car_kw: float) -> None:
+    page["power"] = {"pv": 0.0, "grid": grid, "battery": 0.0, "house": grid}
     monkeypatch.setattr("ui.cockpit_energy_now._measured_kw", lambda: {"e_golf": car_kw})
+
+
+def test_the_grid_is_estimated_while_its_meter_is_late(page, monkeypatch):
+    """Found on the live site: a house of −1,0 kW after the car had started to charge."""
+    _car_at(page, monkeypatch, grid=0.66, car_kw=0.0)
+    at = AppTest.from_file(str(_SCRIPT)).run(timeout=30)
+    _car_at(page, monkeypatch, grid=0.66, car_kw=1.49)
+    at.run(timeout=30)
+    assert not at.exception, at.exception
+    picture = _picture(at)
+    assert "ca. 2,1 kW" in picture or "ca. 2,2 kW" in picture
+    assert "−1,0 kW" not in picture and "−0,8 kW" not in picture
+    assert any(c.value.startswith("„ca.“") for c in at.caption)
+    assert "Das Auto lädt gerade" in _texts(at)
+    _car_at(page, monkeypatch, grid=2.21, car_kw=1.49)
+    at.run(timeout=30)
+    assert "ca. " not in _picture(at) and "2,2 kW" in _picture(at)
+
+
+def test_without_an_earlier_picture_the_house_is_unclear(page, monkeypatch):
+    _car_at(page, monkeypatch, grid=0.66, car_kw=1.49)
     at = AppTest.from_file(str(_SCRIPT)).run(timeout=30)
     assert not at.exception, at.exception
-    notes = [c.value for c in at.caption if c.value.startswith("Haus unter 0")]
-    assert len(notes) == 1 and note in notes[0]
+    assert "unklar" in _picture(at)
+    assert any(c.value.startswith("Haus „unklar“") for c in at.caption)
 
 
 def test_long_names_are_spelled_out_below_the_picture(page, monkeypatch):
@@ -247,3 +265,11 @@ def test_the_savings_chart_is_built_only_when_the_card_is_open(page, monkeypatch
     at.run(timeout=30)
     assert not at.exception, at.exception
     assert drawn == ["cockpit_savings_chart"]
+
+
+def test_silent_mode_replaces_the_sentence_about_the_plan(page):
+    page["silent"] = True
+    at = AppTest.from_file(str(_SCRIPT)).run(timeout=30)
+    assert not at.exception, at.exception
+    text = _texts(at)
+    assert "beobachtet nur" in text and "Die Sonne lädt gerade die Batterie" not in text

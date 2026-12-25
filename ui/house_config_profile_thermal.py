@@ -398,9 +398,7 @@ def _render_thermal_rc_fields(
             "tolerance_c": labeled_number_input(
                 "Toleranz (± °C)",
                 min_value=0.0,
-                value=float(
-                    rc.get("tolerance_c") or thermal_rc_default("tolerance_c")
-                ),
+                value=float(rc.get("tolerance_c", thermal_rc_default("tolerance_c"))),
                 step=0.1,
                 key=_scoped_key(session_scope, f"hc_rc_tol_{index}"),
             ),
@@ -408,8 +406,7 @@ def _render_thermal_rc_fields(
                 "Wärmeverlust U (kW/K)",
                 min_value=0.0,
                 value=float(
-                    rc.get("heat_loss_kw_per_k")
-                    or thermal_rc_default("heat_loss_kw_per_k")
+                    rc.get("heat_loss_kw_per_k", thermal_rc_default("heat_loss_kw_per_k"))
                 ),
                 format="%.4f",
                 step=0.001,

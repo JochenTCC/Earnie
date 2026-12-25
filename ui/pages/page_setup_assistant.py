@@ -260,7 +260,11 @@ def _render_applied_result() -> None:
 
 
 def _render_changes(proposal: Proposal) -> bool:
-    """On a re-apply: what would change per own object. False when the plan is refused."""
+    """On a re-apply: what would change per own object. False when the plan is refused.
+
+    While the result of an apply is shown, the list appears only once the files changed
+    since; until then there is nothing to apply again (False).
+    """
     from setup_assistant.apply import ApplyError, default_paths, plan_apply
     from setup_assistant.changes import preview_changes
 
@@ -271,6 +275,10 @@ def _render_changes(proposal: Proposal) -> bool:
         st.error(str(exc))
         return False
     changes = preview_changes(plan, created)
+    applied = st.session_state.get(APPLIED_KEY) or {}
+    # The loader adds defaults to the written files, so the list is not empty right after it.
+    if "ok" in applied and applied.setdefault("changes", changes) == changes:
+        return False
     st.markdown("**Was sich beim erneuten Übernehmen ändert**")
     if not changes:
         st.caption("Nichts: Die Objekte des Assistenten entsprechen schon dem Vorschlag.")
@@ -323,7 +331,7 @@ def _render_proposal() -> None:
     for conflict in proposal.conflicts:
         st.error(conflict)
     applicable = not proposal.conflicts
-    if applicable and st.session_state[CREATED_KEY] and not st.session_state.get(APPLIED_KEY):
+    if applicable and st.session_state[CREATED_KEY]:
         applicable = _render_changes(proposal)
     st.button(
         "Übernehmen",

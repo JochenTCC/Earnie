@@ -15,6 +15,47 @@ _SPOT_EXPORT_FEE_KEYS = (
 )
 
 
+# What the simulation computes with, only kept under private keys after the resolution.
+_FINGERPRINT_PLANT_KEYS = (
+    "_house_profile",
+    "_planning_flex_consumers",
+    "_planning_inverters",
+    "_planning_pv_systems",
+    "_planning_batteries",
+    "_planning_powerstations",
+    "_battery_wear",
+    "_battery_max_discharge_power_kw_sum",
+)
+# Names, UI state and smarthome connections: they change no result.
+_NO_RESULT_KEYS = frozenset({
+    "label",
+    "id_locked",
+    "id_provisional_label",
+    "ha_fail_safe_values",
+    "loxone_inputs",
+    "loxone_outputs",
+    "loxone_blocks",
+})
+
+
+def _is_no_result_key(key: object) -> bool:
+    """Also the base load, derived from the profile and written into it at the first use."""
+    from house_config.baseload import DERIVED_BASELOAD_KEYS
+
+    name = str(key)
+    return name in _NO_RESULT_KEYS or name in DERIVED_BASELOAD_KEYS or name.endswith("_bindings")
+
+
+def _calculation_inputs(value: Any) -> Any:
+    """``value`` without the fields that change no result. An unknown field counts: a result shown
+    as outdated once too often is better than an old one shown as current."""
+    if isinstance(value, dict):
+        return {k: _calculation_inputs(v) for k, v in value.items() if not _is_no_result_key(k)}
+    if isinstance(value, (list, tuple)):
+        return [_calculation_inputs(item) for item in value]
+    return value
+
+
 def _json_safe(value: Any) -> Any:
     if isinstance(value, dict):
         return {str(k): _json_safe(v) for k, v in sorted(value.items())}
@@ -33,6 +74,9 @@ def _canonical_scenario_settings(settings: dict) -> dict:
         for key, value in settings.items()
         if not str(key).startswith("_") or key in _FINGERPRINT_TARIFF_KEYS
     }
+    for key in _FINGERPRINT_PLANT_KEYS:
+        if key in settings:
+            canonical[key] = _calculation_inputs(settings[key])
     ref = settings.get(TARED_PRICING_KEY)
     if isinstance(ref, dict):
         # Tariff and grid-fee file content (Earnie-TarEd P3b, D4): a catalog edit changes prices.

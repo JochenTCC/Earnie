@@ -175,14 +175,34 @@ def validate_live_topology_from_config_dir() -> None:
     )
     bat_ids = settings.get("battery_ids")
     live_ids: list[str] = []
+    # components.json also holds devices of other scenarios (a second battery to compare with);
+    # only the plant of the live scenario is running.
     if isinstance(bat_ids, list):
         live_ids = [str(x).strip() for x in bat_ids if str(x or "").strip()]
     elif str(settings.get("battery_id", "") or "").strip():
         live_ids = [str(settings.get("battery_id")).strip()]
 
+    live_batteries = {bat_id: batteries[bat_id] for bat_id in live_ids if bat_id in batteries}
     validate_live_topology(
         plant=plant,
-        batteries=batteries,
-        inverters=inverters,
+        batteries=live_batteries,
+        inverters=_live_inverters(inverters, live_batteries, settings, components),
         live_battery_ids=live_ids,
     )
+
+
+def _live_inverters(
+    inverters: Mapping[str, dict],
+    live_batteries: Mapping[str, dict],
+    settings: Mapping[str, object],
+    components: Mapping[str, object],
+) -> dict[str, dict]:
+    """Inverters of the batteries and PV systems of the live scenario."""
+    pv_ids = {str(x).strip() for x in settings.get("pv_system_ids") or []}
+    pv_systems = [
+        pv
+        for pv in components.get("pv_systems") or []
+        if isinstance(pv, dict) and str(pv.get("id") or "").strip() in pv_ids
+    ]
+    used = {str(d.get("inverter_id") or "").strip() for d in [*live_batteries.values(), *pv_systems]}
+    return {inv_id: inv for inv_id, inv in inverters.items() if inv_id in used}

@@ -6,10 +6,12 @@ in the daemon during a planning cycle. The functions are those of the Streamlit 
 """
 from __future__ import annotations
 
+from math import isfinite
 from pathlib import Path
 from typing import Any, Callable
 
 from integrations.integration_scanner import DiscoveredBackend, parse_lan_subnet_cidr, resolve_scan_hosts
+from integrations.loxone_greenfield_import import HeatingPowerRequiredError
 from runtime_store.dotenv_io import loxone_dotenv_conflict, read_loxone_credentials
 from runtime_store.ehal_setup import BACKEND_HA, BACKEND_LOXONE, BACKEND_OPENEMS, backend_label, default_adapter_id
 from runtime_store.migration.gate import migration_blocks_normal_startup, plan_for_active_config
@@ -133,12 +135,27 @@ def save_lan(params: dict[str, Any]) -> dict[str, Any]:
     return {"message": f"EARNIE_LAN_SUBNET={cidr} gespeichert."}
 
 
+def _heating_power(params: dict[str, Any]) -> float | None:
+    """The field shown after an import that found a new heat pump; ``None`` while it is empty."""
+    value = params.get("heating_power_kw")
+    if value is None:
+        return None
+    if type(value) not in (int, float) or not isfinite(value) or value < ehal_greenfield_import.HEATING_POWER_MIN_KW:
+        raise ValueError(f"Heizleistung muss mindestens 0,1 kW sein (ist {value!r}).")
+    return float(value)
+
+
 def import_loxone(params: dict[str, Any]) -> dict[str, Any]:
     areas = ehal_greenfield_import.new_profile_grid_areas()
     area = _text(params, "grid_area")
     if areas is not None and area not in areas:
         raise ValueError("Netzbereich wählen — erst dann ist der Import möglich.")
-    report = ehal_greenfield_import.import_from_miniserver(None if areas is None else area)
+    try:
+        report = ehal_greenfield_import.import_from_miniserver(
+            None if areas is None else area, _heating_power(params)
+        )
+    except HeatingPowerRequiredError:
+        return {"needs_heating_power": ehal_greenfield_import.HEATING_POWER_MISSING}
     text = ehal_greenfield_import.report_text(report)
     return {"message": f"{ehal_greenfield_import._IMPORT_SAVED_FLASH}\n\n{text}"}
 

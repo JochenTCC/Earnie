@@ -168,7 +168,7 @@ def test_begin_finish_writes_gzip_jsonl(tmp_path, monkeypatch):
     assert entry["config_hash"]
     assert entry["optimization_matrix"]["n_rows"] == 4
     assert entry["outputs"]["plan_hash"]
-    assert (cycle_recorder.configs_dir() / f"{entry['config_hash']}.json").is_file()
+    assert (cycle_recorder.configs_dir() / f"{entry['config_hash']}.json.gz").is_file()
     assert "solver" not in entry["outputs"]
 
 
@@ -242,13 +242,13 @@ def test_config_snapshot_deduped(tmp_path, monkeypatch):
         optimization_matrix=matrix, planning_window=window, soc_percent=1.0
     )
     cycle_recorder.finish_cycle(t1, mode=0, target_power_kw=0.0)
-    configs = list(cycle_recorder.configs_dir().glob("*.json"))
+    configs = list(cycle_recorder.configs_dir().glob("*.json.gz"))
     assert len(configs) == 1
     t2 = cycle_recorder.begin_cycle(
         optimization_matrix=matrix, planning_window=window, soc_percent=2.0
     )
     cycle_recorder.finish_cycle(t2, mode=1, target_power_kw=1.0)
-    assert len(list(cycle_recorder.configs_dir().glob("*.json"))) == 1
+    assert len(list(cycle_recorder.configs_dir().glob("*.json.gz"))) == 1
 
 
 def test_debug_dump_includes_recorder_window(tmp_path, monkeypatch):

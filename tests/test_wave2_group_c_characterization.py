@@ -150,7 +150,7 @@ def test_expand_ha_telemetry_for_live_no_ev(debug_mapping_stubs):
 def ha_push_read_stubs(monkeypatch):
     monkeypatch.setattr(
         "integrations.ha_push_read.load_house_components_for_ha",
-        lambda: ("HOUSE", "COMPONENTS"),
+        lambda: ({}, {}),
     )
     monkeypatch.setattr(
         "integrations.ha_push_read.setpoint_qualified_ids",

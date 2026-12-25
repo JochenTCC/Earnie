@@ -29,15 +29,16 @@ Wrong values stop the start.
 | 3 | Optimizer service (`page_daemon`, web: `ui/web/service.py`) and the sidebar as a page: backup, support package, contact (`ui/web/backup.py`) | done 2026-12-25 |
 | 4 | Smarthome backend (`page_smarthome_backend`, web: `ui/web/backend.py`) | done 2026-12-25 |
 | 5 | EHAL-Com (`page_loxone_debug`) | open |
-| 6 | House configurator (`page_house_config`) | open |
-| 7 | Setup assistant (`page_setup_assistant`), first start without a configuration | open |
-| 8 | Tariffs (`page_tariffs`) and the Earnie-TarEd editor | open |
-| 9 | Scenario configurator (`page_scenario_editor`): what the box needs of it | open |
-| 10 | Analysis of consumption and costs (`page_consumer_analysis`) | open |
-| 11 | Configuration migration (`page_config_migration`) | open |
+| 6 | Configuration migration (`page_config_migration`); moved forward, because without Streamlit a pending migration has no way out on the box | open |
+| – | Early test on a Raspberry Pi with 1 GB, before the largest page | open |
+| 7 | House configurator (`page_house_config`) | open |
+| 8 | Setup assistant (`page_setup_assistant`), first start without a configuration | open |
+| 9 | Tariffs (`page_tariffs`) and the Earnie-TarEd editor | open |
+| 10 | Scenario configurator (`page_scenario_editor`): what the box needs of it | open |
+| 11 | Analysis of consumption and costs (`page_consumer_analysis`) | open |
 | 12 | Packaging: image without Streamlit, Plotly and `pyarrow`; Home Assistant ingress | open |
 
-Until 7 and 11 are done, a new installation and a pending migration need Streamlit once; `run_web.py` says so for the migration.
+Until 6 and 8 are done, a new installation and a pending migration need Streamlit once; `run_web.py` says so for the migration.
 
 Memory after page 1 (PC lab, started with `EARNIE_UI=web`, right after a browser pass): 180 MB PSS for all of Earnie, 359 MB with Streamlit in the POC comparison.
 
@@ -68,8 +69,9 @@ Memory after page 1 (PC lab, started with `EARNIE_UI=web`, right after a browser
 - **Passwords never go to the browser**, only "set" or "missing". An empty password field keeps the stored one, but only for the same address and user: the page has no login, and otherwise anyone in the home network could have the password sent to an address of their own.
 - **Actions in a process of their own** (`scripts/smarthome_job.py`, `ui/web/backend_jobs.py`): search, test, save, import. One at a time, outside the builder thread, so other pages answer while a port scan runs for minutes. The input goes through stdin, never through arguments or the log.
 - **Saving restarts Earnie:** the daemon reads `.env` and clears a stored Loxone login error only at its start. The restart is checked before anything is written.
-- **All or nothing:** when a saving action fails, or Earnie would refuse to start with its result (pending migration), every file is put back. Known case: a Loxone import that finds a pool filter or binds a wallbox writes the format before `dm4.pool_filter` / `dm6.wallbox_charger_keys`.
+- **All or nothing:** when a saving action fails, or Earnie would refuse to start with its result (pending migration), every file is put back.
 - **Switching the backend** asks for confirmation (Streamlit: no question). The connection test is also offered once Loxone is connected (Streamlit: only while choosing a backend).
+- **Import, new heat pump:** as in Streamlit, the import asks for the heating power and saves nothing before. The job answers `needs_heating_power` instead of a message, and Earnie does not restart.
 - **Import:** the button is always active for Loxone; an unreachable Miniserver is reported after the click (Streamlit probes it with every page visit).
 - **Shadow mode:** no actions, not even editing the credentials (Streamlit allows that with a writable configuration).
 

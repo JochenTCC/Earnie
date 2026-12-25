@@ -6,9 +6,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable
 
+from runtime_store.config_write import config_write, new_backup_dir
 from runtime_store.data_model import CURRENT_DATA_MODEL, read_data_model
 from runtime_store.migration.chain import apply_chain
 from runtime_store.migration.io_util import (
+    PACK_FILENAMES,
     TARIFF_TRACK_FILES,
     load_pack_docs,
     pack_file_paths,
@@ -184,17 +186,8 @@ def run_migration(
 
     from_model = _from_model(docs)
     to_model = CURRENT_DATA_MODEL
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     from_label = "x" if from_model is None else str(from_model)
-    backup_dir = (
-        root
-        / "backups"
-        / f"pre-migration-dm{from_label}-dm{to_model}-{stamp}"
-    )
-    backup_dir.mkdir(parents=True, exist_ok=False)
-
-    for name, doc in docs.items():
-        write_json_atomic(backup_dir / name, doc)
+    backup_dir = new_backup_dir(root, f"pre-migration-dm{from_label}-dm{to_model}")
 
     manifest = {
         "earnie_version": _earnie_version(),
@@ -205,7 +198,11 @@ def run_migration(
     }
     write_json_atomic(backup_dir / "manifest.json", manifest)
 
-    written = replace_pack_docs(root, chain.docs)
+    names = [name for name in {**docs, **chain.docs} if name in PACK_FILENAMES]
+    with config_write(
+        root, names, backup_dir=backup_dir, label_de="Die Konfigurations-Migration"
+    ):
+        written = replace_pack_docs(root, chain.docs)
 
     report = {
         "backup_dir": str(backup_dir),

@@ -4,6 +4,7 @@ Split from ``thermal_flex_context`` (import facade).
 """
 from __future__ import annotations
 
+import logging
 from datetime import date
 from typing import TYPE_CHECKING
 
@@ -15,6 +16,8 @@ from optimizer.live_thermal_binaries import is_relaxed_on_var
 
 if TYPE_CHECKING:
     from optimizer.milp_horizon import MilpHorizonModel
+
+logger = logging.getLogger(__name__)
 
 THERMAL_MAX_ON_HOURS = 4
 THERMAL_MAX_PULSES_PER_DAY = 4
@@ -60,6 +63,53 @@ def consumer_thermal_eligible_indices(
         if slot_dt.hour in allowed_hours:
             eligible.append(index)
     return eligible
+
+
+def live_pulse_budget(cid: str, max_pulses: int, *, continuing: bool, must_start: bool) -> int:
+    """Starts left today: the daily limit less the starts measured so far (HeatControl § 8.7).
+
+    ``must_start``: the store or the house is below its band. With the day's starts spent the
+    plan then keeps one more start instead of letting it cool down until midnight.
+    """
+    from optimizer.heat_pump_run_control import pulse_budget_today
+    from runtime_store import heat_pump_run_store
+    from runtime_store.planning_clock import planning_now
+
+    starts_today = heat_pump_run_store.plan_run_inputs(cid, planning_now()).starts_today
+    budget = pulse_budget_today(max_pulses, starts_today)
+    if budget == 0 and not continuing and must_start:
+        logger.warning(
+            "Wärmepumpe %s: %d Starts heute schon verbraucht, der Speicher oder das Haus liegt "
+            "unter dem Band; der Plan erlaubt einen weiteren Start.",
+            cid,
+            starts_today,
+        )
+        return 1
+    return budget
+
+
+def keep_heat_pump_in_its_window(
+    model: MilpHorizonModel,
+    matrix: list,
+    consumer: dict,
+    schedule_indices: list[int],
+    *,
+    continuing: bool,
+) -> None:
+    """No run outside ``thermal_flex_window``; one that is going at the plan start may finish."""
+    if thermal_flex_window(consumer) is None:
+        return
+    cid = consumer["id"]
+    on_vars = model.consumer_on[cid]
+    eligible = set(consumer_thermal_eligible_indices(matrix, consumer, schedule_indices))
+    still_going = continuing
+    for index in schedule_indices:
+        if index in eligible:
+            still_going = False
+        elif not still_going:
+            model.prob += (on_vars[index] == 0, f"{cid}_outside_window_{index}")
+        elif index > 0:
+            model.prob += (on_vars[index] <= on_vars[index - 1], f"{cid}_run_ends_{index}")
 
 
 def _indices_for_date(matrix: list, day: date) -> list[int]:
@@ -108,16 +158,21 @@ def _max_on_slots_with_limits(
     *,
     max_hours: int,
     max_pulses: int,
+    follows_a_day: bool = False,
 ) -> int:
-    """Upper bound on ON hours under consecutive-ON and pulse caps."""
+    """Upper bound on ON hours under consecutive-ON and pulse caps.
+
+    ``follows_a_day``: the plan has a day before this one. A run may go on past midnight, so this
+    day can need one pause more.
+    """
     if day_slots <= 0 or max_hours < 1 or max_pulses < 1:
         return 0
     by_pulses = max_hours * max_pulses
     if day_slots <= max_hours:
-        return min(day_slots, by_pulses)
+        return min(day_slots - int(follows_a_day), by_pulses)
     # Need ≥1 OFF between pulses; max ON in N slots with run-length ≤ H is
     # N - N // (H + 1) (every window of H + 1 slots needs one OFF).
-    gaps_needed = day_slots // (max_hours + 1)
+    gaps_needed = day_slots // (max_hours + 1) + int(follows_a_day)
     by_consecutive = day_slots - gaps_needed
     return min(day_slots, by_pulses, by_consecutive)
 

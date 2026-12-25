@@ -85,6 +85,8 @@ from simulation.backtesting_progress import (
     ordered_backtesting_result_ids,
     prepare_progress_dir,
     reorder_results_by_ids,
+    clear_cancel_request,
+    request_cancel,
     worker_cancel_requested,
     worker_progress_path,
 )
@@ -700,6 +702,14 @@ def _run_parallel_backtesting(
                 pool.shutdown(wait=True, cancel_futures=True)
                 raise
             except Exception as exc:
+                # No log is written without this result: stop the others as a cancel does. The
+                # waiting ones first, or a worker the marker stops would start the next.
+                for waiting in futures:
+                    waiting.cancel()
+                if progress_file:
+                    request_cancel(progress_file)
+                pool.shutdown(wait=True, cancel_futures=True)
+                clear_cancel_request(progress_file)
                 raise RuntimeError(
                     f"{'Szenario' if kind == 'sim' else 'Referenz'} "
                     f"'{display}' ({name}) fehlgeschlagen: {exc}"
@@ -763,14 +773,17 @@ def _make_progress_printer(
     result_id: str | None = None,
 ):
     """Gibt eine Callback-Funktion für die Fortschrittsanzeige im Terminal zurück."""
-    last_write_at = 0.0
-    last_written_current = -1
+    last_report_at = float("-inf")
 
     def progress(current: int, total: int) -> None:
-        nonlocal last_write_at, last_written_current
+        nonlocal last_report_at
         # The UI cancels a run by a marker next to the worker snapshots; stop at this hour.
         if worker_cancel_requested(progress_file):
             raise BacktestingCancelled(f"{scenario_name}: abgebrochen bei {current}/{total} h")
+        now = time.monotonic()
+        if current != total and now - last_report_at < _PROGRESS_WRITE_MIN_INTERVAL_SEC:
+            return
+        last_report_at = now
         pct = 100 * current / total if total else 0.0
         bar_width = 30
         filled = int(bar_width * current / total) if total else 0
@@ -784,13 +797,6 @@ def _make_progress_printer(
             print()
         if not progress_file:
             return
-        now = time.monotonic()
-        if (
-            current != total
-            and current == last_written_current
-            and now - last_write_at < _PROGRESS_WRITE_MIN_INTERVAL_SEC
-        ):
-            return
         payload = {
             "current": current,
             "total": total,
@@ -800,8 +806,6 @@ def _make_progress_printer(
         if result_id is not None:
             payload["result_id"] = result_id
         _write_progress_file(progress_file, payload)
-        last_write_at = now
-        last_written_current = current
 
     return progress
 

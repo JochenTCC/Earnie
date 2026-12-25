@@ -52,6 +52,7 @@ def scenario_allocate_limits(mp, curtail: float):
         pv_kwp_by_inverter={"b": 6.0, "g": 2.0},
         force_discharge_kw_by_inverter={"b": 1.0, "c": 2.0},
         planned_discharge_by_inverter={"a": 1.5, "b": 0.5, "g": -1.0},
+        planned_charge_by_inverter={},
     )
 
 

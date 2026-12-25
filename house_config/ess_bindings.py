@@ -22,7 +22,27 @@ def mappable_batteries(
         return []
     doc = load_components_document(path)
     raw = doc.get("batteries") if isinstance(doc, dict) else []
-    return ehal_mappable_batteries(raw if isinstance(raw, list) else [])
+    return live_battery_first(ehal_mappable_batteries(raw if isinstance(raw, list) else []))
+
+
+def live_battery_id() -> str:
+    """Id of the battery the Live scenario plans with; empty without a resolved scenario."""
+    import config
+
+    planning = config.get("_planning_batteries", default=None)
+    if not isinstance(planning, list) or not planning:
+        return ""
+    return str(config.get_battery_params().get("id") or "").strip()
+
+
+def live_battery_first(batteries: list[dict]) -> list[dict]:
+    """``batteries`` with the one of the Live scenario in front.
+
+    ``components.json`` may hold more batteries than the plant has, e.g. the old one kept for
+    the Scenario Explorer. The first house battery counts as the primary one.
+    """
+    live_id = live_battery_id()
+    return sorted(batteries, key=lambda bat: str(bat.get("id") or "").strip() != live_id)
 
 
 def primary_battery(

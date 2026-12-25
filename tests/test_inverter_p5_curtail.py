@@ -71,6 +71,7 @@ def test_no_curtail_writes_rating() -> None:
         pv_kwp_by_inverter={"wr_a": 6.0, "wr_b": 4.0},
         force_discharge_kw_by_inverter={},
         planned_discharge_by_inverter={},
+        planned_charge_by_inverter={},
     )
     assert limits["wr_a"] == 10.0
     assert limits["wr_b"] == 8.0
@@ -90,6 +91,7 @@ def test_curtail_proportional_to_pv() -> None:
         pv_kwp_by_inverter={"wr_a": 6.0, "wr_b": 3.0},
         force_discharge_kw_by_inverter={},
         planned_discharge_by_inverter={},
+        planned_charge_by_inverter={},
     )
     # weights 6:3 → allocate 2 + 1; usable 4 and 2
     assert limits["wr_a"] == pytest.approx(4.0)
@@ -107,6 +109,7 @@ def test_hybrid_keeps_discharge_headroom() -> None:
         pv_kwp_by_inverter={"wr_a": 5.0},
         force_discharge_kw_by_inverter={},
         planned_discharge_by_inverter={"wr_a": 1.5},
+        planned_charge_by_inverter={},
     )
     # usable PV 3 + discharge 1.5
     assert limits["wr_a"] == pytest.approx(4.5)

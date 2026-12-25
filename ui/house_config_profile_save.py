@@ -19,6 +19,8 @@ import streamlit as st
 
 from data.solar_horizon import stored_horizon_fields
 
+from house_config.migrate_pool_filter import complete_pool_filter_fields
+from house_config.planning_flex_bridge import POOL_FILTER_ID
 from house_config.earnie_role import (
     DEFAULT_MANUAL_HORIZON_H,
     EARNIE_ROLE_FLEX,
@@ -186,6 +188,11 @@ def _apply_id_lock_state(
     item.pop(ID_PROVISIONAL_LABEL_KEY, None)
 
 
+def _chosen_pool_filter(item: dict) -> bool:
+    """„Pool-Filter“ chosen in the generic form (``earnie_role`` is a form value here)."""
+    return item.get("type") == "generic" and item.get("earnie_role") == POOL_FILTER_ID
+
+
 def _resolve_consumer_item(
     raw_item: dict, original: dict, taken: set[str]
 ) -> tuple[dict, str]:
@@ -198,14 +205,20 @@ def _resolve_consumer_item(
         or original.get(ID_PROVISIONAL_LABEL_KEY)
         or ""
     ).strip()
-    consumer_id, id_locked, provisional = resolve_id_on_save(
-        label=label or "verbraucher",
-        stable_id=stable_id,
-        existing=original if isinstance(original, dict) else None,
-        taken=taken,
-        provisional_from_ui=provisional_ui,
-    )
+    pool_filter = _chosen_pool_filter(item)
+    if pool_filter:
+        consumer_id, id_locked, provisional = POOL_FILTER_ID, True, ""
+    else:
+        consumer_id, id_locked, provisional = resolve_id_on_save(
+            label=label or "verbraucher",
+            stable_id=stable_id,
+            existing=original if isinstance(original, dict) else None,
+            taken=taken,
+            provisional_from_ui=provisional_ui,
+        )
     item = _merge_passthrough_consumer_fields(original, item)
+    if pool_filter:
+        complete_pool_filter_fields(item)
     renamed = bool(stable_id) and stable_id != consumer_id
     if renamed:
         _rewrite_renamed_consumer_bindings(
@@ -226,7 +239,9 @@ def _resolve_consumer_item(
 
 
 def _resolve_consumer_ids(consumers: list[dict], edited: list[dict]) -> list[dict]:
-    taken: set[str] = set()
+    # The id decides that Earnie plans the device as pool filter. Only the choice in the
+    # form gives it, never a name like „Pool-Filter“.
+    taken: set[str] = {POOL_FILTER_ID}
     resolved: list[dict] = []
     for index, raw_item in enumerate(edited):
         original = consumers[index] if index < len(consumers) else {}

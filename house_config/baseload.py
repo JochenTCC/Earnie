@@ -246,7 +246,7 @@ def compute_baseload_kwh(
     }
 
 
-_DERIVED_BASELOAD_KEYS = ("baseload_kwh", "consumer_kwh", "baseload_min_kwh")
+DERIVED_BASELOAD_KEYS = ("baseload_kwh", "consumer_kwh", "baseload_min_kwh")
 
 
 def resolve_profile_baseload(profile: dict) -> dict:
@@ -256,7 +256,7 @@ def resolve_profile_baseload(profile: dict) -> dict:
     weather data (Open-Meteo) and therefore a built ``Config``. Call this (or one of
     the ``profile_*_kwh`` accessors) at the point of use.
     """
-    if all(key in profile for key in _DERIVED_BASELOAD_KEYS):
+    if all(key in profile for key in DERIVED_BASELOAD_KEYS):
         return profile
     if "annual_kwh" not in profile or "consumers" not in profile:
         raise ValueError(
@@ -275,7 +275,7 @@ def resolve_profile_baseload(profile: dict) -> dict:
         reference["consumers"],
         cooling_kwh=cooling_annual_electric_kwh(reference),
     )
-    for key in _DERIVED_BASELOAD_KEYS:
+    for key in DERIVED_BASELOAD_KEYS:
         profile.setdefault(key, result[key])  # explicit values (fixtures) win
     return profile
 

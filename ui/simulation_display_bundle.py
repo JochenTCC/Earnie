@@ -35,7 +35,6 @@ from ui.charts import (
     build_sun_markers,
     render_power_soc_chart,
 )
-from ui.simulation_table_view import render_frozen_simulation_table
 from ui.history_navigation import render_s2_nav_buttons, s2_zone_help_text
 
 logger = logging.getLogger("app")
@@ -63,7 +62,6 @@ class OptimizationDisplayBundle:
     chart_header_label: str | None
     chart_header_help: str | None
     slot_deviation_events: tuple[tuple[DeviationEvent, ...], ...]
-    simulation_table_title: str | None
     optimization_matrix: list[dict] | None = None
     battery_params: dict | None = None
     flex_consumers: tuple[dict, ...] | None = None
@@ -310,7 +308,6 @@ def build_optimization_display_bundle(
     baseline_df: pd.DataFrame,
     matched_baseline_df: pd.DataFrame | None = None,
     *,
-    simulation_table_title: str | None = "📋 Simulations-Details (Nächste 24 Stunden)",
     chart_context: LiveChartContext | None = None,
     optimization_matrix: list | None = None,
     battery_params: dict | None = None,
@@ -355,7 +352,6 @@ def build_optimization_display_bundle(
             "optimized_cost": optimized_cost,
             "header_label": header_label,
             "header_help": header_help,
-            "simulation_table_title": simulation_table_title,
             "optimization_matrix": optimization_matrix,
             "battery_params": battery_params,
             "flex_consumers": flex_consumers,
@@ -392,7 +388,6 @@ def _make_optimization_display_bundle(parts: dict) -> OptimizationDisplayBundle:
         chart_header_label=parts["header_label"],
         chart_header_help=parts["header_help"],
         slot_deviation_events=merged["slot_deviation_events"],
-        simulation_table_title=parts["simulation_table_title"],
         optimization_matrix=parts["optimization_matrix"],
         battery_params=parts["battery_params"],
         flex_consumers=parts["flex_consumers"],
@@ -406,7 +401,6 @@ def build_optimization_display_bundle_from_snapshot(
     cycle_offset: int,
     segment_index: int,
     now=None,
-    simulation_table_title: str | None = "📋 Simulations-Details (Nächste 24 Stunden)",
     span: ChartSpan = "segment",
 ) -> OptimizationDisplayBundle | None:
     """Display-Bundle aus main.py-Persistenz ohne MILP-Neuberechnung."""
@@ -441,7 +435,6 @@ def build_optimization_display_bundle_from_snapshot(
         optimized_df,
         baseline_df,
         matched_baseline_df,
-        simulation_table_title=simulation_table_title,
         chart_context=chart_context,
         optimization_matrix=optimization_matrix,
         show_soc_plausibility=True,

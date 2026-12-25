@@ -18,7 +18,13 @@ ensure_cloud_session_env()
 
 from runtime_store import bootstrap
 
-bootstrap.run()
+# Unreadable config file (invalid JSON): shown in the UI like every other load error.
+_config_error: str | None = None
+try:
+    bootstrap.run_or_raise()
+except ValueError as exc:
+    print(f"Konfigurationsfehler: {exc}", file=sys.stderr)
+    _config_error = str(exc)
 
 from runtime_store.migration.gate import (
     migration_blocks_normal_startup,
@@ -26,10 +32,14 @@ from runtime_store.migration.gate import (
 )
 from runtime_store.shadow.hooks import shadow_migration_mode_refusal
 
-_migration_plan = plan_for_active_config()
-_migration_mode = migration_blocks_normal_startup(_migration_plan)
+_migration_plan = plan_for_active_config() if _config_error is None else None
+_migration_mode = _migration_plan is not None and migration_blocks_normal_startup(
+    _migration_plan
+)
 
-_shadow_refusal = shadow_migration_mode_refusal(_migration_plan)
+_shadow_refusal = (
+    shadow_migration_mode_refusal(_migration_plan) if _migration_plan is not None else None
+)
 if _shadow_refusal:
     print(f"Abbruch (Shadow): {_shadow_refusal}", file=sys.stderr)
     raise SystemExit(1)
@@ -37,8 +47,7 @@ if _shadow_refusal:
 config = None
 # Config load error under Streamlit: shown in the UI instead of SystemExit (which
 # would kill the script thread and leave the browser spinning without a message).
-_config_error: str | None = None
-if not _migration_mode:
+if not _migration_mode and _config_error is None:
     from runtime_store.config_load import load_config_for_ui
     from runtime_store.shadow.hooks import refuse_shadow_startup_or_exit
 
@@ -72,14 +81,27 @@ if not _migration_mode and _config_error is None and is_shadow_mode():
 
 def _render_config_error_page(message: str) -> None:
     """Config does not load: show why and keep the config-pack import usable."""
-    from ui.config_pack import render_backup_transfer_sidebar
+    from ui.config_pack import render_config_pack_import_sidebar
 
     st.error(f"Die Konfiguration kann nicht geladen werden:\n\n{message}")
     st.info(
         "Korrigieren Sie die Konfigurationsdateien oder laden Sie in der Seitenleiste "
         "unter „Sichern & Übertragen“ ein gültiges Config-Paket (ZIP)."
     )
-    render_backup_transfer_sidebar(expanded=True)
+    render_config_pack_import_sidebar()
+
+
+def _render_restore_notice() -> None:
+    """An interrupted migration or import was undone at the start (any process); shown once."""
+    from runtime_store.config_write import consume_restore_notice
+
+    notice = consume_restore_notice() or st.session_state.get("config_restore_notice")
+    if notice:
+        st.session_state["config_restore_notice"] = notice
+        st.warning(notice)
+        if st.button("Verstanden", key="config_restore_notice_ok"):
+            st.session_state.pop("config_restore_notice")
+            st.rerun()
 
 
 def _render_downgrade_warning() -> None:
@@ -115,6 +137,8 @@ def _render_loxone_auth_warning() -> None:
 
 def main() -> None:
     from ui.pages.page_config_migration import render as render_migration, report_pending
+
+    _render_restore_notice()
 
     # After a successful run the plan is empty, so ``_migration_mode`` is already
     # False; the report (backup, to-dos, daemon state) still has to be shown once.

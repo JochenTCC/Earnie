@@ -94,7 +94,7 @@ Power Merker (`Earnie_Netzleistung`, `Earnie_PV_Leistung`, …) **can** come fro
 Prerequisites: every consumer has a meter block on the EFM (step 1), and the credentials are entered under **Smarthome-Backend → Zugangsdaten**. The import button becomes active only once the Miniserver is reachable.
 
 1. On **Daemon Control → Smarthome-Backend**, the section **Loxone-Import** appears below the connection overview as soon as Loxone is connected. During initial setup, **Nein — manuell fortfahren** sits in the same row as the import button.
-2. Earnie loads `LoxAPP3.json`, matches `Earnie_*` to the LoxAPP3 control names (exact or prefix + slug, case-insensitive), creates typed entities and binds the EFM meters.
+2. Earnie loads `LoxAPP3.json`, matches `Earnie_*` to the LoxAPP3 control names (exact or prefix + slug, case-insensitive), creates typed entities and binds the EFM meters. A heat pump is bound to the heating the house already has. If it has none, the import asks for the heating power (kW thermal) and saves nothing until it is entered.
 3. Then complete the parameters (kWh, schedules, living area, …) in the **Hauskonfigurator** and finish setting up the scenario.
 4. Check the signal contract on **EHAL-Com** ([Signalliste](../ui/ehal-com.md#signalliste-loxone-contract)): required signals enabled, optional signals chosen.
 
@@ -154,6 +154,7 @@ The same inbox rule applies to **Loxone** (VO repetition) and **Home Assistant**
 | Silent (power only, Loxone) | If a **power signal** stays away longer than the freshness limit and the link is fresh, Earnie assumes **0**. Status in Live Read: `0 angenommen (verstummt)`. Never sent while the link is fresh: `0 angenommen (nie gesendet)`. |
 | Silent power (Home Assistant) | The carrier pushes an explicit `0` and skips the push only while the entity is `unavailable` / `unknown`. A silent power is therefore a **missing** value, as in the next row: last value for 5 minutes, then `Lesefehler`; never sent: `Unbekannt (keine Verbindung)`. |
 | Silent (everything else) | Charge level, limits (`get_*`) and temperatures are **never** assumed to be 0. Earnie holds the last value for 5 minutes (`Zuletzt bekannt (gehalten)`), after that `Lesefehler` applies. Exception: the EV ready-by time stays valid until it is over (on HA, Live Read shows `Lesefehler` for it meanwhile). Live Read and the Signalliste show the same as the optimizer's read path. |
+| Silent digital signals | Earnie keeps the last pushed state without a time limit. The HA carrier pushes nothing while the entity is `unavailable` / `unknown`, so a short dropout of a wallbox is not an unplugged car. |
 | Energy meters | Cumulative kWh fields (`*energy*`) are **never** assumed to be 0. Stale or never received → no value (no slot actual from an invented zero). |
 | Explicit 0 | A pushed value `0` counts as a held off (`0 (gehalten)`), not as "silent". For this, the Loxone templates send a **command off** with the value `0` for analog outputs (`/ehal/telemetry/<EHAL-ID>/0`). Without it, nothing arrives at value 0: an export limit of 0 kW, a maximum charge power of 0 or an outside temperature of 0.0 °C would then be unreadable. |
 
@@ -171,6 +172,8 @@ The VI checks already match the qualified keys in `status.json` (e.g. `ess.{id}.
 ### 7. Earnie dead-man fallback (in Loxone Config)
 
 <a id="earnie-dead-fallback-in-loxone-config"></a>
+
+While Earnie runs but completes no optimization run for 20 minutes, or is switched to Silent, it releases its last setpoints itself (once, over `status.json`); the heartbeat goes on. In Silent mode `status.json` holds only the heartbeat and setpoints Earnie really sent before; planned values and signals never sent are missing. The watchdog below covers an Earnie that does not answer.
 
 Goal: If Earnie is unreachable or the Virtual In stops updating, the Miniserver should **ignore** Earnie's last setpoints and run local rules instead.
 
@@ -267,7 +270,7 @@ All configured signals can be checked like this:
 | Entity / area                                                            | Stored in                                      | Typical EHAL fields / roles                                                                                                                                  |
 | ------------------------------------------------------------------------ | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Plant (grid, house load, outside temp., absence; ESS power/setpoints via the primary battery)   | `house_profiles.json` → `plant.ehal_bindings` | `sens_ess_power`, `sens_grid_power_active`, `sens_temperature_outside`, `sens_absent_mode`, `sens_power_consumers` (SoC: `batteries[].ehal_bindings` → `ess.{slug}.sens_ess_soc`) |
-| Inverter (PV power, AC power, limits)                                    | `components.json` → `inverters[].ehal_bindings` | `inv.{id}.sens_inv_power_pv` (required as soon as PV is connected to the inverter; Merker `Earnie_PV_Leistung`), `inv.{id}.sens_inv_power_ac`. Earnie derives the plant PV power from it. |
+| Inverter (PV power, AC power, limits)                                    | `components.json` → `inverters[].ehal_bindings` | `inv.{id}.sens_inv_power_pv` (required as soon as PV is connected to the inverter; Merker `Earnie_PV_Leistung`), `inv.{id}.sens_inv_power_ac`. Earnie derives the plant PV power from it. A PV value slightly below 0 (down to `plant.balance_tolerance_w`, default 100 W) counts as 0; a larger negative value is an error. |
 | PV array (optional)                                                      | `components.json` → `pv_systems[].ehal_bindings` | `pv.{id}.sens_pv_production_active` (DC power per PV array; replaces a missing value at the inverter only if all arrays on it are mapped) |
 | Request Optimize (ad hoc)                                                | Loxone VO → daemon HTTP                        | `Earnie_Request_Optimize` on port `system.ehal_http_port` (default **8541**)                                                                                 |
 | Heat pump / flexible / thermal                                           | `consumers[].ehal_bindings`                    | `consumer|heatpump|pool.{slug}.sens_power_act`, `….set_enable`                                                                                               |
@@ -374,6 +377,7 @@ Earnie does not filter the value itself.
 | `sens_evcs_connected`          | Read      | `Earnie_EAuto_Angeschlossen`                                     | `1` = connected                                                                                                                             |
 | `sens_evcs_soc_act`            | Read      | `Earnie_EAuto_SOC`                                               | Current SOC, %                                                                                                                              |
 | `sens_evcs_bat_capacity`       | Read      | `Earnie_EAuto_Kapazitaet`                                        | kWh                                                                                                                                         |
+| `ev.{id}.sens_ev_charge_power` | Read | your own Merker (optional) | Charge power reported by the **car** in **W** (not kW); only for the test charge of the dynamic wallbox assignment |
 | `get_evcs_nominal_current`     | Read      | `Earnie_EAuto_MaxStrom`                                          | A                                                                                                                                           |
 | `get_evcs_ready_by_time`       | Read      | AlarmClock name (e.g. `Ladewecker`); VO title `Push_ev_<id>_get_evcs_ready_by_time` | Push inbox: numeric analog VO value for the next entry preferred; Tna text (`Morgen, 07:00`) is accepted too. The last received time stays valid until it is over, also without repeats. |
 | `get_evcs_limit_soc`           | Read      | `Earnie_EAuto_LimitSOC`                                          | Target charge SOC %                                                                                                                         |

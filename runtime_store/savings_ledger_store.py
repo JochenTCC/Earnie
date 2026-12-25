@@ -46,6 +46,7 @@ from runtime_store.savings_ledger import (
 )
 from runtime_store.savings_ledger_flex import FlexDayInputs, consumer_windows
 from runtime_store.slot_ist_powers import index_closed_intervals_by_start
+from settings.json_io import write_bytes_atomic
 
 logger = logging.getLogger(__name__)
 
@@ -90,7 +91,8 @@ def load_state(path: str | None = None, *, now: datetime | None = None) -> Loade
         stamp =(now or datetime.now()).strftime("%Y%m%d-%H%M%S")
         broken = f"{path}.broken-{stamp}"
         logger.warning(
-            "savings ledger: state unreadable (%s) — moved to %s, new chain starts.",
+            "savings ledger: state unreadable (%s) — moved to %s, new chain starts. "
+            "Rebuild the saving from the logs: python -m scripts.build_savings_ledger --since YYYY-MM-DD --rebuild",
             exc,
             broken,
         )
@@ -127,16 +129,13 @@ def current_shadow_soc(path: str | None = None) -> float | None:
 
 
 def save_state(state: LedgerState, path: str | None = None) -> None:
-    """Write the state atomically (temp file + ``os.replace``)."""
+    """Write the state atomically (temp file, fsync, rename)."""
     path = path or savings_ledger_state_file()
     parent = os.path.dirname(path)
     if parent:
         os.makedirs(parent, exist_ok=True)
-    tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8", newline="\n") as handle:
-        json.dump(state.to_dict(), handle, ensure_ascii=False, indent=1)
-        handle.write("\n")
-    os.replace(tmp, path)
+    text = json.dumps(state.to_dict(), ensure_ascii=False, indent=1) + "\n"
+    write_bytes_atomic(path, text.encode("utf-8"))
 
 
 def append_row(row: dict[str, Any], path: str | None = None) -> None:

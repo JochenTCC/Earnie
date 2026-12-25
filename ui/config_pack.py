@@ -106,6 +106,15 @@ def render_config_pack_controls() -> None:
     _render_config_pack_import()
 
 
+def render_config_pack_import_sidebar() -> None:
+    """Import only, for the page of a config that does not load.
+
+    The support package reads ``config`` and would raise the same config error again.
+    """
+    with st.sidebar.expander("Sichern & Übertragen", expanded=True):
+        render_config_pack_controls()
+
+
 def render_backup_transfer_sidebar(*, expanded: bool = False) -> None:
     """Sidebar "Sichern & Übertragen": everything that moves data in or out of Earnie."""
     from ui.support_package import render_support_package_controls

@@ -1,6 +1,7 @@
 """Unified debug-dump ZIP (dump_type=debug), schema v3 only."""
 from __future__ import annotations
 
+import gzip
 import json
 import logging
 import os
@@ -134,9 +135,14 @@ def _copy_runtime_file_if_present(
     runtime_base: str,
 ) -> str | None:
     path = os.path.join(runtime_base, filename)
+    arcname = f"runtime/{filename}"
+    if os.path.isfile(f"{path}.gz"):
+        # The package keeps the plain file: it is compressed itself and its readers stay as they are.
+        with gzip.open(f"{path}.gz", "rb") as handle:
+            archive.writestr(arcname, handle.read())
+        return arcname
     if not os.path.isfile(path):
         return None
-    arcname = f"runtime/{filename}"
     archive.write(path, arcname=arcname)
     return arcname
 

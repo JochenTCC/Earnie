@@ -126,6 +126,21 @@ def planned_discharge_kw_by_inverter(
     battery_params: Sequence[dict],
 ) -> dict[str, float]:
     """Sum planned ESS discharge (kW) per inverter from ``milp_plan['ess']``."""
+    return _planned_ess_kw_by_inverter(milp_plan, battery_params, "p_discharge")
+
+
+def planned_charge_kw_by_inverter(
+    milp_plan: dict[str, Any] | None,
+    *,
+    battery_params: Sequence[dict],
+) -> dict[str, float]:
+    """Sum planned ESS charge (kW) per inverter from ``milp_plan['ess']``."""
+    return _planned_ess_kw_by_inverter(milp_plan, battery_params, "p_charge")
+
+
+def _planned_ess_kw_by_inverter(
+    milp_plan: dict[str, Any] | None, battery_params: Sequence[dict], key: str
+) -> dict[str, float]:
     out: dict[str, float] = {}
     ess_map = (milp_plan or {}).get("ess")
     if not isinstance(ess_map, dict):
@@ -138,7 +153,7 @@ def planned_discharge_kw_by_inverter(
         if not inv_id:
             continue
         out[inv_id] = out.get(inv_id, 0.0) + max(
-            0.0, float(powers.get("p_discharge") or 0.0)
+            0.0, float(powers.get(key) or 0.0)
         )
     return out
 
@@ -206,8 +221,12 @@ def allocate_inv_ac_limits_kw(
     pv_kwp_by_inverter: dict[str, float],
     force_discharge_kw_by_inverter: dict[str, float],
     planned_discharge_by_inverter: dict[str, float],
+    planned_charge_by_inverter: dict[str, float],
 ) -> dict[str, float]:
     """Per writable inverter: AC limit kW (curtail-only allocation).
+
+    A hybrid charges its battery on the DC side: that power never reaches the AC side, so the
+    limit is lower by it.
 
     Keys are inverter ids in ``writable_ids``. Values are always concrete kW
     (unconstrained rating when no plant curtail).
@@ -237,10 +256,20 @@ def allocate_inv_ac_limits_kw(
         limits[inv_id] = _inverter_limit_kw(
             unc,
             share=allocated.get(inv_id, 0.0),
-            base_pv_ac_kw=base_pv_ac.get(inv_id, 0.0),
+            base_pv_ac_kw=base_pv_ac.get(inv_id, 0.0)
+            - _dc_charge_kw(inv, planned_charge_by_inverter),
             discharge_kw=discharge,
         )
     return limits
+
+
+def _dc_charge_kw(inv: dict, planned_charge_by_inverter: dict[str, float]) -> float:
+    """Planned charge taken from the PV before the AC side (hybrid inverters only)."""
+    from house_config.inverter import INVERTER_TYPE_HYBRID
+
+    if str(inv.get("type") or INVERTER_TYPE_HYBRID).strip().lower() != INVERTER_TYPE_HYBRID:
+        return 0.0
+    return max(0.0, float(planned_charge_by_inverter.get(str(inv["id"]).strip()) or 0.0))
 
 
 def _inverter_limit_kw(

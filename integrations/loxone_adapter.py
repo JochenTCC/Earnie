@@ -42,6 +42,7 @@ def primary_ess_id_for_plant_read() -> str:
     """Primary house battery id for ESS kinds → entity-scoped exchange IDs."""
     try:
         from house_config.components_store import load_components_document
+        from house_config.ess_bindings import live_battery_first
         from house_config.powerstation import ehal_mappable_batteries, primary_house_battery
         from runtime_store.persist_paths import resolve_components_json_path
 
@@ -50,7 +51,7 @@ def primary_ess_id_for_plant_read() -> str:
             doc = load_components_document(path)
             raw = doc.get("batteries") if isinstance(doc, dict) else []
             mapped = ehal_mappable_batteries(raw if isinstance(raw, list) else [])
-            primary = primary_house_battery(mapped)
+            primary = primary_house_battery(live_battery_first(mapped))
             bid = str((primary or {}).get("id") or "").strip()
             if bid:
                 return bid

@@ -26,7 +26,7 @@ def main() -> int:
     from runtime_store import bootstrap
     from runtime_store.dotenv_loader import load_app_dotenv
     from runtime_store.migration.gate import migration_blocks_normal_startup, plan_for_active_config
-    from ui.streamlit_server import streamlit_port
+    from ui.streamlit_server import store_served_port, streamlit_port
     from ui.web.server import PORT_ENV
 
     load_app_dotenv(override=True)
@@ -40,6 +40,7 @@ def main() -> int:
         return 1
     if not os.environ.get(PORT_ENV, "").strip():
         os.environ[PORT_ENV] = str(streamlit_port())
+    store_served_port(int(os.environ[PORT_ENV]))
     print(f"Weboberfläche ohne Streamlit auf Port {os.environ[PORT_ENV]}", flush=True)
     runpy.run_path(str(_MAIN), run_name="__main__")
     return 0

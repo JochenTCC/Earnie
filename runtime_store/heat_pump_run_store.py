@@ -24,6 +24,7 @@ from typing import Any
 from optimizer import heat_pump_runs as runs
 from runtime_store.file_metadata import stamp_payload, strip_metadata
 from runtime_store.persist_paths import heat_pump_runs_file
+from settings.json_io import write_bytes_atomic
 
 logger = logging.getLogger(__name__)
 
@@ -61,12 +62,8 @@ def _save(entries: dict[str, dict[str, Any]], path: str | None) -> None:
     parent = os.path.dirname(target)
     if parent:
         os.makedirs(parent, exist_ok=True)
-    tmp = f"{target}.tmp"
-    with open(tmp, "w", encoding="utf-8", newline="\n") as handle:
-        json.dump(
-            stamp_payload({"by_consumer": entries}, schema_version=_SCHEMA), handle, indent=2
-        )
-    os.replace(tmp, target)
+    text = json.dumps(stamp_payload({"by_consumer": entries}, schema_version=_SCHEMA), indent=2)
+    write_bytes_atomic(target, text.encode("utf-8"))
 
 
 def book_closed_interval(

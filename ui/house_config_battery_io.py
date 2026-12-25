@@ -442,6 +442,22 @@ def _existing_battery_entry(batteries: list, old_id: str) -> dict | None:
     )
 
 
+def _replaced_in_place(batteries: list[dict], spec: dict, ids: set[str]) -> list[dict]:
+    """``spec`` at the position of the first entry with one of ``ids``, else appended.
+
+    The order matters: the first house battery is the one the setpoints go to.
+    """
+    result: list[dict] = []
+    placed = False
+    for item in batteries:
+        if str(item.get("id", "")).strip() not in ids:
+            result.append(item)
+        elif not placed:
+            result.append(spec)
+            placed = True
+    return result if placed else [*result, spec]
+
+
 def upsert_battery(
     raw_spec: dict,
     *,
@@ -496,12 +512,7 @@ def upsert_battery(
     is_powerstation = str(save_spec.get("type") or "") == "powerstation"
     renamed = bool(old_id and old_id != entity_id)
     prev_attached = _previous_attached_ids(batteries, {entity_id, old_id})
-    batteries = [
-        item
-        for item in batteries
-        if str(item.get("id", "")).strip() not in {entity_id, old_id}
-    ]
-    batteries.append(save_spec)
+    batteries = _replaced_in_place(batteries, save_spec, {entity_id, old_id})
     data["batteries"] = batteries
     from ui import house_config_io as _io
 

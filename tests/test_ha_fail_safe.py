@@ -404,8 +404,11 @@ def test_source_select_in_the_header_follows_the_boolean_invert():
 def _cli_pack(tmp_path, config: dict | None):
     import json
 
-    (tmp_path / "house_profiles.json").write_text(json.dumps(_house()), encoding="utf-8")
-    (tmp_path / "components.json").write_text(json.dumps(_components(_SOURCE)), encoding="utf-8")
+    house = {**_house(), "profiles": []}  # the shape of the file; the loader refuses any other
+    (tmp_path / "house_profiles.json").write_text(json.dumps(house), encoding="utf-8")
+    components = {"inverters": [{"id": "inv", "efficiency": 0.97}], **_components(_SOURCE)}
+    components["batteries"][0].update(inverter_id="inv", regulates_on="grid")
+    (tmp_path / "components.json").write_text(json.dumps(components), encoding="utf-8")
     if config is not None:
         (tmp_path / "config.json").write_text(json.dumps(config), encoding="utf-8")
     return tmp_path

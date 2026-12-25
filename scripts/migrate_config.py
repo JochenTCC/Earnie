@@ -46,6 +46,27 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Abbruch: Verzeichnis fehlt: {config_dir}", file=sys.stderr)
         return 1
 
+    from runtime_store.config_write import (
+        MARKER_NAME,
+        ConfigWriteError,
+        restore_interrupted_write,
+    )
+
+    if args.dry_run and (config_dir / MARKER_NAME).is_file():
+        print(
+            "Abbruch: Der letzte Schreibvorgang wurde unterbrochen. Ohne --dry-run stellt "
+            "das Skript zuerst die Konfiguration von davor wieder her.",
+            file=sys.stderr,
+        )
+        return 1
+    try:
+        notice = restore_interrupted_write(config_dir)
+    except ConfigWriteError as exc:
+        print(f"Abbruch: {exc}", file=sys.stderr)
+        return 1
+    if notice:
+        print(notice)
+
     answers: dict = {}
     if args.answers:
         with Path(args.answers).open(encoding="utf-8") as handle:

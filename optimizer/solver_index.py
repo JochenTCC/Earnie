@@ -134,6 +134,7 @@ def measure_if_due(start_at: datetime) -> SolverIndex | None:
     global _last_failure
     from optimizer.cbc_solver import resolve_milp_solver
     from runtime_store.cycle_duration_stats import platform_info
+    from runtime_store.planning_clock import elapsed_sec
 
     if resolve_milp_solver() != "highs":
         return None
@@ -142,7 +143,7 @@ def measure_if_due(start_at: datetime) -> SolverIndex | None:
         return None
     if _last_failure is not None and datetime.now() - _last_failure < RETRY_AFTER:
         return None
-    idle = (start_at - datetime.now()).total_seconds()
+    idle = elapsed_sec(start_at, datetime.now())
     if idle < MIN_IDLE_SEC:
         logger.info(
             "Solver-Index noch nicht gemessen: nur %.0f s bis zum nächsten Start.", idle
