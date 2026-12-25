@@ -290,7 +290,7 @@ def test_migrate_plant_ess_no_flat_and_nested_plants():
     assert comp_out["batteries"] == [{"id": "b", "ehal_bindings": {}, "inverter_id": "wr_main"}]
     house = {
         "plant": {"ehal_bindings": {"sens_ess_soc": "A", "x": "keep"}},
-        "profiles": [{"plant": {"ehal_bindings": {"sens_ess_soc": "B", "set_ess_active_power": "P"}}}],
+        "profiles": [{"plant": {"ehal_bindings": {"sens_ess_soc": "A", "set_ess_active_power": "old"}}}],
     }
     comps = {"batteries": [{"id": " b ", "ehal_bindings": {"ess.b.set_ess_active_power": "old"}}]}
     house_out, comp_out, changed = migrate_v4.migrate_plant_ess_to_components(house, comps)
@@ -301,6 +301,12 @@ def test_migrate_plant_ess_no_flat_and_nested_plants():
     }
     assert house_out["plant"]["ehal_bindings"] == {"x": "keep"}
     assert house_out["profiles"][0]["plant"]["ehal_bindings"] == {}
+    # Different names for one signal are refused, no longer decided by the order.
+    for profile_bindings in ({"sens_ess_soc": "B"}, {"set_ess_active_power": "P"}):
+        house["plant"]["ehal_bindings"] = {"sens_ess_soc": "A"}
+        house["profiles"][0]["plant"]["ehal_bindings"] = profile_bindings
+        with pytest.raises(migrate_v4.MigrateV4Error, match="doppelt zugeordnet"):
+            migrate_v4.migrate_plant_ess_to_components(house, comps)
     with pytest.raises(migrate_v4.MigrateV4Error, match="no batteries"):
         migrate_v4.migrate_plant_ess_to_components(
             {"plant": {"ehal_bindings": {"sens_ess_soc": "A"}}}, {"batteries": "x"}, label="L"

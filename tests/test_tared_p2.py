@@ -107,7 +107,7 @@ def test_one_run_one_backup_matches_golden_and_is_idempotent(tmp_path: Path) -> 
         "tf1.tariff_format",
         "tf1.grid_area_levies",
     )
-    backups = list((config_dir / "backups").iterdir())
+    backups = [path for path in (config_dir / "backups").iterdir() if path.is_dir()]
     assert len(backups) == 1 and backups[0].name.startswith("pre-migration-dm4-dm6-")
     golden = FIXTURES / "goldens" / NAME
     for path in sorted(golden.glob("*.json")):

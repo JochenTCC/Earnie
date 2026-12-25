@@ -260,9 +260,10 @@ def _take_plant_binding(merged: dict[str, str], key: str, address: Any) -> bool:
     held = str(merged.get(key) or "").strip()
     if held and moved and held != moved:
         raise MigrateV4Error(
-            f"Das Signal '{key}' ist doppelt zugeordnet: '{moved}' an der Anlage "
-            f"(house_profiles.json, plant.ehal_bindings) und '{held}' an der Batterie "
-            "(components.json). Bitte den falschen Eintrag löschen, dann erneut migrieren."
+            f"Das Signal '{key}' ist doppelt zugeordnet: '{moved}' und '{held}'. Die Namen "
+            "stehen in house_profiles.json (plant.ehal_bindings, je Hausprofil) oder "
+            "components.json (ehal_bindings der Batterie). Bitte den falschen Eintrag "
+            "löschen, dann erneut migrieren."
         )
     if held or (key in merged and not moved):
         return False
@@ -275,8 +276,7 @@ def _move_flat_ess(
     target_id: str,
     merged: dict[str, str],
 ) -> None:
-    """Add flat plant ESS addresses to ``merged`` ;
-    strip them from plant."""
+    """Add flat plant ESS addresses to ``merged`` and strip them from the plants."""
     for plant, flat in flat_plants:
         for kind, address in flat.items():
             _take_plant_binding(merged, ess_field(target_id, kind), address)
