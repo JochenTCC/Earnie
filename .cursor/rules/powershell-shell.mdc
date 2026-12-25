@@ -26,7 +26,7 @@ cd "c:\...\Energy-Optimizer" && .venv\Scripts\python.exe -m scripts.run_pytest .
 **Alternative:** Use a semicolon instead of `&&` (continues execution even if the first part fails):
 
 ```powershell
-Set-Location "c:\Users\joche\Documents\Smarthome\Python\Energy-Optimizer"; .venv\Scripts\python.exe -m scripts.run_pytest tests/ -q --tb=short
+Set-Location "<earnie-root>"; .venv\Scripts\python.exe -m scripts.run_pytest tests/ -q --tb=short
 
 **Conditional Chaining** (only if the first command succeeds) in PowerShell 5.x:
 
@@ -38,7 +38,7 @@ Set-Location "c:\...\Energy-Optimizer"; if ($?) { .venv\Scripts\python.exe -m sc
 ## Further Notes
 
 - Python from the project: `.venv\Scripts\python.exe` (not `python` without the path if venv is meant)
-- pytest: `-m pytest` or `-m scripts.run_pytest` (thin wrapper for pre-commit)
+- pytest: always `-m scripts.run_pytest`, never plain `-m pytest`
 
 - No Bash heredocs (`<<'EOF'`) — in PowerShell, heredocs are created with `@"..."@` or `-m` with a single-line string
 

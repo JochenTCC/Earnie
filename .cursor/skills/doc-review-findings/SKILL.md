@@ -39,7 +39,7 @@ Doc review finding:
 
 1. **Scope** — One finding (top-level `- [ ]`) per pass unless the user asks for a batch. Nested bullets are part of the same finding. Ask before inventing content the finding does not specify (e.g. full abbreviation glossary wording).
 
-2. **User docs** — Paths under `docs/user-manual/`, `docs/einrichtung/`, `docs/konfiguration/`, `docs/ui/`, `docs/referenz/`, and `docs/README.md` stay **German**. Keep identifiers, paths, and env vars verbatim.
+2. **User docs** — Paths under `docs/user-manual/`, `docs/einrichtung/`, `docs/konfiguration/`, `docs/ui/` (except `ehal-com.md`), and `docs/README.md` stay **German**; `docs/referenz/` is **English**. Keep identifiers, paths, and env vars verbatim.
 
 3. **Renames / merges** — Update all inbound links (TOC, handbook, other chapters, `ui/doc_links.py` / PAGE_DOCS if applicable). Prefer one joint document when the finding says “merge”; do not leave a stub unless the user asks.
 

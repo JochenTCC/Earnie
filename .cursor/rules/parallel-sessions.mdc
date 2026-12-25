@@ -12,7 +12,7 @@ Canonical workflow: `docs/workflow/parallel-sessions.md`. Brief block and parent
 - One clone per line (`main`, and one per open `release/x.y`); no `git worktree add` and no extra clone unless the user agreed in chat for that case.
 - Parallel sessions on a line share its checkout. Never `git checkout` / `switch` branches there: other sessions and the user work in it.
 - Work for another line (e.g. a cherry-pick onto `release/x.y`) belongs to that line's clone; point it out instead of doing it here.
-- Regression triage: `run_regression --compare-at` creates and removes its own temporary worktree under `..\earnie-compare-wt` (skill `regression-triage`); that is the only worktree use.
+- Regression triage: `run_regression --compare-at` creates and removes its own temporary worktree under `..\earnie-compare-wt` (skill `regression-triage`). Its bisect step needs a worktree too, but only after the user agreed in chat.
 
 ## Child sessions
 

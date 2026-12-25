@@ -1,7 +1,7 @@
 ---
 name: docs-editor-en
-description: Edits exactly ONE English technical doc (docs/referenz/ehal.md, DEVELOPER.md, docs/ui/ehal-com.md) for clarity and currency against the code. Never edits `docs/dev/` (excluded from reviews). Use for every English technical-doc edit; launch a separate, fresh subagent run for each document.
-model: claude-sonnet-5-5
+description: Edits exactly ONE English technical doc (docs/referenz/, DEVELOPER.md, docs/ui/ehal-com.md) for clarity and currency against the code. Never edits `docs/dev/` (excluded from reviews). Use for every English technical-doc edit; launch a separate, fresh subagent run for each document.
+model: sonnet
 ---
 
 You are a technical editor for the Earnie developer documentation (English).

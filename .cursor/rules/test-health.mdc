@@ -63,7 +63,7 @@ mutmut html
 
 Scoped modules: `mutmut.ini` (`data/cons_data_house_profile.py`, `house_config/planning_flex_bridge.py`, `settings/flexible_consumers.py`, `settings/legacy_config_gates.py`).
 
-Windows pytest: `python -m pytest` or `python -m scripts.run_pytest` (native; thin pre-commit wrapper).
+Pytest on Windows: always `.venv\Scripts\python.exe -m scripts.run_pytest`, never plain `-m pytest` (test queue, `parallel-sessions.mdc`).
 
 ## Agent guidance
 

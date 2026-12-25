@@ -40,8 +40,8 @@ Reply in **German** in Claude Code chat (the user switches language spontaneousl
 
 ## Docs language
 
-- User docs (`docs/README.md`, `docs/user-manual/`, `docs/einrichtung/`, `docs/konfiguration/`, `docs/ui/`, `docs/referenz/`) are **German**; update them in the same change when behaviour changes (`german-user-docs.mdc`).
-- `docs/dev/` (development and design docs, incl. `docs/dev/done/`), `docs/workflow/`, `docs/referenz/ehal.md` and backlog: **English**. New development/design docs go to `docs/dev/`; German ones are translated in one pass later.
+- User docs (`docs/README.md`, `docs/user-manual/`, `docs/einrichtung/`, `docs/konfiguration/`, `docs/ui/`) are **German**; update them in the same change when behaviour changes (`german-user-docs.mdc`).
+- `docs/dev/` (development and design docs, incl. `docs/dev/done/`), `docs/workflow/`, `docs/referenz/` (all pages), `docs/ui/ehal-com.md` and backlog: **English**. New development/design docs go to `docs/dev/`; German ones are translated in one pass later.
 - `docs/dev/` (working notes, drafts) and `docs/dev/done/` (finished epics, historical plans): excluded from doc reviews and the quality gate (`.cursor/skills/quality-gate/`).
 
 ## Code changes

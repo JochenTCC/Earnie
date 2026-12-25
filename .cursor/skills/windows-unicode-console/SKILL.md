@@ -25,7 +25,7 @@ UnicodeEncodeError: 'charmap' codec can't encode character '\u2192' ...
 Before **any** `.venv\Scripts\python.exe` invocation in the Shell tool, set UTF-8 for that command.
 
 ```powershell
-$env:PYTHONIOENCODING='utf-8'; $env:PYTHONUTF8='1'; .venv\Scripts\python.exe -m pytest tests/ -q --tb=short
+$env:PYTHONIOENCODING='utf-8'; $env:PYTHONUTF8='1'; .venv\Scripts\python.exe -m scripts.run_pytest tests/ -q --tb=short
 ```
 
 Apply the same prefix for scripts, one-liners, and pre-commit-style runs:

@@ -75,7 +75,7 @@ L1 cases have no per-slot trace (replay exposes slot 0); compare metrics, `plan_
 
 ## 5. Bisect (code changes only)
 
-Never bisect in the main checkout (other sessions / uncommitted work). Use a worktree **next to the repo** — short enough for Windows MAX_PATH; never directly under a drive root (`C:\…`), never under the deep temp/scratchpad dirs:
+Never bisect in the main checkout (other sessions / uncommitted work). The bisect needs its own worktree: **ask the user first** (no worktree without their OK in chat) and remove it afterwards. Create it **next to the repo** — short enough for Windows MAX_PATH; never directly under a drive root (`C:\…`), never under the deep temp/scratchpad dirs:
 
 ```powershell
 git worktree add --detach ..\earnie-bisect-wt HEAD

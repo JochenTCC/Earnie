@@ -35,7 +35,7 @@ Quality gate:
 - [ ] 7. Record results in the open `X.Y.r` backlog chapter (do not bump version.py)
 ```
 
-Windows: prefix host Python with `$env:PYTHONIOENCODING='utf-8'; $env:PYTHONUTF8='1';` ([windows-unicode-console](../windows-unicode-console/SKILL.md)). Run the suite with `-m pytest` or `-m scripts.run_pytest` / `test_health_report run`. PowerShell 5.x: no `&&`. Commands: [`.cursor/rules/test-health.mdc`](../../rules/test-health.mdc).
+Windows: prefix host Python with `$env:PYTHONIOENCODING='utf-8'; $env:PYTHONUTF8='1';` ([windows-unicode-console](../windows-unicode-console/SKILL.md)). Run the suite with `-m scripts.run_pytest` or `test_health_report run`, never plain `-m pytest`. PowerShell 5.x: no `&&`. Commands: [`.cursor/rules/test-health.mdc`](../../rules/test-health.mdc).
 
 ## 1. Coverage baseline
 
@@ -118,8 +118,8 @@ Keep cognitive complexity ≤ 15; extract named helpers instead of growing exist
 **Temporary checklist.** At the start of this step create `docs/dev/doc-review-checklist.md` (copy of the scope below, one row per document with `Check` / `Style` columns) and walk it for this MINOR. When the release is created, move it to `docs/dev/done/doc-review-checklist-<version>.md`; the next gate starts a fresh one. Do not keep a standing checklist.
 
 **In scope** (derive the checklist rows from these folders; a document leaves the scope only by moving to `docs/dev/`):
-- User docs, **German** (`german-user-docs.mdc`, editor `docs-editor-de`): `README.md`, `docs/README.md`, `docs/user-manual/`, `docs/einrichtung/`, `docs/konfiguration/`, `docs/ui/`, `docs/referenz/`; fix the landing pages, handbook, charts, issue templates and anything that still describes the **previous** planning granularity or removed features.
-- English technical docs (editor `docs-editor-en`): `DEVELOPER.md`, `docs/referenz/ehal.md`, `docs/ui/ehal-com.md`.
+- User docs, **German** (`german-user-docs.mdc`, editor `docs-editor-de`): `README.md`, `docs/README.md`, `docs/user-manual/`, `docs/einrichtung/`, `docs/konfiguration/`, `docs/ui/`; fix the landing pages, handbook, charts, issue templates and anything that still describes the **previous** planning granularity or removed features.
+- English technical docs (editor `docs-editor-en`): `DEVELOPER.md`, `docs/referenz/`, `docs/ui/ehal-com.md`.
 - German developer operations (editor `docs-editor-de`): `docs/entwicklung/`.
 
 **Excluded:** `docs/dev/` (development and design docs, working notes, drafts, research; English), `docs/workflow/` (process docs: release, branching, regression, migration, …; English) including all subfolders, and `docs/dev/done/` (finished epics, historical plans, old checklists) are **not** reviewed or updated in this gate. Only move a document out of `docs/dev/` into a user-doc folder when it becomes a maintained reference — from then on it is in scope.

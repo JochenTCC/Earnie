@@ -111,12 +111,15 @@ Include changed backlog file(s) in the commit.
 ### 4. Commit
 
 - Stage all **approved** changes (`git add` selectively or `-A` minus excluded paths)
-- Commit message in repo style: short, German, period at end, focus on **why/what** (see `git log`)
+- Commit message in repo style: **English**, short, focus on **why/what** (`roadmap-nomenclature.mdc` §5, see `git log`)
 - Multiple thematically separate blocks → one commit with bullet lines in the body is ok; prefer **one session commit** over many mini-commits
-- **Commit only when the user triggered Phase 1** (explicit end-session request = approval)
-- Pre-commit (`.githooks/pre-commit`) **skips pytest** when every staged path is docs/Markdown, **PNG**, Cursor, GitHub, or `.githooks/` (including Git C-quoted non-ASCII names such as `"docs/assets/…png"`). Mixed code+docs still runs the full suite via `python -m scripts.run_pytest` (native). Do **not** pass `--no-verify` to skip tests on code commits.
+- **Commit only when the user triggered Phase 1** (explicit end-session request = approval to commit)
+- **Ask for the commit target** unless the user already named it: current branch (e.g. `main`) or a new branch, with a name proposal. Never pick silently
+- Pre-commit (`.githooks/pre-commit`) **skips pytest** when every staged path is docs/Markdown, **PNG**, Cursor, GitHub, or `.githooks/` (including Git C-quoted non-ASCII names such as `"docs/assets/…png"`). Mixed code+docs still runs the full suite via `python -m scripts.run_pytest` (native). `--no-verify` on a code commit is allowed only when the full suite just ran green on exactly the state being committed; say so in the report. Otherwise let the hook run.
 
-### 5. Push
+### 5. Review, then push
+
+Before the push: one bundled code review over all unpushed commits that no earlier review covered (`git log @{u}..HEAD`, `git diff @{u}..HEAD`). Exceptions and details: "Code review before push" in `earnie-workspace/ai/ECOSYSTEM.md`. Name in the report which review covered which commits, or which exception applied.
 
 ```powershell
 git push
@@ -256,11 +259,12 @@ Job `promote` (environment `release-approval`) **waits for the user's approval**
 ```powershell
 # <TAG> = e.g. v2.3.0 or v2.3.0-alpha.5 (must match the tag just pushed)
 git fetch origin tag <TAG>
-git checkout streamlitcloud
-git reset --hard <TAG>
-git push --force-with-lease origin streamlitcloud
-git checkout main
+git fetch origin streamlitcloud
+git push --no-verify --force-with-lease origin "<TAG>^{commit}:refs/heads/streamlitcloud"
 ```
+
+- No branch switch: the checkout is shared with other sessions (`parallel-sessions.mdc`).
+- `--no-verify` only here: the pre-push hook tests the working tree and refuses a commit that is not `HEAD`; the tagged commit already passed it on the tag push.
 
 - Run for **both B and C** (any approved release).
 - Prefer `--force-with-lease` over bare `--force`. This is the **approved** force-update for `streamlitcloud` in this workflow only — do not use it on `main`.

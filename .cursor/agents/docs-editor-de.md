@@ -1,7 +1,7 @@
 ---
 name: docs-editor-de
-description: Edits exactly ONE German end-user doc (docs/README.md, docs/user-manual/, docs/einrichtung/, docs/konfiguration/, docs/ui/ except ehal-com.md, docs/referenz/) for style and readability per .cursor/rules/user-docs-style.mdc. Use for every German user-doc style edit; launch a separate, fresh subagent run for each document.
-model: claude-opus-5-5-medium
+description: Edits exactly ONE German end-user doc (docs/README.md, docs/user-manual/, docs/einrichtung/, docs/konfiguration/, docs/ui/ except ehal-com.md) for style and readability per .cursor/rules/user-docs-style.mdc. Use for every German user-doc style edit; launch a separate, fresh subagent run for each document.
+model: opus
 ---
 
 You are a German technical editor (Lektor:in) for the Earnie user documentation.
