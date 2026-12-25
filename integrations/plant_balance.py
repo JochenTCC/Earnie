@@ -1,6 +1,7 @@
 """Topology P2: generator-side coverage and derived house-load balance."""
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable, Mapping
 from typing import Any
 
@@ -10,7 +11,64 @@ from ehal.required_signals import grid_tied_house_batteries  # noqa: F401  (re-e
 DEFAULT_BALANCE_TOLERANCE_PCT = 5.0
 DEFAULT_BALANCE_TOLERANCE_W = 100.0
 
+# A battery outside the Live scenario that reports more than this is running, not idle.
+LEFT_OUT_BATTERY_MIN_W = 50.0
+
 ReadEssPowerW = Callable[[str], float | None]
+
+logger = logging.getLogger(__name__)
+_left_out_warned: set[str] = set()
+
+
+def plant_batteries(
+    batteries: list[dict],
+    inverters: list[dict],
+    *,
+    to_w: Callable[[float], float | None],
+) -> list[dict]:
+    """``batteries`` of the Live scenario: only these are the running plant.
+
+    ``components.json`` may hold more, e.g. one to compare with in the Scenario Explorer.
+    Without a resolved Live scenario all of them count. Raises ``ValueError`` when the
+    scenario names a battery that ``batteries`` does not have.
+
+    A left-out battery that reports power is logged once: its power would count as house
+    load. ``to_w`` converts a value of the push inbox to W.
+    """
+    from house_config.ess_bindings import live_battery_ids
+
+    live_ids = live_battery_ids()
+    if live_ids is None:
+        return batteries
+    by_id = {str(b.get("id") or "").strip(): b for b in batteries}
+    unknown = sorted(live_ids - by_id.keys())
+    if unknown:
+        raise ValueError(
+            "Cannot derive plant sens_ess_power: the Live scenario names batteries that "
+            f"components.json does not have ({', '.join(unknown)})."
+        )
+    left_out = [b for bid, b in by_id.items() if bid not in live_ids]
+    for bat in grid_tied_house_batteries(left_out, inverters):
+        _warn_when_running(str(bat.get("id") or "").strip(), to_w)
+    return [b for bid, b in by_id.items() if bid in live_ids]
+
+
+def _warn_when_running(battery_id: str, to_w: Callable[[float], float | None]) -> None:
+    from runtime_store.loxone_push_inbox import read_push_value
+
+    if not battery_id or battery_id in _left_out_warned:
+        return
+    raw, _state = read_push_value(ess_field(battery_id, "sens_ess_power"))
+    power_w = None if raw is None else to_w(raw)
+    if power_w is None or abs(power_w) < LEFT_OUT_BATTERY_MIN_W:
+        return
+    _left_out_warned.add(battery_id)
+    logger.warning(
+        "Batterie '%s' meldet %.0f W, gehört aber nicht zum Ist-Szenario: Ihre Leistung zählt "
+        "als Hauslast. Ist sie in Betrieb, gehört sie ins Ist-Szenario.",
+        battery_id,
+        power_w,
+    )
 
 
 def balance_tolerances_from_plant(

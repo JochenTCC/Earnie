@@ -198,14 +198,19 @@ class HaTelemetryMixin:
         inverters: list[dict],
         plant: dict,
     ) -> None:
-        """Σ grid-tied ESS power; derive ``sens_power_consumers`` when not measured."""
+        """Σ grid-tied ESS power of the Live scenario; derive ``sens_power_consumers`` when not measured."""
         from integrations.plant_balance import (
             balance_tolerances_from_plant,
             derive_sens_power_consumers_w,
             grid_tied_house_batteries,
+            plant_batteries,
             sum_grid_tied_house_ess_power_w,
         )
 
+        try:
+            batteries = plant_batteries(batteries, inverters, to_w=float)
+        except ValueError as exc:
+            raise HaHttpError(str(exc)) from exc
         eligible = grid_tied_house_batteries(batteries, inverters)
         bat_by_id = {
             str(b.get("id") or "").strip(): b

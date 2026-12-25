@@ -534,10 +534,10 @@ def _load_live_components() -> dict:
 
 
 def _live_house_ess_power_w(components: dict, ess_spec) -> float | None:
-    """Σ grid-tied house ESS power [W]; None when the topology is inconsistent."""
+    """Σ grid-tied house ESS power [W] of the Live scenario; None when it is incomplete."""
     from ehal.field_registry import apply_loxone_read
     from house_config.ess_bindings import resolve_battery_ess_binding
-    from integrations.plant_balance import sum_grid_tied_house_ess_power_w
+    from integrations.plant_balance import plant_batteries, sum_grid_tied_house_ess_power_w
 
     batteries = [
         b for b in (components.get("batteries") or []) if isinstance(b, dict)
@@ -545,6 +545,13 @@ def _live_house_ess_power_w(components: dict, ess_spec) -> float | None:
     inverters = [
         inv for inv in (components.get("inverters") or []) if isinstance(inv, dict)
     ]
+    try:
+        batteries = plant_batteries(
+            batteries, inverters, to_w=lambda raw: apply_loxone_read(raw, ess_spec)
+        )
+    except ValueError as exc:
+        logger.warning("Loxone: Batterieleistung nicht lesbar: %s", exc)
+        return None
     bat_by_id = {
         str(b.get("id") or "").strip(): b
         for b in batteries
