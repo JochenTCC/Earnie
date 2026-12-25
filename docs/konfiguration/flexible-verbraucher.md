@@ -740,9 +740,17 @@ Der Filter ist ein eigener Verbraucher `pool_filter`. Die Heizung bleibt ein sep
 | `daily_target_source` | `loxone_remaining_hours`: Ziel_kWh = `Sollstunden` × `nominal_power_kw` (Config-Enum-Name historisch) |
 | `get_filter_remaining_hours` | EHAL-Feld am Verbraucher `pool_filter`; Binding-Adresse in `ehal_bindings` |
 | `filter_schedule.enabled` | `true` = das native Duty-Cycle-Fenster sperrt MILP-Slots |
+| `filter_schedule.counter_includes_native` | `true` (gilt auch ohne Eintrag) = der Zähler `get_filter_remaining_hours` zählt auch die festen Filterläufe; `false` = er enthält nur die Stunden, die Earnie zusätzlich laufen lassen soll |
 | `filter_schedule.config_fallback` | Festes Fenster für Backtesting/Offline (kein natives Live-Fenster) |
 
 Fehlt `nominal_power_kw` am Filter, plant Earnie mit 0,18 kW. Diesen Vorgabewert schreibt Earnie beim Speichern nicht in die Datei. Den Jahresverbrauch rechnet Earnie wie bei einer eingetragenen Leistung aus Leistung und Zeitplan, also so, wie der Filter geplant wird; ein eingetragenes `annual_kwh` ersetzt Earnie dabei. Eine eingetragene Leistung von 0 kW lehnt die Planung mit einer Meldung ab, die den Verbraucher nennt.
+
+**Was zählt der Restlaufzeit-Zähler?** Das bestimmt im Hauskonfigurator beim Pool-Filter der Schalter **Restlaufzeit-Zähler enthält die festen Filterläufe**:
+
+- **An (Vorgabe):** Der Zähler sinkt bei jedem Filterlauf, auch beim festen. Earnie zieht die festen Läufe im Planungszeitraum ab und plant nur den Rest. Bei 5 h im Zähler und 4 h festem Lauf bleibt 1 h.
+- **Aus:** Der Zähler sinkt nur bei Läufen, die Earnie freigibt. Earnie plant den vollen Wert zusätzlich zum festen Lauf. Bei 2 h im Zähler plant Earnie 2 h.
+
+Die Einstellung muss zur Logik im Smarthome passen. Steht sie auf „An“, obwohl der Zähler nur die Earnie-Läufe enthält, plant Earnie zu wenig oder gar nichts.
 
 Earnie schaltet nur **ergänzend** außerhalb des nativen Fensters ein (`flex.pool_filter.set_enable`). Entwickler-Spec: [Pool-Filter](../dev/done/swimspa-filter.md).
 
