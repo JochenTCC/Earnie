@@ -9,13 +9,13 @@ Status: **draft for maintainer review**. Nothing described here exists yet excep
 3. The draft goes to the **maintainer for review**. Only after explicit approval does it become the real release notes used by the release.
 4. **No release notes for `-dev.N` versions.**
 
-Cursor is master: rule + skill live in `.cursor/`; Claude Code follows them via the pointer in `CLAUDE.md`.
+The skill lives in `.claude/skills/release-notes/`; `CLAUDE.md` points to it.
 
 ## 2. Current state (findings)
 
 | Piece | State |
 |-------|-------|
-| `.github/release-notes/v<tag>.md` | Hand/AI-written per tag *(exists)*; CI `release-publish.yml` step "Prepare release notes" **silently falls back** to generic boilerplate when the file is missing → violates `no-implicit-fallbacks.mdc` |
+| `.github/release-notes/v<tag>.md` | Hand/AI-written per tag *(exists)*; CI `release-publish.yml` step "Prepare release notes" **silently falls back** to generic boilerplate when the file is missing → violates `no-implicit-fallbacks.md` |
 | `.github/release-notes/UNRELEASED.md` | Manual collector for breaking / user-action items *(exists)* |
 | `scripts/migration_release_notes.py --since <tag>` | Drafts the `## Migration` section from the step registry *(exists)* |
 | `scripts/bump_ha_addon.py` | Copies the **first prose line** plus the compact bullet list directly below it into the HA add-on `CHANGELOG.md` *(exists)* |
@@ -25,7 +25,7 @@ Cursor is master: rule + skill live in `.cursor/`; Claude Code follows them via 
 
 ## 3. Definitions
 
-- **Baseline** = newest tag matching `^v\d+\.\d+\.\d+$` that is an ancestor of `HEAD` **and has a published (non-draft) GitHub Release** (`gh release list`; declined candidates such as `v2.6.1` stay drafts and are skipped; without `gh` the script aborts — pass `--since <tag>` explicitly). Tag ancestry via (`git describe --tags --match "v[0-9]*.[0-9]*.[0-9]*" --exclude "*-*"`). Hotfix branches: ancestor, not "newest by date" (`branching-hotfix-playbook.mdc`).
+- **Baseline** = newest tag matching `^v\d+\.\d+\.\d+$` that is an ancestor of `HEAD` **and has a published (non-draft) GitHub Release** (`gh release list`; declined candidates such as `v2.6.1` stay drafts and are skipped; without `gh` the script aborts — pass `--since <tag>` explicitly). Tag ancestry via (`git describe --tags --match "v[0-9]*.[0-9]*.[0-9]*" --exclude "*-*"`). Hotfix branches: ancestor, not "newest by date" (`branching-hotfix-playbook.md`).
 - **Target version** = `version.py` (or the version the maintainer names). If it contains `-dev.` → workflow stops: *no notes for dev*.
 - **Channel of target**: `official` (`X.Y.Z`) or `pre-release` (`-alpha/-beta/-rc`).
   - Pre-release notes are **cumulative since the last productive release** (same baseline), shorter, with the pre-release banner. Official notes are the full, reviewed set.
@@ -45,7 +45,7 @@ Refuses with exit 2 when target contains `-dev.`. Writes an **evidence pack** (`
 
 1. Baseline tag + date, target version, channel, commit count.
 2. Commits since baseline, grouped by subject prefix (`fix`, `bugfix`, `feat`, `ehal`, `binding`, `thermals`, `runtime`, `configmigration`, `ha-addon`, `docs(spec)`, …), merges and `backlog:`-only commits split out as noise. GitHub issue refs `#N` extracted.
-3. Items archived in `backlog/Backlog-Erledigt.md` dated after the baseline date (primary source for *feature wording* — already user-readable) and `Backlog-Bugfixes.md` entries closed since (aliases only, see `backlog-anonymize-users.mdc`).
+3. Items archived in `backlog/Backlog-Erledigt.md` dated after the baseline date (primary source for *feature wording* — already user-readable) and `Backlog-Bugfixes.md` entries closed since (aliases only, see `backlog-anonymize-users.md`).
 4. **Data model / config**: output of `migration_release_notes` (new `MigrationStep`s since baseline), plus changed files under `runtime_store/migration/`, `house_config/`, `settings/`, `share/config/` (tariffs catalog) with a flag "structural".
 5. **User-facing docs touched**: changed files under `docs/user-manual`, `docs/einrichtung`, `docs/konfiguration` (hint: feature is user-visible).
 6. **Platform impact** from paths (heuristic, AI must confirm):
@@ -58,7 +58,7 @@ Refuses with exit 2 when target contains `-dev.`. Writes an **evidence pack** (`
 7. Verbatim content of `.github/release-notes/UNRELEASED.md` (maintainer's manual hints — **must appear** in the draft, breaking items on top).
 8. Regression report summary if `backtesting_logs/regression/regression_report.md` exists; open `## Bugfix Verifications Pending` (candidates for "known issues").
 
-### 4.2 Draft — skill `.cursor/skills/release-notes/SKILL.md` (new)
+### 4.2 Draft — skill `.claude/skills/release-notes/SKILL.md` (new)
 
 AI steps:
 
@@ -75,7 +75,7 @@ AI steps:
    ### Highlights
    ### Neue Funktionen
    ### Verbesserungen & Korrekturen
-   ### Datenmodell & Migration       (only if registry gained steps — German, per config-migration.mdc)
+   ### Datenmodell & Migration       (only if registry gained steps — German, per config-migration.md)
    ### Plattformhinweise             (HA add-on · LoxBerry · Synology/Docker · Proxmox — only platforms actually affected)
    ### Bekannte Einschränkungen      (from Verifications Pending, optional)
    ### Docker images / Deploy        (boilerplate block as in v2.6.0.md)
@@ -111,9 +111,9 @@ Replace the silent generic-notes fallback in step "Prepare release notes":
 | File | Change |
 |------|--------|
 | `.cursor/rules/release-notes.mdc` (merged into skill `release-notes` on 2026-12-25; was: `alwaysApply: false`, description-triggered by "release notes / Release-Notes / changelog / tag / publish") | Baseline definition, no notes for `-dev`, AI writes **drafts only**, review gate, German user text / backlog IDs & names excluded, pointer to skill + scripts |
-| `.cursor/skills/release-notes/SKILL.md` (new) | Section 4.1–4.4 as agent procedure |
-| `.cursor/rules/versioning.mdc` | One line: pre-release / official publish requires reviewed notes; `-dev` has none |
-| `.cursor/skills/release-publish/SKILL.md` | Publish guide **B/C**: first step = run `release-notes` skill if no reviewed `v<ver>.md`; **A / dev bump**: skip. Replace checklist item "or default notes are OK" with "reviewed notes exist (finalized)" |
+| `.claude/skills/release-notes/SKILL.md` (new) | Section 4.1–4.4 as agent procedure |
+| `.claude/rules/versioning.md` | One line: pre-release / official publish requires reviewed notes; `-dev` has none |
+| `.claude/skills/release-publish/SKILL.md` | Publish guide **B/C**: first step = run `release-notes` skill if no reviewed `v<ver>.md`; **A / dev bump**: skip. Replace checklist item "or default notes are OK" with "reviewed notes exist (finalized)" |
 | `docs/workflow/release-checklist.md` §1 | Replace manual "write notes" bullets with the pipeline; keep Migration + HA-changelog bullets as review criteria |
 | `.github/release-notes/UNRELEASED.md` | Header text: now explicitly "maintainer hints, input for the draft" |
 | `CLAUDE.md` | Pointer line under *Versioning, backlog, branching*: "Release notes: `.cursor/rules/release-notes.mdc` — drafts only, never final without review" |
@@ -123,9 +123,9 @@ Replace the silent generic-notes fallback in step "Prepare release notes":
 ## 6. Rollout order
 
 1. `release_notes_collect.py` + tests (pure facts; usable immediately by hand).
-2. Rule + skill (`.cursor`), `CLAUDE.md` pointer.
+2. Rule + skill, `CLAUDE.md` pointer.
 3. `release_notes_finalize.py` + tests.
-4. `session-abschluss` / `versioning.mdc` / checklist updates.
+4. `session-abschluss` / `versioning.md` / checklist updates.
 5. CI gate (last, so existing flow is not broken before the tooling exists).
 6. Dry run against `v2.6.1..v2.6.2` (compare the generated draft with the notes that were actually published).
 
@@ -152,10 +152,10 @@ Every backlog entry carries exactly one marker behind its bold title: `[feat]`, 
 Rules:
 
 - Scope: each top-level `- [ ]` / `- [x]` entry in `Backlog.md` / `Backlog-Erledigt.md`; sub-bullets inherit.
-- **Missing marker → the AI asks actively** when creating or archiving the entry and writes only after the answer (rules `backlog.mdc`, skill `session-abschluss`). Legacy entries without marker: the collector hands them to the AI as `REVIEW`; backfill of existing `Backlog-Erledigt.md` entries is proposed as a list for approval.
+- **Missing marker → the AI asks actively** when creating or archiving the entry and writes only after the answer (rules `backlog.md`, skill `session-abschluss`). Legacy entries without marker: the collector hands them to the AI as `REVIEW`; backfill of existing `Backlog-Erledigt.md` entries is proposed as a list for approval.
 - **Bugfixes** need no marker: everything in `Backlog-Bugfixes.md` and every "Bugfix —" entry counts as a fix ("Verbesserungen & Korrekturen"). Any other entry that fixes a user-visible bug carries `[fix]` (added 2026-12-03). `[dev]` may be added to hide an internal-only bug.
 - `.github/release-notes/audience.toml` (planned): `dev_prefixes` (commit prefixes), `dev_terms`, `user_doc_paths`, `docs_allowlist` (shrinking baseline). The collector pre-classifies commits/evidence with it; `[dev]` items go into a collapsed "internal — do not output" section of the evidence pack.
 - User docs (`docs/einrichtung`, `konfiguration`, `ui`, `referenz`, `user-manual`) must not mention `[dev]` features: test `tests/test_user_docs_audience.py` checks `dev_terms` with a small allowlist. Such sections (e.g. Shadow/Recorder parts of `betrieb.md`) move to `docs/entwicklung/` (German, developer operations), linked separately from `docs/README.md`. `docs/spec/` stays the English developer area.
 - **No internal backlog version IDs** (`2.7.n`, `2.6.a`, `2.+1`, also epic phases like `P5`/`Q8`) in release notes or user docs — they only confuse readers. IDs may stay in `<!-- src: -->` comments of the draft. `release_notes_finalize` (and `--check` in CI) fail on `X.Y.<letter>` / `X.+N` patterns in visible text; `tests/test_user_docs_audience.py` fails when a user doc gains such IDs (user docs are cleaned; only a Shadow line in `docs/README.md` remains in the baseline until the doc move).
-- Rule updates: `backlog.mdc` (marker + ask), `release-notes.mdc` (classes), `german-user-docs.mdc` (no `[dev]` features).
+- Rule updates: `backlog.md` (marker + ask), `release-notes.mdc` (classes), `german-user-docs.md` (no `[dev]` features).
 

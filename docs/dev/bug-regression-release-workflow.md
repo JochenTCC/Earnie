@@ -2,7 +2,7 @@
 
 **Status:** Draft (2026-10-15) — maintainer / agent operating model  
 **Not yet:** a dedicated Cursor skill; this document is the design target.  
-**Related:** [regression-suite.md](../workflow/regression-suite.md), [release-checklist.md](../workflow/release-checklist.md), skill `bugfix-regression-test`, skill `session-abschluss`, `.cursor/rules/backlog.mdc`
+**Related:** [regression-suite.md](../workflow/regression-suite.md), [release-checklist.md](../workflow/release-checklist.md), skill `bugfix-regression-test`, skill `session-abschluss`, `.claude/rules/backlog.md`
 
 ## 1. Goal
 
@@ -66,7 +66,7 @@ flowchart TD
 ### Phase 1 — Triage
 
 1. Add / update entry in `backlog/Backlog-Bugfixes.md` (topic chapter).
-2. Assign stable alias for any person name (`backlog-anonymize-users.mdc`); never put real names in the public backlog.
+2. Assign stable alias for any person name (`backlog-anonymize-users.md`); never put real names in the public backlog.
 3. Decide: needs golden **B** (dump with recorder), pytest **A**, both, or neither (config/hardware-only exception).
 
 ### Phase 2 — Archive as case (golden B, when applicable)

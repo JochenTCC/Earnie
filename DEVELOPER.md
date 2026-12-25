@@ -297,4 +297,4 @@ The release image ships only the Shadow core that Prod needs to record the feed:
 
 ## Roadmap
 
-Open features of the version in progress → **[backlog/Backlog.md](backlog/Backlog.md)**; themes after it → **[ROADMAP.md](ROADMAP.md)**. Ideas and epics without a numbered version are kept in the maintainer's private planning (`.cursor/rules/backlog.mdc` §8).
+Open features of the version in progress → **[backlog/Backlog.md](backlog/Backlog.md)**; themes after it → **[ROADMAP.md](ROADMAP.md)**. Ideas and epics without a numbered version are kept in the maintainer's private planning (`.claude/rules/backlog.md` §8).

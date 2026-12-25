@@ -54,7 +54,7 @@ key), like the other ESS kinds.
 | HA carrier package (`ha_carrier_yaml.fail_safe_signals`) | exclude `set_ess_min_soc` from the fail-safe signals (see § 6) |
 
 Unit conversion: Loxone via the role's `loxone` block (`field_registry`), HA via `ha_units`
-(`%` only). No conversion code in the new modules (`ehal-unit-conversion.mdc`). The register's
+(`%` only). No conversion code in the new modules (`ehal-unit-conversion.md`). The register's
 gain 10 belongs to the Loxone Modbus actuator / HA `modbus` number, not to Earnie.
 
 No pack JSON change: the binding lives in the existing ESS binding map; nothing to migrate.

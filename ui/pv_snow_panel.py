@@ -5,7 +5,7 @@ mark as snow-covered, untick = end. Without a marked plane the panel shows only 
 forecast has frost today or tomorrow (:func:`data.pv_snow.frost_today_or_tomorrow`). The state
 file is the truth: each run sets the checkbox values from it before the widgets render,
 so an automatic release shows up unticked on the next rerun; writes run only in the
-``on_change`` callback (rule ``streamlit-ui-state.mdc``).
+``on_change`` callback (rule ``streamlit-ui-state.md``).
 """
 from __future__ import annotations
 

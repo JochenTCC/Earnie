@@ -77,7 +77,7 @@ chart_debug_review/
 *.code-workspace
 
 # Local real-name → backlog alias map (never commit)
-.cursor/user-aliases.local.md
+.claude/user-aliases.local.md
 loxone-online-access.txt
 poc_doc_assistant/.gitignore
 poc_doc_assistant/.oikb.yaml

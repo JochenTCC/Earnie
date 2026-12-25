@@ -3,7 +3,7 @@
 **Status:** implemented (ConfigMigration P0–P4, 2026-10-16)
 **Date:** 2026-10-16
 **Backlog:** epic **ConfigMigration** (Version 2.7 → `backlog/Backlog-Erledigt.md`)
-**Related:** design draft [`docs/dev/done/Config-Migration-Draft.md`](../dev/done/Config-Migration-Draft.md), inventory [`docs/dev/done/Config-Migration-Inventory.md`](../dev/done/Config-Migration-Inventory.md), package `runtime_store/migration/`, wizard `ui/pages/page_config_migration.py`, CLI `python -m scripts.migrate_config`, rule `.cursor/rules/config-migration.mdc`, release checklist [release-checklist.md](release-checklist.md)
+**Related:** design draft [`docs/dev/done/Config-Migration-Draft.md`](../dev/done/Config-Migration-Draft.md), inventory [`docs/dev/done/Config-Migration-Inventory.md`](../dev/done/Config-Migration-Inventory.md), package `runtime_store/migration/`, wizard `ui/pages/page_config_migration.py`, CLI `python -m scripts.migrate_config`, rule `.claude/rules/config-migration.md`, release checklist [release-checklist.md](release-checklist.md)
 
 This document is the living contract. Design history and open 2.8 points stay in the draft.
 
@@ -103,7 +103,7 @@ Diffs step ids at `--since` (git) against the current registry; prints boilerpla
 
 ## 6. Maintainer rule
 
-Any structural pack JSON change → bump the owning track + register a step + fixture + Migration release-notes section + user docs. See `.cursor/rules/config-migration.mdc` and `CLAUDE.md` Area notes.
+Any structural pack JSON change → bump the owning track + register a step + fixture + Migration release-notes section + user docs. See `.claude/rules/config-migration.md` and `CLAUDE.md` Area notes.
 
 ## 7. Out of scope
 

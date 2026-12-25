@@ -1,6 +1,6 @@
 # Epics and phases
 
-Valid names of epics and their phases (rule `.cursor/rules/roadmap-nomenclature.mdc`). Status and content are in [Backlog.md](Backlog.md) and [Backlog-Erledigt.md](Backlog-Erledigt.md).
+Valid names of epics and their phases (rule `.claude/rules/roadmap-nomenclature.md`). Status and content are in [Backlog.md](Backlog.md) and [Backlog-Erledigt.md](Backlog-Erledigt.md).
 
 * **UI Sunset-2-Sunset (`UI S-2`):** P1 (Navi/Mode), P2 (Data/Table), P3 (Charts/Markers/Steps 3a–3d), P4 (Docs/Tests)
 * **Parameter Adaptation (`Adaptation`):** P1 (Skeleton), P2 (PV New), P3 (PV Pilot), P4 (UI Viz)

@@ -111,7 +111,7 @@ Comparison basis: forecast is DC-side (before η_inv), the measurement is DC too
   - After a release: one-line note for the rest of the day ("Schnee-Schalter um 10:45 beendet:
     PV wieder da").
 - Writes go through a small store API (`runtime_store/pv_snow_state.py`), then `st.rerun()`
-  (rule `streamlit-ui-state.mdc`: no widget-key write after render, pending pattern for the
+  (rule `streamlit-ui-state.md`: no widget-key write after render, pending pattern for the
   per-plane checkboxes).
 - The daemon picks the state up at the next cycle; the UI offers "jetzt neu planen" only if that
   path already exists for other switches (not new here).
