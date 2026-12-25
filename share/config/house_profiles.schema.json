@@ -263,6 +263,11 @@
         "enabled": {
           "type": "boolean"
         },
+        "counter_includes_native": {
+          "type": "boolean",
+          "default": true,
+          "description": "true = der Restlaufzeit-Zähler (get_filter_remaining_hours) zählt auch die festen Filterläufe, Earnie zieht das native Fenster ab; false = er enthält nur die Stunden, die Earnie zusätzlich laufen lassen soll."
+        },
         "config_fallback": {
           "type": "object",
           "properties": {
