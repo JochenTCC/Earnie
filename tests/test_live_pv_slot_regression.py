@@ -144,7 +144,7 @@ def test_curtailment_does_not_oscillate(plant: Plant, monkeypatch: pytest.Monkey
         limit = allocate_inv_ac_limits_kw(
             inverters=plant.inverters, writable_ids={"a"}, plant_curtail_kw=result[5].get("p_pv_curtail") or 0.0,
             matrix_row=rows[0], pv_systems=plant.pv_systems, pv_kwp_by_inverter={"a": 10.0},
-            force_discharge_kw_by_inverter={"a": 5.0}, planned_discharge_by_inverter={},
+            force_discharge_kw_by_inverter={"a": 5.0}, planned_discharge_by_inverter={}, planned_charge_by_inverter={},
         )["a"]  # fmt: skip
         monkeypatch.setattr(ehal_live_inv, "_curtailed_ids", frozenset({"a"} if limit < 8.0 else ()))
         limits.append(limit)
