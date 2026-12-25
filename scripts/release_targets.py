@@ -33,7 +33,7 @@ def parse_targets(message: str, *, tag: str = "tag") -> str:
     if not found:
         raise ReleaseTargetsError(
             f"{tag}: tag message has no 'targets: both|docker|ha' line — "
-            "re-create the tag via skill session-abschluss or start Release via Run workflow"
+            "re-create the tag via skill release-publish or start Release via Run workflow"
         )
     if len(found) > 1:
         raise ReleaseTargetsError(f"{tag}: several targets lines in tag message: {found}")

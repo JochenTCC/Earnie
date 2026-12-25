@@ -121,6 +121,44 @@ class TestErnieFilterRemaining:
         assert fc.ernie_filter_remaining_kwh(consumer, 0.63, None) == pytest.approx(0.63)
 
 
+class TestCounterWithoutNativeRuns:
+    """``counter_includes_native: false``: the live counter holds only Earnie's own hours."""
+
+    @staticmethod
+    def _live_matrix() -> list[dict]:
+        return [{**row, "consumption_mode": "live"} for row in _matrix_24h()]
+
+    @staticmethod
+    def _consumer(value) -> dict:
+        consumer = _swimspa_filter()
+        consumer["filter_schedule"]["counter_includes_native"] = value
+        return consumer
+
+    def _remaining(self, consumer: dict, matrix: list[dict]) -> float:
+        return fc.adjust_targets_for_native_filter(
+            {"pool_filter": 0.4014}, [consumer], matrix
+        )["pool_filter"]
+
+    def test_live_counter_is_planned_in_full(self):
+        assert self._remaining(self._consumer(False), self._live_matrix()) == pytest.approx(0.4014)
+
+    @pytest.mark.parametrize("consumer", [_swimspa_filter(), _consumer(True)])
+    def test_default_and_true_credit_the_native_run(self, consumer):
+        assert self._remaining(consumer, self._live_matrix()) == pytest.approx(0.0)
+
+    def test_native_slots_stay_blocked(self):
+        ctx = fc.resolve_filter_contexts(self._live_matrix(), [self._consumer(False)])
+        assert ctx["pool_filter"]["blocked_indices"] == list(range(10 * 4, 14 * 4))
+
+    def test_logged_day_still_credits_the_native_run(self):
+        # The logged daily energy contains the native runs, whatever the live counter holds.
+        assert self._remaining(self._consumer(False), _matrix_24h()) == pytest.approx(0.0)
+
+    def test_non_boolean_is_rejected(self):
+        with pytest.raises(ValueError, match="counter_includes_native"):
+            fc.resolve_filter_contexts(self._live_matrix(), [self._consumer("nein")])
+
+
 class TestMilpFilterWindow:
     def test_plans_outside_native_window(self):
         matrix = _matrix_24h()

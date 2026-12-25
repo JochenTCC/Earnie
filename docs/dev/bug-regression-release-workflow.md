@@ -2,7 +2,7 @@
 
 **Status:** Draft (2026-10-15) — maintainer / agent operating model  
 **Not yet:** a dedicated Cursor skill; this document is the design target.  
-**Related:** [regression-suite.md](../workflow/regression-suite.md), [release-checklist.md](../workflow/release-checklist.md), skill `bugfix-regression-test`, skill `session-abschluss`, `.cursor/rules/backlog.mdc`
+**Related:** [regression-suite.md](../workflow/regression-suite.md), [release-checklist.md](../workflow/release-checklist.md), skill `bugfix-regression-test`, skill `session-abschluss`, `.claude/rules/backlog.md`
 
 ## 1. Goal
 
@@ -21,7 +21,7 @@ One guided path from a **customer or production problem** to a **fixed release**
 | Debug-dump ZIP (schema v3 + optional `recorder/`) | Frozen inputs for the incident |
 | `backlog/Backlog-Bugfixes.md` 3-step lifecycle | Open → Verifications Pending → Erledigt |
 | Skill `bugfix-regression-test` | Soft: propose a **pytest** regression |
-| Skill `session-abschluss` | Backlog sync, commit/push, publish choices; reminds pytest regression skill |
+| Skill `session-abschluss` | Backlog sync, commit, push; reminds pytest regression skill (publishing: skill `release-publish`) |
 | `--intake --private` (Regression P2) | Dump → private L1 case in `Earnie-regression-private` |
 | `python -m scripts.run_regression` | Public + private goldens before release |
 | Release checklist §1 | Soft gate: suite green, attach report |
@@ -66,7 +66,7 @@ flowchart TD
 ### Phase 1 — Triage
 
 1. Add / update entry in `backlog/Backlog-Bugfixes.md` (topic chapter).
-2. Assign stable alias for any person name (`backlog-anonymize-users.mdc`); never put real names in the public backlog.
+2. Assign stable alias for any person name (`backlog-anonymize-users.md`); never put real names in the public backlog.
 3. Decide: needs golden **B** (dump with recorder), pytest **A**, both, or neither (config/hardware-only exception).
 
 ### Phase 2 — Archive as case (golden B, when applicable)
@@ -136,7 +136,7 @@ Bug → release:
 - [ ] 4. --update-golden for REG-…; private commit
 - [ ] 5. Move to Verifications Pending (note paths)
 - [ ] 6. After live OK: Erledigt + issue comment
-- [ ] 7. Remind: run_regression before next publish (session-abschluss Phase 2 / checklist)
+- [ ] 7. Remind: run_regression before next publish (skill release-publish / checklist)
 ```
 
 **session-abschluss hooks (proposed):**

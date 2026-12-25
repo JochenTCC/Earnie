@@ -166,7 +166,7 @@ Not recommended:
 
 - Replacing the RC year simulation by a cheaper estimate for the UI: the kWh/a in the title, the
   baseload and the saved `house_heat_loss_kw_per_k` must stay the planner's numbers
-  (`no-implicit-fallbacks.mdc`).
+  (`no-implicit-fallbacks.md`).
 - Reducing the hour resolution of the charts: the week chart is the user's check of the model.
 
 ## 5. Validity concept for deferred computations (for O5)

@@ -100,7 +100,7 @@ Status: **decided (2026-10-25).**
 ### Current state (code inventory)
 
 - Tariffs carry `prices_include_vat` and `vat_percent` (`house_config/tariffs_store.py`, schema `share/config/tariffs.schema.json`). VAT is applied at the end of the price chain (`data/tariff_pricing.py`), and the net Netznutzung gets VAT on top (`se_invoice_netznutzung.py`).
-- **Both fields are optional with silent defaults.** `data/tariff_pricing.py` reads `tariff.get("prices_include_vat", True)` and `float(tariff.get("vat_percent", 0.0) or 0.0)` at six places. A gross tariff without a rate only produces a once-per-tariff log warning (`_warn_gross_import_without_vat`) and then calculates with 0 % VAT — a result-obscuring default in the sense of `no-implicit-fallbacks.mdc`.
+- **Both fields are optional with silent defaults.** `data/tariff_pricing.py` reads `tariff.get("prices_include_vat", True)` and `float(tariff.get("vat_percent", 0.0) or 0.0)` at six places. A gross tariff without a rate only produces a once-per-tariff log warning (`_warn_gross_import_without_vat`) and then calculates with 0 % VAT — a result-obscuring default in the sense of `no-implicit-fallbacks.md`.
 - **Catalog (`share/config/tariffs.json`) is already complete:** 50 tariff entries, all carry `vat_percent` (11 gross, 39 net). Making the field mandatory needs no catalog data change. The risk is user tariffs (`tariffs.json` in the config pack, later `user_tariffs.json`) that omit it.
 - The house profile has no VAT field today.
 
