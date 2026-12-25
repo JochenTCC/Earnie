@@ -702,7 +702,10 @@ def _run_parallel_backtesting(
                 pool.shutdown(wait=True, cancel_futures=True)
                 raise
             except Exception as exc:
-                # No log is written without this result: stop the others as a cancel does.
+                # No log is written without this result: stop the others as a cancel does. The
+                # waiting ones first, or a worker the marker stops would start the next.
+                for waiting in futures:
+                    waiting.cancel()
                 if progress_file:
                     request_cancel(progress_file)
                 pool.shutdown(wait=True, cancel_futures=True)
