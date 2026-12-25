@@ -25,6 +25,8 @@ from optimizer.thermal_flex_base import (
     consumer_thermal_eligible_indices,
     is_heating_rod_consumer,
     is_thermal_flex_consumer,
+    keep_heat_pump_in_its_window,
+    live_pulse_budget,
 )
 from optimizer.thermal_flex_store import (
     _add_fuel_parent_rod_caps,
@@ -96,6 +98,9 @@ def _add_heat_source_constraints(
     rod_covered: dict[str, set[int]],
 ) -> None:
     """One thermal_annual consumer: Live store level, or day delivery plus the SE store balance."""
+    keep_heat_pump_in_its_window(
+        model, matrix, consumer, schedule_indices, continuing=running_day is not None
+    )
     if ctx.get(LIVE_STORE_PLAN_KEY) is not None:
         _add_live_store_consumer(
             model,
@@ -163,14 +168,21 @@ def _add_live_rod_pulse_limit(
     running_day: date | None,
 ) -> None:
     """A real rod hangs on a relay: no 15-minute flicker (SE keeps its goldens unchanged)."""
+    max_pulses = _max_pulses_per_day(rod)
     for day in sorted({matrix[index].get("date") for index in covered}):
+        continuing = running_day is not None and day == running_day
+        budget = max_pulses
+        if day == matrix[0]["date"]:
+            budget = live_pulse_budget(
+                str(rod["id"]), max_pulses, continuing=continuing, must_start=False
+            )
         add_max_pulses_per_day_constraints(
             model.prob,
             model.consumer_on[rod["id"]],
             [index for index in _indices_for_date(matrix, day) if index in covered],
-            max_pulses=_max_pulses_per_day(rod),
+            max_pulses=budget,
             prefix=f"{rod['id']}_{day.isoformat()}",
-            continuing=running_day is not None and day == running_day,
+            continuing=continuing,
         )
 
 
@@ -264,6 +276,18 @@ def _thermal_on_setup(
     return eligible_set
 
 
+def _day_pulse_limit(cid: str, run: dict, day: date, first_day: date, continuing: bool) -> int:
+    """Starts the plan may use on ``day``; Live counts the ones of today (no store)."""
+    if not run["ctx"].get("live_pulse_limit") or day != first_day:
+        return run["max_pulses"]
+    return live_pulse_budget(
+        cid,
+        run["max_pulses"],
+        continuing=continuing,
+        must_start=bool(run["ctx"].get("live_house_cold")),
+    )
+
+
 def _add_thermal_day(
     model: MilpHorizonModel,
     matrix: list,
@@ -279,21 +303,25 @@ def _add_thermal_day(
     day_indices = [index for index in _indices_for_date(matrix, day) if index in eligible_set]
     if not day_indices:
         return 0.0
+    continuing = run["running_day"] is not None and day == run["running_day"]
+    max_pulses = _day_pulse_limit(cid, run, day, matrix[0]["date"], continuing)
     effective = _thermal_day_effective_kwh(
         consumer, run["ctx"], day, day_indices, run["daily_targets"],
-        forced=run["forced"], dt_h=model.dt_h,
+        forced=run["forced"], dt_h=model.dt_h, runs=max_pulses + int(continuing),
     )
-    if effective <= 1e-9:
+    if effective <= 1e-9 and max_pulses >= run["max_pulses"]:
         return effective
     if not run["forced"]:
         add_max_pulses_per_day_constraints(
             model.prob,
             model.consumer_on[cid],
             day_indices,
-            max_pulses=run["max_pulses"],
+            max_pulses=max_pulses,
             prefix=f"{cid}_{day.isoformat()}",
-            continuing=run["running_day"] is not None and day == run["running_day"],
+            continuing=continuing,
         )
+    if effective <= 1e-9:
+        return effective
     balance = run["hp_balance"]
     if balance is None:
         delivered = _add_rod_day_heat(
@@ -364,8 +392,12 @@ def _thermal_day_effective_kwh(
     *,
     forced: bool,
     dt_h: float,
+    runs: int | None = None,
 ) -> float:
-    """Energy [kWh] the consumer must deliver on ``day``: the want, capped by what it can run."""
+    """Energy [kWh] the consumer must deliver on ``day``: the want, capped by what it can run.
+
+    ``runs``: runs it may have that day (Live: starts left plus the run going on), else the limit.
+    """
     from optimizer.consumer_power import power_limits_kw
     from optimizer.milp_consumers import _max_deliverable_kwh
 
@@ -378,7 +410,8 @@ def _thermal_day_effective_kwh(
         op_slots = _max_on_slots_with_limits(
             len(day_indices),
             max_hours=_max_on_hours(consumer),
-            max_pulses=_max_pulses_per_day(consumer),
+            max_pulses=_max_pulses_per_day(consumer) if runs is None else runs,
+            follows_a_day=day > min(daily_targets),
         )
         op_max_kwh = op_slots * float(max_kw) * float(dt_h)
     return min(want, max_deliverable, op_max_kwh)

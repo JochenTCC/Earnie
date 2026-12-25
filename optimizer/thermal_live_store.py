@@ -58,6 +58,14 @@ from optimizer.thermal_live_house import (  # noqa: F401  (re-exported)
     plan_live_house_horizon,
 )
 
+from optimizer.thermal_live_carry import (
+    SOURCE_CARRIED,
+    HouseState,
+    HouseStep,
+    remember_step,
+    start_state,
+    step_house,
+)
 from optimizer.thermal_live_level import (  # noqa: F401  (re-exported)
     COLLECTOR_LOOKAHEAD_H,
     TERMINAL_WINDOW_H,
@@ -134,6 +142,8 @@ class LiveStorePlan:
     # Space heat per hour [kW] of the normal-operation simulation (part of ``draw_kw_by_hour``);
     # with a building level the store's drain takes the house's need in its place.
     space_kw_by_hour: list[float] = field(default_factory=list)
+    # Start state of the house and how it goes on (``thermal_live_carry``); None without a house.
+    house_step: Any = None
 
     @property
     def temp_eq_c(self) -> float:
@@ -219,7 +229,7 @@ def resolve_heat_storage_readings(
 ) -> HeatStorageReadings:
     """Read T_eq / T_low.
 
-    A missing T_eq starts the plan at the store setpoint: a documented, visible default
+    A missing or impossible T_eq starts the plan at the store setpoint: a documented, visible default
     (warning per cycle, ``used_measured_eq`` False → observability ``eq_source``
     ``"setpoint_no_value"``; decided 2026-11-18 like the band's ``config_no_value``), so one
     missing reading does not stop the whole Live cycle.
@@ -248,8 +258,17 @@ def resolve_heat_storage_readings(
             HEAT_STORAGE_ABS_MAX_C,
         )
         low = None
-    used_eq = eq is not None
-    if not used_eq:
+    used_eq = eq is not None and 0.0 <= float(eq) <= HEAT_STORAGE_ABS_MAX_C
+    if eq is not None and not used_eq:
+        logger.warning(
+            "Wärmespeicher '%s': T_eq (sens_temperature_heat_storage) %.1f °C ist unplausibel "
+            "(0–%.0f °C) – Speicherplan startet bei der Solltemperatur %.1f °C.",
+            consumer.get("id") or "?",
+            float(eq),
+            HEAT_STORAGE_ABS_MAX_C,
+            float(band.setpoint_c),
+        )
+    elif not used_eq:
         logger.warning(
             "Wärmespeicher '%s': T_eq (sens_temperature_heat_storage) liefert keinen Wert – "
             "Speicherplan startet bei der Solltemperatur %.1f °C.",
@@ -262,6 +281,32 @@ def resolve_heat_storage_readings(
         used_measured_eq=used_eq,
         used_measured_low=low is not None,
     )
+
+
+def _store_house_step(
+    house: _HouseLiveParams, ambient_c: float, gains: list[float] | None
+) -> HouseStep | None:
+    """The house beside a store: heated by the drain of the floor simulation, not by the pump."""
+    if not house.use_house:
+        return None
+    gain = float(gains[0]) if gains else 0.0
+
+    def _advance(state: HouseState, _electric_kw: float, hours: float) -> HouseState:
+        temp = step_house(
+            state.temp_c,
+            heat_kw=_space_heat_demand_kw(house, state.temp_c, float(ambient_c), gain),
+            hours=hours,
+            ambient_c=float(ambient_c),
+            gain_kw=gain,
+            house_c=house.house_c,
+            house_h=house.house_h,
+            target_temp_c=house.house_target_c,
+        )
+        return HouseState(temp, 0.0, SOURCE_CARRIED)
+
+    from runtime_store.planning_clock import planning_now
+
+    return HouseStep(planning_now(), HouseState(house.house_temp), _advance)
 
 
 def plan_live_store_horizon(
@@ -357,6 +402,7 @@ def plan_live_store_horizon(
         forced_hour_flags=forced,
         floor_electric_kwh=round(floor_electric, 3),
         opp_cap_electric_kwh=round(opp_cap, 3),
+        house_step=_store_house_step(house, ambient_forecast_c[0], gain_kw_by_hour),
         start_temp_c=round(plan_start_c, 3),
         temp_low_c=None if temp_low_c is None else round(float(temp_low_c), 3),
         used_measured_eq=bool(used_measured_eq),
@@ -390,6 +436,7 @@ def plan_live_store_for_thermal_consumer(
     house_doc: dict | None = None,
     baseload_kw_by_hour: list[float] | None = None,
     start: datetime | None = None,
+    slot_start: datetime | None = None,
 ) -> LiveStorePlan | None:
     """Build Live store plan from a thermal_annual house consumer; None if no store.
 
@@ -399,6 +446,7 @@ def plan_live_store_for_thermal_consumer(
     ``start``: first hour of the horizon (the matrix's slot 0). Without it the planning clock at
     read time, which can be an hour later than the matrix when the plan is built after an hour
     boundary (and then the replay asks for hours the cycle did not record).
+    ``slot_start``: first slot, for the carried house temperature (``thermal_live_carry``).
     """
     from runtime_store.planning_clock import planning_now
 
@@ -452,6 +500,13 @@ def plan_live_store_for_thermal_consumer(
             horizon=len(ambient_forecast_c),
             baseload_kw_by_hour=baseload_kw_by_hour,
         )
+    target = float(thermal.get("target_temp_c", 21.5) or 21.5)
+    house = start_state(
+        consumer,
+        slot_start=slot_start or start_dt,
+        target_temp_c=target,
+        room_temp_c=feedback.get(KIND_ROOM_TEMP),
+    )
     plan = plan_live_store_horizon(
         start_temp_c=readings.temp_eq_c,
         ambient_forecast_c=ambient_forecast_c,
@@ -464,7 +519,8 @@ def plan_live_store_for_thermal_consumer(
         solar_forecast_kw=resolved_solar,
         living_area_m2=living,
         building_mass=thermal.get("building_mass"),
-        target_temp_c=float(thermal.get("target_temp_c", 21.5) or 21.5),
+        target_temp_c=target,
+        start_house_temp_c=house.temp_c,
         house_tolerance_c=thermal.get("house_tolerance_c"),
         house_heat_loss_kw_per_k=house_h,
         heating_limit_c=float(thermal.get("heating_limit_c", 15.0) or 15.0),
@@ -483,6 +539,9 @@ def plan_live_store_for_thermal_consumer(
     )
     return replace(
         plan,
+        house_step=HouseStep(slot_start or start_dt, house, plan.house_step.advance)
+        if plan.house_step is not None
+        else None,
         solar_source=solar_source,
         band_source=live_band.source,
         feedback=feedback,
@@ -530,7 +589,7 @@ def live_store_plan_for_matrix(
     thermal = source.get("thermal") or source
     if not heat_storage_enabled(thermal.get("heat_storage")) or not matrix:
         return None
-    from optimizer.charging_context import matrix_slot_datetime
+    from optimizer.charging_context import matrix_slot_datetime, matrix_slot_start
     from optimizer.live_cycle_scope import cycle_memo
     from optimizer.thermal_targets import thermal_horizon_hours_from_slots
     from optimizer.thermal_year_cache import fingerprint_json
@@ -547,7 +606,10 @@ def live_store_plan_for_matrix(
     baseload = matrix_hourly_kw(matrix, "expected_p_act", horizon_h)
     start = matrix_slot_datetime(matrix, 0)
     return cycle_memo(
-        key, lambda: _build_live_store_plan(source, house_profile, horizon_h, baseload, start)
+        key,
+        lambda: _build_live_store_plan(
+            source, house_profile, horizon_h, baseload, start, matrix_slot_start(matrix, 0)
+        ),
     )
 
 
@@ -587,15 +649,20 @@ def _build_live_store_plan(
     horizon_h: int,
     baseload_kw_by_hour: list[float],
     start: datetime,
+    slot_start: datetime,
 ) -> LiveStorePlan | None:
-    return plan_live_store_for_thermal_consumer(
+    plan = plan_live_store_for_thermal_consumer(
         source,
         house_profile=house_profile,
         ambient_forecast_c=_live_ambient_forecast(horizon_h),
         house_doc=None,
         baseload_kw_by_hour=baseload_kw_by_hour,
         start=start,
+        slot_start=slot_start,
     )
+    if plan is not None and plan.house_step is not None:
+        remember_step(source, plan.house_step)
+    return plan
 
 
 def live_house_plan_for_matrix(
@@ -628,10 +695,12 @@ def live_house_plan_for_matrix(
 def _build_live_house_plan(
     source: dict, house_profile: dict, matrix: list, horizon_h: int
 ) -> LiveHousePlan:
-    from optimizer.charging_context import matrix_slot_datetime
+    from integrations.ehal_live import fetch_heat_feedback
+    from optimizer.charging_context import matrix_slot_datetime, matrix_slot_start
     from optimizer.thermal_live_gains import live_gain_kw_by_hour, matrix_hourly_kw
 
     start = matrix_slot_datetime(matrix, 0)
+    slot_start = matrix_slot_start(matrix, 0)
     thermal = source.get("thermal") or source
     gains: list[float] | None = None
     source_label = SOLAR_SOURCE_NONE
@@ -643,11 +712,24 @@ def _build_live_house_plan(
             horizon=horizon_h,
             baseload_kw_by_hour=matrix_hourly_kw(matrix, "expected_p_act", horizon_h),
         )
-    return plan_live_house_horizon(
+    state = None
+    if gains is not None:
+        feedback = fetch_heat_feedback(source, kinds=(KIND_ROOM_TEMP,))
+        state = start_state(
+            source,
+            slot_start=slot_start,
+            target_temp_c=float(thermal.get("target_temp_c", 21.5) or 21.5),
+            room_temp_c=feedback.get(KIND_ROOM_TEMP),
+        )
+    plan = plan_live_house_horizon(
         source,
         house_profile=house_profile,
         ambient_forecast_c=_live_ambient_forecast(horizon_h),
         start=start,
         gain_kw_by_hour=gains,
         gain_source=source_label,
+        start_state=state,
     )
+    if plan.step is not None:
+        remember_step(source, replace(plan.step, start_at=slot_start))
+    return plan

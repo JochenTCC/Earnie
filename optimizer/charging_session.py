@@ -391,4 +391,6 @@ def normalize_consumer_state(
         "generic_flex_run": generic_flex_run,
         "plug_cycle_fulfilled": fulfilled,
         "open_charging_deadlines": open_deadlines,
+        # Carried house state of the heat pumps (``thermal_live_carry``): no daily reset.
+        **({"house_states": raw["house_states"]} if raw.get("house_states") else {}),
     }

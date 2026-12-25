@@ -341,14 +341,14 @@ def get_generic_flex_continue_on(
     from runtime_store import heat_pump_run_store
 
     from .generic_flex_run import continue_on_from_state
-    from .thermal_flex_base import is_thermal_flex_consumer
+    from .thermal_flex_base import is_heating_rod_consumer, is_thermal_flex_consumer
 
     active = _active_consumers(consumers)
     state = _load_consumer_state(charging_contexts, active)
     result = continue_on_from_state(state, active)
     now = planning_now()
     for consumer in active:
-        if is_thermal_flex_consumer(consumer):
+        if is_thermal_flex_consumer(consumer) or is_heating_rod_consumer(consumer):
             cid = str(consumer["id"])
             result[cid] = heat_pump_run_store.plan_run_inputs(cid, now).running_now
     return result
@@ -430,6 +430,35 @@ def _update_plug_cycle_after_delivery(
     )
 
 
+def _book_house_states(
+    state: dict,
+    active: list,
+    consumer_powers: dict[str, float],
+    live_flex_kw: dict[str, float] | None,
+    interval_h: float,
+) -> None:
+    """House temperature after this slot, where the next cycle's heat plan starts."""
+    from .thermal_flex_base import is_thermal_flex_consumer
+    from .thermal_live_carry import STATE_KEY, next_house_states
+
+    heat_pumps = [c for c in active if is_thermal_flex_consumer(c)]
+    if not heat_pumps:
+        return
+    state[STATE_KEY] = next_house_states(
+        state.get(STATE_KEY),
+        planned_kw={str(c["id"]): float(consumer_powers.get(c["id"], 0.0) or 0.0) for c in heat_pumps},
+        live_kw={
+            str(c["id"]): (
+                flex_kw_lookup(live_flex_kw, c)
+                if (live_flex_kw or {}).get(str(c["id"])) is not None
+                else None
+            )
+            for c in heat_pumps
+        },
+        interval_h=interval_h,
+    )
+
+
 def register_consumer_delivery(
     consumer_powers: dict[str, float],
     charging_contexts: dict[str, dict] | None = None,
@@ -462,6 +491,7 @@ def register_consumer_delivery(
     state["charging_sessions"] = sessions
     state["generic_flex_run"] = generic_flex_run
     _update_plug_cycle_after_delivery(state, active, charging_contexts, sessions)
+    _book_house_states(state, active, consumer_powers, live_flex_kw, interval_h)
     _save_consumer_state(state)
     return compliance
 

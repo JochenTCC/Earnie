@@ -23,6 +23,16 @@ Fix is **implemented** (code + tests + optional PATCH in `version.py`), but **pr
 
 ## Bugfix Verifications Pending (Do not remove this chapter — even if empty) + Testing Todos
 
+- [ ] **Bugfix — Live heating plan forgot the state of the house** *(found and fixed 2026-12-25)*: every cycle started the house at the target temperature. Heat put off to a cheaper evening disappeared from the need, so a house without a store could cool down (2.3 of 24.6 kWh on a day with falling prices), and with a store the plan expected no draw in the first 1-2 hours. The house temperature is now carried from cycle to cycle, or comes from `sens_temperature_room` (`optimizer/thermal_live_carry.py`). Tests: `tests/test_review_2026_12_thermal_regression.py`.
+  - **Acceptance:** house without a store on a cold day: the heat pump's daily energy is close to a normal day, also when prices fall towards the evening.
+- [ ] **Bugfix — heat pump with a store dropped out of the plan in the evening** *(found and fixed 2026-12-25)*: the energy delivered today was taken off a need that already contained it. The same holds for a heating rod. Same tests.
+  - **Acceptance:** cold day before a mild one: the store stays in its band until midnight.
+- [ ] **Bugfix — impossible store temperature was used** *(found and fixed 2026-12-25)*: a broken sensor (-127 °C, 200 °C) heated all day or not at all. It now counts as missing, with a warning. Same tests.
+  - **Acceptance:** none beyond the tests.
+- [ ] **Bugfix — fuel cost and heating rod in the Scenario Explorer: wrong house in the current year** *(found and fixed 2026-12-25)*: the house was calibrated on the part of the year that has weather data (January fuel +15 %), and days after the end of the archive had no heat. Same tests.
+  - **Acceptance:** none beyond the tests; results over the last 12 months with a fuel source or a rod change.
+- [ ] **Bugfix — limits of the heat pump** *(found and fixed 2026-12-25)*: no run starts outside `thermal_flex_window` any more, also at negative prices; a small heat pump shares its power between hot water and house instead of stopping the year profile with an error; two full days in a row fit together; the starts of today count for a pump without a store and for a heating rod. Same tests.
+  - **Acceptance:** none beyond the tests.
 - [ ] **Bugfix — "Jahresverbrauch" on a CSV shorter than a year is a partial sum** *(found 2026-11-21; decided and fixed 2026-12-23)*: metrics of a CSV under 8760 h are labelled with the covered dates, the model shows the same period, and the deviation hint compares the two. The flat base load of the chart is now spread over the period, not over 8760 h. Tests: `tests/test_short_csv_period_regression.py`.
   - **Acceptance:** the house configurator shows both period values for a real short CSV.
 - [ ] **Bugfix — baselines hold the virtual reserve in every slot** *(found 2026-11-25; decided and fixed 2026-12-23)*: baselines and the savings ledger's shadow plant never hold the virtual reserve (`savings_v: 5`, every chain restarts once). Tests: `tests/test_chart1_control_plan.py`, `tests/test_savings_ledger_plan_battery.py`.

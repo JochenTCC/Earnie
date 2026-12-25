@@ -567,6 +567,19 @@ class ModeledClimateContext:
             params["house_heat_loss_kw_per_k"] = house_h
         return {**params, **climate}
 
+    def thermal_daily_for_date(self, consumer: dict, profile: dict, day: date, daily_fn) -> float:
+        """Day value of the year model (``daily_fn``: electricity, heat or fuel per day).
+
+        Same house and same days as ``thermal_consumer_kw_at``: H of the reference year, and a
+        day after the archive end is the same day of the last full archive year.
+        """
+        slot = self._archive_slot(datetime(day.year, day.month, day.day, 12), what="Heizung")
+        kwargs = self._thermal_year_kwargs(consumer, slot.year)
+        kwargs["latitude"] = float(profile["latitude"])
+        kwargs["longitude"] = float(profile["longitude"])
+        daily = daily_fn(**kwargs)
+        return float(daily[slot.timetuple().tm_yday - 1])
+
     def heat_pump_cop_at(self, consumer: dict, slot_dt: datetime) -> float | None:
         """The year model's COP of the heat pump at ``slot_dt`` (SUSI P7), same slot mapping as
         ``thermal_consumer_kw_at``; None where the year model has no COP by the hour."""

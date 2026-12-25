@@ -68,7 +68,7 @@ def thermal_rc_parameters_for_consumer(consumer: dict) -> ThermalParameters: ...
 
 New `plan_live_house_horizon(...)` in `thermal_live_store.py` (reuses `step_house_hour`, `house_requests_heat`, `_step_hour_direct_wp` semantics of the year sim):
 
-- Start house temperature: target temperature (steady state; §7 Q2). No indoor sensor exists in EHAL today; carrying the simulated state between cycles stays a possible later refinement.
+- Start house temperature: target temperature (steady state; §7 Q2). No indoor sensor exists in EHAL today; carrying the simulated state between cycles stays a possible later refinement (done 2026-12-25: `optimizer/thermal_live_carry.py`).
 - Ambient: outdoor forecast over the horizon (hourly, mapped to slots as today).
 - Output: hourly electric kWh → `slot_energy_kwh` + `daily_targets` (`targets_slot_aligned = True`) — same context keys, so `add_thermal_flex_constraints` is unchanged.
 - `resolve_thermal_annual_horizon_kwh` Live branch: Σ slot energy of the horizon plan instead of calendar-day sums.
