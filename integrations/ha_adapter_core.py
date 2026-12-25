@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any
 
+from ehal.ess_fields import ess_field, is_plant_flat_ess_field, parse_ess_entity_scoped
 from integrations.ha_units import to_ehal
 
 # Keep the historic logger name so log filters keep working after the split.
@@ -55,6 +56,29 @@ class HaConfig:
     transport: str = "push"
     push_read_qids: dict[str, str] = field(default_factory=dict)
     setpoint_qids: dict[str, str] = field(default_factory=dict)
+    # Battery of the Live scenario: bare ESS kinds (``set_ess_mode``) belong to it only.
+    live_battery_id: str = ""
+
+    def battery_field(self, kind: str) -> str:
+        """``ess.<live battery>.<kind>`` for a bare ESS kind, any other field unchanged."""
+        if (
+            not self.live_battery_id
+            or kind in self.entities
+            or kind == "set_ess_source_select"  # a powerstation's field
+            or not is_plant_flat_ess_field(kind)
+        ):
+            return kind
+        return ess_field(self.live_battery_id, kind)
+
+    def live_battery_entities(self) -> dict[str, str]:
+        """``entities`` without those of other batteries and powerstations."""
+        if not self.live_battery_id:
+            return self.entities
+        return {
+            key: value
+            for key, value in self.entities.items()
+            if (parse_ess_entity_scoped(key) or (self.live_battery_id,))[0] == self.live_battery_id
+        }
 
 
 def apply_boolean_invert(value: float | int | bool, mode: str | None) -> float:

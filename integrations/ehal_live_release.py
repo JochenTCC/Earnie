@@ -13,6 +13,10 @@ curtailment, heat pump in normal operation (the values of the HA package's watch
 ``MODE_FAIL_SAFE_VALUES``). EV setpoints, the enables and the battery's minimum SoC stay as
 they are: a charging EV goes on, and heating is not blocked. OpenEMS drops held setpoints by
 itself (``openems_setpoint_hold``).
+
+``release_not_renewed`` does the same for a battery that a completed cycle no longer controls
+(now ``read_only``, a binding removed, another battery in the Live scenario): released once, and
+taken out of ``status.json`` after the hub fetched it.
 """
 from __future__ import annotations
 
@@ -231,6 +235,62 @@ def _release_battery_limits(*, export: bool) -> None:
         battery_params=apply_effective_ess_limits(battery_params, telemetry=telemetry),
         **extra,
     )
+
+
+def release_not_renewed(cycle_mark: str) -> None:
+    """Release battery setpoints this cycle did not write again, then drop them.
+
+    ``cycle_mark``: UTC ISO time at which the cycle began to write.
+    """
+    from ehal.ess_fields import parse_ess_entity_scoped
+    from integrations.ehal_write import (
+        load_published_records,
+        published_fetched_at,
+        remove_published,
+        write_field,
+    )
+    from optimizer.powerstation_writes import _physical_powerstation_ids
+
+    batteries: dict[str, dict] | None = None
+    for qid, record in load_published_records().items():
+        battery_id, kind = parse_ess_entity_scoped(qid) or ("", "")
+        if kind not in _LIMIT_KINDS or record["published_at"] >= cycle_mark:
+            continue
+        if battery_id in _physical_powerstation_ids():
+            continue  # written before the cycle mark, every cycle
+        if batteries is None:
+            batteries = _batteries_by_id()
+        neutral = _neutral_battery_value(kind, batteries.get(battery_id))
+        if neutral is not None and record["value"] != neutral:
+            logger.warning(
+                "%s wird nicht mehr geplant (Batterie nur gelesen, abgewählt oder Signal "
+                "entfernt) — einmalig freigegeben: %s.",
+                qid,
+                neutral,
+            )
+            write_field(qid, neutral)
+        elif neutral is None or (published_fetched_at() or "") > record["published_at"]:
+            remove_published(qid)
+
+
+def _batteries_by_id() -> dict[str, dict]:
+    from house_config.ess_bindings import mappable_batteries
+
+    return {str(bat.get("id") or "").strip(): bat for bat in mappable_batteries()}
+
+
+def _neutral_battery_value(kind: str, battery: dict | None) -> float | None:
+    """Value that releases ``kind``; ``None`` for a limit of a battery that no longer exists."""
+    from ehal.field_registry import require_loxone_write
+
+    if kind in ("set_ess_mode", "set_ess_active_power"):
+        return 0.0
+    key = "max_charge_power_kw" if kind == "set_ess_charge_power_limit" else "max_discharge_power_kw"
+    max_kw = (battery or {}).get(key)
+    if max_kw is None:
+        return None
+    max_w = float(max_kw) * 1000.0
+    return max_w if live.is_ha_backend() else float(require_loxone_write(kind, max_w))
 
 
 # One instance per process: the cycle, the signal thread and the HTTP server share it.

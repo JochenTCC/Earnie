@@ -41,6 +41,8 @@ def _moment(number: int) -> datetime:
 @pytest.fixture
 def history(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     """40 days: November in an archive, December in the active file."""
+    from live_cycle import inputs
+
     active = tmp_path / oh.HISTORY_FILENAME
     archive = tmp_path / f"{oh.HISTORY_FILENAME}.2026-12-01_00-00-05"
     lines = [_line(_moment(i), float(i % 100)) for i in range(DAYS * PER_DAY)]
@@ -52,6 +54,8 @@ def history(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     )
     monkeypatch.setattr(oh, "RUNTIME_DIR", str(tmp_path))
     monkeypatch.setattr(oh, "HISTORY_FILE", str(active))
+    # The rows are from 2026-12; the SoC check reads only fresh ones.
+    monkeypatch.setattr(inputs, "_SOC_HISTORY_MAX_AGE_SEC", float("inf"))
     oh._clear_jsonl_history_cache()
     yield active
     oh._clear_jsonl_history_cache()

@@ -7,6 +7,7 @@ tests and the EarlyStart runner patch them there.
 from __future__ import annotations
 
 import logging
+from datetime import datetime, timezone
 
 import config
 from integrations import ehal_live, ev_assignment_live
@@ -78,16 +79,35 @@ def dispatch_setpoints(
         return SetpointWrites(ehal_writes=None, loxone_writes=None)
     from integrations.ehal_live_release import RELEASE
 
+    cycle_mark = datetime.now(timezone.utc).isoformat()
     with RELEASE.dispatching():
         if ehal_live.is_ehal_network_backend():
-            return SetpointWrites(
+            writes = SetpointWrites(
                 ehal_writes=_write_network_setpoints(control, solved, prepared),
                 loxone_writes=None,
             )
-        return SetpointWrites(
-            ehal_writes=None,
-            loxone_writes=_write_loxone_setpoints(control, solved, prepared, powerstation_writes),
-        )
+        else:
+            writes = SetpointWrites(
+                ehal_writes=None,
+                loxone_writes=_write_loxone_setpoints(
+                    control, solved, prepared, powerstation_writes
+                ),
+            )
+        _release_not_renewed(cycle_mark)
+    return writes
+
+
+def _release_not_renewed(cycle_mark: str) -> None:
+    """Loxone / HA: release a battery this cycle no longer controls; OpenEMS withdraws itself."""
+    from integrations.ehal_live_release import release_not_renewed
+    from runtime_store.shadow.mode import is_shadow_mode
+
+    if ehal_live.is_openems_backend() or is_shadow_mode():
+        return
+    try:
+        release_not_renewed(cycle_mark)
+    except Exception:  # noqa: BLE001 — logged; the setpoints of the cycle are out
+        logger.exception("Nicht mehr geplante Batterie-Sollwerte konnten nicht freigegeben werden.")
 
 
 def _log_silent_setpoints() -> None:

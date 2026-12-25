@@ -23,6 +23,14 @@ Fix is **implemented** (code + tests + optional PATCH in `version.py`), but **pr
 
 ## Bugfix Verifications Pending (Do not remove this chapter — even if empty) + Testing Todos
 
+- [ ] **Bugfix — wrong slots in the night the clocks go back** *(found and fixed 2026-12-25)*: the scheduler counted on the wall clock; four quarter hours got the plan of another hour. It now counts elapsed time. Tests: `tests/test_review_2026_12_cycle_regression.py` (runs the real loop through both nights).
+  - **Acceptance:** none beyond the tests (next night: 2027-10-31).
+- [ ] **Bugfix — setpoints of a battery Earnie no longer controls stayed active** *(found and fixed 2026-12-25)*: after a change to `read_only`, a removed signal or another battery in the Live scenario, Loxone and Home Assistant kept the last forced power or discharge lock. It is released once and then taken out of `status.json`. Same tests.
+  - **Acceptance:** set the house battery to `read_only` during a forced charge; the battery returns to Automatik within one cycle.
+- [ ] **Bugfix — several batteries in `components.json`: setpoints went to the first one** *(found and fixed 2026-12-25)*: the battery of the Live scenario counts as the primary one, for its state of charge, its limits and its setpoints. Same tests.
+  - **Acceptance:** none beyond the tests; relevant only with an old battery kept in the catalogue or a powerstation.
+- [ ] **Bugfix — smaller findings in the daemon's cycle** *(found and fixed 2026-12-25)*: after an outage the old state of charge no longer overrides the sensor; the measured quarter hour closed by an aborted cycle is stored by the retry; the retry of an aborted cycle plans for the same quarter hour; a status check at the wrong moment no longer stops the daemon's start. Same tests.
+  - **Acceptance:** none beyond the tests.
 - [ ] **Bugfix — Home Assistant package: a forced charge ended after 20 minutes, and a dropout counted as "off"** *(found and fixed 2026-12-25 in the code review, live check open; same code in 2.8.0; **needs a new import of the package**)*. Tests: `tests/test_ha_package_regression.py`.
   - **Huawei (`plant.ha_ess_force`):** the force was sent only when the power changed; at a constant power the inverter ended it after `duration_min` and the battery idled for the rest of the cheap hours. It is renewed now, and after an HA start. A catalogue battery without a value no longer ends the force of the live battery.
   - **On/off signals:** `unavailable` / `unknown` was pushed as "off", so a short dropout of the wallbox ended the assignment of an EV. Nothing is pushed now; Earnie keeps the last state.

@@ -7,6 +7,7 @@ EarlyStart runner patch them there.
 from __future__ import annotations
 
 import logging
+import math
 from datetime import datetime
 from typing import Any
 
@@ -20,13 +21,15 @@ from data import (
 )
 from integrations import ehal_live, ev_assignment_live
 from live_cycle.context import ConsumerSetup, CycleInputs, CycleRun
+from optimizer import schedule as optimization_schedule
 from optimizer import thermal_targets
 from optimizer.run_trigger import is_out_of_band_trigger
 from optimizer.thermal_live_store import collect_heat_storage_observability
 from optimizer.thermal_targets import thermal_horizon_hours_from_slots, thermal_rc_horizon_hours
 from runtime_store import cycle_duration_stats, cycle_recorder, optimization_history
 from runtime_store.cycle_timing import CycleTimer
-from runtime_store.planning_clock import planning_now
+from runtime_store.log_slot_time import log_entry_instant
+from runtime_store.planning_clock import elapsed_sec, planning_now
 from runtime_store.soc_plausibility import (
     closed_interval_confirms_reported,
     count_consecutive_reported_soc,
@@ -302,6 +305,16 @@ def plausible_soc(inputs: CycleInputs, plausibility_interval: dict | None):
     return current_soc
 
 
+# An older last row (Earnie was off) says nothing about the SoC of today.
+_SOC_HISTORY_MAX_AGE_SEC = 2 * optimization_schedule.QUARTER_HOUR_SECONDS
+
+
+def _history_row_age_sec(row: dict) -> float:
+    """Age of a logged row; infinite without a readable time."""
+    instant = log_entry_instant(row.get("_raw") or row)
+    return math.inf if instant is None else elapsed_sec(datetime.now(), instant)
+
+
 def _load_soc_history() -> tuple[Any, list]:
     """Last logged SoC and the last history rows; ``(None, [])`` skips the check."""
     try:
@@ -313,7 +326,7 @@ def _load_soc_history() -> tuple[Any, list]:
             exc,
         )
         return None, []
-    if not history_rows:
+    if not history_rows or _history_row_age_sec(history_rows[-1]) > _SOC_HISTORY_MAX_AGE_SEC:
         return None, []
     prev_logged_soc = optimization_history.logged_soc_percent(history_rows[-1])
     return (None, []) if prev_logged_soc is None else (prev_logged_soc, history_rows)

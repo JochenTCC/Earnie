@@ -2,7 +2,7 @@
 import os
 import sys
 import time
-from datetime import datetime, timedelta
+from datetime import datetime
 import logging
 
 from runtime_store.config_load import load_config_or_exit, reinit_config_or_exit
@@ -45,7 +45,7 @@ from live_cycle.inputs import (
 )
 from live_cycle import heat_pump_runs
 from live_cycle.prepare import prepare_plan_inputs
-from runtime_store.planning_clock import planning_now as run_planning_now
+from runtime_store.planning_clock import elapsed_sec, planning_now as run_planning_now, shift_elapsed
 from live_cycle.control import derive_control, solve_cycle
 from live_cycle.writes import (
     dispatch_setpoints,
@@ -80,6 +80,8 @@ _SETUP_WAIT_SEC = 60
 # plans before its own interval [T-15, T) is closed, so its SoC plausibility
 # check uses [T-30, T-15) (spec early-start-scheduling.md §4).
 _last_closed_interval: dict | None = None
+# ``(slot start, closed interval)`` until a cycle has stored it (an aborted cycle does not).
+_unsaved_interval: tuple[datetime, dict] | None = None
 
 
 
@@ -122,15 +124,26 @@ def main(
 
 def _finalize_previous_interval() -> dict | None:
     """Close ``[slot-15, slot)`` of the current (planning) slot in the sampler."""
-    global _last_closed_interval
-    previous_slot = optimization_schedule.quarter_hour_slot_start() - timedelta(
-        minutes=optimization_schedule.QUARTER_HOUR_MINUTES
+    global _last_closed_interval, _unsaved_interval
+    previous_slot = shift_elapsed(
+        optimization_schedule.quarter_hour_slot_start(),
+        -optimization_schedule.QUARTER_HOUR_SECONDS,
     )
     _last_closed_interval = power_interval_sampler.finalize_closed_interval(previous_slot)
     if _last_closed_interval is not None:
+        _unsaved_interval = (previous_slot, _last_closed_interval)
         _record_month_peak(_last_closed_interval)
         heat_pump_runs.book_closed_interval(_last_closed_interval)
+    elif _unsaved_interval is not None and _unsaved_interval[0] == previous_slot:
+        # Closed by a cycle that was aborted before it stored anything: this one stores it.
+        _last_closed_interval = _unsaved_interval[1]
     return _last_closed_interval
+
+
+def _interval_stored() -> None:
+    """The history row of the cycle holds the closed interval: no later cycle stores it again."""
+    global _unsaved_interval
+    _unsaved_interval = None
 
 
 def _record_month_peak(closed: dict) -> None:
@@ -369,7 +382,7 @@ def _hold_until_tick(
     """
     from optimizer.start_scheduler import LATE_WARN_SEC
 
-    remaining = (tick - now_fn()).total_seconds()
+    remaining = elapsed_sec(tick, now_fn())
     if remaining <= 0:
         late = -remaining
         level = logging.WARNING if late > LATE_WARN_SEC else logging.INFO
@@ -401,7 +414,7 @@ def _prefetch_for_next_cycle(tick: datetime, start_at: datetime) -> None:
     """Warm slow input caches for the next cycle in the idle time (spec §8)."""
     from data.live_prefetch import MIN_IDLE_SEC, prefetch_live_inputs
 
-    idle = (start_at - datetime.now()).total_seconds()
+    idle = elapsed_sec(start_at, datetime.now())
     if idle < MIN_IDLE_SEC:
         logger.info("Prefetch übersprungen: nur %.0f s bis zum nächsten Start.", idle)
         return
@@ -543,6 +556,8 @@ def _main_cycle(
         persist_cycle(
             run, inputs, consumers, prepared, solved, control, writes, measured, savings, outputs
         )
+    if closed_interval is not None:
+        _interval_stored()
     return True
 
 
@@ -642,12 +657,14 @@ if __name__ == "__main__":
 
             cycle_woke_at, woke_at = woke_at, None
             cycle_cold_start, cold_start = cold_start, False
-            cycle_tick, pending_tick = pending_tick, None
+            # ``pending_tick`` stays until a cycle completed: after an abort or an error the
+            # retry still plans for this tick, not for the slot that is about to end.
+            cycle_tick = pending_tick
             if next_trigger != TRIGGER_QUARTER_HOUR or (
                 # Stale after a skipped/failed iteration: plan for the current slot.
                 cycle_tick is not None
-                and datetime.now() >= cycle_tick
-                + timedelta(minutes=optimization_schedule.QUARTER_HOUR_MINUTES)
+                and elapsed_sec(datetime.now(), cycle_tick)
+                >= optimization_schedule.QUARTER_HOUR_SECONDS
             ):
                 cycle_tick = None
             cycle_started_at, cycle_trigger = datetime.now(), next_trigger
@@ -662,6 +679,7 @@ if __name__ == "__main__":
                 next_trigger = _wait_after_aborted_cycle()
                 woke_at = datetime.now()
                 continue
+            pending_tick = None
             next_trigger = TRIGGER_QUARTER_HOUR
             after_prod_cycle()
             from runtime_store.usage_ping import spawn_maybe_send_ping
@@ -700,7 +718,7 @@ if __name__ == "__main__":
             _prefetch_for_next_cycle(next_tick, start_at)
             _measure_solver_index(start_at)
             now = datetime.now()
-            wait_sec = max(0.0, (start_at - now).total_seconds())
+            wait_sec = max(0.0, elapsed_sec(start_at, now))
             if early_start_on:
                 pending_tick, pending_lead_sec = next_tick, decision.lead_sec
                 logger.info(

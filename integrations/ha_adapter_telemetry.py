@@ -58,7 +58,7 @@ class HaTelemetryMixin:
     def _entity_key_for_kind(self, kind: str) -> str | None:
         from integrations.ha_push_read import adapter_key_for_kind
 
-        return adapter_key_for_kind(self.cfg.entities, kind)
+        return adapter_key_for_kind(self.cfg.live_battery_entities(), kind)
 
     def _push_qid_for_kind(self, kind: str) -> tuple[str, str] | None:
         """Return ``(adapter_field_key, qualified_id)`` when push-read is activated."""

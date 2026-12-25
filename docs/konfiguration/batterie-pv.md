@@ -296,7 +296,7 @@ Details: [EHAL-Spec § Plant topology](../referenz/ehal.md) (Entwickler-Doku auf
 |------|------|----------------|
 | `full` | Netzladen und Batterie-Export erlaubt | Zwangsladen / Zwangsentladen / Entladesperre / Automatik |
 | `limits_only` | Nur PV-Überschuss laden, nur Hauslast decken | Nur Automatik / Entladesperre (Lade-/Entladegrenzen) |
-| `read_only` | Eigenverbrauch-Kopplung (kein freier Fahrplan) | Keine ESS-Sollwerte |
+| `read_only` | Eigenverbrauch-Kopplung (kein freier Fahrplan) | Keine ESS-Sollwerte. Beim Umstellen gibt Earnie die zuletzt gesendeten Werte einmal frei: Automatik, keine erzwungene Leistung, volle Lade- und Entladegrenze |
 
 Bei Loxone ist mit `full` zusätzlich der Steuerbefehl `set_ess_mode` ein Pflichtsignal, weil Virtual Inputs den letzten Wert halten und Automatik nur über `set_ess_mode = 0` erkennbar ist (siehe [Loxone-Anbindung](../einrichtung/loxone-anbindung.md#batteriesteuerung)).
 

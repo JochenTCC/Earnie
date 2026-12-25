@@ -205,7 +205,7 @@ def resolve_setpoint_qid(field: str, index: dict[str, str]) -> str:
     if key in index:
         return index[key]
     kind = ess_field_kind(key) or inv_field_kind(key) or pv_field_kind(key)
-    if kind:
+    if kind == key:  # a qualified key names its device, never another one of the same kind
         for bind_key, qid in index.items():
             if (
                 ess_field_kind(bind_key) == kind

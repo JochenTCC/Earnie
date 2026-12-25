@@ -160,6 +160,7 @@ def _mappable_batteries_for_soc() -> list[dict]:
     """House + physical PS from components; fallback to planning battery list."""
     try:
         from house_config.components_store import load_components_document
+        from house_config.ess_bindings import live_battery_first
         from house_config.powerstation import ehal_mappable_batteries
         from runtime_store.persist_paths import resolve_components_json_path
 
@@ -169,7 +170,7 @@ def _mappable_batteries_for_soc() -> list[dict]:
             raw = doc.get("batteries") if isinstance(doc, dict) else []
             mapped = ehal_mappable_batteries(raw if isinstance(raw, list) else [])
             if mapped:
-                return mapped
+                return live_battery_first(mapped)
     except Exception as exc:  # noqa: BLE001
         logger.debug("SoC battery list from components failed: %s", exc)
     get_list = getattr(live.config, "get_battery_params_list", None)
