@@ -19,7 +19,7 @@ _BOOT = f"{time.time_ns()}"
 
 
 def pages() -> list[str]:
-    return ["cockpit", *(["monitor"] if is_expert() else []), "devices", "service", "backup"]
+    return ["cockpit", *(["monitor"] if is_expert() else []), "devices", "service", "backend", "backup"]
 
 
 def _attribution() -> dict[str, Any]:

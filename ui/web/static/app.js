@@ -471,6 +471,150 @@ $('service-silent').addEventListener('change', (e) => saveService({ kind: 'silen
 $('usage-on').addEventListener('change', (e) => saveService({ kind: 'usage_ping', on: e.target.checked }));
 for (const [id, event] of [['service-log', 'toggle'], ['service-log-levels', 'change'], ['service-log-refresh', 'click']]) $(id).addEventListener(event, () => run(loadServiceLog));
 
+// --- Smarthome-Backend -------------------------------------------------------------------------
+
+const backend = { data: null, chosen: null, drawn: null, scanned: false, busy: false };
+const AFTER_RESTART = 'earnie-after-restart';
+
+function showBackend(data) {
+  backend.data = data;
+  setText($('backend-title'), data.title);
+  setHtml($('backend-help'), paragraphs(data.help.split('\n\n')));
+  show($('backend-shadow'), data.shadow);
+  $('backend-status-card').hidden = !data.configured;
+  setHtml($('backend-status'), markdown(data.status));
+  setText($('backend-released'), data.released);
+  $('backend-callback').hidden = !data.callback;
+  setText($('backend-callback'), data.callback);
+  const choice = backend.chosen ?? data.active;
+  $('backend-access').hidden = !choice || Boolean(data.shadow);
+  $('backend-choose').hidden = Boolean(data.shadow);
+  setText($('backend-choose-title'), data.configured ? 'Backend ändern' : 'Backend suchen oder auswählen');
+  // Only a new choice draws the form: the page reloads on its own while someone is typing.
+  if (choice && backend.drawn !== choice) drawBackendForm(choice);
+  setHtml($('backend-manual'), Object.entries(data.labels).map(([key, label]) => `<button data-choose="${key}">${escapeHtml(label)}</button>`).join(''));
+  showBackendImport(data.import);
+}
+
+function drawBackendForm(choice, ip = null) {
+  const { data } = backend, form = data.forms[choice], switching = data.active && data.active !== choice;
+  backend.drawn = choice;
+  setText($('backend-access-title'), `Zugangsdaten: ${data.labels[choice]}`);
+  show($('backend-switch'), switching ? `Noch nicht gespeichert, aktiv ist weiter **${data.labels[data.active]}**. Mit dem Speichern wechselt Earnie zu **${data.labels[choice]}**.` : null);
+  $('backend-captions').innerHTML = form.captions.map((text) => `<p class="caption">${markdown(text)}</p>`).join('');
+  $('backend-form').innerHTML = form.fields.map((field) =>
+    `<label>${escapeHtml(field.label)} <input type="${field.type ?? 'text'}" name="${field.key}" value="${escapeHtml(field.key === 'ip' && ip ? ip : field.value)}" placeholder="${escapeHtml(field.placeholder ?? '')}" autocomplete="${field.type ? 'new-password' : 'off'}" autocapitalize="off" spellcheck="false">${field.help ? `<small class="caption">${escapeHtml(field.help)}</small>` : ''}</label>`).join('');
+  $('backend-conflicts').innerHTML = choice !== 'loxone' ? '' : data.conflicts.map(({ label, path, text }) =>
+    `<p class="notice warning">${markdown(text)}</p><button data-take-over="${escapeHtml(label)}">Zugangsdaten aus ${escapeHtml(path)} übernehmen</button>`).join('');
+  $('backend-verify').hidden = choice !== 'loxone' || data.active !== 'loxone';
+  $('backend-checks').replaceChildren();
+  $('backend-access').open = !data.configured || Boolean(switching) || data.recovery || Boolean(ip);
+}
+
+function showBackendImport(section) {
+  $('backend-import').hidden = !section;
+  if (!section) return;
+  $('import-note').hidden = !section.note;
+  setText($('import-note'), section.note);
+  $('import-loxone').hidden = Boolean(section.note);
+  if (section.note) return;
+  setHtml($('import-caption'), markdown(section.caption));
+  setHtml($('import-hint'), markdown(section.hint));
+  $('import-area-row').hidden = !section.areas;
+  if (!section.areas) return;
+  setText($('import-area-label'), section.area_label);
+  setText($('import-area-help'), section.area_help);
+  setHtml($('import-area'), `<option value="">Netzbereich wählen …</option>${section.areas.map(([key, label]) => `<option value="${escapeHtml(key)}">${escapeHtml(label)}</option>`).join('')}`);
+}
+
+async function loadBackend() {
+  showBackend(await api('api/backend/page'));
+  const message = sessionStorage.getItem(AFTER_RESTART);
+  if (message) {
+    sessionStorage.removeItem(AFTER_RESTART);
+    show($('backend-message'), message);
+  }
+  if (!backend.data.configured && !backend.data.shadow && !backend.scanned) {
+    $('backend-choose').open = true;
+    scanBackends(false);
+  }
+}
+
+// One action at a time, as in the daemon. A saving one ends with the restart of Earnie.
+async function backendJob(job) {
+  if (backend.busy) return null;
+  backend.busy = true;
+  const buttons = [...$('backend').querySelectorAll('button')];
+  for (const button of buttons) button.disabled = true;
+  show($('backend-error'), null);
+  show($('backend-message'), null);
+  try {
+    const data = await api('api/backend/job', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Earnie-Web': '1' }, body: JSON.stringify(job) });
+    show($('backend-message'), data.message);
+    if (data.restarting) {
+      $('backend-message').scrollIntoView({ block: 'center' });
+      sessionStorage.setItem(AFTER_RESTART, data.done);
+      await waitForRestart();
+    }
+    return data;
+  } catch (error) {
+    show($('backend-error'), error.message);
+    $('backend-error').scrollIntoView({ block: 'center' });
+    return null;
+  } finally {
+    backend.busy = false;
+    if (!state.restarting) for (const button of buttons) button.disabled = false;
+  }
+}
+
+async function scanBackends(active) {
+  backend.scanned = true;
+  $('backend-scanning').hidden = false;
+  setText($('backend-scanning'), active ? 'Erweiterte Suche inkl. OpenEMS-Portscan, das kann einige Minuten dauern …' : 'Suche nach Loxone / Home Assistant im Netzwerk …');
+  const found = await backendJob({ job: 'scan', active });
+  $('backend-scanning').hidden = true;
+  if (!found) return;
+  $('backend-hits').innerHTML = (found.nothing ? `<p class="notice warning">${markdown(found.nothing)}</p>` : '')
+    + found.hits.map((hit) => `<p>${markdown(hit.text)} <button data-choose="${hit.backend}" data-ip="${escapeHtml(hit.ip ?? '')}">Dieses Backend verwenden</button></p>`).join('')
+    + (found.ha_hint ? `<p class="notice">${markdown(found.ha_hint)}</p><button data-choose="ha">Home Assistant wählen</button>` : '');
+  $('backend-lan').hidden = !found.lan_hint;
+  setHtml($('backend-lan-hint'), markdown(found.lan_hint));
+  $('backend-active').hidden = !found.active_hint;
+  setText($('backend-active-hint'), found.active_hint);
+}
+
+$('backend').addEventListener('click', (event) => {
+  const { choose, ip, takeOver } = event.target.dataset;
+  if (choose) {
+    backend.chosen = choose;
+    $('backend-access').hidden = false;
+    drawBackendForm(choose, ip);
+    $('backend-access').open = true;
+    $('backend-access').scrollIntoView({ block: 'start' });
+  }
+  if (takeOver) backendJob({ job: 'take_over', label: takeOver });
+});
+$('backend-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  const { data, drawn } = backend;
+  if (data.active && data.active !== drawn && !confirm(`Earnie wechselt von ${data.labels[data.active]} zu ${data.labels[drawn]} und startet neu. Fortfahren?`)) return;
+  backendJob({ job: `save_${drawn}`, ...Object.fromEntries(new FormData(event.target)) });
+});
+$('backend-verify').addEventListener('click', async () => {
+  $('backend-checks').innerHTML = '<p class="caption">Lese konfigurierte Merker vom Miniserver …</p>';
+  const data = await backendJob({ job: 'verify' });
+  $('backend-checks').innerHTML = (data?.lines ?? []).map(([kind, text]) => `<p class="notice ${kind}">${markdown(text)}</p>`).join('');
+});
+$('backend-scan').addEventListener('click', () => scanBackends(false));
+$('backend-scan-active').addEventListener('click', () => scanBackends(true));
+$('backend-lan-save').addEventListener('click', async () => {
+  const saved = await backendJob({ job: 'save_lan', cidr: $('backend-cidr').value });
+  if (!saved) return;
+  await scanBackends(false);
+  show($('backend-message'), saved.message);
+});
+$('import-start').addEventListener('click', () => backendJob({ job: 'import', grid_area: $('import-area').value }));
+
 // --- backup, support package, contact ---------------------------------------------------------
 
 async function loadBackup() {
@@ -578,7 +722,7 @@ async function loadNotices() {
   $('shell-notices').innerHTML = list.map((n) => `<p class="notice ${escapeHtml(n.kind)}">${markdown(n.text)}</p>`).join('');
 }
 
-const TITLES = { cockpit: '🏡 Cockpit', monitor: '🔋 Monitor', devices: '🔌 Manuelle Geräte', service: '🛠️ Optimierer-Dienst', backup: '💾 Sichern' };
+const TITLES = { cockpit: '🏡 Cockpit', monitor: '🔋 Monitor', devices: '🔌 Manuelle Geräte', service: '🛠️ Optimierer-Dienst', backend: '📡 Smarthome-Backend', backup: '💾 Sichern' };
 function showFrame() {
   const { pages, attribution, links, sponsor } = state.meta;
   $('pages').innerHTML = pages.map((page) => `<a href="#${page}">${TITLES[page]}</a>`).join('');
@@ -591,6 +735,7 @@ const PAGES = {
   cockpit: { status: [loadCockpitLive], charts: [loadCockpitPage, loadCockpitSavings, loadNotices] },
   devices: { status: [], charts: [loadDevices, loadNotices] },
   service: { status: [loadServiceLog], charts: [loadService, loadNotices] },
+  backend: { status: [], charts: [loadBackend, loadNotices] },
   backup: { status: [], charts: [loadBackup, loadNotices] },
   monitor: { status: [loadMonitorLive], charts: [loadMonitorCharts, loadNotices] },
 };

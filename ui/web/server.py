@@ -112,6 +112,10 @@ class Builder:
     def run(self, request, build: Callable[[], Any]) -> bytes:
         return self._thread.submit(self._build, request, build).result()
 
+    def run_beside(self, request, build: Callable[[], Any]) -> bytes:
+        """In the thread of the caller; only for work that waits for another process."""
+        return self._build(request, build)
+
     def run_cached(self, request, key: Callable[[], tuple], build: Callable[[], Any]) -> bytes:
         return self._thread.submit(self._build_cached, request, key, build).result()
 
@@ -181,24 +185,29 @@ class _Handler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:  # noqa: N802
         if not self._host_ok():
             return
-        from ui.web import backup
+        from ui.web import backend, backup
 
         path = urlsplit(self.path).path
+        jobs = {"/api/backend/job": backend.run_job}
         uploads = {"/api/backup/import": backup.import_config, "/api/support/full": backup.full_package}
         files = {"/api/support/config": backup.config_only_zip}
-        if path != "/api/input" and path not in uploads and path not in files:
+        if path != "/api/input" and path not in {**jobs, **uploads, **files}:
             self._error(404, "Unbekannte Adresse.")
             return
         if self.headers.get(WRITE_HEADER) != "1":
             self._error(403, f"Header {WRITE_HEADER} fehlt.")
             return
         length = self.headers.get("Content-Length") or ""
-        limit = MAX_BODY_BYTES if path == "/api/input" else MAX_UPLOAD_BYTES
+        limit = MAX_UPLOAD_BYTES if path in {**uploads, **files} else MAX_BODY_BYTES
         if not length.isdecimal() or int(length) > limit:
             self.close_connection = True
             self._error(413, f"Eingabe ohne Länge oder größer als {limit // 1024} KB.")
             return
         raw = self.rfile.read(int(length))
+        if path in jobs:
+            # Not in the builder thread: other pages go on while a search runs for minutes.
+            self._guarded(lambda: self.builder.run_beside(self._request({}), lambda: jobs[path](raw)))
+            return
         if path in files:
             self._send_built_file(lambda: files[path](raw))
             return
@@ -219,7 +228,7 @@ class _Handler(BaseHTTPRequestHandler):
     # --- answers ----------------------------------------------------------------------------
 
     def _answer(self, path: str, params: dict[str, str]) -> None:
-        from ui.web import backup, devices, payload, service, shell
+        from ui.web import backend, backup, devices, payload, service, shell
 
         if path.startswith("/api/monitor/") and not is_expert():
             self._error(404, f"Den Monitor gibt es nur in der Expertenversion ({EXPERT_ENV}=1).")
@@ -239,6 +248,7 @@ class _Handler(BaseHTTPRequestHandler):
             "/api/service/page": service.page,
             "/api/service/log": lambda: service.log(params),
             "/api/backup/page": backup.page,
+            "/api/backend/page": backend.page,
             "/api/monitor/live": payload.monitor_live,
         }
         chart_answers = {

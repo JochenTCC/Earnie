@@ -3,8 +3,6 @@ from __future__ import annotations
 
 from typing import Any
 
-import streamlit as st
-
 import config
 from integrations.ehal_live import reset_adapter_cache
 from runtime_store.ehal_setup import (
@@ -17,7 +15,26 @@ from runtime_store.ehal_setup import (
     resolve_adapter_id,
 )
 from ui.flash import flash
+from ui.frontend import st
 from ui.house_config_io import load_main_config, save_main_config
+
+
+HA_CAPTION = (
+    "Home Assistant ruft Earnie auf (Telemetrie-Push und `status.json`, Port 8541) — "
+    "Earnie braucht dafür **keine** HA-URL und kein Token. Nächster Schritt: "
+    "**EHAL-Com → HA Push-Carrier → YAML-Paket** laden und in Home Assistant einbinden."
+)
+OPENEMS_CAPTION = "Zugangsdaten werden in `config.json` unter `ehal.openems` gespeichert."
+OPENEMS_URL_HELP = (
+    "Vollständige Base-URL inkl. Port, z. B. http://openems-edge:8084 "
+    "(Standard-Port 8084)."
+)
+OPENEMS_WALLBOX_CAPTION = (
+    "Wallboxen: die OpenEMS-Komponente steht je Wallbox im Binding "
+    "`set_evcs_max_current` (z. B. `evcs0/SetChargePowerLimit`)."
+)
+OPENEMS_SAVED = "OpenEMS-Zugang gespeichert (`ehal.backend=openems`)."
+HA_SAVED = "Home Assistant gewählt (`ehal.backend=ha`)."
 
 
 def _ehal_block(data: dict) -> dict[str, Any]:
@@ -74,10 +91,7 @@ def _render_openems_form_inputs(
             "OpenEMS Base-URL",
             key=f"{form_key}_base_url",
             value=str(openems.get("base_url") or "http://openems-edge:8084"),
-            help=(
-                "Vollständige Base-URL inkl. Port, z. B. http://openems-edge:8084 "
-                "(Standard-Port 8084)."
-            ),
+            help=OPENEMS_URL_HELP,
         ).strip()
         st.caption(
             "HTTP-Port weicht vom Standard ab? Port in der URL angeben "
@@ -99,10 +113,7 @@ def _render_openems_form_inputs(
             key=f"{form_key}_ess_component",
             value=str(openems.get("ess_component") or "ess0"),
         ).strip() or "ess0"
-        st.caption(
-            "Wallboxen: die OpenEMS-Komponente steht je Wallbox im Binding "
-            "`set_evcs_max_current` (z. B. `evcs0/SetChargePowerLimit`)."
-        )
+        st.caption(OPENEMS_WALLBOX_CAPTION)
         openems_default = default_adapter_id(BACKEND_OPENEMS)
         adapter_id = st.text_input(
             "adapter_id",
@@ -157,7 +168,7 @@ def render_openems_connection_form(*, form_key: str = "ehal_openems_form") -> No
     data = load_main_config()
     ehal = _ehal_block(data)
     openems = ehal.get("openems") if isinstance(ehal.get("openems"), dict) else {}
-    st.caption("Zugangsdaten werden in `config.json` unter `ehal.openems` gespeichert.")
+    st.caption(OPENEMS_CAPTION)
     values, submitted = _render_openems_form_inputs(form_key, ehal, openems)
 
     if not submitted:
@@ -167,7 +178,7 @@ def render_openems_connection_form(*, form_key: str = "ehal_openems_form") -> No
         st.error(error)
         return
     _persist_openems_connection(data, values)
-    flash("success", "OpenEMS-Zugang gespeichert (`ehal.backend=openems`).")
+    flash("success", OPENEMS_SAVED)
     st.session_state.pop("sb_chosen_backend", None)
     st.rerun()
 
@@ -199,11 +210,7 @@ def render_ha_connection_form(*, form_key: str = "ehal_ha_conn_form") -> None:
     data = load_main_config()
     ehal = _ehal_block(data)
     ha = ehal.get("ha") if isinstance(ehal.get("ha"), dict) else {}
-    st.caption(
-        "Home Assistant ruft Earnie auf (Telemetrie-Push und `status.json`, Port 8541) — "
-        "Earnie braucht dafür **keine** HA-URL und kein Token. Nächster Schritt: "
-        "**EHAL-Com → HA Push-Carrier → YAML-Paket** laden und in Home Assistant einbinden."
-    )
+    st.caption(HA_CAPTION)
     with st.form(form_key):
         adapter_id = st.text_input(
             "adapter_id",
@@ -216,6 +223,6 @@ def render_ha_connection_form(*, form_key: str = "ehal_ha_conn_form") -> None:
     if not submitted:
         return
     _persist_ha_connection(data, ha, adapter_id=adapter_id)
-    flash("success", "Home Assistant gewählt (`ehal.backend=ha`).")
+    flash("success", HA_SAVED)
     st.session_state.pop("sb_chosen_backend", None)
     st.rerun()

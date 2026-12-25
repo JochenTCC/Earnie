@@ -13,7 +13,7 @@ import pytest
 
 import config
 from runtime_store.optimize_request import OptimizeRequestError
-from ui.web import backup, payload, restart, service
+from ui.web import backup, jobs, payload, restart, service
 from ui.web.request import WebRequest, web_request
 from ui.web.server import MAX_UPLOAD_BYTES, WRITE_HEADER, WebServer
 
@@ -192,7 +192,7 @@ def test_import_runs_in_its_own_process_and_restarts_only_on_success(monkeypatch
         backup.import_config(b"no zip")
 
     def answer(code: int, text: bytes):
-        monkeypatch.setattr(backup.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, code, text, b"boom"))
+        monkeypatch.setattr(jobs.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, code, text, b"boom"))
 
     answer(1, b"")
     with pytest.raises(ValueError, match="abgebrochen"):

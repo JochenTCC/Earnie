@@ -1,8 +1,6 @@
 """Smarthome-Zugangsdaten: Loxone (.env) oder EHAL-Hub (config.json)."""
 from __future__ import annotations
 
-import streamlit as st
-
 import config
 from integrations.loxone_connectivity import (
     LoxoneCheck,
@@ -19,11 +17,17 @@ from runtime_store.dotenv_io import (
 from runtime_store.dotenv_loader import load_app_dotenv
 from runtime_store.persist_paths import resolve_dotenv_path
 from ui.flash import flash
+from ui.frontend import st
 from version import display_version
 
 # {form_key: ip} queued by the Smarthome-Backend scan ("Dieses Backend verwenden");
 # applied by render_loxone_credentials_form before its IP widget is created.
 LOXONE_IP_PENDING_KEY = "sb_loxone_ip_pending"
+
+LOXONE_IP_HELP = (
+    "IPv4-Adresse des Miniservers. Optionaler HTTP-Port mit Doppelpunkt, "
+    "z. B. 192.168.178.1:85 (Standard ohne Angabe: Port 80)."
+)
 
 
 def _save_loxone_credentials(
@@ -65,36 +69,43 @@ def _save_loxone_credentials(
     return None
 
 
+def loxone_conflict_text(path: str, canonical: str) -> str:
+    return (
+        f"Die Datei `{path}` enthält andere Loxone-Zugangsdaten als die "
+        f"aktive Datei `{canonical}`. Earnie verwendet **nur** `{canonical}`. "
+        "Wenn Sie die Zugangsdaten aus der anderen Datei meinen, übernehmen Sie sie "
+        "mit dem Button unten oder speichern Sie sie erneut im Formular."
+    )
+
+
+def take_over_loxone_dotenv(path: str, canonical: str) -> str:
+    """Copy the credentials of another .env into the active one; returns the success text."""
+    import_loxone_dotenv_from(path)
+    load_app_dotenv(override=True)
+    config.reinit_config(require_loxone_credentials=True)
+    from runtime_store.loxone_auth_error import clear_loxone_auth_error
+
+    clear_loxone_auth_error()
+    return f"Zugangsdaten aus `{path}` nach `{canonical}` übernommen."
+
+
 def _render_loxone_dotenv_conflict_hint() -> None:
     conflict = loxone_dotenv_conflict()
     if not conflict:
         return
     canonical = conflict["canonical_path"]
     for item in conflict["conflicts"]:
-        st.warning(
-            f"Die Datei `{item['path']}` enthält andere Loxone-Zugangsdaten als die "
-            f"aktive Datei `{canonical}`. Earnie verwendet **nur** `{canonical}`. "
-            "Wenn Sie die Zugangsdaten aus der anderen Datei meinen, übernehmen Sie sie "
-            "mit dem Button unten oder speichern Sie sie erneut im Formular."
-        )
+        st.warning(loxone_conflict_text(item["path"], canonical))
         if st.button(
             f"Zugangsdaten aus `{item['path']}` übernehmen",
             key=f"import_loxone_dotenv_{item['label']}",
         ):
             try:
-                import_loxone_dotenv_from(item["path"])
+                text = take_over_loxone_dotenv(item["path"], canonical)
             except (ValueError, OSError) as exc:
                 st.error(str(exc))
                 return
-            load_app_dotenv(override=True)
-            config.reinit_config(require_loxone_credentials=True)
-            from runtime_store.loxone_auth_error import clear_loxone_auth_error
-
-            clear_loxone_auth_error()
-            flash(
-                "success",
-                f"Zugangsdaten aus `{item['path']}` nach `{canonical}` übernommen.",
-            )
+            flash("success", text)
             st.rerun()
 
 
@@ -123,10 +134,7 @@ def render_loxone_credentials_form(
             "Miniserver-IP",
             key=ip_key,
             placeholder="192.168.178.1",
-            help=(
-                "IPv4-Adresse des Miniservers. Optionaler HTTP-Port mit Doppelpunkt, "
-                "z. B. 192.168.178.1:85 (Standard ohne Angabe: Port 80)."
-            ),
+            help=LOXONE_IP_HELP,
         )
         st.caption(
             "HTTP-Port weicht vom Standard ab? IP mit Port eingeben "
@@ -163,19 +171,18 @@ def run_loxone_setup_verify() -> tuple[bool, list[LoxoneCheck]]:
     return verify_loxone_setup()
 
 
-def display_loxone_verify_results(ok: bool, results: list[LoxoneCheck]) -> None:
-    """Zeigt Ergebnisse von run_loxone_setup_verify in Streamlit."""
+def loxone_verify_lines(ok: bool, results: list[LoxoneCheck]) -> list[tuple[str, str]]:
+    """(kind, text) per check and the summary; a success clears the stored auth error."""
+    lines = []
     for item in results:
         target = f" ({item.io_name})" if item.io_name else ""
-        line = f"**{item.label}**{target}: {item.detail}"
-        if item.passed:
-            st.success(line)
-        elif item.severity == "warning":
-            st.warning(line)
-        else:
-            st.error(line)
+        failed_kind = "warning" if item.severity == "warning" else "error"
+        lines.append((
+            "success" if item.passed else failed_kind,
+            f"**{item.label}**{target}: {item.detail}",
+        ))
     if ok:
-        st.success("Alle Loxone-Prüfungen erfolgreich.")
+        lines.append(("success", "Alle Loxone-Prüfungen erfolgreich."))
         from runtime_store.loxone_auth_error import clear_loxone_auth_error
 
         clear_loxone_auth_error()
@@ -183,7 +190,14 @@ def display_loxone_verify_results(ok: bool, results: list[LoxoneCheck]) -> None:
         failed = sum(
             1 for item in results if not item.passed and item.severity != "warning"
         )
-        st.error(f"{failed} von {len(results)} Prüfungen fehlgeschlagen.")
+        lines.append(("error", f"{failed} von {len(results)} Prüfungen fehlgeschlagen."))
+    return lines
+
+
+def display_loxone_verify_results(ok: bool, results: list[LoxoneCheck]) -> None:
+    """Zeigt Ergebnisse von run_loxone_setup_verify in Streamlit."""
+    for kind, text in loxone_verify_lines(ok, results):
+        {"success": st.success, "warning": st.warning, "error": st.error}[kind](text)
 
 
 def render_loxone_verify_results(*, button_key: str = "loxone_verify_button") -> None:

@@ -53,7 +53,7 @@ def main() -> None:
 
     from ui import s2_viewport
     from ui.chart_account_view import ANCHOR_NOW
-    from ui.web import backup, devices, payload, service, shell
+    from ui.web import backend, backup, devices, payload, service, shell
     from ui.web.figure import plain
     from ui.web.request import WebRequest, web_request
 
@@ -70,6 +70,7 @@ def main() -> None:
                 "devices": devices.page,
                 "service": service.page,
                 "backup": backup.page,
+                "backend": backend.page,
                 "monitor_live": payload.monitor_live,
                 "now": lambda: payload.monitor_charts({}),
                 "anchor_now": lambda: payload.monitor_charts({"anchor": ANCHOR_NOW}),

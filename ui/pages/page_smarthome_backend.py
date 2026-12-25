@@ -9,8 +9,6 @@ from __future__ import annotations
 
 import os
 
-import streamlit as st
-
 from integrations.ha_supervisor import is_homeassistant_addon_context
 from integrations.integration_scanner import (
     DiscoveredBackend,
@@ -34,6 +32,7 @@ from ui.ehal_connection import (
     render_openems_connection_form,
 )
 from ui.flash import flash
+from ui.frontend import st
 from ui.help_hint import render_page_title_with_help
 from ui.setup_dotenv import (
     LOXONE_IP_PENDING_KEY,
@@ -47,6 +46,52 @@ _SB_HELP = (
     "OpenEMS) für den Live-Betrieb. Ohne Backend bleiben EHAL-Com, "
     "Optimierer-Dienst und der automatische Verbraucher-/EHAL-Import deaktiviert."
 )
+
+PAGE_TITLE = "📡 Smarthome-Backend"
+RELEASED_CAPTION = "EHAL-Com und Optimierer-Dienst sind freigeschaltet."
+NOTHING_FOUND = (
+    "Kein Smarthome-Backend gefunden. Bis zur Auswahl bleiben der "
+    "automatische Verbraucher-/EHAL-Import sowie EHAL-Com und "
+    "Optimierer-Dienst deaktiviert."
+)
+LAN_SUBNET_HINT = (
+    "Die Container-IP liegt im Docker-Bereich (`172.16.0.0/12`). "
+    "Ohne Heimnetz-Angabe würde eine erweiterte Suche das Docker-Netz "
+    "scannen. Bitte LAN-CIDR eintragen (z. B. `192.168.178.0/24`) — "
+    "siehe Dokumentation *Einrichtung → Container-Betrieb*."
+)
+LAN_SUBNET_INVALID = "Ungültig — erwartet wird z. B. `192.168.178.0/24`."
+BRIDGE_HA_HINT = (
+    "Im Docker-Bridge-Netz erreicht mDNS oft kein Home Assistant. Das ist für Earnie "
+    "unkritisch: Home Assistant ruft Earnie auf, es braucht keine URL und kein Token. "
+    "Home Assistant direkt wählen "
+    "(Hinweis in der Doku: *Einrichtung → Container-Betrieb*)."
+)
+ACTIVE_SCAN_HINT = (
+    "Zusätzlich per aktivem Portscan nach OpenEMS suchen? Kann im "
+    "Heimnetz Firewall-/IDS-Warnungen auslösen (z. B. UniFi)."
+)
+
+
+def no_import_text(backend: str) -> str:
+    return (
+        "Automatischer Verbraucher-/EHAL-Import ist für "
+        f"{backend_label(backend)} noch nicht verfügbar."
+    )
+
+
+def shadow_caption(config_readonly: bool) -> str:
+    if config_readonly:
+        return (
+            "Struktur-Scan, Greenfield-Import und Backend-Wechsel sind im "
+            "Shadow-Modus deaktiviert (Konfiguration schreibgeschützt)."
+        )
+    return (
+        "Struktur-Scan, Greenfield-Import und Backend-Wechsel sind im "
+        "Shadow-Modus deaktiviert (Feed-Replay, kein Backend-Zugriff); "
+        "die lokale Config ist schreibbar."
+    )
+
 
 _KIND_TO_BACKEND = {
     "loxone": BACKEND_LOXONE,
@@ -97,12 +142,7 @@ def _render_lan_subnet_prompt() -> None:
     """H9: ask for LAN CIDR when active scan would hit a Docker subnet."""
     if resolve_scan_hosts() is not None:
         return
-    st.warning(
-        "Die Container-IP liegt im Docker-Bereich (`172.16.0.0/12`). "
-        "Ohne Heimnetz-Angabe würde eine erweiterte Suche das Docker-Netz "
-        "scannen. Bitte LAN-CIDR eintragen (z. B. `192.168.178.0/24`) — "
-        "siehe Dokumentation *Einrichtung → Container-Betrieb*."
-    )
+    st.warning(LAN_SUBNET_HINT)
     cidr = st.text_input(
         "Heimnetz (CIDR /24)",
         value=os.environ.get("EARNIE_LAN_SUBNET", ""),
@@ -112,7 +152,7 @@ def _render_lan_subnet_prompt() -> None:
     )
     if st.button("LAN-Subnet übernehmen", key="sb_lan_subnet_save"):
         if parse_lan_subnet_cidr(cidr) is None:
-            st.error("Ungültig — erwartet wird z. B. `192.168.178.0/24`.")
+            st.error(LAN_SUBNET_INVALID)
             return
         try:
             _persist_lan_subnet(cidr)
@@ -139,10 +179,7 @@ def _render_backend_import_section(backend: str) -> None:
 
         render_greenfield_import_section()
     else:
-        st.caption(
-            "Automatischer Verbraucher-/EHAL-Import ist für "
-            f"{backend_label(backend)} noch nicht verfügbar."
-        )
+        st.caption(no_import_text(backend))
 
 
 def _credentials_expander_expanded(backend: str) -> bool:
@@ -161,7 +198,7 @@ def _render_configured_summary(*, allow_change: bool = True) -> None:
     """
     backend = active_ehal_backend()
     st.success(f"Smarthome-Backend verbunden: **{backend_label(backend)}**")
-    st.caption("EHAL-Com und Optimierer-Dienst sind freigeschaltet.")
+    st.caption(RELEASED_CAPTION)
     if backend == BACKEND_LOXONE:
         _render_miniserver_callback_caption()
     # Top-level Anbindung is only for first-run credentials; after connect, keep
@@ -222,11 +259,7 @@ def _select_hit(hit: DiscoveredBackend) -> None:
 
 def _render_scan_results(results: list[DiscoveredBackend]) -> None:
     if not results:
-        st.warning(
-            "Kein Smarthome-Backend gefunden. Bis zur Auswahl bleiben der "
-            "automatische Verbraucher-/EHAL-Import sowie EHAL-Com und "
-            "Optimierer-Dienst deaktiviert."
-        )
+        st.warning(NOTHING_FOUND)
         return
     if len(results) == 1:
         hit = results[0]
@@ -283,12 +316,7 @@ def _render_credentials_step(backend: str) -> None:
 
 def _render_bridge_ha_shortcut() -> None:
     """H8: empty mDNS on Docker bridge → offer Home Assistant without Manuelle Auswahl."""
-    st.info(
-        "Im Docker-Bridge-Netz erreicht mDNS oft kein Home Assistant. Das ist für Earnie "
-        "unkritisch: Home Assistant ruft Earnie auf, es braucht keine URL und kein Token. "
-        "Home Assistant direkt wählen "
-        "(Hinweis in der Doku: *Einrichtung → Container-Betrieb*)."
-    )
+    st.info(BRIDGE_HA_HINT)
     render_ha_connection_form(form_key="sb_ha_bridge_form")
 
 
@@ -309,10 +337,7 @@ def _initial_scan(*, auto_scan: bool) -> bool:
 def _render_active_scan_offer() -> None:
     """Empty passive scan: offer the active OpenEMS port scan (needs a LAN subnet)."""
     can_active = resolve_scan_hosts() is not None
-    st.caption(
-        "Zusätzlich per aktivem Portscan nach OpenEMS suchen? Kann im "
-        "Heimnetz Firewall-/IDS-Warnungen auslösen (z. B. UniFi)."
-    )
+    st.caption(ACTIVE_SCAN_HINT)
     if can_active and st.button(
         "Erweiterte Suche (inkl. OpenEMS-Portscan)", key="sb_active_scan_button"
     ):
@@ -361,7 +386,7 @@ def _render_discovery_flow(*, auto_scan: bool = True) -> None:
 
 def render() -> None:
     render_page_title_with_help(
-        "📡 Smarthome-Backend",
+        PAGE_TITLE,
         _SB_HELP,
         key="smarthome_backend_help",
         page_docs_key="smarthome-backend",
@@ -372,17 +397,7 @@ def render() -> None:
         from ui.shadow_banner import render_shadow_feed_connection_note
 
         render_shadow_feed_connection_note()
-        if is_shadow_config_readonly():
-            st.caption(
-                "Struktur-Scan, Greenfield-Import und Backend-Wechsel sind im "
-                "Shadow-Modus deaktiviert (Konfiguration schreibgeschützt)."
-            )
-        else:
-            st.caption(
-                "Struktur-Scan, Greenfield-Import und Backend-Wechsel sind im "
-                "Shadow-Modus deaktiviert (Feed-Replay, kein Backend-Zugriff); "
-                "die lokale Config ist schreibbar."
-            )
+        st.caption(shadow_caption(is_shadow_config_readonly()))
         if is_sb_configured():
             _render_configured_summary(allow_change=False)
         return

@@ -4,7 +4,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-import streamlit as st
+from ui.frontend import st
 
 import config
 

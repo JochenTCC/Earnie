@@ -27,7 +27,7 @@ Wrong values stop the start.
 | 1 | Cockpit, page frame (notices, attribution, links), start without Streamlit | done 2026-12-25 |
 | 2 | Manual devices (`page_devices`, web: `ui/web/devices.py`) | done 2026-12-25 |
 | 3 | Optimizer service (`page_daemon`, web: `ui/web/service.py`) and the sidebar as a page: backup, support package, contact (`ui/web/backup.py`) | done 2026-12-25 |
-| 4 | Smarthome backend (`page_smarthome_backend`) | open |
+| 4 | Smarthome backend (`page_smarthome_backend`, web: `ui/web/backend.py`) | done 2026-12-25 |
 | 5 | EHAL-Com (`page_loxone_debug`) | open |
 | 6 | House configurator (`page_house_config`) | open |
 | 7 | Setup assistant (`page_setup_assistant`), first start without a configuration | open |
@@ -62,6 +62,16 @@ Memory after page 1 (PC lab, started with `EARNIE_UI=web`, right after a browser
 - **Uploads:** raw bytes, at most 25 MB. A support request is one line of JSON (texts, file names and sizes) followed by the files.
 - **Support package:** the charts of the running window are always included (Streamlit: only when the Monitor was open). When they cannot be built, the package is written without them and the page says why.
 - **Contact form:** Earnie only builds the link to GitHub or the mail; it sends nothing.
+
+## Smarthome backend
+
+- **Passwords never go to the browser**, only "set" or "missing". An empty password field keeps the stored one, but only for the same address and user: the page has no login, and otherwise anyone in the home network could have the password sent to an address of their own.
+- **Actions in a process of their own** (`scripts/smarthome_job.py`, `ui/web/backend_jobs.py`): search, test, save, import. One at a time, outside the builder thread, so other pages answer while a port scan runs for minutes. The input goes through stdin, never through arguments or the log.
+- **Saving restarts Earnie:** the daemon reads `.env` and clears a stored Loxone login error only at its start. The restart is checked before anything is written.
+- **All or nothing:** when a saving action fails, or Earnie would refuse to start with its result (pending migration), every file is put back. Known case: a Loxone import that finds a pool filter or binds a wallbox writes the format before `dm4.pool_filter` / `dm6.wallbox_charger_keys`.
+- **Switching the backend** asks for confirmation (Streamlit: no question). The connection test is also offered once Loxone is connected (Streamlit: only while choosing a backend).
+- **Import:** the button is always active for Loxone; an unreachable Miniserver is reported after the click (Streamlit probes it with every page visit).
+- **Shadow mode:** no actions, not even editing the credentials (Streamlit allows that with a writable configuration).
 
 ## Left out of the Cockpit
 

@@ -9,8 +9,6 @@ from __future__ import annotations
 import json
 import logging
 import re
-import subprocess
-import sys
 from pathlib import Path
 from typing import Any
 
@@ -19,7 +17,6 @@ from integrations import ehal_live
 from runtime_store.config_pack import build_config_pack_bytes, default_pack_filename
 from runtime_store.debug_dump_archive import resolve_output_dir
 from runtime_store.live_display_loader import load_live_display_snapshot
-from runtime_store.main_daemon import project_root
 from runtime_store.sponsoring import is_opted_out, set_opt_out
 from ui import config_pack as pack
 from ui import info_sidebar, sponsor_button
@@ -29,6 +26,7 @@ from ui.frontend import st
 from ui.github_issue_url import ISSUE_KIND_LABELS, build_github_issue_url
 from ui.s2_viewport import resolve_s2_span
 from ui.simulation_results import SESSION_LIVE_DISPLAY_BUNDLE
+from ui.web.jobs import run_script
 from ui.web.panels import flag
 from ui.web.restart import restart_soon
 from ui.web.service import RESTARTING
@@ -66,20 +64,7 @@ def config_zip() -> tuple[str, bytes]:
 
 def import_config(payload: bytes) -> dict[str, Any]:
     """Import in a process of its own (``scripts/import_config_pack.py``), then restart."""
-    try:
-        done = subprocess.run(
-            [sys.executable, "-m", "scripts.import_config_pack"],
-            input=payload, capture_output=True, cwd=project_root(), timeout=_IMPORT_TIMEOUT_SEC, check=False,
-        )
-    except subprocess.TimeoutExpired as exc:
-        raise ValueError(f"Der Import hat nach {_IMPORT_TIMEOUT_SEC} s nicht geantwortet.") from exc
-    lines = done.stdout.decode("utf-8", errors="replace").strip().splitlines()
-    if done.returncode != 0 or not lines:
-        logger.error("config pack import failed: %s", done.stderr.decode("utf-8", errors="replace")[-4000:])
-        raise ValueError("Der Import ist abgebrochen, Details stehen im Log.")
-    answer = json.loads(lines[-1])
-    if "error" in answer:
-        raise ValueError(answer["error"])
+    answer = run_script("scripts.import_config_pack", payload, timeout_sec=_IMPORT_TIMEOUT_SEC, name="Der Import")
     restart_soon()
     return {"message": f"Importiert: {len(answer['written'])} Datei(en). {RESTARTING}", "restarting": True}
 

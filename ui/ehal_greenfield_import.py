@@ -5,8 +5,6 @@ import hashlib
 import time
 from typing import Any
 
-import streamlit as st
-
 import config
 from integrations.loxone_connectivity import (
     loxone_env_configured,
@@ -15,6 +13,7 @@ from integrations.loxone_connectivity import (
 from integrations.loxone_greenfield_import import run_greenfield_import
 from integrations.loxone_structure import LoxoneStructureError, fetch_loxapp3_json
 from ui.doc_links import docs_blob_url
+from ui.frontend import st
 from ui.house_config_io import load_house_profiles, save_house_profiles
 
 _SESSION_WIZARD = "greenfield_loxone_wizard"
@@ -46,6 +45,18 @@ _IMPORT_SAVED_FLASH = (
     "Loxone-Import gespeichert. Entities/Bindings sind gesetzt — "
     "**Signalliste** auf **EHAL-Com** prüfen, angelegte Verbraucher "
     "im **Hauskonfigurator** prüfen und Parameter dort ergänzen."
+)
+
+IMPORT_CAPTION = (
+    "Liest `LoxAPP3.json`, prüft `Earnie_*` gegen LoxAPP3-Control-Namen "
+    "(inkl. Prefix+Slug, z. B. `Earnie_Verbraucher_Waschmaschine_Leistung`), "
+    "legt typisierte Verbraucher an und merged EFM-Zähler. "
+    f"[Namenskonvention]({_SIGNALE_URL})."
+)
+GRID_AREA_LABEL = "Netzbereich (Netznutzung) für das neue Hausprofil"
+GRID_AREA_HELP = (
+    "Der Import legt ein neues Hausprofil an; der Netzbereich ist Pflicht. "
+    "Einen eigenen Arbeitspreis danach im Hauskonfigurator unter Standort eintragen."
 )
 
 
@@ -154,12 +165,7 @@ def render_greenfield_import_section() -> None:
     access_ok, access_hint = _loxone_import_access()
 
     st.subheader("Loxone-Import")
-    st.caption(
-        "Liest `LoxAPP3.json`, prüft `Earnie_*` gegen LoxAPP3-Control-Namen "
-        "(inkl. Prefix+Slug, z. B. `Earnie_Verbraucher_Waschmaschine_Leistung`), "
-        "legt typisierte Verbraucher an und merged EFM-Zähler. "
-        f"[Namenskonvention]({_SIGNALE_URL})."
-    )
+    st.caption(IMPORT_CAPTION)
     st.info(_IMPORT_HINT)
     if not access_ok and access_hint:
         st.warning(access_hint)
@@ -205,24 +211,28 @@ def _render_last_import_result() -> None:
         _show_report(report)
 
 
-def _render_new_profile_grid_area() -> tuple[str | None, bool]:
-    """No house profile yet: the import creates one and needs its grid area (no default)."""
+def new_profile_grid_areas() -> dict[str, dict] | None:
+    """Grid areas to choose from; None when a house profile exists and none is needed."""
     if (load_house_profiles().get("profiles") or {}):
-        return None, True
+        return None
     from house_config.tared_tariffs import grid_area_view
     from runtime_store.persist_paths import resolve_grid_fees_json_path
 
-    areas = grid_area_view(resolve_grid_fees_json_path())["areas"]
+    return grid_area_view(resolve_grid_fees_json_path())["areas"]
+
+
+def _render_new_profile_grid_area() -> tuple[str | None, bool]:
+    """No house profile yet: the import creates one and needs its grid area (no default)."""
+    areas = new_profile_grid_areas()
+    if areas is None:
+        return None, True
     area_id = st.selectbox(
-        "Netzbereich (Netznutzung) für das neue Hausprofil",
+        GRID_AREA_LABEL,
         options=list(areas),
         index=None,
         placeholder="Netzbereich wählen …",
         format_func=lambda key: areas[key]["label"],
-        help=(
-            "Der Import legt ein neues Hausprofil an; der Netzbereich ist Pflicht. "
-            "Einen eigenen Arbeitspreis danach im Hauskonfigurator unter Standort eintragen."
-        ),
+        help=GRID_AREA_HELP,
         key=_GRID_AREA_KEY,
     )
     if area_id is None:
@@ -231,7 +241,11 @@ def _render_new_profile_grid_area() -> tuple[str | None, bool]:
     return str(area_id), True
 
 
-def _run_import(grid_area_id: str | None) -> None:
+def import_from_miniserver(grid_area_id: str | None) -> dict[str, Any]:
+    """Read the Miniserver, write house profiles and backend; returns the report.
+
+    ``ValueError`` with the text for the user when nothing was saved.
+    """
     from runtime_store.ehal_setup import BACKEND_LOXONE
     from ui.ehal_connection import persist_ehal_backend
 
@@ -239,31 +253,36 @@ def _run_import(grid_area_id: str | None) -> None:
     user = str(config.get("LOXONE_USER") or "").strip()
     password = str(config.get("LOXONE_PASS") or "")
     if not host or not user:
-        st.error("Loxone-Zugangsdaten fehlen (LOXONE_IP / LOXONE_USER in .env).")
-        return
+        raise ValueError("Loxone-Zugangsdaten fehlen (LOXONE_IP / LOXONE_USER in .env).")
     try:
         doc = fetch_loxapp3_json(host=host, username=user, password=password)
     except LoxoneStructureError as exc:
-        st.error(f"LoxAPP3 konnte nicht geladen werden: {exc}")
-        return
+        raise ValueError(f"LoxAPP3 konnte nicht geladen werden: {exc}") from exc
     house = load_house_profiles()
     try:
-        with st.spinner("Loxone-Import (Probe + Merker + EFM)…"):
-            result = run_greenfield_import(
-                doc,
-                house,
-                probe_host=host,
-                probe_username=user,
-                probe_password=password,
-                grid_area_id=grid_area_id,
-            )
+        result = run_greenfield_import(
+            doc,
+            house,
+            probe_host=host,
+            probe_username=user,
+            probe_password=password,
+            grid_area_id=grid_area_id,
+        )
     except (ValueError, OSError) as exc:
-        st.error(f"Loxone-Import fehlgeschlagen — nichts gespeichert: {exc}")
-        return
+        raise ValueError(f"Loxone-Import fehlgeschlagen — nichts gespeichert: {exc}") from exc
     # Only after a successful import: house document and backend are written together.
     save_house_profiles(result["house_doc"])
     persist_ehal_backend(BACKEND_LOXONE)
-    report = result.get("report") or {}
+    return result.get("report") or {}
+
+
+def _run_import(grid_area_id: str | None) -> None:
+    try:
+        with st.spinner("Loxone-Import (Probe + Merker + EFM)…"):
+            report = import_from_miniserver(grid_area_id)
+    except ValueError as exc:
+        st.error(str(exc))
+        return
     st.session_state[_SESSION_LAST_REPORT] = report
     st.session_state[_SESSION_FLASH_OK] = True
     profile_id = str(report.get("profile_id") or "").strip()
@@ -281,13 +300,17 @@ def _run_import(grid_area_id: str | None) -> None:
 
 
 def _show_report(report: dict[str, Any]) -> None:
+    st.caption(report_text(report))
+
+
+def report_text(report: dict[str, Any]) -> str:
     matched = len(report.get("matched_markers") or [])
     created = len(report.get("created_consumers") or [])
     plant = len(report.get("plant_fields") or [])
     efm = len(report.get("efm_created") or [])
     clocks = len(report.get("alarm_clock_bound") or [])
     missing = len(report.get("probed_missing") or [])
-    st.caption(
+    return (
         f"Treffer: {matched} Merker · {created} Verbraucher angelegt · "
         f"{plant} Plant-Felder · {efm} EFM-Verbraucher · "
         f"{clocks} AlarmClock→FertigUm · {missing} Probe-404"

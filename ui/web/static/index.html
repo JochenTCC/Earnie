@@ -91,6 +91,39 @@
     <p class="notice warning" id="points-error" hidden></p><p class="amount" id="points-total"></p><table class="facts" id="points-rows"></table></section>
 </main>
 
+<main id="backend" hidden>
+  <h1 id="backend-title"></h1>
+  <details class="help"><summary>Was zeigt diese Seite?</summary><div id="backend-help"></div></details>
+  <p class="notice error" id="backend-error" role="alert" hidden></p>
+  <p class="notice" id="backend-message" role="status" hidden></p>
+  <p class="notice" id="backend-shadow" hidden></p>
+  <section class="card" id="backend-status-card"><p id="backend-status"></p><p class="caption" id="backend-released"></p><p class="caption" id="backend-callback"></p></section>
+  <details class="card" id="backend-access"><summary id="backend-access-title"></summary>
+    <p class="notice warning" id="backend-switch" hidden></p>
+    <div id="backend-captions"></div>
+    <div id="backend-conflicts"></div>
+    <form class="fields" id="backend-form" autocomplete="off"></form>
+    <div class="actions"><button id="backend-save" form="backend-form">Speichern und neu starten</button><button id="backend-verify">Verbindung testen</button></div>
+    <div id="backend-checks" role="status"></div>
+  </details>
+  <details class="card" id="backend-choose"><summary id="backend-choose-title"></summary>
+    <div class="actions"><button id="backend-scan">Im Netzwerk nach Backends suchen</button></div>
+    <p class="caption" id="backend-scanning" role="status" hidden></p>
+    <div id="backend-hits"></div>
+    <div id="backend-lan" hidden><p class="notice warning" id="backend-lan-hint"></p>
+      <div class="fields"><label>Heimnetz (CIDR /24) <input type="text" id="backend-cidr" placeholder="192.168.178.0/24"></label>
+        <div><button id="backend-lan-save">LAN-Subnet übernehmen</button></div></div></div>
+    <div id="backend-active" hidden><p class="caption" id="backend-active-hint"></p><button id="backend-scan-active">Erweiterte Suche (inkl. OpenEMS-Portscan)</button></div>
+    <h4>Manuelle Auswahl</h4><div class="actions" id="backend-manual"></div>
+  </details>
+  <section class="card" id="backend-import" hidden><h3>Automatischer Import</h3>
+    <p class="caption" id="import-note"></p>
+    <div id="import-loxone"><p class="caption" id="import-caption"></p><p class="notice" id="import-hint"></p>
+      <label id="import-area-row"><span id="import-area-label"></span> <select id="import-area"></select><small class="caption" id="import-area-help"></small></label>
+      <div class="actions"><button id="import-start">Loxone-Import</button></div></div>
+  </section>
+</main>
+
 <main id="backup" hidden>
   <h1>💾 Sichern &amp; Übertragen</h1>
   <p class="notice error" id="backup-error" role="alert" hidden></p>

@@ -26,11 +26,15 @@ def _replace_process() -> None:
     os.execv(sys.executable, [sys.executable, *sys.orig_argv[1:]])
 
 
-def restart_soon() -> None:
+def check_restart() -> None:
     """Raises ``ValueError`` when Earnie would not come up again."""
     plan = plan_for_active_config()
     if migration_blocks_normal_startup(plan):
         raise ValueError(daemon_refuse_message(plan))
+
+
+def restart_soon() -> None:
+    check_restart()
     timer = threading.Timer(_DELAY_SEC, _replace_process)
     timer.daemon = True
     timer.start()
