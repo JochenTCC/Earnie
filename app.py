@@ -72,14 +72,14 @@ if not _migration_mode and _config_error is None and is_shadow_mode():
 
 def _render_config_error_page(message: str) -> None:
     """Config does not load: show why and keep the config-pack import usable."""
-    from ui.config_pack import render_backup_transfer_sidebar
+    from ui.config_pack import render_config_pack_import_sidebar
 
     st.error(f"Die Konfiguration kann nicht geladen werden:\n\n{message}")
     st.info(
         "Korrigieren Sie die Konfigurationsdateien oder laden Sie in der Seitenleiste "
         "unter „Sichern & Übertragen“ ein gültiges Config-Paket (ZIP)."
     )
-    render_backup_transfer_sidebar(expanded=True)
+    render_config_pack_import_sidebar()
 
 
 def _render_downgrade_warning() -> None:

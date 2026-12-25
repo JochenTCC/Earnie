@@ -138,6 +138,31 @@ def _merge_passthrough_consumer_fields(original: dict, edited: dict) -> dict:
             merged["charging_schedule"] = sched
     return merged
 
+def _complete_pool_filter(item: dict) -> None:
+    """A device named "Pool-Filter" gets the reserved id: save it with all fields of a filter.
+
+    Without them ``dm4.pool_filter`` is pending and the optimizer does not start (CONF-2).
+    """
+    from house_config.migrate_pool_filter import POOL_FILTER_ID, complete_pool_filter_fields
+
+    if item.get("id") == POOL_FILTER_ID and item.get("type") == "generic":
+        complete_pool_filter_fields(item)
+
+def _new_pool_filter_notice(existing: dict, resolved: list[dict]) -> str | None:
+    """Text for the save that turns a device into the pool filter, else ``None``."""
+    from house_config.migrate_pool_filter import POOL_FILTER_ID
+
+    def has_filter(consumers) -> bool:
+        return any(c.get("id") == POOL_FILTER_ID for c in consumers or [])
+
+    if has_filter(existing.get("consumers")) or not has_filter(resolved):
+        return None
+    return (
+        "Der Name „Pool-Filter“ steht für den Pool-Filter mit Laufzeit aus der Poolsteuerung: "
+        "Earnie liest die restlichen Filterstunden aus dem Smarthome. Für ein gewöhnliches "
+        "Gerät einen anderen Namen wählen."
+    )
+
 def _resolve_consumer_ids(consumers: list[dict], edited: list[dict]) -> list[dict]:
     taken: set[str] = set()
     resolved: list[dict] = []
@@ -200,6 +225,7 @@ def _resolve_consumer_ids(consumers: list[dict], edited: list[dict]) -> list[dic
         else:
             item.pop(ID_LOCKED_KEY, None)
             item.pop(ID_PROVISIONAL_LABEL_KEY, None)
+        _complete_pool_filter(item)
         taken.add(consumer_id)
         from house_config.required_signal_activation import activate_consumer_required
 
@@ -296,6 +322,9 @@ def _perform_house_profile_save(
             flash("warning", links_warning)
         else:
             st.warning(links_warning)
+    filter_notice = _new_pool_filter_notice(existing, resolved)
+    if filter_notice:
+        flash("info", filter_notice)
     st.session_state[_SESSION_FILE_STAMP_KEY] = _house_profiles_file_stamp()
     if is_new:
         saved_profile = load_house_profiles().get("profiles", {}).get(profile_id, {})

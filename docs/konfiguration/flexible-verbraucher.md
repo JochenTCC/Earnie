@@ -637,6 +637,8 @@ Fehlt der Block, trägt das Formular die Vorschläge ein. Der Hauskonfigurator s
 
 Der Filter ist ein eigener Verbraucher `pool_filter`. Die Heizung bleibt ein separater Verbraucher, z. B. `pool` mit `daily_target_source: thermal`.
 
+Ein Verbraucher mit dem Namen „Pool-Filter“ bekommt im Hauskonfigurator diese Kennung und damit alle Felder unten; Earnie weist beim Speichern darauf hin. Für ein gewöhnliches Gerät einen anderen Namen wählen. Ohne das Signal `get_filter_remaining_hours` plant Earnie den Filter nicht.
+
 | Feld | Bedeutung |
 | ---- | --------- |
 | `daily_target_source` | `loxone_remaining_hours`: Ziel_kWh = `Sollstunden` × `nominal_power_kw` (Config-Enum-Name historisch) |

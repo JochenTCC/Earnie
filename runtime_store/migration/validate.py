@@ -30,6 +30,7 @@ def validate_migrated_docs(docs: Docs) -> None:
             components, path="components.json"
         )
         reject_if_needs_topology_migration(components, path="components.json")
+        _reject_invalid_wallboxes(components, docs.get("house_profiles.json"))
 
     house = docs.get("house_profiles.json")
     config = docs.get("config.json")
@@ -49,6 +50,14 @@ def validate_migrated_docs(docs: Docs) -> None:
             strip_legacy=False,
             migrate_secrets=False,
         )
+
+
+def _reject_invalid_wallboxes(components: dict[str, Any], house: Any) -> None:
+    """The wallboxes and their EVs must load: a 0-A wallbox stopped every start (CONF-8)."""
+    from house_config.wallboxes import WALLBOXES_KEY, check_wallbox_pairs, normalize_wallboxes
+
+    for wallbox in normalize_wallboxes(components.get(WALLBOXES_KEY)):
+        check_wallbox_pairs(house if isinstance(house, dict) else {}, wallbox)
 
 
 def _reject_legacy_grid_fee(house: dict[str, Any]) -> None:

@@ -23,6 +23,12 @@ Fix is **implemented** (code + tests + optional PATCH in `version.py`), but **pr
 
 ## Bugfix Verifications Pending (Do not remove this chapter — even if empty) + Testing Todos
 
+- [ ] **Bugfix — configuration: four ways into a start that fails** *(found and fixed 2026-12-25 in the code review)*. Tests: `tests/test_review_2026_12_config_regression.py`, `tests/apptest/test_pool_filter_name_apptest.py`.
+  - **EV without charging power:** the update to 2.8 wrote a wallbox with 0 A, and the configuration did not load any more. The migration asks for the power now, and its validation reads the wallboxes.
+  - **Error page:** the page for a configuration that does not load showed no upload field; the pack import works there again.
+  - **Device named "Pool-Filter":** the form saved it without the fields of a filter, and the optimizer stayed off after the next start. The save adds the fields and says that the name stands for the pool filter.
+  - **Filter start 0:00** became 10:00 in the migration.
+  - **Acceptance:** none beyond the tests.
 - [ ] **Bugfix — no plan at all in two situations** *(found and fixed 2026-12-25)*: the plan failed, and the house ran without control, when (1) a battery that Earnie does not control was full and PV was above the export cap, (2) two cars without a fixed wallbox did not fit on the free ones. PV above the cap can be curtailed in (1) now, targets in (2) may fall short at a price above every tariff. Tests: `tests/test_review_2026_12_milp_regression.py`.
   - **Acceptance:** no "no plan" entry in the log on a day with one of these situations.
 - [ ] **Bugfix — a controlled consumer counted twice on Home Assistant** *(found and fixed 2026-12-25)*: only the heating rod's power left the base load; an EV, heat pump or pool stayed in the base load of the running quarter hour and of `cons_data`, next to its planned power. PV surplus charging switched on and off every quarter hour. Every measured consumer now leaves the base load. Tests: `tests/test_review_2026_12_flex_base_load_regression.py`.
