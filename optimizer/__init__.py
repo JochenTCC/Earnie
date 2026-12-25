@@ -447,9 +447,11 @@ def _book_house_states(
     active: list,
     consumer_powers: dict[str, float],
     live_flex_kw: dict[str, float] | None,
-    interval_h: float,
 ) -> None:
-    """House temperature after this slot, where the next cycle's heat plan starts."""
+    """House temperature after this slot, where the next cycle's heat plan starts.
+
+    Always the whole slot: a second run in the same slot starts from the slot's first state again.
+    """
     from .thermal_flex_base import is_thermal_flex_consumer
     from .thermal_live_carry import STATE_KEY, next_house_states
 
@@ -467,7 +469,7 @@ def _book_house_states(
             )
             for c in heat_pumps
         },
-        interval_h=interval_h,
+        interval_h=schedule.optimization_interval_hours(),
     )
 
 
@@ -526,7 +528,7 @@ def register_consumer_delivery(
     state["charging_sessions"] = sessions
     state["generic_flex_run"] = generic_flex_run
     _update_plug_cycle_after_delivery(state, active, charging_contexts, sessions)
-    _book_house_states(state, active, consumer_powers, live_flex_kw, interval_h)
+    _book_house_states(state, active, consumer_powers, live_flex_kw)
     _save_consumer_state(state)
     return compliance
 
