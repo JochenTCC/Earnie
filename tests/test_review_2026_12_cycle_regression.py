@@ -9,6 +9,7 @@ import threading
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -217,7 +218,7 @@ def test_lox4_the_cycle_releases_after_its_writes(ledger, monkeypatch) -> None:
     monkeypatch.setattr(ehal_live, "is_ha_backend", lambda: True)
     monkeypatch.setattr(writes, "_write_network_setpoints", lambda *_a: [])
     write_field(MODE, 1.0)
-    writes.dispatch_setpoints(None, None, None, None)
+    writes.dispatch_setpoints(SimpleNamespace(export_cap=None), None, None, None)
     assert load_published() == {MODE: 0.0}
 
 

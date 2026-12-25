@@ -303,7 +303,7 @@ def test_the_cycle_reports_its_setpoint_writes(plant, monkeypatch) -> None:
     monkeypatch.setattr(RELEASE, "_released", True)
     monkeypatch.setattr("runtime_store.shadow.hooks.should_invoke_setpoint_writes", lambda **_kw: True)
     monkeypatch.setattr(writes, "_write_network_setpoints", lambda *_a: [])
-    writes.dispatch_setpoints(None, None, None, None)
+    writes.dispatch_setpoints(SimpleNamespace(export_cap=None), None, None, None)
     assert RELEASE._released is False
 
 
