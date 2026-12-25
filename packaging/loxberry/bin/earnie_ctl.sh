@@ -29,9 +29,9 @@ do_pull() {
     fi
     cd "$COMPOSE_DIR" || exit 1
     /usr/bin/docker compose pull
+    # Replaces the container only when the image or the compose file changed.
     /usr/bin/docker compose up -d --remove-orphans
   fi
-  systemctl restart "$SERVICE"
 }
 
 case "$ACTION" in
@@ -46,6 +46,7 @@ case "$ACTION" in
     ;;
   pull)
     do_pull
+    systemctl restart "$SERVICE"
     ;;
   auto-pull)
     # Daily timer: only stable/prerelease with EARNIE_AUTO_UPDATE=1. Never for pinned.

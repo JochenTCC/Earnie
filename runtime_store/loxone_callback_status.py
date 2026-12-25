@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import threading
 from datetime import datetime, timezone
 from typing import Any
 
@@ -16,6 +17,9 @@ from runtime_store.persist_paths import runtime_path
 logger = logging.getLogger(__name__)
 
 CALLBACK_FILENAME = "loxone_last_callback.json"
+
+# The listener answers every request in its own thread.
+_record_lock = threading.Lock()
 
 
 def _callback_path() -> str:
@@ -47,7 +51,11 @@ def record_loxone_callback(client_ip: str, *, status_json: bool = False) -> None
     ``heartbeat_earnie``). Other callbacks (heartbeat push) keep the previous
     ``status_json_ts``.
     """
-    ip = str(client_ip or "").strip() or "?"
+    with _record_lock:
+        _record(str(client_ip or "").strip() or "?", status_json)
+
+
+def _record(ip: str, status_json: bool) -> None:
     now = datetime.now(timezone.utc).isoformat()
     path = _callback_path()
     payload: dict[str, Any] = {"ts": now, "client_ip": ip}

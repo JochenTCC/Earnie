@@ -157,7 +157,9 @@ def _role_from_meter_meta(name: str, details_type: str) -> str:
         return ROLE_RESIDUAL
     if dtype == "storage" or "batter" in low:
         return ROLE_BATTERY
-    if "netz" in low or "grid" in low or dtype == "bidirectional":
+    # "Netzwerkschrank", "Netzteil Server" are devices, not the grid.
+    grid_name = low.replace("netzwerk", "").replace("netzteil", "")
+    if "netz" in grid_name or "grid" in low or dtype == "bidirectional":
         return ROLE_GRID
     if "pv" in low or "solar" in low or "produktion" in low or "erzeug" in low:
         return ROLE_PV
