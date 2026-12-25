@@ -6,7 +6,7 @@ scalar kWh bounds only.
 Import facade: the level model and the observability snapshots live in
 ``thermal_live_level`` / ``thermal_live_observability`` and are re-exported here. The
 observability code looks its inputs up through this module; patch other moved names in the
-sibling that uses them (see ``.cursor/rules/import-facades.mdc``).
+sibling that uses them (see ``.claude/rules/import-facades.md``).
 """
 from __future__ import annotations
 

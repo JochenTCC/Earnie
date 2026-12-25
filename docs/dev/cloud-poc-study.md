@@ -72,7 +72,7 @@ Ordered by priority.
    - Triage the 5 `consumption_tolerance` windows (diff 3.5 kWh each): 2025-01-04, 01-11,
      01-18, 12-20, 12-27, all Saturdays at 09:00. Check whether they also appear in the local
      run and which flexible consumer shifts 3.5 kWh; decide bug / intended / test data
-     (like `.cursor/skills/regression-triage/`).
+     (like `.claude/skills/regression-triage/`).
 2. **Make the result reproducible and comparable**
    - Decide how to handle the wall-clock CBC limit in the cloud: pin machine class, or raise /
      deterministically configure `cbc_strict_time_limit_sec`, and define an acceptance

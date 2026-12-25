@@ -5,7 +5,7 @@ Several Claude Code / Cursor sessions often work on this repo at the same time o
 1. **Test queue** – heavy test runs (pytest suite, regression suite) run one after another, machine-wide.
 2. **Shared checkout** – parallel sessions edit disjoint files and run targeted tests only; the parent session runs one joint full suite at the end.
 
-Rule for agents: `.cursor/rules/parallel-sessions.mdc`.
+These rules bind agents, too; `CLAUDE.md` has the short version.
 
 ## 1. Test queue (`scripts/suite_queue.py`)
 
@@ -58,6 +58,6 @@ Child sessions:
 
 Parent session: wait until every child reported, check `git status` for foreign changes, run the full suite and `scripts.run_regression` once, send red tests back to the owning session, then ask the user the commit target once for all changes.
 
-Work for another line (e.g. a cherry-pick onto `release/x.y`) is done in that line's clone, not here. Regression triage with `--compare-at` creates a temporary worktree under `..\earnie-compare-wt` and removes it afterwards (skill `regression-triage`).
+Work for another line (e.g. a cherry-pick onto `release/x.y`) is done in that line's clone, not here. Regression triage with `--compare-at` creates a temporary worktree under `..\earnie-compare-wt` and removes it afterwards; its bisect step needs a worktree too, but only after the user agreed in chat (skill `regression-triage`).
 
 After changing `requirements*.txt` / `pyproject.toml` dependencies, the shared venv changes for every session: say so and coordinate with the user before installing.

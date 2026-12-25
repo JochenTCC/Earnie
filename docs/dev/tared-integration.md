@@ -119,7 +119,7 @@ Status: **implemented** (see *Implementation notes* and *Done check* below). Bac
 6. **UI:** *Eigener Arbeitspreis* in the house profile (`ui/house_config_profile_thermal.py`, `_session.py`, `_save.py`) writes a user grid area through `tared.api` and selects it; tariff plausibility and `ui/setup_readiness.py` follow.
 7. **Old snapshots:** recorder replay and regression intake run the migration chain in memory on archived configs; a snapshot that would need an answer stops the case with a clear message (no guess). Goldens: only input digests change, metrics must not. Pull this step early, SUSI needs it too.
 8. **Seeds, schemas, fixtures:** `share/config/grid_fees.json` and `tariffs.json` get `tariff_format: 1`; example / minimal house profiles get an `area_id`; `house_profiles.schema.json` (`netznutzung`) and a new `user_grid_fees.schema.json`; new migration fixture `tests/fixtures/migration/v4_pre_tariff_track` (own base price, base `0`, gross user tariff without VAT rate) with golden; existing migration goldens move to data model 5.
-9. **Docs:** German `docs/konfiguration/preise.md`, `docs/referenz/tarife-quellen.md`, `docs/konfiguration/speichern-laden.md`; English `docs/workflow/config-migration.md` (tariff track active), rule `.cursor/rules/config-migration.mdc`, this file (format differences rows 5 and 6); release-notes draft with a *Migration* section (draft only, `.github/release-notes/drafts/`).
+9. **Docs:** German `docs/konfiguration/preise.md`, `docs/referenz/tarife-quellen.md`, `docs/konfiguration/speichern-laden.md`; English `docs/workflow/config-migration.md` (tariff track active), rule `.claude/rules/config-migration.md`, this file (format differences rows 5 and 6); release-notes draft with a *Migration* section (draft only, `.github/release-notes/drafts/`).
 
 ### Order
 
@@ -676,7 +676,7 @@ Status: **done** (2026-10-27; D1–D8 accepted, all as recommended; Earnie-TarEd
 ### Part B — Earnie (after the pin is raised)
 
 - **S1** Findings check: capability mapping (D4), which German Earnie-TarEd texts are missing or read oddly in Earnie's context.
-- **S2** Page `ui/pages/page_tariffs.py` *Tarife* (navigation, German), house-profile select, `PricingContext` from `tared_tariffs`, `render_editor` with prefix `earnie.tariffs` (rule `streamlit-ui-state.mdc`: `session_scope` per profile).
+- **S2** Page `ui/pages/page_tariffs.py` *Tarife* (navigation, German), house-profile select, `PricingContext` from `tared_tariffs`, `render_editor` with prefix `earnie.tariffs` (rule `streamlit-ui-state.md`: `session_scope` per profile).
 - **S3** Szenarienkonfigurator: link to the Tarife page (selected user tariff opened, scenario profile passed); preview through `render_preview` (D5); next-month warning for user tariffs links to the editor (D6); `render_tariff_parameter_preview` and its helpers go if no other caller is left.
 - **S4** Writes (D7): plausibility after save, delete guard naming the scenarios.
 - **S5** Tests: AppTest smoke for the Tarife page (create a fixed user tariff → file written with `user_` prefix and `tariff_format` → appears as *· Benutzertarif* in the Szenarienkonfigurator); fill TE1–TE3, TE5, TE6 gaps in the existing selection tests; Playwright path in `tests/apptest/e2e/` (open Tarife, create, select in a scenario, save).

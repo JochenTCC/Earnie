@@ -33,7 +33,6 @@ __pycache__/
 .git/
 .github/
 .pytest_cache/
-.cursor/
 .claude/
 tests/
 tools/

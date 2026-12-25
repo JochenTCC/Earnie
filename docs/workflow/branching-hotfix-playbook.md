@@ -4,7 +4,7 @@
 
 How Earnie splits **continuing development** on `main` from **finalizing and maintaining** a planned MINOR on a release branch, including later bugfixes and PATCH releases.
 
-Related: [DEVELOPER.md](../../DEVELOPER.md) (tag → GHCR), [CONTRIBUTING.md](../../CONTRIBUTING.md) (PRs), `.cursor/rules/versioning.mdc` (`version.py` approval), `.cursor/rules/branching-hotfix-playbook.mdc` (agent warns before violations).
+Related: [DEVELOPER.md](../../DEVELOPER.md) (tag → GHCR), [CONTRIBUTING.md](../../CONTRIBUTING.md) (PRs), `.claude/rules/versioning.md` (`version.py` approval), `.claude/rules/branching-hotfix-playbook.md` (agent warns before violations).
 
 ---
 
