@@ -12,10 +12,10 @@ if [ -z "$STAGED" ]; then
   exit 0
 fi
 
-# Skip full suite for docs / images / YAML / VS Code workspace / Cursor / GitHub
+# Skip full suite for docs / images / YAML / VS Code workspace / GitHub
 # workflow+notes / hook tooling.
 # Git C-quotes non-ASCII names ("docs/assets/foo\303\274.png"), so ^docs/ alone misses them.
-if ! echo "$STAGED" | grep -qvE '\.(md|png|ya?ml|code-workspace)"?$|^"?docs/|^"?\.cursor/|^"?\.github/|^"?\.githooks/'; then
+if ! echo "$STAGED" | grep -qvE '\.(md|png|ya?ml|code-workspace)"?$|^"?docs/|^"?\.github/|^"?\.githooks/'; then
   echo "pre-commit: Nur Doku/PNG/YAML/Workspace/Workflow/Hooks geändert — pytest übersprungen."
   exit 0
 fi

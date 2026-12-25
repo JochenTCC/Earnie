@@ -9,8 +9,8 @@ ROOT="$(git rev-parse --show-toplevel)"
 cd "$ROOT"
 
 ZERO="0000000000000000000000000000000000000000"
-# Same skip list as pre-commit: docs / images / YAML / workspace / Cursor / GitHub / hooks.
-SKIP_RE='\.(md|png|ya?ml|code-workspace)"?$|^"?docs/|^"?\.cursor/|^"?\.github/|^"?\.githooks/'
+# Same skip list as pre-commit: docs / images / YAML / workspace / GitHub / hooks.
+SKIP_RE='\.(md|png|ya?ml|code-workspace)"?$|^"?docs/|^"?\.github/|^"?\.githooks/'
 
 HEAD_SHA="$(git rev-parse HEAD)"
 NEEDS_RUN=""
