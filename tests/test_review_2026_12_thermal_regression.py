@@ -72,7 +72,11 @@ def house(monkeypatch, tmp_path):
         "integrations.ehal_live.fetch_heat_storage_temps",
         lambda *_a, **_k: {"temp_eq_c": readings["eq"], "temp_low_c": None},
     )
-    monkeypatch.setattr(optimizer, "planning_now", lambda: readings["now"])
+    monkeypatch.setattr(
+        optimizer,
+        "planning_now",
+        lambda tz=None: readings["now"] if tz is None else readings["now"].replace(tzinfo=tz),
+    )
     return readings
 
 
