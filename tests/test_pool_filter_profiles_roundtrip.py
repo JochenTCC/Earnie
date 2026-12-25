@@ -85,3 +85,18 @@ def test_save_document_does_not_reopen_pool_filter_migration(tmp_path: Path):
     save_house_profiles_document(str(path), promoted)
     roundtrip = json.loads(path.read_text(encoding="utf-8"))
     assert not needs_pool_filter_migration(roundtrip, None)
+
+
+def test_counter_setting_reaches_the_planning_consumer():
+    from house_config.planning_flex_converters import planning_pool_filter_to_milp
+
+    raw = _pre_migration_pool_filter()
+    promoted, _, _ = promote_pool_filter_milp(
+        {"profiles": [{"id": "home", "label": "Home", "consumers": [raw]}]}
+    )
+    consumer = promoted["profiles"][0]["consumers"][0]
+    consumer["filter_schedule"]["counter_includes_native"] = False
+    stored = _serialize_consumer(_normalize_consumer(consumer, 0, "home"))
+    assert stored["filter_schedule"]["counter_includes_native"] is False
+    planned = planning_pool_filter_to_milp(stored)
+    assert planned["filter_schedule"]["counter_includes_native"] is False
