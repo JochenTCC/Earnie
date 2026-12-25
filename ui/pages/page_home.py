@@ -28,6 +28,7 @@ import streamlit as st
 
 import config
 from runtime_store import cockpit_inputs as store
+from ui import cockpit_balance as balance
 from ui import cockpit_cards as cards
 from ui import cockpit_day as day
 from ui import cockpit_demo as demo
@@ -45,6 +46,7 @@ from ui.start_page_control import render_start_page_control
 
 _PAGE_TITLE = "🏡 Cockpit"
 SAVINGS_OPEN_KEY = "cockpit_savings_open"
+_FITTING_KEY = "cockpit_last_fitting_picture"
 _HELP = (
     "Das Cockpit zeigt in einfachen Worten, was Earnie gerade tut und was es plant, und "
     "nimmt deine Wünsche fürs Laden und für die Abwesenheit an. Die ausführliche Ansicht "
@@ -205,12 +207,15 @@ def _render_flow_card(
             st.caption(money)
         if any(c.kw is None for c in now.consumers):
             st.caption("„kein Wert“: nicht gemessen, der Verbrauch steckt beim Haus.")
-        if now.below_zero_by_rounding:
-            st.caption("Haus unter 0: Das kommt nur vom Runden der Werte.")
-        elif now.rest_kw < 0:
+        if now.grid_estimated:
             st.caption(
-                "Haus unter 0: Die Geräte melden gerade mehr, als im Haus ankommt. "
-                "Meist kommen die Messwerte nur ein paar Sekunden versetzt an."
+                "„ca.“: Der Netzzähler hinkt den Geräten gerade hinterher. Earnie berechnet das "
+                "Netz deshalb aus den Geräten und dem letzten passenden Wert fürs Haus."
+            )
+        elif not now.house_known:
+            st.caption(
+                "Haus „unklar“: Die Geräte melden gerade mehr, als im Haus ankommt. Die Messwerte "
+                "passen noch nicht zusammen."
             )
 
 
@@ -375,6 +380,19 @@ def render() -> None:
         _render_content()
 
 
+def _settled(
+    power: dict[str, float], picture: hexfield.EnergyNow, now: datetime
+) -> tuple[dict[str, float], hexfield.EnergyNow]:
+    """Power and picture with the grid estimated while its meter is late (``ui/cockpit_balance.py``)."""
+    picture, st.session_state[_FITTING_KEY] = balance.settle(
+        picture, st.session_state.get(_FITTING_KEY), now
+    )
+    if picture.grid_estimated:
+        house = power["pv"] + picture.grid_kw + power["battery"]
+        power = {**power, "grid": picture.grid_kw, "house": house}
+    return power, picture
+
+
 def _render_live(evs: list[dict], ev_lines: dict) -> None:
     """Status sentence, picture and the live line of each EV card, all from the same reads."""
     now = _now()
@@ -387,6 +405,8 @@ def _render_live(evs: list[dict], ev_lines: dict) -> None:
     if not demo.active():
         facts = replace(facts, silent=config.is_silent_mode())
     if picture is not None:
+        if not demo.active():  # its figures always fit, and its clock jumps
+            power, picture = _settled(power, picture, now)
         facts = with_live_power(
             facts, power,
             ev_kw=energy.kind_kw(picture.consumers, hexfield.KIND_EV, hexfield.KIND_WALLBOX),

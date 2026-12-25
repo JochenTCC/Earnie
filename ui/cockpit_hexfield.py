@@ -112,6 +112,8 @@ class EnergyNow:
     prices: GridPrices | None = None  # None: no current plan, so no price is shown
     pv_names: tuple[str, ...] = ()  # one per field in ``pv_kw``, empty for the total alone
     battery_names: tuple[str, ...] = ()  # one per battery, or empty when not known
+    grid_estimated: bool = False  # the grid meter is late, ``grid_kw`` is calculated
+    house_known: bool = True  # False: the readings do not fit together, the house has no figure
 
     @property
     def grid_ct_per_hour(self) -> float | None:
@@ -125,19 +127,13 @@ class EnergyNow:
     def rest_kw(self) -> float:
         """The house without the consumers that have a reading of their own.
 
-        Taken from the figures as shown, so that they add up. Below 0 the readings do not fit
-        together (they arrive some seconds apart); it is shown as it is, not cut off.
+        Taken from the figures as shown, so that they add up. A house does not produce power: a
+        remainder below 0 is rounding or meter tolerance and shown as 0. Readings that do not
+        fit together are handled before, in ``ui/cockpit_balance.py``.
         """
         sources = [*self.pv_kw, self.grid_kw, self.battery_kw]
         loads = [c.kw or 0.0 for c in shown_consumers(self.consumers)]
-        return _shown(sum(map(_shown, sources)) - sum(map(_shown, loads)))
-
-    @property
-    def below_zero_by_rounding(self) -> bool:
-        """The house is shown below 0, but the readings themselves fit together."""
-        measured = sum(self.pv_kw) + self.grid_kw + self.battery_kw
-        measured -= sum(c.kw or 0.0 for c in self.consumers)
-        return self.rest_kw < 0 and _shown(measured) >= 0
+        return max(0.0, _shown(sum(map(_shown, sources)) - sum(map(_shown, loads))))
 
 
 def _shown(kw: float) -> float:
@@ -152,7 +148,11 @@ def _kw(value: float) -> str:
 
 
 def _house_value(now: EnergyNow) -> str:
-    return f"{'−' if now.rest_kw < 0 else ''}{_kw(now.rest_kw)}"
+    return _kw(now.rest_kw) if now.house_known else "unklar"
+
+
+def _grid_value(now: EnergyNow) -> str:
+    return f"{'ca. ' if now.grid_estimated else ''}{_kw(now.grid_kw)}"
 
 
 def shown_consumers(consumers: tuple[Consumer, ...]) -> tuple[Consumer, ...]:
@@ -607,7 +607,7 @@ def money_text(now: EnergyNow) -> str | None:
     costs = money < 0 or (money == 0 and buying)  # selling for 0 ct earns 0 ct
     return (
         f"{'Bezug' if buying else 'Einspeisung'} {'kostet' if costs else 'bringt'} gerade "
-        f"{_money(money)} pro Stunde ({_kw(now.grid_kw)} zu {_price(price)}/kWh)."
+        f"{'ca. ' if now.grid_estimated else ''}{_money(money)} pro Stunde ({_grid_value(now)} zu {_price(price)}/kWh)."
     )
 
 
@@ -622,7 +622,7 @@ def _add_grid(out: _Layers, now: EnergyNow, source: str) -> None:
     active = abs(kw) >= ACTIVE_KW
     out.line(x, 0, -kw, _GRID if kw > 0 else source)
     title = "verkauft" if active and kw < 0 else "Netz"
-    value = _kw(kw) if active else "Pause"
+    value = _grid_value(now) if active else "Pause"
     out.device(x, 0, _draw_grid(x, _DEVICE_DY), "Stromnetz", title, value, *_money_line(now))
     if now.prices is not None:
         out.labels.extend(_price_tags(x, now.prices))
@@ -714,7 +714,7 @@ def field_svg(now: EnergyNow) -> str:
 
 def alt_text(now: EnergyNow) -> str:
     """The figures as a sentence for screen readers."""
-    parts = [f"PV {_kw(sum(map(_shown, now.pv_kw)))}", f"Netz {'Einspeisung' if now.grid_kw < 0 else 'Bezug'} {_kw(now.grid_kw)}"]
+    parts = [f"PV {_kw(sum(map(_shown, now.pv_kw)))}", f"Netz {'Einspeisung' if now.grid_kw < 0 else 'Bezug'} {_grid_value(now)}"]
     if now.battery_socs:
         parts.append(f"Batterie {'gibt' if now.battery_kw > 0 else 'lädt'} {_kw(now.battery_kw)}")
     parts.append(f"Haus {_house_value(now)}")

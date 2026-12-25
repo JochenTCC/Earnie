@@ -88,7 +88,6 @@ def _shown_balance(now: field.EnergyNow) -> float:
     ((3.26,), -1.75, -0.86, (0.25, 0.04)),
     ((0.0,), 9.14, -1.26, (7.36,)),
     ((1.0,), 0.0, 0.0, (0.15,) * 7),  # the last ones are summed up
-    ((0.0,), 0.5, 0.0, (3.7,)),  # the car's reading lags behind the grid's
 ])
 def test_the_figures_shown_add_up_to_zero(pv, grid, battery, loads):
     tiles = tuple(field.Consumer(field.KIND_DEVICE, f"G{i}", kw) for i, kw in enumerate(loads))
@@ -96,20 +95,19 @@ def test_the_figures_shown_add_up_to_zero(pv, grid, battery, loads):
     assert _shown_balance(now) == pytest.approx(0.0, abs=1e-9)
 
 
-def test_a_house_below_zero_is_not_cut_off():
-    now = replace(_NOW, grid_kw=0.5, battery_kw=0.0, consumers=(replace(_CAR, kw=3.7),))
-    assert "−3,2 kW" in _labels(now) and "Haus −3,2 kW" in field.alt_text(now)
+def test_the_house_never_shows_a_minus():
+    """0,1 + 0,1 against 0,3: balanced readings, below 0 only by rounding."""
+    now = replace(_NOW, grid_kw=0.14, battery_kw=0.14, consumers=(replace(_CAR, kw=0.28),))
+    assert now.rest_kw == 0.0 and "Haus 0,0 kW" in field.alt_text(now)
 
 
-@pytest.mark.parametrize("pv, grid, battery, load, by_rounding", [
-    ((0.0,), 0.14, 0.14, 0.28, True),  # balanced, shown as 0,1 + 0,1 − 0,3
-    ((0.14, 0.14, 0.14), 0.0, 0.0, 0.42, True),
-    ((0.0,), 0.5, 0.0, 3.7, False),  # the readings do not fit together
-    ((0.0,), 0.5, 0.0, 0.2, False),  # not below 0
-])
-def test_a_house_below_zero_only_by_rounding(pv, grid, battery, load, by_rounding):
-    now = replace(_NOW, pv_kw=pv, grid_kw=grid, battery_kw=battery, consumers=(replace(_CAR, kw=load),))
-    assert now.below_zero_by_rounding is by_rounding
+def test_an_estimated_grid_is_marked_and_an_unknown_house_has_no_figure():
+    prices = GridPrices(buy_ct=30.0, buy_band=PRICE_MID, sell_ct=8.0, sell_band=PRICE_MID)
+    now = replace(_NOW, grid_estimated=True, prices=prices)
+    assert "ca. 9,1 kW" in _labels(now) and "Netz Bezug ca. 9,1 kW" in field.alt_text(now)
+    assert "ca. 2,73 € pro Stunde (ca. 9,1 kW" in field.money_text(now)
+    unknown = replace(_NOW, house_known=False)
+    assert "unklar" in _labels(unknown) and "Haus unklar" in field.alt_text(unknown)
 
 
 def test_free_wallbox():
