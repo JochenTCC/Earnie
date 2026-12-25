@@ -161,7 +161,7 @@ class Builder:
         return self._cache[full_key]
 
 
-class _Handler(BaseHTTPRequestHandler):
+class Handler(BaseHTTPRequestHandler):
     server_version = "Earnie"
     sys_version = ""
     timeout = 30
@@ -185,11 +185,13 @@ class _Handler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:  # noqa: N802
         if not self._host_ok():
             return
-        from ui.web import backend, backup, ehal_com
+        self._write(urlsplit(self.path).path)
 
-        path = urlsplit(self.path).path
+    def _write(self, path: str) -> None:
+        from ui.web import backend, backup, ehal_com, pack
+
         jobs = {"/api/backend/job": backend.run_job}
-        uploads = {"/api/backup/import": backup.import_config, "/api/support/full": backup.full_package}
+        uploads = {"/api/backup/import": pack.import_config, "/api/support/full": backup.full_package}
         files = {
             "/api/support/config": backup.config_only_zip,
             "/api/ehal/export": ehal_com.export_zip,
@@ -198,16 +200,9 @@ class _Handler(BaseHTTPRequestHandler):
         if path != "/api/input" and path not in {**jobs, **uploads, **files}:
             self._error(404, "Unbekannte Adresse.")
             return
-        if self.headers.get(WRITE_HEADER) != "1":
-            self._error(403, f"Header {WRITE_HEADER} fehlt.")
+        raw = self._read_body(MAX_UPLOAD_BYTES if path in {**uploads, **files} else MAX_BODY_BYTES)
+        if raw is None:
             return
-        length = self.headers.get("Content-Length") or ""
-        limit = MAX_UPLOAD_BYTES if path in {**uploads, **files} else MAX_BODY_BYTES
-        if not length.isdecimal() or int(length) > limit:
-            self.close_connection = True
-            self._error(413, f"Eingabe ohne Länge oder größer als {limit // 1024} KB.")
-            return
-        raw = self.rfile.read(int(length))
         if path in jobs:
             # Not in the builder thread: other pages go on while a search runs for minutes.
             self._guarded(lambda: self.builder.run_beside(self._request({}), lambda: jobs[path](raw)))
@@ -229,16 +224,28 @@ class _Handler(BaseHTTPRequestHandler):
 
         self._guarded(lambda: self.builder.run(self._request({}), build))
 
+    def _read_body(self, limit: int) -> bytes | None:
+        """The input of a write; ``None`` when it was refused (the answer is sent)."""
+        if self.headers.get(WRITE_HEADER) != "1":
+            self._error(403, f"Header {WRITE_HEADER} fehlt.")
+            return None
+        length = self.headers.get("Content-Length") or ""
+        if not length.isdecimal() or int(length) > limit:
+            self.close_connection = True
+            self._error(413, f"Eingabe ohne Länge oder größer als {limit // 1024} KB.")
+            return None
+        return self.rfile.read(int(length))
+
     # --- answers ----------------------------------------------------------------------------
 
     def _answer(self, path: str, params: dict[str, str]) -> None:
-        from ui.web import backend, backup, devices, ehal_com, payload, service, shell
+        from ui.web import backend, backup, devices, ehal_com, pack, payload, service, shell
 
         if path.startswith("/api/monitor/") and not is_expert():
             self._error(404, f"Den Monitor gibt es nur in der Expertenversion ({EXPERT_ENV}=1).")
             return
         if path == "/api/backup/config.zip":
-            self._send_built_file(backup.config_zip)
+            self._send_built_file(pack.config_zip)
             return
         if path == "/api/support/package":
             self._send_package(params.get("name", ""))
@@ -279,11 +286,9 @@ class _Handler(BaseHTTPRequestHandler):
         return WebRequest(headers=headers, query_params=params)
 
     def _guarded(self, build: Callable[[], Any], send: Callable[[Any], None] | None = None) -> None:
-        from runtime_store.optimization_history import HistoryReadError
-
         try:
             body = build()
-        except (ValueError, OSError, HistoryReadError) as exc:
+        except (ValueError, OSError) as exc:
             logger.warning("web ui: %s: %s", self.path, exc)
             self._error(422, str(exc))
         except Exception:  # noqa: BLE001 - a page error must not reach the daemon; it is logged and shown
@@ -357,9 +362,9 @@ class _Handler(BaseHTTPRequestHandler):
 class WebServer(ThreadingHTTPServer):
     daemon_threads = True
 
-    def __init__(self, port: int, host: str) -> None:
+    def __init__(self, port: int, host: str, handler: type[Handler] = Handler) -> None:
         self.builder = Builder()
-        super().__init__((host, port), type("Handler", (_Handler,), {"builder": self.builder}))
+        super().__init__((host, port), type("BoundHandler", (handler,), {"builder": self.builder}))
 
     def handle_error(self, request, client_address) -> None:
         logger.debug("web ui: connection from %s ended", client_address, exc_info=True)

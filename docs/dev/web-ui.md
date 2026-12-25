@@ -20,6 +20,10 @@ Status: in work on branch `claude/epic-thompson-9aapz9` (decided 2026-12-25: sta
 
 Wrong values stop the start.
 
+`run_web.py` checks the configuration before it starts `main.py`. While a migration is pending or the configuration does not load, it serves one page instead (`ui/web/setup_mode.py`), which never imports `config`; every other address answers 503. Both ways out, a migration and a config pack, end with a restart of the process, which then decides anew. The port is then the one of the last start (`setup_port`), because `config.json` cannot be read.
+
+The web UI listens before the daemon waits for the first values of the smart home (up to 40 s).
+
 ## Pages
 
 | # | Page | State |
@@ -29,7 +33,7 @@ Wrong values stop the start.
 | 3 | Optimizer service (`page_daemon`, web: `ui/web/service.py`) and the sidebar as a page: backup, support package, contact (`ui/web/backup.py`) | done 2026-12-25 |
 | 4 | Smarthome backend (`page_smarthome_backend`, web: `ui/web/backend.py`) | done 2026-12-25 |
 | 5 | EHAL-Com (`page_loxone_debug`, web: `ui/web/ehal_com.py`, `write_test.py`) | done 2026-12-25 |
-| 6 | Configuration migration (`page_config_migration`); moved forward, because without Streamlit a pending migration has no way out on the box | open |
+| 6 | Configuration migration (`page_config_migration`, web: `ui/web/migration.py`) and the page for a configuration that does not load (`ui/web/config_error.py`); moved forward, because without Streamlit neither has a way out on the box | done 2026-12-25 |
 | – | Early test on a Raspberry Pi with 1 GB, before the largest page | open |
 | 7 | House configurator (`page_house_config`) | open |
 | 8 | Setup assistant (`page_setup_assistant`), first start without a configuration | open |
@@ -38,7 +42,7 @@ Wrong values stop the start.
 | 11 | Analysis of consumption and costs (`page_consumer_analysis`) | open |
 | 12 | Packaging: image without Streamlit, Plotly and `pyarrow`; Home Assistant ingress | open |
 
-Until 6 and 8 are done, a new installation and a pending migration need Streamlit once; `run_web.py` says so for the migration.
+Until 8 is done, a new installation needs Streamlit once.
 
 Memory after page 1 (PC lab, started with `EARNIE_UI=web`, right after a browser pass): 180 MB PSS for all of Earnie, 359 MB with Streamlit in the POC comparison.
 
@@ -57,7 +61,7 @@ Memory after page 1 (PC lab, started with `EARNIE_UI=web`, right after a browser
 
 ## Optimizer service and backup
 
-- **One process:** the page is served by the service it shows, so there is no Start and Stop, only a restart. `ui/web/restart.py` replaces the process by `exec` (same process id, a container goes on). It is refused while a migration is pending, because Earnie would not come up again. The browser waits for another `boot` number in `/api/meta` and loads anew. Not yet tried in a container or on Windows.
+- **One process:** the page is served by the service it shows, so there is no Start and Stop, only a restart. `ui/web/restart.py` replaces the process by `exec` (same process id, a container goes on). Without `EARNIE_UI=web` it is refused while a migration is pending, because `main.py` would not come up again; with it the migration page comes up. The browser waits for another `boot` number in `/api/meta` and loads anew. Not yet tried in a container or on Windows.
 - **Silent mode** is read from and written to `local_settings.json`; a run is requested at once, so the switch does not wait for the next quarter hour (Streamlit page: it does).
 - **Config import** runs in a process of its own (`scripts/import_config_pack.py`): it loads the new configuration to check it, which must not happen in the daemon during a cycle. After a successful import Earnie restarts.
 - **Uploads:** raw bytes, at most 25 MB. A support request is one line of JSON (texts, file names and sizes) followed by the files.
@@ -83,6 +87,13 @@ Memory after page 1 (PC lab, started with `EARNIE_UI=web`, right after a browser
 - **Push token:** the page only says whether one is set. An empty field puts the stored one into the downloaded package, which cannot work without it; anyone in the home network can download it, as in Streamlit.
 - **Switching an optional signal** saves the files and requests a run (Streamlit: valid with the next cycle).
 - **Fail-safe values** are saved all at once and only for exactly the signals on offer.
+
+## Configuration migration
+
+- **Restart instead of a daemon start:** after a successful run Earnie restarts at once, so the EHAL port answers again soon. The report stays in the browser; "Weiter zur App" is active as soon as Earnie is back. A reload before that loses the report (Streamlit: too); it is also in `report.json` of the backup.
+- **Only a plan someone has seen is carried out:** the browser sends back an id of the plan. A second window, or files changed in the meantime, are refused.
+- **Answers** are checked for their type; whether one is missing is decided by the run, because an earlier answer can settle a later question.
+- **Configuration error:** as in `app.py`, the page says why and takes a config pack; new are the download of the present files and the restart button for files corrected by hand.
 
 ## Left out of the Cockpit
 

@@ -71,6 +71,7 @@ code, .caption { overflow-wrap: anywhere; }
 .data th { white-space: nowrap; }
 .data td { max-width: 420px; overflow-wrap: break-word; }
 .data td code { overflow-wrap: normal; }
+#migration-form .fields :is(select, input:not([type=checkbox])) { display: block; margin: 4px 0; }
 @media (max-width: 640px) {
   #ehal-test-form thead { display: none; }
   #ehal-test-form .data, #ehal-test-rows { display: block; }

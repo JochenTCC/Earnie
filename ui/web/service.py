@@ -23,14 +23,13 @@ from ui import usage_ping_consent as usage
 from ui.pages import page_daemon as shared
 from ui.solver_performance_view import performance_lines
 from ui.web.panels import flag
-from ui.web.restart import restart_soon
+from ui.web.restart import RESTARTING, restart_soon
 
 HELP = (
     "Der Optimierer-Dienst `main.py` plant und schreibt die Steuerwerte. Er liefert auch diese "
     "Oberfläche aus und läuft deshalb, solange du sie siehst: Du kannst ihn hier neu starten, aber "
     "nicht anhalten. Damit Earnie nichts an die Anlage schreibt, schalte den Silent-Modus ein."
 )
-RESTARTING = "Earnie startet neu. Die Seite lädt sich danach selbst neu."
 
 
 def silent_mode() -> bool:

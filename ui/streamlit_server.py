@@ -33,6 +33,15 @@ def store_served_port(port: int) -> None:
     path.write_text(f"{port}\n", encoding="utf-8")
 
 
+def setup_port() -> int:
+    """Port while ``config.json`` cannot be loaded: the variable, else that of the last start, else 8501."""
+    env = _parse_env_port()
+    if env is not None:
+        return env
+    path = served_port_path()
+    return int(path.read_text(encoding="utf-8")) if path.is_file() else _DEFAULT_PORT
+
+
 def streamlit_port(*, require_config: bool = True) -> int:
     """Port für `streamlit run` (Env-Override hat Vorrang vor config.json).
 

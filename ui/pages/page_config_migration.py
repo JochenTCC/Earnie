@@ -2,9 +2,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
-
-import streamlit as st
+from typing import Any, Iterable
 
 from runtime_store.migration.gate import (
     abort_message_de,
@@ -23,8 +21,15 @@ from runtime_store.migration.types import (
 )
 from runtime_store.persist_paths import log_file
 from ui.number_format import format_general
+from ui.frontend import st
 from ui.truth_banner import OFFICIAL_REPO_URL
 from version import __version__
+
+PAGE_TITLE = "Konfigurations-Migration"
+DONE = "Migration abgeschlossen."
+NO_DIFF = "(keine Diff-Ausgabe)"
+BLOCKED_CAPTION = "Migration ist blockiert — siehe Blocker oben."
+LOG_EMPTY = "Logdatei ist leer."
 
 _LOG_TAIL_LINES = 100
 _LOG_TAIL_BYTES = 128 * 1024
@@ -45,7 +50,7 @@ def _last_run_version() -> str | None:
     return text or None
 
 
-def _read_log_tail() -> tuple[str | None, str | None]:
+def read_log_tail() -> tuple[str | None, str | None]:
     target = Path(log_file())
     if not target.is_file():
         return None, f"Logdatei nicht gefunden: `{target}`"
@@ -145,28 +150,48 @@ def _clear_report_session() -> None:
     st.session_state.pop(_SESSION_REPORT, None)
 
 
-def _render_hint(plan: MigrationPlan) -> None:
-    st.warning(
+def hint_text(plan: MigrationPlan) -> str:
+    return (
         f"Earnie {__version__} braucht eine Anpassung deiner Konfiguration "
         f"({model_range_label_de(plan)})."
     )
+
+
+def previous_version_text() -> str | None:
     previous = _last_run_version()
+    return f"Zuletzt gelaufene Version: `{previous}`" if previous else None
+
+
+def release_notes_link() -> str:
+    return f"[Release Notes]({release_notes_url()})"
+
+
+def _render_hint(plan: MigrationPlan) -> None:
+    st.warning(hint_text(plan))
+    previous = previous_version_text()
     if previous:
-        st.caption(f"Zuletzt gelaufene Version: `{previous}`")
-    st.markdown(f"[Release Notes]({release_notes_url()})")
+        st.caption(previous)
+    st.markdown(release_notes_link())
+
+
+def step_lines(plan: MigrationPlan) -> list[str]:
+    lines = []
+    for step_id in plan.pending_step_ids:
+        step = STEP_BY_ID.get(step_id)
+        if step is None:
+            lines.append(f"`{step_id}`")
+            continue
+        files = ", ".join(f"`{name}`" for name in step.files) or "—"
+        lines.append(f"**{step.title_de}** (`{step_id}`) — Dateien: {files}")
+    return lines
 
 
 def _render_steps(plan: MigrationPlan) -> None:
     if not plan.pending_step_ids:
         return
     st.subheader("Schritte")
-    for step_id in plan.pending_step_ids:
-        step = STEP_BY_ID.get(step_id)
-        if step is None:
-            st.markdown(f"- `{step_id}`")
-            continue
-        files = ", ".join(f"`{name}`" for name in step.files) or "—"
-        st.markdown(f"- **{step.title_de}** (`{step_id}`) — Dateien: {files}")
+    for line in step_lines(plan):
+        st.markdown(f"- {line}")
     if plan.file_diffs:
         st.subheader("Änderungen (Vorschau)")
         for diff in plan.file_diffs:
@@ -175,14 +200,14 @@ def _render_steps(plan: MigrationPlan) -> None:
 
 def _render_file_diff(diff: FileDiff) -> None:
     with st.expander(diff.filename, expanded=False):
-        st.code(diff.unified_diff or "(keine Diff-Ausgabe)", language="diff")
+        st.code(diff.unified_diff or NO_DIFF, language="diff")
 
 
 def _widget_key(question_id: str) -> str:
     return f"{_ANS_KEY_PREFIX}{question_id}"
 
 
-def _question_label(question: Question) -> str:
+def question_label(question: Question) -> str:
     label = question.prompt_de
     if not question.required:
         label = f"{label} (optional)"
@@ -207,7 +232,7 @@ def _render_questions(questions: tuple[Question, ...]) -> Answers:
     answers: Answers = {}
     for question in questions:
         key = _widget_key(question.id)
-        label = _question_label(question)
+        label = question_label(question)
         if question.kind == "bool":
             answers[question.id] = st.checkbox(label, key=key)
         elif question.kind == "choice":
@@ -230,13 +255,16 @@ def _take_suggestion(key: str, value: float) -> None:
     st.session_state[key] = float(value)
 
 
+def number_placeholder(question: Question) -> str:
+    if question.default is None:
+        return "Bitte eingeben"
+    return f"Vorschlag: {format_general(question.default)}"
+
+
 def _render_number_question(question: Question, label: str, key: str) -> float | None:
     """Starts empty; a suggestion (``default``) is only taken on an explicit click."""
-    placeholder = (
-        f"Vorschlag: {format_general(question.default)}" if question.default is not None else "Bitte eingeben"
-    )
     value = st.number_input(
-        label, min_value=0.0, value=None, step=0.1, placeholder=placeholder, key=key
+        label, min_value=0.0, value=None, step=0.1, placeholder=number_placeholder(question), key=key
     )
     if question.default is not None and value is None:
         st.button(
@@ -304,7 +332,7 @@ def _render_migrate_button(plan: MigrationPlan, answers: Answers) -> None:
         key="cfg_mig_run",
     )
     if disabled:
-        st.caption("Migration ist blockiert — siehe Blocker oben.")
+        st.caption(BLOCKED_CAPTION)
         return
     if not clicked:
         return
@@ -335,14 +363,26 @@ def _render_daemon_state(daemon: dict[str, Any]) -> None:
         )
 
 
+def applied_lines(applied: Iterable[str]) -> list[str]:
+    lines = []
+    for step_id in applied:
+        step = STEP_BY_ID.get(str(step_id))
+        title = step.title_de if step is not None else step_id
+        lines.append(f"{title} (`{step_id}`)")
+    return lines
+
+
+def written_text(names: Iterable[str]) -> str | None:
+    listed = ", ".join(f"`{name}`" for name in names)
+    return f"Geschriebene Dateien: {listed}" if listed else None
+
+
 def _render_applied_steps(applied: list) -> None:
     if not applied:
         return
     st.subheader("Durchgeführte Schritte")
-    for step_id in applied:
-        step = STEP_BY_ID.get(str(step_id))
-        title = step.title_de if step is not None else step_id
-        st.markdown(f"- {title} (`{step_id}`)")
+    for line in applied_lines(applied):
+        st.markdown(f"- {line}")
 
 
 def _continue_to_app() -> None:
@@ -371,15 +411,15 @@ def _render_report_view() -> None:
         _clear_report_session()
         st.error("Migrationsbericht fehlt — bitte Seite neu laden.")
         return
-    st.title("Konfigurations-Migration")
-    st.success("Migration abgeschlossen.")
+    st.title(PAGE_TITLE)
+    st.success(DONE)
     backup = payload.get("backup_dir") or ""
     if backup:
         st.markdown(f"**Backup:** `{backup}`")
     _render_applied_steps(payload.get("applied_step_ids") or [])
-    written = payload.get("written_files") or []
+    written = written_text(payload.get("written_files") or [])
     if written:
-        st.caption("Geschriebene Dateien: " + ", ".join(f"`{n}`" for n in written))
+        st.caption(written)
     todos = payload.get("manual_todos") or []
     _render_manual_todos(todos, as_checklist=True)
 
@@ -390,13 +430,17 @@ def _render_report_view() -> None:
 
 def _render_log_tail() -> None:
     st.subheader("Dienst-Log")
-    text, err = _read_log_tail()
+    text, err = read_log_tail()
     if err:
         st.info(err)
     elif not text:
-        st.caption("Logdatei ist leer.")
+        st.caption(LOG_EMPTY)
     else:
         st.code(text, language="log")
+
+
+def cli_command(plan: MigrationPlan) -> str:
+    return f"python -m scripts.migrate_config --config-dir {plan.config_dir}"
 
 
 def render(plan: MigrationPlan | None = None) -> None:
@@ -406,7 +450,7 @@ def render(plan: MigrationPlan | None = None) -> None:
         return
 
     resolved = plan if plan is not None else plan_for_active_config()
-    st.title("Konfigurations-Migration")
+    st.title(PAGE_TITLE)
     _render_hint(resolved)
     _render_blockers(resolved)
     _render_steps(resolved)
@@ -415,10 +459,7 @@ def render(plan: MigrationPlan | None = None) -> None:
     _render_migrate_button(resolved, answers)
 
     with st.expander("CLI / technische Zusammenfassung"):
-        st.code(
-            f"python -m scripts.migrate_config --config-dir {resolved.config_dir}",
-            language="bash",
-        )
+        st.code(cli_command(resolved), language="bash")
         st.caption("Dry-Run: `--dry-run`.")
         st.text(abort_message_de(resolved))
 

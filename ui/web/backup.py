@@ -1,4 +1,4 @@
-"""Page „Sichern & Übertragen“ for the browser: config pack, support package, contact.
+"""Page „Sichern & Übertragen“ for the browser: support package, contact (config pack: ``pack.py``).
 
 In Streamlit this is in the sidebar (``ui/config_pack.py``, ``ui/support_package.py``,
 ``ui/info_sidebar.py``). An upload arrives as raw bytes; a support request as one line of JSON
@@ -14,7 +14,7 @@ from typing import Any
 
 import config
 from integrations import ehal_live
-from runtime_store.config_pack import build_config_pack_bytes, default_pack_filename
+from runtime_store.config_pack import build_config_pack_bytes
 from runtime_store.debug_dump_archive import resolve_output_dir
 from runtime_store.live_display_loader import load_live_display_snapshot
 from runtime_store.sponsoring import is_opted_out, set_opt_out
@@ -26,15 +26,11 @@ from ui.frontend import st
 from ui.github_issue_url import ISSUE_KIND_LABELS, build_github_issue_url
 from ui.s2_viewport import resolve_s2_span
 from ui.simulation_results import SESSION_LIVE_DISPLAY_BUNDLE
-from ui.web.jobs import run_script
 from ui.web.panels import flag
-from ui.web.restart import restart_soon
-from ui.web.service import RESTARTING
 from version import __version__
 
 logger = logging.getLogger(__name__)
 
-_IMPORT_TIMEOUT_SEC = 120
 _PACKAGE_NAME = re.compile(r"debug_dump_\d{8}_\d{6}\.zip")
 
 
@@ -53,20 +49,6 @@ def page() -> dict[str, Any]:
         "kinds": list(ISSUE_KIND_LABELS),
         "sponsor": {"label": sponsor_button.OPT_OUT_LABEL, "on": is_opted_out()},
     }
-
-
-# --- config pack ---------------------------------------------------------------------------
-
-
-def config_zip() -> tuple[str, bytes]:
-    return default_pack_filename(), build_config_pack_bytes()
-
-
-def import_config(payload: bytes) -> dict[str, Any]:
-    """Import in a process of its own (``scripts/import_config_pack.py``), then restart."""
-    answer = run_script("scripts.import_config_pack", payload, timeout_sec=_IMPORT_TIMEOUT_SEC, name="Der Import")
-    restart_soon()
-    return {"message": f"Importiert: {len(answer['written'])} Datei(en). {RESTARTING}", "restarting": True}
 
 
 # --- support package -----------------------------------------------------------------------

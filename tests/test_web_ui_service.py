@@ -13,7 +13,7 @@ import pytest
 
 import config
 from runtime_store.optimize_request import OptimizeRequestError
-from ui.web import backup, jobs, payload, restart, service
+from ui.web import backup, jobs, pack, payload, restart, service
 from ui.web.request import WebRequest, web_request
 from ui.web.server import MAX_UPLOAD_BYTES, WRITE_HEADER, WebServer
 
@@ -187,19 +187,19 @@ def test_only_support_packages_can_be_downloaded(monkeypatch, tmp_path):
 
 def test_import_runs_in_its_own_process_and_restarts_only_on_success(monkeypatch):
     restarts: list = []
-    monkeypatch.setattr(backup, "restart_soon", lambda: restarts.append(1))
+    monkeypatch.setattr(pack, "restart_soon", lambda: restarts.append(1))
     with pytest.raises(ValueError, match="kein lesbares ZIP"):
-        backup.import_config(b"no zip")
+        pack.import_config(b"no zip")
 
     def answer(code: int, text: bytes):
         monkeypatch.setattr(jobs.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, code, text, b"boom"))
 
     answer(1, b"")
     with pytest.raises(ValueError, match="abgebrochen"):
-        backup.import_config(b"x")
+        pack.import_config(b"x")
     assert restarts == []
     answer(0, b'a log line\n{"written": ["config.json", "tariffs.json"]}\n')
-    done = backup.import_config(b"x")
+    done = pack.import_config(b"x")
     assert done["message"].startswith("Importiert: 2 Datei(en).") and done["restarting"] and restarts == [1]
 
 
@@ -234,7 +234,7 @@ def _ask(port: int, method: str, path: str, headers: dict | None = None, body: b
 
 
 def test_uploads_need_the_header_and_a_size_limit(port, monkeypatch):
-    monkeypatch.setattr(backup, "import_config", lambda raw: {"got": len(raw)})
+    monkeypatch.setattr(pack, "import_config", lambda raw: {"got": len(raw)})
     big = b"x" * 100_000
     assert _ask(port, "POST", "/api/backup/import", body=big)[0].status == 403
     assert _ask(port, "POST", "/api/backup/import", {WRITE_HEADER: "1"}, big)[0].status == 200
@@ -244,7 +244,7 @@ def test_uploads_need_the_header_and_a_size_limit(port, monkeypatch):
 
 
 def test_files_are_sent_as_downloads(port, monkeypatch, tmp_path):
-    monkeypatch.setattr(backup, "config_zip", lambda: ("earnie_config_1.zip", b"PK"))
+    monkeypatch.setattr(pack, "config_zip", lambda: ("earnie_config_1.zip", b"PK"))
     answer, body = _ask(port, "GET", "/api/backup/config.zip")
     assert body == b"PK" and answer.headers["Content-Disposition"] == 'attachment; filename="earnie_config_1.zip"'
     path = tmp_path / "debug_dump_20261225_120000.zip"
@@ -255,5 +255,5 @@ def test_files_are_sent_as_downloads(port, monkeypatch, tmp_path):
     def broken():
         raise OSError("Platte voll")
 
-    monkeypatch.setattr(backup, "config_zip", broken)
+    monkeypatch.setattr(pack, "config_zip", broken)
     assert _ask(port, "GET", "/api/backup/config.zip")[0].status == 422

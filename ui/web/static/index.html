@@ -170,6 +170,50 @@
   </section>
 </main>
 
+<main id="config_error" hidden>
+  <h1>Konfigurationsfehler</h1>
+  <p class="notice warning" id="fault-restored" hidden></p>
+  <p class="notice error" id="fault-text"></p>
+  <p class="notice" id="fault-hint"></p>
+  <div class="actions"><button id="fault-restart">Earnie neu starten</button></div>
+  <p class="notice error" id="fault-error" role="alert" hidden></p>
+  <p class="notice" id="fault-message" role="status" hidden></p>
+  <section class="card"><h3>Konfiguration sichern / laden</h3><p class="caption" id="fault-pack-caption"></p>
+    <div class="actions"><button id="fault-pack-download">Konfiguration herunterladen</button></div>
+    <div class="fields"><label>Konfiguration importieren (ZIP) <input type="file" id="fault-pack-file" accept=".zip"></label>
+      <div><button id="fault-pack-import" disabled>Importieren und neu starten</button></div></div>
+  </section>
+  <details class="card"><summary>Dienst-Log</summary>
+    <p class="caption" id="fault-log-note" hidden></p>
+    <pre class="scroll" id="fault-log"></pre>
+  </details>
+</main>
+
+<main id="migration" hidden>
+  <h1 id="migration-title"></h1>
+  <p class="notice warning" id="migration-restored" hidden></p>
+  <form id="migration-form" novalidate>
+    <div id="migration-plan"></div>
+    <div class="actions"><button id="migration-run">Backup anlegen und migrieren</button></div>
+    <p class="caption" id="migration-blocked" hidden></p>
+    <details class="card"><summary>CLI / technische Zusammenfassung</summary>
+      <pre class="scroll" id="migration-command"></pre>
+      <p class="caption">Dry-Run: <code>--dry-run</code>.</p>
+      <pre class="scroll" id="migration-summary"></pre>
+    </details>
+    <details class="card"><summary>Dienst-Log</summary>
+      <p class="caption" id="migration-log-note" hidden></p>
+      <pre class="scroll" id="migration-log"></pre>
+    </details>
+  </form>
+  <div id="migration-report" hidden>
+    <div id="migration-done"></div>
+    <p class="notice" id="migration-state" role="status" hidden></p>
+    <div class="actions"><button id="migration-continue" disabled>Weiter zur App</button></div>
+  </div>
+  <p class="notice error" id="migration-error" role="alert" hidden></p>
+</main>
+
 <main id="backup" hidden>
   <h1>💾 Sichern &amp; Übertragen</h1>
   <p class="notice error" id="backup-error" role="alert" hidden></p>

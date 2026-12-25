@@ -452,15 +452,15 @@ async function saveService(change) {
   }
 }
 
-// Earnie is back when it answers with another start number; the page then loads anew.
-async function waitForRestart() {
+// Earnie is back when it answers with another start number; by default the page then loads anew.
+async function waitForRestart(back = () => location.reload()) {
   state.restarting = true;
   schedule();
   for (const button of document.querySelectorAll('main button')) button.disabled = true;
   for (let tries = 0; tries < 150; tries++) {
     await new Promise((resolve) => setTimeout(resolve, 2000));
     const meta = await api('api/meta').catch(() => null);
-    if (meta && meta.boot !== state.meta.boot) { location.reload(); return; }
+    if (meta && meta.boot !== state.meta.boot) { back(meta); return; }
   }
   show($('offline'), 'Earnie antwortet seit 5 Minuten nicht. Bitte im Log nachsehen.');
 }
@@ -885,17 +885,21 @@ function supportRequest() {
   return upload(new Blob([JSON.stringify(head), '\n', ...files]));
 }
 
-$('pack-download').addEventListener('click', (e) => backupAction(e.target, () => download('api/backup/config.zip')));
-$('pack-file').addEventListener('change', (e) => { $('pack-import').disabled = !e.target.files.length; });
-$('pack-import').addEventListener('click', (e) => backupAction(e.target, async () => {
-  const [file] = $('pack-file').files;
-  if (file.size > 25 * 1024 * 1024) throw new Error('Die Datei ist größer als 25 MB.');
-  if (!confirm('Die Konfiguration aus der Datei ersetzt die jetzige, danach startet Earnie neu. Fortfahren?')) return;
-  const data = await api('api/backup/import', upload(file));
-  show($('backup-message'), data.message);
-  $('backup-message').scrollIntoView({ block: 'center' });
-  await waitForRestart();
-}));
+// The config pack is on two pages: „Sichern“ and the page for a configuration that does not load.
+function packControls(prefix, action, message) {
+  $(`${prefix}pack-download`).addEventListener('click', (e) => action(e.target, () => download('api/backup/config.zip')));
+  $(`${prefix}pack-file`).addEventListener('change', (e) => { $(`${prefix}pack-import`).disabled = !e.target.files.length; });
+  $(`${prefix}pack-import`).addEventListener('click', (e) => action(e.target, async () => {
+    const [file] = $(`${prefix}pack-file`).files;
+    if (file.size > 25 * 1024 * 1024) throw new Error('Die Datei ist größer als 25 MB.');
+    if (!confirm('Die Konfiguration aus der Datei ersetzt die jetzige, danach startet Earnie neu. Fortfahren?')) return;
+    const data = await api('api/backup/import', upload(file));
+    show($(message), data.message);
+    $(message).scrollIntoView({ block: 'center' });
+    await waitForRestart();
+  }));
+}
+packControls('', backupAction, 'backup-message');
 $('support-config').addEventListener('click', (e) => backupAction(e.target, () => download('api/support/config', supportRequest())));
 $('support-full').addEventListener('click', (e) => backupAction(e.target, async () => {
   $('support-done').hidden = true;
@@ -923,6 +927,140 @@ $('sponsor-off').addEventListener('change', (e) => backupAction(e.target, async 
   markPage();
 }));
 
+// --- configuration migration -------------------------------------------------------------------
+
+const migration = { data: null };
+
+function migrationField(question, index) {
+  const label = escapeHtml(question.label);
+  const name = `name="q${index}"`;
+  if (question.kind === 'bool') return `<label class="switch"><input type="checkbox" ${name}> ${label}</label>`;
+  if (question.kind === 'choice') {
+    const empty = question.required ? '<option value="" selected disabled>Bitte wählen</option>' : '';
+    return `<label>${label}<select ${name}>${empty}${question.choices.map((choice) => `<option>${escapeHtml(choice)}</option>`).join('')}</select></label>`;
+  }
+  if (question.kind === 'str') return `<label>${label}<input type="text" ${name}></label>`;
+  if (question.kind !== 'number') return `<p class="notice error">Unbekannter Fragetyp „${escapeHtml(question.kind)}“: ${label}</p>`;
+  const suggestion = question.suggestion === null ? '' : ` <button type="button" data-suggest="${index}">Vorschlag übernehmen</button>`;
+  return `<div><label>${label}<input type="number" min="0" step="any" placeholder="${escapeHtml(question.placeholder)}" ${name}></label>${suggestion}</div>`;
+}
+
+const section = (title, html) => (html ? `<section class="card"><h3>${title}</h3>${html}</section>` : '');
+const bullets = (lines) => (lines.length ? `<ul>${lines.map((line) => `<li>${markdown(line)}</li>`).join('')}</ul>` : '');
+
+function showLogTail(prefix, log) {
+  show($(`${prefix}-log-note`), log.note);
+  $(`${prefix}-log`).hidden = !log.text;
+  setText($(`${prefix}-log`), log.text);
+}
+
+function showMigration(data) {
+  migration.data = data;
+  setText($('migration-title'), data.title);
+  show($('migration-restored'), data.restored);
+  // Redrawn only when the plan changed: a redraw would take away the answers.
+  setHtml($('migration-plan'), `<p class="notice warning">${markdown(data.hint)}</p>`
+    + data.captions.map((line) => `<p class="caption">${markdown(line)}</p>`).join('')
+    + data.blockers.map((text) => `<p class="notice error">${markdown(text)}</p>`).join('')
+    + section('Schritte', bullets(data.steps))
+    + section('Änderungen (Vorschau)', data.diffs.map((diff) => `<details><summary>${escapeHtml(diff.name)}</summary><pre class="scroll">${escapeHtml(diff.text)}</pre></details>`).join(''))
+    + section('Fragen', data.questions.length ? `<div class="fields">${data.questions.map(migrationField).join('')}</div>` : '')
+    + section('Manuelle Schritte außerhalb von Earnie', bullets(data.todos)));
+  $('migration-run').disabled = !data.can_run;
+  show($('migration-blocked'), data.blocked);
+  setText($('migration-command'), data.command);
+  setText($('migration-summary'), data.summary);
+  showLogTail('migration', data.log);
+}
+
+const loadMigration = async () => showMigration(await api('api/migration/page'));
+
+function migrationAnswers() {
+  const fields = $('migration-form').elements;
+  return Object.fromEntries(migration.data.questions.map((question, index) => {
+    const field = fields[`q${index}`];
+    if (question.kind === 'bool') return [question.id, field.checked];
+    if (question.kind === 'number' && !field.validity.valid) throw new Error(`Ungültige Zahl: ${question.label}`);
+    if (question.kind === 'number') return [question.id, field.value === '' ? null : field.valueAsNumber];
+    return [question.id, question.kind === 'choice' ? field.value || null : field.value];
+  }));
+}
+
+async function showMigrationReport(report) {
+  $('migration-form').hidden = true;
+  $('migration-restored').hidden = true;
+  $('migration-report').hidden = false;
+  $('migration-done').innerHTML = `<p class="notice success">${markdown(report.done)}</p>`
+    + `<p><strong>Backup:</strong> <code>${escapeHtml(report.backup)}</code></p>`
+    + section('Durchgeführte Schritte', bullets(report.steps))
+    + (report.written ? `<p class="caption">${markdown(report.written)}</p>` : '')
+    + section('Manuelle Schritte außerhalb von Earnie', report.todos.map((todo) => `<label class="switch"><input type="checkbox"> ${escapeHtml(todo)}</label>`).join(''));
+  if (report.restart_error) {
+    show($('migration-error'), report.restart_error);
+    $('migration-continue').hidden = true;
+    return;
+  }
+  show($('migration-state'), 'Earnie startet neu …');
+  await waitForRestart((meta) => {
+    show($('migration-state'), meta.pages.includes('cockpit')
+      ? 'Earnie ist wieder da, der Optimierer-Dienst läuft.'
+      : 'Earnie ist wieder da, kann mit der Konfiguration aber noch nicht arbeiten. „Weiter zur App“ zeigt den Grund.');
+    $('migration-continue').disabled = false;
+  });
+}
+
+$('migration-plan').addEventListener('click', (e) => {
+  const index = e.target.dataset.suggest;
+  if (index !== undefined) $('migration-form').elements[`q${index}`].value = migration.data.questions[index].suggestion;
+});
+$('migration-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  show($('migration-error'), null);
+  $('migration-run').disabled = true;
+  let report;
+  try {
+    report = await api('api/migration/run', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Earnie-Web': '1' },
+      body: JSON.stringify({ plan: migration.data.plan, answers: migrationAnswers() }),
+    });
+  } catch (error) {
+    $('migration-run').disabled = false;
+    show($('migration-error'), error.message === 'offline' ? 'Keine Antwort von Earnie. Bitte die Seite neu laden: Steht hier dann noch die Migration, wurde sie nicht ausgeführt.' : error.message);
+    return;
+  }
+  await showMigrationReport(report);
+});
+$('migration-continue').addEventListener('click', () => location.reload());
+
+// --- configuration that does not load -----------------------------------------------------------
+
+async function loadFault() {
+  const data = await api('api/config_error/page');
+  show($('fault-restored'), data.restored);
+  setText($('fault-text'), data.error);
+  setText($('fault-hint'), data.hint);
+  setText($('fault-pack-caption'), data.pack);
+  showLogTail('fault', data.log);
+}
+
+async function faultAction(button, action) {
+  show($('fault-error'), null);
+  button.disabled = true;
+  try {
+    await action();
+  } catch (error) {
+    show($('fault-error'), error.message);
+  } finally {
+    button.disabled = Boolean(state.restarting);
+  }
+}
+packControls('fault-', faultAction, 'fault-message');
+$('fault-restart').addEventListener('click', (e) => faultAction(e.target, async () => {
+  show($('fault-message'), (await api('api/restart', upload(''))).message);
+  await waitForRestart();
+}));
+
 // --- pages and refresh -----------------------------------------------------------------------
 
 async function run(load, ...args) {
@@ -942,11 +1080,11 @@ async function loadNotices() {
   $('shell-notices').innerHTML = list.map((n) => `<p class="notice ${escapeHtml(n.kind)}">${markdown(n.text)}</p>`).join('');
 }
 
-const TITLES = { cockpit: '🏡 Cockpit', monitor: '🔋 Monitor', devices: '🔌 Manuelle Geräte', service: '🛠️ Optimierer-Dienst', backend: '📡 Smarthome-Backend', ehal: '🔗 EHAL-Com', backup: '💾 Sichern' };
+const TITLES = { cockpit: '🏡 Cockpit', monitor: '🔋 Monitor', devices: '🔌 Manuelle Geräte', service: '🛠️ Optimierer-Dienst', backend: '📡 Smarthome-Backend', ehal: '🔗 EHAL-Com', backup: '💾 Sichern', migration: 'Konfigurations-Migration', config_error: 'Konfigurationsfehler' };
 function showFrame() {
   const { pages, attribution, links, sponsor } = state.meta;
   $('pages').innerHTML = pages.map((page) => `<a href="#${page}">${TITLES[page]}</a>`).join('');
-  $('footer').innerHTML = `<p class="${attribution.unofficial ? 'notice warning' : attribution.bound ? 'bound' : 'unbound'}">${markdown(attribution.text)}</p>`
+  $('footer').innerHTML = (attribution ? `<p class="${attribution.unofficial ? 'notice warning' : attribution.bound ? 'bound' : 'unbound'}">${markdown(attribution.text)}</p>` : '')
     + (sponsor ? `<p><a class="sponsor" href="${escapeHtml(sponsor.url)}" title="${escapeHtml(sponsor.help)}" target="_blank" rel="noopener">${escapeHtml(sponsor.label)}</a></p>` : '')
     + `<p>${Object.entries(links).map(([label, url]) => markdown(`[${label}](${url})`)).join(' · ')}</p>`;
 }
@@ -958,6 +1096,8 @@ const PAGES = {
   backend: { status: [], charts: [loadBackend, loadNotices] },
   ehal: { status: [loadEhalLive], charts: [loadEhal, loadNotices] },
   backup: { status: [], charts: [loadBackup, loadNotices] },
+  migration: { status: [], charts: [loadMigration] },
+  config_error: { status: [], charts: [loadFault] },
   monitor: { status: [loadMonitorLive], charts: [loadMonitorCharts, loadNotices] },
 };
 const refresh = (kind) => PAGES[state.page][kind].forEach((load) => run(load));

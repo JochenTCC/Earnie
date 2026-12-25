@@ -5,7 +5,7 @@ import time
 from typing import Any
 
 import config
-from runtime_store import config_drift, run_state, sponsoring, version_track
+from runtime_store import config_drift, config_write, run_state, sponsoring, version_track
 from ui import live_mode, sponsor_button, truth_banner
 from ui.doc_links import MANUAL_URL
 from ui.fragment_refresh import charts_fragment_interval_sec, status_fragment_interval_sec
@@ -14,6 +14,7 @@ from ui.loxone_auth_banner import loxone_auth_notices
 from ui.web.server import is_expert
 
 _downgrade: str | None = None
+_restored: str | None = None
 # Changes with every start: the browser waits for it after a restart.
 _BOOT = f"{time.time_ns()}"
 
@@ -79,11 +80,13 @@ def _shadow() -> tuple[str, str, str] | None:
 
 def notices() -> list[dict[str, str]]:
     """What ``app.py`` shows above every page, and the plant notices of the Monitor."""
-    global _downgrade
+    global _downgrade, _restored
     _downgrade = version_track.consume_downgrade_warning() or _downgrade  # for every window
+    _restored = config_write.consume_restore_notice() or _restored
     shadow, state = _shadow(), run_state.load_run_state()
     found: list[tuple[str, str | None]] = [
         *([(shadow[0], f"{shadow[1]}  \n{shadow[2]}")] if shadow else []),
+        ("warning", _restored),
         *loxone_auth_notices(),
         ("warning", _downgrade),
         ("warning", live_mode.pv_source_notice_text(state)),

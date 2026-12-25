@@ -606,13 +606,14 @@ if __name__ == "__main__":
     run_tariff_plausibility_on_startup()
     run_pv_power_plausibility_on_startup()
     run_live_scenario_entity_check_on_startup()
-    prepare_loxone_push_inbox_for_startup(
-        start_http_fn=lambda: start_ehal_request_http(config.get_ehal_http_port()),
-    )
-    # Off by default (EARNIE_WEB_UI_PORT, docs/dev/web-ui.md).
+    # Off by default (EARNIE_WEB_UI_PORT, docs/dev/web-ui.md). Before the push inbox, which waits
+    # up to 40 s for the smart home.
     from ui.web.server import start_configured_web_ui
 
     start_configured_web_ui()
+    prepare_loxone_push_inbox_for_startup(
+        start_http_fn=lambda: start_ehal_request_http(config.get_ehal_http_port()),
+    )
     run_loxone_verify_on_startup()
     # Before the first write: no EV ↔ wallbox assignment survives a restart (D7).
     ev_assignment_live.start()

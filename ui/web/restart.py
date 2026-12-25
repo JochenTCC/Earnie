@@ -12,8 +12,11 @@ import sys
 import threading
 
 from runtime_store.migration.gate import daemon_refuse_message, migration_blocks_normal_startup, plan_for_active_config
+from scripts.run_web import web_ui_selected
 
 logger = logging.getLogger(__name__)
+
+RESTARTING = "Earnie startet neu. Die Seite lädt sich danach selbst neu."
 
 # The answer to the browser has to be out before the process is replaced.
 _DELAY_SEC = 1.0
@@ -27,7 +30,12 @@ def _replace_process() -> None:
 
 
 def check_restart() -> None:
-    """Raises ``ValueError`` when Earnie would not come up again."""
+    """Raises ``ValueError`` when Earnie would not come up again.
+
+    Started by ``scripts/run_web.py`` it always does: with the migration page while one is pending.
+    """
+    if web_ui_selected():
+        return
     plan = plan_for_active_config()
     if migration_blocks_normal_startup(plan):
         raise ValueError(daemon_refuse_message(plan))

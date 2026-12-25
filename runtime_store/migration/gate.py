@@ -49,7 +49,7 @@ def model_range_label_de(plan: MigrationPlan) -> str:
 
 
 def abort_message_de(plan: MigrationPlan) -> str:
-    """German refuse message pointing at the Streamlit migration page and CLI."""
+    """German refuse message pointing at the migration page and CLI."""
     lines = [
         "Abbruch: Konfiguration muss zuerst migriert werden "
         f"({model_range_label_de(plan)}).",
@@ -63,7 +63,7 @@ def abort_message_de(plan: MigrationPlan) -> str:
             "Ausstehende Schritte: " + ", ".join(plan.pending_step_ids)
         )
     lines.append(
-        "Öffne Earnie (Streamlit) — Seite „Konfigurations-Migration“ — "
+        "Öffne Earnie im Browser — Seite „Konfigurations-Migration“ — "
         "oder: python -m scripts.migrate_config --config-dir "
         f"{plan.config_dir}"
     )

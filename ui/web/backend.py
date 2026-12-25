@@ -22,8 +22,7 @@ from ui.house_config_io import load_main_config
 from ui.pages import page_smarthome_backend as shared
 from ui.setup_readiness import is_sb_configured
 from ui.web.jobs import run_script
-from ui.web.restart import check_restart, restart_soon
-from ui.web.service import RESTARTING
+from ui.web.restart import RESTARTING, check_restart, restart_soon
 
 _JOB_TIMEOUT_SEC = 600  # the port scan of a whole home network takes some minutes
 # Without a restart afterwards; the write test belongs to the page EHAL-Com.
