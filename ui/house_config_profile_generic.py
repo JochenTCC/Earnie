@@ -488,6 +488,40 @@ def _render_generic_role_select(
     )
 
 
+def _render_pool_filter_counter(
+    consumer: dict,
+    index: int,
+    *,
+    session_scope: str,
+) -> dict | None:
+    """What the smarthome's remaining-hours counter holds; the ``filter_schedule`` to store.
+
+    ``None`` for other consumers and while the stored value is unchanged (opening the page
+    must not write the default into the file).
+    """
+    from house_config.planning_flex_converters import is_milp_pool_filter
+    from optimizer.filter_context import counter_includes_native
+
+    schedule = consumer.get("filter_schedule")
+    if not is_milp_pool_filter(consumer) or not isinstance(schedule, dict):
+        return None
+    current = counter_includes_native(consumer)
+    includes_native = labeled_checkbox(
+        "Restlaufzeit-Zähler enthält die festen Filterläufe",
+        value=current,
+        key=_scoped_key(session_scope, f"hc_filter_counter_native_{index}"),
+        help=(
+            "An: Der Zähler aus dem Smarthome zählt die gesamte offene Filterzeit. Earnie "
+            "zieht den festen Filterlauf ab und plant nur den Rest. "
+            "Aus: Der Zähler enthält nur die Stunden, die Earnie zusätzlich laufen lassen "
+            "soll. Earnie plant sie vollständig."
+        ),
+    )
+    if bool(includes_native) == current:
+        return None
+    return {**schedule, "counter_includes_native": bool(includes_native)}
+
+
 def _generic_zero_runs_item(item: dict, earnie_role: str) -> dict:
     if earnie_role in (EARNIE_ROLE_FLEX, EARNIE_ROLE_MANUAL):
         st.warning(
@@ -535,6 +569,14 @@ def _render_generic_fields(
         item.update(
             _render_pool_filter_fields(consumer, index, nominal, session_scope=session_scope)
         )
+    # On top of a window changed above, not of the stored one.
+    filter_schedule = _render_pool_filter_counter(
+        {**consumer, "filter_schedule": item.get("filter_schedule", consumer.get("filter_schedule"))},
+        index,
+        session_scope=session_scope,
+    )
+    if filter_schedule is not None:
+        item["filter_schedule"] = filter_schedule
     if runs <= 0:
         return _generic_zero_runs_item(item, earnie_role)
     return _render_generic_role_schedule(

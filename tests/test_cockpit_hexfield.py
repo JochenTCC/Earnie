@@ -14,7 +14,7 @@ from ui.cockpit_cards import PRICE_HIGH, PRICE_MID, GridPrices
 
 _CAR = field.Consumer(field.KIND_EV, "Golf", 7.4, soc=42.0)
 _NOW = field.EnergyNow(
-    pv_kw=(0.0,), grid_kw=9.1, battery_kw=-1.3, battery_socs=(38.0,), house_kw=7.8,
+    pv_kw=(0.0,), grid_kw=9.1, battery_kw=-1.3, battery_socs=(38.0,),
     consumers=(_CAR,), dark=True,
 )
 
@@ -57,6 +57,55 @@ def test_unmeasured_consumer_stays_with_the_house():
     now = replace(_NOW, consumers=(_CAR, pump))
     assert "kein Wert" in _labels(now)
     assert now.rest_kw == pytest.approx(0.4)
+
+
+def _shown_balance(now: field.EnergyNow) -> float:
+    """Sources minus loads, from the figures written on the tiles."""
+    labels = _labels(now)
+    figures = [
+        float(text.removesuffix(" kW").replace(",", ".").replace("−", "-")) if text.endswith(" kW") else 0.0
+        for text in labels
+    ]
+    signs = {"verkauft": -1, "Netz": 1, "Haus": -1}
+    total, sign = 0.0, -1
+    for text, figure in zip(labels, figures):
+        if text.endswith(" kW"):
+            total += sign * figure
+        else:
+            sign = signs.get(text, sign if text in ("aus", "Pause", "frei", "kein Wert") else -1)
+            if text.startswith(("PV", "gibt")):
+                sign = 1
+    return total
+
+
+@pytest.mark.parametrize("pv, grid, battery, loads", [
+    ((0.24, 0.24), 0.19, 0.0, (0.24,)),  # like the live site: 0,2 + 0,2 + 0,2 against 0,4 + 0,2
+    ((0.14, 0.14, 0.14), 0.14, 0.14, (0.14, None)),
+    ((3.26,), -1.75, -0.86, (0.25, 0.04)),
+    ((0.0,), 9.14, -1.26, (7.36,)),
+    ((1.0,), 0.0, 0.0, (0.15,) * 7),  # the last ones are summed up
+    ((0.0,), 0.5, 0.0, (3.7,)),  # the car's reading lags behind the grid's
+])
+def test_the_figures_shown_add_up_to_zero(pv, grid, battery, loads):
+    tiles = tuple(field.Consumer(field.KIND_DEVICE, f"G{i}", kw) for i, kw in enumerate(loads))
+    now = replace(_NOW, pv_kw=pv, grid_kw=grid, battery_kw=battery, consumers=tiles)
+    assert _shown_balance(now) == pytest.approx(0.0, abs=1e-9)
+
+
+def test_a_house_below_zero_is_not_cut_off():
+    now = replace(_NOW, grid_kw=0.5, battery_kw=0.0, consumers=(replace(_CAR, kw=3.7),))
+    assert "−3,2 kW" in _labels(now) and "Haus −3,2 kW" in field.alt_text(now)
+
+
+@pytest.mark.parametrize("pv, grid, battery, load, by_rounding", [
+    ((0.0,), 0.14, 0.14, 0.28, True),  # balanced, shown as 0,1 + 0,1 − 0,3
+    ((0.14, 0.14, 0.14), 0.0, 0.0, 0.42, True),
+    ((0.0,), 0.5, 0.0, 3.7, False),  # the readings do not fit together
+    ((0.0,), 0.5, 0.0, 0.2, False),  # not below 0
+])
+def test_a_house_below_zero_only_by_rounding(pv, grid, battery, load, by_rounding):
+    now = replace(_NOW, pv_kw=pv, grid_kw=grid, battery_kw=battery, consumers=(replace(_CAR, kw=load),))
+    assert now.below_zero_by_rounding is by_rounding
 
 
 def test_free_wallbox():
@@ -156,7 +205,6 @@ def test_labels_never_overlap_and_stay_inside(pv, batteries, consumers):
     kinds = (field.KIND_EV, field.KIND_WALLBOX, field.KIND_HEAT, field.KIND_POOL, field.KIND_DEVICE)
     now = replace(
         _NOW, pv_kw=(10.5,) * pv, grid_kw=-15.2, battery_kw=-11.5, battery_socs=(100.0,) * batteries,
-        house_kw=99.9,
         consumers=tuple(
             field.Consumer(kinds[i % 5], "Wärmepumpe Keller", 11.0, soc=100.0 if i % 5 == 0 else None)
             for i in range(consumers)
@@ -203,7 +251,7 @@ _PRICES = GridPrices(buy_ct=34.0, buy_band=PRICE_HIGH, sell_ct=8.0, sell_band=PR
 def test_the_grid_shows_what_it_costs_or_earns(grid_kw, line, sentence):
     now = replace(_NOW, grid_kw=grid_kw, prices=_PRICES)
     labels = _labels(now)
-    assert line in labels and "↓ 34,0 ct" in labels and "↑ 8,0 ct" in labels
+    assert line in labels and "→ 34,0 ct" in labels and "← 8,0 ct" in labels
     assert field.money_text(now) == sentence
 
 
@@ -322,6 +370,8 @@ def test_a_heated_pool_is_no_second_heating():
     (5.0, [3.0, 1.0], (5.0,)),  # a field is missing in the sum: no split
     (4.0, [1.0, 1.0, 1.0, 1.0], (4.0,)),
     (5.0, [5.0], (5.0,)),
+    (4.8, [3.0, 2.0], (2.88, 1.92)),  # a small gap: the fields share out the total
+    (0.0, [0.0, 0.0], (0.0, 0.0)),
 ])
 def test_pv_fields_only_when_they_add_up(total, fields, expected):
-    assert energy.pv_figures(total, fields) == expected
+    assert energy.pv_figures(total, fields) == pytest.approx(expected)
