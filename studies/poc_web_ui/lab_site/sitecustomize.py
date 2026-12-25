@@ -7,6 +7,8 @@ never reach a real server from a measurement run.
 """
 from __future__ import annotations
 
+import sys
+import os
 import json
 import math
 import re
@@ -112,3 +114,12 @@ def _urlopen(url, *args, **kwargs):
 
 requests.Session.send = _send
 urllib.request.urlopen = _urlopen
+
+
+# Switches of ``measure.py``: what single measures are worth.
+if os.environ.get("EARNIE_LAB_NO_TRIM") == "1":
+    import platform
+
+    platform.libc_ver = lambda *_args, **_kwargs: ("", "")  # ui/web/server.py then keeps freed heap
+if os.environ.get("EARNIE_LAB_NO_PYARROW") == "1":
+    sys.modules["pyarrow"] = None  # pandas then runs without it

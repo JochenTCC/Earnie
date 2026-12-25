@@ -1,6 +1,7 @@
 """Private (USS), shared-proportional (PSS) and resident (RSS) memory of processes, in MB.
 
-``trim`` is not applied: the figures are what the process holds, as an operator sees them.
+USS and PSS only say something while no other test process maps the same libraries: a second
+Earnie process beside the measured one makes both look smaller. ``anon`` is not affected.
 """
 from __future__ import annotations
 
@@ -21,6 +22,7 @@ def memory_mb(pid: int) -> dict[str, float]:
     return {
         "uss": round(fields["Private_Clean"] + fields["Private_Dirty"], 1),
         "pss": round(fields["Pss"], 1),
+        "anon": round(fields["Pss_Anon"], 1),
         "rss": round(fields["Rss"], 1),
         "peak_rss": round(peak, 1),
     }

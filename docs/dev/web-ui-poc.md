@@ -4,32 +4,49 @@ Status: proof of concept (2026-12-25), off by default. Question: how much memory
 
 ## Result
 
-Two open windows (Cockpit with its savings chart, Monitor), four planning cycles, PC lab:
+Four planning cycles, PC lab, open windows as named (Cockpit with its savings chart). PSS, variants measured **one after the other**:
 
-| Variant | Daemon | Streamlit | Sum (USS) | Sum (PSS) |
-| --- | ---: | ---: | ---: | ---: |
-| Daemon alone, no UI | 106 MB | – | 106 MB | 114 MB |
-| **Today:** daemon + Streamlit | 105 MB | 185 MB | **290 MB** | 310 MB |
-| Today with `MALLOC_ARENA_MAX=1` | 106 MB | 178 MB | 284 MB | 304 MB |
-| Web pages, Streamlit still running unused | 124 MB | 118 MB | 242 MB | 259 MB |
-| **Web pages, Streamlit not running** | 124 MB | – | **124 MB** | 134 MB |
+| Variant | Daemon | Streamlit | Sum |
+| --- | ---: | ---: | ---: |
+| Daemon alone, no UI | 171 MB | – | 171 MB |
+| **Today:** Streamlit, Cockpit + Monitor | 143 MB | 216 MB | **359 MB** |
+| Streamlit, Cockpit only | 145 MB | 177 MB | 322 MB |
+| Web pages, Streamlit still running unused | 167 MB | 145 MB | 312 MB |
+| **Web pages, Cockpit + Monitor, no Streamlit** | 187 MB | – | **187 MB** |
+| Web page, Cockpit only, no Streamlit | 168 MB | – | 168 MB |
+| Same, without `pyarrow` | 120 MB | – | 120 MB |
 
-USS is the memory that is freed when a process ends. Two runs differ by at most 2 MB. The web pages cost the daemon 19 MB: about 3 MB of code, the rest working data (mainly log entries). They save **166 MB (57 %)**, but only if the Streamlit process does not run; with an unused one next to them it is 48 MB. Planning cycles took equally long in all variants (about 0.35 s once warm).
+**Correction:** the first version of this document said 290 → 124 MB. Its variants ran at the same time, shared the library pages and therefore looked too small. The saving is nearly the same (**172 MB**, before 166), but it is 48 % and not 57 %, and the daemon needs more than stated. Each value here is one run.
 
-Freed heap has to be returned (`malloc_trim` after each answer, `ui/web/server.py`): without it the daemon jumped from 133 to 187 MB while paging through the history, with it it stayed at 125 MB.
+- The saving needs the Streamlit process to be off; with an unused one it is 48 MB. Planning cycles took equally long in all variants (about 0.35–0.6 s once warm; one waited 60 s for its trigger).
+- The Monitor costs 37 MB in Streamlit and 19 MB as a web page.
+- Freed heap has to be returned (`malloc_trim` after each answer, `ui/web/server.py`): 10 MB here, about 60 MB while paging through the history.
+- `pyarrow` is loaded by pandas only because Streamlit installs it. Without it the daemon is 48 MB smaller, of which 21 MB are private data; the rest are library pages the kernel can drop. The Pi study measured only about 8 MB. All 16 available golden-master cases pass without it; the test suite was not run without it.
 
 ## Extrapolation to a complete rebuild
 
 | | Today | POC, Streamlit off | Complete rebuild (estimate) |
 | --- | ---: | ---: | ---: |
-| Daily use, two windows | 290 MB | 124 MB | about 130 MB |
-| After visiting every configuration page | about 320 MB | Streamlit has to run: about 340 MB | 140–160 MB |
+| Daily use, two windows | 359 MB | 187 MB | about 195 MB |
+| After visiting every configuration page | about 390 MB | Streamlit has to run: at least 340 MB | 205–220 MB |
 
 - Loading the logic of all other pages adds about **7 MB** (`import_cost.py`, stand-ins for Streamlit and Plotly, Scenario Explorer left out). The 10–25 MB of working data on top is an assumption: visiting those pages adds about 30 MB in the Streamlit process.
-- So the two rebuilt pages already bring nearly the whole saving **in daily use**. Rebuilding the rest brings no further daily saving; it makes the saving permanent, because nothing needs Streamlit any more.
-- Middle way: start Streamlit only for configuration and stop it afterwards. Daily use as in the POC, and 118 MB and more on top only while someone configures.
-- Raspberry Pi: earlier Pi measurements put the Streamlit process at 205–230 MB. Less the 19 MB, up to 35 MB with reserve, that gives **170–210 MB** net. Not measured on a Pi.
-- 1 GB instead of 2 GB: about 1,022 MB are in use today with a small house, about 985 MB would be usable. 812–852 MB would remain in use, 872–997 MB with a large house (60–145 MB more). That is between 113 MB free and 12 MB short, so 2 GB stays the safe choice.
+- So the two rebuilt pages already bring nearly the whole saving **in daily use**. The rest only makes it permanent, because nothing needs Streamlit any more.
+- Middle way: start Streamlit only for configuration. That puts 145 MB and more on top while someone configures, which a 1 GB box with a large house does not have.
+
+### Earnie-Box with 1 GB (calculated, not tested)
+
+Pi 5, 24 h runs of 2026-12-19/20 with a 192 MB Java heap: 1,022 MB in use with Earnie and two windows, 656 MB without Earnie. Earnie's 366 MB there match the 359 MB here. About 985 MB are usable on 1 GB; a large house needs 60–145 MB more while solving.
+
+| Step (cumulative) | In use, small house | Free, small house | Free, large house |
+| --- | ---: | ---: | ---: |
+| Today | 1,022 MB | −37 MB | −97 to −182 MB |
+| Cockpit + Monitor as web pages, Streamlit off | 843 MB | 142 MB | −3 to 82 MB |
+| Monitor left out | 824 MB | 161 MB | 16 to 101 MB |
+| No `pyarrow` (8–48 MB), Java heap 128 MB (0–64 MB) | 712–816 MB | 169–273 MB | 24 to 213 MB |
+| No Docker service (about 100 MB, estimate) | 612–716 MB | 269–373 MB | 124 to 313 MB |
+
+The target of 25 % free is 246 MB. Not included: overlay file system and RAM buffers, updates, a large plant in OpenEMS. zram is not included either; it was active in all Pi runs.
 
 Size of the rest: 135 of 202 modules in `ui/` use Streamlit (about 37,700 lines, 1,400 `st.` calls, at least 220 input widgets). The POC rebuilt the output of two pages and five inputs in about 1,500 lines. The configuration forms are the larger part of the work and save nothing in daily use.
 

@@ -1,8 +1,9 @@
-"""Memory of the variants with two open windows, Cockpit (savings open) and Monitor.
+"""Memory of the variants with open windows, Cockpit (savings open) and Monitor.
 
     python -m studies.poc_web_ui.measure <lab dir> <work dir> [variant ...]
 
-Every variant runs at the same time on its own copy of the lab: start the daemon (and
+The variants run one after the other, each on its own copy of the lab. Side by side they would
+share library pages and every one would look too small. Per variant: start the daemon (and
 Streamlit), let the first cycle end, measure, open both windows, request ``CYCLES`` further
 planning cycles, measure while the windows are open. Prints one JSON line per variant.
 """
@@ -16,25 +17,40 @@ import subprocess
 import sys
 import time
 import urllib.request
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from studies.poc_web_ui.lab import environment
+from studies.poc_web_ui.lab import PUSH_TOKEN, environment, push_values
 from studies.poc_web_ui.memory import memory_mb
 
 ROOT = Path(__file__).resolve().parents[2]
 CYCLES = 3
 CYCLE_GAP_S = 10
-# variant: (web UI in the daemon, Streamlit process, extra environment)
+BOTH = ("cockpit", "monitor")
+# variant: (web UI in the daemon, Streamlit process, open pages, extra environment)
 VARIANTS = {
-    "daemon": (False, False, {}),
-    "streamlit": (False, True, {}),
-    "web": (True, False, {}),
+    "daemon": (False, False, (), {}),
+    "streamlit": (False, True, BOTH, {}),
+    "streamlit-cockpit": (False, True, ("cockpit",), {}),
+    "web": (True, False, BOTH, {}),
+    "web-cockpit": (True, False, ("cockpit",), {}),
     # Cockpit and Monitor in the browser, Streamlit still running for the other pages, unused.
-    "web+idle-streamlit": (True, True, {}),
-    # What the allocator alone saves without a rebuild.
-    "streamlit-arena1": (False, True, {"MALLOC_ARENA_MAX": "1"}),
+    "web+idle-streamlit": (True, True, BOTH, {}),
+    "web-no-trim": (True, False, BOTH, {"EARNIE_LAB_NO_TRIM": "1"}),
+    "web-cockpit-no-pyarrow": (True, False, ("cockpit",), {"EARNIE_LAB_NO_PYARROW": "1"}),
 }
+# The pusher runs without the project's libraries, so that it shares nothing with the daemon.
+_PUSHER = """
+import sys, time, urllib.request
+base, token, values = sys.argv[1], sys.argv[2], [a.split("=") for a in sys.argv[3:]]
+while True:
+    for name, value in values:
+        try:
+            request = urllib.request.Request(f"{base}/ehal/telemetry/{name}/{value}", headers={"X-Earnie-Token": token})
+            urllib.request.urlopen(request, timeout=5).close()
+        except OSError:
+            pass
+    time.sleep(10)
+"""
 
 
 def _wait(url: str, *, seconds: float = 60) -> None:
@@ -63,7 +79,7 @@ def _wait_cycles(lab: Path, count: int) -> None:
 
 
 def measure(variant: str, source: Path, work: Path, number: int) -> dict:
-    web, streamlit, extra = VARIANTS[variant]
+    web, streamlit, pages, extra = VARIANTS[variant]
     lab = work / variant
     shutil.copytree(source, lab, ignore=shutil.ignore_patterns("main.lock", "main.pid"))
     ui_port, ehal_port, web_port = (base + 10 * number for base in (19001, 19002, 19003))
@@ -88,7 +104,7 @@ def measure(variant: str, source: Path, work: Path, number: int) -> dict:
 
     done = _cycles(lab)
     try:
-        start("push", sys.executable, "-m", "studies.poc_web_ui.lab", "push", str(lab))
+        start("push", sys.executable, "-S", "-c", _PUSHER, f"http://127.0.0.1:{ehal_port}", PUSH_TOKEN, *push_values(lab))
         start("daemon", sys.executable, "main.py")
         if streamlit:
             start(
@@ -100,10 +116,10 @@ def measure(variant: str, source: Path, work: Path, number: int) -> dict:
         time.sleep(5)
         result = {"variant": variant, "before": sizes()}
         windows = None
-        if web or streamlit:
+        if pages:
             urls = (
-                [f"http://localhost:{web_port}/#{page}" for page in ("cockpit", "monitor")] if web
-                else [f"http://localhost:{ui_port}/{page}" for page in ("cockpit", "monitor")]
+                [f"http://localhost:{web_port}/#{page}" for page in pages] if web
+                else [f"http://localhost:{ui_port}/{page}" for page in pages]
             )
             seconds = CYCLES * CYCLE_GAP_S + 15
             windows = subprocess.Popen(
@@ -127,14 +143,15 @@ def measure(variant: str, source: Path, work: Path, number: int) -> dict:
     finally:
         for process in processes.values():
             process.terminate()
+        for process in processes.values():
+            process.wait()
 
 
 def main() -> None:
     source, work = Path(sys.argv[1]), Path(sys.argv[2])
     names = sys.argv[3:] or list(VARIANTS)
-    with ThreadPoolExecutor(len(names)) as pool:
-        for result in pool.map(lambda pair: measure(pair[1], source, work, pair[0]), enumerate(names)):
-            print(json.dumps(result), flush=True)
+    for number, name in enumerate(names):
+        print(json.dumps(measure(name, source, work, number)), flush=True)
 
 
 if __name__ == "__main__":

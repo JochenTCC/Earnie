@@ -96,13 +96,26 @@ def _live_value(ehal_id: str, now: datetime) -> float:
     return 0.0
 
 
-def push(lab: Path, interval_s: float) -> None:
+def push_ids(lab: Path) -> list[str]:
     from ehal.push_signals import read_signals_from_docs
-    from house_sim.push_harness import PushClient
 
     docs = [json.loads((lab / "config" / f"{n}.json").read_text("utf-8")) for n in ("house_profiles", "components")]
     ids = [signal.ehal_id for signal in read_signals_from_docs(*docs)]
-    ids += ["evcs.ev.sens_evcs_active_power"]  # activated on the wallbox, not in the signal list
+    return [*ids, "evcs.ev.sens_evcs_active_power"]  # activated on the wallbox, not in the signal list
+
+
+def push_values(lab: Path) -> list[str]:
+    """``id=value`` of now, heartbeat included, for a pusher that loads no project code."""
+    from ehal.push_signals import HEARTBEAT_ID
+
+    now = datetime.now()
+    return [*(f"{name}={_live_value(name, now)}" for name in push_ids(lab)), f"{HEARTBEAT_ID}=1"]
+
+
+def push(lab: Path, interval_s: float) -> None:
+    from house_sim.push_harness import PushClient
+
+    ids = push_ids(lab)
     port = json.loads((lab / "config" / "config.json").read_text("utf-8"))["system"]["ehal_http_port"]
     client = PushClient(f"http://127.0.0.1:{port}", token=PUSH_TOKEN)
     while True:
