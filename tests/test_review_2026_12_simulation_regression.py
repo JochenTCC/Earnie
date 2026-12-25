@@ -28,7 +28,14 @@ def test_sim2_a_failing_scenario_stops_the_others(tmp_path, monkeypatch):
             time.sleep(0.01)
         return name, pd.DataFrame(), None, [], []
 
-    monkeypatch.setattr(rb, "ProcessPoolExecutor", ThreadPoolExecutor)
+    class LatePool(ThreadPoolExecutor):
+        """A busy machine (CI): the stopped workers are free before the queue is emptied."""
+
+        def shutdown(self, wait=True, *, cancel_futures=False):
+            time.sleep(0.2)
+            super().shutdown(wait=wait, cancel_futures=cancel_futures)
+
+    monkeypatch.setattr(rb, "ProcessPoolExecutor", LatePool)
     monkeypatch.setattr(rb, "_run_scenario_worker", worker)
     begin = time.monotonic()
     with pytest.raises(RuntimeError, match="kein Tarif"):
