@@ -1008,9 +1008,11 @@ def _main_cycle(
 
         ehal_writes: list[dict] | None = None
         from integrations.ehal_live_release import RELEASE
+        from data.live_pv_slot import note_export_cap
         from runtime_store.shadow.hooks import should_invoke_setpoint_writes
 
         if not should_invoke_setpoint_writes(silent=config.is_loxone_silent_mode()):
+            note_export_cap(None)
             if ehal_live.is_ehal_network_backend():
                 logger.info(
                     "Silent-Modus: Steuerwerte (EHAL ESS+EVCS) werden nicht gesendet."
@@ -1022,6 +1024,7 @@ def _main_cycle(
                 )
             loxone_writes: list[dict] | None = None
         else:
+            note_export_cap(export_cap)
             with RELEASE.dispatching():
                 if ehal_live.is_ehal_network_backend():
                     backend = "HA" if ehal_live.is_ha_backend() else "OpenEMS"
