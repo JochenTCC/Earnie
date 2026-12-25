@@ -32,7 +32,7 @@ Two kinds of regression (spec: [regression-suite.md §3a](../../../docs/workflow
 
 - Implementing or finishing a code bugfix (`backlog/Backlog-Bugfixes.md`, GitHub issue, or ad-hoc prod deviation)
 - A customer / production debug dump should become a regression case
-- Session-abschluss Phase 1 if the session included a code bugfix (see [session-abschluss](../session-abschluss/SKILL.md))
+- Session-abschluss (§2b) if the session included a code bugfix (see [session-abschluss](../session-abschluss/SKILL.md))
 
 ## Exceptions (the only ones)
 

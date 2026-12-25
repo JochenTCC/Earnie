@@ -116,7 +116,7 @@ Replace the silent generic-notes fallback in step "Prepare release notes":
 | `.claude/skills/release-publish/SKILL.md` | Publish guide **B/C**: first step = run `release-notes` skill if no reviewed `v<ver>.md`; **A / dev bump**: skip. Replace checklist item "or default notes are OK" with "reviewed notes exist (finalized)" |
 | `docs/workflow/release-checklist.md` §1 | Replace manual "write notes" bullets with the pipeline; keep Migration + HA-changelog bullets as review criteria |
 | `.github/release-notes/UNRELEASED.md` | Header text: now explicitly "maintainer hints, input for the draft" |
-| `CLAUDE.md` | Pointer line under *Versioning, backlog, branching*: "Release notes: `.cursor/rules/release-notes.mdc` — drafts only, never final without review" |
+| `CLAUDE.md` | Pointer line under *Versioning, backlog, branching*: "Release notes: skill `release-notes` — drafts only, never final without review" |
 | `scripts/migration_release_notes.py` | Unchanged; imported by collect |
 | Tests | `tests/test_release_notes_collect.py` (baseline selection excludes alpha/beta/rc/dev; dev refusal; prefix grouping), `tests/test_release_notes_finalize.py` (blocks DRAFT/REVIEW, keeps `ha_changelog`) |
 
@@ -157,5 +157,5 @@ Rules:
 - `.github/release-notes/audience.toml` (planned): `dev_prefixes` (commit prefixes), `dev_terms`, `user_doc_paths`, `docs_allowlist` (shrinking baseline). The collector pre-classifies commits/evidence with it; `[dev]` items go into a collapsed "internal — do not output" section of the evidence pack.
 - User docs (`docs/einrichtung`, `konfiguration`, `ui`, `referenz`, `user-manual`) must not mention `[dev]` features: test `tests/test_user_docs_audience.py` checks `dev_terms` with a small allowlist. Such sections (e.g. Shadow/Recorder parts of `betrieb.md`) move to `docs/entwicklung/` (German, developer operations), linked separately from `docs/README.md`. `docs/spec/` stays the English developer area.
 - **No internal backlog version IDs** (`2.7.n`, `2.6.a`, `2.+1`, also epic phases like `P5`/`Q8`) in release notes or user docs — they only confuse readers. IDs may stay in `<!-- src: -->` comments of the draft. `release_notes_finalize` (and `--check` in CI) fail on `X.Y.<letter>` / `X.+N` patterns in visible text; `tests/test_user_docs_audience.py` fails when a user doc gains such IDs (user docs are cleaned; only a Shadow line in `docs/README.md` remains in the baseline until the doc move).
-- Rule updates: `backlog.md` (marker + ask), `release-notes.mdc` (classes), `german-user-docs.md` (no `[dev]` features).
+- Rule updates: `backlog.md` (marker + ask), skill `release-notes` (classes), `german-user-docs.md` (no `[dev]` features).
 

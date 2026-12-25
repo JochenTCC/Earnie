@@ -21,7 +21,7 @@ One guided path from a **customer or production problem** to a **fixed release**
 | Debug-dump ZIP (schema v3 + optional `recorder/`) | Frozen inputs for the incident |
 | `backlog/Backlog-Bugfixes.md` 3-step lifecycle | Open → Verifications Pending → Erledigt |
 | Skill `bugfix-regression-test` | Soft: propose a **pytest** regression |
-| Skill `session-abschluss` | Backlog sync, commit/push, publish choices; reminds pytest regression skill |
+| Skill `session-abschluss` | Backlog sync, commit, push; reminds pytest regression skill (publishing: skill `release-publish`) |
 | `--intake --private` (Regression P2) | Dump → private L1 case in `Earnie-regression-private` |
 | `python -m scripts.run_regression` | Public + private goldens before release |
 | Release checklist §1 | Soft gate: suite green, attach report |

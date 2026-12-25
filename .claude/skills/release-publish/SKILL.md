@@ -121,17 +121,19 @@ Job `promote` (environment `release-approval`) **waits for the user's approval**
 
 ```powershell
 # <TAG> = e.g. v2.3.0 or v2.3.0-alpha.5 (must match the tag just pushed)
-git fetch origin tag <TAG>
+git fetch origin --tags
 git fetch origin streamlitcloud
+git log --oneline origin/streamlitcloud --not --tags   # must print nothing
 git push --no-verify --force-with-lease origin "<TAG>^{commit}:refs/heads/streamlitcloud"
 ```
 
+- **`git log` prints commits:** `streamlitcloud` holds work that is in no release tag, and the push would drop it. Stop, show the commits and ask the user. The lease alone does not catch this, because the fetch has just updated the ref it compares with.
 - No branch switch: the checkout is shared with other sessions (`docs/workflow/parallel-sessions.md`).
-- `--no-verify` only here: the pre-push hook tests the working tree and refuses a commit that is not `HEAD`; the tagged commit already passed it on the tag push.
+- `--no-verify` only here: the pre-push hook tests the working tree and refuses a commit that is not `HEAD`; the tagged commit was tested when its branch was pushed.
 
 - Run for **both B and C** (any approved release).
 - Prefer `--force-with-lease` over bare `--force`. This is the **approved** force-update for `streamlitcloud` in this workflow only — do not use it on `main`.
-- If the lease rejects (remote moved): stop, show divergence, ask the user before retrying.
+- If the lease rejects (remote moved since the fetch): stop, show divergence, ask the user before retrying.
 - Mention the reset in the Publish report.
 
 ## 4. Fallback: local build & push
