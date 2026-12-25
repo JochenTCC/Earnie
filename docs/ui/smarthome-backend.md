@@ -60,6 +60,8 @@ Der Import von Loxone ins Hausprofil läuft von dieser Seite aus, sobald Loxone 
 
 Gibt es noch kein Hausprofil, legt der Import das Profil `live` an. Dafür ist vorher die Auswahl **Netzbereich (Netznutzung) für das neue Hausprofil** Pflicht; ohne Auswahl bleibt der Import-Knopf gesperrt. Einen eigenen Arbeitspreis danach im Hauskonfigurator unter Standort eintragen ([Preise](../konfiguration/preise.md#eigener-arbeitspreis-benutzer-netzbereich)).
 
+**Wärmepumpe:** Hat das Haus schon eine Heizung, ordnet der Import Signale und Zähler der Wärmepumpe dieser Heizung zu; Heizsystem und Heizleistung bleiben unverändert. Hat das Haus noch keine Heizung, fragt der Import nach der **Heizleistung der neuen Wärmepumpe (kW, thermisch)**, denn Loxone kennt sie nicht. Bis zur Eingabe wird nichts gespeichert; danach den Import erneut starten. Wärmepumpentyp und Heizflächen anschließend im Hauskonfigurator prüfen.
+
 ## Siehe auch
 
 - [EHAL-Com](ehal-com.md)

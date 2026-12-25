@@ -436,12 +436,26 @@ def check_wallbox_pairs(house: Any, wallbox: dict[str, Any]) -> None:
         pair_limits(normalize_ev_current_fields(ev, label=label), wallbox, label=label)
 
 
-def _wallbox_key(key: str, *, ev_id: str, wallbox_id: str) -> str:
-    """EV key ``evcs.<EV>.<kind>`` (an importer's or a pre-M4 editor's) → ``evcs.<Wallbox>.<kind>``."""
-    prefix = f"{NS_EVCS}.{ev_id}."
-    if key.startswith(prefix):
-        return f"{NS_EVCS}.{wallbox_id}.{key[len(prefix):]}"
-    return key
+def _charger_bindings_for_wallbox(
+    bindings: dict[str, Any], *, wallbox_id: str
+) -> dict[str, str]:
+    """Charger bindings an EV brings, under the stored spelling ``evcs.<Wallbox>.<kind>``.
+
+    An import (or a pre-M4 editor) names them ``<kind>`` or ``evcs.<EV>.<kind>``, also next to
+    the view's qualified key; any other spelling would leave ``dm6.wallbox_charger_keys``
+    pending. The last address wins (an edit follows the view), an empty activation flag never
+    replaces one.
+    """
+    from house_config.migrate_wallbox_charger_keys import canonical_charger_key
+
+    out: dict[str, str] = {}
+    for key, raw in bindings.items():
+        if not is_charger_binding_key(key):
+            continue
+        target = canonical_charger_key(wallbox_id, key)
+        value = str(raw or "").strip()
+        out[target] = value or out.get(target, "")
+    return out
 
 
 def _drop_kind(bindings: dict[str, str], kind: str) -> None:
@@ -574,11 +588,7 @@ def _route_one_ev(
         item[WALLBOX_ASSIGNMENT_KEY] = {"mode": ASSIGNMENT_FIXED, "wallbox_id": ev_id}
     wallbox_id = str(item[WALLBOX_ASSIGNMENT_KEY].get("wallbox_id") or "").strip()
     bindings = item.get("ehal_bindings") if isinstance(item.get("ehal_bindings"), dict) else {}
-    charger = {
-        _wallbox_key(k, ev_id=ev_id, wallbox_id=wallbox_id): v
-        for k, v in bindings.items()
-        if is_charger_binding_key(k)
-    }
+    charger = _charger_bindings_for_wallbox(bindings, wallbox_id=wallbox_id)
     entry = _resolve_wallbox_entry(
         item, by_id, order, ev_id=ev_id, wallbox_id=wallbox_id, voltage=voltage, charger=charger
     )

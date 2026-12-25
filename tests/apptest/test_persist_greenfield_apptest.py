@@ -22,6 +22,7 @@ _FIXTURE = Path(__file__).parents[1] / "fixtures" / "loxapp3_greenfield.json"
 _TIMEOUT_S = 60.0
 _BUTTON = "hk_loxone_import_btn"
 _DISMISS = "hk_greenfield_no"
+_POWER = "hk_loxone_import_heating_power"
 _FLASH_FRAGMENT = "Loxone-Import gespeichert"
 
 
@@ -233,6 +234,65 @@ def test_t5_failing_import_leaves_config_untouched_and_shows_error(
     assert _snapshots() == before
 
 
+def test_t5_failing_save_is_shown_as_message(loxone_credentials, loxapp3, monkeypatch) -> None:
+    """Regression (2026-12-25): the save ran outside the try block, the page showed a traceback."""
+
+    def failing_save(_doc):
+        raise ValueError("Heizleistung fehlt")
+
+    monkeypatch.setattr("ui.ehal_greenfield_import.save_house_profiles", failing_save)
+    at = _run()
+    before = _snapshots()
+
+    at = _click(at)
+
+    assert_clean(at)
+    assert messages(at)["error"] == [
+        "Loxone-Import konnte nicht gespeichert werden: Heizleistung fehlt"
+    ]
+    assert _snapshots() == before
+
+
+# --- Neue Wärmepumpe: Heizleistung ist Pflicht ---------------------------------------------
+
+
+def _drop_heating_consumers() -> None:
+    from tests.conftest import _reinit_config_offline
+
+    house, _config = _paths()
+    doc = json.loads(house.read_text(encoding="utf-8"))
+    for profile in doc["profiles"]:
+        profile["consumers"] = [
+            c for c in profile["consumers"] if c["type"] != "thermal_annual"
+        ]
+    house.write_text(json.dumps(doc), encoding="utf-8")
+    _reinit_config_offline()
+
+
+def test_new_heat_pump_asks_for_heating_power_before_saving(loxone_credentials, loxapp3) -> None:
+    _drop_heating_consumers()
+    at = _run()
+    assert _POWER not in {n.key for n in at.number_input}
+    before = _snapshots()
+
+    at = _click(at)
+
+    assert_clean(at)
+    assert _snapshots() == before
+    assert at.number_input(key=_POWER).value is None  # no preset
+    assert any("noch nichts gespeichert" in w for w in messages(at)["warning"])
+
+    at.number_input(key=_POWER).set_value(8.0).run(timeout=_TIMEOUT_S)
+    at = _click(at)
+
+    assert_clean(at)
+    assert not at.error
+    assert "waermepumpe" in _consumer_ids()
+    components = json.loads(Path(os.environ["EARNIE_COMPONENTS_PATH"]).read_text(encoding="utf-8"))
+    assert 8.0 in [s["heating_power_kw"] for s in components["heating_systems"]]
+    assert _POWER not in {n.key for n in at.number_input}
+
+
 # --- Erstsetup-Hinweis -------------------------------------------------------------------
 
 
@@ -299,6 +359,8 @@ def test_new_profile_needs_grid_area_before_import(
 
     at.selectbox(key=_GRID_AREA).set_value("AT-VBG").run(timeout=_TIMEOUT_S)
     assert not at.button(key=_BUTTON).disabled
+    at = _click(at)  # the new house has no heating yet: the heat pump needs its power
+    at.number_input(key=_POWER).set_value(8.0).run(timeout=_TIMEOUT_S)
     at = _click(at)
 
     assert_clean(at)

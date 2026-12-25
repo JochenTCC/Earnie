@@ -94,7 +94,7 @@ Power Merker (`Earnie_Netzleistung`, `Earnie_PV_Leistung`, …) **can** come fro
 Prerequisites: every consumer has a meter block on the EFM (step 1), and the credentials are entered under **Smarthome-Backend → Zugangsdaten**. The import button becomes active only once the Miniserver is reachable.
 
 1. On **Daemon Control → Smarthome-Backend**, the section **Loxone-Import** appears below the connection overview as soon as Loxone is connected. During initial setup, **Nein — manuell fortfahren** sits in the same row as the import button.
-2. Earnie loads `LoxAPP3.json`, matches `Earnie_*` to the LoxAPP3 control names (exact or prefix + slug, case-insensitive), creates typed entities and binds the EFM meters.
+2. Earnie loads `LoxAPP3.json`, matches `Earnie_*` to the LoxAPP3 control names (exact or prefix + slug, case-insensitive), creates typed entities and binds the EFM meters. A heat pump is bound to the heating the house already has. If it has none, the import asks for the heating power (kW thermal) and saves nothing until it is entered.
 3. Then complete the parameters (kWh, schedules, living area, …) in the **Hauskonfigurator** and finish setting up the scenario.
 4. Check the signal contract on **EHAL-Com** ([Signalliste](../ui/ehal-com.md#signalliste-loxone-contract)): required signals enabled, optional signals chosen.
 

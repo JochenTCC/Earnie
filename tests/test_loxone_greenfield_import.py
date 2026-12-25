@@ -31,6 +31,7 @@ def _empty_house() -> dict:
 
 
 _AREA = "AT-VBG"
+_HEATING_KW = 8.0  # required for a new heat pump, no default
 
 
 def test_load_device_map_has_markers():
@@ -97,7 +98,9 @@ def test_alarm_clock_tna_merges_onto_ev_with_power():
     )
 
     assert extract_alarm_clocks(_doc()) == ["Ladewecker"]
-    result = run_greenfield_import(_doc(), _empty_house(), grid_area_id=_AREA)
+    result = run_greenfield_import(
+        _doc(), _empty_house(), grid_area_id=_AREA, heating_power_kw=_HEATING_KW
+    )
     house = result["house_doc"]
     pid = result["report"]["profile_id"]
     consumers = house["profiles"][pid]["consumers"]
@@ -128,7 +131,7 @@ def test_match_merges_legacy_wp_alias_into_waermepumpe(monkeypatch):
     assert wp_matches[0].bindings["heatpump.waermepumpe.sens_power_act"] == ''
     assert wp_matches[0].bindings["heatpump.waermepumpe.set_enable"] == ''
     house, pid = ensure_live_profile(_empty_house(), grid_area_id=_AREA)
-    house = apply_typed_matches(house, matches, profile_id=pid)
+    house = apply_typed_matches(house, matches, profile_id=pid, heating_power_kw=_HEATING_KW)
     consumers = house["profiles"][pid]["consumers"]
     thermals = [c for c in consumers if c["type"] == "thermal_annual"]
     assert len(thermals) == 1
@@ -302,7 +305,9 @@ def test_probe_marker_names_uses_loxapp3_control_names():
 
 
 def test_run_import_creates_typed_and_efm_consumers():
-    result = run_greenfield_import(_doc(), _empty_house(), grid_area_id=_AREA)
+    result = run_greenfield_import(
+        _doc(), _empty_house(), grid_area_id=_AREA, heating_power_kw=_HEATING_KW
+    )
     house = result["house_doc"]
     report = result["report"]
     assert report["profile_id"] == "live"
@@ -348,7 +353,9 @@ def test_efm_merges_swimspa_and_wallbox_onto_typed():
     """Zähler Swimspa / Wallbox merge into typed pool / EV (no duplicate generics)."""
     from ehal.flex_fields import KIND_SENS_POWER_ACT, consumer_storage_field
 
-    result = run_greenfield_import(_doc(), _empty_house(), grid_area_id=_AREA)
+    result = run_greenfield_import(
+        _doc(), _empty_house(), grid_area_id=_AREA, heating_power_kw=_HEATING_KW
+    )
     consumers = result["house_doc"]["profiles"]["live"]["consumers"]
     by_id = {c["id"]: c for c in consumers}
     pool = next(c for c in consumers if c["type"] == "thermal_rc")
@@ -396,7 +403,9 @@ def test_efm_duplicate_power_skips_create():
     dmap = load_device_map()
     matches, report = match_controls(_doc(), dmap)
     house, pid = ensure_live_profile(_empty_house(), grid_area_id=_AREA)
-    house = apply_typed_matches(house, matches, profile_id=pid, report=report)
+    house = apply_typed_matches(
+        house, matches, profile_id=pid, report=report, heating_power_kw=_HEATING_KW
+    )
     # Force typed power name to equal an EFM load Bezeichnung
     consumers = house["profiles"][pid]["consumers"]
     wp = next(c for c in consumers if c["type"] == "thermal_annual")
@@ -456,7 +465,9 @@ def test_normalize_and_save_round_trip(tmp_path, monkeypatch):
     from tests.fixtures.open_meteo_mock import install_open_meteo_climate_mock
 
     install_open_meteo_climate_mock(monkeypatch)
-    result = run_greenfield_import(_doc(), _empty_house(), grid_area_id=_AREA)
+    result = run_greenfield_import(
+        _doc(), _empty_house(), grid_area_id=_AREA, heating_power_kw=_HEATING_KW
+    )
     house = result["house_doc"]
     path = tmp_path / "house_profiles.json"
     # Same routing as the UI save (ui.house_config_io.route_ev_wallboxes_for_save): the
