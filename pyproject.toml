@@ -23,7 +23,6 @@ dependencies = [
     "jsonschema>=4.0.0",
     "cryptography>=42.0.0",
     "zeroconf>=0.130.0",
-    "PyYAML>=6.0",
     # Tariff library (separate repo, PolyForm Noncommercial); pinned git tag, decision: docs/dev/tared-integration.md.
     # Source archive, so wheel-only installs need --no-binary=earnie-tared.
     "earnie-tared[ui] @ https://github.com/JochenTCC/Earnie-TarEd/archive/refs/tags/v0.1.19.zip",
@@ -36,6 +35,8 @@ dev = [
     "pytest>=8.2.0",
     "pytest-cov>=4.0.0",
     "pytest-xdist>=3.5.0",
+    # Tests only: compose files, HA carrier YAML, regression case metadata.
+    "PyYAML>=6.0",
     "vulture>=2.11",
     "pytest-deadfixtures>=2.2.1",
     # Cognitive complexity as SonarCloud python:S3776 counts it
