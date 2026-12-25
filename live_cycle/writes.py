@@ -10,6 +10,7 @@ import logging
 from datetime import datetime, timezone
 
 import config
+from data.live_pv_slot import note_export_cap
 from integrations import ehal_live, ev_assignment_live
 from integrations.loxone_comm_trace import serialize_write_records
 from live_cycle.context import (
@@ -76,7 +77,9 @@ def dispatch_setpoints(
 
     if not should_invoke_setpoint_writes(silent=config.is_loxone_silent_mode()):
         _log_silent_setpoints()
+        note_export_cap(None)
         return SetpointWrites(ehal_writes=None, loxone_writes=None)
+    note_export_cap(control.export_cap)
     from integrations.ehal_live_release import RELEASE
 
     cycle_mark = datetime.now(timezone.utc).isoformat()
