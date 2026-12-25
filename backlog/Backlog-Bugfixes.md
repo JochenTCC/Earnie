@@ -23,6 +23,8 @@ Fix is **implemented** (code + tests + optional PATCH in `version.py`), but **pr
 
 ## Bugfix Verifications Pending (Do not remove this chapter — even if empty) + Testing Todos
 
+- [ ] **Bugfix — no plan at all in two situations** *(found and fixed 2026-12-25)*: the plan failed, and the house ran without control, when (1) a battery that Earnie does not control was full and PV was above the export cap, (2) two cars without a fixed wallbox did not fit on the free ones. PV above the cap can be curtailed in (1) now, targets in (2) may fall short at a price above every tariff. Tests: `tests/test_review_2026_12_milp_regression.py`.
+  - **Acceptance:** no "no plan" entry in the log on a day with one of these situations.
 - [ ] **Bugfix — the plan used the PV forecast for the current quarter hour, the control the measurement** *(found and fixed 2026-12-25 in the code review, live check open; same code in 2.8.0)*: `apply_live_snapshot_to_matrix` replaced only the plant sum, the optimizer reads the values per PV system. In 43 of 275 recorded daylight cycles the battery decision differed, mostly "Entladesperre" at dusk while the house bought from the grid; flexible consumers started without sun.
   - **Fixed:** `data/live_pv_slot.py` sets the values per PV system from the measurement, per inverter where it is measured, else by the forecast. While Earnie holds PV down (last AC limit below the rating, or the export at its limit) the higher forecast stays, else the curtailment would switch on and off every cycle.
   - **Tests:** `tests/test_live_pv_slot_regression.py`.

@@ -547,7 +547,7 @@ Ein E-Auto mit **Wallbox-Zuordnung: Dynamisch** hat keine feste Wallbox, sondern
 Solange ein dynamisches Auto keiner Wallbox zugeordnet ist, plant Earnie es nur mit **Prognose, wenn nicht angeschlossen**, und zwar gegen die Wallboxen, die gerade frei sind:
 
 - Es zählen nur erlaubte Wallboxen, an denen bei Planungsbeginn kein Auto steckt. Eine belegte Wallbox bleibt für den ganzen Planungshorizont belegt; nach dem Abstecken plant Earnie sofort neu.
-- Je Viertelstunde laden höchstens so viele dieser Autos, wie freie Wallboxen da sind, die sie nutzen dürfen, und zusammen nicht mehr als deren Höchstleistung. Welches Auto an welche Wallbox kommt, legt Earnie im Voraus nicht fest. Hat ein Auto die frühere Fertig-um-Zeit, bekommt es die günstigen Viertelstunden zuerst.
+- Je Viertelstunde laden höchstens so viele dieser Autos, wie freie Wallboxen da sind, die sie nutzen dürfen, und zusammen nicht mehr als deren Höchstleistung. Welches Auto an welche Wallbox kommt, legt Earnie im Voraus nicht fest. Reicht die Zeit nicht für alle, nutzt Earnie die Wallboxen voll aus, und ein Teil der Ladeziele bleibt offen. Hat ein Auto die frühere Fertig-um-Zeit, bekommt es die günstigen Viertelstunden zuerst.
 - Geplant wird mit der kleinsten Höchstleistung unter den freien Wallboxen, die das Auto nutzen darf. Sobald es zugeordnet ist, gilt der Ladebereich des echten Paars.
 - Ist keine erlaubte Wallbox frei, plant Earnie das Auto nicht (Ladekontext „keine freie Wallbox“). Ohne Prognose wird ein nicht zugeordnetes Auto nicht geplant.
 - Für ein nicht zugeordnetes Auto sendet Earnie keine Sollwerte.
