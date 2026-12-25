@@ -21,6 +21,13 @@ from optimizer.thermal_live_solar import (
 from optimizer.thermal_live_ref import live
 
 
+def _below_accepted_band_k(thermal: dict, temp_c: float, target_c: float, tolerance_c: float) -> float:
+    """How far the house lies below its band [K]. A comfort band the user allowed Earnie
+    (``comfort_below_k``) counts as band."""
+    allowed = max(tolerance_c, float(thermal.get("comfort_below_k") or 0.0))
+    return max(0.0, target_c - allowed - temp_c)
+
+
 def _thermal_with_nominal(thermal: dict, consumer: dict) -> dict:
     """Same parameter key as baseload (``consumer_annual_kwh``): WP kW on thermal."""
     from house_config.heating_systems import consumer_input_power_kw
@@ -44,6 +51,8 @@ class LiveHousePlan:
     step: Any = None
     # The house started below its comfort band (THERM: one more start than the daily limit).
     starts_cold: bool = False
+    # K below the band the user accepts (0 = inside), see ``_below_accepted_band_k``.
+    starts_below_band_k: float = 0.0
 
 
 def plan_live_house_horizon(
@@ -140,6 +149,7 @@ def plan_live_house_horizon(
         gain_source,
         step=HouseStep(start or planning_now(), state, step.advance),
         starts_cold=state.temp_c < target - tol - 1e-9,
+        starts_below_band_k=_below_accepted_band_k(thermal, state.temp_c, target, tol),
     )
 
 

@@ -53,6 +53,7 @@ from optimizer.thermal_store_model import add_store_level  # noqa: F401  (re-exp
 
 if TYPE_CHECKING:
     from data.modeled_climate import ModeledClimateContext
+    from optimizer.thermal_live_house import LiveHousePlan
 
 logger = logging.getLogger(__name__)
 
@@ -266,8 +267,12 @@ def _heat_source_context(run: dict, consumer: dict, source: dict) -> dict:
         return live_ctx
     if is_live:
         # Live without storage: house-only horizon plan (ThermalHorizon P4).
-        slot_energy, house_cold = _live_house_slot_energy_kwh(matrix, source, house_profile)
-        live_ctx = {"live_pulse_limit": True, "live_house_cold": house_cold}
+        slot_energy, plan = _live_house_slot_energy_kwh(matrix, source, house_profile)
+        live_ctx = {
+            "live_pulse_limit": True,
+            "live_house_cold": plan.starts_cold,
+            "live_house_below_band_k": plan.starts_below_band_k,
+        }
     else:
         slot_energy = _slot_aligned_thermal_energy_kwh(
             source, matrix, climate=run["climate"]
@@ -461,8 +466,8 @@ def _live_house_slot_energy_kwh(
     matrix: list,
     source: dict,
     house_profile: dict,
-) -> tuple[list[float], bool]:
-    """Electricity per slot and whether the house starts below its comfort band."""
+) -> tuple[list[float], LiveHousePlan]:
+    """Electricity per slot and the horizon plan it comes from."""
     from optimizer.thermal_live_store import (
         hourly_electric_to_slot_energy_kwh,
         live_house_plan_for_matrix,
@@ -473,7 +478,7 @@ def _live_house_slot_energy_kwh(
         raise ValueError(
             f"Live-Hausplan für '{source.get('id')}' fehlt (Wärmespeicher aktiv?)."
         )
-    return hourly_electric_to_slot_energy_kwh(matrix, plan.electric_by_hour), plan.starts_cold
+    return hourly_electric_to_slot_energy_kwh(matrix, plan.electric_by_hour), plan
 
 
 def _live_store_flex_overlay(
