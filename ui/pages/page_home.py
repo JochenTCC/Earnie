@@ -19,6 +19,7 @@ to the Monitor and the start page setting.
 from __future__ import annotations
 
 import logging
+import re
 from dataclasses import replace
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -176,6 +177,11 @@ def _render_status_card(status: CockpitStatus, planned_at: datetime | None, conn
         st.caption(f"{plan} · {link}")
 
 
+def _plain_markdown(text: str) -> str:
+    """The user's names as they are, not read as Markdown."""
+    return re.sub(r"([\\`*_\[\]$~<>|:#])", r"\\\1", text)
+
+
 def _render_flow_card(
     power: dict[str, float] | None, picture: hexfield.EnergyNow | None, facts: StatusFacts
 ) -> None:
@@ -193,6 +199,8 @@ def _render_flow_card(
             return
         now = replace(picture, prices=cards.grid_prices(facts), cloud_pct=facts.cloud_pct)
         show_hexfield(hexfield.field_svg(now), key="cockpit_energy_now")
+        if legend := hexfield.name_legend(now):
+            st.caption(_plain_markdown(legend))
         if money := hexfield.money_text(now):
             st.caption(money)
         if any(c.kw is None for c in now.consumers):

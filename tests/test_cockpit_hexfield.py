@@ -19,6 +19,10 @@ _NOW = field.EnergyNow(
 )
 
 
+def _pv_names(count: int) -> tuple[str, ...]:
+    return tuple(f"PV {i}" for i in range(1, count + 1))
+
+
 def _svg(now: field.EnergyNow) -> ElementTree.Element:
     html = field.field_svg(now)
     return ElementTree.fromstring(html[html.index("<svg"):html.index("</svg>") + 6])
@@ -88,7 +92,7 @@ def _shown_balance(now: field.EnergyNow) -> float:
 ])
 def test_the_figures_shown_add_up_to_zero(pv, grid, battery, loads):
     tiles = tuple(field.Consumer(field.KIND_DEVICE, f"G{i}", kw) for i, kw in enumerate(loads))
-    now = replace(_NOW, pv_kw=pv, grid_kw=grid, battery_kw=battery, consumers=tiles)
+    now = replace(_NOW, pv_kw=pv, pv_names=_pv_names(len(pv)), grid_kw=grid, battery_kw=battery, consumers=tiles)
     assert _shown_balance(now) == pytest.approx(0.0, abs=1e-9)
 
 
@@ -152,7 +156,7 @@ def test_a_bus_piece_carries_the_sum_behind_it():
 
 
 def test_the_pv_bus_runs_to_the_house():
-    flows = _flows(replace(_NOW, pv_kw=(2.0, 3.0), grid_kw=-1.0, dark=False))
+    flows = _flows(replace(_NOW, pv_kw=(2.0, 3.0), pv_names=_pv_names(2), grid_kw=-1.0, dark=False))
     assert flows["0,-62 0,-12"] == (BRAND_GOLD, 6.0)
     assert flows["-52,-62 0,-62"][1] == 4.5 and flows["52,-62 0,-62"][1] == 5.0
 
@@ -179,7 +183,7 @@ def test_junction_dots_only_where_power_branches_off():
 
 def test_no_label_covers_a_bus():
     five = tuple(field.Consumer(field.KIND_DEVICE, "Waschmaschine", 11.0) for _ in range(5))
-    now = replace(_NOW, pv_kw=(9.0, 9.0, 9.0), battery_socs=(50.0, 50.0), consumers=five)
+    now = replace(_NOW, pv_kw=(9.0, 9.0, 9.0), battery_socs=(50.0, 50.0), consumers=five, pv_names=("Dach Süd",) * 3)
     for _x, y, _w, h in _label_boxes(now):
         assert all(bus <= y - 5 or bus >= y + h + 5 for bus in (field._BUS_PV, field._BUS_LOAD))
 
@@ -205,6 +209,7 @@ def test_labels_never_overlap_and_stay_inside(pv, batteries, consumers):
     kinds = (field.KIND_EV, field.KIND_WALLBOX, field.KIND_HEAT, field.KIND_POOL, field.KIND_DEVICE)
     now = replace(
         _NOW, pv_kw=(10.5,) * pv, grid_kw=-15.2, battery_kw=-11.5, battery_socs=(100.0,) * batteries,
+        pv_names=tuple(f"Dachfläche Garage Nr. {i}" for i in range(pv)),
         consumers=tuple(
             field.Consumer(kinds[i % 5], "Wärmepumpe Keller", 11.0, soc=100.0 if i % 5 == 0 else None)
             for i in range(consumers)
@@ -285,7 +290,7 @@ def test_no_amount_without_a_price_or_without_power(change):
 def test_price_tags_overlap_no_other_label(pv, consumers):
     tiles = tuple(field.Consumer(field.KIND_DEVICE, "Waschmaschine", 11.0) for _ in range(consumers))
     prices = replace(_PRICES, buy_ct=-134.5, sell_ct=-12.5)
-    now = replace(_NOW, pv_kw=(10.5,) * pv, consumers=tiles, prices=prices, grid_kw=11.5)
+    now = replace(_NOW, pv_kw=(10.5,) * pv, pv_names=_pv_names(pv), consumers=tiles, prices=prices, grid_kw=11.5)
     left = float(_svg(now).get("viewBox").split()[0])
     boxes = _label_boxes(now)
     assert min(x for x, *_ in boxes) >= left
@@ -361,7 +366,7 @@ def test_a_heated_pool_is_no_second_heating():
     spa = {"id": "pool_swimspa", "name": "SwimSpa", "daily_target_source": "thermal_annual"}
     heating = {"id": "wp", "name": "Wärmepumpe", "daily_target_source": "thermal_annual"}
     tiles = energy.consumer_tiles([spa, heating], {}, {}, dynamic_ids=set(), wallbox_rows=None)
-    assert [(t.kind, t.name) for t in tiles] == [(field.KIND_HEAT, "Heizung"), (field.KIND_POOL, "SwimSpa")]
+    assert [(t.kind, t.name) for t in tiles] == [(field.KIND_HEAT, "Wärmepumpe"), (field.KIND_POOL, "SwimSpa")]
 
 
 @pytest.mark.parametrize("total, fields, expected", [

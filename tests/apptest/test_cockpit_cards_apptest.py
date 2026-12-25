@@ -59,8 +59,9 @@ def page(tmp_path, monkeypatch):
     monkeypatch.setattr(inputs, "_ev_consumers", lambda: [dict(_EV)])
     monkeypatch.setattr("ui.sankey._sankey_breakdown_consumers", lambda: [dict(_EV)])
     monkeypatch.setattr(energy, "_measured_kw", lambda: {"e_golf": 0.0})
-    monkeypatch.setattr(energy, "_pv_field_kw", lambda: None)
+    monkeypatch.setattr(energy, "_pv_fields", lambda: None)
     monkeypatch.setattr(energy, "_battery_socs", lambda: (64.0,))
+    monkeypatch.setattr(energy, "_battery_names", lambda: ("Speicher",))
     monkeypatch.setattr(energy, "_dynamic_ev_ids", lambda: set())
     for name in ("marker_get_evcs_ready_by_time", "marker_get_evcs_limit_soc",
                  "marker_get_evcs_soc_min_immediate"):
@@ -117,6 +118,16 @@ def test_a_house_below_zero_names_its_cause(page, monkeypatch, grid, battery, ca
     assert not at.exception, at.exception
     notes = [c.value for c in at.caption if c.value.startswith("Haus unter 0")]
     assert len(notes) == 1 and note in notes[0]
+
+
+def test_long_names_are_spelled_out_below_the_picture(page, monkeypatch):
+    fields = [("PV-Anlage Dach_Süd_1", 1.5), ("PV-Anlage Nord", 0.5)]
+    monkeypatch.setattr("ui.cockpit_energy_now._pv_fields", lambda: fields)
+    at = AppTest.from_file(str(_SCRIPT)).run(timeout=30)
+    assert not at.exception, at.exception
+    assert ">Dach_Süd_1<" in _picture(at) and ">Nord<" in _picture(at)
+    legend = r"Dach\_Süd\_1 = PV-Anlage Dach\_Süd\_1 · Nord = PV-Anlage Nord"
+    assert legend in [c.value for c in at.caption]
 
 
 def test_without_a_plan_the_grid_shows_no_price(page):
