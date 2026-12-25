@@ -8,11 +8,17 @@ from pathlib import Path
 from runtime_store.persist_paths import runtime_path
 
 HEARTBEAT_FILENAME = "daemon_heartbeat.json"
+SERVED_PORT_FILENAME = "streamlit_port.txt"
 STALE_AFTER_SEC = 180
 
 
 def heartbeat_path() -> Path:
     return Path(runtime_path(HEARTBEAT_FILENAME))
+
+
+def served_port_path() -> Path:
+    """Port the UI was started on; written by ``scripts.run_streamlit``."""
+    return Path(runtime_path(SERVED_PORT_FILENAME))
 
 
 def touch_daemon_heartbeat(*, now_ts: float | None = None) -> Path:

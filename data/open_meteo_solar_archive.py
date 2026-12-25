@@ -6,6 +6,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 import json
+import os
 import threading
 
 import pandas as pd
@@ -58,6 +59,7 @@ climate_fetch_budget = fetch_budget
 
 
 # Process-wide mem-cache: disk JSON → bundle; invalidate on file mtime change.
+_BUNDLE_MEM_MAX = 16
 _bundle_mem_cache: dict[str, tuple[int, "OpenMeteoClimateBundle"]] = {}
 _bundle_mem_lock = threading.Lock()
 # Shaded bundles (SUSI P3a) are not written to disk:
@@ -65,6 +67,14 @@ _bundle_mem_lock = threading.Lock()
 _shaded_mem_cache: "OrderedDict[tuple[str, str], tuple[int, OpenMeteoClimateBundle]]" = OrderedDict()
 _SHADED_MEM_MAX = 8
 RAW_CACHE_VERSION = 1
+
+
+def _remember_bundle(key: str, mtime_ns: int, bundle: "OpenMeteoClimateBundle") -> None:
+    """Call with ``_bundle_mem_lock`` held. The current year gets a new file name every day."""
+    _bundle_mem_cache.pop(key, None)
+    _bundle_mem_cache[key] = (mtime_ns, bundle)
+    while len(_bundle_mem_cache) > _BUNDLE_MEM_MAX:
+        _bundle_mem_cache.pop(next(iter(_bundle_mem_cache)))
 
 
 def clear_open_meteo_bundle_mem_cache() -> None:
@@ -330,7 +340,7 @@ def _store_bundle_mem(path: Path, bundle: OpenMeteoClimateBundle) -> None:
     except OSError:
         return
     with _bundle_mem_lock:
-        _bundle_mem_cache[_cache_path_key(path)] = (mtime_ns, bundle)
+        _remember_bundle(_cache_path_key(path), mtime_ns, bundle)
 
 
 def _load_bundle_from_cache(
@@ -370,8 +380,22 @@ def _load_bundle_from_cache(
         raise ValueError(f"Open-Meteo cache unlesbar ({path}): {exc}") from exc
     bundle = _frame_to_bundle(frame, surfaces)
     with _bundle_mem_lock:
-        _bundle_mem_cache[key] = (mtime_ns, bundle)
+        _remember_bundle(key, mtime_ns, bundle)
     return bundle
+
+
+def _write_cache_file(path: Path, text: str) -> None:
+    """Replace the file as a whole: a cut one makes every later read raise."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
+    try:
+        with tmp.open("w", encoding="utf-8", newline="\n") as handle:
+            handle.write(text)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 def _save_bundle_to_cache(
@@ -394,8 +418,7 @@ def _save_bundle_to_cache(
         surfaces,
         cache_dir=cache_dir,
     )
-    path.parent.mkdir(parents=True, exist_ok=True)
-    _bundle_to_frame(bundle).to_json(path, orient="split", date_format="iso")
+    _write_cache_file(path, _bundle_to_frame(bundle).to_json(orient="split", date_format="iso"))
     _store_bundle_mem(path, bundle)
 
 
@@ -477,9 +500,7 @@ def _load_raw_from_cache(path: Path) -> dict[str, dict] | None:
 
 
 def _save_raw_to_cache(path: Path, payloads: dict[str, dict]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    text = json.dumps({"version": RAW_CACHE_VERSION, "payloads": payloads})
-    path.write_text(text, encoding="utf-8", newline="\n")
+    _write_cache_file(path, json.dumps({"version": RAW_CACHE_VERSION, "payloads": payloads}))
 
 
 def _build_shaded_bundle(

@@ -427,8 +427,7 @@ def _render_thermal_storage_fields(
             "Wärmespeicher Verlust (kW/K)",
             min_value=0.0,
             value=float(
-                existing.get("heat_loss_kw_per_k")
-                or heat_storage_default("heat_loss_kw_per_k")
+                existing.get("heat_loss_kw_per_k", heat_storage_default("heat_loss_kw_per_k"))
             ),
             step=0.005,
             format="%.3f",

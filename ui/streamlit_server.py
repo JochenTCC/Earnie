@@ -1,6 +1,7 @@
 """Streamlit-Server-Port aus config.json (ui.streamlit_port) mit Env-Override."""
 from __future__ import annotations
 
+from runtime_store.daemon_heartbeat import served_port_path
 from runtime_store.env_vars import read_env
 
 _DEFAULT_PORT = 8501
@@ -23,6 +24,13 @@ def _parse_env_port() -> int | None:
             f"Umgebungsvariable EARNIE_UI_STREAMLIT_PORT muss zwischen {_MIN_PORT} und {_MAX_PORT} liegen."
         )
     return value
+
+
+def store_served_port(port: int) -> None:
+    """Tell the container health check, another process, which port the UI listens on."""
+    path = served_port_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(f"{port}\n", encoding="utf-8")
 
 
 def streamlit_port(*, require_config: bool = True) -> int:

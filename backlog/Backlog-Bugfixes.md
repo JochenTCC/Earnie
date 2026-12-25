@@ -23,6 +23,20 @@ Fix is **implemented** (code + tests + optional PATCH in `version.py`), but **pr
 
 ## Bugfix Verifications Pending (Do not remove this chapter — even if empty) + Testing Todos
 
+- [ ] **Bugfix — editing a battery changed which one is controlled** *(found and fixed 2026-12-25)*: a saved battery moved to the end of the list, so another house battery, also one used only for comparison, became the first and got the setpoints. Tests: `tests/test_review_2026_12_ui_regression.py`.
+  - **Acceptance:** none beyond the tests. A file reordered before keeps its order; the Live battery is resolved by its id since the cycle fixes of this review.
+- [ ] **Bugfix — "Übernehmen" pressed again in the setup assistant** *(found and fixed 2026-12-25)*: it overwrote changes made in the forms without showing the list. Test: `tests/apptest/test_page_setup_assistant_apptest.py`.
+  - **Acceptance:** none beyond the tests.
+- [ ] **Bugfix — CSV import** *(found and fixed 2026-12-25)*: a rejected battery or grid file replaced the stored one; a corrected file of the same name was not used in the balance; with counter and power in one file the power column was read as a counter; energy per interval under a `[kWh]` header was read as a meter reading and is now refused; an upload in a new profile could replace a file of the profile shown before. Same tests.
+  - **Acceptance:** none beyond the tests. Wrongly imported files must be uploaded again.
+- [ ] **Bugfix — smaller UI faults** *(found and fixed 2026-12-25)*: "Jetzt laden" kept the old target after the charge limit was raised; a stored 0 for tolerance or heat loss came back as the default; the battery level in the energy flow stood still between page runs; the Monitor took longer with every month of log. Same tests.
+  - **Acceptance:** none beyond the tests.
+- [ ] **Bugfix — container health check with another UI port** *(found and fixed 2026-12-25)*: it always asked 8501. Same tests.
+  - **Acceptance:** none beyond the tests.
+- [ ] **Bugfix — climate cache after a power cut** *(found and fixed 2026-12-25)*: a cut-off file stopped heat pump planning until it was deleted; files are now replaced as a whole, and at most 16 stay in memory. Same tests.
+  - **Acceptance:** none beyond the tests.
+- [ ] **Bugfix — Scenario Explorer run** *(found and fixed 2026-12-25)*: a failing scenario was reported only after all others were done; the progress file was written 35,000 times per reference; an interrupted save mixed two runs; the note on load shifting counted quarter-hour kW as kWh. Tests: `tests/test_review_2026_12_simulation_regression.py`.
+  - **Acceptance:** none beyond the tests.
 - [ ] **Bugfix — "Jahresverbrauch" on a CSV shorter than a year is a partial sum** *(found 2026-11-21; decided and fixed 2026-12-23)*: metrics of a CSV under 8760 h are labelled with the covered dates, the model shows the same period, and the deviation hint compares the two. The flat base load of the chart is now spread over the period, not over 8760 h. Tests: `tests/test_short_csv_period_regression.py`.
   - **Acceptance:** the house configurator shows both period values for a real short CSV.
 - [ ] **Bugfix — baselines hold the virtual reserve in every slot** *(found 2026-11-25; decided and fixed 2026-12-23)*: baselines and the savings ledger's shadow plant never hold the virtual reserve (`savings_v: 5`, every chain restarts once). Tests: `tests/test_chart1_control_plan.py`, `tests/test_savings_ledger_plan_battery.py`.
