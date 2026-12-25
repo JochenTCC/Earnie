@@ -19,7 +19,7 @@
 #
 # Targets — from the workflow_dispatch input, or on a tag push from a "targets: <value>"
 # line in the annotated tag message (scripts/release_targets.py; no default — a missing
-# line fails the run before anything is built; skill session-abschluss asks and sets it):
+# line fails the run before anything is built; skill release-publish asks and sets it):
 #   both    Docker channel (:next/:latest for LoxBerry/Synology) + HA add-on
 #   docker  Docker channel only — no add-on images, add-on smoke/lint or add-on pin
 #   ha      HA add-on only — :next/:latest stay where they are

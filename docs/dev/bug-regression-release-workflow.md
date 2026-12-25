@@ -136,7 +136,7 @@ Bug → release:
 - [ ] 4. --update-golden for REG-…; private commit
 - [ ] 5. Move to Verifications Pending (note paths)
 - [ ] 6. After live OK: Erledigt + issue comment
-- [ ] 7. Remind: run_regression before next publish (session-abschluss Phase 2 / checklist)
+- [ ] 7. Remind: run_regression before next publish (skill release-publish / checklist)
 ```
 
 **session-abschluss hooks (proposed):**

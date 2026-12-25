@@ -6,12 +6,22 @@ description: >-
   with features, fixes, data model / migration and platform sections (Home
   Assistant, LoxBerry, Synology/Docker, Proxmox), then stops for maintainer
   review. Never for -dev versions. Use before a pre-release or official tag
-  (session-abschluss B/C) or when the user asks for release notes / changelog.
+  (release-publish B/C) or when the user asks for release notes / changelog.
 ---
 
 # Release notes (draft → review → final)
 
-Rule: `.cursor/rules/release-notes.mdc` · Spec: `docs/workflow/release-notes-workflow.md`.
+Spec: `docs/workflow/release-notes-workflow.md`.
+
+## Hard rules
+
+- **The AI writes drafts only** (`.github/release-notes/drafts/v<version>.draft.md`). Never write or overwrite `v<version>.md` directly, never mark a draft as reviewed for the maintainer, never tag or publish with an unreviewed draft.
+- **Review gate:** only an explicit approval in chat ("Release Notes freigegeben") for that version turns the draft into `v<version>.md` (§4). It does not carry over to later versions.
+- **Git evidence baseline** = newest productive tag `vX.Y.Z` that is an ancestor of `HEAD` and has a **published** (non-draft) GitHub Release; needs `gh`, otherwise pass `--since <tag>`. The prose uses the narrative baseline (§1b).
+- **Every statement traces to the evidence pack**; unclear items get a `<!-- REVIEW: … -->` marker, not a guess. Maintainer hints from `.github/release-notes/UNRELEASED.md` must appear, breaking items first.
+- **Language:** German for end users; only the Docker / deploy boilerplate stays English. The first line has no pin / `latest` / channel jargon.
+- **No internal version or phase IDs and no real names** in visible text (finalize and the CI gate reject `X.Y.<letter>` / `X.+N`; names: `backlog-anonymize-users.mdc`).
+- New `MigrationStep`s since the baseline need the migration section (`config-migration.mdc`, `python -m scripts.migration_release_notes --since <tag>`).
 
 ## 1. Preconditions
 
@@ -90,8 +100,8 @@ Changes requested → edit the **draft**. Explicit approval for this version in 
 .venv\Scripts\python.exe -m scripts.release_notes_finalize --version <target> --approved
 ```
 
-It strips status / `src` comments, fails on unresolved `REVIEW` markers, refuses `-dev` and an existing `v<target>.md`, writes `.github/release-notes/v<target>.md`, and resets `UNRELEASED.md` to its header for official releases only. Then continue with `session-abschluss` Phase 2 (commit of the notes needs the usual approval).
+It strips status / `src` comments, fails on unresolved `REVIEW` markers, refuses `-dev` and an existing `v<target>.md`, writes `.github/release-notes/v<target>.md`, and resets `UNRELEASED.md` to its header for official releases only. Then continue with skill `release-publish` (commit of the notes needs the usual approval).
 
 ## 5. Not in scope
 
-Backlog bookkeeping (`backlog.mdc`), `version.py` bumps (`versioning.mdc`), tagging (`session-abschluss` Phase 2).
+Backlog bookkeeping (`backlog.mdc`), `version.py` bumps (`versioning.mdc`), tagging (skill `release-publish`).

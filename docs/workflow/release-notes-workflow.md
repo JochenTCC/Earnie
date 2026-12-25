@@ -110,10 +110,10 @@ Replace the silent generic-notes fallback in step "Prepare release notes":
 
 | File | Change |
 |------|--------|
-| `.cursor/rules/release-notes.mdc` (new, `alwaysApply: false`, description-triggered by "release notes / Release-Notes / changelog / tag / publish") | Baseline definition, no notes for `-dev`, AI writes **drafts only**, review gate, German user text / backlog IDs & names excluded, pointer to skill + scripts |
+| `.cursor/rules/release-notes.mdc` (merged into skill `release-notes` on 2026-12-25; was: `alwaysApply: false`, description-triggered by "release notes / Release-Notes / changelog / tag / publish") | Baseline definition, no notes for `-dev`, AI writes **drafts only**, review gate, German user text / backlog IDs & names excluded, pointer to skill + scripts |
 | `.cursor/skills/release-notes/SKILL.md` (new) | Section 4.1–4.4 as agent procedure |
 | `.cursor/rules/versioning.mdc` | One line: pre-release / official publish requires reviewed notes; `-dev` has none |
-| `.cursor/skills/session-abschluss/SKILL.md` | Publish guide **B/C**: first step = run `release-notes` skill if no reviewed `v<ver>.md`; **A / dev bump**: skip. Replace checklist item "or default notes are OK" with "reviewed notes exist (finalized)" |
+| `.cursor/skills/release-publish/SKILL.md` | Publish guide **B/C**: first step = run `release-notes` skill if no reviewed `v<ver>.md`; **A / dev bump**: skip. Replace checklist item "or default notes are OK" with "reviewed notes exist (finalized)" |
 | `docs/workflow/release-checklist.md` §1 | Replace manual "write notes" bullets with the pipeline; keep Migration + HA-changelog bullets as review criteria |
 | `.github/release-notes/UNRELEASED.md` | Header text: now explicitly "maintainer hints, input for the draft" |
 | `CLAUDE.md` | Pointer line under *Versioning, backlog, branching*: "Release notes: `.cursor/rules/release-notes.mdc` — drafts only, never final without review" |

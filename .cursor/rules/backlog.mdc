@@ -12,6 +12,8 @@ alwaysApply: false
 
 * **Future backlog (private, outside this repo):** research items, ideas and every epic or item not yet assigned to a numbered version (`2.+1`, `3.0`, …) live in the private file `../Earnie-Projekt/Entwicklungsplan/Backlog-Zukunft.md` (same format and IDs; drafts in `Backlog-Zukunft/` next to it). Cut made with Release 2.8 (2026-12-03).
 
+* **`backlog/Epics.md`:** Registry of the epic and phase names (`roadmap-nomenclature.mdc` §4).
+
 * **`ROADMAP.md`** (repo root, German): the public outline of the future themes, no dates, no IDs, no business details. Update it when a theme starts, ends or changes.
 
 * **`backlog/Backlog-Bugfixes.md`:** Open bugs, deviations, and regressions (`xfail`). Contains the dedicated chapters `## Bugfix Verifications Pending` and `## Document Review Findings`.

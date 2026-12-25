@@ -20,7 +20,7 @@ Project rules live in `.cursor/rules/*.mdc` and `.cursor/skills/*/SKILL.md` (wri
 
 ## Parallel sessions
 
-One checkout per line, no worktrees: parallel sessions share it and never switch branches there. Child sessions edit only their named files, run targeted tests only and do not commit; the parent runs one joint full suite + regression at the end. Rule `.cursor/rules/parallel-sessions.mdc`, workflow `docs/workflow/parallel-sessions.md`, skill `parallel-sessions` (earnie-workspace).
+One checkout per line, no worktrees: parallel sessions share it and never switch branches there. Child sessions edit only their named files, run targeted tests only and do not commit; the parent runs one joint full suite + regression at the end. Workflow `docs/workflow/parallel-sessions.md`, skill `parallel-sessions` (earnie-workspace).
 
 ## Shell
 
@@ -31,7 +31,7 @@ Windows PowerShell 5.x: no `&&` / `||`. In the Bash tool (Git Bash) POSIX syntax
 - **Never change `version.py` without explicit user approval** — propose and ask (`versioning.mdc`).
 - Backlog IDs and hierarchy: `roadmap-nomenclature.mdc`, `backlog.mdc`. Backlog files are **English**; done items go to `backlog/Backlog-Erledigt.md` (newest on top, dated heading).
 - Before committing `Backlog-Bugfixes.md` / `Backlog-Erledigt.md`: scrub real user/customer names with stable aliases (`backlog-anonymize-users.mdc`; local map `.cursor/user-aliases.local.md`, never committed).
-- **Release notes:** `.cursor/rules/release-notes.mdc` + skill `release-notes` — AI writes **drafts only** (`.github/release-notes/drafts/`), the maintainer reviews before they become `v<version>.md`; none for `-dev` versions.
+- **Release notes:** skill `release-notes` — AI writes **drafts only** (`.github/release-notes/drafts/`), the maintainer reviews before they become `v<version>.md`; none for `-dev` versions.
 - Branching / hotfix / tagging: `branching-hotfix-playbook.mdc` — `main` + `release/x.y` (side: `release/<product>/x.y`); warn before `develop`/`alpha`, tagging from the wrong line, or tag rewrites.
 
 ## Chat language
@@ -50,7 +50,7 @@ Reply in **German** in Claude Code chat (the user switches language spontaneousl
 
 ## Area notes
 
-- **Streamlit UI state:** `.cursor/rules/streamlit-ui-state.mdc`, skills `streamlit-ui-state`, `streamlit-apptest`.
+- **Streamlit UI state:** `.cursor/rules/streamlit-ui-state.mdc`, skill `streamlit-apptest`.
 - **HouseSim** (`house_sim/`, spec `docs/dev/house-sim.md`): after changing `house_sim/core/` or `house_sim/fixtures/`, run `python -m scripts.sync_house_sim_integration` (UTF-8 env) — the S4 integration copy is generated and checked by `tests/test_house_sim_s4_packaging.py`.
 - **HA mapping:** units via `integrations/ha_units.py` (only physically compatible bindings, factor from `unit_of_measurement` at runtime); function completeness via `ehal/functions.py` (a function is unavailable until all its fields are mapped).
 - **EHAL unit conversion:** no hardcoded `*1000` / sign flips in adapters — Loxone via role `loxone` blocks + `ehal/field_registry.py`; HA via `ha_units` only (`.cursor/rules/ehal-unit-conversion.mdc`).

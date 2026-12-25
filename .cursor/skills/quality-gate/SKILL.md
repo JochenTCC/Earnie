@@ -152,7 +152,7 @@ Tick the open `X.Y.r` items in `backlog/Backlog.md` with measured numbers (pytes
 - Defer mega-file splits to a later letter or `2.+1`
 - Auto-delete tests/fixtures from the health report
 - Change behavior while simplifying (defaults, numerics, APIs, persisted keys)
-- Tag / GHCR / `:latest` (session-abschluss)
+- Tag / GHCR / `:latest` (skill `release-publish`)
 - Treat “never failed” tests as ineffective
 - Re-run Sonar locally or treat Sonar coverage as a second coverage baseline
 - Make the Sonar Quality Gate a required GitHub check from this skill
