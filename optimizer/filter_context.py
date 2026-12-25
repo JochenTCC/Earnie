@@ -17,6 +17,22 @@ def filter_schedule_enabled(consumer: dict) -> bool:
     return bool(sched and sched.get("enabled"))
 
 
+def counter_includes_native(consumer: dict) -> bool:
+    """True when the live remaining-hours counter also counts the native filter runs.
+
+    ``filter_schedule.counter_includes_native``; without the key it does (the counter's
+    documented meaning), so Earnie plans only what the native window leaves open.
+    ``False``: the counter holds only the hours Earnie has to add.
+    """
+    value = (consumer.get("filter_schedule") or {}).get("counter_includes_native", True)
+    if not isinstance(value, bool):
+        raise ValueError(
+            f"Verbraucher '{consumer.get('id')}': filter_schedule.counter_includes_native "
+            f"muss true oder false sein (ist {value!r})."
+        )
+    return value
+
+
 def _wall_clock_slot(slot_dt: datetime) -> datetime:
     """Slot-Beginn als naive Ortszeit (Planungs-TZ)."""
     if slot_dt.tzinfo is None:
@@ -141,6 +157,8 @@ def resolve_filter_context(
             log_extra.get("format"),
             log_extra.get("raw"),
         )
+    # Logged days: the target is the whole logged filter energy, native runs included.
+    credit_native = logged_simulation or counter_includes_native(consumer)
     horizon = len(matrix)
     schedule = list(range(horizon))
     if start is None or duration is None:
@@ -149,6 +167,7 @@ def resolve_filter_context(
             "native_start_hour": start,
             "native_duration_hours": duration,
             "blocked_indices": [],
+            "credit_native": credit_native,
             "source_label": source_label,
         }
     blocked = native_blocked_indices(matrix, schedule, start, duration)
@@ -157,6 +176,7 @@ def resolve_filter_context(
         "native_start_hour": start,
         "native_duration_hours": duration,
         "blocked_indices": blocked,
+        "credit_native": credit_native,
         "source_label": source_label,
     }
 
@@ -248,9 +268,15 @@ def ernie_filter_remaining_kwh(
     filter_context: dict | None,
     credit_indices: list[int] | None = None,
 ) -> float:
-    """Earnie-Zusatzziel: Loxone-Schulden minus erwartete native Lieferung im Horizont."""
+    """Earnie-Zusatzziel: Loxone-Schulden minus erwartete native Lieferung im Horizont.
+
+    ``credit_native`` ``False`` in the context (:func:`counter_includes_native`): the debt is
+    already Earnie's own share, nothing is subtracted.
+    """
     if debt_kwh <= 1e-9:
         return 0.0
+    if filter_context and not filter_context.get("credit_native", True):
+        return debt_kwh
     native_kwh = expected_native_delivery_kwh(
         consumer, filter_context, credit_indices
     )
