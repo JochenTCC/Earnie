@@ -77,6 +77,7 @@ Nach dem Laufende lädt Earnie **preisoptimal** vor dem nächsten Zeitraum nach,
 - Endet der Zusatzlauf erst nach dem nächsten Viertelstunden-Takt, startet Earnie sofort einen regulären Lauf für die neue Viertelstunde. Sonst blieben die Sollwerte der alten Viertelstunde bis zum übernächsten Takt stehen.
 - Die Prüfung zwischen den Läufen liest nur Signale, die Earnie live abfragen kann: das digitale Aktiv-Signal (`sens_consumer_active`) und die Live-Leistung des Geräts. Signale, die nur in der Telemetrie eines Laufs stehen (etwa die Ausgangsleistung einer physischen Powerstation), sieht erst der nächste reguläre Lauf.
 - Kann Earnie ein Signal nicht lesen (z. B. Smarthome nicht erreichbar), schreibt es eine Warnung ins Log, einmal pro Quelle und Wartezeit, und prüft weiter. Über ein nicht lesbares Signal gibt Earnie bis zum nächsten Lauf nichts frei.
+- Der Füllstand einer physischen Powerstation kommt aus ihrem eigenen Ladestand (`ess.{id}.sens_ess_soc`). Ohne dieses Signal rechnet Earnie ihn aus der gesendeten Ladeleistung und der Zeit.
 - Leere Reserven und physische Powerstations lösen keinen Zusatzlauf aus. Physische Powerstations gibt der reguläre Lauf frei.
 - Ein Smarthome kann denselben Effekt auch von außen auslösen, indem es beim Gerätestart `Earnie_Request_Optimize` sendet.
 

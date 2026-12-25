@@ -420,6 +420,11 @@ def _row_sort_instant(row: dict[str, Any]) -> datetime:
     return capacity_peak_store.host_aware(row["completed_at"]).astimezone(timezone.utc)
 
 
+def row_instant(row: dict[str, Any]) -> datetime:
+    """When the logged run was completed (time zone aware)."""
+    return _row_sort_instant(row)
+
+
 def _sorted_history_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Sort JSONL rows by their instant, ascending (both passes of the repeated hour in order)."""
     return sorted(rows, key=_row_sort_instant)

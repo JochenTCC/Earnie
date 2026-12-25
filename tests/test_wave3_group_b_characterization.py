@@ -594,7 +594,7 @@ def test_flex_chart_kw_branches(caplog):
     assert out == {"trockner": 0.0}
     assert caplog.records[-1].getMessage() == (
         "HA consumer power: evcs.wb1.sens_evcs_active_power: auto, auto2 share one push "
-        "signal; they get no power in the slot log."
+        "signal; they get no power of their own."
     )
 
 

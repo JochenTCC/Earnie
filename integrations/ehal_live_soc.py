@@ -106,7 +106,7 @@ def _read_soc_openems(addr: str) -> float | None:
     return None if raw is None else float(raw)
 
 
-def _read_soc_ha(addr: str) -> float | None:
+def _read_push_ha(addr: str) -> float | None:
     from integrations.ha_push_read import PushReadError, read_push_ehal_value
 
     try:
@@ -131,7 +131,7 @@ def _read_soc_for_backend(addr: str) -> float | None:
     if live.is_openems_backend():
         return _read_soc_openems(addr)
     if live.is_ha_backend():
-        return _read_soc_ha(addr)
+        return _read_push_ha(addr)
     if live.is_loxone_backend() or not live.is_ehal_network_backend():
         return _read_soc_loxone(addr)
     return None
@@ -248,3 +248,26 @@ def read_ess_soc_by_id() -> dict[str, float]:
             continue
         out[ess_id] = float(soc)
     return out
+
+
+def read_mapped_ess_soc(battery: dict) -> float | None:
+    """SoC (%) of one battery or powerstation, ``None`` when it does not arrive."""
+    return live._read_soc_from_address(live._soc_address_for_battery(battery))
+
+
+def read_ess_power_w(battery: dict) -> float | None:
+    """Own power (W, ``+`` = discharge) of one battery or powerstation; ``None`` = no value.
+
+    Not on OpenEMS: its packs have no channel mapping of their own.
+    """
+    from ehal.field_registry import apply_loxone_read, loxone_spec
+    from ehal.qualified_ids import qualified_battery_id
+
+    ess_id = str(battery.get("id") or "").strip()
+    if not ess_id or live.is_openems_backend():
+        return None
+    address = qualified_battery_id(ess_id, "sens_ess_power")
+    if live.is_ha_backend():
+        return _read_push_ha(address)
+    raw = live.loxone_client.fetch_loxone_generic_value(address)
+    return apply_loxone_read(raw, loxone_spec("sens_ess_power"))

@@ -705,6 +705,10 @@ Die folgenden Felder gelten, wenn der Block gesetzt ist und `enabled: true` enth
 | `weekday` / `weekend` | `car_available_from_hour`, `ready_by_hour`, `daily_rest_soc`. Mindestens einer der beiden Blöcke ist nötig. Ein fehlender Block oder ein Block ohne `daily_rest_soc` heißt: an diesem Tagtyp kein tägliches Ladeziel. `ready_by_hour` gilt für den Tag der Abfahrt: Am Sonntagabend zählt die Fertig-Zeit für Werktage, am Freitagabend die fürs Wochenende. Hat der Tag der Abfahrt keine Fertig-Zeit, gilt die des laufenden Tages. Im Hauskonfigurator schaltet **Ladeplan Werktag** / **Ladeplan Wochenende** den Block ein oder aus; ausgeschaltet steht dort „kein Laden an diesem Tagtyp“. Beim Einschalten füllt das Formular leere Felder mit 18 / 7 Uhr und 40 % (Werktag) bzw. 20 / 9 Uhr und 30 % (Wochenende). |
 | `loxone` | Legacy-Block (Config-Key): `plugged_in_name`, `ready_by_time_name`, `soc_at_plug_in_name`, `battery_capacity_kwh_name`, `nominal_power_kw_name`, `charge_immediate_*`. Die Adressen gehören heute unter `ehal_bindings` bzw. auf die Seite EHAL-Com. |
 
+**Ladeziel erreicht, Auto noch angesteckt:** Earnie lädt erst wieder nach dem Abstecken oder bei neuem Bedarf: „Jetzt laden“, ein höheres Ladelimit oder ein Ladestand, der seit dem Ziel um mindestens 5 Prozentpunkte gefallen ist.
+
+**Ohne Ladestand des Autos:** Mit Steckersignal, aber ohne `ev.{id}.sens_evcs_soc_act` lädt Earnie die Energie von `daily_rest_soc` bis zum Ladelimit und zieht ab, was schon geladen wurde.
+
 **Verspätete Rückkehr:** Startpunkt ist `car_available_from_hour`.
 
 - **Ankunfts-Slot vorbei:** Ist das Auto dann noch nicht angeschlossen, setzt Earnie den internen Connect-Zeitpunkt auf ReadyAt − benötigte Ladezeit − 1 h (mindestens „jetzt“).
@@ -811,7 +815,7 @@ Im Hausprofil (`house_profiles.json`, `type: generic`) legt `earnie_role` (Stand
 | `earnie_role` | Bedeutung | `start_shift_h` |
 | ------------- | --------- | --------------- |
 | `known` | Geplante Laufzeiten werden zur **Grundlast** (`expected_p_act`) addiert; die MILP behandelt sie nicht als Flex-Last. | wird auf `0` gesetzt (fester Start) |
-| `flex` | Optimierbare Flex-Last (MILP) | Verschiebungsfenster (± h) |
+| `flex` | Im **Szenario-Explorer** optimierbare Flex-Last (MILP). **Live** plant Earnie diese Geräte noch nicht: Das Gerät bleibt unberücksichtigt, bis du es als `known` oder `manual` einrichtest. | Verschiebungsfenster (± h) |
 | `manual` | **Manuelles Gerät** auf **Betrieb → Manuelle Geräte**; Modus `advice` (Start-Empfehlung) oder `reserve` (Powerstation). Im **Szenario-Explorer** optimiert die MILP es wie `flex` (CSV-Energie als Ziel, wenn „Von Basis-Last abziehen“ aktiv ist, sonst Schedule). **Live mit `advice`:** nur der aktive Nutzer-Tagesplan, kein Default-Wochen-Overlay. | Bei `advice`: **Empfehlungshorizont (h)**; bei `reserve`: Powerstation-Anbindung |
 
 Die Einstellung liegt im **Hauskonfigurator** unter „Earnie-Berücksichtigung“. Thermische Verbraucher (Pool, Wärmepumpe) und das E-Auto sind davon nicht betroffen.

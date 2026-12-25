@@ -173,7 +173,7 @@ plus the store's draw and loss until midnight (`LiveStorePlan.charge_room_heat_k
 rod displaces the boiler's heat, so the boiler's normal operation is no floor to subtract — it was
 until 2026-11-17 and left a cap of 0 on every heating day); beside a heat pump the store level of
 the MILP. On HA the rod's measured power leaves the base load like on Loxone
-(`integrations/ha_flex_power.py::read_ha_heating_rod_kw_live`). The SE has a balance of its own
+(`integrations/ha_flex_power.py::read_ha_measured_flex_kw_live`). The SE has a balance of its own
 over the book (`optimizer/rod_store.py`). No Earnie-side fail-safe for the rod (decided 2026-11-05):
 over-temperature and outage behaviour belong to the smart home.
 

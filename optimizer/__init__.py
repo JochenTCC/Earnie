@@ -6,7 +6,7 @@ Implementierung liegt in optimizer.battery, optimizer.milp, optimizer.simulation
 optimizer.targets und optimizer.charging_context. Neue Aufrufer sollen diese Facade nutzen,
 nicht die Submodule direkt.
 """
-from datetime import datetime
+from datetime import datetime, timezone
 import json
 import logging
 import os
@@ -35,6 +35,7 @@ from .charging_session import (
     ist_soc_still_needs_energy,
     sync_open_charging_deadlines,
     sync_plug_cycle_fulfilled,
+    sync_plug_cycle_reached,
 )
 from .delivery_tracking import (
     assess_session_delivery,
@@ -273,7 +274,7 @@ def _charging_session_remaining(
     if note is not None:
         plausibility[cid] = note
     return charging_session_remaining_kwh(
-        ctx, daily_target=daily_target, delivered_kwh=already
+        ctx, daily_target=daily_target, delivered_kwh=already, session=session
     )
 
 
@@ -428,6 +429,11 @@ def _update_plug_cycle_after_delivery(
         charging_contexts or {},
         sessions,
     )
+    state["plug_cycle_reached"] = sync_plug_cycle_reached(
+        dict(state.get("plug_cycle_reached") or {}),
+        state["plug_cycle_fulfilled"],
+        charging_contexts or {},
+    )
     state["open_charging_deadlines"] = sync_open_charging_deadlines(
         dict(state.get("open_charging_deadlines") or {}),
         charging_contexts or {},
@@ -465,6 +471,26 @@ def _book_house_states(
     )
 
 
+def hours_to_book() -> float:
+    """Hours the running cycle books for the reserves (before ``register_consumer_delivery``)."""
+    from .slot_duration import DEFAULT_DT_H
+
+    last_booking_at = _load_consumer_state().get("last_booking_at")
+    return _hours_to_book(last_booking_at, planning_now(timezone.utc), DEFAULT_DT_H)
+
+
+def _hours_to_book(last_booking_at: str | None, now: datetime, interval_h: float) -> float:
+    """Hours since the last booking, one interval at most.
+
+    A second run in the same quarter hour (event, "optimise now") books only the time since the
+    first one. Without a previous booking the whole interval counts.
+    """
+    if not last_booking_at:
+        return interval_h
+    elapsed_h = (now - datetime.fromisoformat(last_booking_at)).total_seconds() / 3600.0
+    return interval_h if elapsed_h < 0.0 else min(interval_h, elapsed_h)
+
+
 def register_consumer_delivery(
     consumer_powers: dict[str, float],
     charging_contexts: dict[str, dict] | None = None,
@@ -478,6 +504,9 @@ def register_consumer_delivery(
     interval_h = schedule.optimization_interval_hours()
     active = _active_consumers(consumers)
     state = _load_consumer_state(charging_contexts, active)
+    now = planning_now(timezone.utc)
+    interval_h = _hours_to_book(state.get("last_booking_at"), now, interval_h)
+    state["last_booking_at"] = now.isoformat(timespec="seconds")
     delivered = dict(state.get("delivered", {}))
     sessions = dict(state.get("charging_sessions", {}))
     generic_flex_run = dict(state.get("generic_flex_run") or {})

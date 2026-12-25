@@ -38,6 +38,7 @@ from .reserve_price_floor import (
 logger = logging.getLogger(__name__)
 
 TRIGGER_POWER_KW = 0.05
+STANDBY_DROP_SOC_PCT = 3.0
 
 
 def reserve_target_kwh(
@@ -440,6 +441,31 @@ def advance_reserve_after_slot(
         ensure_refill_opened(entry)
     save_reserve_states(states)
     return entry
+
+
+def set_physical_stored_energy(powerstation_id: str, pack: dict, soc_percent: float) -> None:
+    """Stored energy of a physical pack from its own SoC (released packs keep their run).
+
+    A full pack counts as filled even when the target is larger than what it can hold above
+    its minimum SoC. A filled reserve stays filled until ``STANDBY_DROP_SOC_PCT`` are missing,
+    so SoC steps do not switch the charger on and off.
+    """
+    states = load_reserve_states()
+    entry = states.get(powerstation_id)
+    if entry is None or entry["state"] == STATE_DISCHARGING or entry.get("trigger_active"):
+        return
+    capacity = float(pack["battery_capacity_kwh"])
+    min_soc = float(pack.get("battery_min_soc") or 0.0)
+    max_soc = float(pack.get("battery_max_soc") or 100.0)
+    target = float(entry["target_kwh"])
+    stored = max(0.0, (float(soc_percent) - min_soc) / 100.0 * capacity)
+    if float(soc_percent) >= max_soc - 0.5:
+        stored = target
+    if entry["state"] == STATE_STANDBY:
+        stored += STANDBY_DROP_SOC_PCT / 100.0 * capacity
+    entry["stored_kwh"] = min(target, stored)
+    save_reserve_states(states)
+    advance_reserve_after_slot(powerstation_id=powerstation_id)
 
 
 def detect_trigger_from_power(power_kw: float | None, *, threshold_kw: float = TRIGGER_POWER_KW) -> bool:

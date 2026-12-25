@@ -205,18 +205,18 @@ def test_rod_qids_are_its_qualified_bindings():
     assert _qid(ROD, ROD_ACTIVE) == ROD_ACTIVE
 
 
-def test_rod_power_is_read_and_other_consumers_are_left_out():
+def test_rod_and_heat_pump_power_leave_the_base_load():
     values = {ROD_POWER: (3000.0, inbox.STATE_OK), HP_POWER: (2400.0, inbox.STATE_OK)}
-    out = hfp.read_ha_heating_rod_kw([HP, ROD], read_value=_read(values), apply_sign=_no_sign)
-    assert out == {ROD_ID: 3.0}
+    out = hfp.read_ha_measured_flex_kw([HP, ROD], read_value=_read(values), apply_sign=_no_sign)
+    assert out == {ROD_ID: 3.0, "wp": 2.4}
 
 
 def test_rod_without_a_meter_counts_run_state_times_nominal_power():
     rod = ROD | {"ehal_bindings": {f"heatpump.{ROD_ID}.set_enable": "", ROD_ACTIVE: ""}}
-    on = hfp.read_ha_heating_rod_kw(
+    on = hfp.read_ha_measured_flex_kw(
         [rod], read_value=_read({ROD_ACTIVE: (1.0, inbox.STATE_OK)}), apply_sign=_no_sign
     )
-    off = hfp.read_ha_heating_rod_kw(
+    off = hfp.read_ha_measured_flex_kw(
         [rod], read_value=_read({ROD_ACTIVE: (0.0, inbox.STATE_ZERO_HELD)}), apply_sign=_no_sign
     )
     assert on == {ROD_ID: 3.0}
@@ -224,15 +224,15 @@ def test_rod_without_a_meter_counts_run_state_times_nominal_power():
 
 
 def test_unmeasured_rod_gets_no_key_and_a_warning(caplog):
-    out = hfp.read_ha_heating_rod_kw([ROD], read_value=_read({}), apply_sign=_no_sign)
+    out = hfp.read_ha_measured_flex_kw([ROD], read_value=_read({}), apply_sign=_no_sign)
     assert out == {}
-    assert f"Heizstab '{ROD_ID}'" in caplog.text
+    assert f"Leistung für '{ROD_ID}'" in caplog.text
 
 
-def test_network_flex_live_kw_reads_rods_on_ha_only(monkeypatch):
+def test_network_flex_live_kw_reads_on_ha_only(monkeypatch):
     from integrations import ehal_live, ehal_live_ops
 
-    monkeypatch.setattr(hfp, "read_ha_heating_rod_kw_live", lambda consumers: {ROD_ID: 3.0})
+    monkeypatch.setattr(hfp, "read_ha_measured_flex_kw_live", lambda consumers: {ROD_ID: 3.0})
     monkeypatch.setattr(ehal_live, "is_ha_backend", lambda: True)
     assert ehal_live_ops.fetch_network_flex_live_kw([ROD]) == {ROD_ID: 3.0}
     monkeypatch.setattr(ehal_live, "is_ha_backend", lambda: False)

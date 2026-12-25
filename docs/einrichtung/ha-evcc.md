@@ -79,6 +79,8 @@ Steht eine Entity auf `unavailable` oder `unknown`, sendet das Paket nichts und 
 
 Optional: Ladeleistung der Wallbox und Maxstrom (`number`-Entity) als Schreibweg.
 
+**Leistung gesteuerter Verbraucher zuordnen:** Ordne für jeden Verbraucher, den Earnie steuert, die gemessene Leistung zu (Wallbox `sens_evcs_active_power`, sonst `sens_power_act`). Earnie zieht sie von der Hausleistung ab, der Rest ist die Grundlast. Ohne Messwert zählt ein laufender Verbraucher als Grundlast und zusätzlich als geplante Leistung. Earnie plant dann mit zu viel Verbrauch und schaltet z. B. PV-Überschussladen unnötig aus. Fehlt ein zugeordneter Messwert, steht eine Warnung im Log.
+
 **Vorzeichen:** Im EHAL bedeutet Netz **+** Bezug und ESS **+** Entladen. Weicht die Integration davon ab, **negate** setzen (unter `ehal.ha.sign`). Das YAML-Paket rechnet nur Einheiten um, kein Vorzeichen. **Live-Lesen** zeigt den Wert nach `ehal.ha.sign`, also so, wie Earnie damit rechnet; gedrehte Felder tragen in der Spalte Detail den Hinweis „Vorzeichen gedreht“. Liefert die Entity das EHAL-Vorzeichen bereits, keinen `sign`-Eintrag setzen, sonst wird der Wert doppelt gedreht.
 
 **Ist-Werte je Slot:** Die Ist-Werte je Viertelstunde (z. B. für die [Charts](../ui/charts.md)) berechnet Earnie aus den gepushten Leistungswerten. Sie werden alle 30 s abgetastet und über die Viertelstunde gemittelt. Zusätzliche Energiezähler sind dafür nicht nötig.
