@@ -23,6 +23,11 @@ Fix is **implemented** (code + tests + optional PATCH in `version.py`), but **pr
 
 ## Bugfix Verifications Pending (Do not remove this chapter — even if empty) + Testing Todos
 
+- [ ] **Bugfix — Home Assistant package: a forced charge ended after 20 minutes, and a dropout counted as "off"** *(found and fixed 2026-12-25 in the code review, live check open; same code in 2.8.0; **needs a new import of the package**)*. Tests: `tests/test_ha_package_regression.py`.
+  - **Huawei (`plant.ha_ess_force`):** the force was sent only when the power changed; at a constant power the inverter ended it after `duration_min` and the battery idled for the rest of the cheap hours. It is renewed now, and after an HA start. A catalogue battery without a value no longer ends the force of the live battery.
+  - **On/off signals:** `unavailable` / `unknown` was pushed as "off", so a short dropout of the wallbox ended the assignment of an EV. Nothing is pushed now; Earnie keeps the last state.
+  - **CLI package:** `scripts.ha_carrier_yaml_gen` left out the setpoints of an EV at a fixed wallbox; it uses the loaders of the EHAL-Com download now.
+  - **Live check:** Huawei with a constant forced charge over more than one duration: the inverter stays in forced mode.
 - [ ] **Bugfix — the last setpoints stayed in place when nobody planned any more** *(found 2026-12-25 in the code review; decided and fixed 2026-12-25, live check open; same code in 2.8.0)*: Loxone and Home Assistant keep the last value of `status.json`. After the switch to Silent a forced charge stayed, also over a daemon restart; the same while the daemon ran without completing a cycle (e.g. no battery SoC), with a current heartbeat.
   - **Fixed:** `integrations/ehal_live_release.py` releases the published setpoints once on the switch to Silent and after 20 minutes without a completed cycle: battery Automatik without forced power, full limits, no curtailment, heat pump normal operation. EV setpoints, enables and the device minimum SoC stay. On HA `status.json` then serves the heartbeat only.
   - **Also fixed:** on Loxone `status.json` served the planned values of a Silent run, and 0 for signals never sent. In Silent it now carries only the heartbeat and what Earnie really sent before (released).

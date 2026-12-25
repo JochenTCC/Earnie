@@ -75,6 +75,9 @@ def _push_automation_digital(sig: Signal, repeat_s: float) -> list[str]:
         f"is_state('{entity}', 'on') or "
         f"(states('{entity}') | is_number and (states('{entity}') | float | abs) >= 0.5)"
     )
+    # ``unavailable`` / ``unknown`` say nothing: Earnie keeps the last state it was told.
+    off_expr = f"is_state('{entity}', 'off') or states('{entity}') | is_number"
+    skip_msg = f"Earnie push skipped for {sig.ehal_id}: {entity} is neither on, off nor a number"
     return [
         f"  - id: {auto_id}",
         f"    alias: {_q(f'Earnie push {sig.ehal_id}')}",
@@ -93,7 +96,17 @@ def _push_automation_digital(sig: Signal, repeat_s: float) -> list[str]:
         "        then:",
         f"          - action: rest_command.{cmd}_on",
         "        else:",
-        f"          - action: rest_command.{cmd}_off",
+        "          - if:",
+        "              - condition: template",
+        f"                value_template: {_q('{{ ' + off_expr + ' }}')}",
+        "            then:",
+        f"              - action: rest_command.{cmd}_off",
+        "            else:",
+        "              - action: system_log.write",
+        "                data:",
+        "                  level: warning",
+        f"                  logger: {_LOGGER}",
+        f"                  message: {_q(skip_msg)}",
     ]
 
 
@@ -228,6 +241,19 @@ def _setpoint_automation(
     ]
 
 
+def _force_renew_lines(duration_min: int) -> list[str]:
+    """Time trigger that renews a running force before its duration ends."""
+    if duration_min == 1:
+        unit, step = "seconds", 30
+    else:
+        unit, step = "minutes", min(10, duration_min // 2)
+    return [
+        "      - trigger: time_pattern",
+        f"        {unit}: {_q(f'/{step}')}",
+        "        id: renew",
+    ]
+
+
 def _ha_ess_force_automations(
     force: dict[str, Any],
     active_power_ids: list[str],
@@ -240,7 +266,10 @@ def _ha_ess_force_automations(
     lines: list[str] = []
     for qid in active_power_ids:
         auto_id = f"earnie_ha_ess_force_{_sanitize_id(qid)}"
-        power_expr = f"state_attr('{STATUS_SENSOR_ENTITY}', '{qid}') | float(0)"
+        # Every battery of the catalogue has an automation for the same device: one without a
+        # value from Earnie must not end the force of the live battery.
+        power_raw = f"state_attr('{STATUS_SENSOR_ENTITY}', '{qid}')"
+        renew_nothing = "{{ trigger.id == 'renew' and (power_w | abs) < 1 }}"
         lines += [
             f"  - id: {auto_id}",
             f"    alias: {_q(f'Earnie Huawei force from {qid}')}",
@@ -250,9 +279,24 @@ def _ha_ess_force_automations(
             "      - trigger: state",
             f"        entity_id: {STATUS_SENSOR_ENTITY}",
             f"        attribute: {qid}",
+            "      - trigger: homeassistant",
+            "        event: start",
+            *_force_renew_lines(duration),
             "    actions:",
             "      - variables:",
-            f"          power_w: {_q('{{ ' + power_expr + ' }}')}",
+            f"          power_raw: {_q('{{ ' + power_raw + ' }}')}",
+            "      - if:",
+            "          - condition: template",
+            f"            value_template: {_q('{{ power_raw is none or not (power_raw | is_number) }}')}",
+            "        then:",
+            "          - stop: \"Earnie published no value for this field\"",
+            "      - variables:",
+            f"          power_w: {_q('{{ power_raw | float }}')}",
+            "      - if:",
+            "          - condition: template",
+            f"            value_template: {_q(renew_nothing)}",
+            "        then:",
+            "          - stop: \"No force to renew\"",
             "      - if:",
             "          - condition: template",
             f"            value_template: {_q('{{ (power_w | abs) < 1 }}')}",
