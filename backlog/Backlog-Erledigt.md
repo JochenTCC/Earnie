@@ -2,6 +2,10 @@
 
 Archive of completed work. Open todos → [Backlog.md](Backlog.md) · Bugfixes → [Backlog-Bugfixes.md](Backlog-Bugfixes.md).
 
+### Bugfix — Simulation does not start for a house without heating and battery (2026-12-25, `release/2.8`)
+
+- [x] **Simulation does not start for a house without heating and battery** `[fix]` *(found 2026-12-21 on `main`; decided 2026-12-21 to fix it in 2.8 too)*: `scripts/run_backtesting.py` ended with a circular import (`data.market_prices` → `data.ols_forecaster` → `optimizer` → `data.price_forecast_live` → `data.market_prices`). The price source names moved to `data/price_sources.py`, which imports nothing from Earnie. From `fc64375f` on `main`, without the setup assistant part, which 2.8 does not have. Test: `tests/test_simulation_start_without_heating_and_battery.py`.
+
 ### Inverter form: own control labels, type help, PV form hint (2026-12-10)
 
 - [x] **Inverter form: control labels and type hints read like battery settings (found 2026-11-12 in tester support):** in the Hauskonfigurator (`ui/planning_inverter_form.py::_render_inv_choice_fields`) the inverter "Steuerbarkeit" select reuses the battery labels `house_config/battery_control.py::CONTROL_LABELS_DE` ("Voll steuerbar (Zwangsladen/-entladen)", "Nur Grenzen (Automatik / Entladesperre)", "Nur lesen (Eigenverbrauch, keine Setpoints)"). For an inverter, control means the AC power limit (`inv.{id}.set_inv_ac_power_limit`, required on EHAL-Com for `full` / `limits_only`), so testers cannot tell that "Nur lesen" is the choice when they do not want curtailment. Related confusion in the same report:
