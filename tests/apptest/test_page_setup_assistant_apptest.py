@@ -361,6 +361,24 @@ def test_reopened_assistant_lists_the_changes_before_a_reapply(config_dir, searc
     assert not again.button(key="sa_apply").disabled
 
 
+def test_second_apply_in_the_same_session_lists_the_changes_first(config_dir, searches):
+    """Review December 2026, UICFG-4: it overwrote form edits without a word."""
+    at = _run(_page_app())
+    _walk_to_proposal(at)
+    _run(at.button(key="sa_apply").click())
+    assert at.button(key="sa_apply").disabled  # nothing to apply again
+    assert "Was sich beim erneuten" not in _text(at)
+    path = config_dir / "components.json"
+    components = json.loads(path.read_text(encoding="utf-8"))
+    components["pv_systems"][0]["kwp"] = 5.0
+    path.write_text(json.dumps(components), encoding="utf-8")
+
+    _run(at)
+
+    assert "kwp: 5.0 → 8.2" in _text(at)
+    assert not at.button(key="sa_apply").disabled
+
+
 def _first_result_controls(cons_data_ready: bool) -> None:
     import streamlit as st
 

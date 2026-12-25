@@ -51,12 +51,9 @@ def _require_nas_runtime() -> str:
 
 def _load_nas_sim_rows(now: datetime) -> list[dict]:
     """MILP-Zeilen aus NAS-Debug, falls vorhanden."""
-    debug_path = Path(optimization_history.RUNTIME_DIR) / "live_optimization_debug.json"
-    if not debug_path.is_file():
-        return []
-    import json
+    from runtime_store.live_optimization_debug import load_debug_snapshot
 
-    rows = json.loads(debug_path.read_text(encoding="utf-8")).get("simulation_rows") or []
+    rows = (load_debug_snapshot() or {}).get("simulation_rows") or []
     for row in rows:
         slot = row.get("slot_datetime")
         if isinstance(slot, str):

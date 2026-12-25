@@ -27,6 +27,7 @@ from data.open_meteo_solar_archive import (
     validate_dc_loss_fraction,
 )
 from data.solar_horizon import HorizonProfile, horizon_from_profile
+from runtime_store.env_vars import climate_year_is_settled
 
 logger = logging.getLogger(__name__)
 
@@ -279,8 +280,13 @@ def _reference_year_slot(slot_dt: datetime, reference_year: int) -> datetime:
 
 
 def _last_full_archive_year(archive_end: date) -> int:
-    """Last calendar year the Open-Meteo archive covers completely."""
-    return archive_end.year if archive_end >= date(archive_end.year, 12, 31) else archive_end.year - 1
+    """Last calendar year the Open-Meteo archive covers completely, with settled values."""
+    from runtime_store.planning_clock import planning_now
+
+    year = archive_end.year if archive_end >= date(archive_end.year, 12, 31) else archive_end.year - 1
+    today = planning_now().date()
+    just_ended = today.year == year + 1 and not climate_year_is_settled(year, today)
+    return year - 1 if just_ended else year
 
 
 @dataclass
@@ -567,6 +573,19 @@ class ModeledClimateContext:
             params["house_heat_loss_kw_per_k"] = house_h
         return {**params, **climate}
 
+    def thermal_daily_for_date(self, consumer: dict, profile: dict, day: date, daily_fn) -> float:
+        """Day value of the year model (``daily_fn``: electricity, heat or fuel per day).
+
+        Same house and same days as ``thermal_consumer_kw_at``: H of the reference year, and a
+        day after the archive end is the same day of the last full archive year.
+        """
+        slot = self._archive_slot(datetime(day.year, day.month, day.day, 12), what="Heizung")
+        kwargs = self._thermal_year_kwargs(consumer, slot.year)
+        kwargs["latitude"] = float(profile["latitude"])
+        kwargs["longitude"] = float(profile["longitude"])
+        daily = daily_fn(**kwargs)
+        return float(daily[slot.timetuple().tm_yday - 1])
+
     def heat_pump_cop_at(self, consumer: dict, slot_dt: datetime) -> float | None:
         """The year model's COP of the heat pump at ``slot_dt`` (SUSI P7), same slot mapping as
         ``thermal_consumer_kw_at``; None where the year model has no COP by the hour."""
@@ -625,9 +644,10 @@ class ModeledClimateContext:
     def _thermal_rc_archive_year(self, year: int) -> int:
         from data.open_meteo_solar_archive import archive_latest_complete_date
 
-        if date(year, 12, 31) <= archive_latest_complete_date():
+        archive_end = archive_latest_complete_date()
+        if date(year, 12, 31) <= archive_end:
             return year
-        return last_full_archive_year(reference=date(year, 1, 1))
+        return min(year - 1, _last_full_archive_year(archive_end))
 
     def _thermal_rc_hourly_profile_for_year(self, consumer: dict, year: int) -> list[float]:
         from house_config.thermal_rc_profile import thermal_rc_hourly_kw_from_ambient

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import logging
 from datetime import datetime
 
 import config
@@ -31,6 +32,8 @@ from settings.flexible_consumers import flex_kw_lookup
 from optimizer.charging_urgent import urgent_min_kwh_from_soc
 from optimizer.consumer_power import power_limits_kw
 from runtime_store.planning_clock import planning_now
+
+logger = logging.getLogger(__name__)
 
 
 def _cc():
@@ -70,9 +73,10 @@ def _loxone_plugged_in_complete_context() -> dict:
     }
 
 
-def _plugged_in_fulfilled_context() -> dict:
+def _plugged_in_fulfilled_context(ctx: dict) -> dict:
     """Angeschlossen, Sessionziel in diesem Plug-Zyklus bereits erfüllt."""
     return {
+        **{key: ctx[key] for key in ("limit_soc", "actual_soc") if key in ctx},
         "active": False,
         "plugged_in": True,
         "deadline": None,
@@ -215,6 +219,8 @@ def fetch_loxone_charging_context(
         "deadline": deadline,
         "target_kwh": round(target_kwh, 3) if target_kwh is not None else None,
         "use_time_window": False,
+        "limit_soc": limit_soc,
+        "actual_soc": soc_val,
         "source_label": "loxone (angeschlossen, SOC → kWh)",
         **_immediate_minimum_fields(consumer, soc_val, capacity_kwh),
     }
@@ -316,14 +322,15 @@ def _config_path_apply_live_ist_soc(
         return _loxone_plugged_in_complete_context()
     soc_val = _cc().fetch_loxone_actual_soc_percent(consumer)
     if soc_val is None:
-        return out
+        # The target stays the energy from the configured rest SoC, not what is still missing.
+        return {**out, "limit_soc": limit_soc, "soc_unknown": True}
     target_kwh = config.Config.target_kwh_from_rest_soc(
         consumer,
         soc_val,
         capacity_kwh=capacity_kwh,
         limit_soc_percent=limit_soc,
     )
-    updated = dict(out)
+    updated = {**out, "limit_soc": limit_soc, "actual_soc": soc_val}
     updated["target_kwh"] = round(target_kwh, 3) if target_kwh is not None else None
     updated.update(_immediate_minimum_fields(consumer, soc_val, capacity_kwh))
     if from_loxone:
@@ -434,7 +441,10 @@ def _load_consumer_state_json() -> dict:
         with open(path, encoding="utf-8") as fh:
             raw = json.load(fh)
         return raw if isinstance(raw, dict) else {}
-    except Exception:
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError) as exc:
+        logger.warning("Zustand der Verbraucher nicht lesbar (%s) – beginne leer.", exc)
         return {}
 
 
@@ -484,7 +494,7 @@ def apply_plug_cycle_fulfilled_contexts(
             continue
         if ctx.get("immediate_charge"):
             continue
-        out[cid] = _plugged_in_fulfilled_context()
+        out[cid] = _plugged_in_fulfilled_context(ctx)
     return out
 
 
@@ -499,7 +509,11 @@ def resolve_charging_contexts(
 ) -> dict[str, dict]:
     """Ladekontext je Verbraucher mit charging_schedule für den Optimierungshorizont."""
     from . import charge_immediate as ci
-    from .charging_session import drop_stale_plug_cycle_latch, parse_open_charging_deadline
+    from .charging_session import (
+        drop_latch_on_new_demand,
+        drop_stale_plug_cycle_latch,
+        parse_open_charging_deadline,
+    )
 
     logged_simulation = bool(
         optimization_matrix
@@ -544,6 +558,9 @@ def resolve_charging_contexts(
     if not isinstance(sessions, dict):
         sessions = {}
     fulfilled = drop_stale_plug_cycle_latch(fulfilled, contexts, sessions)
+    fulfilled = drop_latch_on_new_demand(
+        fulfilled, contexts, raw_state.get("plug_cycle_reached") or {}
+    )
     return apply_plug_cycle_fulfilled_contexts(contexts, fulfilled)
 
 

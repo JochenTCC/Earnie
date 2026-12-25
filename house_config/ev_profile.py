@@ -14,10 +14,10 @@ _REFERENCE_YEAR_DAYS = 365
 def _reference_year_start() -> date:
     """Jan 1 of the reference year: same rule as ``last_full_archive_year()`` including the
     ``EARNIE_CLIMATE_REFERENCE_YEAR`` pin; avoids importing open_meteo (config import cycle)."""
-    from runtime_store.env_vars import read_climate_reference_year
+    from runtime_store.env_vars import natural_climate_reference_year, read_climate_reference_year
 
     pinned = read_climate_reference_year()
-    return date(date.today().year - 1 if pinned is None else pinned, 1, 1)
+    return date(natural_climate_reference_year(date.today()) if pinned is None else pinned, 1, 1)
 
 
 def normalize_ev_milp_block(raw: dict | None) -> dict | None:

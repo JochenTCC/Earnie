@@ -140,7 +140,7 @@ Ein **Hausprofil** beschreibt den Standort und wer bzw. was im Haus Strom verbra
 - **Standort** (Pflicht): Breite, Länge, Land und Region (Feiertage). Aus dem Land leitet Earnie die Zeitzone ab, die für Sonnenzeiten und PV-Prognose wichtig ist.
 - **Netzanschluss & Netzentgelt** (Pflicht): Netzbereich oder eigener Arbeitspreis; ohne Netzbereich wird das Profil nicht gespeichert. Im Kasten **„Anlagenweit – gilt für alle Profile“** stehen die Einspeisebegrenzung und die Angaben zum Netz-Zähler (Live).
 - **Sonne & Horizont:** Horizont (Berge, Nachbarhäuser, Bäume) und Vorschlagswerte für Neigung und Azimut neuer PV-Felder.
-- **Verbraucher:** z. B. E-Auto, Pool oder generische Geräte. Direkt darunter die **Grundlast**: typischer Haushaltsverbrauch, der nach Abzug der Verbraucher bleibt. Das Feld **Interner Gewinn (Wärme)** eines Verbrauchers erscheint nur, wenn Heizung oder Kühlung betrachtet wird; sonst bleibt der gespeicherte Wert unverändert.
+- **Verbraucher:** z. B. E-Auto, Pool oder generische Geräte. Direkt darunter die **Grundlast**: typischer Haushaltsverbrauch, der nach Abzug der Verbraucher bleibt. Das Feld **Interner Gewinn (Wärme)** eines Verbrauchers erscheint nur, wenn Heizung oder Kühlung betrachtet wird; sonst bleibt der gespeicherte Wert unverändert. Ein **Pool-Filter**, dessen Laufzeit pro Tag die Poolsteuerung vorgibt, wird am generischen Gerät unter **Earnie-Berücksichtigung** als „Pool-Filter (Laufzeit aus der Poolsteuerung)“ gewählt; der Name allein genügt nicht (siehe [Pool-Filter](../konfiguration/flexible-verbraucher.md#pool-filter-filter_schedule-und-loxone_remaining_hours)).
 - **Heizung:** Schalter **„Heizung betrachten“**. Aus (Standard) bleibt die Heizung in der Grundlast und es ist nichts weiter einzugeben. An: Gebäude (Wohnfläche, Gebäudeklasse bzw. HWB, Bauweise), darunter das **Heizsystem** (siehe [Haus-Wärme](#haus-wärme)), dann Regelung (Solltemperatur, Heizband, Heizgrenze, Komfortband für Earnie, siehe [Gebäude als Speicher](../konfiguration/flexible-verbraucher.md#haus-wärme-gebäude-als-speicher)), Wärmegewinne und unter **Experte** der Verlustkoeffizient H. Die Gebäudedaten gelten für jedes Heizsystem und werden nur einmal eingegeben. Hat das Profil noch kein Heizsystem, legt das Einschalten es mit Vorschlagswerten an (Luft-Wärmepumpe, 10 kW). Ausschalten löscht keine Werte. Details: [Gebäude / Wärmebedarf](../konfiguration/flexible-verbraucher.md#gebäude--wärmebedarf-hausprofil).
 - **Kühlung:** Klimaanlage im Hausmodell, siehe [Kühlung](../konfiguration/flexible-verbraucher.md#kuehlung).
 - **Abwesenheit:** zeigt, ob der Abwesenheitsmodus im Live-Betrieb wirkt; eingeschaltet wird er im [Cockpit](#cockpit) (mit Rückkehrdatum) oder im Smarthome. Bei eingeschalteter Heizung stehen hier **„Heizung absenken wenn abwesend“** und die **Temperaturabsenkung**. Je Verbraucher optional **„Inaktiv wenn abwesend“** (im Verbraucher unter **Betrieb**). Der Modus wirkt, sobald die Abwesenheit im Cockpit **oder** das Abwesenheitssignal am aktiven Smarthome-Backend eingeschaltet ist (EHAL-Feld `sens_absent_mode`, Zuordnung in der **Signalliste**; Loxone-Namenskatalog: `Earnie_Abwesend`). Details: [Flexible Verbraucher – Abwesenheitsmodus](../konfiguration/flexible-verbraucher.md#abwesenheitsmodus-live).
@@ -205,7 +205,7 @@ Waschmaschine, Trockner, Geschirrspüler und ähnliche Geräte sind **generische
 | Rolle                  | Bedeutung                                                                                                                                                                                                                                                                                                                                      |
 | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Bekannt** (`known`)  | Feste oder geplante Laufzeiten fließen in die Grundlast ein. Earnie verschiebt sie nicht, berücksichtigt sie aber bei der Optimierung.                                                                                                                                                                                                         |
-| **Flexibel** (`flex`)  | Earnie darf den Start innerhalb des erlaubten Zeitfensters verschieben.                                                                                                                                                                                                                                                                        |
+| **Flexibel** (`flex`)  | Im Szenario-Explorer darf Earnie den Start innerhalb des erlaubten Zeitfensters verschieben. Im Live-Betrieb werden diese Geräte noch nicht geplant.                                                                                                                                                                                                                                                                        |
 | **Manuell** (`manual`) | Erscheint auf der Seite *Manuelle Geräte* – entweder mit **Start-Empfehlung** (Sterne) oder als **Energiereserve** (Powerstation). Die Wahl erfolgt im Hauskonfigurator, beides zugleich ist nicht möglich. Bei der Start-Empfehlung rechnen Live-Optimierung und Szenario-Explorer die typische Zeitplan-Last trotzdem wie bei *bekannt* mit. |
 
 
@@ -322,7 +322,7 @@ Der Szenario-Explorer steht unter **Konfiguration → Szenario-Explorer**, sobal
 Er vergleicht eigene Szenarien mit dem Referenz-Szenario (dem Ist-Szenario) und mit weiteren Referenzen über einen langen Zeitraum, typischerweise 12 Monate (für Tests auch kürzer, z. B. nur März):
 
 - **Optimierte Szenarien:** mit Earnie-Planung (Batterie und flexible Verbraucher, sofern im Szenario vorhanden). Das Referenz-Szenario ist immer dabei.
-- **Historisch** (wählbar): das „nackte Haus“ ohne PV und ohne Speicher, mit den Tarifen des Referenz-Szenarios und ohne Lastverschiebung.
+- **Historisch** (wählbar): das „nackte Haus“ ohne PV und ohne Speicher, mit den Tarifen des Referenz-Szenarios und ohne Lastverschiebung. Eine Grundgebühr des Einspeise-Anbieters fällt nicht an, denn ein Haus ohne PV und Speicher speist nicht ein.
 - **Referenz ohne Speicher** (wählbar, je Szenario): Tarif und PV des Szenarios, ohne Speicher und ohne Lastverschiebung.
 - **Wechselrichter-Eigenverbrauch** (wählbar, je Szenario): der Speicher des Szenarios im Eigenverbrauchsmodus des Wechselrichters, ohne Preislogik und ohne Lastverschiebung.
 
@@ -477,7 +477,7 @@ Die Schritte 1–2 und 6–8 gelten für alle Backends. Bei Lesen und Schreiben 
 
 #### Silent / Loud und Abwesenheitsmodus
 
-- **Silent / Loud:** Der Umschalter liegt auf der Seite [Optimierer-Dienst](#optimierer-dienst) (gespeichert in `runtime/local_settings.json`). Sollwerte erreichen das Smarthome-Backend nur im Loud-Modus und bei laufendem Dienst.
+- **Silent / Loud:** Der Umschalter liegt auf der Seite [Optimierer-Dienst](#optimierer-dienst) (gespeichert in `runtime/local_settings.json`). Sollwerte erreichen das Smarthome-Backend nur im Loud-Modus und bei laufendem Dienst. Beim Umschalten auf Silent gibt Earnie die letzten Sollwerte einmal frei (Batterie Automatik, Wärmepumpe Normalbetrieb; E-Auto und Freigaben bleiben unverändert).
 - **Abwesenheitsmodus:** Das Signal ist das EHAL-Feld `sens_absent_mode`; es wird in der **Signalliste** aktiviert (Loxone-Namenskatalog: `Earnie_Abwesend`; siehe [EHAL-Com](../ui/ehal-com.md), [Loxone-Signale](../referenz/loxone-signals.md) (auf Englisch)).
 
 #### Backend-spezifische Details
@@ -494,6 +494,8 @@ Die Schritte 1–2 und 6–8 gelten für alle Backends. Bei Lesen und Schreiben 
 ## Live-Betrieb
 
 Im Produktivbetrieb läuft der Optimierer dauerhaft: unter Docker gemeinsam mit der Oberfläche, lokal über `python main.py`. Er rechnet im **15-Minuten-Takt** (oder sofort, wenn das Smarthome-Backend eine Optimierung anfordert) und plant in **Viertelstunden-Slots**.
+
+Für die laufende Viertelstunde rechnet Earnie mit dem gemessenen Verbrauch und der gemessenen PV-Leistung, danach mit der Prognose. Wird die PV gerade abgeregelt, gilt die Prognose, wenn sie höher ist: Der Messwert zeigt dann nicht, wie viel die Anlage liefern könnte.
 
 Die Abschnitte folgen der Navigation: zuerst die Seiten unter **Betrieb** (Cockpit, Monitor, Manuelle Geräte, Analyse Verbrauch & Kosten), danach der Optimierer-Dienst unter **Daemon Control**.
 
@@ -624,7 +626,7 @@ Die Seite **Daemon Control → Optimierer-Dienst** steuert den Dienst, der im Hi
 
 - **Dienst:** Start, Stopp und Neustart.
 - **Jetzt neu berechnen:** Der Dienst rechnet nur im Viertelstunden-Takt (:00 / :15 / :30 / :45) neu. Konfigurationsänderungen, z. B. an Tarifen, Hausprofil oder Szenario, wirken deshalb erst im nächsten Lauf. Die Schaltfläche stößt sofort einen Lauf an. Sie ist nur aktiv, wenn der Dienst läuft und eine Konfigurationsdatei seit dem letzten Lauf geändert wurde. Ein Neustart des Dienstes beschleunigt nichts.
-- **Silent / Loud:** Im Silent-Modus schreibt der Dienst keine Sollwerte an das Smarthome-Backend, im Loud-Modus schon (siehe [EHAL-Com](#ehal-com)).
+- **Silent / Loud:** Im Silent-Modus schreibt der Dienst keine Sollwerte an das Smarthome-Backend, im Loud-Modus schon (siehe [EHAL-Com](#ehal-com)). Das Cockpit zeigt dann „Earnie beobachtet nur und steuert nichts (Silent).“
 - **Dienst-Log:** `earnie.log` mit Level-Filter (Standard: INFO und höher), automatischer Aktualisierung alle 10 Sekunden und der Schaltfläche **Gehe nach Oben**.
 
 Details: [Betrieb](../einrichtung/betrieb.md)

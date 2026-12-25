@@ -56,7 +56,7 @@ Chart- und Panel-Details: [Charts & Panels](charts.md).
 **Zweck:** Der Monitor ist ein einheitliches Produktiv-Cockpit ohne Grenze zwischen Live und Historie.
 
 - **Vergangenheit:** aus dem Produktiv-Log (`optimization_history.jsonl`).
-- **Gegenwart und Vorausschau:** aus dem **Produktiv-Snapshot** (`live_optimization_debug.json`), den `main.py` schreibt.
+- **Gegenwart und Vorausschau:** aus dem **Produktiv-Snapshot** (`live_optimization_debug.json.gz`), den `main.py` schreibt.
 - **Darstellung:** Am Desktop zeigt die Seite ein Fenster SA₀→SA₂, mobil zwei benachbarte Segmente von Sonnenaufgang zu Sonnenaufgang.
 
 **Abwesenheitsmodus:** Ist der wirksame Live-Abwesenheitsmodus aktiv, zeigt die Seite unter dem Titel den Hinweis „Abwesenheitsmodus aktiv“, optional mit der Quelle Cockpit, Smarthome oder beide. Auslöser ist die Abwesenheit im Cockpit **oder** das Anlagen-Feld `sens_absent_mode` am aktiven Backend (Loxone-Merker, HA-Entity oder OpenEMS `component/Channel`). Konfiguration: [Flexible Verbraucher](../konfiguration/flexible-verbraucher.md#abwesenheitsmodus-live).
@@ -109,9 +109,9 @@ Die Beschriftung lautet z. B. „SA₀→SA₂ (Live)“ am Desktop bzw. „SA�
 | Vergangenheit (grau) | Produktiv-Log, 15-Min-Slots |
 | Ab Jetzt (neutral: veröffentlichte Preise, grün: extrapolierte Preise) | Produktiv-Snapshot in Viertelstunden bis zum Fensterrand SA₁ bzw. SA₂ (Overlay bereits in `main.py` angewendet) |
 
-Der Plan ab Jetzt stammt aus dem **Produktiv-Durchlauf** (`main.py` → `live_optimization_debug.json`). Fehlende Log-Slots bleiben **leer** und sind orange markiert; der letzte Wert wird nicht fortgeschrieben.
+Der Plan ab Jetzt stammt aus dem **Produktiv-Durchlauf** (`main.py` → `live_optimization_debug.json.gz`). Fehlende Log-Slots bleiben **leer** und sind orange markiert; der letzte Wert wird nicht fortgeschrieben.
 
-**Wenn `main.py` nicht läuft:** Ist der Snapshot höchstens 1 h alt, zeigt die Seite ihn mit einem Hinweis an. Bei älteren Snapshots ist optional eine **einmalige** UI-Simulation möglich (opt-in, im Normalbetrieb ohne forecast.solar).
+**Wenn `main.py` nicht läuft:** Ist der Snapshot höchstens 1 h alt, zeigt die Seite ihn mit einem Hinweis an. Bei älteren Snapshots ist optional eine **einmalige** UI-Simulation möglich (opt-in, im Normalbetrieb ohne forecast.solar). Ihr Ergebnis gilt nur in der eigenen Browser-Sitzung; Cockpit und Geräte zeigen es nicht als Plan des Dienstes.
 
 ### Ist-Szenario (Entitäts-Referenzen)
 
@@ -161,7 +161,7 @@ Der Szenario-Explorer hat keine Sonnenaufgang-Navigation wie der Monitor und fü
 
 | Kästchen | Was gerechnet wird |
 |---|---|
-| **Historisch** | eine Reihe: das Referenz-Szenario ohne PV und ohne Speicher, mit seinem Tarif |
+| **Historisch** | eine Reihe: das Referenz-Szenario ohne PV und ohne Speicher, mit seinem Tarif, ohne Grundgebühr für die Einspeisung |
 | **Referenz ohne Speicher** | je Szenario: Tarif und PV des Szenarios, kein Speicher, Verbraucher zu ihren üblichen Zeiten |
 | **Wechselrichter-Eigenverbrauch (L1)** | je Szenario: der Speicher im Eigenverbrauchsmodus des Wechselrichters, ohne Preislogik, Verbraucher zu ihren üblichen Zeiten |
 

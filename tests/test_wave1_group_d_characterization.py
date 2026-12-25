@@ -83,7 +83,7 @@ def test_sync_power_waits_for_confirmation_then_pack_power_releases(sync_env):
     live.sync_triggers_from_telemetry({}, reserves, now=T0)
     assert sync_env.calls["confirm"] == ["vps"]
     assert sync_env.calls["trigger"] == []
-    live.sync_triggers_from_telemetry({"ess.vps.sens_ess_power": 5.0}, reserves, now=T0)
+    live.sync_triggers_from_telemetry({"ess.vps.sens_ess_power": 5000.0}, reserves, now=T0)
     assert sync_env.calls["trigger"] == ["vps"]
     sync_env.confirm["value"] = True
     live.sync_triggers_from_telemetry({}, reserves, now=T0)

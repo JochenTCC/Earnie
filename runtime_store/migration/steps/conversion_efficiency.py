@@ -51,6 +51,24 @@ def _efficiency_by_id(components: object, key: str, eta_key: str) -> dict[str, f
     }
 
 
+def _split_text(
+    bat_id: str, inv_id: str, old: float, new: float, eta_inv: float | None
+) -> tuple[str, list[str]]:
+    """``(old → new, note when the product got lower)`` for one battery."""
+    if eta_inv is None:
+        return f"`{bat_id}`: {_fmt(old)} → η_batt {_fmt(new)}", []
+    line = (
+        f"`{bat_id}`: {_fmt(old)} → η_inv {_fmt(eta_inv)} (`{inv_id}`) × η_batt {_fmt(new)}"
+    )
+    # η_batt cannot exceed 1: an old value above η_inv becomes η_inv.
+    if old <= eta_inv + 1e-9:
+        return line, []
+    return line, [
+        f"`{bat_id}` rechnet jetzt mit {_fmt(eta_inv)} statt {_fmt(old)}, weil η_batt "
+        "höchstens 1 sein kann"
+    ]
+
+
 def manual_todos(before: Docs, after: Docs) -> list[ManualTodo]:
     """Say how the lumped battery efficiency was split (2.6 → 2.7)."""
     components = after.get("components.json")
@@ -59,7 +77,8 @@ def manual_todos(before: Docs, after: Docs) -> list[ManualTodo]:
     )
     new_batt = _efficiency_by_id(components, "batteries", "battery_efficiency")
     eta_inv = _efficiency_by_id(components, "inverters", "efficiency")
-    lines = []
+    lines: list[str] = []
+    lowered: list[str] = []
     for bat in (components or {}).get("batteries") or []:
         if not isinstance(bat, dict):
             continue
@@ -67,13 +86,11 @@ def manual_todos(before: Docs, after: Docs) -> list[ManualTodo]:
         if bat_id not in old_batt or old_batt[bat_id] == new_batt.get(bat_id):
             continue
         inv_id = str(bat.get("inverter_id") or "").strip()
-        inv_part = (
-            f"η_inv {_fmt(eta_inv[inv_id])} (`{inv_id}`) × " if inv_id in eta_inv else ""
+        line, note = _split_text(
+            bat_id, inv_id, old_batt[bat_id], new_batt[bat_id], eta_inv.get(inv_id)
         )
-        lines.append(
-            f"`{bat_id}`: {_fmt(old_batt[bat_id])} → {inv_part}"
-            f"η_batt {_fmt(new_batt[bat_id])}"
-        )
+        lines.append(line)
+        lowered.extend(note)
     if not lines:
         return []
     return [
@@ -82,8 +99,10 @@ def manual_todos(before: Docs, after: Docs) -> list[ManualTodo]:
             text_de=(
                 "Wirkungsgrad aufgeteilt: Der bisherige Batterie-Wirkungsgrad galt für "
                 "den ganzen Pfad. Earnie rechnet jetzt mit η_inv (Wechselrichter) × "
-                "η_batt (Batterie), das Produkt bleibt gleich: "
+                "η_batt (Batterie)"
+                + (": " if lowered else ", das Produkt bleibt gleich: ")
                 + "; ".join(lines)
+                + (f". Wert gesenkt: {'; '.join(lowered)}" if lowered else "")
                 + ". η_inv ist eine Vorgabe der Migration. Wer den Wert des "
                 "Wechselrichters kennt, ändert ihn im Hauskonfigurator unter "
                 "„Wechselrichter“ und passt η_batt an der Batterie so an, dass das "

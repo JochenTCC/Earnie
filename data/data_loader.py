@@ -31,7 +31,8 @@ def resolve_simulation_window(
     """
     Overall SE/backtesting span from cons_data bounds (month-aligned).
 
-    End = last day of the most recent complete calendar month in cons_data.
+    End = last day of the most recent complete calendar month whose next day is
+    complete in cons_data as well.
     Start = first day of the month 11 months earlier (12 inclusive months),
     clipped to cons_data min. Day iteration stays chronological (oldest→newest).
 
@@ -58,7 +59,11 @@ def resolve_simulation_window(
             "Kein Zeitraum für die Simulation: cons_data.csv fehlt oder ist leer."
         )
 
-    end = last_complete_month_end(pd.Timestamp(data_max))
+    # The last simulated day needs its full next day too (the plan looks ahead). The newest
+    # day in the file is usually still being recorded, so the day before it is the last
+    # one that is surely complete.
+    last_complete_day = pd.Timestamp(data_max) - pd.Timedelta(days=1)
+    end = last_complete_month_end(last_complete_day - pd.Timedelta(days=1))
     start = (end.to_period("M") - (_SIMULATION_MONTHS - 1)).to_timestamp().normalize()
     start = max(start, pd.Timestamp(data_min).normalize())
     if start > end:

@@ -162,6 +162,14 @@ def write_field(qualified_id: str, value: float) -> PublishRecord:
     )
 
 
+def remove_published(qualified_id: str) -> None:
+    """Take a setpoint out of the ledger; ``status.json`` no longer serves it."""
+    with _lock:
+        _sync_from_disk_unlocked()
+        if _published.pop(str(qualified_id or "").strip(), None) is not None:
+            _persist_unlocked()
+
+
 def load_published() -> dict[str, float]:
     """Qualified ID → last published value."""
     _ensure_loaded()

@@ -2,7 +2,11 @@
 from __future__ import annotations
 
 from ui.number_format import format_decimal
-from ui.house_config_profile_session import _SESSION_SELECTED_ID_KEY, _scoped_key
+from ui.house_config_profile_session import (
+    _SESSION_SELECTED_ID_KEY,
+    _profile_session_scope,
+    _scoped_key,
+)
 
 import os
 
@@ -282,6 +286,24 @@ def _render_consumer_csv_inputs(
         )
     return upload, clear
 
+def _upload_profile_slug(session_scope: str) -> str:
+    """Profile part of the upload file name; a new profile gets the id its save would use.
+
+    The session's selected id still names the profile shown before „— neu —“.
+    """
+    if session_scope == _profile_session_scope("", is_new=True):
+        label = str(st.session_state.get(_scoped_key(session_scope, "house_profile_label")) or "")
+        existing = set(load_house_profiles().get("profiles", {}))
+        return slug_id(label or "profile", existing=existing)
+    return slug_id(
+        str(
+            st.session_state.get(_SESSION_SELECTED_ID_KEY)
+            or st.session_state.get("house_profile_select")
+            or "profile"
+        )
+    )
+
+
 def _store_uploaded_consumer_csv(
     upload,
     consumer: dict,
@@ -291,13 +313,7 @@ def _store_uploaded_consumer_csv(
     keys: dict[str, str],
 ) -> None:
     consumer_slug = slug_id(str(consumer.get("id") or consumer.get("label") or f"c{index}"))
-    profile_slug = slug_id(
-        str(
-            st.session_state.get(_SESSION_SELECTED_ID_KEY)
-            or st.session_state.get("house_profile_select")
-            or "profile"
-        )
-    )
+    profile_slug = _upload_profile_slug(session_scope)
     try:
         saved = save_profile_consumption_csv(
             profile_slug,

@@ -13,6 +13,8 @@ import pytest
 
 from house_config.heating_rod_bindings import ROD_BINDINGS_KEY
 from house_config.planning_flex_bridge import collect_planning_flex_consumers
+from optimizer.thermal_live_house import LiveHousePlan
+from optimizer.thermal_live_solar import SOLAR_SOURCE_NONE
 from optimizer.slot_duration import DEFAULT_DT_H, slot_step
 
 _CID = "wp_heating"
@@ -139,7 +141,10 @@ def live(monkeypatch):
         if house_slot_kwh is not None:
             monkeypatch.setattr(
                 "optimizer.thermal_flex_context._live_house_slot_energy_kwh",
-                lambda matrix, _source, _profile: [house_slot_kwh] * len(matrix),
+                lambda matrix, _source, _profile: (
+                    [house_slot_kwh] * len(matrix),
+                    LiveHousePlan([house_slot_kwh * 4.0] * 24, [], SOLAR_SOURCE_NONE),
+                ),
             )
             monkeypatch.setattr(
                 "optimizer.targets._live_house_horizon_need_kwh",

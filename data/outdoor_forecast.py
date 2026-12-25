@@ -324,10 +324,41 @@ def _site_vector(
     *,
     series_label: str,
 ) -> list[float]:
+    """One value per hour from ``start``.
+
+    Aware ``start`` (Live slots): real hours, so the days of a clock change have 23 or 25 of
+    them. Naive ``start``: hours of the planning timezone's wall clock.
+    """
+    if start.tzinfo is not None:
+        return _real_hours(weather, values, start, horizon, series_label=series_label)
     hourly = _local_hourly(
         weather.stamps_utc, values, timezone=config.get_planning_timezone()
     )
     return _map_to_horizon(hourly, start, horizon, series_label=series_label)
+
+
+def _real_hours(
+    weather: SiteWeather,
+    values: list[float | None],
+    start: datetime,
+    horizon: int,
+    *,
+    series_label: str,
+) -> list[float]:
+    by_utc = dict(zip(weather.stamps_utc, values, strict=True))
+    first = start.astimezone(_UTC).replace(minute=0, second=0, microsecond=0, tzinfo=None)
+    vector: list[float] = []
+    for offset in range(horizon):
+        stamp = first + timedelta(hours=offset)
+        value = by_utc.get(stamp)
+        if value is None:
+            raise ValueError(f"Open-Meteo: keine {series_label} für {stamp.isoformat()} UTC")
+        vector.append(round(value, 3))
+    return vector
+
+
+def _hour_start(moment: datetime) -> datetime:
+    return moment.replace(minute=0, second=0, microsecond=0)
 
 
 def _planning_wall_clock(moment: datetime) -> datetime:
@@ -377,6 +408,10 @@ def outdoor_temps_for_slots(
     """Outdoor °C for each planning slot (hourly Open-Meteo held onto QH)."""
     if not slot_datetimes:
         return []
+    # Real time for aware slots: with one tzinfo Python would add and subtract wall clock.
+    slot_datetimes = [
+        slot if slot.tzinfo is None else slot.astimezone(_UTC) for slot in slot_datetimes
+    ]
     start = min(slot_datetimes).replace(minute=0, second=0, microsecond=0)
     end = max(slot_datetimes)
     wall_hours = max(1, int((end - start).total_seconds() // 3600) + 1)
@@ -413,15 +448,14 @@ def get_hourly_outdoor_forecast_c(
         raise ValueError("horizon muss mindestens 1 sein")
     lat = float(latitude if latitude is not None else config.get("LATITUDE", cast=float))
     lon = float(longitude if longitude is not None else config.get("LONGITUDE", cast=float))
-    start_dt = _planning_wall_clock(start or planning_now()).replace(
-        minute=0, second=0, microsecond=0
-    )
+    first = _hour_start(start or planning_now())
+    start_dt = _planning_wall_clock(first)
     weather = _site_weather(lat, lon, start_dt, horizon)
     try:
         return _site_vector(
             weather,
             weather.series[HOURLY_TEMP_VAR],
-            start_dt,
+            first,
             horizon,
             series_label="Temperatur",
         )
@@ -511,9 +545,8 @@ def _tilted_forecast(
     lon = float(longitude)
     tilt = int(round(float(tilt_deg)))
     azimuth = int(round(float(azimuth_deg)))
-    start_dt = _planning_wall_clock(start or planning_now()).replace(
-        minute=0, second=0, microsecond=0
-    )
+    first = _hour_start(start or planning_now())
+    start_dt = _planning_wall_clock(first)
     surface_key = tilted_surface_key(tilt, azimuth, shading)
     served = _irradiance_serve.get()
     if served is not None:
@@ -526,7 +559,7 @@ def _tilted_forecast(
         vector = _site_vector(
             weather,
             weather.tilted_wm2(tilt, azimuth, shading),
-            start_dt,
+            first,
             horizon,
             series_label=f"Einstrahlung (Fläche {surface_key})",
         )
@@ -534,7 +567,7 @@ def _tilted_forecast(
             _site_vector(
                 weather,
                 weather.series[HOURLY_TEMP_VAR],
-                start_dt,
+                first,
                 horizon,
                 series_label="Temperatur",
             )

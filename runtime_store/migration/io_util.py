@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import json
 import os
-import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -64,21 +63,10 @@ def load_pack_docs(config_dir: str | Path) -> Docs:
 
 def write_json_atomic(path: Path, doc: dict[str, Any]) -> None:
     """Write JSON via temp file + replace (no data-model stamp)."""
+    from settings.json_io import write_json_atomic as write_atomic
+
     path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp_name = tempfile.mkstemp(
-        prefix=f".{path.name}.",
-        suffix=".tmp",
-        dir=str(path.parent),
-    )
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
-            json.dump(doc, handle, ensure_ascii=False, indent=4)
-            handle.write("\n")
-        os.replace(tmp_name, path)
-    except Exception:
-        if os.path.isfile(tmp_name):
-            os.unlink(tmp_name)
-        raise
+    write_atomic(str(path), doc)
 
 
 def replace_pack_docs(config_dir: str | Path, docs: Docs) -> tuple[str, ...]:
@@ -87,6 +75,8 @@ def replace_pack_docs(config_dir: str | Path, docs: Docs) -> tuple[str, ...]:
     When a write fails, the files already replaced get their previous bytes back (a file
     the call created is removed) and the error is raised: the set is old or new, not mixed.
     """
+    from settings.json_io import write_bytes_atomic
+
     paths = pack_file_paths(config_dir)
     names = [name for name in docs if name in PACK_FILENAMES]
     previous: dict[str, bytes | None] = {
@@ -103,21 +93,9 @@ def replace_pack_docs(config_dir: str | Path, docs: Docs) -> tuple[str, ...]:
             if content is None:
                 paths[name].unlink(missing_ok=True)
             else:
-                _write_bytes_atomic(paths[name], content)
+                write_bytes_atomic(str(paths[name]), content)
         raise
     return tuple(written)
-
-
-def _write_bytes_atomic(path: Path, content: bytes) -> None:
-    fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent))
-    try:
-        with os.fdopen(fd, "wb") as handle:
-            handle.write(content)
-        os.replace(tmp_name, path)
-    except Exception:
-        if os.path.isfile(tmp_name):
-            os.unlink(tmp_name)
-        raise
 
 
 def stable_json_text(doc: dict[str, Any]) -> str:

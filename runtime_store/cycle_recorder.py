@@ -27,7 +27,6 @@ _SEGMENT_RE = re.compile(r"^cycles_(\d{4}-\d{2}-\d{2})\.jsonl\.gz$")
 
 _lock = threading.RLock()
 _lost_cycles = 0
-_pending: dict[int, "CycleToken"] = {}
 _next_token_id = 1
 
 
@@ -54,7 +53,6 @@ def reset_for_tests() -> None:
     close_forecast_capture()
     close_push_read_capture()
     with _lock:
-        _pending.clear()
         _lost_cycles = 0
         _next_token_id = 1
 
@@ -270,20 +268,27 @@ def _note_lost(cause: str, exc: BaseException) -> None:
 
 
 def _ensure_config_snapshot(config_hash: str) -> None:
+    """Write the input files of ``config_hash`` once, compressed and without secrets.
+
+    The name stays the hash of the original files: a redacted snapshot does not hash to it.
+    """
     from runtime_store.debug_dump_inputs import iter_input_files
+    from runtime_store.recorder_config_pack import find_snapshot
+    from runtime_store.secret_redaction import redact_file_text
 
     configs_dir().mkdir(parents=True, exist_ok=True)
-    path = configs_dir() / f"{config_hash}.json"
-    if path.is_file():
+    existing = find_snapshot(configs_dir(), config_hash)
+    if existing is not None:
         # Mark the snapshot as in use: ``prune_old_snapshots`` keeps it by its mtime.
-        os.utime(path)
+        os.utime(existing)
         return
     snapshot: dict[str, Any] = {"schema": RECORDER_SCHEMA, "files": {}}
     for source_path, archive_name in iter_input_files():
         with open(source_path, encoding="utf-8") as handle:
-            snapshot["files"][archive_name] = handle.read()
-    tmp = path.with_suffix(".json.tmp")
-    with tmp.open("w", encoding="utf-8") as handle:
+            snapshot["files"][archive_name] = redact_file_text(archive_name, handle.read())
+    path = configs_dir() / f"{config_hash}.json.gz"
+    tmp = path.with_suffix(".gz.tmp")
+    with gzip.open(tmp, "wt", encoding="utf-8", compresslevel=6) as handle:
         json.dump(snapshot, handle, ensure_ascii=False)
     os.replace(tmp, path)
 
@@ -332,7 +337,7 @@ def prune_old_snapshots(cutoff: date) -> list[Path]:
     if not root.is_dir():
         return []
     removed: list[Path] = []
-    for path in root.glob("*.json"):
+    for path in (*root.glob("*.json"), *root.glob("*.json.gz")):
         if date.fromtimestamp(path.stat().st_mtime) < cutoff:
             path.unlink(missing_ok=True)
             removed.append(path)
@@ -393,7 +398,6 @@ def begin_cycle(
                     targets=targets,
                 ),
             )
-            _pending[token_id] = token
         from data.outdoor_forecast import open_forecast_capture
         from runtime_store.push_read_replay import open_push_read_capture
 
@@ -627,8 +631,6 @@ def finish_cycle(
     _attach_recorded_outdoor_forecast(token)
     _attach_recorded_push_reads(token)
     if not is_recorder_enabled():
-        with _lock:
-            _pending.pop(token.token_id, None)
         return False
     try:
         entry = _build_cycle_entry(
@@ -645,27 +647,30 @@ def finish_cycle(
         )
         _append_cycle_line(entry, day=_segment_day_from_timestamp(token.timestamp))
         prune_old_segments()
-        with _lock:
-            _pending.pop(token.token_id, None)
         return True
     except Exception as exc:  # noqa: BLE001
         _note_lost("finish_cycle", exc)
-        with _lock:
-            _pending.pop(token.token_id, None)
         return False
 
 
 def read_segment_cycles(path: Path | str) -> list[dict[str, Any]]:
-    """Read all cycle entries from one gzip JSONL segment."""
-    target = Path(path)
-    cycles: list[dict[str, Any]] = []
-    with gzip.open(target, "rt", encoding="utf-8") as handle:
-        for line in handle:
-            text = line.strip()
-            if not text:
-                continue
-            cycles.append(json.loads(text))
+    """Read all cycle entries from one gzip JSONL segment.
+
+    A damaged entry (power cut during the append) is left out with a warning.
+    """
+    cycles, damaged = read_segment(path)
+    if damaged:
+        logger.warning("cycle_recorder: %s: %d damaged part(s) left out", path, damaged)
     return cycles
+
+
+def read_segment(path: Path | str) -> tuple[list[dict[str, Any]], int]:
+    """``(cycle entries, number of damaged parts)`` of one gzip JSONL segment."""
+    from runtime_store.recorder_config_pack import read_gzip_members
+
+    data, damaged = read_gzip_members(Path(path).read_bytes())
+    lines = data.decode("utf-8").split("\n")
+    return [json.loads(line) for line in lines if line.strip()], damaged
 
 
 def list_segment_paths_in(root: Path) -> list[Path]:
@@ -693,15 +698,18 @@ def _segments_since(segments: list[Path], cutoff: date) -> list[Path]:
 
 def _scan_dump_segments(
     selected: list[Path],
-) -> tuple[list[tuple[str, str]], set[str], list[str], int]:
-    """Dump files of the segments plus their config hashes, timestamps and cycle count."""
+) -> tuple[list[tuple[str, str]], set[str], list[str], int, int]:
+    """Dump files of the segments, their config hashes, timestamps, cycle and damage count."""
     files: list[tuple[str, str]] = []
     config_hashes: set[str] = set()
     timestamps: list[str] = []
     cycle_count = 0
+    damaged_count = 0
     for path in selected:
         files.append((str(path), f"recorder/{path.name}"))
-        for entry in read_segment_cycles(path):
+        entries, damaged = read_segment(path)
+        damaged_count += damaged
+        for entry in entries:
             cycle_count += 1
             ts = entry.get("timestamp")
             if isinstance(ts, str):
@@ -709,7 +717,7 @@ def _scan_dump_segments(
             ch = entry.get("config_hash")
             if isinstance(ch, str) and ch:
                 config_hashes.add(ch)
-    return files, config_hashes, timestamps, cycle_count
+    return files, config_hashes, timestamps, cycle_count, damaged_count
 
 
 def collect_recorder_dump_payload(
@@ -723,6 +731,8 @@ def collect_recorder_dump_payload(
     Returns ``{"files": [(src, arcname), ...], "manifest": {...}|None}``.
     Empty when recorder dir is missing or has no segments.
     """
+    from runtime_store.recorder_config_pack import find_snapshot
+
     root = Path(recorder_root) if recorder_root is not None else recorder_dir()
     segments = list_segment_paths_in(root)
     if not segments:
@@ -734,12 +744,12 @@ def collect_recorder_dump_payload(
     if not selected:
         return {"files": [], "manifest": None}
 
-    files, config_hashes, timestamps, cycle_count = _scan_dump_segments(selected)
+    files, config_hashes, timestamps, cycle_count, damaged = _scan_dump_segments(selected)
 
     cfg_root = root / "configs"
     for config_hash in sorted(config_hashes):
-        cfg_path = cfg_root / f"{config_hash}.json"
-        if cfg_path.is_file():
+        cfg_path = find_snapshot(cfg_root, config_hash)
+        if cfg_path is not None:
             files.append((str(cfg_path), f"recorder/configs/{config_hash}.json"))
 
     timestamps.sort()
@@ -749,4 +759,6 @@ def collect_recorder_dump_payload(
         "cycle_count": cycle_count,
         "config_hashes": sorted(config_hashes),
     }
+    if damaged:
+        manifest["damaged_parts"] = damaged
     return {"files": files, "manifest": manifest}

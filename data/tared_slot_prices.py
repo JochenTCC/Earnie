@@ -290,7 +290,7 @@ def _entry_by_id(items: Any, entry_id: str) -> Any:
 
 def pricing_digest(ref: dict[str, Any]) -> str:
     """Hash of everything a price depends on: the reference, the raw tariff entries, the grid
-    area and its rule set (from catalog and user files).
+    area with its rule set and its levy set (from catalog and user files).
 
     Part of the SE fingerprint, so a changed catalog entry (e.g. a new time-window rule)
     invalidates cached results even when the tariff ID stays the same.
@@ -319,9 +319,10 @@ def pricing_digest(ref: dict[str, Any]) -> str:
             _read_json_or_empty(user_grid_fees_path_for(ref["grid_fees_path"])),
         ]
         areas = [_entry_by_id(doc.get("areas"), area_id) for doc in grid_docs]
-        rule_set = next((a.get("rule_set") for a in areas if isinstance(a, dict)), None)
         payload["grid_area"] = areas
-        if rule_set:
-            payload["rule_set"] = [(doc.get("rule_sets") or {}).get(rule_set) for doc in grid_docs]
+        for key, section in (("rule_set", "rule_sets"), ("levy_set", "levy_sets")):
+            set_id = next((a.get(key) for a in areas if isinstance(a, dict)), None)
+            if set_id:
+                payload[key] = [(doc.get(section) or {}).get(set_id) for doc in grid_docs]
     raw = json.dumps(payload, sort_keys=True, ensure_ascii=False, default=str)
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()

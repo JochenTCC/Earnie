@@ -77,6 +77,7 @@ Nach dem Laufende lädt Earnie **preisoptimal** vor dem nächsten Zeitraum nach,
 - Endet der Zusatzlauf erst nach dem nächsten Viertelstunden-Takt, startet Earnie sofort einen regulären Lauf für die neue Viertelstunde. Sonst blieben die Sollwerte der alten Viertelstunde bis zum übernächsten Takt stehen.
 - Die Prüfung zwischen den Läufen liest nur Signale, die Earnie live abfragen kann: das digitale Aktiv-Signal (`sens_consumer_active`) und die Live-Leistung des Geräts. Signale, die nur in der Telemetrie eines Laufs stehen (etwa die Ausgangsleistung einer physischen Powerstation), sieht erst der nächste reguläre Lauf.
 - Kann Earnie ein Signal nicht lesen (z. B. Smarthome nicht erreichbar), schreibt es eine Warnung ins Log, einmal pro Quelle und Wartezeit, und prüft weiter. Über ein nicht lesbares Signal gibt Earnie bis zum nächsten Lauf nichts frei.
+- Der Füllstand einer physischen Powerstation kommt aus ihrem eigenen Ladestand (`ess.{id}.sens_ess_soc`). Ohne dieses Signal rechnet Earnie ihn aus der gesendeten Ladeleistung und der Zeit.
 - Leere Reserven und physische Powerstations lösen keinen Zusatzlauf aus. Physische Powerstations gibt der reguläre Lauf frei.
 - Ein Smarthome kann denselben Effekt auch von außen auslösen, indem es beim Gerätestart `Earnie_Request_Optimize` sendet.
 
@@ -251,7 +252,7 @@ PV-Felder und Batterien können über `inverter_id` auf denselben Wechselrichter
 | `max_ac_power_kw` | Optional: AC-Clipping bzw. Obergrenze der Entladung; ohne Wert gibt es keine Grenze |
 | `max_pv_input_kw` | Optional: Obergrenze DC/MPPT |
 | `max_ac_charge_kw` | Optional: Netzladen über den Wechselrichter |
-| `control` | Steuerbarkeit heißt beim Wechselrichter: Earnie regelt PV über das AC-Limit (`set_inv_ac_power_limit`) ab. `full` (Default, im Hauskonfigurator „Abregelbar“): Bei netzgekoppelten Wechselrichtern senkt Earnie das AC-Limit, wenn der Plan PV abregelt, sonst schreibt es die Nennleistung. `read_only` („Nur lesen“): Earnie schreibt kein AC-Limit und regelt diese PV nie ab. `limits_only` schreibt beim Wechselrichter ebenfalls kein AC-Limit; der Hauskonfigurator bietet den Wert nur an, wenn er schon gespeichert ist. Für `full` und `limits_only` ist `set_inv_ac_power_limit` ein Pflichtsignal. |
+| `control` | Steuerbarkeit heißt beim Wechselrichter: Earnie regelt PV über das AC-Limit (`set_inv_ac_power_limit`) ab. `full` (Default, im Hauskonfigurator „Abregelbar“): Bei netzgekoppelten Wechselrichtern senkt Earnie das AC-Limit, wenn der Plan PV abregelt (beim Hybrid-Wechselrichter auch um die geplante Ladung der Batterie, denn sie wird vor der AC-Seite geladen), sonst schreibt es die Nennleistung. `read_only` („Nur lesen“): Earnie schreibt kein AC-Limit und regelt diese PV nie ab. `limits_only` schreibt beim Wechselrichter ebenfalls kein AC-Limit; der Hauskonfigurator bietet den Wert nur an, wenn er schon gespeichert ist. Für `full` und `limits_only` ist `set_inv_ac_power_limit` ein Pflichtsignal. |
 | `owned_by` | Batterie-ID bei integrierten Wechselrichtern (EcoFlow / physische Powerstation). Betrifft nur Oberfläche und Lebenszyklus: Anlegen, Anzeigen und Löschen geschehen zusammen mit der Batterie. |
 
 **Einmal-Migration** älterer Konfigurationen (`batteries[].kind` oder fehlendes `inverters[]`): `python -m scripts.migrate_inverters_once --config-dir <config>` (mit `--dry-run` ohne Schreiben; ohne `--dry-run` wird geschrieben). Danach `kind` entfernen, da der Loader Restbestände sofort mit Fehler ablehnt.
@@ -296,7 +297,7 @@ Details: [EHAL-Spec § Plant topology](../referenz/ehal.md) (Entwickler-Doku auf
 |------|------|----------------|
 | `full` | Netzladen und Batterie-Export erlaubt | Zwangsladen / Zwangsentladen / Entladesperre / Automatik |
 | `limits_only` | Nur PV-Überschuss laden, nur Hauslast decken | Nur Automatik / Entladesperre (Lade-/Entladegrenzen) |
-| `read_only` | Eigenverbrauch-Kopplung (kein freier Fahrplan) | Keine ESS-Sollwerte |
+| `read_only` | Eigenverbrauch-Kopplung (kein freier Fahrplan) | Keine ESS-Sollwerte. Beim Umstellen gibt Earnie die zuletzt gesendeten Werte einmal frei: Automatik, keine erzwungene Leistung, volle Lade- und Entladegrenze |
 
 Bei Loxone ist mit `full` zusätzlich der Steuerbefehl `set_ess_mode` ein Pflichtsignal, weil Virtual Inputs den letzten Wert halten und Automatik nur über `set_ess_mode = 0` erkennbar ist (siehe [Loxone-Anbindung](../einrichtung/loxone-anbindung.md#batteriesteuerung)).
 

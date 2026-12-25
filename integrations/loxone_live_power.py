@@ -570,11 +570,14 @@ def _live_house_ess_power_w(components: dict, ess_spec) -> float | None:
         return None
 
 
-def _live_inv_pv_scoped_w(components: dict, inv_spec) -> dict[str, float]:
+def _live_inv_pv_scoped_w(components: dict, inv_spec, plant: dict) -> dict[str, float]:
     """Read mapped ``inv.*.sens_inv_power_pv`` values from Loxone (EHAL W)."""
     from ehal.field_registry import apply_loxone_read
     from ehal.inverter_fields import inv_field
-    from integrations.pv_attribution import grid_tied_inverters_with_pv
+    from integrations.pv_attribution import (
+        grid_tied_inverters_with_pv,
+        pv_power_within_tolerance_w,
+    )
 
     inverters = [i for i in (components.get("inverters") or []) if isinstance(i, dict)]
     pv_systems = [
@@ -594,9 +597,10 @@ def _live_inv_pv_scoped_w(components: dict, inv_spec) -> dict[str, float]:
             continue
         raw = fetch_loxone_generic_value(io_name)
         value = apply_loxone_read(raw, inv_spec)
-        if value is None:
-            continue
-        scoped[key] = max(0.0, float(value))
+        if value is not None:
+            value = pv_power_within_tolerance_w(value, plant)
+        if value is not None:
+            scoped[key] = value
     return scoped
 
 
@@ -636,14 +640,14 @@ def fetch_loxone_live_power() -> Optional[dict]:
     pv_systems = [
         p for p in (components.get("pv_systems") or []) if isinstance(p, dict)
     ]
-    scoped = _live_inv_pv_scoped_w(components, inv_spec)
+    plant = house.get("plant") if isinstance(house.get("plant"), dict) else {}
+    scoped = _live_inv_pv_scoped_w(components, inv_spec, plant)
     try:
         pv_w = float(derive_plant_pv_ac_w(scoped, inverters, pv_systems))
     except ValueError:
         return None
 
     grid_w = float(grid_w)
-    plant = house.get("plant") if isinstance(house.get("plant"), dict) else {}
     pct, watts = balance_tolerances_from_plant(plant)
     try:
         house_w = derive_sens_power_consumers_w(

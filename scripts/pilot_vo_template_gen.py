@@ -99,7 +99,7 @@ INFO_ATTRS = {"templateType": "3", "minVersion": "17010630"}
 
 # Loxone sends ``<v>`` rounded to an integer; ``<v.N>`` keeps N decimals. N > 3 is not
 # substituted (``<v.4>`` arrived as literal text, Prod feed 2026-10-29).
-_DECIMALS_BY_UNIT = {"kW": 3, "kvar": 3, "-": 3, "A": 2, "V": 1, "%": 1}
+_DECIMALS_BY_UNIT = {"kW": 3, "kvar": 3, "W": 1, "-": 3, "A": 2, "V": 1, "%": 1}
 # Fields without a ``loxone`` block in the role files (consumer, EV, pool, heat pump, energy counters).
 _DECIMALS_BY_KIND = {
     "sens_energy_total": 3,

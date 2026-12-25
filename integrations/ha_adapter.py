@@ -75,18 +75,21 @@ class HaAdapter(HaTelemetryMixin, HaWriteMixin):
             transport=HA_TRANSPORT_PUSH,
             push_read_qids=push_read_qids,
             setpoint_qids=setpoint_qids,
+            live_battery_id=cfg.live_battery_id,
         )
         self._push = True
         # Activation = key presence (empty entity_id values).
         functions = available_functions(
-            entities,
+            self.cfg.live_battery_entities(),
             vendor_ess_active=vendor_ess_active,
             require_nonempty_value=False,
         )
         self._supports_ess_write = "ess_limits" in functions
         self._supports_ess_active = "ess_active" in functions
         self._supports_evcs_current = "evcs_current" in functions
-        self._supports_ess_source_select = "ess_source_select" in functions
+        self._supports_ess_source_select = "ess_source_select" in available_functions(
+            entities, require_nonempty_value=False
+        )
         self._supports_inv_power_limit = "inverter_limit" in functions
         self._vendor_ess_active = vendor_ess_active
         self._incomplete_fields = incomplete_function_fields(

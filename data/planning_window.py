@@ -1,8 +1,11 @@
 """Planungsfenster: Sunset-Horizont (Live) und UI sunrise→sunrise."""
 from __future__ import annotations
 
+from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
+from functools import lru_cache
+from itertools import islice
 from typing import Literal
 from zoneinfo import ZoneInfo
 
@@ -169,6 +172,7 @@ def _observer(latitude: float, longitude: float) -> Observer:
     return Observer(latitude=latitude, longitude=longitude)
 
 
+@lru_cache(maxsize=1024)
 def official_sun_times(
     day: date,
     latitude: float,
@@ -344,12 +348,18 @@ def compute_sunrise_anchors(
         raise ValueError("now muss timezone-aware sein.")
     if cycle_offset < 0:
         raise ValueError(f"cycle_offset muss >= 0 sein, erhalten: {cycle_offset}.")
+    cycles = sunrise_anchor_cycles(now, latitude, longitude, timezone_name)
+    return next(islice(cycles, cycle_offset, None))
+
+
+def sunrise_anchor_cycles(
+    now: datetime, latitude: float, longitude: float, timezone_name: str
+) -> Iterator[SunriseAnchors]:
+    """Anchors of cycle offset 0, 1, 2 ... in one walk back (endless)."""
     anchors = _sunrise_anchors_at(now, latitude, longitude, timezone_name)
-    for _ in range(cycle_offset):
-        anchors = _shift_sunrise_anchors_back(
-            anchors, latitude, longitude, timezone_name
-        )
-    return anchors
+    while True:
+        yield anchors
+        anchors = _shift_sunrise_anchors_back(anchors, latitude, longitude, timezone_name)
 
 
 def _sunrise_anchors_at(

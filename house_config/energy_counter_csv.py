@@ -35,12 +35,29 @@ def looks_like_energy_counter(path: str | Path) -> bool:
     if header_kind == "power":
         return False
     if header_kind == "energy":
+        _refuse_energy_per_interval(file_path)
         return True
     try:
         series = load_loxone_raw_value_series(str(file_path))
     except (OSError, ValueError):
         return False
     return _values_look_like_energy_counter(series)
+
+
+def _refuse_energy_per_interval(path: Path) -> None:
+    """A meter reading only rises; kWh per interval would be read as many counter resets."""
+    try:
+        values = load_loxone_raw_value_series(str(path), file_order=True).dropna()
+    except (OSError, ValueError):
+        return  # The import itself reports an unreadable file.
+    steps = values.astype(float).diff().iloc[1:]
+    if steps.empty or float((steps < 0.0).mean()) <= _NEGATIVE_DIFF_MAX_SHARE:
+        return
+    raise ValueError(
+        f"Energiezähler-CSV '{path.name}': Die Werte fallen immer wieder, ein Zählerstand "
+        "steigt nur. Vermutlich steht in der Datei die Energie je Intervall. Bitte den "
+        "Zählerstand [kWh] oder die Leistung [kW] exportieren."
+    )
 
 
 def counter_kwh_to_power_kw(
@@ -281,13 +298,13 @@ def _header_series_kind(path: Path) -> str | None:
     first = _read_header_line(path)
     if not first:
         return None
-    lower = first.lower()
-    value_header = _value_header_from_line(lower)
+    # Only the column that is read decides: another column's unit says nothing about it.
+    value_header = _value_header_from_line(first.lower())
 
     # [kWh] before [kW] — "[kwh]" contains the letters of "[kw]".
-    if "[kwh]" in lower:
+    if "[kwh]" in value_header:
         return "energy"
-    if re.search(r"\[kw\]", lower):
+    if re.search(r"\[kw\]", value_header):
         return "power"
     if any(hint in value_header for hint in _POWER_NAME_HINTS):
         return "power"
@@ -311,7 +328,10 @@ def _read_header_line(path: Path) -> str:
 
 
 def _value_header_from_line(lower_header: str) -> str:
-    parts = [p.strip() for p in lower_header.split(";")]
+    """Header of the column ``_resolve_value_column`` reads: „leistung“, else the last one."""
+    parts = [p.strip().strip('"') for p in lower_header.split(";")]
+    if "leistung" in parts:
+        return "leistung"
     if len(parts) >= 3 and parts[0] in {"datum", "date"} and parts[1] in {
         "zeit",
         "time",

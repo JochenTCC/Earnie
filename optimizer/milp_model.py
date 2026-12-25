@@ -115,6 +115,37 @@ def _wear_cent_per_kwh_by_ess(model: MilpHorizonModel) -> dict[str, float]:
     return out
 
 
+FREE_THROUGHPUT_CENT_PER_KWH = 1e-4
+"""Price of battery throughput without wear where PV may be curtailed: above the curtail cost."""
+
+
+def _export_cap_can_bind(
+    matrix: list[dict[str, Any]], caps: list[float | None] | None
+) -> bool:
+    """PV minus house load is above the export cap in at least one slot."""
+    return any(
+        cap is not None
+        and float(row.get("expected_p_pv") or 0.0) - float(row["expected_p_act"]) > float(cap)
+        for row, cap in zip(matrix, caps or [])
+    )
+
+
+def _throughput_cent_per_kwh_by_ess(
+    model: MilpHorizonModel,
+    matrix: list[dict[str, Any]],
+    caps: list[float | None] | None,
+) -> dict[str, float]:
+    """Wear per battery, with a tiny floor when the export cap can bind.
+
+    Without wear, losses in the battery would otherwise be a free way to get rid of PV that has
+    to be curtailed: charging and discharging at once, or discharging while PV is curtailed.
+    """
+    wear = _wear_cent_per_kwh_by_ess(model)
+    if not _export_cap_can_bind(matrix, caps):
+        return wear
+    return {eid: max(cent, FREE_THROUGHPUT_CENT_PER_KWH) for eid, cent in wear.items()}
+
+
 def _build_milp_model_with_objective(
     matrix: list[dict[str, Any]],
     battery_params: dict | list[dict],
@@ -172,7 +203,7 @@ def _build_milp_model_with_objective(
         k_push,
         inputs.ev_milp_by_id,
         wear_cent_per_kwh=0.0,
-        wear_cent_per_kwh_by_ess=_wear_cent_per_kwh_by_ess(model),
+        wear_cent_per_kwh_by_ess=_throughput_cent_per_kwh_by_ess(model, matrix, caps),
         base_level_start=_base_level_start(
             model, current_soc, current_soc_by_id, soc_hold_index, soc_hold_percent
         ),

@@ -17,7 +17,7 @@ only inside the gap made a correct PV or flex counter look wrong (review finding
 | Thread | Runs | Since |
 |---|---|---|
 | **main** | setup gates, cycle (`main()`), early-start hold, prefetch, wait loop with reserve release on appliance start, EV assignment poll, usage ping, out-of-band triggers (`Earnie_Request_Optimize`, reserve release wake) | unchanged |
-| **signal** (`earnie-signal`) | daemon heartbeat every 10 s; every `SAMPLE_INTERVAL_SEC` (30 s) the repeat of the OpenEMS setpoints (`_refresh_openems_setpoints`, since 2026-12-18), then the sampler tick; after a tick that stored a sample: shadow feed flush (`maybe_flush_after_sampler`), idle-drain learner (`_observe_idle_drain`) | 2026-12-10 |
+| **signal** (`earnie-signal`) | daemon heartbeat every 60 s; every `SAMPLE_INTERVAL_SEC` (30 s) the repeat of the OpenEMS setpoints (`_refresh_openems_setpoints`, since 2026-12-18), then the sampler tick; after a tick that stored a sample: shadow feed flush (`maybe_flush_after_sampler`), idle-drain learner (`_observe_idle_drain`) | 2026-12-10 |
 | HTTP (existing) | EHAL/Loxone push endpoint → `ehal_push_inbox.record_push` | unchanged |
 | usage ping (existing) | `spawn_maybe_send_ping` sends in a short-lived thread | unchanged |
 | inbox flush timer (existing) | `ehal_push_inbox` writes the inbox file | unchanged |
@@ -58,6 +58,13 @@ or that only follow a sample (feed flush, idle-drain learner), plus the heartbea
 `daemon_heartbeat.json` is now written by the signal thread. It says that the daemon
 process and its signal thread live. A cycle that hangs no longer lets it go stale; before,
 a cycle longer than `STALE_AFTER_SEC` (180 s) did.
+
+### State files
+
+The sampler and the idle-drain learner keep their state in memory
+(`runtime_store/deferred_state.py`) and write it every 5 minutes, at each slot close, with the
+first counters of a new slot and with every learned change. A power cut loses at most 5 minutes
+of samples; Streamlit sees the state up to 5 minutes late.
 
 ## Shared state
 

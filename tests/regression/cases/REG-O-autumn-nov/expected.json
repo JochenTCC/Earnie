@@ -1,6 +1,6 @@
 {
   "engine": {
-    "earnie_version": "2.9.0-dev.1",
+    "earnie_version": "2.9.0-dev.11",
     "solver": "highs",
     "solver_mode": "strict",
     "highspy": "1.15.1",
@@ -14,23 +14,23 @@
   "metrics": {
     "status_optimal": 1,
     "n_slots": 96,
-    "cost_euro": 2.8890625876152582,
-    "objective_raw": 288.9062587615258,
+    "cost_euro": 2.88906258761519,
+    "objective_raw": 288.906258761519,
     "mode": 0,
     "target_power_kw": 0.0,
-    "battery_plan_kw": -2.051,
+    "battery_plan_kw": -0.151,
     "consumer_energy_kw_slot0_e_auto": 0.0,
     "consumer_energy_kw_slot0_pool_swimspa": 0.0,
-    "consumer_energy_kw_slot0_waermepumpe": 1.9,
+    "consumer_energy_kw_slot0_waermepumpe": 0.0,
     "consumer_energy_kw_slot0_waschmaschine": 0.0
   },
   "plan": {
-    "plan_hash": "3d54e1f0be3d19b3",
+    "plan_hash": "24966872d677b87c",
     "diff_slots": null
   },
   "baseline": {
-    "git_sha": "f71742b1dd388c0abb9326cbee32cbf82883703f",
-    "recorded_at": "2026-12-11T22:12:12Z",
+    "git_sha": "ad546629c589c9110047d778120194fcc52695f2",
+    "recorded_at": "2026-12-25T12:18:39Z",
     "source": "update-golden"
   },
   "inputs": {

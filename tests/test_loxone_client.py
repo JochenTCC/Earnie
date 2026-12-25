@@ -218,7 +218,7 @@ class TestFetchLoxoneLivePower:
         }
 
     def test_negative_pv_omitted_fails_coverage(self):
-        """Role omit_if=negative drops inv PV → incomplete coverage → None."""
+        """Inv PV below 0 beyond the balance tolerance → incomplete coverage → None."""
         patches = self._patch_topology(
             values={"PV": -0.3, "Bat": 1.0, "Grid": 0.2}
         )

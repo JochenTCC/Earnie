@@ -71,6 +71,8 @@ def session_still_needs_charge(
         return charge_immediate_on is True
     if charge_immediate_on is True:
         return True
+    if ctx.get("soc_unknown"):
+        return False  # The power only shows that Earnie itself is charging, not a need.
     threshold = charging_power_threshold_kw()
     return live_kw is not None and live_kw >= threshold
 

@@ -21,6 +21,7 @@ from optimizer.powerstation_reserve import (
     physical_reserves,
     prepare_battery_params_for_reserves,
     protected_kwh_from_state,
+    set_physical_stored_energy,
     virtual_asap_charge_kwh,
 )
 from runtime_store.powerstation_reserves import (
@@ -162,6 +163,7 @@ def load_cycle_reserves(
         load_active_reserves(), absent_active=absent_active
     )
     sync_triggers_from_telemetry(telemetry, reserves)
+    sync_physical_reserves_from_soc(reserves)
     # Re-load after trigger updates so MILP sees discharging state.
     return without_absent_virtual_reserves(
         load_active_reserves(), absent_active=absent_active
@@ -355,6 +357,58 @@ def _strongest_signal_kind(kinds: set[str | None]) -> str | None:
     return None
 
 
+def _pack_output_kw(
+    telemetry: dict[str, Any] | None, reserve: dict[str, Any]
+) -> float | None:
+    """Output power of the reserve's own pack [kW] (EHAL: W, ``+`` = discharge)."""
+    ps_id = str(reserve["powerstation_id"])
+    power_w = _telemetry_number(telemetry, f"ess.{ps_id}.sens_ess_power")
+    if power_w is None and _binding_for_ps(ps_id, "sens_ess_power"):
+        from integrations import ehal_live
+
+        power_w = ehal_live.read_ess_power_w({"id": ps_id})
+    return None if power_w is None else power_w / 1000.0
+
+
+def advance_physical_reserves(
+    reserves: list[dict[str, Any]],
+    *,
+    dt_h: float,
+    now: datetime | None = None,
+) -> None:
+    """Book the coming slot of the physical packs and end finished appliance runs.
+
+    A pack with a mapped SoC is not booked here: ``sync_physical_reserves_from_soc`` reads
+    what it holds at the start of each cycle.
+    """
+    charge_kw = physical_charge_setpoints_kw(reserves)
+    for reserve in physical_reserves(reserves):
+        ps_id = str(reserve["powerstation_id"])
+        own_soc = bool(_binding_for_ps(ps_id, "sens_ess_soc"))
+        advance_reserve_after_slot(
+            powerstation_id=ps_id,
+            charged_kwh=0.0 if own_soc else charge_kw[ps_id] * dt_h,
+            now=now,
+        )
+
+
+def sync_physical_reserves_from_soc(reserves: list[dict[str, Any]]) -> None:
+    """Take the stored energy of the physical packs from their own SoC, when mapped.
+
+    Without a value the last known energy stays.
+    """
+    from integrations import ehal_live
+
+    packs = {str(ps.get("id")): ps for ps in _planning_powerstations()}
+    for reserve in physical_reserves(reserves):
+        ps_id = str(reserve["powerstation_id"])
+        if not _binding_for_ps(ps_id, "sens_ess_soc"):
+            continue
+        soc = ehal_live.read_mapped_ess_soc(packs[ps_id])
+        if soc is not None:
+            set_physical_stored_energy(ps_id, packs[ps_id], soc)
+
+
 def sync_triggers_from_telemetry(
     telemetry: dict[str, Any] | None,
     reserves: list[dict[str, Any]],
@@ -383,8 +437,7 @@ def sync_triggers_from_telemetry(
         triggered = _release_now(ps_id, kind, running=running, now=now)
         if not triggered:
             # Physical pack out power as free meter (2.7.g bonus); releases at once.
-            power = _telemetry_number(telemetry, f"ess.{ps_id}.sens_ess_power")
-            triggered = detect_trigger_from_power(power)
+            triggered = detect_trigger_from_power(_pack_output_kw(telemetry, reserve))
         if triggered:
             set_trigger(ps_id, active=True, now=now)
 

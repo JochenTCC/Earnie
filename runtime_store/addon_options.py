@@ -2,9 +2,9 @@
 
 On add-on start:
 - Fresh ``config.json`` (just bootstrapped from minimal) → seed ``ehal.backend=ha``
-- Every start → merge ``streamlit_port`` / ``ehal_http_port`` from ``/data/options.json`` into the
-  matching config keys (legacy option ``ehal_loxone_http_port`` carried over, see
-  :func:`_resolve_ehal_http_port`)
+- Every start → merge ``streamlit_port`` from ``/data/options.json`` into ``ui.streamlit_port``
+  and set ``system.ehal_http_port`` to the add-on's fixed listen port (the options
+  ``ehal_http_port`` / ``ehal_loxone_http_port`` are informational)
 - Optional ``usage_ping`` bool → ``usage_ping.set_consent`` when the key is present
 
 Non-add-on installs are a no-op. Existing user configs are never force-switched
@@ -25,7 +25,8 @@ logger = logging.getLogger(__name__)
 DEFAULT_OPTIONS_PATH = "/data/options.json"
 _HA_BACKEND = "ha"
 _HA_ADAPTER_ID = "earnie-hems"
-_DEFAULT_EHAL_HTTP_PORT = 8541
+ADDON_EHAL_HTTP_PORT = 8541
+"""Listen port in the add-on: ``ports:`` in config.yaml maps this container port only."""
 
 
 def options_path() -> str:
@@ -101,38 +102,35 @@ def _merge_port_options(payload: dict[str, Any], options: dict[str, Any]) -> boo
         if ui.get("streamlit_port") != streamlit_port:
             ui["streamlit_port"] = streamlit_port
             changed = True
-    http_port = _resolve_ehal_http_port(options)
-    if http_port is not None:
-        system = payload.setdefault("system", {})
-        if not isinstance(system, dict):
-            payload["system"] = system = {}
-        if system.get("ehal_http_port") != http_port:
-            system["ehal_http_port"] = http_port
-            changed = True
-        # Drop legacy key when writing the canonical port (Binding Lx3).
-        if "ehal_loxone_http_port" in system:
-            system.pop("ehal_loxone_http_port", None)
-            changed = True
+    _warn_on_other_ehal_http_port(options)
+    return _pin_ehal_http_port(payload) or changed
+
+
+def _pin_ehal_http_port(payload: dict[str, Any]) -> bool:
+    """Another port in config.json does not count in the add-on; without an entry it is 8541."""
+    system = payload.get("system")
+    if not isinstance(system, dict):
+        return False
+    # Drop legacy key when writing the canonical port (Binding Lx3).
+    changed = system.pop("ehal_loxone_http_port", None) is not None
+    if system.get("ehal_http_port", ADDON_EHAL_HTTP_PORT) != ADDON_EHAL_HTTP_PORT:
+        system["ehal_http_port"] = ADDON_EHAL_HTTP_PORT
+        changed = True
     return changed
 
 
-def _resolve_ehal_http_port(options: dict[str, Any]) -> int | None:
-    """Port from ``ehal_http_port``; legacy ``ehal_loxone_http_port`` wins while the new one is unset/default.
-
-    Supervisor fills the renamed option with its default (8541) on update, so a custom value
-    saved under the old name would otherwise be lost. Same rule as ``run.sh``.
-    """
-    port = _as_port(options.get("ehal_http_port"))
-    legacy = _as_port(options.get("ehal_loxone_http_port"))
-    if legacy is None or port not in (None, _DEFAULT_EHAL_HTTP_PORT):
-        return port
-    if legacy != _DEFAULT_EHAL_HTTP_PORT:
-        logger.warning(
-            "addon_options: using legacy option ehal_loxone_http_port=%s; "
-            "set ehal_http_port and remove the old option",
-            legacy,
-        )
-    return legacy
+def _warn_on_other_ehal_http_port(options: dict[str, Any]) -> None:
+    """The option is informational: only container port 8541 is mapped to the host."""
+    for name in ("ehal_http_port", "ehal_loxone_http_port"):
+        port = _as_port(options.get(name))
+        if port not in (None, ADDON_EHAL_HTTP_PORT):
+            logger.warning(
+                "addon_options: option %s=%s has no effect, Earnie listens on %s in the add-on; "
+                "set another host port in the add-on's network settings",
+                name,
+                port,
+                ADDON_EHAL_HTTP_PORT,
+            )
 
 
 def _apply_usage_ping_option(options: dict[str, Any]) -> None:

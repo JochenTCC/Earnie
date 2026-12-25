@@ -66,6 +66,7 @@ from ui.backtesting_runner import (
     poll_backtesting_progress,
     start_backtesting_subprocess,
     suggest_test_month,
+    workers_by_memory,
 )
 from ui.backtesting_time_ranges import render_time_range_help
 from ui.doc_links import DocLink, get_page_docs, markdown_doc_link
@@ -544,6 +545,12 @@ def _render_worker_and_pv_notice() -> None:
             f"Automatisch parallele Berechnung: bis zu {worker_count} Worker "
             f"für {parallel_task_count} Tasks "
             f"({len(scenarios)} optimierte Szenarien + Referenzberechnungen)."
+        )
+    by_memory = workers_by_memory()
+    if by_memory is not None and by_memory <= worker_count < parallel_task_count:
+        st.caption(
+            "Der freie Arbeitsspeicher begrenzt die parallele Berechnung, der Lauf dauert "
+            "dadurch länger."
         )
     _render_imported_pv_run_notice(scenarios)
     _render_dynamic_ev_notice(scenarios)

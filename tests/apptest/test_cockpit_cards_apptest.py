@@ -44,10 +44,11 @@ def page(tmp_path, monkeypatch):
     from ui import cockpit_inputs_panel as inputs
     from ui.pages import page_home
 
-    state = {"plan": True, "power": {"pv": 2.0, "grid": 0.0, "battery": -1.5, "house": 0.5},
+    state = {"silent": False, "plan": True, "power": {"pv": 2.0, "grid": 0.0, "battery": -1.5, "house": 0.5},
              "ev": (True, 50.0, 40.0)}
     monkeypatch.setattr(store, "_path", lambda: str(tmp_path / store.FILENAME))
     monkeypatch.setattr(config, "get_ui_start_page", lambda: "cockpit")
+    monkeypatch.setattr(config, "is_silent_mode", lambda: state["silent"])
     monkeypatch.setattr(page_home, "_read_live_power", lambda: state["power"])
     monkeypatch.setattr(
         page_home, "_plan_facts",
@@ -247,3 +248,11 @@ def test_the_savings_chart_is_built_only_when_the_card_is_open(page, monkeypatch
     at.run(timeout=30)
     assert not at.exception, at.exception
     assert drawn == ["cockpit_savings_chart"]
+
+
+def test_silent_mode_replaces_the_sentence_about_the_plan(page):
+    page["silent"] = True
+    at = AppTest.from_file(str(_SCRIPT)).run(timeout=30)
+    assert not at.exception, at.exception
+    text = _texts(at)
+    assert "beobachtet nur" in text and "Die Sonne lädt gerade die Batterie" not in text

@@ -131,8 +131,10 @@ def _heat_storage_plan(
 
 def _battery_plan_kw(solved: SolveResult, prepared: PreparedPlan, primary_battery: dict):
     """Battery power of slot 0 from the plan's (unconverted) mode; advances the reserves."""
-    from optimizer.powerstation_live import advance_virtual_reserves_from_plan
-    from optimizer.slot_duration import DEFAULT_DT_H
+    from optimizer.powerstation_live import (
+        advance_physical_reserves,
+        advance_virtual_reserves_from_plan,
+    )
 
     optimization_matrix = prepared.optimization_matrix
     battery_plan_kw = optimizer.battery_plan_kw_from_control(
@@ -143,11 +145,14 @@ def _battery_plan_kw(solved: SolveResult, prepared: PreparedPlan, primary_batter
         sum(solved.consumer_powers.values()),
         primary_battery["max_power_kw"],
     )
+    # A second run in the same quarter hour books only the time since the first one.
+    dt_h = optimizer.hours_to_book()
     advance_virtual_reserves_from_plan(
         battery_plan_kw=float(battery_plan_kw),
-        dt_h=DEFAULT_DT_H,
+        dt_h=dt_h,
         reserves=prepared.active_reserves,
     )
+    advance_physical_reserves(prepared.active_reserves, dt_h=dt_h)
     return battery_plan_kw
 
 

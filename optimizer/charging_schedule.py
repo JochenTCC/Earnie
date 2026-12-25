@@ -1,7 +1,7 @@
 """Zeitfenster, Deadlines und Schedule-Hilfen für Ladekontexte."""
 from __future__ import annotations
 
-from datetime import datetime, timedelta, time
+from datetime import datetime, timedelta, time, timezone
 
 from integrations import ehal_live
 from settings.ehal_marker_resolve import marker_get_evcs_ready_by_time
@@ -17,6 +17,22 @@ _LOXONE_WEEKDAY_NAMES = {
     "sonntag": 6,
 }
 
+def _wall_time_like(reference: datetime, wall: datetime) -> datetime:
+    """Local clock time ``wall`` as an instant.
+
+    Matrix slots carry the fixed UTC offset of their own instant. Another day can have another
+    one (clock change), so the time zone of the plan decides, not the offset of ``reference``.
+    """
+    from data.eu_market_time import planning_timezone
+    from optimizer.slot_duration import fixed_offset_local
+
+    zone = planning_timezone()
+    in_plan_zone = reference.utcoffset() == reference.astimezone(zone).utcoffset()
+    if isinstance(reference.tzinfo, timezone) and in_plan_zone:
+        return fixed_offset_local(wall.replace(tzinfo=zone), zone)
+    return wall.replace(tzinfo=reference.tzinfo)
+
+
 def _align_like(reference: datetime, dt: datetime) -> datetime:
     """Vergleichbare Datetimes: naive Config-Zeiten an reference (z. B. Matrix-Slot) anpassen."""
     if reference.tzinfo is None:
@@ -24,7 +40,7 @@ def _align_like(reference: datetime, dt: datetime) -> datetime:
             return dt
         return dt.replace(tzinfo=None)
     if dt.tzinfo is None:
-        return dt.replace(tzinfo=reference.tzinfo)
+        return _wall_time_like(reference, dt)
     if dt.tzinfo != reference.tzinfo:
         return dt.astimezone(reference.tzinfo)
     return dt
@@ -107,7 +123,8 @@ def parse_loxone_relative_ready_by(text: str, from_dt: datetime) -> datetime | N
     if label == "heute":
         candidate = _align_like(from_dt, datetime.combine(from_dt.date(), clock))
         if candidate <= from_dt:
-            candidate += timedelta(days=1)
+            tomorrow = from_dt.date() + timedelta(days=1)
+            candidate = _align_like(from_dt, datetime.combine(tomorrow, clock))
         return candidate
 
     if label == "morgen":
@@ -209,11 +226,11 @@ def _parse_loxone_ready_by_number(v: float, from_dt: datetime) -> datetime | Non
         return None
     hour %= 24
     minute %= 60
-    candidate = from_dt.replace(hour=hour, minute=minute, second=0, microsecond=0)
+    clock = time(hour, minute)
+    candidate = _align_like(from_dt, datetime.combine(from_dt.date(), clock))
     if candidate <= from_dt:
-        candidate += timedelta(days=1)
-    if candidate > from_dt + timedelta(hours=24):
-        return None
+        tomorrow = from_dt.date() + timedelta(days=1)
+        candidate = _align_like(from_dt, datetime.combine(tomorrow, clock))
     return candidate
 
 

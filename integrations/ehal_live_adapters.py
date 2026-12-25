@@ -112,6 +112,7 @@ def ha_boolean_invert() -> dict[str, str]:
 
 def get_ha_adapter() -> HaAdapter:
     global _ha_adapter
+    from house_config.ess_bindings import live_battery_id
     from house_config.ha_ehal_bindings import load_house_profiles_for_ha
     from runtime_store.ehal_setup import HA_TRANSPORT_PUSH
 
@@ -150,6 +151,7 @@ def get_ha_adapter() -> HaAdapter:
         transport=HA_TRANSPORT_PUSH,
         push_read_qids=push_qids,
         setpoint_qids=setpoint_qids,
+        live_battery_id=live_battery_id(),
     )
     with _factory_lock:
         if _ha_adapter is not None and _ha_adapter.cfg != cfg:

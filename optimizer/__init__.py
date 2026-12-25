@@ -6,12 +6,14 @@ Implementierung liegt in optimizer.battery, optimizer.milp, optimizer.simulation
 optimizer.targets und optimizer.charging_context. Neue Aufrufer sollen diese Facade nutzen,
 nicht die Submodule direkt.
 """
-from datetime import datetime
+from datetime import datetime, timezone
 import json
+import logging
 import os
 
 import config
 from settings.flexible_consumers import flex_kw_lookup
+from settings.json_io import write_bytes_atomic
 from . import schedule
 from .charge_immediate import (
     apply_immediate_charge_to_matrix,
@@ -33,6 +35,7 @@ from .charging_session import (
     ist_soc_still_needs_energy,
     sync_open_charging_deadlines,
     sync_plug_cycle_fulfilled,
+    sync_plug_cycle_reached,
 )
 from .delivery_tracking import (
     assess_session_delivery,
@@ -200,7 +203,6 @@ def _load_consumer_state(
             state = json.load(f)
         schema_version = read_schema_version(state, default=1)
         if schema_version > CONSUMER_STATE_SCHEMA:
-            import logging
             logging.getLogger(__name__).warning(
                 "flexible_consumers_state: neuere Schema-Version %s (aktuell %s) – lese best effort",
                 schema_version,
@@ -208,7 +210,13 @@ def _load_consumer_state(
             )
         state = strip_metadata(state)
         return normalize_consumer_state(state, today, charging_contexts, consumers_by_id)
-    except (OSError, TypeError, ValueError):
+    except (OSError, TypeError, ValueError) as exc:
+        logging.getLogger(__name__).warning(
+            "flexible_consumers_state: %s nicht lesbar (%s) – die heute gebuchte Energie der "
+            "Verbraucher geht verloren.",
+            CONSUMER_STATE_FILE,
+            exc,
+        )
         return normalize_consumer_state(
             {"date": today, "delivered": {}, "charging_sessions": {}, "generic_flex_run": {}},
             today,
@@ -219,8 +227,7 @@ def _load_consumer_state(
 
 def _save_consumer_state(state: dict) -> None:
     payload = stamp_payload(strip_metadata(state), schema_version=CONSUMER_STATE_SCHEMA)
-    with open(CONSUMER_STATE_FILE, "w", encoding="utf-8") as f:
-        json.dump(payload, f, indent=2)
+    write_bytes_atomic(CONSUMER_STATE_FILE, json.dumps(payload, indent=2).encode("utf-8"))
 
 
 def _remaining_daily_targets(
@@ -267,7 +274,7 @@ def _charging_session_remaining(
     if note is not None:
         plausibility[cid] = note
     return charging_session_remaining_kwh(
-        ctx, daily_target=daily_target, delivered_kwh=already
+        ctx, daily_target=daily_target, delivered_kwh=already, session=session
     )
 
 
@@ -341,14 +348,14 @@ def get_generic_flex_continue_on(
     from runtime_store import heat_pump_run_store
 
     from .generic_flex_run import continue_on_from_state
-    from .thermal_flex_base import is_thermal_flex_consumer
+    from .thermal_flex_base import is_heating_rod_consumer, is_thermal_flex_consumer
 
     active = _active_consumers(consumers)
     state = _load_consumer_state(charging_contexts, active)
     result = continue_on_from_state(state, active)
     now = planning_now()
     for consumer in active:
-        if is_thermal_flex_consumer(consumer):
+        if is_thermal_flex_consumer(consumer) or is_heating_rod_consumer(consumer):
             cid = str(consumer["id"])
             result[cid] = heat_pump_run_store.plan_run_inputs(cid, now).running_now
     return result
@@ -422,12 +429,68 @@ def _update_plug_cycle_after_delivery(
         charging_contexts or {},
         sessions,
     )
+    state["plug_cycle_reached"] = sync_plug_cycle_reached(
+        dict(state.get("plug_cycle_reached") or {}),
+        state["plug_cycle_fulfilled"],
+        charging_contexts or {},
+    )
     state["open_charging_deadlines"] = sync_open_charging_deadlines(
         dict(state.get("open_charging_deadlines") or {}),
         charging_contexts or {},
         plug_cycle_fulfilled=state["plug_cycle_fulfilled"],
         now=planning_now(),
     )
+
+
+def _book_house_states(
+    state: dict,
+    active: list,
+    consumer_powers: dict[str, float],
+    live_flex_kw: dict[str, float] | None,
+) -> None:
+    """House temperature after this slot, where the next cycle's heat plan starts.
+
+    Always the whole slot: a second run in the same slot starts from the slot's first state again.
+    """
+    from .thermal_flex_base import is_thermal_flex_consumer
+    from .thermal_live_carry import STATE_KEY, next_house_states
+
+    heat_pumps = [c for c in active if is_thermal_flex_consumer(c)]
+    if not heat_pumps:
+        return
+    state[STATE_KEY] = next_house_states(
+        state.get(STATE_KEY),
+        planned_kw={str(c["id"]): float(consumer_powers.get(c["id"], 0.0) or 0.0) for c in heat_pumps},
+        live_kw={
+            str(c["id"]): (
+                flex_kw_lookup(live_flex_kw, c)
+                if (live_flex_kw or {}).get(str(c["id"])) is not None
+                else None
+            )
+            for c in heat_pumps
+        },
+        interval_h=schedule.optimization_interval_hours(),
+    )
+
+
+def hours_to_book() -> float:
+    """Hours the running cycle books for the reserves (before ``register_consumer_delivery``)."""
+    from .slot_duration import DEFAULT_DT_H
+
+    last_booking_at = _load_consumer_state().get("last_booking_at")
+    return _hours_to_book(last_booking_at, planning_now(timezone.utc), DEFAULT_DT_H)
+
+
+def _hours_to_book(last_booking_at: str | None, now: datetime, interval_h: float) -> float:
+    """Hours since the last booking, one interval at most.
+
+    A second run in the same quarter hour (event, "optimise now") books only the time since the
+    first one. Without a previous booking the whole interval counts.
+    """
+    if not last_booking_at:
+        return interval_h
+    elapsed_h = (now - datetime.fromisoformat(last_booking_at)).total_seconds() / 3600.0
+    return interval_h if elapsed_h < 0.0 else min(interval_h, elapsed_h)
 
 
 def register_consumer_delivery(
@@ -443,6 +506,9 @@ def register_consumer_delivery(
     interval_h = schedule.optimization_interval_hours()
     active = _active_consumers(consumers)
     state = _load_consumer_state(charging_contexts, active)
+    now = planning_now(timezone.utc)
+    interval_h = _hours_to_book(state.get("last_booking_at"), now, interval_h)
+    state["last_booking_at"] = now.isoformat(timespec="seconds")
     delivered = dict(state.get("delivered", {}))
     sessions = dict(state.get("charging_sessions", {}))
     generic_flex_run = dict(state.get("generic_flex_run") or {})
@@ -462,6 +528,7 @@ def register_consumer_delivery(
     state["charging_sessions"] = sessions
     state["generic_flex_run"] = generic_flex_run
     _update_plug_cycle_after_delivery(state, active, charging_contexts, sessions)
+    _book_house_states(state, active, consumer_powers, live_flex_kw)
     _save_consumer_state(state)
     return compliance
 

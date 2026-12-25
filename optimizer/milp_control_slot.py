@@ -24,6 +24,7 @@ def _add_control_slot_constraints(
     big_m_grid: float,
     suffix: str = "",
     apply_self_consumption: bool = True,
+    p_curtail=None,
 ) -> None:
     """Apply limits_only / read_only envelope (full = no extra constraints)."""
     from house_config.battery_control import (
@@ -54,6 +55,7 @@ def _add_control_slot_constraints(
             p_discharge=p_discharge,
             big_m=max(big_m_grid, max_power, 1.0),
             suffix=suffix,
+            p_curtail=p_curtail,
         )
 
 
@@ -70,8 +72,13 @@ def _add_self_consumption_coupling(
     p_discharge,
     big_m: float,
     suffix: str = "",
+    p_curtail=None,
 ) -> None:
-    """Pin battery+grid to residual split (greedy self-consumption accounting)."""
+    """Pin battery+grid to residual split (greedy self-consumption accounting).
+
+    ``p_curtail`` only in slots with an export cap: PV that neither the battery nor the grid
+    may take is curtailed there. Without it such a slot has no solution.
+    """
     tag = f"_{suffix}" if suffix else ""
     surplus = pulp.LpVariable(f"sc_surplus{tag}_{t}", lowBound=0)
     deficit = pulp.LpVariable(f"sc_deficit{tag}_{t}", lowBound=0)
@@ -80,5 +87,5 @@ def _add_self_consumption_coupling(
     prob += surplus - deficit == residual
     prob += surplus <= big_m * delta_surplus
     prob += deficit <= big_m * (1 - delta_surplus)
-    prob += p_charge + p_grid_sell == surplus
+    prob += p_charge + p_grid_sell + (0 if p_curtail is None else p_curtail) == surplus
     prob += p_discharge + p_grid_buy == deficit

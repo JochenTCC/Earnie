@@ -22,7 +22,7 @@ def wall_clock_simulation_window(
 ) -> tuple[pd.Timestamp, pd.Timestamp]:
     """12 inclusive calendar months ending at last complete month before *now*."""
     today = pd.Timestamp(now or pd.Timestamp.now()).normalize()
-    end = last_complete_month_end(today)
+    end = last_complete_month_end(today - pd.Timedelta(days=1))
     start = (end.to_period("M") - (_SIMULATION_MONTHS - 1)).to_timestamp().normalize()
     return start, end
 

@@ -82,3 +82,16 @@ def test_switch_is_stored_and_survives_reopening():
 
 def test_other_consumers_have_no_switch():
     assert _boxes(_open()) == []
+
+
+def test_switch_and_a_changed_window_are_both_stored():
+    _add_pool_filter()
+    at = _open()
+    (box,) = _boxes(at)
+    box.uncheck().run(timeout=_TIMEOUT_S)
+    (duration,) = [n for n in at.number_input if "filter_duration_" in str(n.key)]
+    duration.set_value(3.0).run(timeout=_TIMEOUT_S)
+    assert not at.exception
+    stored = _stored_schedule()
+    assert stored["counter_includes_native"] is False
+    assert stored["config_fallback"]["native_duration_hours"] == 3.0

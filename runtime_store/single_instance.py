@@ -5,6 +5,7 @@ import atexit
 import logging
 import os
 import sys
+import time
 from dataclasses import dataclass
 from typing import IO, TextIO
 
@@ -15,6 +16,11 @@ from runtime_store.persist_paths import runtime_dir as persist_runtime_dir
 
 def _runtime_dir() -> str:
     return persist_runtime_dir()
+
+
+# ``probe_instance`` (UI, health check) holds the lock for less than a millisecond.
+_PROBE_RETRY_SEC = 1.0
+_PROBE_RETRY_STEP_SEC = 0.05
 
 
 class SingleInstanceError(RuntimeError):
@@ -146,6 +152,19 @@ def acquire_file_lock(lock_file: IO) -> None:
     fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
 
 
+def _acquire_past_probe(lock_file: IO) -> None:
+    """Take the lock; retry for a moment, because a probe may hold it right now."""
+    deadline = time.monotonic() + _PROBE_RETRY_SEC
+    while True:
+        try:
+            acquire_file_lock(lock_file)
+            return
+        except OSError:
+            if time.monotonic() >= deadline:
+                raise
+        time.sleep(_PROBE_RETRY_STEP_SEC)
+
+
 def release_file_lock(lock_file: IO) -> None:
     if sys.platform == "win32":
         import msvcrt
@@ -199,7 +218,7 @@ class SingleInstanceLock:
         os.makedirs(_runtime_dir(), exist_ok=True)
         lock_file = open(self._lock_path, "a+", encoding="utf-8")
         try:
-            acquire_file_lock(lock_file)
+            _acquire_past_probe(lock_file)
         except OSError as exc:
             other_pid = _read_pid_from_lock(lock_file)
             lock_file.close()

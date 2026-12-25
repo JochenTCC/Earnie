@@ -20,6 +20,7 @@ from optimizer.thermal_flex_base import (
     _rod_energy_expr,
     add_max_pulses_per_day_constraints,
     consumer_thermal_eligible_indices,
+    live_pulse_budget,
 )
 from optimizer.thermal_store_model import add_building_level, add_store_level
 
@@ -377,30 +378,21 @@ def _add_live_store_pulses(
     band) is a start the controller makes anyway: with the day's starts spent, the budget keeps
     room for it instead of making the plan infeasible.
     """
-    from optimizer.heat_pump_run_control import pulse_budget_today
-    from runtime_store import heat_pump_run_store
-    from runtime_store.planning_clock import planning_now
-
     cid = str(consumer["id"])
     on_vars = model.consumer_on[cid]
     max_pulses = _max_pulses_per_day(consumer)
-    starts_today = heat_pump_run_store.plan_run_inputs(cid, planning_now()).starts_today
     first_day = matrix[0]["date"] if matrix else None
     days = sorted({matrix[index]["date"] for index in eligible_set})
     for day in days:
         day_indices = [i for i in _indices_for_date(matrix, day) if i in eligible_set]
         budget = max_pulses
         if day == first_day:
-            budget = pulse_budget_today(max_pulses, starts_today)
-            continuing = running_day is not None and day == running_day
-            if budget == 0 and not continuing and any(i in day_indices for i in forced or []):
-                logger.warning(
-                    "Wärmepumpe %s: %d Starts heute schon verbraucht, der Speicher liegt unter "
-                    "dem Band; der Plan erlaubt einen weiteren Start.",
-                    cid,
-                    starts_today,
-                )
-                budget = 1
+            budget = live_pulse_budget(
+                cid,
+                max_pulses,
+                continuing=running_day is not None and day == running_day,
+                must_start=any(i in day_indices for i in forced or []),
+            )
         add_max_pulses_per_day_constraints(
             model.prob,
             on_vars,

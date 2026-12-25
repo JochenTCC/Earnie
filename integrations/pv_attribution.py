@@ -149,6 +149,18 @@ def load_house_for_attribution() -> dict:
         return {}
 
 
+def pv_power_within_tolerance_w(value_w: float, plant: dict | None) -> float | None:
+    """PV power ≥ 0 W; None when it lies below 0 by more than the balance tolerance.
+
+    An AC-side meter shows the inverter's own consumption at night as a few watts
+    below 0. A larger negative value means a wrong sign or address.
+    """
+    from integrations.plant_balance import balance_tolerances_from_plant
+
+    _pct, tolerance_w = balance_tolerances_from_plant(plant)
+    return None if value_w < -tolerance_w else max(0.0, value_w)
+
+
 def read_scoped_pv_loxone(field: str) -> float | None:
     """Read one entity-scoped PV/inv power field from Loxone (W)."""
     from ehal.field_registry import apply_loxone_read, loxone_spec
@@ -167,9 +179,11 @@ def read_scoped_pv_loxone(field: str) -> float | None:
     except Exception:
         return None
     value = apply_loxone_read(raw, spec)
-    if value is None:
-        return None
-    return max(0.0, float(value))
+    if value is None or value >= 0.0:
+        return value
+    from optimizer.live_export_limit import load_house_doc
+
+    return pv_power_within_tolerance_w(value, load_house_doc().get("plant"))
 
 
 def read_scoped_pv_ha(field: str, *, adapter: Any = None) -> float | None:

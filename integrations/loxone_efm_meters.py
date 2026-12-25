@@ -6,6 +6,7 @@ from dataclasses import asdict, dataclass
 from typing import Any
 
 from house_config.id_slug import slug_id
+from house_config.planning_flex_bridge import POOL_FILTER_ID
 
 ROLE_GRID = "grid"
 ROLE_PV = "pv"
@@ -156,7 +157,9 @@ def _role_from_meter_meta(name: str, details_type: str) -> str:
         return ROLE_RESIDUAL
     if dtype == "storage" or "batter" in low:
         return ROLE_BATTERY
-    if "netz" in low or "grid" in low or dtype == "bidirectional":
+    # "Netzwerkschrank", "Netzteil Server" are devices, not the grid.
+    grid_name = low.replace("netzwerk", "").replace("netzteil", "")
+    if "netz" in grid_name or "grid" in low or dtype == "bidirectional":
         return ROLE_GRID
     if "pv" in low or "solar" in low or "produktion" in low or "erzeug" in low:
         return ROLE_PV
@@ -475,7 +478,9 @@ def _claim_new_consumer(
 ) -> tuple[str, str]:
     """``(consumer_id, label)``; a create reserves a fresh id and joins ``known``."""
     label = meter_display_name(name)
-    cid = slug_id(label, existing=taken) if create else ""
+    # A meter named "Pool Filter" is a measured device: only the filter signals or the
+    # choice in the form make a consumer the planned pool filter.
+    cid = slug_id(label, existing=taken | {POOL_FILTER_ID}) if create else ""
     if cid:
         taken.add(cid)
         known.append({"id": cid, "label": label, "type": "generic"})

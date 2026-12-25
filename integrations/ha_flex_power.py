@@ -22,10 +22,9 @@ A missing, stale, last-known or assumed-zero value gives **no key**, never 0, so
 treats the consumer as not metered (D6) instead of as idle. Two consumers that resolve to the
 same push signal (one wallbox for two EVs) cannot be told apart and get no key either.
 
-Scope: the slot log and Chart 1 "Ist". The planning snapshot and ``cons_data`` take only the
-heating rods from here (``read_ha_heating_rod_kw_live``): the rod has no demand of its own, so
-its power must leave the base load like on Loxone. Every other consumer keeps zero power there
-on network backends.
+Used by the slot log, Chart 1 "Ist", the planning snapshot and ``cons_data``. In the last two a
+measured consumer leaves the base load like on Loxone; without a measured value its power stays
+in the base load (``read_ha_measured_flex_kw`` warns).
 """
 from __future__ import annotations
 
@@ -104,7 +103,7 @@ def _shared_qids(sources: dict[str, tuple[str, str, str]]) -> dict[str, list[str
     shared = {qid: cids for qid, cids in by_qid.items() if len(cids) > 1}
     if shared:
         logger.warning(
-            "HA consumer power: %s share one push signal; they get no power in the slot log.",
+            "HA consumer power: %s share one push signal; they get no power of their own.",
             "; ".join(f"{qid}: {', '.join(cids)}" for qid, cids in sorted(shared.items())),
         )
     return shared
@@ -179,35 +178,32 @@ def read_ha_flex_chart_kw_live() -> dict[str, float]:
     )
 
 
-def read_ha_heating_rod_kw(
+def read_ha_measured_flex_kw(
     consumers: list[dict],
     *,
     read_value: ReadValue,
     apply_sign: ApplySign,
 ) -> dict[str, float]:
-    """kW of every measured heating rod among ``consumers`` (``read_ha_flex_chart_kw`` rules).
+    """``read_ha_flex_chart_kw`` for the planning snapshot and ``cons_data``.
 
-    A rod with a power or run-state binding but no measured value gets no key and a warning:
-    its power then stays in the base load, as before this reader existed.
+    A consumer with a power or run-state binding but no measured value gets no key and a
+    warning: its power then stays in the base load.
     """
-    from optimizer.thermal_flex_context import is_heating_rod_consumer
-
-    rods = [consumer for consumer in consumers if is_heating_rod_consumer(consumer)]
-    if not rods:
-        return {}
-    out = read_ha_flex_chart_kw(rods, read_value=read_value, apply_sign=apply_sign)
-    for rod in rods:
-        rid = str(rod["id"])
-        if rid not in out and _source(rod) is not None:
-            logger.warning(
-                "HA: keine gemessene Leistung für Heizstab '%s' — seine Leistung bleibt in der "
-                "Grundlast.",
-                rid,
-            )
+    out = read_ha_flex_chart_kw(consumers, read_value=read_value, apply_sign=apply_sign)
+    missing = [
+        str(consumer["id"])
+        for consumer in consumers
+        if str(consumer["id"]) not in out and _source(consumer) is not None
+    ]
+    if missing:
+        logger.warning(
+            "HA: keine gemessene Leistung für %s — ihre Leistung bleibt in der Grundlast.",
+            ", ".join(f"'{cid}'" for cid in missing),
+        )
     return out
 
 
-def read_ha_heating_rod_kw_live(consumers: list[dict]) -> dict[str, float]:
-    """``read_ha_heating_rod_kw`` with the push inbox and the adapter's sign map."""
+def read_ha_measured_flex_kw_live(consumers: list[dict]) -> dict[str, float]:
+    """``read_ha_measured_flex_kw`` with the push inbox and the adapter's sign map."""
     read_value, apply_sign = _live_readers()
-    return read_ha_heating_rod_kw(consumers, read_value=read_value, apply_sign=apply_sign)
+    return read_ha_measured_flex_kw(consumers, read_value=read_value, apply_sign=apply_sign)

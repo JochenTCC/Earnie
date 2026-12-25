@@ -105,6 +105,7 @@ def test_finalize_drops_samples_and_anchors_of_older_slots_and_writes_atomically
                 "2026-11-02T10:15:00": {"open": {}, "open_ts": "2026-11-02T10:15:05"},
             },
         },
+        now=True,
     )
     assert not (tmp_path / "sampler.json.tmp").exists()
 

@@ -183,14 +183,15 @@ def detect_period_timing_shift(
     baseline_kw: dict[str, list[float]],
     optimized_kw: dict[str, list[float]],
     *,
+    slot_h: float,
     energy_tolerance_kwh: float = _TIMING_SHIFT_ENERGY_TOLERANCE_KWH,
     hourly_l1_threshold_kwh: float = _TIMING_SHIFT_HOURLY_L1_KWH,
 ) -> bool:
-    """True wenn Gesamtenergie ≈ gleich, aber stündliche Profile abweichen."""
+    """True wenn Gesamtenergie ≈ gleich, aber die Profile abweichen (Slots zu ``slot_h`` Stunden)."""
     consumer_ids = set(baseline_kw) | set(optimized_kw)
     total_b = sum(sum(baseline_kw.get(cid, [])) for cid in consumer_ids)
     total_o = sum(sum(optimized_kw.get(cid, [])) for cid in consumer_ids)
-    if abs(total_o - total_b) > energy_tolerance_kwh:
+    if abs(total_o - total_b) * slot_h > energy_tolerance_kwh:
         return False
     l1 = 0.0
     for consumer_id in consumer_ids:
@@ -203,7 +204,7 @@ def detect_period_timing_shift(
                 optimized_series[index] if index < len(optimized_series) else 0.0
             )
             l1 += abs(baseline_value - optimized_value)
-    return l1 >= hourly_l1_threshold_kwh
+    return l1 * slot_h >= hourly_l1_threshold_kwh
 
 
 def _climate_for_overlay(settings: dict, profile: dict):

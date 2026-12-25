@@ -29,6 +29,7 @@ from typing import Iterator
 
 from runtime_store.jsonl_append import append_jsonl_line
 from runtime_store.persist_paths import runtime_path
+from runtime_store.planning_clock import elapsed_sec, shift_elapsed
 
 logger = logging.getLogger("cycle_stats")
 
@@ -68,7 +69,7 @@ def _iso(value: datetime | None) -> str | None:
 def _seconds(later: datetime | None, earlier: datetime | None) -> float | None:
     if later is None or earlier is None:
         return None
-    return round((later - earlier).total_seconds(), 3)
+    return round(elapsed_sec(later, earlier), 3)
 
 
 def _cpu_model() -> str:
@@ -147,7 +148,7 @@ class CycleStats:
 
     @property
     def planned_start(self) -> datetime:
-        return self.tick - timedelta(seconds=self.lead_sec)
+        return shift_elapsed(self.tick, -self.lead_sec)
 
     @property
     def regular(self) -> bool:

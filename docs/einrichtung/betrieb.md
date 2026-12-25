@@ -68,6 +68,8 @@ Earnie rechnet mit dem Paar aus Auto und Wallbox: größerer Mindeststrom, klein
 
 Steht dasselbe E-Auto (gleiche Kennung) in mehreren Hausprofilen, legt der Schritt eine gemeinsame Wallbox an, solange Leistung, Spannung, Phasen und Lade-Bindings übereinstimmen. Unterscheiden sie sich, stoppt die Migration mit Hinweis auf das Hausprofil: Ein E-Auto gehört zu genau einem Hausprofil. Vor der Migration die Werte angleichen oder das E-Auto in einem Profil umbenennen.
 
+Ist bei einem E-Auto keine Ladeleistung oder 0 kW eingetragen, fragt der Schritt danach: Bisher hat Earnie ein solches E-Auto nicht geplant, eine Wallbox braucht aber eine Ladeleistung über 0. Ab dann plant Earnie das E-Auto mit; soll das nicht sein, das E-Auto nach der Migration im Hausprofil entfernen.
+
 Im selben Datenmodell entfernt **`dm6.debug_dump_flag_removal`** den Schalter `ui.chart_debug_capture_enabled` aus `config.json`: Das Support-Paket ist immer verfügbar (Seitenleiste → **Sichern & Übertragen**). Bleibt der Schlüssel stehen, lädt Earnie die Config nicht. Ein noch vorhandener Eintrag in `runtime/local_settings.json` oder die Umgebungsvariable `EARNIE_UI_CHART_DEBUG_CAPTURE_ENABLED` blockieren nichts; Earnie schreibt nur eine Warnung ins Log – beides bitte entfernen.
 
 Ebenfalls in Datenmodell 6 entfernt **`dm6.scenario_own_reference_removal`** den Szenario-Schalter `own_reference` („Eigene Referenz ohne Optimierung“) aus `backtesting_scenarios.json`: Welche Referenzen der Szenario-Explorer rechnet, wählen jetzt drei Kästchen je Lauf ([Referenzen wählen](../ui/betriebsmodi.md#referenzen-wählen)). Steht beim Ist-Szenario `"enabled": false`, setzt der Schritt es auf `true`, weil das Ist-Szenario im Szenario-Explorer immer läuft. Bleibt einer der beiden Einträge stehen, lädt Earnie die Szenarien nicht.
@@ -108,6 +110,8 @@ Darin liegen die alten Pack-JSON, `manifest.json` (Earnie-Version, from/to, Schr
 | **LoxBerry** | `…/data/plugins/earnie/earnie_env/config/` | `…/earnie_env/config/backups/pre-migration-…/`, siehe [LoxBerry-Plugin](loxberry-plugin.md) |
 | **HA-Add-on** | Container `/config/` (= Host `addon_configs/…_earnie/` bzw. `_earnie_prerelease`) | `/config/backups/pre-migration-…/`. Gehört zu den HA-Backups des Add-ons; siehe [Home-Assistant-Add-on](homeassistant-addon.md) |
 
+**Unterbrochene Migration:** Endet der Lauf mitten im Schreiben, zum Beispiel durch einen Stromausfall, stellt Earnie beim nächsten Start die Konfiguration aus diesem Backup selbst wieder her und zeigt einen Hinweis. Die Migration danach einfach erneut starten. Dasselbe gilt für den Import eines Config-Pakets; dafür legt Earnie vor jedem Import ein Backup unter `{config}/backups/pre-import-<UTC-Zeitstempel>/` an.
+
 Es gibt **kein** automatisches Downgrade. Eine ältere Earnie-Version lehnt ein neueres Datenmodell ab. Der Rückweg führt über das manuelle Zurückkopieren des Backup-Ordners.
 
 ### Support-CLI
@@ -137,13 +141,15 @@ Pflichtfragen (z. B. Loxone-Merkernamen, alte HA-Vorzeichen, Netzbereich, USt-Sa
 | **Produktiv-Daemon** | `python main.py`                  | Liest Telemetrie über EHAL, optimiert und schreibt Steuerwerte. Läuft dauerhaft, auch als Kindprozess der Streamlit-App. |
 
 
-Nur `main.py` steuert die Anlage im Produktivbetrieb (Schreibvorgänge über EHAL). Die App **zeigt** den berechneten 24–48-Stunden-Horizont (`live_optimization_debug.json`). Unter **Daemon Control → Optimierer-Dienst** kann sie den Daemon starten, stoppen und neu starten. Vor dem Start prüft Earnie `runtime/main.lock`, um eine bereits laufende Instanz zu erkennen.
+Nur `main.py` steuert die Anlage im Produktivbetrieb (Schreibvorgänge über EHAL). Die App **zeigt** den berechneten 24–48-Stunden-Horizont (`live_optimization_debug.json.gz`). Unter **Daemon Control → Optimierer-Dienst** kann sie den Daemon starten, stoppen und neu starten. Vor dem Start prüft Earnie `runtime/main.lock`, um eine bereits laufende Instanz zu erkennen.
 
 ### Sichere Sollwerte und Silent / Loud
 
 - **Sichere Sollwerte beim Start:** Beim Daemon-Start schreibt Earnie **einmal** sichere Sollwerte (ESS Automatik / Freigabe und EVCS aus), bevor der erste Optimierungslauf beginnt. Das gilt für alle EHAL-Backends (Loxone, HA, OpenEMS).
 - **Lade-/Entladegrenzen beim Start:** Übernimmt die Batterie ihre Grenzen live vom Wechselrichter („Limits aus Live-Werten“), schreibt der Start dieselben Live-Grenzen wie der Optimierungslauf. Fehlt dabei die live gemeldete Lade- oder Entladegrenze, schreibt Earnie beim Start **keine** ESS-Sollwerte und meldet einen Fehler im Log; die übrigen sicheren Sollwerte werden trotzdem gesendet. Der erste Optimierungslauf schreibt die ESS-Sollwerte dann regulär.
 - **Silent:** Im Silent-Modus entfällt dieser Schreibvorgang.
+- **Umschalten auf Silent (Loxone, HA):** Earnie gibt die zuletzt gesendeten Sollwerte innerhalb weniger Sekunden **einmal** frei: Batterie auf Automatik ohne erzwungene Leistung und mit vollen Lade-/Entladegrenzen, keine Abregelung, Wärmepumpe im Normalbetrieb (SG-Ready 2, kein Speicherziel, keine Raumkorrektur). E-Auto-Sollwerte und Freigaben bleiben unverändert, ein ladendes E-Auto lädt also weiter. Danach sendet Earnie nichts mehr. Bei Home Assistant enthält `status.json` nach etwa einer Minute nur noch den Heartbeat. Bei Loxone bleiben die freigegebenen Werte abrufbar; geplante Werte und nie gesendete Signale fehlen im Silent-Modus ganz.
+- **Kein vollständiger Durchlauf (Loxone, HA):** Läuft der Dienst, schließt aber 20 Minuten lang keinen Optimierungslauf ab (z. B. weil der Batterie-Ladestand fehlt), gibt Earnie die Sollwerte ebenso einmal frei und schreibt eine Warnung ins Log. Der nächste vollständige Lauf übernimmt wieder. Sind die live gemeldeten Lade-/Entladegrenzen gerade nicht lesbar, bleiben diese beiden Grenzen auf dem letzten Wert.
 - **OpenEMS:** OpenEMS verwirft einen Sollwert nach 60 Sekunden (Einstellung `apiTimeout` des REST-Controllers). Earnie sendet die Sollwerte deshalb zwischen den Optimierungsläufen alle 30 Sekunden erneut. Fällt Earnie aus oder ist Silent aktiv, regelt OpenEMS nach spätestens etwa einer Minute wieder selbst. `apiTimeout` nicht unter 60 Sekunden stellen. Ein Schreibtest aus der Oberfläche wirkt bei laufendem Dienst nur kurz: Die nächste Wiederholung setzt wieder den Wert aus dem Plan.
 - **Umschalten:** Silent / Loud wird unter **Daemon Control → Optimierer-Dienst** umgestellt und in `runtime/local_settings.json` → `silent_mode` gespeichert. Ein Neustart von `main.py` ist dafür nicht nötig.
 - **Überspringen:** Mit `EARNIE_SKIP_SAFE_SETPOINTS_ON_START=1` entfallen die sicheren Sollwerte beim Start.
@@ -204,7 +210,7 @@ Standardverzeichnis: `earnie_env/runtime/`. Es lässt sich mit `EARNIE_RUNTIME_P
 | `main.lock` / `main.pid`        | Sperre gegen eine zweite Instanz des Produktiv-Daemons. `main.lock` wird gehalten; die PID steht zusätzlich in `main.pid` (für Status/Stop unter Windows). |
 | `optimizer_run_state.json`      | Letzter erfolgreicher `main.py`-Durchlauf (SoC, Modus, Soll-Leistungen, Flex-Soll).          |
 | `optimization_history.jsonl`    | Historie aller Produktiv-Durchläufe, eine Zeile JSON pro Lauf. Monatlich rotiert, max. 12 Archive. Enthält u. a. `consumption_snapshot`, optional `closed_interval`. |
-| `live_optimization_debug.json`  | Anzeige-Snapshot des Optimierungs-Horizonts (von `main.py` geschrieben, von der App gelesen). |
+| `live_optimization_debug.json.gz`  | Anzeige-Snapshot des Optimierungs-Horizonts (von `main.py` geschrieben, von der App gelesen). |
 | `tared_market/market_<zone>.json` | Cache der Live-Day-Ahead-Preise (QH, letzte 7 Tage bis morgen; Zone z. B. `AT`; Quelle ENTSO-E, Energy-Charts oder aWATTar). Deckt er das erwartete Fenster ab, fragt Earnie keine Quelle. Eine Datei `live_day_ahead_<zone>.json` liest Earnie nicht; sie kann gelöscht werden. |
 | `tared_market/market_archive/<zone>/` | Monats-Cache der Börsenpreise für Szenario-Explorer und Backtesting (`JJJJ-MM.json`, Quelle Energy-Charts). Abgeschlossene Monate werden nicht erneut abgefragt; löschen erzwingt einen neuen Abruf. |
 | `local_settings.json`           | Lokale Betriebseinstellungen, z. B. `silent_mode` (auch über die Seite **Optimierer-Dienst**) und die Cycle-Recorder-Schlüssel `recorder_enabled` / `recorder_retention_days`. |
@@ -299,7 +305,7 @@ Eine Einstellung ist nicht nötig; die Datei bleibt lokal. Voraussetzung ist ein
 
 ### Cycle-Recorder
 
-Earnie speichert die Eingaben jedes Optimierungszyklus in einem lokalen Ringpuffer unter `runtime/recorder/`. Die Dateien enthalten **Lastprofile**, bleiben lokal und werden nicht hochgeladen.
+Earnie speichert die Eingaben jedes Optimierungszyklus in einem lokalen Ringpuffer unter `runtime/recorder/`. Die Dateien enthalten **Lastprofile**, bleiben lokal und werden nicht hochgeladen. Die Config-Snapshots enthalten keine Passwörter, Tokens und Benutzernamen, auch nicht in Adressen der Form `http://benutzer:passwort@…`. Schneidet ein Stromausfall eine Aufzeichnung ab, fehlt im Support-Paket nur dieser eine Zyklus.
 
 - **Standard:** an. Abschalten mit `recorder_enabled: false` in `runtime/local_settings.json`.
 - **Aufbewahrung:** `recorder_retention_days` (Standard 7 Tage).
@@ -316,7 +322,7 @@ Betriebsstatus der wichtigsten Log-, Historien- und Debug-Dateien:
 | `earnie.log`                         | **aktiv**                      | Rotierendes Python-Log von `main.py` (monatlich, max. 12 Archive). |
 | `main_stdio.log`                     | **aktiv**                      | stdout/stderr bei UI-/Auto-Start. Rotation beim Spawn (≥ 5 MiB oder Monat, max. 12 Archive). |
 | `optimizer_run_state.json`           | **aktiv**                      | Letzter erfolgreicher `main.py`-Durchlauf.                    |
-| `live_optimization_debug.json`       | **aktiv**                      | Anzeige-Snapshot des Optimierungs-Horizonts für die Streamlit-App. |
+| `live_optimization_debug.json.gz`       | **aktiv**                      | Anzeige-Snapshot des Optimierungs-Horizonts für die Streamlit-App. |
 | `cycle_stats.jsonl`                  | **aktiv**                      | Dauer, Vorlauf und Pünktlichkeit je Optimierungslauf (rollierend 7 Tage), siehe [Zyklus-Pünktlichkeit und Vorlauf](#zyklus-pünktlichkeit-und-vorlauf-immer-aktiv). |
 | `savings_ledger.jsonl`               | **aktiv**                      | Ersparnis-Buch: eine JSON-Zeile je abgeschlossenem Tag von Sonnenaufgang zu Sonnenaufgang. Vergleicht die gemessenen Kosten mit einer Schattenanlage ohne Earnie (gleiche PV, gleiche Preise, je Gerät der gleiche Tagesverbrauch zur gewohnten Zeit, Batterie im Herstellermodus mit den Lade- und Entladegrenzen und der Energiereserve der echten Batterie; ohne Hausbatterie auch ohne Batterie). Wird nur angehängt, nicht rotiert. Ändert sich die Rechnung mit einem Update, beginnt eine neue Zählung. Nachträglich aus dem Verlauf aufbauen: `python -m scripts.build_savings_ledger --since <JJJJ-MM-TT>` (`--dry-run` zeigt nur die Tagestabelle, `--rebuild` ersetzt ein vorhandenes Buch; Earnie vorher stoppen). |
 | `savings_ledger_slots.jsonl`         | **aktiv**                      | Viertelstundenwerte der abgeschlossenen Tage zum Ersparnis-Buch: eine JSON-Zeile je Tag. Wird nur angehängt, nicht rotiert. Fehlt die Datei oder ist sie defekt, neu aufbauen, ohne Buch und Zustand zu ändern: `python -m scripts.build_savings_ledger --since <JJJJ-MM-TT> --slots-only` (Earnie vorher stoppen; bricht ab, wenn der Verlauf nicht zum Buch passt). |
@@ -435,7 +441,7 @@ Das vollständige Paket enthält die Optimierungshistorie der Recorder-Tage (wie
 | Inhalt | Pflicht / optional |
 | ------ | ------------------ |
 | `runtime/optimization_history.jsonl` | Pflicht. Standard: nur die Zeilen der Recorder-Tage (auch aus Monatsarchiven); mit Häkchen vollständig samt Monatsarchiven (`manifest.history`) |
-| `optimizer_run_state.json`, `live_optimization_debug.json`, `flexible_consumers_state.json`, `pv_counter_state.json`, `powerstation_reserves.json`, `capacity_peaks.json`, `capacity_peaks_observe.json`, `capacity_peaks_observe_measured.json`, `import_cap_report.json`, `cycle_stats.jsonl`, `daemon_heartbeat.json` | Optional, falls vorhanden |
+| `optimizer_run_state.json`, `live_optimization_debug.json.gz`, `flexible_consumers_state.json`, `pv_counter_state.json`, `powerstation_reserves.json`, `capacity_peaks.json`, `capacity_peaks_observe.json`, `capacity_peaks_observe_measured.json`, `import_cap_report.json`, `cycle_stats.jsonl`, `daemon_heartbeat.json` | Optional, falls vorhanden |
 | `earnie.log`, `main_stdio.log` | Optional, falls vorhanden (aktueller Monat) |
 | `recorder/` (Cycle-Recorder-Ringpuffer inkl. Config-Snapshots) | Optional. Fenster = Retention (Default 7 Tage); enthält Lastprofile. Die Config-Snapshots liegen platzsparend in `recorder/configs.pack.json` (gleiche Zeilen nur einmal), die Zyklen als `recorder/cycles_<Datum>.jsonl.xz` (xz statt gzip). |
 | `anhaenge/*` | Optional: hochgeladene Anhänge (`manifest.attachments`) |

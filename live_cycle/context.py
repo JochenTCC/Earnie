@@ -137,6 +137,8 @@ class LiveMeasurement:
     flex_kw: dict
     flex_chart_kw: dict
     measured_ids: set[str]
+    booking_kw: dict
+    """Live power per consumer for the delivery booking (``register_consumer_delivery``)."""
 
 
 @dataclass(frozen=True)

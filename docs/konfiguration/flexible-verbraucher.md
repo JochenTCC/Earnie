@@ -132,7 +132,7 @@ Die Live-Planung rechnet mit denselben Gewinnen. Die Fenster-Einstrahlung kommt 
 
 Solare Gewinne brauchen stündliche Wetterdaten. Ohne Open-Meteo-Archiv, also nur mit dem Offline-Klima aus Tageswerten, bricht die Berechnung mit einer Meldung ab.
 
-**Stunden nach dem Archivende:** Das Open-Meteo-Archiv reicht nur bis wenige Tage vor heute. Für spätere Stunden nimmt das Klimamodell (modellierte PV, Heizung, Kühlung) denselben Tag und dieselbe Stunde des letzten vollständigen Archivjahres und schreibt das ins Log (je Planungslauf und Art). Die Poolheizung (`thermal_rc`) rechnet in diesem Fall das ganze Jahr mit dem letzten vollständigen Archivjahr. Ein Schaltjahr hat im Klimamodell 8784 Stunden; fällt der 29. Februar auf ein Referenzjahr ohne diesen Tag, gilt der 28. Februar.
+**Stunden nach dem Archivende:** Das Open-Meteo-Archiv reicht nur bis wenige Tage vor heute. Für spätere Stunden nimmt das Klimamodell (modellierte PV, Heizung, Kühlung) denselben Tag und dieselbe Stunde des letzten vollständigen Archivjahres und schreibt das ins Log (je Planungslauf und Art). Ein neues Referenzjahr gilt erst ab dem 8. Januar, weil die letzten Dezembertage bis dahin vorläufige Werte sind. Die Poolheizung (`thermal_rc`) rechnet in diesem Fall das ganze Jahr mit dem letzten vollständigen Archivjahr. Ein Schaltjahr hat im Klimamodell 8784 Stunden; fällt der 29. Februar auf ein Referenzjahr ohne diesen Tag, gilt der 28. Februar.
 
 <a id="kuehlung"></a>
 
@@ -406,7 +406,7 @@ Live plant den Heizstab nur, wenn alle drei Signale vorhanden sind. Fehlt eines,
 Die Signale ordnest du in der EHAL-Zuordnung der eigenen Zeile des Heizstabs zu. Earnie speichert sie am Verbraucher in `heating_rod_ehal_bindings`, nicht im Heizsystem, weil die Verdrahtung zum Haus gehört und das Heizsystem im Szenario austauschbar bleibt.
 
 - **Wie viel:** Neben einem Brennstoff bis zu jeder Viertelstunde höchstens die freie Wärme des Speichers bis zum Sollwert plus die Wärme, die der Speicher bis dahin an Haus und Warmwasser abgibt. Diese Wärme müsste sonst der Kessel nachheizen, der Heizstab ersetzt sie. So füllt der Heizstab den Speicher nie über den Sollwert, auch wenn eine einzelne Viertelstunde sehr billig ist. Neben einer Wärmepumpe begrenzt der geplante Speicherstand. Ist der Speicher voll und gibt bis dahin keine Wärme ab, bleibt der Heizstab aus. Reicht die Wärme nicht für eine Viertelstunde Heizstab, bleibt er ebenfalls aus.
-- **Wann:** Im ganzen Planungshorizont, auch nach Mitternacht, höchstens vier Einschaltungen je Tag.
+- **Wann:** Im ganzen Planungshorizont, auch nach Mitternacht, höchstens vier Einschaltungen je Tag. In Live zählen die Einschaltungen mit, die heute schon gemessen wurden.
 - **Neben einer Wärmepumpe:** Sie liefert dieselbe Wärme mit weniger Strom, der Heizstab läuft deshalb selten, z. B. bei negativen Preisen. Beide zusammen können den Speicher dann über die freie Wärme hinaus laden, bis die nächste Messung den Heizstab abschaltet.
 - **Neben einem Brennstoff:** Die Kachel „Mit Earnie gespart“ vergleicht mit einer Anlage, in der der Heizstab aus bleibt und seine Wärme aus dem Brennstoff kommt, zum selben Brennstoffpreis wie in der Planung. Der Heizstab-Strom zählt als Kosten mit Earnie, der gesparte Brennstoff als Ersparnis. Ohne Brennstoffpreis zählt der Heizstab im Vergleich zur gemessenen Zeit.
 
@@ -444,7 +444,7 @@ Jedes Fenster beginnt mit dem Pegel, mit dem das vorige endete; das erste Fenste
 
 **Live-Band:** Mit aktivem `heat_storage` führt die Live-Optimierung den Speicherstand selbst, Viertelstunde für Viertelstunde:
 
-- **Start:** die gemessene `T_eq`.
+- **Start:** die gemessene `T_eq`. Liefert sie keinen Wert oder liegt sie nicht zwischen 0 und 95 °C, startet der Plan bei der Solltemperatur, und das `earnie.log` warnt.
 - **Zufluss:** die geplante Wärme der Wärmepumpe (Strom × COP der jeweiligen Stufe, aus eigenen [COP-Punkten](#haus-wärme-cop-punkte) oder der [Standardkennlinie](#haus-wärme-cop-standardkennlinie)) und eines Heizstabs daneben.
 - **Abfluss:** Wärmebedarf von Haus und Warmwasser abzüglich Kollektorertrag, aus der Prognose des Normalbetriebs (siehe **Live-Prognose**), dazu der Speicherverlust nach `heat_loss_kw_per_k`. Kollektorwärme, die in einen vollen Speicher nicht mehr passt, verfällt ohne Kosten.
 - **Band:** Der Speicher bleibt zwischen `setpoint − tolerance` und `setpoint + boost_k` (höchstens `get_temperature_heat_storage_max`). Mit eigenen COP-Punkten und Ladeziel reicht das Band bis `get_temperature_heat_storage_max`. Vor erwarteter Kollektorwärme bleibt der Platz dafür über dem Sollwert frei. Wann und wie weit die Wärmepumpe lädt, entscheidet der Optimierer nach Preis und Verlust.
@@ -471,7 +471,18 @@ Die Ladung bis `Sollwert + boost_k` (höchstens bis zur gemeldeten Maximaltemper
 - **Wärmeverlust des Gebäudes:** Ohne eigenen Wert in `house_heat_loss_kw_per_k` kalibriert Earnie den Wärmeverlust (H) aus dem **letzten vollständigen Kalenderjahr** des Open-Meteo-Archivs. Das laufende, unvollständige Jahr fließt nicht ein.
 - **Hauskonfigurator beim ersten Öffnen:** Für den Jahresbedarf einer Wärmepumpe (`thermal_annual`) lädt der Hauskonfigurator die Klimadaten des Archivs einmal von Open-Meteo und legt sie im Cache ab (`data/cache/open_meteo_utc`, anderes Verzeichnis über `EARNIE_OPEN_METEO_CACHE_PATH`). Währenddessen zeigt die Seite einen Hinweis. Dauert der Abruf länger als 30 s (langsames Netz, Ratenlimit), bricht Earnie ab und zeigt eine Fehlermeldung; ein erneutes Öffnen versucht es noch einmal.
 
-**Live ohne Wärmespeicher:** Auch ohne `heat_storage` rechnet die Live-Optimierung nur über den Planungshorizont. Die Simulation des Hauses startet bei der Solltemperatur (`target_temp_c`), da es keinen Innentemperatur-Fühler gibt. Sie nutzt die Außentemperatur-Prognose und dieselben Regeln wie die Jahressimulation. Daraus ergeben sich der WP-Bedarf je Viertelstunde und die Tagesziele; jedes Tagesziel gilt für die Viertelstunden seines Tages im Horizont, also auch für die Tage nach Mitternacht. Ohne Wohnfläche (`living_area_m2 = 0`) plant Earnie nur Warmwasser und zieht den prognostizierten Kollektorertrag pro Tag ab. Szenario-Explorer und Backtesting nutzen die Jahressimulation mit historischem Wetter.
+**Live ohne Wärmespeicher:** Auch ohne `heat_storage` rechnet die Live-Optimierung nur über den Planungshorizont. Die Simulation des Hauses startet mit der [Haustemperatur](#haus-waerme-haustemperatur). Sie nutzt die Außentemperatur-Prognose und dieselben Regeln wie die Jahressimulation. Daraus ergeben sich der WP-Bedarf je Viertelstunde und die Tagesziele; jedes Tagesziel gilt für die Viertelstunden seines Tages im Horizont, also auch für die Tage nach Mitternacht. Liegt das Haus mehr als 1 K unter seinem Band (Solltemperatur minus `house_tolerance_c`, bei einem größeren Komfortband minus `comfort_below_k`), heizt die Wärmepumpe sofort, unabhängig vom Strompreis, und läuft weiter, bis höchstens 0,5 K zum Band fehlen. Ihre eigenen Grenzen (Zeitfenster, längste Laufzeit, Starts je Tag) gelten weiter. Ohne Wohnfläche (`living_area_m2 = 0`) plant Earnie nur Warmwasser und zieht den prognostizierten Kollektorertrag pro Tag ab. Szenario-Explorer und Backtesting nutzen die Jahressimulation mit historischem Wetter.
+
+<a id="haus-waerme-haustemperatur"></a>
+**Haustemperatur in Live (mit und ohne Speicher):** Jeder Lauf plant ab der aktuellen Haustemperatur. Earnie nimmt den ersten vorhandenen Wert:
+
+1. den Raumfühler `sens_temperature_room`, wenn er zugeordnet ist und zwischen 5 und 40 °C liegt. Er muss zur Solltemperatur passen: Zeigt er dauerhaft weniger an, plant Earnie zu viel Wärme.
+2. die Haustemperatur, die Earnie von Lauf zu Lauf weiterrechnet. Ohne Speicher zählt dafür der gemessene Strom der Wärmepumpe (`sens_power_act`), ohne Messung der geplante. Verschobene Wärme geht so nicht verloren, gelieferte Wärme wird nicht noch einmal geplant.
+3. die Solltemperatur, beim ersten Lauf und nach mehr als zwei Stunden Pause.
+
+Ohne Speicher zählen auch hier die Starts von heute. Sind sie aufgebraucht, erlaubt Earnie nur dann einen weiteren, wenn das Haus unter dem Heizband liegt.
+
+**Feste Uhrzeiten (`thermal_flex_window`):** Außerhalb des Fensters beginnt kein neuer Lauf, auch nicht bei negativen Preisen. Ein Lauf, der schon läuft, darf zu Ende gehen.
 
 <a id="haus-wärme-sg-ready"></a>
 
@@ -575,7 +586,7 @@ Zusätzlich zu `T_eq` und `T_low` kann das Smarthome-Backend weitere Werte der H
 | `sens_temperature_source` | °C | Quellentemperatur (Sole, Grundwasser) im Betrieb; im Stillstand hält das Backend den letzten gültigen Wert (siehe unten) | mit [COP-Punkten](#haus-wärme-cop-punkte): Quellentemperatur für den Wirkungsgrad; sonst wird aufgezeichnet |
 | `sens_temperature_dhw` | °C | Getrennter Warmwasserspeicher, falls vorhanden | wird aufgezeichnet |
 | `get_temperature_dhw_min` | °C | Komfort-Minimum für Warmwasser | wird aufgezeichnet |
-| `sens_temperature_room` | °C | Referenzraum oder Mittel mehrerer Räume | mit [Gebäude als Speicher](#haus-wärme-gebäude-als-speicher): Startwert des Hauspegels; sonst wird aufgezeichnet |
+| `sens_temperature_room` | °C | Referenzraum oder Mittel mehrerer Räume | mit [Gebäude als Speicher](#haus-wärme-gebäude-als-speicher): Startwert des Hauspegels; immer: [Haustemperatur](#haus-waerme-haustemperatur) am Beginn des Plans |
 | `get_temperature_room_setpoint` | °C | Wirksame Raum-Solltemperatur | wird aufgezeichnet |
 
 - **Betriebsart ist eine Anforderung:** Ob der Verdichter läuft, liest Earnie weiter aus der elektrischen Leistung. Eine Wärmepumpe mit eigener Regelung kann eine Anforderung verzögern.
@@ -641,7 +652,7 @@ Ein E-Auto mit **Wallbox-Zuordnung: Dynamisch** hat keine feste Wallbox, sondern
 Solange ein dynamisches Auto keiner Wallbox zugeordnet ist, plant Earnie es nur mit **Prognose, wenn nicht angeschlossen**, und zwar gegen die Wallboxen, die gerade frei sind:
 
 - Es zählen nur erlaubte Wallboxen, an denen bei Planungsbeginn kein Auto steckt. Eine belegte Wallbox bleibt für den ganzen Planungshorizont belegt; nach dem Abstecken plant Earnie sofort neu.
-- Je Viertelstunde laden höchstens so viele dieser Autos, wie freie Wallboxen da sind, die sie nutzen dürfen, und zusammen nicht mehr als deren Höchstleistung. Welches Auto an welche Wallbox kommt, legt Earnie im Voraus nicht fest. Hat ein Auto die frühere Fertig-um-Zeit, bekommt es die günstigen Viertelstunden zuerst.
+- Je Viertelstunde laden höchstens so viele dieser Autos, wie freie Wallboxen da sind, die sie nutzen dürfen, und zusammen nicht mehr als deren Höchstleistung. Welches Auto an welche Wallbox kommt, legt Earnie im Voraus nicht fest. Reicht die Zeit nicht für alle, nutzt Earnie die Wallboxen voll aus, und ein Teil der Ladeziele bleibt offen. Hat ein Auto die frühere Fertig-um-Zeit, bekommt es die günstigen Viertelstunden zuerst.
 - Geplant wird mit der kleinsten Höchstleistung unter den freien Wallboxen, die das Auto nutzen darf. Sobald es zugeordnet ist, gilt der Ladebereich des echten Paars.
 - Ist keine erlaubte Wallbox frei, plant Earnie das Auto nicht (Ladekontext „keine freie Wallbox“). Ohne Prognose wird ein nicht zugeordnetes Auto nicht geplant.
 - Für ein nicht zugeordnetes Auto sendet Earnie keine Sollwerte.
@@ -694,6 +705,10 @@ Die folgenden Felder gelten, wenn der Block gesetzt ist und `enabled: true` enth
 | `weekday` / `weekend` | `car_available_from_hour`, `ready_by_hour`, `daily_rest_soc`. Mindestens einer der beiden Blöcke ist nötig. Ein fehlender Block oder ein Block ohne `daily_rest_soc` heißt: an diesem Tagtyp kein tägliches Ladeziel. `ready_by_hour` gilt für den Tag der Abfahrt: Am Sonntagabend zählt die Fertig-Zeit für Werktage, am Freitagabend die fürs Wochenende. Hat der Tag der Abfahrt keine Fertig-Zeit, gilt die des laufenden Tages. Im Hauskonfigurator schaltet **Ladeplan Werktag** / **Ladeplan Wochenende** den Block ein oder aus; ausgeschaltet steht dort „kein Laden an diesem Tagtyp“. Beim Einschalten füllt das Formular leere Felder mit 18 / 7 Uhr und 40 % (Werktag) bzw. 20 / 9 Uhr und 30 % (Wochenende). |
 | `loxone` | Legacy-Block (Config-Key): `plugged_in_name`, `ready_by_time_name`, `soc_at_plug_in_name`, `battery_capacity_kwh_name`, `nominal_power_kw_name`, `charge_immediate_*`. Die Adressen gehören heute unter `ehal_bindings` bzw. auf die Seite EHAL-Com. |
 
+**Ladeziel erreicht, Auto noch angesteckt:** Earnie lädt erst wieder nach dem Abstecken oder bei neuem Bedarf: „Jetzt laden“, ein höheres Ladelimit oder ein Ladestand, der seit dem Ziel um mindestens 5 Prozentpunkte gefallen ist.
+
+**Ohne Ladestand des Autos:** Mit Steckersignal, aber ohne `ev.{id}.sens_evcs_soc_act` lädt Earnie die Energie von `daily_rest_soc` bis zum Ladelimit und zieht ab, was schon geladen wurde.
+
 **Verspätete Rückkehr:** Startpunkt ist `car_available_from_hour`.
 
 - **Ankunfts-Slot vorbei:** Ist das Auto dann noch nicht angeschlossen, setzt Earnie den internen Connect-Zeitpunkt auf ReadyAt − benötigte Ladezeit − 1 h (mindestens „jetzt“).
@@ -730,6 +745,10 @@ Fehlt der Block, trägt das Formular die Vorschläge ein. Der Hauskonfigurator s
 ## Pool-Filter: `filter_schedule` und `loxone_remaining_hours`
 
 Der Filter ist ein eigener Verbraucher `pool_filter`. Die Heizung bleibt ein separater Verbraucher, z. B. `pool` mit `daily_target_source: thermal`.
+
+Im Hauskonfigurator entsteht er über **Verbraucher hinzufügen** → **Earnie-Berücksichtigung** „Pool-Filter (Laufzeit aus der Poolsteuerung)“, einmal je Hausprofil. Earnie vergibt dann die Kennung `pool_filter` und trägt die Felder unten ein. Ein Gerät, das nur „Pool-Filter“ heißt, bleibt ein normaler Verbraucher. Der Import aus Loxone legt den Filter an, wenn er die Signale `Earnie_Pool_Filter_*` findet. Ohne das Signal `get_filter_remaining_hours` plant Earnie den Filter nicht.
+
+Bei jeder Nutzung des Pools wächst der Zähler der Sollstunden in der Poolsteuerung, jeder Filterlauf senkt ihn wieder. Läuft der Filter in seinem eigenen Fenster, rechnet Earnie diese Stunden auf die Sollstunden an und plant nur den Rest.
 
 | Feld | Bedeutung |
 | ---- | --------- |
@@ -796,7 +815,7 @@ Im Hausprofil (`house_profiles.json`, `type: generic`) legt `earnie_role` (Stand
 | `earnie_role` | Bedeutung | `start_shift_h` |
 | ------------- | --------- | --------------- |
 | `known` | Geplante Laufzeiten werden zur **Grundlast** (`expected_p_act`) addiert; die MILP behandelt sie nicht als Flex-Last. | wird auf `0` gesetzt (fester Start) |
-| `flex` | Optimierbare Flex-Last (MILP) | Verschiebungsfenster (± h) |
+| `flex` | Im **Szenario-Explorer** optimierbare Flex-Last (MILP). **Live** plant Earnie diese Geräte noch nicht: Das Gerät bleibt unberücksichtigt, bis du es als `known` oder `manual` einrichtest. | Verschiebungsfenster (± h) |
 | `manual` | **Manuelles Gerät** auf **Betrieb → Manuelle Geräte**; Modus `advice` (Start-Empfehlung) oder `reserve` (Powerstation). Im **Szenario-Explorer** optimiert die MILP es wie `flex` (CSV-Energie als Ziel, wenn „Von Basis-Last abziehen“ aktiv ist, sonst Schedule). **Live mit `advice`:** nur der aktive Nutzer-Tagesplan, kein Default-Wochen-Overlay. | Bei `advice`: **Empfehlungshorizont (h)**; bei `reserve`: Powerstation-Anbindung |
 
 Die Einstellung liegt im **Hauskonfigurator** unter „Earnie-Berücksichtigung“. Thermische Verbraucher (Pool, Wärmepumpe) und das E-Auto sind davon nicht betroffen.

@@ -4,6 +4,7 @@ from __future__ import annotations
 import config
 from ui.number_format import format_decimal
 
+import os
 from pathlib import Path
 
 import streamlit as st
@@ -244,7 +245,9 @@ def _render_component_upload(
     help_path: str,
     preserve_sign: bool = False,
     invert_key: str | None = None,
+    balance_fp_key: str | None = None,
 ) -> None:
+    """``balance_fp_key``: Bilanz fingerprint, dropped on a new upload (same path, new data)."""
     ckeys = _component_upload_keys(path_key)
 
     apply_csv_path_pending(ckeys["pending"], path_key, ckeys["input"])
@@ -274,6 +277,8 @@ def _render_component_upload(
                 role=role,
                 preserve_sign=preserve_sign,
             )
+            if balance_fp_key is not None:
+                st.session_state[balance_fp_key] = ""
             queue_csv_path_update(
                 ckeys["pending"],
                 saved,
@@ -295,7 +300,10 @@ def _save_signed_component_csv(
     *,
     role: str,
 ) -> str:
-    """Normalize bipolar battery/grid series without majority-sign flip."""
+    """Normalize bipolar battery/grid series without majority-sign flip.
+
+    A stored file of the same name is replaced only by a valid upload.
+    """
     from house_config.consumption_csv import (
         MIN_HOURS_IMPORT,
         detect_and_load_grid_raw_series,
@@ -309,22 +317,24 @@ def _save_signed_component_csv(
     uploads_dir.mkdir(parents=True, exist_ok=True)
     stem = Path(filename).stem or role
     target = uploads_dir / f"{profile_id}_{role}_{stem}_resampled.csv"
-    target.write_bytes(content)
-    portable = f"config/uploads/{target.name}"
+    staging = uploads_dir / f"{target.stem}.upload-tmp.csv"
+    staged = f"config/uploads/{staging.name}"
     timezone_name = config.get_planning_timezone()
-    if role == "grid":
-        series = detect_and_load_grid_raw_series(portable, timezone_name=timezone_name)
-    else:
-        series = detect_and_load_raw_series(portable, timezone_name=timezone_name)
-    rows = normalize_hourly_power_kw(
-        series,
-        min_hours=MIN_HOURS_IMPORT,
-        source=portable,
-        preserve_sign=True,
-        timezone_name=timezone_name,
-    )
-    write_canonical_hourly_csv(portable, rows)
-    return portable
+    load = detect_and_load_grid_raw_series if role == "grid" else detect_and_load_raw_series
+    staging.write_bytes(content)
+    try:
+        rows = normalize_hourly_power_kw(
+            load(staged, timezone_name=timezone_name),
+            min_hours=MIN_HOURS_IMPORT,
+            source=staged,
+            preserve_sign=True,
+            timezone_name=timezone_name,
+        )
+        write_canonical_hourly_csv(staged, rows)
+        os.replace(staging, target)
+    finally:
+        staging.unlink(missing_ok=True)
+    return f"config/uploads/{target.name}"
 
 def _render_separate_mode(preview_id: str, keys: dict[str, str]) -> None:
     st.markdown("**Lastprofil [kW] (Gesamt)**")
@@ -365,6 +375,7 @@ def _render_balance_mode(preview_id: str, keys: dict[str, str]) -> None:
     st.markdown("**PV-Erzeugungsprofil [kW] (Pflicht)**")
     _render_component_upload(
         preview_id=preview_id,
+        balance_fp_key=keys["balance_fp"],
         path_key=keys["pv"],
         label="PV",
         role="pv",
@@ -373,6 +384,7 @@ def _render_balance_mode(preview_id: str, keys: dict[str, str]) -> None:
     st.markdown("**Batterie-Leistung**")
     _render_component_upload(
         preview_id=preview_id,
+        balance_fp_key=keys["balance_fp"],
         path_key=keys["battery"],
         label="Batterie",
         role="battery",
@@ -383,6 +395,7 @@ def _render_balance_mode(preview_id: str, keys: dict[str, str]) -> None:
     st.markdown("**Netz-Leistung**")
     _render_component_upload(
         preview_id=preview_id,
+        balance_fp_key=keys["balance_fp"],
         path_key=keys["grid"],
         label="Netz",
         role="grid",

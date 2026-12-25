@@ -101,7 +101,7 @@ class HaWriteMixin:
 
         # Push bindings are activation flags with empty values: test the key, not the value.
         mode_activated = any(
-            ess_field_kind(key) == "set_ess_mode" for key in self.cfg.entities
+            ess_field_kind(key) == "set_ess_mode" for key in self.cfg.live_battery_entities()
         )
         if "set_ess_mode" in doc and not mode_activated:
             self._skip("set_ess_mode", outcome)
@@ -123,7 +123,7 @@ class HaWriteMixin:
             outcome,
             "set_ess_target_soc",
             supported=any(
-                ess_field_kind(key) == "set_ess_target_soc" for key in self.cfg.entities
+                ess_field_kind(key) == "set_ess_target_soc" for key in self.cfg.live_battery_entities()
             ),
         )
         self._write_optional_setpoint(
@@ -131,7 +131,7 @@ class HaWriteMixin:
             outcome,
             "set_ess_min_soc",
             supported=any(
-                ess_field_kind(key) == "set_ess_min_soc" for key in self.cfg.entities
+                ess_field_kind(key) == "set_ess_min_soc" for key in self.cfg.live_battery_entities()
             ),
         )
         self._write_optional_setpoint(
@@ -311,7 +311,7 @@ class HaWriteMixin:
         from integrations.ehal_write import write_field
         from integrations.ha_push_read import resolve_setpoint_qid
 
-        qid = resolve_setpoint_qid(field_name, self.cfg.setpoint_qids)
+        qid = resolve_setpoint_qid(self.cfg.battery_field(field_name), self.cfg.setpoint_qids)
         if not qid:
             return False, None, f"Missing HA push setpoint binding for {field_name}"
         try:

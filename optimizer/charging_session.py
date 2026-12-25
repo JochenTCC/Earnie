@@ -8,6 +8,8 @@ from .charging_context import charging_schedule_enabled
 from runtime_store.planning_clock import planning_now
 
 SESSION_FULFILL_EPSILON_KWH = 0.05
+NEW_DEMAND_SOC_DROP_PCT = 5.0
+"""A plugged-in car whose charge fell this far since its target was reached charges again."""
 
 
 def _parse_deadline(value: str | dt.datetime | None) -> dt.datetime | None:
@@ -54,7 +56,7 @@ def session_target_fulfilled(session: dict[str, Any] | None) -> bool:
 
 def ist_soc_still_needs_energy(ctx: dict | None) -> bool:
     """True wenn angesteckt und Ist-SOC-Rest (ctx.target_kwh) noch über Epsilon liegt."""
-    if not ctx or ctx.get("plugged_in") is not True:
+    if not ctx or ctx.get("plugged_in") is not True or ctx.get("soc_unknown"):
         return False
     try:
         return float(ctx.get("target_kwh") or 0.0) > SESSION_FULFILL_EPSILON_KWH
@@ -67,14 +69,62 @@ def healed_session_target_kwh(
     delivered_kwh: float,
     ctx_target: float,
     *,
-    plugged_in: bool,
+    soc_remaining: bool,
+    soc_based: bool = False,
 ) -> float:
-    """Keep original target; raise to booked + Ist remaining while plugged in."""
-    if plugged_in:
+    """Keep original target; raise to booked + Ist remaining while the car's SoC is known.
+
+    Without a SoC, ``ctx_target`` is the configured day energy. It does not replace a target
+    that came from the car's SoC (``soc_based``), only an earlier day energy.
+    """
+    if soc_remaining:
         return max(prev_target, round(float(delivered_kwh) + float(ctx_target), 3))
-    if ctx_target > prev_target:
+    if ctx_target > prev_target and not soc_based:
         return ctx_target
     return prev_target
+
+
+def _asks_for_more(ctx: dict, reached: dict) -> bool:
+    """New demand since the target was reached: user request, higher limit, or a used car."""
+    if ctx.get("immediate_charge") or float(ctx.get("urgent_min_kwh") or 0.0) > 0.0:
+        return True
+    limit, old_limit = ctx.get("limit_soc"), reached.get("limit_soc")
+    if limit is not None and old_limit is not None and float(limit) > float(old_limit):
+        return True
+    soc, old_soc = ctx.get("actual_soc"), reached.get("actual_soc")
+    if soc is None or old_soc is None:
+        return False
+    return float(soc) <= float(old_soc) - NEW_DEMAND_SOC_DROP_PCT
+
+
+def drop_latch_on_new_demand(
+    fulfilled: dict[str, bool],
+    charging_contexts: dict[str, dict],
+    reached: dict[str, dict],
+) -> dict[str, bool]:
+    """Clear the latch of a car that stays plugged in but needs energy again.
+
+    A SoC below the target alone does not count: some cars report the value from plug-in.
+    """
+    out = {cid: True for cid, flag in fulfilled.items() if flag}
+    for cid, ctx in charging_contexts.items():
+        if cid in out and _asks_for_more(ctx, reached.get(cid) or {}):
+            out.pop(cid)
+    return out
+
+
+def sync_plug_cycle_reached(
+    reached: dict[str, dict],
+    fulfilled: dict[str, bool],
+    charging_contexts: dict[str, dict],
+) -> dict[str, dict]:
+    """Charge limit and SoC at the time each latch was set (compared by ``_asks_for_more``)."""
+    out: dict[str, dict] = {}
+    for cid in fulfilled:
+        ctx = charging_contexts.get(cid) or {}
+        now = {key: ctx[key] for key in ("limit_soc", "actual_soc") if ctx.get(key) is not None}
+        out[cid] = {**now, **(reached.get(cid) or {})}
+    return out
 
 
 def drop_stale_plug_cycle_latch(
@@ -213,6 +263,23 @@ def parse_open_charging_deadline(
     return _parse_deadline(open_deadlines.get(str(consumer_id)))
 
 
+def _update_session(sessions: dict[str, dict], cid: str, ctx: dict) -> None:
+    """Creates the session of ``cid`` or updates its target and deadline."""
+    target = round(float(ctx["target_kwh"]), 3)
+    soc_remaining = ctx.get("plugged_in") is True and not ctx.get("soc_unknown")
+    session = sessions.setdefault(cid, {"target_kwh": target, "delivered_kwh": 0.0})
+    session["target_kwh"] = healed_session_target_kwh(
+        float(session.get("target_kwh") or 0.0),
+        float(session.get("delivered_kwh") or 0.0),
+        target,
+        soc_remaining=soc_remaining,
+        soc_based=bool(session.get("soc_based")),
+    )
+    session["deadline"] = ctx["deadline"].isoformat(timespec="seconds")
+    if soc_remaining:
+        session["soc_based"] = True
+
+
 def sync_charging_sessions(
     sessions: dict[str, dict],
     charging_contexts: dict[str, dict],
@@ -234,25 +301,7 @@ def sync_charging_sessions(
             continue
         if cid in latched and ctx.get("plugged_in") is True:
             continue
-        deadline = ctx["deadline"]
-        target = round(float(ctx["target_kwh"]), 3)
-        dl_iso = deadline.isoformat(timespec="seconds")
-        if cid in sessions:
-            prev = float(sessions[cid].get("target_kwh") or 0.0)
-            delivered = float(sessions[cid].get("delivered_kwh") or 0.0)
-            sessions[cid]["target_kwh"] = healed_session_target_kwh(
-                prev,
-                delivered,
-                target,
-                plugged_in=ctx.get("plugged_in") is True,
-            )
-            sessions[cid]["deadline"] = dl_iso
-        else:
-            sessions[cid] = {
-                "target_kwh": target,
-                "delivered_kwh": 0.0,
-                "deadline": dl_iso,
-            }
+        _update_session(sessions, cid, ctx)
     return fulfilled_from_purge
 
 
@@ -261,14 +310,20 @@ def charging_session_remaining_kwh(
     *,
     daily_target: float,
     delivered_kwh: float,
+    session: dict | None = None,
 ) -> float:
     """Energy still needed for MILP.
+
+    ``ctx.soc_unknown`` (plug signal, but no SoC of the car): the target is the energy of the
+    whole session, so the booked energy counts against it.
 
     Plugged-in ctx.target_kwh is already Ist-SOC remaining. Subtracting booked
     delivery again double-counts the same energy (dump 20260813_075350).
     """
     target = max(0.0, float(daily_target))
-    if (ctx or {}).get("plugged_in") is True:
+    if (ctx or {}).get("soc_unknown"):
+        target = float((session or {}).get("target_kwh") or target)
+    elif (ctx or {}).get("plugged_in") is True:
         return target
     return max(0.0, target - float(delivered_kwh))
 
@@ -375,6 +430,8 @@ def normalize_consumer_state(
     """
     current = now or planning_now()
     sessions, fulfilled, open_deadlines = _coerce_flag_maps(raw)
+    reached = dict(raw.get("plug_cycle_reached") or {})
+    fulfilled = drop_latch_on_new_demand(fulfilled, charging_contexts or {}, reached)
     fulfilled, open_deadlines = _sync_session_flags(
         sessions,
         fulfilled,
@@ -390,5 +447,11 @@ def normalize_consumer_state(
         "charging_sessions": sessions,
         "generic_flex_run": generic_flex_run,
         "plug_cycle_fulfilled": fulfilled,
+        "plug_cycle_reached": sync_plug_cycle_reached(
+            reached, fulfilled, charging_contexts or {}
+        ),
         "open_charging_deadlines": open_deadlines,
+        # Carried house state of the heat pumps (``thermal_live_carry``): no daily reset.
+        **({"house_states": raw["house_states"]} if raw.get("house_states") else {}),
+        "last_booking_at": raw.get("last_booking_at"),
     }
