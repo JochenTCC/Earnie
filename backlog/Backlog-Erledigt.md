@@ -2,6 +2,19 @@
 
 Archive of completed work. Open todos → [Backlog.md](Backlog.md) · Bugfixes → [Backlog-Bugfixes.md](Backlog-Bugfixes.md).
 
+### Bugfix — Simulation does not start for a house without heating and battery (2026-12-25, `release/2.8`)
+
+- [x] **Simulation does not start for a house without heating and battery** `[fix]` *(found 2026-12-21 on `main`; decided 2026-12-21 to fix it in 2.8 too)*: `scripts/run_backtesting.py` ended with a circular import (`data.market_prices` → `data.ols_forecaster` → `optimizer` → `data.price_forecast_live` → `data.market_prices`). The price source names moved to `data/price_sources.py`, which imports nothing from Earnie. From `fc64375f` on `main`, without the setup assistant part, which 2.8 does not have. Test: `tests/test_simulation_start_without_heating_and_battery.py`.
+
+### Inverter form: own control labels, type help, PV form hint (2026-12-10)
+
+- [x] **Inverter form: control labels and type hints read like battery settings (found 2026-11-12 in tester support):** in the Hauskonfigurator (`ui/planning_inverter_form.py::_render_inv_choice_fields`) the inverter "Steuerbarkeit" select reuses the battery labels `house_config/battery_control.py::CONTROL_LABELS_DE` ("Voll steuerbar (Zwangsladen/-entladen)", "Nur Grenzen (Automatik / Entladesperre)", "Nur lesen (Eigenverbrauch, keine Setpoints)"). For an inverter, control means the AC power limit (`inv.{id}.set_inv_ac_power_limit`, required on EHAL-Com for `full` / `limits_only`), so testers cannot tell that "Nur lesen" is the choice when they do not want curtailment. Related confusion in the same report:
+  - The type "Batterie-WR (AC-gekoppelt)" was chosen for a PV string inverter whose AC surplus charges the house battery through the hybrid inverter; the type help (`battery = AC-gekoppelte Batterie`) does not say that it means a battery inverter without PV.
+  - The PV field inverter select (`ui/planning_pv_form.py::_pv_capable_inverters`) silently hides battery inverters, so the second inverter was missing there without a hint.
+  - Fix: own inverter labels (e.g. full = PV curtailment via AC limit, read_only = no AC limit / no curtailment), clearer type help, and a caption under the PV field select when battery inverters are hidden. User docs (`docs/konfiguration/batterie-pv.md`, Hauskonfigurator pages) in the same change.
+  - **Done (2026-12-10, `main`, for 2.8.1):** the inverter form has its own Steuerbarkeit options: „Abregelbar (Earnie setzt das AC-Limit)“ (`full`) and „Nur lesen (keine Abregelung durch Earnie)“ (`read_only`), with help on `set_inv_ac_power_limit`. `limits_only` writes nothing on an inverter (only `full` gets AC limit writes, `optimizer/inv_ac_power_limit.py`), so the form offers it only while it is the stored value (maintainer decision 2026-12-10). Type „Batterie-WR (AC-gekoppelt, ohne PV)“ with a type help that names the PV-string case; the PV form names hidden battery inverters in a caption under its inverter select. User docs `docs/konfiguration/batterie-pv.md` (`type`, `control`). Tests: `tests/apptest/test_inverter_control_labels_apptest.py`.
+  - **Not changed (maintainer decision 2026-12-10):** `ehal/required_signals.required_kinds_for_inverter` still requires `set_inv_ac_power_limit` for `limits_only`, although nothing writes it.
+
 ### Version 2.8.0 — official release (2026-12-09)
 
 - Official release of the 2.8 line from `release/2.8` (`v2.8.0` on `dd3bc1e7`, `targets: both`; release run 48324319281, `promote` and `publish_ha_addon` green). GitHub Release marked Latest, GHCR `:latest` and `:next` = `2.8.0`, HA add-on "Earnie" offers the update; `streamlitcloud` reset to `dd3bc1e7`, the demo journey (workflow *UI journey (Streamlit demo)*) passed against 2.8.0. Release notes: `.github/release-notes/v2.8.0.md` (approved 2026-12-03, rc fixes added 2026-12-09). The maintainer's NAS runs 2.8.0 (2026-12-10).

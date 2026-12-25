@@ -5,11 +5,6 @@ import os
 
 import streamlit as st
 
-from house_config.battery_control import (
-    BATTERY_CONTROL_VALUES,
-    CONTROL_LABELS_DE,
-    DEFAULT_BATTERY_CONTROL,
-)
 from house_config.entity_id_lock import (
     ID_PROVISIONAL_LABEL_KEY,
     is_id_locked,
@@ -19,6 +14,7 @@ from house_config.inverter import (
     AC_GRID_TIED,
     AC_ISLAND,
     DEFAULT_AC_CONNECTION,
+    DEFAULT_INVERTER_CONTROL,
     DEFAULT_INVERTER_EFFICIENCY,
     DEFAULT_INVERTER_TYPE,
     INVERTER_TYPE_BATTERY,
@@ -61,8 +57,45 @@ _NEW_DRAFT_KEY = "planning_inv::__new__"
 _TYPE_LABELS_DE = {
     INVERTER_TYPE_HYBRID: "Hybrid (PV + Batterie)",
     INVERTER_TYPE_PV_STRING: "PV-String (nur PV)",
-    INVERTER_TYPE_BATTERY: "Batterie-WR (AC-gekoppelt)",
+    INVERTER_TYPE_BATTERY: "Batterie-WR (AC-gekoppelt, ohne PV)",
 }
+_TYPE_HELP_DE = (
+    "Hybrid = PV-Module und Batterie am selben Gerät (DC). "
+    "PV-String = nur PV-Module, auch wenn sein AC-Überschuss eine Hausbatterie "
+    "über einen anderen Wechselrichter lädt. "
+    "Batterie-WR = AC-gekoppelter Wechselrichter einer Batterie ohne PV-Eingang; "
+    "er steht im PV-Formular nicht zur Auswahl."
+)
+# Inverter controllability means PV curtailment via ``set_inv_ac_power_limit``; Earnie
+# writes it only for ``full``. ``limits_only`` writes nothing on an inverter, so the
+# form offers it only to show a value that is already stored.
+_INV_CONTROL_LABELS_DE = {
+    "full": "Abregelbar (Earnie setzt das AC-Limit)",
+    "read_only": "Nur lesen (keine Abregelung durch Earnie)",
+    "limits_only": "Nur Grenzen (wirkt beim Wechselrichter wie „Nur lesen“)",
+}
+_INV_CONTROL_OFFERED = ("full", "read_only")
+_INV_CONTROL_HELP_DE = (
+    "Abregelbar: Earnie senkt das AC-Limit des Wechselrichters "
+    "(set_inv_ac_power_limit), wenn der Plan PV abregelt, sonst schreibt es die "
+    "Nennleistung (nur netzgekoppelte Wechselrichter). "
+    "Nur lesen: Earnie schreibt kein AC-Limit und regelt diese PV nie ab."
+)
+
+
+def inverter_control_options(current_label: object) -> list[str]:
+    """Select options for the inverter's Steuerbarkeit.
+
+    ``full`` and ``read_only`` always; ``limits_only`` only while it is the stored
+    value, so opening an old configuration neither hides nor changes it.
+    """
+    options = [_INV_CONTROL_LABELS_DE[v] for v in _INV_CONTROL_OFFERED]
+    limits_label = _INV_CONTROL_LABELS_DE["limits_only"]
+    if current_label == limits_label:
+        options.append(limits_label)
+    return options
+
+
 _AC_LABELS_DE = {
     AC_GRID_TIED: "Netzgekoppelt (Hausbus)",
     AC_ISLAND: "Insel (nur angeschlossene Verbraucher, nicht Haus-AC-Bus)",
@@ -92,7 +125,7 @@ def new_inverter_template(
             "label": allocate_unique_label("Haupt-Wechselrichter", inverters),
             "type": DEFAULT_INVERTER_TYPE,
             "ac_connection": DEFAULT_AC_CONNECTION,
-            "control": DEFAULT_BATTERY_CONTROL,
+            "control": DEFAULT_INVERTER_CONTROL,
         }
     source_label = str(source.get("label") or source.get("id") or "Wechselrichter").strip()
     out = {
@@ -101,7 +134,7 @@ def new_inverter_template(
         "ac_connection": str(
             source.get("ac_connection") or DEFAULT_AC_CONNECTION
         ).strip().lower(),
-        "control": str(source.get("control") or DEFAULT_BATTERY_CONTROL).strip().lower(),
+        "control": str(source.get("control") or DEFAULT_INVERTER_CONTROL).strip().lower(),
         "efficiency": float(
             source.get("efficiency")
             if source.get("efficiency") not in (None, "")
@@ -149,7 +182,7 @@ def _seed_inv_widget_state(session_scope: str, existing: dict) -> None:
         label = str(existing.get("label", "Haupt-Wechselrichter"))
         inv_type = str(existing.get("type") or DEFAULT_INVERTER_TYPE).strip().lower()
         ac = str(existing.get("ac_connection") or DEFAULT_AC_CONNECTION).strip().lower()
-        control = str(existing.get("control") or DEFAULT_BATTERY_CONTROL).strip().lower()
+        control = str(existing.get("control") or DEFAULT_INVERTER_CONTROL).strip().lower()
         max_ac = _optional_kw(existing, "max_ac_power_kw")
         max_pv = _optional_kw(existing, "max_pv_input_kw")
         max_charge = _optional_kw(existing, "max_ac_charge_kw")
@@ -162,7 +195,7 @@ def _seed_inv_widget_state(session_scope: str, existing: dict) -> None:
         label = allocate_unique_label("Haupt-Wechselrichter", list_inverters())
         inv_type = DEFAULT_INVERTER_TYPE
         ac = DEFAULT_AC_CONNECTION
-        control = DEFAULT_BATTERY_CONTROL
+        control = DEFAULT_INVERTER_CONTROL
         max_ac = None
         max_pv = None
         max_charge = None
@@ -171,8 +204,8 @@ def _seed_inv_widget_state(session_scope: str, existing: dict) -> None:
         inv_type = DEFAULT_INVERTER_TYPE
     if ac not in _AC_VALUES:
         ac = DEFAULT_AC_CONNECTION
-    if control not in BATTERY_CONTROL_VALUES:
-        control = DEFAULT_BATTERY_CONTROL
+    if control not in _INV_CONTROL_LABELS_DE:
+        control = DEFAULT_INVERTER_CONTROL
     st.session_state[_scoped_key(session_scope, "planning_inv_label")] = label
     if session_scope == "__new__" or (existing and not is_id_locked(existing)):
         if existing:
@@ -185,7 +218,7 @@ def _seed_inv_widget_state(session_scope: str, existing: dict) -> None:
     ]
     st.session_state[_scoped_key(session_scope, "planning_inv_ac")] = _AC_LABELS_DE[ac]
     st.session_state[_scoped_key(session_scope, "planning_inv_control")] = (
-        CONTROL_LABELS_DE[control]
+        _INV_CONTROL_LABELS_DE[control]
     )
     st.session_state[_scoped_key(session_scope, "planning_inv_efficiency")] = efficiency
     st.session_state[_scoped_key(session_scope, "planning_inv_max_ac")] = (
@@ -303,7 +336,7 @@ def _render_inv_choice_fields(session_scope: str) -> tuple[str, str, str, str]:
         "Typ",
         options=[_TYPE_LABELS_DE[v] for v in _TYPE_VALUES],
         key=_scoped_key(session_scope, "planning_inv_type"),
-        help="hybrid = PV+Batterie DC; pv_string = nur PV; battery = AC-gekoppelte Batterie.",
+        help=_TYPE_HELP_DE,
     )
     label_to_type = {v: k for k, v in _TYPE_LABELS_DE.items()}
     inv_type = label_to_type.get(str(type_label), DEFAULT_INVERTER_TYPE)
@@ -318,14 +351,15 @@ def _render_inv_choice_fields(session_scope: str) -> tuple[str, str, str, str]:
     )
     label_to_ac = {v: k for k, v in _AC_LABELS_DE.items()}
     ac = label_to_ac.get(str(ac_label), DEFAULT_AC_CONNECTION)
-    control_labels = [CONTROL_LABELS_DE[v] for v in sorted(BATTERY_CONTROL_VALUES)]
+    control_key = _scoped_key(session_scope, "planning_inv_control")
     control_label = labeled_selectbox(
         "Steuerbarkeit",
-        options=control_labels,
-        key=_scoped_key(session_scope, "planning_inv_control"),
+        options=inverter_control_options(st.session_state.get(control_key)),
+        key=control_key,
+        help=_INV_CONTROL_HELP_DE,
     )
-    label_to_control = {v: k for k, v in CONTROL_LABELS_DE.items()}
-    control = label_to_control.get(str(control_label), DEFAULT_BATTERY_CONTROL)
+    label_to_control = {v: k for k, v in _INV_CONTROL_LABELS_DE.items()}
+    control = label_to_control.get(str(control_label), DEFAULT_INVERTER_CONTROL)
     return label, inv_type, ac, control
 
 
