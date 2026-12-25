@@ -7,6 +7,7 @@ A trace type or a call that is not covered raises.
 """
 from __future__ import annotations
 
+import json
 import math
 from datetime import date, datetime
 from typing import Any, Iterable
@@ -188,6 +189,9 @@ class Figure:
 
     def to_plotly_json(self) -> dict[str, Any]:
         return {"data": plain(self.data), "layout": plain(self.layout)}
+
+    def to_json(self) -> str:
+        return json.dumps(self.to_plotly_json())
 
 
 def make_subplots(

@@ -185,7 +185,7 @@ def test_write_needs_the_header_and_valid_input(web_server, monkeypatch):
     ):
         status, answer = write(bad, X_Earnie_Web="1")
         assert status == 422 and json.loads(answer)["error"], bad
-    assert write({**good, "x": "y" * 5000}, X_Earnie_Web="1")[0] == 413
+    assert write({**good, "x": "y" * server.MAX_BODY_BYTES}, X_Earnie_Web="1")[0] == 413
     assert saved == []
     assert write(good, X_Earnie_Web="1") == (200, b'{"title":"x"}')
     assert len(saved) == 1

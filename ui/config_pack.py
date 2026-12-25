@@ -4,7 +4,7 @@ from __future__ import annotations
 import logging
 import zipfile
 
-import streamlit as st
+from ui.frontend import st
 
 from runtime_store.config_pack import (
     build_config_pack_bytes,
@@ -21,6 +21,12 @@ _EDITOR_SESSION_PREFIXES = (
     "planning_pv_",
     "planning_battery_",
     "_auto_persist_fp::",
+)
+
+
+PACK_CAPTION = (
+    "JSON-Konfiguration und CSV-Uploads als ZIP (ohne .env / Zugangsdaten) — "
+    "als Backup oder zum Umzug auf ein anderes Gerät."
 )
 
 
@@ -90,10 +96,7 @@ def build_config_pack_for_sidebar() -> bytes | None:
 def render_config_pack_controls() -> None:
     """Export on request only: the pack zips every upload, too costly for each rerun."""
     st.markdown("#### Konfiguration sichern / laden")
-    st.caption(
-        "JSON-Konfiguration und CSV-Uploads als ZIP (ohne .env / Zugangsdaten) — "
-        "als Backup oder zum Umzug auf ein anderes Gerät."
-    )
+    st.caption(PACK_CAPTION)
     if st.button(
         "Konfigurations-ZIP erstellen",
         key="config_pack_build_btn",

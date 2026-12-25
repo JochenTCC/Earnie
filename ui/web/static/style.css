@@ -27,7 +27,7 @@ p { margin: 6px 0; }
 label { display: block; }
 label.switch { display: flex; gap: 8px; align-items: baseline; }
 input, select, button { font: inherit; color: inherit; }
-input[type=time], input[type=date], input[type=number], select { min-height: 38px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+input[type=time], input[type=date], input[type=number], input[type=text], textarea, select { min-height: 38px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
 input[type=checkbox] { width: 18px; height: 18px; flex: none; }
 button { min-height: 38px; padding: 4px 14px; border: 1px solid var(--line); border-radius: 6px; background: #fff; cursor: pointer; }
 button:disabled, input:disabled { opacity: .45; cursor: default; }
@@ -52,3 +52,13 @@ footer .unbound { color: #c62828; }
 .starts label { display: flex; gap: 12px; align-items: center; min-height: 38px; font-weight: 600; cursor: pointer; }
 .starts .ranking { letter-spacing: 1px; white-space: nowrap; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+input[type=text], textarea { display: block; width: 100%; }
+input[type=file] { display: block; max-width: 100%; margin-top: 4px; }
+h4 { margin: 8px 0 4px; font-size: 1rem; }
+pre { overflow: auto; max-height: 60vh; margin: 8px 0; padding: 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--page); font-size: .8rem; line-height: 1.4; }
+.levels { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.facts td { padding: 4px 24px 4px 0; border-top: 1px solid var(--line); }
+.facts td + td { text-align: right; padding-right: 0; }
+footer .sponsor { display: inline-block; padding: 6px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--text); text-decoration: none; }
+code, .caption { overflow-wrap: anywhere; }
+.facts { border-collapse: collapse; }

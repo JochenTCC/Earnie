@@ -384,6 +384,181 @@ $('devices-stars-form').addEventListener('submit', (e) => {
   saveDevice({ kind: 'device_stars', ...Object.fromEntries(values) });
 });
 
+// --- optimizer service -----------------------------------------------------------------------
+
+// Set the text only when it changed: a redraw would take away the user's selection and scroll position.
+const setText = (element, text) => { if (element.textContent !== (text ?? '')) element.textContent = text ?? ''; };
+const setHtml = (element, html) => { if (element.shown !== html) { element.shown = html; element.innerHTML = html; } };
+
+function showService(data) {
+  setText($('service-title'), data.title);
+  setHtml($('service-help'), paragraphs(data.help.split('\n\n')));
+  show($('service-ehal'), data.error);
+  $('service-status').innerHTML = markdown(data.status);
+  Object.assign($('service-recompute'), { textContent: data.recompute.label, disabled: !data.recompute.enabled });
+  setText($('service-recompute-help'), data.recompute.help);
+  Object.assign($('service-silent'), { checked: data.silent.on, disabled: data.silent.disabled });
+  setText($('service-silent-label'), data.silent.label);
+  setHtml($('service-silent-caption'), markdown(data.silent.caption));
+  $('service-performance').innerHTML = paragraphs(data.performance.lines);
+  show($('service-performance-warning'), data.performance.warning);
+  setText($('service-log-title'), `Dienst-Log: letzte ${data.log.lines} Zeilen`);
+  setText($('service-log-path'), `Pfad: ${data.log.path} · Auto-Aktualisierung alle ${state.meta.status_sec} s`);
+  if (!$('service-log-levels').firstChild) {
+    $('service-log-levels').innerHTML = data.log.levels.map((level) =>
+      `<label class="switch"><input type="checkbox" value="${level}"${data.log.shown.includes(level) ? ' checked' : ''}> ${level}</label>`).join('');
+  }
+  const usage = data.usage;
+  Object.assign($('usage-on'), { checked: usage.on, disabled: usage.disabled });
+  setText($('usage-label'), usage.label);
+  setHtml($('usage-caption'), markdown(usage.caption));
+  setText($('usage-help'), usage.help);
+  setText($('usage-fields'), usage.fields);
+  show($('usage-error'), usage.error);
+  $('usage-preview').hidden = !usage.preview;
+  setText($('usage-preview'), usage.preview);
+  setHtml($('usage-points'), markdown(usage.points));
+  setHtml($('points-caption'), markdown(data.points.caption));
+  show($('points-error'), data.points.error);
+  setText($('points-total'), data.points.total === null ? '' : String(data.points.total));
+  setHtml($('points-rows'), data.points.rows.map(([label, count]) => `<tr><td>${escapeHtml(label)}</td><td>${count}</td></tr>`).join(''));
+}
+
+const loadService = async () => showService(await api('api/service/page'));
+
+async function loadServiceLog() {
+  if (!$('service-log').open) return;
+  const levels = [...$('service-log-levels').querySelectorAll('input:checked')].map((box) => box.value);
+  const data = await api(`api/service/log?levels=${levels}`);
+  const box = $('service-log-text');
+  const atEnd = box.scrollTop + box.clientHeight >= box.scrollHeight - 5; // also true for the first text
+  show($('service-log-note'), data.note);
+  box.hidden = data.text === null;
+  setText(box, data.text);
+  if (atEnd) box.scrollTop = box.scrollHeight;
+}
+
+async function saveService(change) {
+  try {
+    const data = await post(change);
+    showService(data);
+    show($('service-error'), null);
+    show($('service-message'), data.message);
+    if (data.restarting) await waitForRestart();
+  } catch (error) {
+    await loadService().catch(() => {});
+    show($('service-message'), null);
+    show($('service-error'), error.message);
+  }
+}
+
+// Earnie is back when it answers with another start number; the page then loads anew.
+async function waitForRestart() {
+  state.restarting = true;
+  schedule();
+  for (const button of document.querySelectorAll('main button')) button.disabled = true;
+  for (let tries = 0; tries < 150; tries++) {
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+    const meta = await api('api/meta').catch(() => null);
+    if (meta && meta.boot !== state.meta.boot) { location.reload(); return; }
+  }
+  show($('offline'), 'Earnie antwortet seit 5 Minuten nicht. Bitte im Log nachsehen.');
+}
+
+$('service-restart').addEventListener('click', () => saveService({ kind: 'restart' }));
+$('service-recompute').addEventListener('click', () => saveService({ kind: 'recompute' }));
+$('service-silent').addEventListener('change', (e) => saveService({ kind: 'silent', on: e.target.checked }));
+$('usage-on').addEventListener('change', (e) => saveService({ kind: 'usage_ping', on: e.target.checked }));
+for (const [id, event] of [['service-log', 'toggle'], ['service-log-levels', 'change'], ['service-log-refresh', 'click']]) $(id).addEventListener(event, () => run(loadServiceLog));
+
+// --- backup, support package, contact ---------------------------------------------------------
+
+async function loadBackup() {
+  const data = await api('api/backup/page');
+  setHtml($('pack-caption'), markdown(data.pack));
+  setHtml($('support-config-caption'), markdown(data.config_only));
+  setHtml($('support-full-caption'), markdown(data.full));
+  setText($('support-history-label'), data.history.label);
+  setText($('support-history-help'), data.history.help);
+  setHtml($('contact-caption'), markdown(data.contact));
+  setHtml($('contact-private'), markdown(data.private));
+  setHtml($('contact-type'), data.kinds.map((kind) => `<option>${escapeHtml(kind)}</option>`).join(''));
+  setText($('sponsor-label'), data.sponsor.label);
+  $('sponsor-off').checked = data.sponsor.on;
+}
+
+// One action at a time; its button waits, its failure is shown at the top.
+async function backupAction(button, action) {
+  button.disabled = true;
+  show($('backup-error'), null);
+  show($('backup-message'), null);
+  try {
+    await action();
+  } catch (error) {
+    show($('backup-error'), error.message);
+    $('backup-error').scrollIntoView({ block: 'center' });
+  } finally {
+    if (!state.restarting) button.disabled = false;
+  }
+}
+
+async function download(path, options) {
+  let response;
+  try { response = await fetch(path, options); } catch { throw new Error('Keine Verbindung zu Earnie.'); }
+  if (!response.ok) throw new Error((await response.json()).error);
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(await response.blob());
+  link.download = /filename="(.+?)"/.exec(response.headers.get('Content-Disposition'))[1];
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+}
+
+const upload = (body) => ({ method: 'POST', headers: { 'Content-Type': 'application/octet-stream', 'X-Earnie-Web': '1' }, body });
+function supportRequest() {
+  const files = [...$('support-files').files];
+  if (files.reduce((sum, file) => sum + file.size, 0) > 24 * 1024 * 1024) throw new Error('Die Anhänge sind zusammen größer als 24 MB.');
+  const head = { title: $('support-title').value, symptom: $('support-symptom').value, full_history: $('support-history').checked, files: files.map((file) => [file.name, file.size]) };
+  return upload(new Blob([JSON.stringify(head), '\n', ...files]));
+}
+
+$('pack-download').addEventListener('click', (e) => backupAction(e.target, () => download('api/backup/config.zip')));
+$('pack-file').addEventListener('change', (e) => { $('pack-import').disabled = !e.target.files.length; });
+$('pack-import').addEventListener('click', (e) => backupAction(e.target, async () => {
+  const [file] = $('pack-file').files;
+  if (file.size > 25 * 1024 * 1024) throw new Error('Die Datei ist größer als 25 MB.');
+  if (!confirm('Die Konfiguration aus der Datei ersetzt die jetzige, danach startet Earnie neu. Fortfahren?')) return;
+  const data = await api('api/backup/import', upload(file));
+  show($('backup-message'), data.message);
+  $('backup-message').scrollIntoView({ block: 'center' });
+  await waitForRestart();
+}));
+$('support-config').addEventListener('click', (e) => backupAction(e.target, () => download('api/support/config', supportRequest())));
+$('support-full').addEventListener('click', (e) => backupAction(e.target, async () => {
+  $('support-done').hidden = true;
+  const data = await api('api/support/full', supportRequest());
+  $('support-done').innerHTML = `${markdown(data.message)}${data.note ? `<br>${markdown(data.note)}` : ''}<br><a download href="api/support/package?name=${encodeURIComponent(data.name)}">Support-Paket herunterladen</a> (${(data.size / 1048576).toLocaleString('de-DE', { maximumFractionDigits: 1 })} MB)`;
+  $('support-done').hidden = false;
+}));
+const contact = () => post({ kind: 'contact', type: $('contact-type').value, topic: $('contact-topic').value, text: $('contact-text').value });
+$('contact-issue').addEventListener('click', (e) => {
+  const tab = window.open('about:blank'); // opened by the click itself, else the browser blocks it
+  backupAction(e.target, async () => {
+    try {
+      const { issue } = await contact();
+      if (!tab) throw new Error('Der Browser hat das neue Fenster blockiert.');
+      tab.opener = null;
+      tab.location.href = issue;
+    } catch (error) { tab?.close(); throw error; }
+  });
+});
+$('contact-mail').addEventListener('click', (e) => backupAction(e.target, async () => { location.href = (await contact()).mail; }));
+$('sponsor-off').addEventListener('change', (e) => backupAction(e.target, async () => {
+  await post({ kind: 'sponsor_opt_out', on: e.target.checked });
+  state.meta = await api('api/meta');
+  showFrame();
+  markPage();
+}));
+
 // --- pages and refresh -----------------------------------------------------------------------
 
 async function run(load, ...args) {
@@ -403,36 +578,43 @@ async function loadNotices() {
   $('shell-notices').innerHTML = list.map((n) => `<p class="notice ${escapeHtml(n.kind)}">${markdown(n.text)}</p>`).join('');
 }
 
-const TITLES = { cockpit: '🏡 Cockpit', monitor: '🔋 Monitor', devices: '🔌 Manuelle Geräte' };
+const TITLES = { cockpit: '🏡 Cockpit', monitor: '🔋 Monitor', devices: '🔌 Manuelle Geräte', service: '🛠️ Optimierer-Dienst', backup: '💾 Sichern' };
 function showFrame() {
-  const { pages, attribution, links } = state.meta;
+  const { pages, attribution, links, sponsor } = state.meta;
   $('pages').innerHTML = pages.map((page) => `<a href="#${page}">${TITLES[page]}</a>`).join('');
   $('footer').innerHTML = `<p class="${attribution.unofficial ? 'notice warning' : attribution.bound ? 'bound' : 'unbound'}">${markdown(attribution.text)}</p>`
+    + (sponsor ? `<p><a class="sponsor" href="${escapeHtml(sponsor.url)}" title="${escapeHtml(sponsor.help)}" target="_blank" rel="noopener">${escapeHtml(sponsor.label)}</a></p>` : '')
     + `<p>${Object.entries(links).map(([label, url]) => markdown(`[${label}](${url})`)).join(' · ')}</p>`;
 }
 
 const PAGES = {
   cockpit: { status: [loadCockpitLive], charts: [loadCockpitPage, loadCockpitSavings, loadNotices] },
   devices: { status: [], charts: [loadDevices, loadNotices] },
+  service: { status: [loadServiceLog], charts: [loadService, loadNotices] },
+  backup: { status: [], charts: [loadBackup, loadNotices] },
   monitor: { status: [loadMonitorLive], charts: [loadMonitorCharts, loadNotices] },
 };
 const refresh = (kind) => PAGES[state.page][kind].forEach((load) => run(load));
 
 function schedule() {
   state.timers.forEach(clearInterval);
-  state.timers = document.hidden ? [] : [
+  state.timers = document.hidden || state.restarting ? [] : [
     setInterval(() => refresh('status'), state.meta.status_sec * 1000),
     setInterval(() => refresh('charts'), state.meta.charts_sec * 1000),
   ];
 }
 
-async function open() {
-  const wanted = location.hash.slice(1);
-  state.page = state.meta.pages.includes(wanted) ? wanted : state.meta.start_page;
-  for (const page of Object.keys(PAGES)) $(page).hidden = page !== state.page;
+function markPage() {
   for (const link of document.querySelectorAll('nav a')) {
     if (link.hash === `#${state.page}`) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
   }
+}
+
+async function openPage() {
+  const wanted = location.hash.slice(1);
+  state.page = state.meta.pages.includes(wanted) ? wanted : state.meta.start_page;
+  for (const page of Object.keys(PAGES)) $(page).hidden = page !== state.page;
+  markPage();
   // The live line of an EV needs its card.
   await run(PAGES[state.page].charts[0]);
   refresh('status');
@@ -451,9 +633,9 @@ $('window-nav').addEventListener('click', (e) => {
   if (go) run(loadMonitorCharts, go === 'today' ? { segment: 0 } : { go });
 });
 $('nav-date').addEventListener('change', (e) => { if (e.target.value) run(loadMonitorCharts, { date: e.target.value }); });
-window.addEventListener('hashchange', open);
+window.addEventListener('hashchange', openPage);
 // A hidden window asks for nothing; it catches up when it is shown again.
-document.addEventListener('visibilitychange', () => { if (!state.meta) return; schedule(); if (!document.hidden) { refresh('charts'); refresh('status'); } });
+document.addEventListener('visibilitychange', () => { if (!state.meta || state.restarting) return; schedule(); if (!document.hidden) { refresh('charts'); refresh('status'); } });
 
 (async function start() {
   try {
@@ -463,5 +645,5 @@ document.addEventListener('visibilitychange', () => { if (!state.meta) return; s
     return;
   }
   showFrame();
-  await open();
+  await openPage();
 })();

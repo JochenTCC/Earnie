@@ -26,7 +26,7 @@ Wrong values stop the start.
 | --- | --- | --- |
 | 1 | Cockpit, page frame (notices, attribution, links), start without Streamlit | done 2026-12-25 |
 | 2 | Manual devices (`page_devices`, web: `ui/web/devices.py`) | done 2026-12-25 |
-| 3 | Optimizer service (`page_daemon`), logs, backup and support package | open |
+| 3 | Optimizer service (`page_daemon`, web: `ui/web/service.py`) and the sidebar as a page: backup, support package, contact (`ui/web/backup.py`) | done 2026-12-25 |
 | 4 | Smarthome backend (`page_smarthome_backend`) | open |
 | 5 | EHAL-Com (`page_loxone_debug`) | open |
 | 6 | House configurator (`page_house_config`) | open |
@@ -54,9 +54,17 @@ Memory after page 1 (PC lab, started with `EARNIE_UI=web`, right after a browser
 - The star thresholds are read from and written to `config.json` directly; the page uses them at once, the configuration of the running daemon stays as it is.
 - As on the Streamlit page, a plan is used by the next planning run (no extra run is requested), and a plan whose start is no longer in the table cannot be removed; it ends by itself.
 
+## Optimizer service and backup
+
+- **One process:** the page is served by the service it shows, so there is no Start and Stop, only a restart. `ui/web/restart.py` replaces the process by `exec` (same process id, a container goes on). It is refused while a migration is pending, because Earnie would not come up again. The browser waits for another `boot` number in `/api/meta` and loads anew. Not yet tried in a container or on Windows.
+- **Silent mode** is read from and written to `local_settings.json`; a run is requested at once, so the switch does not wait for the next quarter hour (Streamlit page: it does).
+- **Config import** runs in a process of its own (`scripts/import_config_pack.py`): it loads the new configuration to check it, which must not happen in the daemon during a cycle. After a successful import Earnie restarts.
+- **Uploads:** raw bytes, at most 25 MB. A support request is one line of JSON (texts, file names and sizes) followed by the files.
+- **Support package:** the charts of the running window are always included (Streamlit: only when the Monitor was open). When they cannot be built, the package is written without them and the page says why.
+- **Contact form:** Earnie only builds the link to GitHub or the mail; it sends nothing.
+
 ## Left out of the Cockpit
 
 - Example house (see above) and the start page button: without the Monitor there is nothing to choose; in the expert version `ui.start_page` still applies.
-- "Support Earnie" button and contact form: planned with page 3.
 
 There is no login, as in the Streamlit UI: the port belongs in the home network only.

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import logging
 
-import streamlit as st
+from ui.frontend import st
 
 from runtime_store.usage_points import compute_live_points
 
@@ -23,25 +23,34 @@ PART_LABELS = (
 )
 
 
-def _breakdown_rows(result: dict[str, int]) -> list[dict[str, object]]:
+POINTS_CAPTION = (
+    "Grobe Größenkennzahl des **Ist-Szenarios** (PV, Speicher, Wallboxen, "
+    "Wärmepumpen / Klimaanlagen, Heizstab, flexible Großverbraucher). Nur die Gesamtsumme "
+    "kann Teil der Nutzungsstatistik sein. Regel: Betriebs-Doku, Abschnitt "
+    "Nutzungsstatistik. Für private, nicht gewerbliche Selbst-Hoster ist Earnie bis "
+    f"**{FREE_SELF_HOST_POINTS} Earnie-Points** kostenfrei."
+)
+
+
+def points_or_error() -> tuple[dict[str, int] | None, str | None]:
+    try:
+        return compute_live_points(), None
+    except Exception as exc:  # noqa: BLE001 — UI shows the reason instead of a number
+        logger.warning("earnie_points_view: Earnie-Points nicht berechenbar: %s", exc)
+        return None, f"Earnie-Points nicht berechenbar: {exc}"
+
+
+def breakdown_rows(result: dict[str, int]) -> list[dict[str, object]]:
     return [{"Bereich": label, "Punkte": int(result[key])} for key, label in PART_LABELS]
 
 
 def render_earnie_points() -> None:
     """Subheader, total and breakdown; a calculation error is shown, never hidden."""
     st.subheader("Earnie-Points dieser Anlage")
-    st.caption(
-        "Grobe Größenkennzahl des **Ist-Szenarios** (PV, Speicher, Wallboxen, "
-        "Wärmepumpen / Klimaanlagen, Heizstab, flexible Großverbraucher). Nur die Gesamtsumme "
-        "kann Teil der Nutzungsstatistik sein. Regel: Betriebs-Doku, Abschnitt "
-        "Nutzungsstatistik. Für private, nicht gewerbliche Selbst-Hoster ist Earnie bis "
-        f"**{FREE_SELF_HOST_POINTS} Earnie-Points** kostenfrei."
-    )
-    try:
-        result = compute_live_points()
-    except Exception as exc:  # noqa: BLE001 — UI shows the reason instead of a number
-        logger.warning("earnie_points_view: Earnie-Points nicht berechenbar: %s", exc)
-        st.warning(f"Earnie-Points nicht berechenbar: {exc}")
+    st.caption(POINTS_CAPTION)
+    result, error = points_or_error()
+    if result is None:
+        st.warning(error)
         return
     st.metric("Earnie-Points gesamt", int(result["total"]))
-    st.table(_breakdown_rows(result))
+    st.table(breakdown_rows(result))

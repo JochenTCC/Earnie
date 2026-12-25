@@ -25,7 +25,7 @@ def build_mailto_url(topic: str, description: str) -> str:
     body_parts = [
         (description or "").strip(),
         "",
-        "Bitte das Support-Paket (Seitenleiste → Sichern & Übertragen) "
+        "Bitte das Support-Paket (Sichern & Übertragen) "
         "dieser E-Mail manuell anhängen.",
     ]
     body = "\n".join(body_parts).strip()
@@ -50,16 +50,24 @@ def _render_info_links() -> None:
     )
 
 
+CONTACT_CAPTION = (
+    "Standardweg: **öffentliches** GitHub-Issue. Keine Passwörter, "
+    "Hostnamen, Kundennamen oder vollständigen Config-/Debug-Dumps "
+    "einfügen. Ein Support-Paket (Konfiguration, Logs, Anhänge) gibt es "
+    "unter **Sichern & Übertragen** — es bleibt lokal; nur sichere "
+    "Ausschnitte pasten."
+)
+PRIVATE_CAPTION = (
+    "Nur wenn öffentliche Issues ungeeignet sind: Registry-"
+    "Fingerprint, Zugangsdaten, Support-Paket. "
+    f"Adresse: {SUPPORT_EMAIL}."
+)
+
+
 def _render_contact_inputs() -> tuple[str, str, str]:
     """Art / Thema / Beschreibung; returns them in that order."""
     st.markdown("#### Kontakt")
-    st.caption(
-        "Standardweg: **öffentliches** GitHub-Issue. Keine Passwörter, "
-        "Hostnamen, Kundennamen oder vollständigen Config-/Debug-Dumps "
-        "einfügen. Ein Support-Paket (Konfiguration, Logs, Anhänge) gibt es "
-        "unter **Sichern & Übertragen** — es bleibt lokal; nur sichere "
-        "Ausschnitte pasten."
-    )
+    st.caption(CONTACT_CAPTION)
     kind = st.selectbox(
         "Art",
         options=list(ISSUE_KIND_LABELS),
@@ -72,11 +80,7 @@ def _render_contact_inputs() -> tuple[str, str, str]:
 
 def _render_private_support_expander(topic: str, description: str) -> None:
     with st.expander("Privater Support (Registry / vertraulich)"):
-        st.caption(
-            "Nur wenn öffentliche Issues ungeeignet sind: Registry-"
-            "Fingerprint, Zugangsdaten, Support-Paket. "
-            f"Adresse: {SUPPORT_EMAIL}."
-        )
+        st.caption(PRIVATE_CAPTION)
         private_mailto = build_mailto_url(topic, description)
         st.link_button(
             "Private E-Mail vorbereiten",

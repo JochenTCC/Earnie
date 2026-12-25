@@ -7,7 +7,7 @@ before the page) shows and clears it.
 """
 from __future__ import annotations
 
-import streamlit as st
+from ui.frontend import st
 
 _SESSION_KEY = "_flash_notices"
 _KINDS = ("success", "info", "warning", "error")

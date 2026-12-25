@@ -33,7 +33,8 @@ logger = logging.getLogger(__name__)
 PORT_ENV = "EARNIE_WEB_UI_PORT"
 EXPERT_ENV = "EARNIE_WEB_UI_EXPERT"
 WRITE_HEADER = "X-Earnie-Web"
-MAX_BODY_BYTES = 4096
+MAX_BODY_BYTES = 16 * 1024
+MAX_UPLOAD_BYTES = 25 * 1024 * 1024
 CACHED_ANSWERS = 4
 STATIC_DIR = Path(__file__).parent / "static"
 _STATIC = {
@@ -117,6 +118,19 @@ class Builder:
     def close(self) -> None:
         self._thread.shutdown(wait=False, cancel_futures=True)
 
+    def run_raw(self, request, build: Callable[[], Any]) -> Any:
+        """The result as it is (files), built in the same thread."""
+        return self._thread.submit(self._build_raw, request, build).result()
+
+    @staticmethod
+    def _build_raw(request, build: Callable[[], Any]) -> Any:
+        from ui.web.request import web_request
+
+        with web_request(request):
+            result = build()
+        _return_free_memory()
+        return result
+
     @staticmethod
     def _build(request, build: Callable[[], Any]) -> bytes:
         from ui.web.figure import plain
@@ -167,17 +181,30 @@ class _Handler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:  # noqa: N802
         if not self._host_ok():
             return
-        if urlsplit(self.path).path != "/api/input":
+        from ui.web import backup
+
+        path = urlsplit(self.path).path
+        uploads = {"/api/backup/import": backup.import_config, "/api/support/full": backup.full_package}
+        files = {"/api/support/config": backup.config_only_zip}
+        if path != "/api/input" and path not in uploads and path not in files:
             self._error(404, "Unbekannte Adresse.")
             return
         if self.headers.get(WRITE_HEADER) != "1":
             self._error(403, f"Header {WRITE_HEADER} fehlt.")
             return
         length = self.headers.get("Content-Length") or ""
-        if not length.isdecimal() or int(length) > MAX_BODY_BYTES:
-            self._error(413, "Eingabe ohne Länge oder zu groß.")
+        limit = MAX_BODY_BYTES if path == "/api/input" else MAX_UPLOAD_BYTES
+        if not length.isdecimal() or int(length) > limit:
+            self.close_connection = True
+            self._error(413, f"Eingabe ohne Länge oder größer als {limit // 1024} KB.")
             return
         raw = self.rfile.read(int(length))
+        if path in files:
+            self._send_built_file(lambda: files[path](raw))
+            return
+        if path in uploads:
+            self._guarded(lambda: self.builder.run(self._request({}), lambda: uploads[path](raw)))
+            return
 
         def build():
             from ui.web import payload
@@ -192,10 +219,16 @@ class _Handler(BaseHTTPRequestHandler):
     # --- answers ----------------------------------------------------------------------------
 
     def _answer(self, path: str, params: dict[str, str]) -> None:
-        from ui.web import devices, payload, shell
+        from ui.web import backup, devices, payload, service, shell
 
         if path.startswith("/api/monitor/") and not is_expert():
             self._error(404, f"Den Monitor gibt es nur in der Expertenversion ({EXPERT_ENV}=1).")
+            return
+        if path == "/api/backup/config.zip":
+            self._send_built_file(backup.config_zip)
+            return
+        if path == "/api/support/package":
+            self._send_package(params.get("name", ""))
             return
         plain_answers = {
             "/api/meta": shell.meta,
@@ -203,6 +236,9 @@ class _Handler(BaseHTTPRequestHandler):
             "/api/cockpit/live": payload.cockpit_live,
             "/api/cockpit/page": payload.cockpit_page,
             "/api/devices/page": devices.page,
+            "/api/service/page": service.page,
+            "/api/service/log": lambda: service.log(params),
+            "/api/backup/page": backup.page,
             "/api/monitor/live": payload.monitor_live,
         }
         chart_answers = {
@@ -225,7 +261,7 @@ class _Handler(BaseHTTPRequestHandler):
         headers = {name: self.headers.get(name) or "" for name in ("User-Agent", "Accept-Language")}
         return WebRequest(headers=headers, query_params=params)
 
-    def _guarded(self, build: Callable[[], bytes]) -> None:
+    def _guarded(self, build: Callable[[], Any], send: Callable[[Any], None] | None = None) -> None:
         from runtime_store.optimization_history import HistoryReadError
 
         try:
@@ -237,7 +273,35 @@ class _Handler(BaseHTTPRequestHandler):
             logger.exception("web ui: %s failed", self.path)
             self._error(500, "Interner Fehler, Details stehen im Log.")
         else:
-            self._send(200, body, "application/json; charset=utf-8")
+            (send or self._send_json)(body)
+
+    def _send_json(self, body: bytes) -> None:
+        self._send(200, body, "application/json; charset=utf-8")
+
+    def _send_built_file(self, build: Callable[[], tuple[str, bytes]]) -> None:
+        def send(result: tuple[str, bytes]) -> None:
+            name, data = result
+            self.send_response(200)
+            self._headers("application/zip", len(data), "no-store")
+            self.send_header("Content-Disposition", f'attachment; filename="{name}"')
+            self.end_headers()
+            self.wfile.write(data)
+
+        self._guarded(lambda: self.builder.run_raw(self._request({}), build), send)
+
+    def _send_package(self, name: str) -> None:
+        """Streamed from the file: a package with the whole history can be large."""
+        from ui.web import backup
+
+        def send(path: Path) -> None:
+            with path.open("rb") as file:
+                self.send_response(200)
+                self._headers("application/zip", os.fstat(file.fileno()).st_size, "no-store")
+                self.send_header("Content-Disposition", f'attachment; filename="{path.name}"')
+                self.end_headers()
+                shutil.copyfileobj(file, self.wfile)
+
+        self._guarded(lambda: self.builder.run_raw(self._request({}), lambda: backup.package_path(name)), send)
 
     def _host_ok(self) -> bool:
         if is_local_host(self.headers.get("Host")):

@@ -5,8 +5,6 @@ import re
 from datetime import timedelta
 from pathlib import Path
 
-import streamlit as st
-
 import config
 from runtime_store import run_state
 from runtime_store.optimize_request import (
@@ -25,6 +23,7 @@ from runtime_store.main_daemon import (
 from runtime_store.persist_paths import log_file, resolve_local_settings_json_path
 from runtime_store.shadow.mode import is_shadow_mode
 from settings.system_settings import write_silent_mode_to_local_settings
+from ui.frontend import st
 from ui.number_format import format_decimal
 from ui.flash import flash
 from ui.help_hint import render_page_title_with_help
@@ -39,6 +38,7 @@ _HELP = (
     "sich alle 10 Sekunden."
 )
 
+PAGE_TITLE = "🛠️ Optimierer-Dienst"
 _STATE_LABELS = {
     "running": "läuft",
     "stopped": "gestoppt",
@@ -108,7 +108,7 @@ def read_earnie_log_tail(
     return "\n".join(lines), None
 
 
-def _format_last_run() -> str:
+def format_last_run() -> str:
     state = run_state.load_run_state()
     if not state:
         return "kein Laufzustand vorhanden"
@@ -125,14 +125,34 @@ def _format_last_run() -> str:
     return f"{completed} (vor {format_decimal(age / 3600, 1)} h)"
 
 
-def _render_status(daemon: DaemonStatus) -> None:
+def status_text(daemon: DaemonStatus) -> str:
     label = _STATE_LABELS.get(daemon.state, daemon.state)
     pid_text = str(daemon.pid) if daemon.pid is not None else "—"
-    st.markdown(
+    return (
         f"**Status:** {label}  \n"
         f"**PID:** {pid_text}  \n"
         f"**Lock:** `{daemon.lock_path}`  \n"
-        f"**Letzter Optimierungslauf:** {_format_last_run()}"
+        f"**Letzter Optimierungslauf:** {format_last_run()}"
+    )
+
+
+def _render_status(daemon: DaemonStatus) -> None:
+    st.markdown(status_text(daemon))
+
+
+SILENT_LABEL = "Silent-Modus"
+SILENT_HELP = "Persistiert in runtime/local_settings.json (silent_mode)."
+
+
+def silent_caption(shadow: bool) -> str:
+    if shadow:
+        return (
+            "Shadow-Modus (`EARNIE_SHADOW=1`): Silent-Umschalter deaktiviert — "
+            "keine Sollwert-Schreibzugriffe."
+        )
+    return (
+        "Silent-Modus: keine Sollwert-Schreibzugriffe. "
+        "Loud-Modus: Schreiben nur, solange der Optimierer-Dienst läuft."
     )
 
 
@@ -140,25 +160,16 @@ def _render_silent_mode_toggle() -> None:
     shadow = is_shadow_mode()
     current = bool(config.is_silent_mode())
     st.subheader("Schreibzugriffe")
-    if shadow:
-        st.caption(
-            "Shadow-Modus (`EARNIE_SHADOW=1`): Silent-Umschalter deaktiviert — "
-            "keine Sollwert-Schreibzugriffe."
-        )
-    else:
-        st.caption(
-            "Silent-Modus: keine Sollwert-Schreibzugriffe. "
-            "Loud-Modus: Schreiben nur, solange der Optimierer-Dienst läuft."
-        )
+    st.caption(silent_caption(shadow))
     # The file leads: only a click writes (callback), so a second tab with an old widget
     # value cannot switch the mode back on its next rerun.
     st.session_state["daemon_silent_mode"] = current
     st.toggle(
-        "Silent-Modus",
+        SILENT_LABEL,
         disabled=shadow,
         key="daemon_silent_mode",
         on_change=_save_silent_mode,
-        help="Persistiert in runtime/local_settings.json (silent_mode).",
+        help=SILENT_HELP,
     )
 
 
@@ -254,16 +265,21 @@ def _render_log_section() -> None:
         _render_log_tail_fragment()
 
 
-def _warn_ehal_write_error() -> None:
+def ehal_write_error_text() -> str | None:
     from integrations.ehal_live import load_write_error
 
     ehal_err = load_write_error()
     if not ehal_err:
-        return
-    st.warning(
+        return None
+    return (
         f"EHAL Schreibfehler: {ehal_err.get('message', '?')} "
         f"({', '.join(ehal_err.get('failed_fields') or [])})"
     )
+
+
+def _warn_ehal_write_error() -> None:
+    if text := ehal_write_error_text():
+        st.warning(text)
 
 
 def _render_lifecycle_buttons(*, running: bool, stopped: bool) -> tuple[bool, bool, bool]:
@@ -313,33 +329,38 @@ def _run_lifecycle_actions(*, do_start: bool, do_stop: bool, do_restart: bool) -
         st.error(str(exc))
 
 
+RECOMPUTE_LABEL = "Jetzt neu berechnen"
+RECOMPUTE_DONE = "Neuberechnung angefordert."
+RECOMPUTE_HELP = (
+    "Startet sofort einen Optimierungslauf, statt auf den nächsten "
+    "Viertelstunden-Takt zu warten. Aktiv, sobald eine Konfigurationsdatei "
+    "seit dem letzten Lauf geändert wurde und der Dienst läuft."
+)
+
+
 def _render_recompute_button(*, running: bool) -> None:
     """Ad-hoc run; enabled only when a plan input changed since the last run."""
     changed = running and plan_inputs_changed_since_last_run()
     if st.button(
-        "Jetzt neu berechnen",
+        RECOMPUTE_LABEL,
         disabled=not changed,
         width="stretch",
         key="daemon_recompute",
-        help=(
-            "Startet sofort einen Optimierungslauf, statt auf den nächsten "
-            "Viertelstunden-Takt zu warten. Aktiv, sobald eine Konfigurationsdatei "
-            "seit dem letzten Lauf geändert wurde und der Dienst läuft."
-        ),
+        help=RECOMPUTE_HELP,
     ):
         try:
             request_optimize()
         except OptimizeRequestError as exc:
             st.error(str(exc))
         else:
-            flash("success", "Neuberechnung angefordert.")
+            flash("success", RECOMPUTE_DONE)
             st.rerun()
 
 
 def render() -> None:
     reload_runtime_config()
     render_page_title_with_help(
-        "🛠️ Optimierer-Dienst",
+        PAGE_TITLE,
         _HELP,
         key="daemon_help",
         page_docs_key="optimizer-daemon",

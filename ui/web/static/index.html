@@ -61,6 +61,71 @@
   <div id="devices-reserve"></div>
 </main>
 
+<main id="service" hidden>
+  <h1 id="service-title"></h1>
+  <details class="help"><summary>Was zeigt diese Seite?</summary><div id="service-help"></div></details>
+  <p class="notice error" id="service-error" role="alert" hidden></p>
+  <p class="notice" id="service-message" role="status" hidden></p>
+  <p class="notice warning" id="service-ehal" hidden></p>
+  <section class="card"><p id="service-status"></p>
+    <div class="actions"><button id="service-restart">Neustart</button><button id="service-recompute"></button></div>
+    <p class="caption" id="service-recompute-help"></p></section>
+  <section class="card"><h3>Schreibzugriffe</h3>
+    <label class="switch"><input type="checkbox" id="service-silent"> <span id="service-silent-label"></span></label>
+    <p class="caption" id="service-silent-caption"></p></section>
+  <section class="card"><h3>Rechenleistung</h3><div id="service-performance"></div><p class="notice warning" id="service-performance-warning" hidden></p></section>
+  <details class="card" id="service-log"><summary id="service-log-title"></summary>
+    <p class="caption" id="service-log-path"></p>
+    <div class="levels" id="service-log-levels"></div>
+    <p class="caption" id="service-log-note" hidden></p>
+    <pre id="service-log-text" tabindex="0" aria-label="Dienst-Log"></pre>
+    <div class="actions"><button id="service-log-refresh">Aktualisieren</button></div>
+  </details>
+  <section class="card"><h3>Nutzungsstatistik</h3><p class="caption" id="usage-caption"></p>
+    <label class="switch"><input type="checkbox" id="usage-on"> <span id="usage-label"></span></label>
+    <p class="caption" id="usage-help"></p>
+    <details id="usage-details"><summary>Was wird gesendet?</summary><p class="caption" id="usage-fields"></p>
+      <p class="notice error" id="usage-error" hidden></p><pre id="usage-preview"></pre><p class="caption" id="usage-points"></p></details>
+  </section>
+  <section class="card"><h3>Earnie-Points dieser Anlage</h3><p class="caption" id="points-caption"></p>
+    <p class="notice warning" id="points-error" hidden></p><p class="amount" id="points-total"></p><table class="facts" id="points-rows"></table></section>
+</main>
+
+<main id="backup" hidden>
+  <h1>💾 Sichern &amp; Übertragen</h1>
+  <p class="notice error" id="backup-error" role="alert" hidden></p>
+  <p class="notice" id="backup-message" role="status" hidden></p>
+  <section class="card"><h3>Konfiguration sichern / laden</h3><p class="caption" id="pack-caption"></p>
+    <div class="actions"><button id="pack-download">Konfiguration herunterladen</button></div>
+    <div class="fields"><label>Konfiguration importieren (ZIP) <input type="file" id="pack-file" accept=".zip"></label>
+      <div><button id="pack-import" disabled>Importieren und neu starten</button></div></div>
+  </section>
+  <section class="card"><h3>Support-Paket</h3>
+    <p class="caption">Für Anfragen an den Support. Das ZIP bleibt lokal: an ein öffentliches GitHub-Issue nur sichere Ausschnitte, Vertrauliches per E-Mail (siehe Kontakt unten).</p>
+    <div class="fields">
+      <label>Anhänge (optional, z. B. Screenshots, zusammen höchstens 24 MB) <input type="file" id="support-files" multiple></label>
+      <div><h4>Nur Konfiguration</h4><p class="caption" id="support-config-caption"></p><button id="support-config">Konfiguration + Anhänge herunterladen</button></div>
+      <div><h4>Vollständig (Live-Betrieb)</h4><p class="caption" id="support-full-caption"></p>
+        <label>Titel (optional) <input type="text" id="support-title"></label>
+        <label>Symptom (optional) <textarea id="support-symptom" rows="3"></textarea></label>
+        <label class="switch"><input type="checkbox" id="support-history"> <span id="support-history-label"></span></label>
+        <p class="caption" id="support-history-help"></p>
+        <button id="support-full">Support-Paket erstellen</button>
+        <p id="support-done" role="status" hidden></p></div>
+    </div>
+  </section>
+  <section class="card"><h3>Kontakt</h3><p class="caption" id="contact-caption"></p>
+    <div class="fields">
+      <label>Art <select id="contact-type"></select></label>
+      <label>Thema <input type="text" id="contact-topic"></label>
+      <label>Beschreibung <textarea id="contact-text" rows="5"></textarea></label>
+      <div><button id="contact-issue">GitHub-Issue öffnen</button></div>
+      <details><summary>Privater Support (Registry / vertraulich)</summary><p class="caption" id="contact-private"></p><button id="contact-mail">Private E-Mail vorbereiten</button></details>
+    </div>
+  </section>
+  <section class="card"><label class="switch"><input type="checkbox" id="sponsor-off"> <span id="sponsor-label"></span></label></section>
+</main>
+
 <main id="monitor" class="wide" hidden>
   <h1>🔋 Monitor</h1>
   <div id="notices"></div>

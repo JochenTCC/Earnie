@@ -1,11 +1,12 @@
 """Frame of every web page: pages, version, attribution and the notices above the page."""
 from __future__ import annotations
 
+import time
 from typing import Any
 
 import config
-from runtime_store import config_drift, run_state, version_track
-from ui import live_mode, truth_banner
+from runtime_store import config_drift, run_state, sponsoring, version_track
+from ui import live_mode, sponsor_button, truth_banner
 from ui.doc_links import MANUAL_URL
 from ui.fragment_refresh import charts_fragment_interval_sec, status_fragment_interval_sec
 from ui.info_sidebar import missing_next_month_tariff_text
@@ -13,10 +14,12 @@ from ui.loxone_auth_banner import loxone_auth_notices
 from ui.web.server import is_expert
 
 _downgrade: str | None = None
+# Changes with every start: the browser waits for it after a restart.
+_BOOT = f"{time.time_ns()}"
 
 
 def pages() -> list[str]:
-    return ["cockpit", *(["monitor"] if is_expert() else []), "devices"]
+    return ["cockpit", *(["monitor"] if is_expert() else []), "devices", "service", "backup"]
 
 
 def _attribution() -> dict[str, Any]:
@@ -35,11 +38,17 @@ def _attribution() -> dict[str, Any]:
 def meta() -> dict[str, Any]:
     start = config.get_ui_start_page()
     return {
+        "boot": _BOOT,
         "pages": pages(),
         "start_page": start if start in pages() else "cockpit",
         "status_sec": status_fragment_interval_sec(),
         "charts_sec": charts_fragment_interval_sec(),
         "attribution": _attribution(),
+        "sponsor": None if sponsoring.is_opted_out() else {
+            "label": sponsor_button.SPONSOR_BUTTON_LABEL,
+            "url": sponsoring.SPONSORS_URL,
+            "help": sponsor_button.SPONSOR_HELP,
+        },
         "links": {
             "Benutzer-Handbuch": MANUAL_URL,
             "Website": truth_banner.SITE_URL,

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 
-import streamlit as st
+from ui.frontend import st
 
 from optimizer import solver_index
 from runtime_store import cycle_duration_stats

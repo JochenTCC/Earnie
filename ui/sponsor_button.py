@@ -6,6 +6,10 @@ from runtime_store.sponsoring import SPONSORS_URL, is_opted_out, set_opt_out
 
 SPONSOR_BUTTON_LABEL = "Earnie unterstützen"
 OPT_OUT_LABEL = "Unterstützen-Knopf ausblenden"
+SPONSOR_HELP = (
+    "Freiwillige Unterstützung über GitHub Sponsors. Earnie bleibt "
+    "für alle gleich; es gibt dafür keine Gegenleistung."
+)
 _OPT_OUT_KEY = "sponsor_opt_out_checkbox"
 # st.divider() brings 32px margins; with the 16px element gap the space below the
 # button would be twice the space above it. These margins mirror the navigation
@@ -20,10 +24,7 @@ def render_sponsor_sidebar_button() -> None:
     st.sidebar.link_button(
         SPONSOR_BUTTON_LABEL,
         SPONSORS_URL,
-        help=(
-            "Freiwillige Unterstützung über GitHub Sponsors. Earnie bleibt "
-            "für alle gleich; es gibt dafür keine Gegenleistung."
-        ),
+        help=SPONSOR_HELP,
         width="stretch",
     )
     st.sidebar.markdown(SPONSOR_DIVIDER_HTML, unsafe_allow_html=True)

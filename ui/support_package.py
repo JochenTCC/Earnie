@@ -23,6 +23,18 @@ CONFIG_ONLY_ZIP_PREFIX = "earnie_konfiguration_support"
 CONFIG_PACK_ARCNAME = "earnie_config_pack.zip"
 ATTACHMENTS_ARCDIR = "anhänge"
 
+CONFIG_ONLY_CAPTION = (
+    "Konfigurations-ZIP plus Anhänge, ohne Historie, Logs, hochgeladene CSV-Dateien "
+    "und Passwörter. Hilft nur bei Fragen, die **nicht** den Live-Betrieb betreffen "
+    "(Einrichtung, Hausprofil, Szenarien, Backtesting)."
+)
+FULL_HISTORY_LABEL = "Vollständige Optimierer-Historie beilegen"
+FULL_HISTORY_HELP = (
+    "Standard: nur die Historie der Recorder-Tage. Die vollständige "
+    "Historie macht das Paket deutlich größer; nur beilegen, wenn der "
+    "Support danach fragt."
+)
+
 _SESSION_LIVE_SOC = "support_package_live_soc"
 _SESSION_LAST_PATH = "support_package_last_path"
 _SESSION_ERROR = "support_package_error"
@@ -50,6 +62,9 @@ def build_config_only_bundle_bytes(
 def _attachment_pairs(attachments: list[Any] | None) -> list[tuple[str, bytes]]:
     pairs: list[tuple[str, bytes]] = []
     for uploaded in attachments or []:
+        if isinstance(uploaded, tuple):  # web UI: already name and bytes
+            pairs.append(uploaded)
+            continue
         name = getattr(uploaded, "name", None) or "anhang.bin"
         data = uploaded.getvalue() if hasattr(uploaded, "getvalue") else bytes(uploaded)
         pairs.append((name, data))
@@ -135,11 +150,7 @@ def _render_config_only_download(attachments: list[Any]) -> None:
     from runtime_store.config_pack import build_config_pack_bytes
 
     st.markdown("**Nur Konfiguration**")
-    st.caption(
-        "Konfigurations-ZIP plus Anhänge, ohne Historie, Logs, hochgeladene CSV-Dateien "
-        "und Passwörter. Hilft nur bei Fragen, die **nicht** den Live-Betrieb betreffen "
-        "(Einrichtung, Hausprofil, Szenarien, Backtesting)."
-    )
+    st.caption(CONFIG_ONLY_CAPTION)
     # Built on request only: a pack per rerun of every page cost a full ZIP each time.
     if not st.button(
         "Konfiguration + Anhänge erstellen",
@@ -176,13 +187,9 @@ def _render_full_package(attachments: list[Any]) -> None:
     st.text_input("Titel (optional)", key="support_package_title")
     st.text_area("Symptom (optional)", key="support_package_symptom")
     st.checkbox(
-        "Vollständige Optimierer-Historie beilegen",
+        FULL_HISTORY_LABEL,
         key="support_package_full_history",
-        help=(
-            "Standard: nur die Historie der Recorder-Tage. Die vollständige "
-            "Historie macht das Paket deutlich größer; nur beilegen, wenn der "
-            "Support danach fragt."
-        ),
+        help=FULL_HISTORY_HELP,
     )
     if st.button(
         "Support-Paket erstellen",

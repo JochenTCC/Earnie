@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import logging
 
-import streamlit as st
+from ui.frontend import st
 
 from runtime_store.cloud_demo import is_cloud_demo
 from runtime_store.usage_ping import (
@@ -30,7 +30,17 @@ _DIALOG_INTRO = (
     "Einfluss** auf die Optimierung."
 )
 
-_POINTS_EXPLANATION = (
+TOGGLE_LABEL = "Anonyme Nutzungsstatistik senden"
+TOGGLE_HELP = (
+    "Bei Zustimmung sendet Earnie täglich ein anonymes JSON-Paket "
+    "ohne persönliche Daten — wenn die Installation aktiv ist oder "
+    "Szenarien erstellt wurden."
+)
+FIELDS_CAPTION = (
+    "Exakte Feldliste. Die Installations-ID wird erst bei Zustimmung "
+    "zufällig erzeugt."
+)
+POINTS_EXPLANATION = (
     "`points` ist die Summe der **Earnie-Points** der Live-Anlage (grobe "
     "Größenkennzahl aus PV, Speicher, Wallboxen, Wärmepumpen / Klimaanlagen und "
     "flexiblen Großverbrauchern), `points_v` die Version der Berechnungsregel. "
@@ -43,13 +53,13 @@ def consent_is_unset() -> bool:
     return str(load_state().get("consent") or "unset") == "unset"
 
 
-def _payload_json() -> str:
+def payload_json() -> str:
     return json.dumps(preview_payload(), indent=2, ensure_ascii=False)
 
 
 def _render_payload_preview() -> None:
     try:
-        st.code(_payload_json(), language="json")
+        st.code(payload_json(), language="json")
     except ValueError as exc:
         st.error(f"Vorschau nicht möglich (Zustand in runtime/usage_ping.json prüfen): {exc}")
 
@@ -64,14 +74,17 @@ def _apply_consent(value: str) -> bool:
         return False
 
 
-@st.dialog("Nutzungsstatistik")
 def _consent_dialog() -> None:
+    st.dialog("Nutzungsstatistik")(_consent_dialog_body)()
+
+
+def _consent_dialog_body() -> None:
     st.markdown(_DIALOG_INTRO)
     st.caption(
         "Vorschau der gesendeten Felder "
         "(die Installations-ID entsteht erst bei Zustimmung):"
     )
-    st.code(_payload_json(), language="json")
+    st.code(payload_json(), language="json")
     col_yes, col_no, col_cancel = st.columns(3)
     with col_yes:
         if st.button("Zustimmen", type="primary", key="usage_ping_dialog_yes"):
@@ -135,6 +148,18 @@ def _save_usage_ping_toggle() -> None:
     _apply_consent("on" if st.session_state["usage_ping_settings_toggle"] else "off")
 
 
+def settings_caption(kill: bool) -> str:
+    if kill:
+        return (
+            "Kill-Switch `EARNIE_USAGE_PING=off` ist aktiv — es wird nichts gesendet, "
+            "auch wenn die Zustimmung eingeschaltet ist."
+        )
+    return (
+        "Optionaler anonymer Zähler aktiver Installationen — hilft, Earnie "
+        "weiterzuentwickeln. Zustand in `runtime/usage_ping.json`."
+    )
+
+
 def render_usage_ping_settings() -> None:
     """Toggle + payload expander on Optimierer-Dienst."""
     st.subheader("Nutzungsstatistik")
@@ -144,36 +169,20 @@ def render_usage_ping_settings() -> None:
     kill = is_kill_switch_off()
     state = load_state()
     consent = str(state.get("consent") or "unset")
-    if kill:
-        st.caption(
-            "Kill-Switch `EARNIE_USAGE_PING=off` ist aktiv — es wird nichts gesendet, "
-            "auch wenn die Zustimmung eingeschaltet ist."
-        )
-    else:
-        st.caption(
-            "Optionaler anonymer Zähler aktiver Installationen — hilft, Earnie "
-            "weiterzuentwickeln. Zustand in `runtime/usage_ping.json`."
-        )
+    st.caption(settings_caption(kill))
 
     # The file leads: only a click changes consent (callback), so a tab with an old widget
     # value cannot grant consent again after it was withdrawn elsewhere.
     st.session_state["usage_ping_settings_toggle"] = consent == "on"
     st.toggle(
-        "Anonyme Nutzungsstatistik senden",
+        TOGGLE_LABEL,
         disabled=kill,
         key="usage_ping_settings_toggle",
         on_change=_save_usage_ping_toggle,
-        help=(
-            "Bei Zustimmung sendet Earnie täglich ein anonymes JSON-Paket "
-            "ohne persönliche Daten — wenn die Installation aktiv ist oder "
-            "Szenarien erstellt wurden."
-        ),
+        help=TOGGLE_HELP,
     )
 
     with st.expander("Was wird gesendet?", expanded=False):
-        st.caption(
-            "Exakte Feldliste. Die Installations-ID wird erst bei Zustimmung "
-            "zufällig erzeugt."
-        )
+        st.caption(FIELDS_CAPTION)
         _render_payload_preview()
-        st.caption(_POINTS_EXPLANATION)
+        st.caption(POINTS_EXPLANATION)
