@@ -24,6 +24,7 @@ _POOL_WORDS = ("pool", "swimspa", "whirlpool")
 
 
 def consumer_name(consumer: dict) -> str:
+    """The user's name for a consumer, a PV field or a battery."""
     return str(consumer.get("name") or consumer.get("label") or consumer["id"])
 
 
@@ -129,13 +130,12 @@ def consumer_tiles(
         if kind == field.KIND_EV:
             tiles.append(ev_tile(names[cid], power.get(cid), lives.get(cid, (None, None, None))))
         else:
-            name = "Heizung" if kind == field.KIND_HEAT else names[cid]
-            tiles.append(field.Consumer(kind, name, power.get(cid)))
+            tiles.append(field.Consumer(kind, names[cid], power.get(cid)))
     return tuple(sorted(tiles, key=_order))
 
 
-def _pv_field_kw() -> list[float] | None:
-    """One reading per PV field at a grid-tied inverter; ``None`` when one is missing."""
+def _pv_fields() -> list[tuple[str, float]] | None:
+    """Name and reading per PV field at a grid-tied inverter; ``None`` when a reading is missing."""
     from ehal.pv_fields import pv_field
     from integrations import ehal_live
     from integrations.pv_attribution import grid_tied_inverters_with_pv, load_components_for_attribution
@@ -146,13 +146,13 @@ def _pv_field_kw() -> list[float] | None:
     tied = {str(inv["id"]) for inv in inverters}
     live = ehal_live.collect_scoped_pv_live_w()
     values = [
-        live.get(pv_field(str(pv["id"]), "sens_pv_production_active"))
+        (consumer_name(pv), live.get(pv_field(str(pv["id"]), "sens_pv_production_active")))
         for pv in fields
         if str(pv.get("inverter_id") or "") in tied
     ]
-    if any(value is None for value in values):
+    if any(value is None for _name, value in values):
         return None
-    return [max(0.0, float(value)) / 1000.0 for value in values]
+    return [(name, max(0.0, float(value)) / 1000.0) for name, value in values]
 
 
 def pv_figures(total_kw: float, fields_kw: list[float] | None) -> tuple[float, ...]:
@@ -173,6 +173,11 @@ def kind_kw(tiles: tuple[field.Consumer, ...], *kinds: str) -> float | None:
     if not values or any(value is None for value in values):
         return None
     return sum(values)
+
+
+def _battery_names() -> tuple[str, ...]:
+    planning = config.get_resolved_runtime_settings().get("_planning_batteries") or []
+    return tuple(consumer_name(battery) for battery in planning)
 
 
 def _battery_socs() -> tuple[float | None, ...]:
@@ -213,12 +218,16 @@ def energy_now(power: dict[str, float], lives: dict[str, EvLive]) -> field.Energ
     from ui.sankey import _sankey_breakdown_consumers
 
     dynamic = _dynamic_ev_ids()
+    pv_fields = _safe("Leistung je PV-Feld", _pv_fields, None) or []
+    pv_kw = pv_figures(power["pv"], [kw for _name, kw in pv_fields])
     return field.EnergyNow(
-        pv_kw=pv_figures(power["pv"], _safe("Leistung je PV-Feld", _pv_field_kw, None)),
+        pv_kw=pv_kw,
+        pv_names=tuple(name for name, _kw in pv_fields) if len(pv_kw) > 1 else (),
         grid_kw=power["grid"],
         battery_kw=power["battery"],
         # A battery that has power but is not planned with still gets its tile.
         battery_socs=_battery_socs() or ((None,) if abs(power["battery"]) >= field.ACTIVE_KW else ()),
+        battery_names=_battery_names(),
         consumers=consumer_tiles(
             _sankey_breakdown_consumers(),
             _safe("Leistung der Verbraucher", _measured_kw, {}),

@@ -541,7 +541,8 @@ Oben stehen die PV-Felder, in der Mitte Haus und Batterien, unten die Verbrauche
 - **Batterie:** Fünf Balken zeigen den Ladestand. Beim Laden blinkt der nächste Balken, beim Entladen der oberste gefüllte. Bei mehreren Batterien steht die Leistung für alle zusammen, dann blinkt kein Balken.
 - **E-Auto:** mit Ladestand, wenn Earnie ihn lesen kann. Ist kein Auto angesteckt, steht dort eine freie Wallbox. Ohne Stecker-Signal zeigt Earnie immer das Auto. Können Autos an verschiedenen Wallboxen laden, steht je Wallbox ein Feld; „Auto ?“ heißt, dass Earnie das angesteckte Auto noch nicht erkannt hat.
 - **„kein Wert“:** Das Gerät hat keinen eigenen Messwert, sein Verbrauch steckt beim Haus.
-- **PV-Felder:** Zwei oder drei Felder erscheinen einzeln, wenn jedes einen Messwert hat und die Summe bis auf 10 % zur gesamten PV-Leistung passt (die Felder teilen sich dann diese Leistung), sonst ein Feld mit der Summe.
+- **Namen:** PV-Felder und Verbraucher tragen ihre Bezeichnung aus dem Hauskonfigurator. Ist sie zu lang für das Feld, lässt Earnie zuerst die Wörter weg, die auch ein anderer Name enthält („PV-Anlage Dach Süd“ und „PV-Anlage Dach Nord“ werden zu „Süd“ und „Nord“), und kürzt dann mit „…“. Den vollen Namen nennt die Zeile unter dem Bild. Bei Batterien steht der Name nur im Hinweis, wenn du mit der Maus darauf zeigst; bei mehreren nennt ihn auch die Zeile unter dem Bild.
+- **PV-Felder:** Zwei oder drei Felder erscheinen einzeln, wenn jedes einen Messwert hat und die Summe bis auf 10 % zur gesamten PV-Leistung passt (die Felder teilen sich dann diese Leistung), sonst ein Feld „PV“ mit der Summe.
 - **Mehr als fünf Verbraucher:** Das fünfte Feld fasst die übrigen unter „Weitere“ zusammen.
 
 #### Zeitachse im Cockpit

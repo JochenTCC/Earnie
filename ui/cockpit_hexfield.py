@@ -14,6 +14,9 @@ of the house then. No figure is estimated here.
 
 The figures shown add up to 0 (sources minus loads): the house has no meter of its own, so its
 figure is what remains of the others as they are shown, rounded to 0.1 kW.
+
+Tiles carry the user's names, shortened where needed (``ui/hexfield_names.py``); ``name_legend``
+gives the full names of the shortened ones.
 """
 from __future__ import annotations
 
@@ -33,6 +36,7 @@ from ui.chart_colors import (
     COCKPIT_PRICE_MID,
 )
 from ui.cockpit_cards import PRICE_HIGH, PRICE_LOW, PRICE_MID, GridPrices
+from ui.hexfield_names import short_names
 
 ACTIVE_KW = 0.05
 MAX_CONSUMERS = 5
@@ -106,6 +110,8 @@ class EnergyNow:
     dark: bool
     cloud_pct: float | None = None  # cloud cover of the forecast; None: not known
     prices: GridPrices | None = None  # None: no current plan, so no price is shown
+    pv_names: tuple[str, ...] = ()  # one per field in ``pv_kw``, empty for the total alone
+    battery_names: tuple[str, ...] = ()  # one per battery, or empty when not known
 
     @property
     def grid_ct_per_hour(self) -> float | None:
@@ -459,10 +465,6 @@ def _label(x: float, y: float, *lines: str) -> str:
     return "".join(out)
 
 
-def _short(name: str, limit: int) -> str:
-    return name if len(name) <= limit else name[: limit - 1].rstrip() + "…"
-
-
 def _line(start: Point, end: Point, kw: float, color: str) -> str:
     """Line from ``start`` to ``end`` for kw > 0 and back for kw < 0; thin without power."""
     (x1, y1), (x2, y2) = (start, end) if kw >= 0 else (end, start)
@@ -541,13 +543,17 @@ class _Layers:
         return "".join([*parts, *self.labels])
 
 
+def _pv_titles(now: EnergyNow) -> tuple[str, ...]:
+    names = now.pv_names or ("PV",)
+    return short_names(names, [_LABEL_CHARS] * len(names))
+
+
 def _add_pv(out: _Layers, now: EnergyNow) -> None:
-    single = len(now.pv_kw) == 1
-    for i, (column, kw) in enumerate(zip(row_columns(len(now.pv_kw)), now.pv_kw), start=1):
+    names, titles = now.pv_names or ("PV",), _pv_titles(now)
+    for column, kw, name, title in zip(row_columns(len(now.pv_kw)), now.pv_kw, names, titles, strict=True):
         x, y = column * _W, -_PITCH
-        name = "PV" if single else f"PV {i}"
         out.branch(x, y, _BUS_PV, -kw, _SUN)
-        out.device(x, y, _draw_pv(x, y + _DEVICE_DY), name, name, _kw(kw) if kw >= ACTIVE_KW else "aus")
+        out.device(x, y, _draw_pv(x, y + _DEVICE_DY), name, title, _kw(kw) if kw >= ACTIVE_KW else "aus")
 
 
 def grid_x(consumers: int) -> float:
@@ -638,7 +644,8 @@ def _add_batteries(out: _Layers, now: EnergyNow, source: str) -> None:
         level = "?" if soc is None else f"{soc:.0f}%"
         label = (f"{verb} {level}", _kw(now.battery_kw)) if count == 1 else (level,)
         drawing = _draw_battery(i * _W, _DEVICE_DY, soc, single_kw)
-        out.device(i * _W, 0, drawing, "Batterie", *label)
+        name = now.battery_names[i - 1] if now.battery_names else "Batterie"
+        out.device(i * _W, 0, drawing, name, *label)
     if count > 1:  # only the sum is measured: one label across all batteries
         out.labels.append(_label((count + 1) / 2 * _W, _LABEL_DY + _LINE_H, f"{verb} {_kw(now.battery_kw)}"))
 
@@ -651,19 +658,35 @@ def _consumer_value(consumer: Consumer) -> str:
     return _kw(consumer.kw) if abs(consumer.kw) >= ACTIVE_KW else "aus"
 
 
-def _consumer_title(consumer: Consumer) -> str:
-    """Name, for an EV with its charge level if known."""
-    level = "" if consumer.soc is None else f" {consumer.soc:.0f}%"
-    return _short(consumer.name, _LABEL_CHARS - len(level)) + level
+def _level(consumer: Consumer) -> str:
+    return "" if consumer.soc is None else f" {consumer.soc:.0f}%"
+
+
+def _consumer_names(consumers: tuple[Consumer, ...]) -> tuple[str, ...]:
+    """Names as they fit the tiles; an EV needs room for its charge level."""
+    return short_names([c.name for c in consumers], [_LABEL_CHARS - len(_level(c)) for c in consumers])
+
+
+def name_legend(now: EnergyNow) -> str | None:
+    """Full names of the shortened tiles, and which battery is which; ``None`` without any."""
+    shown = shown_consumers(now.consumers)
+    pairs = [
+        *zip(_pv_titles(now), now.pv_names),
+        *zip(_consumer_names(shown), (c.name for c in shown)),
+    ]
+    entries = [f"{short} = {name}" for short, name in pairs if short != name]
+    if len(now.battery_names) > 1:
+        entries.append(f"Batterien von links: {', '.join(now.battery_names)}")
+    return " · ".join(entries) or None
 
 
 def _add_consumers(out: _Layers, consumers: tuple[Consumer, ...], source: str) -> None:
     places = consumer_places(len(consumers))
-    for (column, row), consumer in zip(places, consumers):
+    for (column, row), consumer, name in zip(places, consumers, _consumer_names(consumers), strict=True):
         x, y = column * _W, row * _PITCH
         out.branch(x, y, _BUS_LOAD, consumer.kw or 0.0, source)
         drawing = _DRAW_CONSUMER[consumer.kind](x, y + _DEVICE_DY)
-        out.device(x, y, drawing, consumer.name, _consumer_title(consumer), _consumer_value(consumer))
+        out.device(x, y, drawing, consumer.name, name + _level(consumer), _consumer_value(consumer))
 
 
 def field_svg(now: EnergyNow) -> str:
