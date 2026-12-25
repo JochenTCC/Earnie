@@ -16,7 +16,7 @@ _downgrade: str | None = None
 
 
 def pages() -> list[str]:
-    return ["cockpit", "monitor"] if is_expert() else ["cockpit"]
+    return ["cockpit", *(["monitor"] if is_expert() else []), "devices"]
 
 
 def _attribution() -> dict[str, Any]:

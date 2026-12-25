@@ -34,7 +34,7 @@ def test_plan_tick_follows_the_stored_schedule_when_options_shift(monkeypatch):
     monkeypatch.setattr(page_devices.st, "session_state", state)
     monkeypatch.setattr(
         page_devices,
-        "_schedule_matches_option",
+        "schedule_matches_option",
         lambda schedule, start: datetime.fromisoformat(schedule["start_at"]) == start,
     )
     t18 = datetime(2026, 7, 8, 18, 0, tzinfo=_TZ)

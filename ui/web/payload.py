@@ -51,7 +51,7 @@ from ui.pv_snow_panel import fmt_moment
 from ui.s2_viewport import is_phone_request, resolve_s2_span
 from ui.simulation_display_bundle import build_optimization_display_bundle_from_snapshot
 from ui.simulation_results import chart1_arguments
-from ui.web import panels
+from ui.web import devices, panels
 
 logger = logging.getLogger(__name__)
 
@@ -217,7 +217,9 @@ _HOUSE_INPUTS = {
 
 
 def change_input(body: dict[str, Any]) -> dict[str, Any]:
-    """One input of the Cockpit; the rules are those of the Streamlit widgets."""
+    """One input; the answer is its page as it is now. The rules are those of the Streamlit widgets."""
+    if str(body.get("kind")) in devices.INPUTS:
+        return devices.change(body)
     return cockpit_page(_HOUSE_INPUTS.get(str(body.get("kind")), _change_ev)(body))
 
 

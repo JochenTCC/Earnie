@@ -216,11 +216,13 @@ function showCockpitPage(data, { force = false } = {}) {
 
 const loadCockpitPage = async () => showCockpitPage(await api('api/cockpit/page'));
 
+const post = (change) => api('api/input', {
+  method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Earnie-Web': '1' }, body: JSON.stringify(change),
+});
+
 async function save(change, done = null) {
   try {
-    const data = await api('api/input', {
-      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Earnie-Web': '1' }, body: JSON.stringify(change),
-    });
+    const data = await post(change);
     await showCockpitPage(data, { force: true });
     show($('cockpit-message'), data.message ?? done);
   } catch (error) {
@@ -294,6 +296,94 @@ async function loadMonitorLive() {
   await draw($('sankey'), data.chart);
 }
 
+// --- manual devices --------------------------------------------------------------------------
+
+const deviceCard = (device) => {
+  const card = document.createElement('section');
+  card.className = 'card';
+  card.innerHTML = `<h3>${escapeHtml(device.name)}</h3><div class="caption">${paragraphs(device.captions)}</div>`;
+  return card;
+};
+const tinted = ({ text, color }) => `<span${color ? ` style="color:${escapeHtml(color)}"` : ''}>${escapeHtml(text)}</span>`;
+
+function adviceCard(device, labels) {
+  const card = deviceCard(device);
+  if (device.warning) {
+    card.insertAdjacentHTML('beforeend', `<p class="notice warning">${markdown(device.warning)}</p>`);
+    return card;
+  }
+  const rows = device.starts.map((start) => `<tr><td><label><input type="checkbox" value="${escapeHtml(start.at)}"${start.planned ? ' checked' : ''} aria-label="Start um ${escapeHtml(start.time)} einplanen">${escapeHtml(start.time)}</label></td>
+    <td class="ranking" role="img" aria-label="${start.stars} von 5 Sternen">${escapeHtml(start.ranking)}</td><td class="delta">${tinted(start.delta)}</td></tr>`).join('');
+  card.insertAdjacentHTML('beforeend', `<p>${markdown(device.best)} · Delta (sofort): ${tinted(device.now)}</p>
+    ${device.plan ? `<p class="notice">${markdown(device.plan)}</p>` : ''}<p class="caption">${markdown(labels.plan_hint)}</p>
+    <table class="starts"><thead><tr><th>Startzeit</th><th>Ranking</th><th class="delta">Delta (€)</th></tr></thead><tbody>${rows}</tbody></table>
+    ${device.skipped ? `<p class="caption">${markdown(device.skipped)}</p>` : ''}`);
+  card.querySelector('tbody').addEventListener('change', (e) => saveDevice({ kind: 'device_plan', device: device.id, start: e.target.value, on: e.target.checked }));
+  return card;
+}
+
+function reserveCard(device, labels) {
+  const card = deviceCard(device);
+  if (device.error) {
+    card.insertAdjacentHTML('beforeend', `<p class="notice error">${markdown(device.error)}</p>`);
+    return card;
+  }
+  card.insertAdjacentHTML('beforeend', `<div class="actions"><button>${escapeHtml(labels.on)}</button><button title="${escapeHtml(labels.off_help)}">${escapeHtml(labels.off)}</button></div>`);
+  card.querySelectorAll('button').forEach((button, index) => button.addEventListener('click', () => saveDevice({ kind: 'device_trigger', device: device.id, on: index === 0 })));
+  return card;
+}
+
+function cards(box, title, list) {
+  const heading = document.createElement('h2');
+  heading.textContent = title;
+  box.replaceChildren(...(list.length ? [heading, ...list] : []));
+}
+
+let starsEdited = false; // typed but not saved: a refresh leaves the fields alone
+
+function showDevices(data) {
+  $('devices-title').textContent = data.title;
+  $('devices-help').innerHTML = paragraphs(data.help.split('\n\n'));
+  show($('devices-intro'), data.intro);
+  const notice = data.notice;
+  $('devices-notice').innerHTML = notice ? `<p class="${notice.kind === 'caption' ? 'caption' : `notice ${notice.kind}`}">${markdown(notice.text)}</p>` : '';
+  // The focus stays on the same start or button when the cards are drawn again.
+  const focus = document.activeElement?.closest('#devices-advice, #devices-reserve');
+  const place = focus && [...focus.querySelectorAll('input, button')].indexOf(document.activeElement);
+  cards($('devices-advice'), 'Start-Empfehlung', data.advice.map((device) => adviceCard(device, data.labels)));
+  cards($('devices-reserve'), 'Energiereserve', data.reserve.map((device) => reserveCard(device, data.labels)));
+  focus?.querySelectorAll('input, button')[place]?.focus({ preventScroll: true });
+  $('devices-stars').hidden = !data.stars;
+  if (!data.stars || starsEdited) return;
+  $('devices-stars-help').textContent = data.stars.help;
+  $('devices-stars-form').firstElementChild.innerHTML = data.stars.fields.map((f) =>
+    `<label>${escapeHtml(f.label)} <input type="number" name="${f.key}" min="${f.min}" step="${f.step}" value="${f.value}"></label>`).join('');
+}
+
+const loadDevices = async () => showDevices(await api('api/devices/page'));
+
+async function saveDevice(change) {
+  try {
+    const data = await post(change);
+    if (change.kind === 'device_stars') starsEdited = false;
+    showDevices(data);
+    show($('devices-error'), null);
+    show($('devices-message'), data.message);
+  } catch (error) {
+    await loadDevices().catch(() => {}); // back to what is stored
+    show($('devices-message'), null);
+    show($('devices-error'), error.message);
+  }
+}
+
+$('devices-stars-form').addEventListener('input', () => { starsEdited = true; });
+$('devices-stars-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  // An empty or unreadable field is sent as null and refused with its name.
+  const values = [...e.target.querySelectorAll('input')].map((field) => [field.name, Number.isNaN(field.valueAsNumber) ? null : field.valueAsNumber]);
+  saveDevice({ kind: 'device_stars', ...Object.fromEntries(values) });
+});
+
 // --- pages and refresh -----------------------------------------------------------------------
 
 async function run(load, ...args) {
@@ -313,7 +403,7 @@ async function loadNotices() {
   $('shell-notices').innerHTML = list.map((n) => `<p class="notice ${escapeHtml(n.kind)}">${markdown(n.text)}</p>`).join('');
 }
 
-const TITLES = { cockpit: '🏡 Cockpit', monitor: '🔋 Monitor' };
+const TITLES = { cockpit: '🏡 Cockpit', monitor: '🔋 Monitor', devices: '🔌 Manuelle Geräte' };
 function showFrame() {
   const { pages, attribution, links } = state.meta;
   $('pages').innerHTML = pages.map((page) => `<a href="#${page}">${TITLES[page]}</a>`).join('');
@@ -323,6 +413,7 @@ function showFrame() {
 
 const PAGES = {
   cockpit: { status: [loadCockpitLive], charts: [loadCockpitPage, loadCockpitSavings, loadNotices] },
+  devices: { status: [], charts: [loadDevices, loadNotices] },
   monitor: { status: [loadMonitorLive], charts: [loadMonitorCharts, loadNotices] },
 };
 const refresh = (kind) => PAGES[state.page][kind].forEach((load) => run(load));

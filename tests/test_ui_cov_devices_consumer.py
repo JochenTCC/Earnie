@@ -79,14 +79,14 @@ def test_schedule_matches_option_compares_in_planning_timezone():
     tz = ZoneInfo(config.get_planning_timezone())
     option = datetime(2026, 9, 20, 14, 30, tzinfo=tz)
     same_instant_utc = option.astimezone(ZoneInfo("UTC")).isoformat()
-    assert page_devices._schedule_matches_option({"start_at": same_instant_utc}, option)
+    assert page_devices.schedule_matches_option({"start_at": same_instant_utc}, option)
     # Naive stored value means planning-local time.
-    assert page_devices._schedule_matches_option({"start_at": "2026-09-20T14:30:00"}, option)
-    assert not page_devices._schedule_matches_option(
+    assert page_devices.schedule_matches_option({"start_at": "2026-09-20T14:30:00"}, option)
+    assert not page_devices.schedule_matches_option(
         {"start_at": "2026-09-20T15:00:00"}, option
     )
-    assert not page_devices._schedule_matches_option({}, option)
-    assert not page_devices._schedule_matches_option({"start_at": ""}, option)
+    assert not page_devices.schedule_matches_option({}, option)
+    assert not page_devices.schedule_matches_option({"start_at": ""}, option)
 
 
 # --- consumer_cost_analysis_data -------------------------------------------------------

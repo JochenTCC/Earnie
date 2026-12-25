@@ -25,7 +25,7 @@ Wrong values stop the start.
 | # | Page | State |
 | --- | --- | --- |
 | 1 | Cockpit, page frame (notices, attribution, links), start without Streamlit | done 2026-12-25 |
-| 2 | Manual devices (`page_devices`) | open |
+| 2 | Manual devices (`page_devices`, web: `ui/web/devices.py`) | done 2026-12-25 |
 | 3 | Optimizer service (`page_daemon`), logs, backup and support package | open |
 | 4 | Smarthome backend (`page_smarthome_backend`) | open |
 | 5 | EHAL-Com (`page_loxone_debug`) | open |
@@ -47,6 +47,12 @@ Memory after page 1 (PC lab, started with `EARNIE_UI=web`, right after a browser
 - The daemon's configuration is not reloaded from a request, because a cycle may be running. A change of the configuration is saved to its file, then a run is requested; every run reads the files again.
 - Every write goes through `POST /api/input`, checks its input and answers with the page as it is now. A refused input shows the stored value again.
 - Tests: rules and refusals per page (`tests/test_web_ui_<page>.py`), equality with the Streamlit content where both show the same (`tests/test_web_ui_poc.py`), one pass in a real browser on desktop and phone.
+
+## Manual devices
+
+- The browser names a start by its time, the Streamlit page by its place in the table. A start that is no longer offered is refused, and a window that still shows an old plan cannot remove a newer one.
+- The star thresholds are read from and written to `config.json` directly; the page uses them at once, the configuration of the running daemon stays as it is.
+- As on the Streamlit page, a plan is used by the next planning run (no extra run is requested), and a plan whose start is no longer in the table cannot be removed; it ends by itself.
 
 ## Left out of the Cockpit
 

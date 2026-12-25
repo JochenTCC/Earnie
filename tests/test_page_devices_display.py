@@ -7,10 +7,10 @@ from ui.chart_colors import COLOR_COST_SAVINGS, COLOR_COST_SAVINGS_NEGATIVE
 from ui.pages.page_devices import (
     _DELTA_COLUMN,
     _appliance_loxone_power_name,
-    _appliance_power_kw,
-    _appliance_runtime_h,
+    appliance_power_kw,
+    appliance_runtime_h,
     _delta_cell_color,
-    _delta_to_best_eur,
+    delta_to_best_eur,
 )
 
 
@@ -23,7 +23,7 @@ from ui.pages.page_devices import (
     ],
 )
 def test_delta_to_best_eur(cost_eur: float, best_cost_eur: float, delta: float) -> None:
-    assert _delta_to_best_eur(cost_eur, best_cost_eur) == pytest.approx(delta)
+    assert delta_to_best_eur(cost_eur, best_cost_eur) == pytest.approx(delta)
 
 
 @pytest.mark.parametrize(
@@ -48,8 +48,8 @@ def test_appliance_power_runtime_helpers() -> None:
         "default_runtime_h": 1.5,
         "loxone_inputs": {"power_name": "Leistung Waschmaschine"},
     }
-    assert _appliance_power_kw(appliance) == pytest.approx(2.0)
-    assert _appliance_runtime_h(appliance) == pytest.approx(1.5)
+    assert appliance_power_kw(appliance) == pytest.approx(2.0)
+    assert appliance_runtime_h(appliance) == pytest.approx(1.5)
     assert _appliance_loxone_power_name(appliance) == "Leistung Waschmaschine"
 
 

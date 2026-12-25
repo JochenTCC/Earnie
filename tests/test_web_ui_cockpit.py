@@ -156,9 +156,9 @@ def test_broken_inputs_file_can_be_reset(monkeypatch):
 def test_monitor_only_in_the_expert_version(monkeypatch):
     monkeypatch.setattr(shell.config, "get_ui_start_page", lambda: "monitor")
     monkeypatch.delenv(server.EXPERT_ENV, raising=False)
-    assert (shell.pages(), shell.meta()["start_page"]) == (["cockpit"], "cockpit")
+    assert (shell.pages(), shell.meta()["start_page"]) == (["cockpit", "devices"], "cockpit")
     monkeypatch.setenv(server.EXPERT_ENV, "1")
-    assert (shell.pages(), shell.meta()["start_page"]) == (["cockpit", "monitor"], "monitor")
+    assert (shell.pages(), shell.meta()["start_page"]) == (["cockpit", "monitor", "devices"], "monitor")
     monkeypatch.setenv(server.EXPERT_ENV, "ja")
     with pytest.raises(ValueError, match=server.EXPERT_ENV):
         server.is_expert()

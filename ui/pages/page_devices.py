@@ -6,8 +6,6 @@ zu Einspeisetarif, Rest zu Bezugspreis) im konfigurierten Empfehlungshorizont er
 """
 from __future__ import annotations
 
-import streamlit as st
-
 import config
 from config import reinit_config
 from optimizer import schedule as optimization_schedule
@@ -27,11 +25,12 @@ from runtime_store.live_display_loader import (
     snapshot_completed_at,
 )
 from ui.chart_colors import COLOR_COST_SAVINGS, COLOR_COST_SAVINGS_NEGATIVE
+from ui.frontend import st
 from ui.help_hint import render_page_title_with_help
 from ui.number_format import format_decimal, format_euro, format_general
 from ui.runtime_config import invalidate_live_optimization_cache
 
-_DEVICES_HELP = (
+DEVICES_HELP = (
     "Manuelle Geräte: je Gerät entweder **Start-Empfehlung** (Sterne im "
     "Empfehlungshorizont) oder **Energiereserve** (Powerstation, 2.7.g) — "
     "Wahl im Hauskonfigurator. Empfehlung: günstigste Startstunde nach "
@@ -41,13 +40,58 @@ _DEVICES_HELP = (
 _DEFAULT_RUNTIME_H = 2.0
 _DELTA_COLUMN = "Delta"
 _DELTA_EPS = 0.005
+PAGE_TITLE = "🔌 Manuelle Geräte"
+# Texts of this page and of the web page (``ui/web/devices.py``).
+NO_DEVICES = (
+    "Keine manuellen Geräte konfiguriert — type:generic mit "
+    "earnie_role: manual im Hausprofil oder Legacy-Block "
+    "'appliances' in config.json (siehe config.example.json)."
+)
+INTRO = (
+    "Unterstützung je Gerät im Hauskonfigurator · "
+    "Nennleistung/Laufzeit dort pflegen · "
+    "Häkchen bei Start-Empfehlung = Optimierungsplan."
+)
+NO_POWER = "Keine gültige Leistung im Hausprofil — Empfehlung nicht möglich."
+PLAN_HINT = (
+    "Häkchen vor der Startzeit = sofort in die nächste Optimierung; "
+    "entfernen löscht den Plan."
+)
+STAR_HELP = (
+    "5 Sterne wenn kein Slot des Laufs mehr als die absolute Marge "
+    "(fiktiver ct/kWh-Preis) über dem günstigsten Horizont-Preis liegt; "
+    "sonst prozentuale Mehrkosten."
+)
+# key, label, minimum, step
+STAR_FIELDS = (
+    ("abs_margin_cent", "Absolute Marge (Cent/kWh)", 0.0, 0.01),
+    ("pct_stars_4", "Bis 4 Sterne (%) Mehrkosten", 0.1, 0.5),
+    ("pct_stars_1", "Ab 1 Stern (%) Mehrkosten", 0.1, 0.5),
+)
+STARS_SAVED = "Sterne-Schwellen gespeichert."
+NO_POWERSTATION = (
+    "Keine Powerstation verknüpft — im Hauskonfigurator "
+    "`powerstation_id` setzen."
+)
+TRIGGER_ON, TRIGGER_OFF = "Gerät läuft jetzt (Trigger)", "Trigger zurücksetzen"
+TRIGGER_OFF_HELP = "Löscht den Vorrat und startet das Nachladen neu (manueller Reset)."
+_RESERVE_REFILL = (
+    "Nachladen preisoptimal vor dem nächsten Zeitraum, in dem sich die Reserve lohnt "
+    "(Strom aus der Batterie billiger als aus dem Netz). Ohne solchen Zeitraum im "
+    "Planungshorizont wird nicht nachgeladen."
+)
+_RESERVE_TRIGGERS = (
+    "Trigger (ODER): digitales `consumer.<id>.sens_consumer_active` "
+    "(Gerät läuft), Leistungs-Schwelle auf `sens_power_act`, "
+    "physische PS-Ausgangsleistung, oder manuell unten."
+)
 
 
-def _appliance_power_kw(appliance: dict) -> float:
+def appliance_power_kw(appliance: dict) -> float:
     return float(appliance.get("default_power_kw") or 0.0)
 
 
-def _appliance_runtime_h(appliance: dict) -> float:
+def appliance_runtime_h(appliance: dict) -> float:
     return float(appliance.get("default_runtime_h") or _DEFAULT_RUNTIME_H)
 
 
@@ -60,47 +104,44 @@ def _appliance_loxone_power_name(appliance: dict) -> str:
     return str(appliance.get("loxone_power_name", "")).strip()
 
 
-def _delta_to_best_eur(cost_eur: float, best_cost_eur: float) -> float:
+def delta_to_best_eur(cost_eur: float, best_cost_eur: float) -> float:
     """Mehrkosten gegenüber der günstigsten Startstunde (positiv = teurer)."""
     return cost_eur - best_cost_eur
 
 
-def _delta_cell_color(delta_eur: float) -> str:
+def delta_color(delta_eur: float) -> str | None:
     if delta_eur > _DELTA_EPS:
-        return f"color: {COLOR_COST_SAVINGS_NEGATIVE}"
-    if delta_eur < -_DELTA_EPS:
-        return f"color: {COLOR_COST_SAVINGS}"
-    return "color: inherit"
+        return COLOR_COST_SAVINGS_NEGATIVE
+    return COLOR_COST_SAVINGS if delta_eur < -_DELTA_EPS else None
+
+
+def _delta_cell_color(delta_eur: float) -> str:
+    return f"color: {delta_color(delta_eur) or 'inherit'}"
+
+
+def split_by_mode(appliances: list[dict]) -> tuple[list[dict], list[dict]]:
+    """Devices with a start recommendation, devices with an energy reserve."""
+    from house_config.powerstation import MODE_ADVICE, MODE_RESERVE
+
+    return (
+        [a for a in appliances if str(a.get("mode") or MODE_ADVICE) == MODE_ADVICE],
+        [a for a in appliances if str(a.get("mode") or "") == MODE_RESERVE],
+    )
 
 
 def render() -> None:
-    from house_config.powerstation import MODE_ADVICE, MODE_RESERVE
-
     render_page_title_with_help(
-        "🔌 Manuelle Geräte",
-        _DEVICES_HELP,
+        PAGE_TITLE,
+        DEVICES_HELP,
         key="devices_scope_help",
         page_docs_key="devices",
     )
     appliances = config.get_appliances()
     if not appliances:
-        st.info(
-            "Keine manuellen Geräte konfiguriert — type:generic mit "
-            "earnie_role: manual im Hausprofil oder Legacy-Block "
-            "'appliances' in config.json (siehe config.example.json)."
-        )
+        st.info(NO_DEVICES)
         return
-    advice = [
-        a for a in appliances if str(a.get("mode") or MODE_ADVICE) == MODE_ADVICE
-    ]
-    reserve = [
-        a for a in appliances if str(a.get("mode") or "") == MODE_RESERVE
-    ]
-    st.caption(
-        "Unterstützung je Gerät im Hauskonfigurator · "
-        "Nennleistung/Laufzeit dort pflegen · "
-        "Häkchen bei Start-Empfehlung = Optimierungsplan."
-    )
+    advice, reserve = split_by_mode(appliances)
+    st.caption(INTRO)
     if advice:
         matrix = _load_planning_matrix()
         if matrix:
@@ -118,40 +159,39 @@ def render() -> None:
             st.divider()
 
 
-def _load_planning_matrix() -> list | None:
-    """Letzte Planungsmatrix aus main.py-Persistenz (kein Live-Matrix-Build)."""
-    snapshot = load_live_display_snapshot()
+def planning_data(snapshot: dict | None) -> tuple[list | None, str, str]:
+    """Matrix of the last run, and what to say about it as kind (info/warning/caption) and text."""
     if snapshot is None:
-        st.info("Warte auf ersten main.py-Durchlauf — keine Planungsdaten verfügbar.")
-        return None
-
+        return None, "info", "Warte auf ersten main.py-Durchlauf — keine Planungsdaten verfügbar."
     completed = snapshot_completed_at(snapshot)
     matrix = planning_matrix_from_snapshot(snapshot)
     if not matrix:
-        st.warning("Persistierter Snapshot enthält keine Planungsmatrix.")
-        return None
+        return None, "warning", "Persistierter Snapshot enthält keine Planungsmatrix."
 
     age_sec = snapshot_age_seconds(completed)
-    age_min = int(age_sec // 60) if age_sec is not None else None
     label = completed[:16].replace("T", " ") if completed else "unbekannt"
-
     if is_persisted_display_fresh(completed):
-        st.caption(
-            f"Planungsdaten vom letzten main.py-Lauf (**{label}**"
-            + (f", vor {age_min} min" if age_min is not None else "")
-            + ")."
-        )
-    else:
-        st.warning(
-            f"Daten veraltet — main.py seit **{label}** nicht aktiv "
-            f"(>{optimization_schedule.PERSISTED_DISPLAY_MAX_AGE_SECONDS // 3600} h). "
-            "Empfehlungen basieren auf dem letzten bekannten Plan."
-        )
+        age = f", vor {int(age_sec // 60)} min" if age_sec is not None else ""
+        return matrix, "caption", f"Planungsdaten vom letzten main.py-Lauf (**{label}**{age})."
+    return matrix, "warning", (
+        f"Daten veraltet — main.py seit **{label}** nicht aktiv "
+        f"(>{optimization_schedule.PERSISTED_DISPLAY_MAX_AGE_SECONDS // 3600} h). "
+        "Empfehlungen basieren auf dem letzten bekannten Plan."
+    )
+
+
+def _load_planning_matrix() -> list | None:
+    """Letzte Planungsmatrix aus main.py-Persistenz (kein Live-Matrix-Build)."""
+    matrix, kind, text = planning_data(load_live_display_snapshot())
+    getattr(st, kind)(text)
     return matrix
 
 
 def _star_threshold_settings() -> StarThresholdSettings:
-    raw = config.get_appliance_recommendation_settings()
+    return star_thresholds(config.get_appliance_recommendation_settings())
+
+
+def star_thresholds(raw: dict) -> StarThresholdSettings:
     return StarThresholdSettings(
         abs_margin_cent=float(raw["abs_margin_cent"]),
         pct_stars_4=float(raw["pct_stars_4"]),
@@ -162,83 +202,84 @@ def _star_threshold_settings() -> StarThresholdSettings:
 def _render_star_threshold_settings() -> None:
     settings = config.get_appliance_recommendation_settings()
     with st.expander("Sterne-Schwellen", expanded=False):
-        st.caption(
-            "5 Sterne wenn kein Slot des Laufs mehr als die absolute Marge "
-            "(fiktiver ct/kWh-Preis) über dem günstigsten Horizont-Preis liegt; "
-            "sonst prozentuale Mehrkosten."
-        )
+        st.caption(STAR_HELP)
         with st.form(key="appliance_star_thresholds_form"):
-            margin = st.number_input(
-                "Absolute Marge (Cent/kWh)",
-                key="devices_star_abs_margin_cent",
-                min_value=0.0,
-                value=float(settings["abs_margin_cent"]),
-                step=0.01,
-                format="%.2f",
-            )
-            pct_4 = st.number_input(
-                "Bis 4 Sterne (%) Mehrkosten",
-                key="devices_star_pct_stars_4",
-                min_value=0.1,
-                value=float(settings["pct_stars_4"]),
-                step=0.5,
-                format="%.1f",
-            )
-            pct_1 = st.number_input(
-                "Ab 1 Stern (%) Mehrkosten",
-                key="devices_star_pct_stars_1",
-                min_value=0.1,
-                value=float(settings["pct_stars_1"]),
-                step=0.5,
-                format="%.1f",
-            )
+            values = {
+                key: st.number_input(
+                    label,
+                    key=f"devices_star_{key}",
+                    min_value=minimum,
+                    value=float(settings[key]),
+                    step=step,
+                    format="%.2f" if step < 0.1 else "%.1f",
+                )
+                for key, label, minimum, step in STAR_FIELDS
+            }
             save = st.form_submit_button(
                 "Schwellen in config.json speichern", key="devices_star_save"
             )
         if save:
             try:
-                config.update_appliance_recommendation_settings(
-                    {
-                        "abs_margin_cent": margin,
-                        "pct_stars_4": pct_4,
-                        "pct_stars_1": pct_1,
-                    }
-                )
+                config.update_appliance_recommendation_settings(values)
                 reinit_config()
-                st.success("Sterne-Schwellen gespeichert.")
+                st.success(STARS_SAVED)
             except Exception as exc:  # noqa: BLE001
                 st.error(f"Speichern fehlgeschlagen: {exc}")
 
 
+def appliance_captions(appliance: dict) -> list[str]:
+    lines = [
+        f"Nennleistung: **{format_decimal(appliance_power_kw(appliance))} kW** · "
+        f"Laufzeit: **{format_decimal(appliance_runtime_h(appliance))} h** · "
+        f"Empfehlungshorizont: **{_recommendation_horizon_h(appliance)} h** (Hausprofil)"
+    ]
+    merker = _appliance_loxone_power_name(appliance)
+    if appliance.get("power_source") == "loxone" and merker:
+        lines.append(
+            f"Loxone-Merker: `{merker}` (für künftige Live-Adaption; "
+            "Empfehlung nutzt Nennleistung aus dem Profil)"
+        )
+    return lines
+
+
+def recommendation(
+    appliance: dict, matrix: list, settings: StarThresholdSettings
+) -> ApplianceRecommendation:
+    """Start times of one device; ``ValueError`` says why there are none."""
+    power_kw = appliance_power_kw(appliance)
+    if power_kw <= 0:
+        raise ValueError(NO_POWER)
+    return recommend_start_times(
+        matrix,
+        power_kw,
+        appliance_runtime_h(appliance),
+        horizon_h=_recommendation_horizon_h(appliance),
+        star_settings=settings,
+    )
+
+
 def _render_appliance(appliance: dict, matrix: list) -> None:
     st.markdown(f"#### {appliance['name']}")
-    power_kw = _appliance_power_kw(appliance)
-    runtime_h = _appliance_runtime_h(appliance)
-    horizon_h = _recommendation_horizon_h(appliance)
-    st.caption(
-        f"Nennleistung: **{format_decimal(power_kw)} kW** · Laufzeit: **{format_decimal(runtime_h)} h** · "
-        f"Empfehlungshorizont: **{horizon_h} h** (Hausprofil)"
-    )
-    if appliance.get("power_source") == "loxone":
-        merker = _appliance_loxone_power_name(appliance)
-        if merker:
-            st.caption(
-                f"Loxone-Merker: `{merker}` (für künftige Live-Adaption; "
-                "Empfehlung nutzt Nennleistung aus dem Profil)"
-            )
-    if power_kw <= 0:
-        st.warning("Keine gültige Leistung im Hausprofil — Empfehlung nicht möglich.")
+    for line in appliance_captions(appliance):
+        st.caption(line)
+    try:
+        rec = recommendation(appliance, matrix, _star_threshold_settings())
+    except ValueError as exc:
+        st.warning(str(exc))
         return
-    _render_recommendation(appliance, matrix, power_kw, runtime_h)
+    _render_cheapest_caption(rec)
+    _render_recommendation_table(
+        appliance["id"], rec, appliance_power_kw(appliance), appliance_runtime_h(appliance)
+    )
+    if rec.skipped_start_slots:
+        st.caption(skipped_text(rec))
 
 
-def _render_reserve_refill_caption(state: str) -> None:
-    if state in ("empty", "charging"):
-        st.caption(
-            "Nachladen preisoptimal vor dem nächsten Zeitraum, in dem sich die Reserve lohnt "
-            "(Strom aus der Batterie billiger als aus dem Netz). Ohne solchen Zeitraum im "
-            "Planungshorizont wird nicht nachgeladen."
-        )
+def skipped_text(rec: ApplianceRecommendation) -> str:
+    return (
+        f"{rec.skipped_start_slots} spätere Startstunde(n) entfallen — "
+        "Planungsdaten reichen nicht für die volle Laufzeit."
+    )
 
 
 def _render_reserve_trigger_buttons(appliance: dict, ps_id: str) -> None:
@@ -247,7 +288,7 @@ def _render_reserve_trigger_buttons(appliance: dict, ps_id: str) -> None:
     col_a, col_b = st.columns(2)
     with col_a:
         if st.button(
-            "Gerät läuft jetzt (Trigger)",
+            TRIGGER_ON,
             key=f"reserve_trigger_on_{appliance['id']}",
         ):
             set_trigger(ps_id, active=True)
@@ -255,52 +296,53 @@ def _render_reserve_trigger_buttons(appliance: dict, ps_id: str) -> None:
             st.rerun()
     with col_b:
         if st.button(
-            "Trigger zurücksetzen",
+            TRIGGER_OFF,
             key=f"reserve_trigger_off_{appliance['id']}",
-            help="Löscht den Vorrat und startet das Nachladen neu (manueller Reset).",
+            help=TRIGGER_OFF_HELP,
         ):
             set_trigger(ps_id, active=False)
             invalidate_live_optimization_cache()
             st.rerun()
 
 
-def _render_reserve_appliance(appliance: dict) -> None:
+def powerstation_of(appliance: dict) -> str:
+    return str(appliance.get("powerstation_id") or "").strip()
+
+
+def reserve_lines(appliance: dict) -> list[str]:
+    """State of the reserve and what triggers it; the device needs a powerstation."""
     from optimizer.powerstation_reserve import reserve_target_kwh
     from runtime_store.powerstation_reserves import (
         get_or_init_state,
         load_reserve_states,
     )
 
-    st.markdown(f"#### {appliance['name']}")
-    power_kw = _appliance_power_kw(appliance)
-    runtime_h = _appliance_runtime_h(appliance)
     target = reserve_target_kwh(
-        default_power_kw=power_kw, default_runtime_h=runtime_h
+        default_power_kw=appliance_power_kw(appliance),
+        default_runtime_h=appliance_runtime_h(appliance),
     )
-    ps_id = str(appliance.get("powerstation_id") or "").strip()
-    if not ps_id:
-        st.error(
-            "Keine Powerstation verknüpft — im Hauskonfigurator "
-            "`powerstation_id` setzen."
-        )
-        return
-    states = load_reserve_states()
-    entry = get_or_init_state(states, ps_id, target_kwh=target)
+    ps_id = powerstation_of(appliance)
+    entry = get_or_init_state(load_reserve_states(), ps_id, target_kwh=target)
     state = str(entry.get("state") or "empty")
     stored = float(entry.get("stored_kwh") or 0.0)
-    st.caption(
-        f"Powerstation: `{ps_id}` · Ziel: **{format_decimal(target)} kWh** · "
-        f"Vorrat: **{format_decimal(stored)} kWh** · Status: **{state}**"
-    )
-    _render_reserve_refill_caption(state)
-    st.caption(
-        "Trigger (ODER): digitales `consumer.<id>.sens_consumer_active` "
-        "(Gerät läuft), Leistungs-Schwelle auf `sens_power_act`, "
-        "physische PS-Ausgangsleistung, oder manuell unten."
-    )
     merker = _appliance_loxone_power_name(appliance)
-    if merker:
-        st.caption(f"Leistungsmerker: `{merker}`.")
+    return [
+        f"Powerstation: `{ps_id}` · Ziel: **{format_decimal(target)} kWh** · "
+        f"Vorrat: **{format_decimal(stored)} kWh** · Status: **{state}**",
+        *([_RESERVE_REFILL] if state in ("empty", "charging") else []),
+        _RESERVE_TRIGGERS,
+        *([f"Leistungsmerker: `{merker}`."] if merker else []),
+    ]
+
+
+def _render_reserve_appliance(appliance: dict) -> None:
+    st.markdown(f"#### {appliance['name']}")
+    ps_id = powerstation_of(appliance)
+    if not ps_id:
+        st.error(NO_POWERSTATION)
+        return
+    for line in reserve_lines(appliance):
+        st.caption(line)
     _render_reserve_trigger_buttons(appliance, ps_id)
 
 
@@ -311,35 +353,7 @@ def _recommendation_horizon_h(appliance: dict) -> int:
     return DEFAULT_HORIZON_H
 
 
-def _render_recommendation(
-    appliance: dict,
-    matrix: list,
-    power_kw: float,
-    runtime_h: float,
-) -> None:
-    appliance_id = appliance["id"]
-    horizon_h = _recommendation_horizon_h(appliance)
-    try:
-        rec = recommend_start_times(
-            matrix,
-            power_kw,
-            runtime_h,
-            horizon_h=horizon_h,
-            star_settings=_star_threshold_settings(),
-        )
-    except ValueError as exc:
-        st.warning(str(exc))
-        return
-    _render_cheapest_caption(rec)
-    _render_recommendation_table(appliance_id, rec, power_kw, runtime_h)
-    if rec.skipped_start_slots:
-        st.caption(
-            f"{rec.skipped_start_slots} spätere Startstunde(n) entfallen — "
-            "Planungsdaten reichen nicht für die volle Laufzeit."
-        )
-
-
-def _schedule_matches_option(schedule: dict, option_start) -> bool:
+def schedule_matches_option(schedule: dict, option_start) -> bool:
     from datetime import datetime
 
     from data.planning_window import align_to_planning_timezone
@@ -454,7 +468,7 @@ def _sync_plan_checkbox_state(
     """
     for index, option in enumerate(rec.options):
         st.session_state[_plan_checkbox_key(appliance_id, index)] = bool(
-            active and _schedule_matches_option(active, option.start_datetime)
+            active and schedule_matches_option(active, option.start_datetime)
         )
 
 
@@ -481,7 +495,7 @@ def _on_plan_checkbox_change(
             return
         active = appliance_schedules.active_schedule_for(appliance_id)
         option = rec.options[index]
-        if active and _schedule_matches_option(active, option.start_datetime):
+        if active and schedule_matches_option(active, option.start_datetime):
             appliance_schedules.remove_schedule(appliance_id)
             invalidate_live_optimization_cache()
     except OSError as exc:
@@ -493,6 +507,13 @@ def _inject_recommendation_table_css() -> None:
     st.markdown(_recommendation_table_css(), unsafe_allow_html=True)
 
 
+def plan_text(active: dict) -> str:
+    return (
+        f"Aktiver Optimierungsplan bis **{active['expires_at'][:16].replace('T', ' ')}** "
+        f"({format_general(active['power_kw'])} kW × {format_general(active['runtime_h'])} h)."
+    )
+
+
 def _render_recommendation_table(
     appliance_id: str,
     rec: ApplianceRecommendation,
@@ -502,14 +523,8 @@ def _render_recommendation_table(
     active = appliance_schedules.active_schedule_for(appliance_id)
     _sync_plan_checkbox_state(appliance_id, rec, active)
     if active:
-        st.caption(
-            f"Aktiver Optimierungsplan bis **{active['expires_at'][:16].replace('T', ' ')}** "
-            f"({format_general(active['power_kw'])} kW × {format_general(active['runtime_h'])} h)."
-        )
-    st.caption(
-        "Häkchen vor der Startzeit = sofort in die nächste Optimierung; "
-        "entfernen löscht den Plan."
-    )
+        st.caption(plan_text(active))
+    st.caption(PLAN_HINT)
     _inject_recommendation_table_css()
     best_cost = rec.cheapest.cost_eur
     with st.container(key=f"appliance_rec_table_{appliance_id}", width="content"):
@@ -521,7 +536,7 @@ def _render_recommendation_table(
         header[2].markdown("**Ranking**")
         header[3].markdown(f"**{_DELTA_COLUMN}**")
         for index, option in enumerate(rec.options):
-            delta = _delta_to_best_eur(option.cost_eur, best_cost)
+            delta = delta_to_best_eur(option.cost_eur, best_cost)
             row = st.columns(
                 _REC_TABLE_COL_WIDTHS, gap="xxsmall", vertical_alignment="center"
             )
@@ -533,7 +548,7 @@ def _render_recommendation_table(
                 args=(appliance_id, index, rec, power_kw, runtime_h),
             )
             row[1].markdown(f"**{option.start_datetime:%H:%M}**")
-            row[2].markdown(_stars_text(option.stars))
+            row[2].markdown(stars_text(option.stars))
             row[3].markdown(
                 f'<span style="{_delta_cell_color(delta)}">{format_decimal(delta, signed=True)}</span>',
                 unsafe_allow_html=True,
@@ -542,7 +557,7 @@ def _render_recommendation_table(
 
 def _render_cheapest_caption(rec: ApplianceRecommendation) -> None:
     best = rec.cheapest
-    delta = _delta_to_best_eur(rec.immediate.cost_eur, best.cost_eur)
+    delta = delta_to_best_eur(rec.immediate.cost_eur, best.cost_eur)
     color = _delta_cell_color(delta)
     st.markdown(
         f"Günstigste Startzeit: **{best.start_datetime:%H:%M} Uhr** · "
@@ -552,5 +567,5 @@ def _render_cheapest_caption(rec: ApplianceRecommendation) -> None:
     )
 
 
-def _stars_text(stars: int) -> str:
+def stars_text(stars: int) -> str:
     return "★" * stars + "☆" * (STAR_MAX - stars)

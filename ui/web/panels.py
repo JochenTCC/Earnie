@@ -15,7 +15,7 @@ from ui import ev_assignment_panel as wallbox
 from ui import pv_snow_panel as snow
 
 
-def _text(body: dict[str, Any], key: str) -> str:
+def text_field(body: dict[str, Any], key: str) -> str:
     value = body.get(key)
     if not isinstance(value, str) or not value:
         raise ValueError(f"'{key}' fehlt.")
@@ -66,7 +66,7 @@ def change_week(ev_id: str, body: dict[str, Any]) -> str | None:
     The configuration of this process is not reloaded here (see ``payload``), so a run is
     asked for right away. The text says so when that did not work.
     """
-    day = _text(body, "day")
+    day = text_field(body, "day")
     if "ready" in body:
         if type(body["ready"]) is not int:
             raise ValueError("Fertig um: ganze Stunde erwartet.")
@@ -122,7 +122,7 @@ def wallboxes() -> dict[str, Any] | None:
 
 def pick_ev(body: dict[str, Any]) -> str | None:
     """Assign the chosen EV; refused when the wallbox has a new session since the page was drawn."""
-    wallbox_id, ev_id, session = (_text(body, key) for key in ("wallbox", "ev", "session"))
+    wallbox_id, ev_id, session = (text_field(body, key) for key in ("wallbox", "ev", "session"))
     rows = (ev_assignments.read_assignments_snapshot() or {}).get("wallboxes") or []
     row = next((row for row in rows if _row_id(row) == wallbox_id), None)
     if row is None or str(row.get("session")) != session or ev_id not in wallbox.row_candidates(row):
@@ -150,7 +150,7 @@ def snow_panel() -> dict[str, Any] | None:
 
 
 def change_snow(body: dict[str, Any]) -> None:
-    plane, view = _text(body, "plane"), snow.snow_view()
+    plane, view = text_field(body, "plane"), snow.snow_view()
     if view is None or plane not in {p.plane for p in view.planes}:
         raise ValueError(f"Unbekanntes PV-Feld: {plane!r}.")
     snow.set_snow(plane, flag(body))

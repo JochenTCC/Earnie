@@ -192,7 +192,7 @@ class _Handler(BaseHTTPRequestHandler):
     # --- answers ----------------------------------------------------------------------------
 
     def _answer(self, path: str, params: dict[str, str]) -> None:
-        from ui.web import payload, shell
+        from ui.web import devices, payload, shell
 
         if path.startswith("/api/monitor/") and not is_expert():
             self._error(404, f"Den Monitor gibt es nur in der Expertenversion ({EXPERT_ENV}=1).")
@@ -202,6 +202,7 @@ class _Handler(BaseHTTPRequestHandler):
             "/api/notices": shell.notices,
             "/api/cockpit/live": payload.cockpit_live,
             "/api/cockpit/page": payload.cockpit_page,
+            "/api/devices/page": devices.page,
             "/api/monitor/live": payload.monitor_live,
         }
         chart_answers = {

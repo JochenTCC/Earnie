@@ -3,7 +3,7 @@
 [hidden] { display: none !important; }
 body { margin: 0; background: var(--page); color: var(--text); font: 16px/1.5 system-ui, sans-serif; }
 header { display: flex; flex-wrap: wrap; gap: 4px 20px; align-items: center; padding: 10px 16px; background: var(--card); border-bottom: 1px solid var(--line); }
-nav { display: flex; gap: 4px; }
+nav { display: flex; flex-wrap: wrap; gap: 4px; }
 nav a { padding: 6px 10px; border-radius: 6px; color: var(--text); text-decoration: none; }
 nav a[aria-current] { background: #e4eef7; font-weight: 600; }
 #offline { color: #a02c1c; }
@@ -27,7 +27,7 @@ p { margin: 6px 0; }
 label { display: block; }
 label.switch { display: flex; gap: 8px; align-items: baseline; }
 input, select, button { font: inherit; color: inherit; }
-input[type=time], input[type=date], select { min-height: 38px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+input[type=time], input[type=date], input[type=number], select { min-height: 38px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
 input[type=checkbox] { width: 18px; height: 18px; flex: none; }
 button { min-height: 38px; padding: 4px 14px; border: 1px solid var(--line); border-radius: 6px; background: #fff; cursor: pointer; }
 button:disabled, input:disabled { opacity: .45; cursor: default; }
@@ -45,3 +45,10 @@ summary { cursor: pointer; font-weight: 600; min-height: 32px; }
 footer { max-width: 760px; margin: 0 auto; padding: 8px 16px 24px; font-size: .85rem; color: var(--muted); }
 footer .bound { color: #008000; }
 footer .unbound { color: #c62828; }
+.starts { border-collapse: collapse; margin-top: 8px; }
+.starts th, .starts td { padding: 0 18px 0 0; text-align: left; height: 38px; }
+.starts th { border-bottom: 1px solid var(--line); }
+.starts .delta { text-align: right; font-variant-numeric: tabular-nums; }
+.starts label { display: flex; gap: 12px; align-items: center; min-height: 38px; font-weight: 600; cursor: pointer; }
+.starts .ranking { letter-spacing: 1px; white-space: nowrap; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
