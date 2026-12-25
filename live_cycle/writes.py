@@ -76,15 +76,18 @@ def dispatch_setpoints(
     if not should_invoke_setpoint_writes(silent=config.is_loxone_silent_mode()):
         _log_silent_setpoints()
         return SetpointWrites(ehal_writes=None, loxone_writes=None)
-    if ehal_live.is_ehal_network_backend():
+    from integrations.ehal_live_release import RELEASE
+
+    with RELEASE.dispatching():
+        if ehal_live.is_ehal_network_backend():
+            return SetpointWrites(
+                ehal_writes=_write_network_setpoints(control, solved, prepared),
+                loxone_writes=None,
+            )
         return SetpointWrites(
-            ehal_writes=_write_network_setpoints(control, solved, prepared),
-            loxone_writes=None,
+            ehal_writes=None,
+            loxone_writes=_write_loxone_setpoints(control, solved, prepared, powerstation_writes),
         )
-    return SetpointWrites(
-        ehal_writes=None,
-        loxone_writes=_write_loxone_setpoints(control, solved, prepared, powerstation_writes),
-    )
 
 
 def _log_silent_setpoints() -> None:

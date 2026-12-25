@@ -312,12 +312,16 @@ def _ha_status_payload(heartbeat: int) -> dict[str, float | int]:
     it again every few seconds. The Loxone view of the payload does not fit there: its
     placeholders are kW (a 9 kW export cap would become 9 W), and ``loxone_sent`` holds the
     planned values of a Silent cycle too. A missing key means "no setpoint", and the
-    generated automations then write nothing.
+    generated automations then write nothing. In Silent mode the setpoints go away once Home
+    Assistant had time to fetch the released ones.
     """
     from ehal.push_signals import HEARTBEAT_WRITE_ID
 
+    from integrations.ehal_live_release import RELEASE
+
     payload: dict[str, float | int] = {HEARTBEAT_WRITE_ID: heartbeat}
-    _merge_published_into_payload(payload, ())
+    if RELEASE.serve_setpoints():
+        _merge_published_into_payload(payload, ())
     return payload
 
 

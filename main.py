@@ -73,6 +73,9 @@ from runtime_store.planning_clock import planning_anchor
 
 logger = logging.getLogger("main")
 
+# Wait at a closed setup gate or a skipped shadow cycle.
+_SETUP_WAIT_SEC = 60
+
 # Closed interval finalized by the previous regular cycle. An early-started cycle
 # plans before its own interval [T-15, T) is closed, so its SoC plausibility
 # check uses [T-30, T-15) (spec early-start-scheduling.md §4).
@@ -227,8 +230,16 @@ def _make_signal_thread():
         before_sample=(_refresh_openems_setpoints,),
         after_sample=(_flush_shadow_feed_after_sample, _observe_idle_drain),
         heartbeat=touch_daemon_heartbeat,
+        always=(_release_setpoints_when_due,),
         sample_interval_sec=power_interval_sampler.SAMPLE_INTERVAL_SEC,
     )
+
+
+def _release_setpoints_when_due() -> None:
+    """Release the published setpoints in Silent mode or without a completed cycle."""
+    from integrations.ehal_live_release import RELEASE
+
+    RELEASE.tick()
 
 
 def _observe_idle_drain() -> None:
@@ -278,6 +289,67 @@ def _wait_after_aborted_cycle() -> str:
         TRIGGER_QUARTER_HOUR,
         optimize_trigger=TRIGGER_REQUEST_OPTIMIZE,
     )
+
+
+def _closed_setup_gate() -> tuple[str, str] | None:
+    """Key and log text of the first setup gate that holds the daemon, or ``None``."""
+    from runtime_store.dotenv_io import needs_loxone_setup
+    from runtime_store.env_vars import is_planning_offline_gated
+    from ui.setup_readiness import is_planning_ready, needs_planning_onboarding
+
+    if needs_loxone_setup():
+        return (
+            "loxone_setup",
+            "Loxone-Zugangsdaten fehlen oder sind noch Platzhalter. "
+            "Bitte in der Streamlit-UI (Port %s) die Ersteinrichtung abschließen. "
+            "Erneuter Versuch in %s Sekunden.",
+        )
+    if is_planning_offline_gated():
+        return (
+            "planning_offline",
+            "Ist-Szenario unvollständig (Planung offline). "
+            "Bitte in der Streamlit-UI (Port %s) das Ist-Szenario im "
+            "Szenarienkonfigurator vervollständigen (Entitäts-Referenzen speichern). "
+            "Erneuter Versuch in %s Sekunden.",
+        )
+    if needs_planning_onboarding() and not is_planning_ready():
+        return (
+            "planning_onboarding",
+            "Planungs-Konfiguration unvollständig. "
+            "Bitte in der Streamlit-UI (Port %s) Hauskonfigurator und Runtime-Szenario abschließen. "
+            "Erneuter Versuch in %s Sekunden.",
+        )
+    return None
+
+
+def _setup_gates_open(signal_thread, state: dict) -> bool:
+    """Whether a cycle may run now; ``False`` after one wait at a closed gate.
+
+    An error (e.g. a config file that is just being replaced) must not end the daemon: it is
+    logged and the gates are checked again after the wait.
+    """
+    from runtime_store.dotenv_loader import load_app_dotenv
+    from runtime_store.setup_gate_log import log_setup_gate_wait
+
+    try:
+        signal_thread.ensure_running()
+        gate = _closed_setup_gate()
+        if gate is None:
+            return True
+        key, text = gate
+        signal_thread.pause_sampling()
+        log_setup_gate_wait(state, key, text, config.get_ui_streamlit_port(), _SETUP_WAIT_SEC)
+        time.sleep(_SETUP_WAIT_SEC)
+        if key == "loxone_setup":
+            load_app_dotenv(override=True)
+        config.reinit_config()
+    except Exception:  # noqa: BLE001 — logged; the daemon goes on and checks again
+        logger.exception(
+            "🚨 Prüfung der Einrichtung fehlgeschlagen — erneuter Versuch in %s Sekunden.",
+            _SETUP_WAIT_SEC,
+        )
+        time.sleep(_SETUP_WAIT_SEC)
+    return False
 
 
 def _hold_until_tick(
@@ -526,13 +598,6 @@ if __name__ == "__main__":
     ev_assignment_live.start()
     ehal_live.push_safe_setpoints_on_startup()
 
-    from runtime_store.dotenv_io import needs_loxone_setup
-    from runtime_store.dotenv_loader import load_app_dotenv
-    from runtime_store.env_vars import is_planning_offline_gated
-    from runtime_store.setup_gate_log import log_setup_gate_wait
-    from ui.setup_readiness import is_planning_ready, needs_planning_onboarding
-
-    _SETUP_WAIT_SEC = 60
     _setup_gate_state: dict = {}
     next_trigger = TRIGGER_QUARTER_HOUR
     cold_start = True
@@ -548,54 +613,8 @@ if __name__ == "__main__":
     signal_thread.start()
 
     while True:
-        signal_thread.ensure_running()
-        if needs_loxone_setup():
-            signal_thread.pause_sampling()
-            log_setup_gate_wait(
-                _setup_gate_state,
-                "loxone_setup",
-                "Loxone-Zugangsdaten fehlen oder sind noch Platzhalter. "
-                "Bitte in der Streamlit-UI (Port %s) die Ersteinrichtung abschließen. "
-                "Erneuter Versuch in %s Sekunden.",
-                config.get_ui_streamlit_port(),
-                _SETUP_WAIT_SEC,
-            )
-            time.sleep(_SETUP_WAIT_SEC)
-            load_app_dotenv(override=True)
-            config.reinit_config()
+        if not _setup_gates_open(signal_thread, _setup_gate_state):
             continue
-
-        if is_planning_offline_gated():
-            signal_thread.pause_sampling()
-            log_setup_gate_wait(
-                _setup_gate_state,
-                "planning_offline",
-                "Ist-Szenario unvollständig (Planung offline). "
-                "Bitte in der Streamlit-UI (Port %s) das Ist-Szenario im "
-                "Szenarienkonfigurator vervollständigen (Entitäts-Referenzen speichern). "
-                "Erneuter Versuch in %s Sekunden.",
-                config.get_ui_streamlit_port(),
-                _SETUP_WAIT_SEC,
-            )
-            time.sleep(_SETUP_WAIT_SEC)
-            config.reinit_config()
-            continue
-
-        if needs_planning_onboarding() and not is_planning_ready():
-            signal_thread.pause_sampling()
-            log_setup_gate_wait(
-                _setup_gate_state,
-                "planning_onboarding",
-                "Planungs-Konfiguration unvollständig. "
-                "Bitte in der Streamlit-UI (Port %s) Hauskonfigurator und Runtime-Szenario abschließen. "
-                "Erneuter Versuch in %s Sekunden.",
-                config.get_ui_streamlit_port(),
-                _SETUP_WAIT_SEC,
-            )
-            time.sleep(_SETUP_WAIT_SEC)
-            config.reinit_config()
-            continue
-
         _setup_gate_state.clear()
         signal_thread.resume_sampling()
         try:

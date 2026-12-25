@@ -172,6 +172,8 @@ The VI checks already match the qualified keys in `status.json` (e.g. `ess.{id}.
 
 <a id="earnie-dead-fallback-in-loxone-config"></a>
 
+While Earnie runs but completes no optimization run for 20 minutes, or is switched to Silent, it releases its last setpoints itself (once, over `status.json`); the heartbeat goes on. The watchdog below covers an Earnie that does not answer.
+
 Goal: If Earnie is unreachable or the Virtual In stops updating, the Miniserver should **ignore** Earnie's last setpoints and run local rules instead.
 
 Recommended approach (logic blocks in Config, no Earnie code):
