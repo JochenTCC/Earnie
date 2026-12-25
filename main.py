@@ -537,7 +537,7 @@ def _main_cycle(
         flex_kw_for_matrix: dict[str, float] = {}
         if live_power:
             if ehal_live.is_ehal_network_backend():
-                # HA: only the heating rod is measured here; it leaves the base load.
+                # HA: the measured consumers leave the base load.
                 flex_kw_for_matrix = ehal_live.fetch_network_flex_live_kw(
                     config.get_flexible_consumers()
                 )
@@ -1129,6 +1129,11 @@ def _main_cycle(
             flex_kw = {c["id"]: measured_flex.get(c["id"], 0.0) for c in live_consumers}
             flex_chart_kw = dict(flex_kw)
             live_flex_measured: set[str] = set(measured_flex)
+            # An EV session is booked from the plan here: the measured power belongs to the quarter
+            # hour that just ended, booking it as well would count one quarter hour too many.
+            booking_kw = {
+                c["id"]: 0.0 if c.get("type") == "ev" else flex_kw[c["id"]] for c in live_consumers
+            }
         else:
             live_flex = ehal_live.resolve_flexible_consumers_live_power(
                 fallbacks=consumer_powers,
@@ -1139,6 +1144,7 @@ def _main_cycle(
             flex_kw = live_flex.kw
             flex_chart_kw = live_flex.chart_kw
             live_flex_measured = live_flex.measured_ids
+            booking_kw = flex_kw
         logger.info("cons_data Flex live (kW): %s", flex_kw)
         logger.info(
             "Chart-Ist Flex (kW): %s | gemessen: %s",
@@ -1177,7 +1183,7 @@ def _main_cycle(
             consumer_powers,
             charging_contexts=charging_contexts,
             consumers=live_consumers,
-            live_flex_kw=flex_kw,
+            live_flex_kw=booking_kw,
             sent_flex_kw=sent_flex_kw,
             book_planned=not out_of_band,
         )
