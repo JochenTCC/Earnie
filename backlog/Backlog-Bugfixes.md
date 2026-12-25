@@ -23,42 +23,10 @@ Fix is **implemented** (code + tests + optional PATCH in `version.py`), but **pr
 
 ## Bugfix Verifications Pending (Do not remove this chapter — even if empty) + Testing Todos
 
-- [ ] **Bugfix — Scenario Explorer: old results shown as current after a change of the house** *(found 2026-12-25; decided and fixed 2026-12-25)*: the fingerprint of a log ignored house profile, heating, consumers and inverters. It now holds everything the simulation computes with, without names and smarthome connections. Every stored log counts as outdated once. Tests: `tests/test_review_2026_12_decisions_regression.py`.
-  - **Acceptance:** change the annual consumption of the house; the explorer shows the note about a changed configuration.
-- [ ] **Bugfix — "Historisch" paid the fee of the feed-in supplier** *(found, decided and fixed 2026-12-25)*: a scenario without PV and without a battery has no contract for feed-in. Savings against "Historisch" get smaller by that fee if import and export are at different suppliers. Same tests.
-  - **Acceptance:** none beyond the tests.
-- [ ] **Bugfix — Scenario Explorer run ignored the free memory** *(found, decided and fixed 2026-12-25)*: the number of workers is now also capped by the free memory (host and container limit); a note names it. Same tests.
-  - **Acceptance:** run on a device with 2 GB: the live service keeps running.
-- [ ] **Bugfix — start check of the live scenario never ran** *(found, decided and fixed 2026-12-25)*: it read the configuration from the wrong object. A plant that breaks a live rule (two tariffs, two controllers on the grid meter, two grid-tied house batteries) no longer starts, as documented. Only devices of the live scenario count, and a house without a battery or PV starts. Same tests.
-  - **Acceptance:** after the update the log says "Live-Topology-Startup-Prüfung: OK.".
-- [ ] **Bugfix — one-time UI simulation replaced the plan of the service** *(found, decided and fixed 2026-12-25)*: Cockpit and devices showed it as a running plan. It now stays in the browser session. Tests: `tests/test_ui_cov_live_mode.py`.
-  - **Acceptance:** none beyond the tests.
-- [ ] **Bugfix — Cockpit in Silent mode claimed actions** *(found, decided and fixed 2026-12-25)*: it now says that Earnie only observes. Same tests as above.
-  - **Acceptance:** switch to Silent, open the Cockpit.
-- [ ] **Bugfix — Docker: Earnie stayed down after a clean reboot or a Docker update** *(found, decided and fixed 2026-12-25)*: `unless-stopped` in the compose files for Synology, Proxmox and LoxBerry; existing installs need the new line. Same tests.
-  - **Acceptance:** reboot the host; Earnie starts by itself.
-- [ ] **Bugfix — HA add-on: option `ehal_http_port` cut Home Assistant off** *(found, decided and fixed 2026-12-25)*: only container port 8541 is mapped, so Earnie now always listens there and the option is informational. Tests: `tests/test_addon_options.py`.
-  - **Acceptance:** none beyond the tests; packages generated with another port need a new import.
-- [ ] **Bugfix — weather of the wrong hour around a clock change** *(found and fixed 2026-12-25)*: live slots count real hours, but the Open-Meteo values were laid out by wall clock, so temperature and irradiance were one hour off after the change (PV only with Open-Meteo as source or substitute). Tests: `tests/test_review_2026_12_prices_regression.py`.
-  - **Acceptance:** none beyond the tests (next change: 2027-03-28).
-- [ ] **Bugfix — Scenario Explorer: changed levies did not renew stored results** *(found and fixed 2026-12-25)*: the price fingerprint held the name of the levy set, not its values. Results of houses with a levy set are computed once more. Same tests.
-  - **Acceptance:** none beyond the tests.
-- [ ] **Bugfix — price forecast with gaps in the EU data** *(found and fixed 2026-12-25)*: one missing weather value made the mean too low or not a number; a country without load data for some hours lowered the EU load without a stand-in. Same tests.
-  - **Acceptance:** none beyond the tests.
-- [ ] **Bugfix — editing a battery changed which one is controlled** *(found and fixed 2026-12-25)*: a saved battery moved to the end of the list, so another house battery, also one used only for comparison, became the first and got the setpoints. Tests: `tests/test_review_2026_12_ui_regression.py`.
-  - **Acceptance:** none beyond the tests. A file reordered before keeps its order; the Live battery is resolved by its id since the cycle fixes of this review.
-- [ ] **Bugfix — "Übernehmen" pressed again in the setup assistant** *(found and fixed 2026-12-25)*: it overwrote changes made in the forms without showing the list. Test: `tests/apptest/test_page_setup_assistant_apptest.py`.
-  - **Acceptance:** none beyond the tests.
-- [ ] **Bugfix — CSV import** *(found and fixed 2026-12-25)*: a rejected battery or grid file replaced the stored one; a corrected file of the same name was not used in the balance; with counter and power in one file the power column was read as a counter; energy per interval under a `[kWh]` header was read as a meter reading and is now refused; an upload in a new profile could replace a file of the profile shown before. Same tests.
-  - **Acceptance:** none beyond the tests. Wrongly imported files must be uploaded again.
-- [ ] **Bugfix — smaller UI faults** *(found and fixed 2026-12-25)*: "Jetzt laden" kept the old target after the charge limit was raised; a stored 0 for tolerance or heat loss came back as the default; the battery level in the energy flow stood still between page runs; the Monitor took longer with every month of log. Same tests.
-  - **Acceptance:** none beyond the tests.
-- [ ] **Bugfix — container health check with another UI port** *(found and fixed 2026-12-25)*: it always asked 8501. Same tests.
-  - **Acceptance:** none beyond the tests.
-- [ ] **Bugfix — climate cache after a power cut** *(found and fixed 2026-12-25)*: a cut-off file stopped heat pump planning until it was deleted; files are now replaced as a whole, and at most 16 stay in memory. Same tests.
-  - **Acceptance:** none beyond the tests.
-- [ ] **Bugfix — Scenario Explorer run** *(found and fixed 2026-12-25)*: a failing scenario was reported only after all others were done; the progress file was written 35,000 times per reference; an interrupted save mixed two runs; the note on load shifting counted quarter-hour kW as kWh. Tests: `tests/test_review_2026_12_simulation_regression.py`.
-  - **Acceptance:** none beyond the tests.
+- [ ] **Bugfix — „Energie gerade“ and the status sentence of the Cockpit do not agree** *(found 2026-12-25 by the maintainer on the live site; fixed 2026-12-25, live check open)*: the figures in the picture did not add up to 0, and the sentence said „Die Sonne deckt den Hausverbrauch“ above 0.2 kW from the grid.
+  - **Cause:** every tile was rounded on its own, PV fields were shown up to 10 % off the PV total, and a house below 0 was cut off. The sentence used only the plan's current slot, the picture the measured power.
+  - **Fixed:** the house is the remainder of the figures as shown; PV fields share out the PV total; a negative house is shown with a note. `with_live_power` (`ui/cockpit_status.py`) puts the measured power into the current slot for the sentence. Grid charging of the battery that the plan does not contain has its own sentence (`battery_unplanned`), and the note under a house below 0 tells rounding from late readings. Also: the price arrows at the grid point like the power (→ buying, ← selling). Tests: `tests/test_cockpit_hexfield.py`, `tests/test_cockpit_status.py`, `tests/apptest/test_cockpit_cards_apptest.py`.
+  - **Live check:** the figures add up at several moments of the day (also while a car starts or stops charging), and the sentence fits the lines.
 - [ ] **Bugfix — "Jahresverbrauch" on a CSV shorter than a year is a partial sum** *(found 2026-11-21; decided and fixed 2026-12-23)*: metrics of a CSV under 8760 h are labelled with the covered dates, the model shows the same period, and the deviation hint compares the two. The flat base load of the chart is now spread over the period, not over 8760 h. Tests: `tests/test_short_csv_period_regression.py`.
   - **Acceptance:** the house configurator shows both period values for a real short CSV.
 - [ ] **Bugfix — baselines hold the virtual reserve in every slot** *(found 2026-11-25; decided and fixed 2026-12-23)*: baselines and the savings ledger's shadow plant never hold the virtual reserve (`savings_v: 5`, every chain restarts once). Tests: `tests/test_chart1_control_plan.py`, `tests/test_savings_ledger_plan_battery.py`.
@@ -110,6 +78,26 @@ Fix is **implemented** (code + tests + optional PATCH in `version.py`), but **pr
   - **Fixed:** the signal thread sends the accepted setpoints again every 30 s (`OpenemsAdapter.refresh_setpoints`, `integrations/openems_setpoint_hold.py`). No repeat in Silent mode (read from `local_settings.json`, not from the cached config), in Shadow, or 20 min after the last cycle write; Automatik withdraws a held active power at once (`null`), because an old `SetActivePowerEquals` wins over new limits. Tests: `tests/test_openems_setpoint_repeat.py`.
   - **Live check:** the daemon with a live scenario on an OpenEMS install: battery power follows the plan for the whole quarter hour, and OpenEMS takes over about 60 s after the daemon stops.
 
+- [ ] **Bugfix — weather of the wrong hour around a clock change** *(found and fixed 2026-12-25)*: live slots count real hours, but the Open-Meteo values were laid out by wall clock, so temperature and irradiance were one hour off after the change (PV only with Open-Meteo as source or substitute). Tests: `tests/test_review_2026_12_prices_regression.py`.
+  - **Acceptance:** none beyond the tests (next change: 2027-03-28).
+- [ ] **Bugfix — Scenario Explorer: changed levies did not renew stored results** *(found and fixed 2026-12-25)*: the price fingerprint held the name of the levy set, not its values. Results of houses with a levy set are computed once more. Same tests.
+  - **Acceptance:** none beyond the tests.
+- [ ] **Bugfix — price forecast with gaps in the EU data** *(found and fixed 2026-12-25)*: one missing weather value made the mean too low or not a number; a country without load data for some hours lowered the EU load without a stand-in. Same tests.
+  - **Acceptance:** none beyond the tests.
+- [ ] **Bugfix — editing a battery changed which one is controlled** *(found and fixed 2026-12-25)*: a saved battery moved to the end of the list, so another house battery, also one used only for comparison, became the first and got the setpoints. Tests: `tests/test_review_2026_12_ui_regression.py`.
+  - **Acceptance:** none beyond the tests. A file reordered before keeps its order; the Live battery is resolved by its id since the cycle fixes of this review.
+- [ ] **Bugfix — "Übernehmen" pressed again in the setup assistant** *(found and fixed 2026-12-25)*: it overwrote changes made in the forms without showing the list. Test: `tests/apptest/test_page_setup_assistant_apptest.py`.
+  - **Acceptance:** none beyond the tests.
+- [ ] **Bugfix — CSV import** *(found and fixed 2026-12-25)*: a rejected battery or grid file replaced the stored one; a corrected file of the same name was not used in the balance; with counter and power in one file the power column was read as a counter; energy per interval under a `[kWh]` header was read as a meter reading and is now refused; an upload in a new profile could replace a file of the profile shown before. Same tests.
+  - **Acceptance:** none beyond the tests. Wrongly imported files must be uploaded again.
+- [ ] **Bugfix — smaller UI faults** *(found and fixed 2026-12-25)*: "Jetzt laden" kept the old target after the charge limit was raised; a stored 0 for tolerance or heat loss came back as the default; the battery level in the energy flow stood still between page runs; the Monitor took longer with every month of log. Same tests.
+  - **Acceptance:** none beyond the tests.
+- [ ] **Bugfix — container health check with another UI port** *(found and fixed 2026-12-25)*: it always asked 8501. Same tests.
+  - **Acceptance:** none beyond the tests.
+- [ ] **Bugfix — climate cache after a power cut** *(found and fixed 2026-12-25)*: a cut-off file stopped heat pump planning until it was deleted; files are now replaced as a whole, and at most 16 stay in memory. Same tests.
+  - **Acceptance:** none beyond the tests.
+- [ ] **Bugfix — Scenario Explorer run** *(found and fixed 2026-12-25)*: a failing scenario was reported only after all others were done; the progress file was written 35,000 times per reference; an interrupted save mixed two runs; the note on load shifting counted quarter-hour kW as kWh. Tests: `tests/test_review_2026_12_simulation_regression.py`.
+  - **Acceptance:** none beyond the tests.
 - [ ] **Bugfix — OpenEMS with a hybrid inverter: wrong battery power, no Live power** *(found 2026-12-18 with OpenEMS 2026.12.0 and the simulated GEN24; fixed 2026-12-18)*: `ess0/ActivePower` of a hybrid ESS contains the PV, so the battery read 1.7 kW discharge while it charged with 0.3 kW, and the house load came out at 2.5 kW instead of 0.45 kW. `plant_pv_ac_w_live` also took the activated but unread signal `inv.{id}.sens_inv_power_pv` as complete coverage and failed every Live power read.
   - **Fixed:** battery power from `<ess>/DcDischargePower` when the component has it (HTTP 404 otherwise → `ActivePower` as before; other failures raise); the plant PV comes from `_sum/ProductionActivePower` unless scoped values were read. Tests in `tests/test_openems_adapter.py`.
   - **Live check:** Live values on a real hybrid inverter with OpenEMS match its own display.
@@ -117,6 +105,22 @@ Fix is **implemented** (code + tests + optional PATCH in `version.py`), but **pr
 - [ ] **Bugfix — OpenEMS reads wait up to 5 s** *(found 2026-12-18 on a Raspberry Pi 5 with OpenEMS 2026.12.0; fixed 2026-12-18)*: every value opened a new connection, and the Edge REST controller accepts only about 10 new ones per 5 s. Each cycle lost about 5 s on reads and 5 s on writes, so the setpoints came 5 s after the tick.
   - **Fixed:** one kept-alive connection per adapter (`OpenemsAdapter._session`), opened again once when the Edge closed it. Tests in `tests/test_openems_adapter.py` (real HTTP server).
 
+- [ ] **Bugfix — Scenario Explorer: old results shown as current after a change of the house** *(found 2026-12-25; decided and fixed 2026-12-25)*: the fingerprint of a log ignored house profile, heating, consumers and inverters. It now holds everything the simulation computes with, without names and smarthome connections. Every stored log counts as outdated once. Tests: `tests/test_review_2026_12_decisions_regression.py`.
+  - **Acceptance:** change the annual consumption of the house; the explorer shows the note about a changed configuration.
+- [ ] **Bugfix — "Historisch" paid the fee of the feed-in supplier** *(found, decided and fixed 2026-12-25)*: a scenario without PV and without a battery has no contract for feed-in. Savings against "Historisch" get smaller by that fee if import and export are at different suppliers. Same tests.
+  - **Acceptance:** none beyond the tests.
+- [ ] **Bugfix — Scenario Explorer run ignored the free memory** *(found, decided and fixed 2026-12-25)*: the number of workers is now also capped by the free memory (host and container limit); a note names it. Same tests.
+  - **Acceptance:** run on a device with 2 GB: the live service keeps running.
+- [ ] **Bugfix — start check of the live scenario never ran** *(found, decided and fixed 2026-12-25)*: it read the configuration from the wrong object. A plant that breaks a live rule (two tariffs, two controllers on the grid meter, two grid-tied house batteries) no longer starts, as documented. Only devices of the live scenario count, and a house without a battery or PV starts. Same tests.
+  - **Acceptance:** after the update the log says "Live-Topology-Startup-Prüfung: OK.".
+- [ ] **Bugfix — one-time UI simulation replaced the plan of the service** *(found, decided and fixed 2026-12-25)*: Cockpit and devices showed it as a running plan. It now stays in the browser session. Tests: `tests/test_ui_cov_live_mode.py`.
+  - **Acceptance:** none beyond the tests.
+- [ ] **Bugfix — Cockpit in Silent mode claimed actions** *(found, decided and fixed 2026-12-25)*: it now says that Earnie only observes. Same tests as above.
+  - **Acceptance:** switch to Silent, open the Cockpit.
+- [ ] **Bugfix — Docker: Earnie stayed down after a clean reboot or a Docker update** *(found, decided and fixed 2026-12-25)*: `unless-stopped` in the compose files for Synology, Proxmox and LoxBerry; existing installs need the new line. Same tests.
+  - **Acceptance:** reboot the host; Earnie starts by itself.
+- [ ] **Bugfix — HA add-on: option `ehal_http_port` cut Home Assistant off** *(found, decided and fixed 2026-12-25)*: only container port 8541 is mapped, so Earnie now always listens there and the option is informational. Tests: `tests/test_addon_options.py`.
+  - **Acceptance:** none beyond the tests; packages generated with another port need a new import.
 - [ ] **Bugfix — absent mode books the skipped consumers as base load** *(found 2026-12-11 from large unnamed „Grundlast“ bars in Chart 1 of the Monitor; fixed 2026-12-11, live check open)*: while absent mode is active, `optimizer/absent_mode.apply_absent_mode_to_live_flex` removes the opted-in consumers from the live list, and `live_cycle/writes.py::measure_live_flex` measured only that filtered list. The skipped consumers (SwimSpa, EV, appliances) were written as 0 kW into `cons_data_hourly.csv`, and their real load ended up in `baseload_kw` (total minus measured flex). Early in a month a weekday slot has only one or two measured days, so the consumption profile copied those absent days 1:1: on the production install the plan for Saturday 2026-12-12 showed up to 3.2 kW of unnamed base load (2026-12-04 to 2026-12-06 absent).
   - **Fixed:** `ConsumerSetup.measured_consumers` holds every live consumer before the absent filter (`live_cycle/inputs.py`); `measure_live_flex` measures that list, optimization and control keep the filtered `live_consumers`. Test `tests/test_absent_mode_cons_data_regression.py` (fails on the old code: only the heat pump was measured). In `2.9.0-dev.1` (`4b957db5`).
   - **Data repair (2026-12-11, production install):** the 72 measured hours of the absent days were removed from `cons_data_hourly.csv` (backup next to it) and the profiles regenerated; the plan for 2026-12-12 dropped from up to 3.2 kW to 0.3–0.9 kW base load.
