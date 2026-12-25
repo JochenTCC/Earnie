@@ -469,10 +469,14 @@ def latest_sample(*, state_path: str | None = None) -> dict[str, Any] | None:
 def recent_samples(
     max_age_sec: float, *, now: datetime | None = None, state_path: str | None = None
 ) -> list[dict[str, Any]]:
-    """Samples of the last ``max_age_sec`` seconds, across the slot boundary while kept."""
+    """Samples of the last ``max_age_sec`` seconds, also those of the slot just closed.
+
+    The close keeps ``STEADY_BASELOAD_WINDOW_SEC`` before the slot end.
+    """
     instant = _utc_instant(now)
     with _state_lock:
-        samples = _load_state(state_path or _state_path()).get("samples") or []
+        state = _load_state(state_path or _state_path())
+    samples = [*(state.get("closed_samples") or []), *(state.get("samples") or [])]
     recent = []
     for sample in samples:
         at = _sample_instant(sample)

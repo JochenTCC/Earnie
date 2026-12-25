@@ -87,6 +87,28 @@ def test_recent_samples_leave_out_old_and_future_ones(tmp_path):
     assert [s["house_kw"] for s in recent] == [200.0, 10.0]
 
 
+def test_a_cycle_that_closes_the_slot_first_still_sees_the_last_minutes(tmp_path):
+    """Review 2026-12-25: without early start the close dropped every sample before the plan."""
+    end = _NOW.replace(minute=30, second=0)
+    path = str(tmp_path / "sampler.json")
+    for ago in range(840, 0, -30):
+        sampler.note_decision_sample(
+            _snapshot(2.15, car=1.49), now=end - timedelta(seconds=ago), state_path=path
+        )
+    sampler.finalize_closed_interval(
+        end - timedelta(minutes=15),
+        state_path=path,
+        read_energy=lambda: None,
+        now=end + timedelta(seconds=2),
+    )
+    assert sampler.latest_sample(state_path=path) is None  # the closed slot stays closed
+    recent = sampler.recent_samples(
+        lc.STEADY_BASELOAD_WINDOW_SEC, now=end + timedelta(seconds=3), state_path=path
+    )
+    assert len(recent) == 9
+    assert lc.steady_baseload_kw(_snapshot(2.14, car=0.0), recent) == pytest.approx(0.66)
+
+
 @pytest.mark.parametrize("house, car, samples, expected", [
     (0.64, 1.49, _CAR_OFF, 0.65),
     (2.14, 0.0, _CAR_ON, 0.66),
