@@ -306,6 +306,15 @@ def _ha_status_payload(heartbeat: int) -> dict[str, float | int]:
     return payload
 
 
+def _silent_status_payload(heartbeat: int) -> dict[str, float | int]:
+    """Loxone in Silent mode: the heartbeat and what Earnie really sent before (released)."""
+    from ehal.push_signals import HEARTBEAT_WRITE_ID
+
+    payload: dict[str, float | int] = {HEARTBEAT_WRITE_ID: heartbeat}
+    _merge_published_into_payload(payload, ())
+    return payload
+
+
 def _merge_powerstation_writes(payload: dict[str, float | int]) -> None:
     """2.7.h / 2.7.g physical powerstation writes cached by live hooks.
 
@@ -332,12 +341,17 @@ def build_loxone_status_payload(
 ) -> dict[str, float | int]:
     """Build VI status JSON (kW / A / 0|1 / mode; ``heartbeat_earnie`` Unix seconds).
 
-    On the HA backend only published setpoints are served (see ``_ha_status_payload``).
+    On the HA backend only published setpoints are served (see ``_ha_status_payload``); on
+    Loxone the same holds in Silent mode. There a signal Earnie never sent is missing instead
+    of planned (``loxone_sent`` of a Silent cycle) or 0, which would switch enables off.
     """
     from integrations.ehal_live import is_ha_backend
+    from integrations.ehal_live_release import silent_now
 
     if is_ha_backend():
         return _ha_status_payload(int(now_ts if now_ts is not None else time.time()))
+    if silent_now():
+        return _silent_status_payload(int(now_ts if now_ts is not None else time.time()))
 
     if loxone_sent is None:
         from runtime_store import run_state
