@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+from datetime import date, timedelta
 
 
 def read_env(suffix: str) -> str:
@@ -95,6 +96,21 @@ def is_effective_offline() -> bool:
     if is_explicit_offline():
         return True
     return is_planning_offline_gated()
+
+
+CLIMATE_YEAR_SETTLE_DAYS = 7
+"""Days until the weather archive holds final values (``opendata.open_meteo.ARCHIVE_SETTLE_DAYS``)."""
+
+
+def climate_year_is_settled(year: int, today: date) -> bool:
+    """The archive has final values for the whole calendar ``year``: from 8 January of the next."""
+    return today > date(year, 12, 31) + timedelta(days=CLIMATE_YEAR_SETTLE_DAYS)
+
+
+def natural_climate_reference_year(today: date) -> int:
+    """Last calendar year with settled weather data; it changes on 8 January, not on 1 January."""
+    year = today.year - 1
+    return year if climate_year_is_settled(year, today) else year - 1
 
 
 def read_climate_reference_year() -> int | None:

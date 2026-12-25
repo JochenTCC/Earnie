@@ -14,7 +14,7 @@ from data import opendata_session
 from data.eu_market_features import month_ranges
 from data.solar_horizon import DNI_VAR, HorizonProfile
 from opendata import FetchBudgetExceeded, fetch_budget, open_meteo
-from runtime_store.env_vars import read_env
+from runtime_store.env_vars import climate_year_is_settled, natural_climate_reference_year, read_env
 
 # Parsing, conversion and the bundle type live in ``data.open_meteo_climate_series``; re-exported
 # here (callers and tests use ``data.open_meteo_solar_archive.<name>``).
@@ -77,22 +77,25 @@ def clear_open_meteo_bundle_mem_cache() -> None:
 def last_full_archive_year(*, reference: date | None = None) -> int:
     """Letztes vollständiges Archiv-Kalenderjahr (z. B. 2025 bei Referenz 2026-07-13).
 
+    Das neue Jahr gilt ab dem 8. Januar: Bis dahin sind seine letzten Tage vorläufige Werte.
+
     Ohne ``reference`` gilt ``EARNIE_CLIMATE_REFERENCE_YEAR``, wenn gesetzt: Ein eingefrorener
     Lauf (Studie mit anderem Preisjahr) rechnet Wärmemodell, Grundlast und Profile mit diesem
     Archivjahr. Ein Jahr nach dem letzten vollen Archivjahr ist ein Fehler.
     """
     if reference is not None:
-        return reference.year - 1
+        return natural_climate_reference_year(reference)
     from runtime_store.env_vars import read_climate_reference_year
     from runtime_store.planning_clock import planning_now
 
-    natural = planning_now().year - 1
+    today = planning_now().date()
     pinned = read_climate_reference_year()
     if pinned is None:
-        return natural
-    if pinned > natural:
+        return natural_climate_reference_year(today)
+    if pinned > today.year - 1:
         raise ValueError(
-            f"EARNIE_CLIMATE_REFERENCE_YEAR={pinned} liegt nach dem letzten vollen Archivjahr {natural}."
+            f"EARNIE_CLIMATE_REFERENCE_YEAR={pinned} liegt nach dem letzten vollen Archivjahr "
+            f"{today.year - 1}."
         )
     return pinned
 
@@ -312,6 +315,10 @@ def open_meteo_cache_path(
         # Unshaded UTC payloads with DNI, the same file for every horizon; the mask is
         # applied on reading. Without a horizon the name is unchanged.
         token = f"{token}_hzraw"
+    if end == date(end.year, 12, 31) and not climate_year_is_settled(end.year, date.today()):
+        # The name of a full year never changes: without a mark, the provisional values of its
+        # last days would stay for good.
+        token = f"{token}_provisional"
     tz_token = timezone.replace("/", "-")
     name = (
         f"{lat:.4f}_{lon:.4f}_{start.isoformat()}_{end.isoformat()}_"

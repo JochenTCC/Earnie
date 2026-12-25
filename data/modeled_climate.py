@@ -27,6 +27,7 @@ from data.open_meteo_solar_archive import (
     validate_dc_loss_fraction,
 )
 from data.solar_horizon import HorizonProfile, horizon_from_profile
+from runtime_store.env_vars import climate_year_is_settled
 
 logger = logging.getLogger(__name__)
 
@@ -279,8 +280,13 @@ def _reference_year_slot(slot_dt: datetime, reference_year: int) -> datetime:
 
 
 def _last_full_archive_year(archive_end: date) -> int:
-    """Last calendar year the Open-Meteo archive covers completely."""
-    return archive_end.year if archive_end >= date(archive_end.year, 12, 31) else archive_end.year - 1
+    """Last calendar year the Open-Meteo archive covers completely, with settled values."""
+    from runtime_store.planning_clock import planning_now
+
+    year = archive_end.year if archive_end >= date(archive_end.year, 12, 31) else archive_end.year - 1
+    today = planning_now().date()
+    just_ended = today.year == year + 1 and not climate_year_is_settled(year, today)
+    return year - 1 if just_ended else year
 
 
 @dataclass
@@ -625,9 +631,10 @@ class ModeledClimateContext:
     def _thermal_rc_archive_year(self, year: int) -> int:
         from data.open_meteo_solar_archive import archive_latest_complete_date
 
-        if date(year, 12, 31) <= archive_latest_complete_date():
+        archive_end = archive_latest_complete_date()
+        if date(year, 12, 31) <= archive_end:
             return year
-        return last_full_archive_year(reference=date(year, 1, 1))
+        return min(year - 1, _last_full_archive_year(archive_end))
 
     def _thermal_rc_hourly_profile_for_year(self, consumer: dict, year: int) -> list[float]:
         from house_config.thermal_rc_profile import thermal_rc_hourly_kw_from_ambient
