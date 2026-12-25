@@ -1,6 +1,6 @@
 {
   "engine": {
-    "earnie_version": "2.9.0-dev.1",
+    "earnie_version": "2.9.0-dev.12",
     "solver": "highs",
     "solver_mode": "strict",
     "highspy": "1.15.1",
@@ -14,13 +14,13 @@
   "metrics": {
     "status_optimal": 1,
     "n_slots": 192,
-    "cost_euro": 11.749500000000001,
-    "import_kwh": 39.165,
+    "cost_euro": 11.60625,
+    "import_kwh": 38.6875,
     "export_kwh": 0.0,
-    "battery_throughput_kwh": 6.205,
+    "battery_throughput_kwh": 6.199999999999999,
     "plausibility_failures": 0.0,
-    "peak_import_kw": 2.31,
-    "capacity_charge_eur": 6.93,
+    "peak_import_kw": 2.3,
+    "capacity_charge_eur": 6.9,
     "import_cap_slots_over_without_cause": 0.0
   },
   "plan": {
@@ -28,8 +28,8 @@
     "diff_slots": null
   },
   "baseline": {
-    "git_sha": "f71742b1dd388c0abb9326cbee32cbf82883703f",
-    "recorded_at": "2026-12-11T22:12:12Z",
+    "git_sha": "a541312734a314322e9ce41718174519e2b8c56e",
+    "recorded_at": "2026-12-25T12:50:04Z",
     "source": "update-golden"
   },
   "inputs": {
@@ -38,7 +38,6 @@
       "fixtures/components.json": "e542dad64fd2cd50",
       "fixtures/config.json": "baa554596553a69b",
       "fixtures/cons_data.csv": "865c6c59585a3c10",
-      "fixtures/cons_data.meta.json": "518b553dbff2d5c2",
       "fixtures/flex_consumers.json": "21be86172fc50e43",
       "fixtures/grid_fees.json": "ea40bffb4f3bdde2",
       "fixtures/house_profiles.json": "dd9368ad788c1d11",
