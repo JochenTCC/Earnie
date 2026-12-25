@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from runtime_store.config_write import config_write, new_backup_dir
 from runtime_store.data_model import (
     CURRENT_DATA_MODEL,
     DATA_MODEL_KEY,
@@ -20,6 +21,7 @@ from runtime_store.data_model import (
     stamp_data_model,
 )
 from runtime_store.persist_paths import (
+    config_dir,
     resolve_backtesting_scenarios_json_path,
     resolve_components_json_path,
     resolve_config_json_path,
@@ -32,7 +34,12 @@ from runtime_store.persist_paths import (
     resolve_user_grid_fees_json_path,
     resolve_user_tariffs_json_path,
 )
-from settings.json_io import read_json_dict, write_json_dict
+from settings.json_io import (
+    read_json_dict,
+    write_bytes_atomic,
+    write_json_atomic,
+    write_json_dict,
+)
 
 PACK_JSON_FILES: tuple[tuple[str, Any], ...] = (
     ("config.json", resolve_config_json_path),
@@ -228,7 +235,7 @@ def _restore_snapshot(snapshot: dict[Path, bytes | None]) -> None:
                 path.unlink()
         else:
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_bytes(content)
+            write_bytes_atomic(str(path), content)
 
 
 def _reload_live_config() -> None:
@@ -284,7 +291,7 @@ def _write_pack_to_config_dir(
 ) -> list[str]:
     """Stage the pack in a temp dir, copy it into place, and keep it only if it loads.
 
-    The previous live files are snapshotted first; when the imported set does not
+    The previous live files are copied to ``backups/pre-import-<time>`` first; when the imported set does not
     load (cross-file refs, house profile rules, ...), they are restored and a
     ``ValueError`` with the loader's message is raised.
     """
@@ -302,14 +309,31 @@ def _write_pack_to_config_dir(
             with archive.open(member) as src, target.open("wb") as dst:
                 shutil.copyfileobj(src, dst)
 
-        snapshot = _snapshot_files(_pack_target_paths(tmp_root))
-        try:
-            written = _copy_staged_pack(tmp_root, json_payloads)
-        except BaseException:
-            _restore_snapshot(snapshot)
-            raise
-        _activate_or_roll_back(snapshot)
+        root = config_dir()
+        with config_write(
+            root,
+            _staged_names(tmp_root),
+            backup_dir=new_backup_dir(root, "pre-import"),
+            label_de="Der Import eines Config-Pakets",
+            keep_backup_on_error=False,
+        ):
+            snapshot = _snapshot_files(_pack_target_paths(tmp_root))
+            try:
+                written = _copy_staged_pack(tmp_root, json_payloads)
+            except BaseException:
+                _restore_snapshot(snapshot)
+                raise
+            _activate_or_roll_back(snapshot)
     return written
+
+
+def _staged_names(staged_root: Path) -> list[str]:
+    """Pack names (``config.json``, ``uploads/...``) of the staged files."""
+    return [
+        path.relative_to(staged_root).as_posix()
+        for path in sorted(staged_root.rglob("*"))
+        if path.is_file()
+    ]
 
 
 def _copy_staged_pack(
@@ -325,11 +349,7 @@ def _copy_staged_pack(
         dest.parent.mkdir(parents=True, exist_ok=True)
         if arcname in TARIFF_TRACK_FILES:
             # Tariff-track file: never stamp earnie_data_model (ConfigMigration).
-            dest.write_text(
-                json.dumps(json_payloads[arcname], indent=4, ensure_ascii=False)
-                + "\n",
-                encoding="utf-8",
-            )
+            write_json_atomic(str(dest), json_payloads[arcname])
         else:
             write_json_dict(str(dest), json_payloads[arcname])
         written.append(arcname)
@@ -349,7 +369,7 @@ def _copy_pack_uploads(uploads_src: Path, written: list[str]) -> None:
         rel = file_path.relative_to(uploads_src)
         target = uploads_dest / rel
         target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(file_path, target)
+        write_bytes_atomic(str(target), file_path.read_bytes())
         written.append(f"uploads/{rel.as_posix()}")
 
 

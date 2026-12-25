@@ -110,22 +110,19 @@ def replace_with_retry(tmp_path: str, path: str) -> None:
             time.sleep(REPLACE_RETRY_SEC)
 
 
-def write_json_dict(path: str, data: dict) -> None:
-    from runtime_store.data_model import stamp_data_model
+def write_bytes_atomic(path: str, content: bytes) -> None:
+    """Replace ``path`` with ``content``: temp file next to it, ``fsync``, rename.
 
-    refuse_shadow_config_write(path)
-    if not _is_tariff_track_path(path):
-        stamp_data_model(data)
-    # Atomic: write a temp file next to the target and replace it, so a crash or a full
-    # disk never leaves a truncated config file behind.
+    A crash, a power cut or a full disk leaves the old file or the new one, never a part
+    of it. The mode of an existing file is kept.
+    """
     directory = os.path.dirname(os.path.abspath(path))
     fd, tmp_path = tempfile.mkstemp(
         prefix=f".{os.path.basename(path)}.", suffix=".tmp", dir=directory
     )
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump(data, f, indent=4, ensure_ascii=False)
-            f.write("\n")
+        with os.fdopen(fd, "wb") as f:
+            f.write(content)
             f.flush()
             os.fsync(f.fileno())
         # mkstemp creates 0600; keep the mode an open(path, "w") would have given.
@@ -137,3 +134,18 @@ def write_json_dict(path: str, data: dict) -> None:
         except FileNotFoundError:
             pass
         raise
+
+
+def write_json_atomic(path: str, data: dict) -> None:
+    """``write_bytes_atomic`` of the JSON text; no data-model stamp, no shadow check."""
+    text = json.dumps(data, indent=4, ensure_ascii=False) + "\n"
+    write_bytes_atomic(path, text.encode("utf-8"))
+
+
+def write_json_dict(path: str, data: dict) -> None:
+    from runtime_store.data_model import stamp_data_model
+
+    refuse_shadow_config_write(path)
+    if not _is_tariff_track_path(path):
+        stamp_data_model(data)
+    write_json_atomic(path, data)

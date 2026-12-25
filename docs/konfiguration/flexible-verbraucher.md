@@ -731,6 +731,10 @@ Fehlt der Block, trägt das Formular die Vorschläge ein. Der Hauskonfigurator s
 
 Der Filter ist ein eigener Verbraucher `pool_filter`. Die Heizung bleibt ein separater Verbraucher, z. B. `pool` mit `daily_target_source: thermal`.
 
+Im Hauskonfigurator entsteht er über **Verbraucher hinzufügen** → **Earnie-Berücksichtigung** „Pool-Filter (Laufzeit aus der Poolsteuerung)“, einmal je Hausprofil. Earnie vergibt dann die Kennung `pool_filter` und trägt die Felder unten ein. Ein Gerät, das nur „Pool-Filter“ heißt, bleibt ein normaler Verbraucher. Der Import aus Loxone legt den Filter an, wenn er die Signale `Earnie_Pool_Filter_*` findet. Ohne das Signal `get_filter_remaining_hours` plant Earnie den Filter nicht.
+
+Bei jeder Nutzung des Pools wächst der Zähler der Sollstunden in der Poolsteuerung, jeder Filterlauf senkt ihn wieder. Läuft der Filter in seinem eigenen Fenster, rechnet Earnie diese Stunden auf die Sollstunden an und plant nur den Rest.
+
 | Feld | Bedeutung |
 | ---- | --------- |
 | `daily_target_source` | `loxone_remaining_hours`: Ziel_kWh = `Sollstunden` × `nominal_power_kw` (Config-Enum-Name historisch) |

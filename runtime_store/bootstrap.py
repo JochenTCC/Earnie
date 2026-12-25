@@ -636,42 +636,54 @@ def _bootstrap_all_artifacts() -> list[str]:
 
 
 def run() -> None:
-    """Fehlende Laufzeitdateien anlegen; bestehende Dateien bleiben unverändert."""
+    """``run_or_raise`` for process entry points: a config error ends the process."""
     try:
-        _ensure_directory(runtime_dir())
-        _ensure_directory(config_dir())
-
-        created = _bootstrap_all_artifacts()
-
-        if created:
-            logger.info("bootstrap: %s neue Datei(en) angelegt.", len(created))
-        else:
-            logger.debug("bootstrap: alle persistenten Dateien vorhanden.")
-
-        from runtime_store.version_track import check_and_record_version
-
-        check_and_record_version()
-
-        from runtime_store.cloud_demo import is_cloud_demo
-        from runtime_store.migration.gate import (
-            plan_for_active_config,
-            should_skip_offline_seed,
-        )
-        from runtime_store.offline_demo_seed import seed_offline_live_scenario
-
-        if is_cloud_demo():
-            logger.debug("bootstrap: cloud demo — skip offline live-scenario seed.")
-            return
-        # ConfigMigration P2: do not rewrite pack JSONs while a model bump /
-        # untagged blocker is open (detect-based dm4 steps alone still allow seed).
-        if should_skip_offline_seed(plan_for_active_config()):
-            logger.info(
-                "bootstrap: skip offline demo seed — config migration pending."
-            )
-            return
-        if seed_offline_live_scenario():
-            logger.info("bootstrap: offline demo live-scenario refs seeded.")
+        run_or_raise()
     except ValueError as exc:
         from runtime_store.config_load import _abort_config_error
 
         _abort_config_error(exc)
+
+
+def run_or_raise() -> None:
+    """Fehlende Laufzeitdateien anlegen; bestehende Dateien bleiben unverändert.
+
+    Raises ``ValueError`` when a config file cannot be read (invalid JSON).
+    """
+    _ensure_directory(runtime_dir())
+    _ensure_directory(config_dir())
+
+    from runtime_store.config_write import restore_interrupted_write
+
+    # First: a file that an interrupted migration or import left out is not "missing".
+    restore_interrupted_write()
+    created = _bootstrap_all_artifacts()
+
+    if created:
+        logger.info("bootstrap: %s neue Datei(en) angelegt.", len(created))
+    else:
+        logger.debug("bootstrap: alle persistenten Dateien vorhanden.")
+
+    from runtime_store.version_track import check_and_record_version
+
+    check_and_record_version()
+
+    from runtime_store.cloud_demo import is_cloud_demo
+    from runtime_store.migration.gate import (
+        plan_for_active_config,
+        should_skip_offline_seed,
+    )
+    from runtime_store.offline_demo_seed import seed_offline_live_scenario
+
+    if is_cloud_demo():
+        logger.debug("bootstrap: cloud demo — skip offline live-scenario seed.")
+        return
+    # ConfigMigration P2: do not rewrite pack JSONs while a model bump /
+    # untagged blocker is open (detect-based dm4 steps alone still allow seed).
+    if should_skip_offline_seed(plan_for_active_config()):
+        logger.info(
+            "bootstrap: skip offline demo seed — config migration pending."
+        )
+        return
+    if seed_offline_live_scenario():
+        logger.info("bootstrap: offline demo live-scenario refs seeded.")

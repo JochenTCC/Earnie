@@ -59,7 +59,7 @@ Questions that depend on the docs (one per house profile or tariff) come from `M
 ### 3.2 Planner and runner
 
 - `plan_migration(config_dir)` — read-only plan: from/to model, pending step ids, questions, blockers, manual to-dos, per-file diffs.
-- `run_migration(config_dir, answers)` — apply chain in memory → validate with real loaders → backup under `config/backups/pre-migration-dm<from>-dm<to>-<UTC>/` (`manifest.json`) → atomic replace → `report.json` in the backup folder. Failure before replace leaves the live pack untouched.
+- `run_migration(config_dir, answers)` — apply chain in memory → validate with real loaders → backup under `config/backups/pre-migration-dm<from>-dm<to>-<UTC>/` (`manifest.json`) → atomic replace → `report.json` in the backup folder. Failure before replace leaves the live pack untouched. The replace runs inside `runtime_store/config_write.py`: a marker (`config/.config_write_open.json`) names the backup while files are written; a marker found at the next start (`bootstrap.run`, `load_config_or_exit`, this CLI) means the write was interrupted, and the backup is put back before the gate. The config-pack import uses the same mechanism (`backups/pre-import-<UTC>/`).
 - Config-pack import uses the same chain.
 - **File locations:** for the active config directory, planner and runner read and write each pack file at the path its loader uses (`pack_file_paths` in `runtime_store/migration/io_util.py`, resolvers of `PACK_JSON_FILES`). A file moved elsewhere by an `EARNIE_*_PATH` variable (e.g. `EARNIE_CONFIG_PATH`) is therefore migrated, backed up and replaced in place. Any other directory (`--config-dir` of the CLI, pack import, recorder replay) holds its files itself; the variables do not apply there.
 
@@ -87,7 +87,7 @@ Same entrypoint on all channels. Documented for operators in [`docs/einrichtung/
 | LoxBerry | plugin `…/earnie_env/config/` | same relative `backups/` |
 | HA add-on | `/config/` (`addon_configs/…`) | `/config/backups/…` (also in HA backups) |
 
-Retention: keep all; deletion is manual. No automated downgrade — restore a backup by hand.
+Retention: keep all; deletion is manual. No automated downgrade — restore a backup by hand (only an interrupted write is undone automatically).
 
 ## 5. Release notes process
 

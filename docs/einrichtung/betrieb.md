@@ -68,6 +68,8 @@ Earnie rechnet mit dem Paar aus Auto und Wallbox: größerer Mindeststrom, klein
 
 Steht dasselbe E-Auto (gleiche Kennung) in mehreren Hausprofilen, legt der Schritt eine gemeinsame Wallbox an, solange Leistung, Spannung, Phasen und Lade-Bindings übereinstimmen. Unterscheiden sie sich, stoppt die Migration mit Hinweis auf das Hausprofil: Ein E-Auto gehört zu genau einem Hausprofil. Vor der Migration die Werte angleichen oder das E-Auto in einem Profil umbenennen.
 
+Ist bei einem E-Auto keine Ladeleistung oder 0 kW eingetragen, fragt der Schritt danach: Bisher hat Earnie ein solches E-Auto nicht geplant, eine Wallbox braucht aber eine Ladeleistung über 0. Ab dann plant Earnie das E-Auto mit; soll das nicht sein, das E-Auto nach der Migration im Hausprofil entfernen.
+
 Im selben Datenmodell entfernt **`dm6.debug_dump_flag_removal`** den Schalter `ui.chart_debug_capture_enabled` aus `config.json`: Das Support-Paket ist immer verfügbar (Seitenleiste → **Sichern & Übertragen**). Bleibt der Schlüssel stehen, lädt Earnie die Config nicht. Ein noch vorhandener Eintrag in `runtime/local_settings.json` oder die Umgebungsvariable `EARNIE_UI_CHART_DEBUG_CAPTURE_ENABLED` blockieren nichts; Earnie schreibt nur eine Warnung ins Log – beides bitte entfernen.
 
 Ebenfalls in Datenmodell 6 entfernt **`dm6.scenario_own_reference_removal`** den Szenario-Schalter `own_reference` („Eigene Referenz ohne Optimierung“) aus `backtesting_scenarios.json`: Welche Referenzen der Szenario-Explorer rechnet, wählen jetzt drei Kästchen je Lauf ([Referenzen wählen](../ui/betriebsmodi.md#referenzen-wählen)). Steht beim Ist-Szenario `"enabled": false`, setzt der Schritt es auf `true`, weil das Ist-Szenario im Szenario-Explorer immer läuft. Bleibt einer der beiden Einträge stehen, lädt Earnie die Szenarien nicht.
@@ -107,6 +109,8 @@ Darin liegen die alten Pack-JSON, `manifest.json` (Earnie-Version, from/to, Schr
 | **Docker** (Synology, Proxmox, …) | Host `earnie_env/config/` → Container `/app/config` | `earnie_env/config/backups/pre-migration-…/`, siehe [Container](container.md) |
 | **LoxBerry** | `…/data/plugins/earnie/earnie_env/config/` | `…/earnie_env/config/backups/pre-migration-…/`, siehe [LoxBerry-Plugin](loxberry-plugin.md) |
 | **HA-Add-on** | Container `/config/` (= Host `addon_configs/…_earnie/` bzw. `_earnie_prerelease`) | `/config/backups/pre-migration-…/`. Gehört zu den HA-Backups des Add-ons; siehe [Home-Assistant-Add-on](homeassistant-addon.md) |
+
+**Unterbrochene Migration:** Endet der Lauf mitten im Schreiben, zum Beispiel durch einen Stromausfall, stellt Earnie beim nächsten Start die Konfiguration aus diesem Backup selbst wieder her und zeigt einen Hinweis. Die Migration danach einfach erneut starten. Dasselbe gilt für den Import eines Config-Pakets; dafür legt Earnie vor jedem Import ein Backup unter `{config}/backups/pre-import-<UTC-Zeitstempel>/` an.
 
 Es gibt **kein** automatisches Downgrade. Eine ältere Earnie-Version lehnt ein neueres Datenmodell ab. Der Rückweg führt über das manuelle Zurückkopieren des Backup-Ordners.
 
