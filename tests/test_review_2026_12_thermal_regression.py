@@ -144,6 +144,17 @@ def test_therm1_state_of_the_same_slot_missed_cycles_and_long_gaps(house):
     assert start(_START + timedelta(hours=5)) == carry.HouseState(21.5)
 
 
+def test_therm1_a_second_run_in_the_slot_books_the_whole_slot(house):
+    """The reserves book only the minutes since the first run; the house restarts the slot."""
+    source = _source()
+    _cycle(house, source, _START, lambda *_: True)
+    first = _state(optimizer.CONSUMER_STATE_FILE)
+    _cycle(house, source, _START + timedelta(minutes=5), lambda *_: True)
+    second = _state(optimizer.CONSUMER_STATE_FILE)
+    assert second["start_temp_c"] == first["start_temp_c"]
+    assert second["end_temp_c"] == pytest.approx(first["end_temp_c"], abs=0.02)
+
+
 def test_therm1_state_survives_midnight(house):
     _cycle(house, _source(), _START.replace(hour=23, minute=45), lambda *_: False)
     before = _state(optimizer.CONSUMER_STATE_FILE)
@@ -341,3 +352,83 @@ def test_therm9_the_store_plan_sees_the_heat_drawn_in_the_first_hours(house):
             optimizer.register_consumer_delivery({"wp": 0.0}, consumers=[source])
     steady = _H * 21.0
     assert sum(plan.space_kw_by_hour[:3]) >= 0.8 * 3 * steady
+
+
+# --- A house far below its comfort band is heated now ---
+
+
+def _solve_house(consumer: dict, *, below_band_k: float, prices: list[float], running: bool = False):
+    from optimizer.cbc_solver import solve_with_strict_fallback
+    from optimizer.milp import _add_milp_objective
+    from optimizer.milp_horizon import _build_milp_model
+    from optimizer.thermal_flex_context import add_thermal_flex_constraints
+
+    matrix = [
+        {**row, "k_act": price, "k_push": 5.0, "expected_p_pv": 0.0}
+        for row, price in zip(_matrix(_START), prices)
+    ]
+    battery = {
+        "min_soc": 10.0, "max_soc": 10.0001, "max_power_kw": 0.001,
+        "battery_capacity_kwh": 0.01, "efficiency": 0.95,
+    }
+    want = [8.0 / 96] * 96
+    context = {
+        "daily_targets": {_START.date(): 8.0},
+        "slot_energy_kwh": want,
+        "targets_slot_aligned": True,
+        "live_house_below_band_k": below_band_k,
+    }
+    continue_on = {"wp": running}
+    model = _build_milp_model(
+        matrix, 96, battery, 10.0, [consumer], 0.0, {"wp": 8.0}, {}, consumer_continue_on=continue_on
+    )
+    _add_milp_objective(model, matrix, 0.0, {}, wear_cent_per_kwh=0.0)
+    add_thermal_flex_constraints(
+        model, matrix, list(range(96)), {"wp": context}, consumer_continue_on=continue_on
+    )
+    assert solve_with_strict_fallback(model.prob, msg=False) == "Optimal"
+    return [slot for slot, var in enumerate(model.consumer_on["wp"]) if (pulp.value(var) or 0) > 0.5]
+
+
+def _milp_house(**extra) -> dict:
+    from house_config.planning_flex_bridge import planning_thermal_to_milp
+
+    return {**planning_thermal_to_milp(_source()), **extra}
+
+
+@pytest.mark.parametrize(
+    ("below_band_k", "running", "too_cold"),
+    [(0.0, False, False), (0.9, False, False), (1.1, False, True), (0.6, True, True), (0.4, True, False)],
+)
+def test_a_far_too_cold_house_does_not_wait_for_the_cheapest_hours(below_band_k, running, too_cold, caplog):
+    """Prices falling all day: the plan put the day's heat before midnight, day after day.
+
+    A heat pump that runs goes on until the house is clearly warmer, else it starts 20 times a day.
+    """
+    falling = [24.0 - 0.15 * slot for slot in range(96)]
+    on = _solve_house(_milp_house(), below_band_k=below_band_k, prices=falling, running=running)
+    assert (0 in on) == too_cold
+    assert ("unabhängig vom Strompreis" in caplog.text) == too_cold
+
+
+def test_a_far_too_cold_house_keeps_the_limits_of_the_heat_pump():
+    """Outside its time window the heat pump stays off, and there is still a plan."""
+    consumer = _milp_house(thermal_flex_window={"start_hour": 10, "duration_h": 8})
+    on = _solve_house(consumer, below_band_k=2.0, prices=[24.0] * 96)
+    assert on
+    assert min(on) >= 40
+
+
+@pytest.mark.parametrize(
+    ("room", "comfort_below", "below_band_k"),
+    [(21.5, 0.0, 0.0), (21.0, 0.0, 0.0), (19.9, 0.0, 1.1), (19.9, 1.5, 0.1), (18.9, 1.5, 1.1)],
+)
+def test_the_accepted_comfort_band_counts_as_band(house, room, comfort_below, below_band_k):
+    from optimizer.thermal_flex_context import _live_house_slot_energy_kwh
+
+    house["room"] = room
+    source = _source(house_tolerance_c=0.5, comfort_below_k=comfort_below)
+    with live_cycle_scope():
+        _slots, plan = _live_house_slot_energy_kwh(_matrix(_START), source, _PROFILE)
+    assert plan.starts_below_band_k == pytest.approx(below_band_k)
+

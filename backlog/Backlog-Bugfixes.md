@@ -23,6 +23,8 @@ Fix is **implemented** (code + tests + optional PATCH in `version.py`), but **pr
 
 ## Bugfix Verifications Pending (Do not remove this chapter — even if empty) + Testing Todos
 
+- [ ] **Bugfix — house without a heat store cooled down while prices kept falling** *(found, decided and fixed 2026-12-25)*: the plan only had to deliver the day's heat by midnight, so with falling prices the heating moved to the evening every day (18.2 °C in the simulation, target 21.5 °C). More than 1 K below the comfort band the heat pump now runs at once, whatever the price, and goes on until 0.5 K below the band; its own limits (time window, longest run, starts) go first. Tests: `tests/test_review_2026_12_thermal_regression.py`.
+  - **Acceptance:** none beyond the tests; the log names the case.
 - [ ] **Bugfix — Live heating plan forgot the state of the house** *(found and fixed 2026-12-25)*: every cycle started the house at the target temperature. Heat put off to a cheaper evening disappeared from the need, so a house without a store could cool down (2.3 of 24.6 kWh on a day with falling prices), and with a store the plan expected no draw in the first 1-2 hours. The house temperature is now carried from cycle to cycle, or comes from `sens_temperature_room` (`optimizer/thermal_live_carry.py`). Tests: `tests/test_review_2026_12_thermal_regression.py`.
   - **Acceptance:** house without a store on a cold day: the heat pump's daily energy is close to a normal day, also when prices fall towards the evening.
 - [ ] **Bugfix — heat pump with a store dropped out of the plan in the evening** *(found and fixed 2026-12-25)*: the energy delivered today was taken off a need that already contained it. The same holds for a heating rod. Same tests.

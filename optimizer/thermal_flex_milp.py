@@ -4,6 +4,7 @@ Split from ``thermal_flex_context`` (import facade).
 """
 from __future__ import annotations
 
+import logging
 from datetime import date
 from typing import TYPE_CHECKING
 
@@ -113,6 +114,8 @@ def _add_heat_source_constraints(
             rod_covered=rod_covered,
         )
         return
+    if _house_is_too_cold(ctx, running=running_day is not None):
+        _heat_a_cold_house_now(model, consumer)
     effective_by_day = _add_one_thermal_flex_consumer(
         model,
         matrix,
@@ -128,6 +131,38 @@ def _add_heat_source_constraints(
         _add_hp_store_balance(
             model, matrix, schedule_indices, consumer, hp_balance, rods, effective_by_day
         )
+
+
+logger = logging.getLogger(__name__)
+
+TOO_COLD_K = 1.0
+"""Below the comfort band by more than this, the heat pump runs now. The plan otherwise only has to
+deliver the day's heat by midnight; with prices falling day after day the house cooled to 18 °C."""
+TOO_COLD_END_K = 0.5
+"""A heat pump that runs goes on until the house is this close to the band. With one limit for both
+it switched on and off every quarter hour (20 starts a day in the simulation)."""
+COLD_HOUSE_CENT = 1000.0
+
+
+def _house_is_too_cold(ctx: dict, *, running: bool) -> bool:
+    limit_k = TOO_COLD_END_K if running else TOO_COLD_K
+    return float(ctx.get("live_house_below_band_k") or 0.0) > limit_k
+
+
+def _heat_a_cold_house_now(model: MilpHorizonModel, consumer: dict) -> None:
+    """The house is far below its comfort band: run in this slot, whatever the price.
+
+    A price above every saving instead of a fixed on: the limits of the heat pump (longest run,
+    pause, time window) go first, and a hard rule against them would lose the whole plan.
+    """
+    logger.warning(
+        "Wärmepumpe %s: Das Haus liegt weit unter dem Komfortband; sie heizt jetzt, "
+        "unabhängig vom Strompreis.",
+        consumer["id"],
+    )
+    model.prob.setObjective(
+        model.prob.objective + COLD_HOUSE_CENT * (1 - model.consumer_on[consumer["id"]][0])
+    )
 
 
 def _add_rod_constraints(
