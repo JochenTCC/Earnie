@@ -167,8 +167,8 @@ def marker_sens_consumer_active(consumer: dict) -> str:
     from ehal.flex_fields import (
         KIND_SENS_CONSUMER_ACTIVE,
         binding_address,
-        flex_field,
     )
+    from ehal.qualified_ids import field_kind
 
     cid = str(consumer.get("id") or "").strip()
     if not cid:
@@ -177,8 +177,8 @@ def marker_sens_consumer_active(consumer: dict) -> str:
     merker = binding_address(bindings, cid, KIND_SENS_CONSUMER_ACTIVE)
     if merker:
         return merker
-    key = flex_field(cid, KIND_SENS_CONSUMER_ACTIVE)
-    if key not in bindings and KIND_SENS_CONSUMER_ACTIVE not in bindings:
+    # Any scope (``consumer|pool|heatpump|flex.{id}...``): empty address = signal comes by push.
+    if not any(field_kind(str(key)) == KIND_SENS_CONSUMER_ACTIVE for key in bindings):
         # Legacy alternate binary used as run indicator for manuals.
         return _first_nonempty(bindings.get("flex.alternate_binary_power_name"))
     return _consumer_pilot_id(consumer, KIND_SENS_CONSUMER_ACTIVE)

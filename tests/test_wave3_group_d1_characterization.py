@@ -139,7 +139,7 @@ def _patch_remaining(monkeypatch, *, debt=(), thermal=(), session=()):
     monkeypatch.setattr(
         optimizer,
         "charging_session_remaining_kwh",
-        lambda ctx, *, daily_target, delivered_kwh: daily_target - delivered_kwh + 0.25,
+        lambda ctx, *, daily_target, delivered_kwh, session: daily_target - delivered_kwh + 0.25,
     )
     monkeypatch.setattr(
         optimizer,

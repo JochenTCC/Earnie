@@ -184,7 +184,7 @@ def _thermal_facts(item: dict[str, Any] | None) -> ThermalFacts:
         return ThermalFacts(None, None, None, False)
     readings = item.get("readings_c") or {}
     schedule = item.get("heating_schedule") or []
-    heating_scheduled = bool(item.get("heating_hours")) or (0 in schedule)
+    heating_scheduled = 0 in schedule
     return ThermalFacts(
         actual_c=readings.get("actual"),
         band_min=readings.get("band_min"),

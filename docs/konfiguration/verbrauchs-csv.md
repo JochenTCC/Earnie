@@ -178,7 +178,7 @@ Pro Verbraucher:
 | earnie_role | Hauskonfigurator | Szenario-Explorer | Live |
 | ----------- | ---------------- | ----------------- | ---- |
 | Bekannt | Abzug von Basislast | feste zusätzliche Last aus CSV (nicht Schedule) | wie Szenario-Explorer |
-| Gesteuert | Abzug von Basislast | Earnie plant die Energie aus der CSV und optimiert den Zeitpunkt | CSV ignorieren, Schedule |
+| Gesteuert | Abzug von Basislast | Earnie plant die Energie aus der CSV und optimiert den Zeitpunkt | wird noch nicht geplant (nur Szenario-Explorer) |
 | Manuelles Gerät | Abzug von Basislast | wie Gesteuert | Nutzer-Tagesplan, wenn aktiv; sonst weder CSV noch Default-Schedule |
 
 **Basislast im Szenario-Explorer:**
