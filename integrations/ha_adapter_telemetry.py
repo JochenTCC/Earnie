@@ -8,6 +8,7 @@ from __future__ import annotations
 from typing import Any
 
 from ehal import EHAL_SCHEMA_VERSION, EhalTelemetry, validate_telemetry
+from ehal.ess_fields import is_ess_entity_scoped_field
 from ehal.field_catalog import TELEMETRY_OPTIONAL_HA as TELEMETRY_OPTIONAL
 from ehal.field_catalog import TELEMETRY_REQUIRED
 from integrations.ha_adapter_core import (
@@ -56,9 +57,12 @@ class HaTelemetryMixin:
         return self._read_telemetry_push()
 
     def _entity_key_for_kind(self, kind: str) -> str | None:
+        """Entity key of ``kind``: ``ess.<id>.*`` names its battery, a bare kind the live one."""
         from integrations.ha_push_read import adapter_key_for_kind
 
-        return adapter_key_for_kind(self.cfg.live_battery_entities(), kind)
+        qualified = is_ess_entity_scoped_field(kind)
+        entities = self.cfg.entities if qualified else self.cfg.live_battery_entities()
+        return adapter_key_for_kind(entities, kind)
 
     def _push_qid_for_kind(self, kind: str) -> tuple[str, str] | None:
         """Return ``(adapter_field_key, qualified_id)`` when push-read is activated."""
