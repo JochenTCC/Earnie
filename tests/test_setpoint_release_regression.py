@@ -252,6 +252,33 @@ def test_ha_that_was_offline_still_gets_the_release(plant, shared_release, monke
     assert [_setpoints() for _ in range(5)] == [RELEASED] * 4 + [{}]
 
 
+# --- Loxone in Silent mode: only what was really sent ----------------------------------------------------
+
+
+def _loxone_payload() -> dict[str, float]:
+    return build_loxone_status_payload(
+        loxone_sent={"Earnie_Batterie_Sollleistung": -1.5, "Earnie_WM_Freigabe": 1.0},
+        consumers=[{"id": "wm", "type": "generic", "flex_enable": "Earnie_WM_Freigabe"}],
+        plant_io_index={"Earnie_Batterie_Sollleistung": "set_ess_active_power"},
+        now_ts=1.0,
+    )
+
+
+def test_loxone_in_silent_gets_no_planned_and_no_default_values(plant) -> None:
+    plant.backend = "loxone"
+    assert _loxone_payload()["set_ess_active_power"] == -1.5
+    plant.silent = True
+    assert _loxone_payload() == {"heartbeat_earnie": 1}, "a missing key, not 0: 0 would block an enable"
+
+
+def test_loxone_in_silent_keeps_the_released_setpoints(plant, release) -> None:
+    plant.backend = "loxone"
+    plant.dispatch(release, FORCED)
+    plant.silent = True
+    release.tick()
+    assert _loxone_payload() == {"heartbeat_earnie": 1, **RELEASED}
+
+
 # --- wiring --------------------------------------------------------------------------------------------
 
 
