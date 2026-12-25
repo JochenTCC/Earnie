@@ -23,6 +23,11 @@ Fix is **implemented** (code + tests + optional PATCH in `version.py`), but **pr
 
 ## Bugfix Verifications Pending (Do not remove this chapter — even if empty) + Testing Todos
 
+- [ ] **Bugfix — Home Assistant package: a forced charge ended after 20 minutes, and a dropout counted as "off"** *(found and fixed 2026-12-25 in the code review, live check open; same code in 2.8.0; **needs a new import of the package**)*. Tests: `tests/test_ha_package_regression.py`.
+  - **Huawei (`plant.ha_ess_force`):** the force was sent only when the power changed; at a constant power the inverter ended it after `duration_min` and the battery idled for the rest of the cheap hours. It is renewed now, and after an HA start. A catalogue battery without a value no longer ends the force of the live battery.
+  - **On/off signals:** `unavailable` / `unknown` was pushed as "off", so a short dropout of the wallbox ended the assignment of an EV. Nothing is pushed now; Earnie keeps the last state.
+  - **CLI package:** `scripts.ha_carrier_yaml_gen` left out the setpoints of an EV at a fixed wallbox; it uses the loaders of the EHAL-Com download now.
+  - **Live check:** Huawei with a constant forced charge over more than one duration: the inverter stays in forced mode.
 - [ ] **Bugfix — Home Assistant got a feed-in limit of a few watts, and Silent mode still controlled devices** *(found 2026-12-25 in the code review; fixed 2026-12-25, live check open; same code in 2.8.0)*: `status.json` served the Loxone view of the setpoints to Home Assistant too. The export-limit placeholder is kW there, HA reads W: a 9 kW plant got 9 W, for good with a `read_only` battery or in Silent mode, else until the first finished cycle. The planned values of a Silent cycle (`loxone_sent`) went out as well: EV current and mode, heat pump enable, export limit.
   - **Fixed:** on the HA backend `build_loxone_status_payload` (`integrations/loxone_status_json.py`) serves the heartbeat and the published setpoints only. Loxone is unchanged. The HA package needs no new import. Tests: `tests/test_ha_status_json_regression.py`.
   - **After the update:** where the limit was written, set the inverter's feed-in limit back by hand; Earnie no longer writes one in these states.
