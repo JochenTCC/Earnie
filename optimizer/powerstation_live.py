@@ -3,7 +3,7 @@
 Import facade: the setpoint writers live in ``optimizer.powerstation_writes`` and are
 re-exported here. They look up only ``_planning_powerstations`` and ``_resolve_marker``
 through this module; patch any other moved name in ``optimizer.powerstation_writes``
-(see ``.cursor/rules/import-facades.mdc``).
+(see ``.claude/rules/import-facades.md``).
 """
 from __future__ import annotations
 

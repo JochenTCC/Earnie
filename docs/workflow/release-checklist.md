@@ -2,7 +2,7 @@
 
 Per-release checklist for the maintainer. Copy the checklist part into a scratch note (or the release notes draft) and tick it off.
 
-Background: a tag push builds a **candidate** only; nothing reaches users until you approve job `promote` in the Actions run. Workflow: [`.github/workflows/release-publish.yml`](../../.github/workflows/release-publish.yml) · reference: [DEVELOPER.md](../../DEVELOPER.md) (*Candidate → approve → publish*) · branching: [branching-hotfix-playbook.md](branching-hotfix-playbook.md) · agent flow: skill `session-abschluss` Phase 2.
+Background: a tag push builds a **candidate** only; nothing reaches users until you approve job `promote` in the Actions run. Workflow: [`.github/workflows/release-publish.yml`](../../.github/workflows/release-publish.yml) · reference: [DEVELOPER.md](../../DEVELOPER.md) (*Candidate → approve → publish*) · branching: [branching-hotfix-playbook.md](branching-hotfix-playbook.md) · agent flow: skill `release-publish`.
 
 | Who sees what, when | Before approval | After approval |
 |---|---|---|

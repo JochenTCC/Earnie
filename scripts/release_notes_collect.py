@@ -82,7 +82,7 @@ def channel_of(version: str) -> str:
         raise ValueError(f"unrecognized version string: {version!r}")
     if "-dev." in version:
         raise ValueError(
-            f"{version}: no release notes for -dev versions (see release-notes.mdc)"
+            f"{version}: no release notes for -dev versions (see skill release-notes)"
         )
     return "pre-release" if "-" in version else "official"
 

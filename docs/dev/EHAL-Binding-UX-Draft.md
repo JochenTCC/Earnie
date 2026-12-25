@@ -222,7 +222,7 @@ Order: **P0 → P1 → P2 → P3**; P4 after P1; P6 can start now (builds on the
 3. **`sens_*` export:** name checklist only, until a VO receiver exists — acceptable? Decide after P0a/b.
 
 **Decided:**
-- Epic `Binding` with phases P0–P6 is registered in `roadmap-nomenclature.mdc` (as done for `Inverter`).
+- Epic `Binding` with phases P0–P6 is registered in `roadmap-nomenclature.md` (as done for `Inverter`).
 - **Kennung is editable** (P6), defaulting from the Bezeichnung. Rename only as an explicit action with cascade dry-run and a report of SB names that now deviate. **P0c done (2026-10-10):** history / runtime state / shadow / ledgers / cons_data keyed by id → **alias table yes** (alias-on-read for history; rewrite-on-rename for small live files; dumps/fixtures re-record) — [`Binding-P0c-Inventory.md`](done/Binding-P0c-Inventory.md). No separate immutable `uid`.
 - **Always-slug names (F8):** new name suggestions always contain the Kennung; legacy bare names stay recognised.
 - **Two namespaces for wallbox and vehicle:** `evcs.<wallbox>.*` and `ev.<vehicle>.*` (§9).

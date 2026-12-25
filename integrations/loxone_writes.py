@@ -5,7 +5,7 @@ and the flexible consumer output values in ``integrations.loxone_flex_outputs``;
 are re-exported here. Publishing (``_publish_setpoint_traced``) and the send paths stay
 in this module, so patches on ``integrations.loxone_writes.<name>`` reach them. A name that
 moved to a sibling is looked up there: patch it in the sibling (see
-``.cursor/rules/import-facades.mdc``).
+``.claude/rules/import-facades.md``).
 """
 from __future__ import annotations
 

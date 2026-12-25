@@ -60,7 +60,7 @@ Later phases (after the tests): heating from building data, absences with templa
    Never a model term (rest SoC, runs per week, kW per K).
 2. **Derive, show, confirm.** Every derived value appears in a proposal with its origin: *your answer*,
    *type default*, *calculated* (with the inputs). Nothing is written before „Übernehmen“
-   (`no-implicit-fallbacks.mdc`).
+   (`no-implicit-fallbacks.md`).
 3. **Few questions, each optional where a default exists.** A skipped optional question shows up in the
    proposal as a type default, visibly, not silently.
 4. **The answers are kept.** They are stored apart from the configuration, so the assistant can be
@@ -256,7 +256,7 @@ sidebar (`ui/setup_progress.py`) points to the assistant while no profile exists
 | Questions | `setup_assistant/questions.py` | step and question list as data (id, step, kind, choices, required) |
 | Derivation | `setup_assistant/derive_*.py` | pure functions → `Proposal` (objects to create, each value with origin and explanation) |
 | Apply | `setup_assistant/apply.py` | writes through the existing stores (`house_config`, components store, scenarios); all-or-nothing; diff against the current configuration |
-| UI | `ui/pages/page_setup_assistant.py` + `ui/setup_assistant_*.py` | steps, proposal cards, navigation entry; widget state per `streamlit-ui-state.mdc` |
+| UI | `ui/pages/page_setup_assistant.py` + `ui/setup_assistant_*.py` | steps, proposal cards, navigation entry; widget state per `streamlit-ui-state.md` |
 
 The derivations have no Streamlit import and are unit-tested with tables; the page gets AppTests for the
 step flow, the proposal and the apply.
