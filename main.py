@@ -537,7 +537,7 @@ def _main_cycle(
         flex_kw_for_matrix: dict[str, float] = {}
         if live_power:
             if ehal_live.is_ehal_network_backend():
-                # HA: only the heating rod is measured here; it leaves the base load.
+                # HA: the measured consumers leave the base load.
                 flex_kw_for_matrix = ehal_live.fetch_network_flex_live_kw(
                     config.get_flexible_consumers()
                 )
@@ -1007,9 +1007,12 @@ def _main_cycle(
         current_market_item = optimization_matrix[0]
 
         ehal_writes: list[dict] | None = None
+        from integrations.ehal_live_release import RELEASE
+        from data.live_pv_slot import note_export_cap
         from runtime_store.shadow.hooks import should_invoke_setpoint_writes
 
         if not should_invoke_setpoint_writes(silent=config.is_loxone_silent_mode()):
+            note_export_cap(None)
             if ehal_live.is_ehal_network_backend():
                 logger.info(
                     "Silent-Modus: Steuerwerte (EHAL ESS+EVCS) werden nicht gesendet."
@@ -1020,92 +1023,95 @@ def _main_cycle(
                     "werden nicht an Loxone gesendet."
                 )
             loxone_writes: list[dict] | None = None
-        elif ehal_live.is_ehal_network_backend():
-            backend = "HA" if ehal_live.is_ha_backend() else "OpenEMS"
-            logger.info("Sende EHAL ESS-Limits an %s...", backend)
-            err_ess, ess_records = ehal_live.write_ess_setpoints_from_control(
-                mode,
-                target_power,
-                export_cap_kw=export_cap,
-                telemetry=telemetry_for_export,
-                automatik_discharge_cap_kw=automatik_discharge_cap,
-                target_soc=target_soc,
-                min_soc_pct=min_soc_cycle.write_pct if min_soc_cycle else None,
-            )
-            if min_soc_cycle is not None:
-                from integrations.ehal_live_ess_min_soc import finish_from_ha_records
-
-                finish_from_ha_records(min_soc_cycle, ess_records)
-            logger.info("Sende EHAL EVCS-Maxstrom an %s...", backend)
-            err_evcs, evcs_records = ehal_live.write_evcs_max_current_from_consumers(
-                consumer_powers, charging_contexts, consumer_pv_follow
-            )
-            err_unassigned, unassigned_records = ev_assignment_live.write_unassigned_wallboxes()
-            err_evcs = err_evcs or err_unassigned
-            evcs_records = list(evcs_records) + list(unassigned_records)
-            logger.info("Sende EHAL WR-AC-Limits an %s...", backend)
-            err_inv, inv_records = ehal_live.write_inv_ac_limits_from_plan(
-                plant_curtail_kw=plant_curtail_kw,
-                matrix_row=optimization_matrix[0] if optimization_matrix else None,
-                milp_plan=milp_plan if isinstance(milp_plan, dict) else None,
-            )
-            flex_enable_records: list[dict] = []
-            if ehal_live.is_ha_backend():
-                # Heat pump / pool / generic enables; the EV current went out above.
-                logger.info("Sende EHAL Flex-Freigaben an %s...", backend)
-                flex_enable_records = ehal_live.write_flex_enables_for_ha(
-                    consumer_powers,
-                    charging_contexts,
-                    consumer_pv_follow,
-                    heat_storage_targets=heat_storage_targets,
-                    heat_forced_charge=heat_forced_charge,
-                )
-            if err_ess is None and err_evcs is None and err_inv is None:
-                ehal_live.clear_write_error()
-            ehal_writes = (
-                list(ess_records)
-                + list(evcs_records)
-                + list(inv_records)
-                + list(flex_enable_records)
-            )
-            loxone_writes = None
         else:
-            logger.info("📤 Sende gemappte Huawei-Modbus-Werte an Loxone...")
-            huawei_writes = ehal_live.write_huawei_modbus_states(
-                mode,
-                target_power,
-                target_soc,
-                export_cap_kw=export_cap,
-                automatik_discharge_cap_kw=automatik_discharge_cap,
-                # Same live limits the plan used (primary battery, before reserves).
-                battery_params=apply_effective_ess_limits(
-                    config.get_battery_params(), telemetry=telemetry_for_export
-                ),
-            )
-            if min_soc_cycle is not None:
-                from integrations.ehal_live_ess_min_soc import publish_loxone
+            note_export_cap(export_cap)
+            with RELEASE.dispatching():
+                if ehal_live.is_ehal_network_backend():
+                    backend = "HA" if ehal_live.is_ha_backend() else "OpenEMS"
+                    logger.info("Sende EHAL ESS-Limits an %s...", backend)
+                    err_ess, ess_records = ehal_live.write_ess_setpoints_from_control(
+                        mode,
+                        target_power,
+                        export_cap_kw=export_cap,
+                        telemetry=telemetry_for_export,
+                        automatik_discharge_cap_kw=automatik_discharge_cap,
+                        target_soc=target_soc,
+                        min_soc_pct=min_soc_cycle.write_pct if min_soc_cycle else None,
+                    )
+                    if min_soc_cycle is not None:
+                        from integrations.ehal_live_ess_min_soc import finish_from_ha_records
 
-                min_soc_rows = publish_loxone(min_soc_cycle)
-            else:
-                min_soc_rows = []
-            logger.info("📤 Sende flexible Verbraucher-Sollwerte an Loxone...")
-            flex_writes = ehal_live.write_flexible_consumer_states(
-                consumer_powers,
-                charging_contexts,
-                consumer_pv_follow,
-                heat_storage_targets=heat_storage_targets,
-                heat_forced_charge=heat_forced_charge,
-            )
-            logger.info("📤 Sende WR-AC-Limits an Loxone...")
-            _err_inv, inv_rows = ehal_live.write_inv_ac_limits_from_plan(
-                plant_curtail_kw=plant_curtail_kw,
-                matrix_row=optimization_matrix[0] if optimization_matrix else None,
-                milp_plan=milp_plan if isinstance(milp_plan, dict) else None,
-            )
-            _err_unassigned, unassigned_rows = ev_assignment_live.write_unassigned_wallboxes()
-            loxone_writes = serialize_write_records(
-                list(huawei_writes) + list(flex_writes) + list(powerstation_writes)
-            ) + list(inv_rows) + list(unassigned_rows) + list(min_soc_rows)
+                        finish_from_ha_records(min_soc_cycle, ess_records)
+                    logger.info("Sende EHAL EVCS-Maxstrom an %s...", backend)
+                    err_evcs, evcs_records = ehal_live.write_evcs_max_current_from_consumers(
+                        consumer_powers, charging_contexts, consumer_pv_follow
+                    )
+                    err_unassigned, unassigned_records = ev_assignment_live.write_unassigned_wallboxes()
+                    err_evcs = err_evcs or err_unassigned
+                    evcs_records = list(evcs_records) + list(unassigned_records)
+                    logger.info("Sende EHAL WR-AC-Limits an %s...", backend)
+                    err_inv, inv_records = ehal_live.write_inv_ac_limits_from_plan(
+                        plant_curtail_kw=plant_curtail_kw,
+                        matrix_row=optimization_matrix[0] if optimization_matrix else None,
+                        milp_plan=milp_plan if isinstance(milp_plan, dict) else None,
+                    )
+                    flex_enable_records: list[dict] = []
+                    if ehal_live.is_ha_backend():
+                        # Heat pump / pool / generic enables; the EV current went out above.
+                        logger.info("Sende EHAL Flex-Freigaben an %s...", backend)
+                        flex_enable_records = ehal_live.write_flex_enables_for_ha(
+                            consumer_powers,
+                            charging_contexts,
+                            consumer_pv_follow,
+                            heat_storage_targets=heat_storage_targets,
+                            heat_forced_charge=heat_forced_charge,
+                        )
+                    if err_ess is None and err_evcs is None and err_inv is None:
+                        ehal_live.clear_write_error()
+                    ehal_writes = (
+                        list(ess_records)
+                        + list(evcs_records)
+                        + list(inv_records)
+                        + list(flex_enable_records)
+                    )
+                    loxone_writes = None
+                else:
+                    logger.info("📤 Sende gemappte Huawei-Modbus-Werte an Loxone...")
+                    huawei_writes = ehal_live.write_huawei_modbus_states(
+                        mode,
+                        target_power,
+                        target_soc,
+                        export_cap_kw=export_cap,
+                        automatik_discharge_cap_kw=automatik_discharge_cap,
+                        # Same live limits the plan used (primary battery, before reserves).
+                        battery_params=apply_effective_ess_limits(
+                            config.get_battery_params(), telemetry=telemetry_for_export
+                        ),
+                    )
+                    if min_soc_cycle is not None:
+                        from integrations.ehal_live_ess_min_soc import publish_loxone
+
+                        min_soc_rows = publish_loxone(min_soc_cycle)
+                    else:
+                        min_soc_rows = []
+                    logger.info("📤 Sende flexible Verbraucher-Sollwerte an Loxone...")
+                    flex_writes = ehal_live.write_flexible_consumer_states(
+                        consumer_powers,
+                        charging_contexts,
+                        consumer_pv_follow,
+                        heat_storage_targets=heat_storage_targets,
+                        heat_forced_charge=heat_forced_charge,
+                    )
+                    logger.info("📤 Sende WR-AC-Limits an Loxone...")
+                    _err_inv, inv_rows = ehal_live.write_inv_ac_limits_from_plan(
+                        plant_curtail_kw=plant_curtail_kw,
+                        matrix_row=optimization_matrix[0] if optimization_matrix else None,
+                        milp_plan=milp_plan if isinstance(milp_plan, dict) else None,
+                    )
+                    _err_unassigned, unassigned_rows = ev_assignment_live.write_unassigned_wallboxes()
+                    loxone_writes = serialize_write_records(
+                        list(huawei_writes) + list(flex_writes) + list(powerstation_writes)
+                    ) + list(inv_rows) + list(unassigned_rows) + list(min_soc_rows)
 
         # Reserve P2: keep the fill price of a held reserve for the next re-plan. After the
         # setpoint writes: a failure here must not leave the slot without control.
@@ -1123,6 +1129,11 @@ def _main_cycle(
             flex_kw = {c["id"]: measured_flex.get(c["id"], 0.0) for c in live_consumers}
             flex_chart_kw = dict(flex_kw)
             live_flex_measured: set[str] = set(measured_flex)
+            # An EV session is booked from the plan here: the measured power belongs to the quarter
+            # hour that just ended, booking it as well would count one quarter hour too many.
+            booking_kw = {
+                c["id"]: 0.0 if c.get("type") == "ev" else flex_kw[c["id"]] for c in live_consumers
+            }
         else:
             live_flex = ehal_live.resolve_flexible_consumers_live_power(
                 fallbacks=consumer_powers,
@@ -1133,6 +1144,7 @@ def _main_cycle(
             flex_kw = live_flex.kw
             flex_chart_kw = live_flex.chart_kw
             live_flex_measured = live_flex.measured_ids
+            booking_kw = flex_kw
         logger.info("cons_data Flex live (kW): %s", flex_kw)
         logger.info(
             "Chart-Ist Flex (kW): %s | gemessen: %s",
@@ -1171,7 +1183,7 @@ def _main_cycle(
             consumer_powers,
             charging_contexts=charging_contexts,
             consumers=live_consumers,
-            live_flex_kw=flex_kw,
+            live_flex_kw=booking_kw,
             sent_flex_kw=sent_flex_kw,
             book_planned=not out_of_band,
         )
@@ -1505,6 +1517,9 @@ if __name__ == "__main__":
     # Before the first write: no EV ↔ wallbox assignment survives a restart (D7).
     ev_assignment_live.start()
     ehal_live.push_safe_setpoints_on_startup()
+    from integrations.ehal_live_release import start_release_thread
+
+    start_release_thread()
 
     from runtime_store.dotenv_io import needs_loxone_setup
     from runtime_store.dotenv_loader import load_app_dotenv

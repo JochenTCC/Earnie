@@ -81,10 +81,13 @@ def _strip_nests(consumers: list[dict]) -> bool:
     return changed
 
 
-def _default_filter_schedule(consumer: dict) -> dict:
+def default_filter_schedule(consumer: dict) -> dict:
     sched = consumer.get("schedule") if isinstance(consumer.get("schedule"), dict) else {}
-    start = int(sched.get("start_hour", 10) or 10) % 24
-    duration = float(sched.get("duration_h", 4.0) or 4.0)
+    # Defaults only for missing values: start 0 (midnight) is a valid start hour.
+    start_raw = sched.get("start_hour")
+    duration_raw = sched.get("duration_h")
+    start = (10 if start_raw is None else int(start_raw)) % 24
+    duration = 4.0 if duration_raw is None else float(duration_raw)
     return {
         "enabled": True,
         "config_fallback": {
@@ -94,14 +97,19 @@ def _default_filter_schedule(consumer: dict) -> dict:
     }
 
 
-def _promote_existing_pool_filter(consumer: dict) -> bool:
-    """Attach MILP filter fields; drop earnie_role known overlay use."""
+def complete_pool_filter_fields(consumer: dict) -> bool:
+    """Fill the fields a ``pool_filter`` needs, in place; True when one was missing.
+
+    One function for the migration step, the form (choice "Pool-Filter") and the Loxone
+    import: a filter saved without them is pending in ``dm4.pool_filter``, and the
+    optimizer does not start.
+    """
     changed = False
     if str(consumer.get("daily_target_source") or "") != "loxone_remaining_hours":
         consumer["daily_target_source"] = "loxone_remaining_hours"
         changed = True
     if not isinstance(consumer.get("filter_schedule"), dict):
-        consumer["filter_schedule"] = _default_filter_schedule(consumer)
+        consumer["filter_schedule"] = default_filter_schedule(consumer)
         changed = True
     else:
         fs = dict(consumer["filter_schedule"])
@@ -109,7 +117,7 @@ def _promote_existing_pool_filter(consumer: dict) -> bool:
             fs["enabled"] = True
             changed = True
         if not isinstance(fs.get("config_fallback"), dict):
-            fs["config_fallback"] = _default_filter_schedule(consumer)["config_fallback"]
+            fs["config_fallback"] = default_filter_schedule(consumer)["config_fallback"]
             changed = True
         consumer["filter_schedule"] = fs
     if consumer.get("signal_type") in (None, ""):
@@ -121,6 +129,12 @@ def _promote_existing_pool_filter(consumer: dict) -> bool:
     if "earnie_role" in consumer:
         consumer.pop("earnie_role", None)
         changed = True
+    return changed
+
+
+def _promote_existing_pool_filter(consumer: dict) -> bool:
+    """Attach MILP filter fields and the default power; drop earnie_role overlay use."""
+    changed = complete_pool_filter_fields(consumer)
     if float(consumer.get("nominal_power_kw", 0) or 0) <= 0:
         consumer["nominal_power_kw"] = 0.18
         changed = True

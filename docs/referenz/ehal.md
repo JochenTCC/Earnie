@@ -290,7 +290,7 @@ When there is no `set_ess_active_power` entity (typical `huawei_solar`), configu
 }
 ```
 
-With Elevate permissions enabled in [wlcrs/huawei_solar](https://github.com/wlcrs/huawei_solar), the generated HA YAML package (not the Earnie adapter — push-only) contains automations that react to the `set_ess_active_power` attribute of `sensor.earnie_ehal_status` (`status.json`): `huawei_solar.forcible_discharge` for > 0 W, `forcible_charge` for < 0 W (power W, `duration_min` minutes) and `stop_forcible_charge` for |P| < 1 W (Automatik / Entladesperre). Changing `ha_ess_force` therefore requires re-downloading the YAML package. Together with both limit entities this makes `ess_active` available so the plant can use `control: full`. HouseSim archetype `huawei_en` golden map stays limits-only; force is covered by adapter / mock-service tests.
+With Elevate permissions enabled in [wlcrs/huawei_solar](https://github.com/wlcrs/huawei_solar), the generated HA YAML package (not the Earnie adapter — push-only) contains automations that react to the `set_ess_active_power` attribute of `sensor.earnie_ehal_status` (`status.json`): `huawei_solar.forcible_discharge` for > 0 W, `forcible_charge` for < 0 W (power W, `duration_min` minutes) and `stop_forcible_charge` for |P| < 1 W (Automatik / Entladesperre). A running force is renewed at least every half `duration_min` (at most 10 minutes apart) and after an HA start; without a published value the automations do nothing and the watchdog ends the force. Changing `ha_ess_force` therefore requires re-downloading the YAML package. Together with both limit entities this makes `ess_active` available so the plant can use `control: full`. HouseSim archetype `huawei_en` golden map stays limits-only; force is covered by adapter / mock-service tests.
 
 ### HA fail-safe values: `plant.ha_fail_safe_values`
 
@@ -462,7 +462,7 @@ Home Assistant uses the **same Earnie↔SB HTTP contract as Loxone**. There is *
 | Direction | Live I/O |
 | --------- | -------- |
 | **Read (HA → Earnie)** | HA automations / `rest_command` push activated telemetry to `GET /ehal/telemetry/<qualified-EHAL-id>/<value>` (token, inbox freshness, zero rule, last-known — same as Loxone). |
-| **Write (Earnie → HA)** | HA polls `GET /ehal/status.json` (canonical; `/ehal/loxone/status.json` kept as alias) for setpoints under qualified keys; payload includes `heartbeat_earnie`. |
+| **Write (Earnie → HA)** | HA polls `GET /ehal/status.json` (canonical; `/ehal/loxone/status.json` kept as alias) for setpoints under qualified keys; payload includes `heartbeat_earnie`. Only setpoints Earnie really published are served, in EHAL units (W, A): no placeholders before the first write and no planned values in Silent mode (after the switch to Silent the released setpoints stay for about a minute, then only the heartbeat). A missing key means "no setpoint", the generated automations then write nothing. |
 | **Listener** | `integrations/ehal_request_http.py` on `system.ehal_http_port` (default **8541**). |
 | **Token** | Optional `EARNIE_PUSH_TOKEN` (alias `EARNIE_PILOT_PUSH_TOKEN`): when set, required via header `X-Earnie-Token`, `/t/<token>/…`, or `?t=`; when unset, open LAN push (same as Loxone). |
 | **Cadence** | Every read signal at least every `EARNIE_PUSH_REPEAT_S` (alias `EARNIE_PILOT_PUSH_REPEAT_S`; default **10 s**). Silent power while the heartbeat link is fresh → assumed **0** (`STATE_ZERO_ASSUMED_SILENT`); **energy counters are never assumed 0**. See [Loxone Signals — push cadence](loxone-signals.md#push-cadence-sb-neutral). |

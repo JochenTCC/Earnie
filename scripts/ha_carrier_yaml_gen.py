@@ -2,10 +2,11 @@
 from __future__ import annotations
 
 import argparse
-import json
 import sys
 from pathlib import Path
 
+from house_config.components_store import load_components_document
+from house_config.profiles_store import load_house_profiles_document
 from integrations.ha_carrier_yaml import DEFAULT_WATCHDOG_TIMEOUT_S, build_carrier_yaml
 from scripts.pilot_vo_template_gen import TOKEN_PLACEHOLDER
 
@@ -39,8 +40,9 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
     config_dir = args.config_dir
-    house = json.loads((config_dir / "house_profiles.json").read_text(encoding="utf-8"))
-    components = json.loads((config_dir / "components.json").read_text(encoding="utf-8"))
+    # Same loaders as the EHAL-Com download: they add the wallbox signals to the EV.
+    house = load_house_profiles_document(str(config_dir / "house_profiles.json"))
+    components = load_components_document(str(config_dir / "components.json"))
     text = build_carrier_yaml(
         house,
         components,

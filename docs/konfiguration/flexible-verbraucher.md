@@ -131,7 +131,7 @@ Die Live-Planung rechnet mit denselben Gewinnen. Die Fenster-Einstrahlung kommt 
 
 Solare Gewinne brauchen stündliche Wetterdaten. Ohne Open-Meteo-Archiv, also nur mit dem Offline-Klima aus Tageswerten, bricht die Berechnung mit einer Meldung ab.
 
-**Stunden nach dem Archivende:** Das Open-Meteo-Archiv reicht nur bis wenige Tage vor heute. Für spätere Stunden nimmt das Klimamodell (modellierte PV, Heizung, Kühlung) denselben Tag und dieselbe Stunde des letzten vollständigen Archivjahres und schreibt das ins Log (je Planungslauf und Art). Die Poolheizung (`thermal_rc`) rechnet in diesem Fall das ganze Jahr mit dem letzten vollständigen Archivjahr. Ein Schaltjahr hat im Klimamodell 8784 Stunden; fällt der 29. Februar auf ein Referenzjahr ohne diesen Tag, gilt der 28. Februar.
+**Stunden nach dem Archivende:** Das Open-Meteo-Archiv reicht nur bis wenige Tage vor heute. Für spätere Stunden nimmt das Klimamodell (modellierte PV, Heizung, Kühlung) denselben Tag und dieselbe Stunde des letzten vollständigen Archivjahres und schreibt das ins Log (je Planungslauf und Art). Ein neues Referenzjahr gilt erst ab dem 8. Januar, weil die letzten Dezembertage bis dahin vorläufige Werte sind. Die Poolheizung (`thermal_rc`) rechnet in diesem Fall das ganze Jahr mit dem letzten vollständigen Archivjahr. Ein Schaltjahr hat im Klimamodell 8784 Stunden; fällt der 29. Februar auf ein Referenzjahr ohne diesen Tag, gilt der 28. Februar.
 
 <a id="kuehlung"></a>
 
@@ -547,7 +547,7 @@ Ein E-Auto mit **Wallbox-Zuordnung: Dynamisch** hat keine feste Wallbox, sondern
 Solange ein dynamisches Auto keiner Wallbox zugeordnet ist, plant Earnie es nur mit **Prognose, wenn nicht angeschlossen**, und zwar gegen die Wallboxen, die gerade frei sind:
 
 - Es zählen nur erlaubte Wallboxen, an denen bei Planungsbeginn kein Auto steckt. Eine belegte Wallbox bleibt für den ganzen Planungshorizont belegt; nach dem Abstecken plant Earnie sofort neu.
-- Je Viertelstunde laden höchstens so viele dieser Autos, wie freie Wallboxen da sind, die sie nutzen dürfen, und zusammen nicht mehr als deren Höchstleistung. Welches Auto an welche Wallbox kommt, legt Earnie im Voraus nicht fest. Hat ein Auto die frühere Fertig-um-Zeit, bekommt es die günstigen Viertelstunden zuerst.
+- Je Viertelstunde laden höchstens so viele dieser Autos, wie freie Wallboxen da sind, die sie nutzen dürfen, und zusammen nicht mehr als deren Höchstleistung. Welches Auto an welche Wallbox kommt, legt Earnie im Voraus nicht fest. Reicht die Zeit nicht für alle, nutzt Earnie die Wallboxen voll aus, und ein Teil der Ladeziele bleibt offen. Hat ein Auto die frühere Fertig-um-Zeit, bekommt es die günstigen Viertelstunden zuerst.
 - Geplant wird mit der kleinsten Höchstleistung unter den freien Wallboxen, die das Auto nutzen darf. Sobald es zugeordnet ist, gilt der Ladebereich des echten Paars.
 - Ist keine erlaubte Wallbox frei, plant Earnie das Auto nicht (Ladekontext „keine freie Wallbox“). Ohne Prognose wird ein nicht zugeordnetes Auto nicht geplant.
 - Für ein nicht zugeordnetes Auto sendet Earnie keine Sollwerte.
@@ -636,6 +636,8 @@ Fehlt der Block, trägt das Formular die Vorschläge ein. Der Hauskonfigurator s
 ## Pool-Filter: `filter_schedule` und `loxone_remaining_hours`
 
 Der Filter ist ein eigener Verbraucher `pool_filter`. Die Heizung bleibt ein separater Verbraucher, z. B. `pool` mit `daily_target_source: thermal`.
+
+Ein Verbraucher mit dem Namen „Pool-Filter“ bekommt im Hauskonfigurator diese Kennung und damit alle Felder unten; Earnie weist beim Speichern darauf hin. Für ein gewöhnliches Gerät einen anderen Namen wählen. Ohne das Signal `get_filter_remaining_hours` plant Earnie den Filter nicht.
 
 | Feld | Bedeutung |
 | ---- | --------- |
