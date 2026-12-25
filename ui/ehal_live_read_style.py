@@ -4,15 +4,16 @@ Colour is additive; Status text remains the accessibility source of truth.
 """
 from __future__ import annotations
 
-from typing import Any
-
-import pandas as pd
+from typing import TYPE_CHECKING
 
 from ehal.qualified_ids import field_kind
 from ehal.field_catalog import (
     TELEMETRY_OPTIONAL_STATIC_HUB as TELEMETRY_OPTIONAL,
     TELEMETRY_REQUIRED,
 )
+
+if TYPE_CHECKING:
+    import pandas as pd
 
 # CSS colours (light theme; Styler text color).
 _COLOR_DEFAULT = ""
@@ -107,17 +108,22 @@ def apply_optional_fallback_hint(row: dict[str, str]) -> dict[str, str]:
     return out
 
 
+def row_color(row: dict[str, str]) -> str:
+    """CSS color of a whole row by its Live-Lesen state (empty = default)."""
+    optional = is_optional_live_read(str(row.get("EHAL-Feld") or ""))
+    return live_read_text_color(str(row.get("Status") or ""), optional=optional)
+
+
 def style_live_read_rows(rows: list[dict[str, str]]) -> pd.io.formats.style.Styler:
     """Pandas Styler: colour entire rows by Live-Lesen state."""
+    import pandas as pd
+
     prepared = [apply_optional_fallback_hint(r) for r in rows]
     df = pd.DataFrame(prepared)
     if df.empty:
         return df.style
 
-    colors: list[str] = []
-    for _, row in df.iterrows():
-        optional = is_optional_live_read(str(row.get("EHAL-Feld") or ""))
-        colors.append(live_read_text_color(str(row.get("Status") or ""), optional=optional))
+    colors = [row_color(row) for row in prepared]
 
     def _row_style(series: pd.Series) -> list[str]:
         idx = int(series.name) if series.name is not None else 0

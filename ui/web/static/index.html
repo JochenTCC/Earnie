@@ -126,6 +126,50 @@
   </section>
 </main>
 
+<main id="ehal" class="wide" hidden>
+  <h1 id="ehal-title"></h1>
+  <details class="help"><summary>Was zeigt diese Seite?</summary><div id="ehal-help"></div></details>
+  <p class="notice error" id="ehal-error" role="alert" hidden></p>
+  <p class="notice" id="ehal-message" role="status" hidden></p>
+  <p class="caption" id="ehal-path"></p>
+  <div id="ehal-notices"></div>
+  <p class="caption" id="ehal-callback"></p>
+  <div id="ehal-status"></div>
+  <section class="card"><h3>Live-Lesen</h3><p class="caption" id="ehal-reads-caption"></p>
+    <div class="actions"><button id="ehal-refresh">Jetzt aktualisieren</button></div>
+    <p class="caption" id="ehal-reading">Lese Werte …</p><div id="ehal-reads"></div></section>
+  <section class="card"><h3>Live-Schreiben</h3><div id="ehal-writes"></div></section>
+  <section class="card" id="ehal-would" hidden><h3 id="ehal-would-title"></h3><div id="ehal-would-rows"></div></section>
+  <details class="card" id="ehal-test" hidden><summary>Schreibtest</summary>
+    <div id="ehal-test-hints"></div>
+    <form id="ehal-test-form">
+      <label class="switch"><input type="checkbox" id="ehal-test-force"> <span id="ehal-test-force-label"></span></label>
+      <p class="caption" id="ehal-test-force-help"></p>
+      <div class="scroll"><table class="data"><thead><tr><th>Senden</th><th>EHAL-Feld</th><th>Mapping</th><th>Wert</th></tr></thead><tbody id="ehal-test-rows"></tbody></table></div>
+      <label>Roundtrip-Wartezeit (s) <input type="number" id="ehal-test-wait" min="0" step="0.5" required></label>
+      <div class="actions" id="ehal-test-actions"></div>
+      <p class="caption" id="ehal-test-restore-help"></p>
+    </form>
+    <div id="ehal-test-result" role="status"></div>
+  </details>
+  <details class="card" id="ehal-snapshot" hidden><summary id="ehal-snapshot-title"></summary><pre id="ehal-snapshot-text"></pre></details>
+  <section class="card" id="ehal-carrier" hidden><h3>HA Push-Carrier (YAML-Paket)</h3>
+    <p class="caption" id="carrier-caption"></p>
+    <p class="notice error" id="carrier-error" hidden></p>
+    <h4>Fail-safe-Werte</h4><p class="caption" id="carrier-safe-caption"></p><p class="caption" id="carrier-note"></p>
+    <form id="carrier-safe"><div class="fields" id="carrier-safe-fields"></div><div class="actions"><button id="carrier-safe-save">Fail-safe-Werte speichern</button></div></form>
+    <h4>Paket</h4><form id="carrier-form"><div class="fields"></div><div class="actions"><button>YAML-Paket herunterladen</button></div></form>
+  </section>
+  <section class="card"><h3>Signalliste</h3>
+    <p class="notice error" id="signals-error" hidden></p>
+    <div id="signals-body"><p class="caption" id="signals-caption"></p><p class="notice" id="signals-empty" hidden></p>
+      <div id="signals-table"></div>
+      <details id="signals-optional"><summary id="signals-optional-title"></summary><p class="caption" id="signals-optional-caption"></p><p class="caption" id="signals-readonly" hidden></p><div id="signals-switches"></div></details>
+      <h4>Export</h4><p class="caption" id="export-caption"></p>
+      <form id="export-form"><fieldset class="anchors" id="export-modes"></fieldset><div class="fields"></div><div class="actions"><button>ZIP herunterladen (VO + VI + README)</button></div></form></div>
+  </section>
+</main>
+
 <main id="backup" hidden>
   <h1>💾 Sichern &amp; Übertragen</h1>
   <p class="notice error" id="backup-error" role="alert" hidden></p>

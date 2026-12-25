@@ -50,16 +50,13 @@ def render_shadow_banner() -> None:
     st.caption(versions)
 
 
-def render_shadow_would_write_table(*, limit: int = 50) -> None:
-    """Show recent shadow_writes.jsonl rows (would-write log)."""
-    if not is_shadow_mode():
-        return
-    rows = read_shadow_writes(limit=limit)
-    st.subheader("Shadow — would write")
-    if not rows:
-        st.caption("Noch keine blockierten Schreibvorgänge in dieser Runtime.")
-        return
-    display = [
+WOULD_WRITE_TITLE = "Shadow — would write"
+WOULD_WRITE_NONE = "Noch keine blockierten Schreibvorgänge in dieser Runtime."
+
+
+def would_write_rows(*, limit: int = 50) -> list[dict[str, str]]:
+    """Recent shadow_writes.jsonl rows (would-write log), newest first."""
+    return [
         {
             "Zeit": r.get("ts", ""),
             "cycle_seq": r.get("cycle_seq", ""),
@@ -68,9 +65,19 @@ def render_shadow_would_write_table(*, limit: int = 50) -> None:
             "Wert": str(r.get("value", "")),
             "Quelle": r.get("source", ""),
         }
-        for r in reversed(rows)
+        for r in reversed(read_shadow_writes(limit=limit))
     ]
-    st.dataframe(display, hide_index=True, width="stretch")
+
+
+def render_shadow_would_write_table() -> None:
+    if not is_shadow_mode():
+        return
+    st.subheader(WOULD_WRITE_TITLE)
+    rows = would_write_rows()
+    if not rows:
+        st.caption(WOULD_WRITE_NONE)
+        return
+    st.dataframe(rows, hide_index=True, width="stretch")
 
 
 def render_shadow_feed_connection_note() -> None:

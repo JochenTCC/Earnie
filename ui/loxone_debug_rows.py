@@ -3,14 +3,13 @@ from __future__ import annotations
 
 from typing import Any
 
-import streamlit as st
-
 import config
 from integrations import ehal_live
 from ui.loxone_debug import (
     _format_age_text,
     mapping_column_label,
-    render_ehal_write_error_banner,
+    _render_parts,
+    ehal_write_error_text,
 )
 from integrations.ehal_debug_mapping import (  # noqa: F401  (build_loxone_setpoint_io_index / loxone_write_field_to_io: patched via this module, used by loxone_debug_write_rows)
     build_loxone_setpoint_io_index,
@@ -441,41 +440,30 @@ def build_telemetry_rows(
 
 
 
-def render_status_strip(main_state: dict | None) -> None:
-    silent = config.is_silent_mode()
-    daemon_running = daemon_status().state == "running"
-    level, message = status_strip_banner(silent, daemon_running)
-    if level == "success":
-        st.success(message)
-    elif level == "info":
-        st.info(message)
-    else:
-        st.warning(message)
+def status_strip_parts(main_state: dict | None, *, silent: bool) -> list[tuple[str, str]]:
+    """Silent/daemon state, last write error and the age of the last run."""
+    parts = [status_strip_banner(silent, daemon_status().state == "running")]
+    error = ehal_write_error_text()
+    if error:
+        parts.append(("error", error))
 
-    render_ehal_write_error_banner()
-
-    ehal_net = ehal_live.is_ehal_network_backend()
-
-    if ehal_net:
-        if not has_produktiv_run(main_state):
-            st.info("Noch kein Produktiv-Durchlauf von **main.py** — Schreib-Historie leer.")
-            return
-        completed = main_state.get("completed_at", "?")
-        age_txt = _format_age_text(run_state.age_seconds(main_state))
-        st.caption(f"Letzter **main.py**-Lauf: **{completed}** · vor **{age_txt}**")
-        return
-
-    if not loxone_env_configured():
-        st.warning(
+    if not ehal_live.is_ehal_network_backend() and not loxone_env_configured():
+        parts.append((
+            "warning",
             "Loxone-Zugangsdaten fehlen. Tragen Sie IP, Benutzer und Passwort unter "
-            "**Anbindung** auf **Smarthome-Backend** ein."
-        )
-        return
+            "**Anbindung** auf **Smarthome-Backend** ein.",
+        ))
+        return parts
 
     if not has_produktiv_run(main_state):
-        st.info("Noch kein Produktiv-Durchlauf von **main.py** — Schreib-Historie leer.")
-        return
+        parts.append(("info", "Noch kein Produktiv-Durchlauf von **main.py** — Schreib-Historie leer."))
+        return parts
 
     completed = main_state.get("completed_at", "?")
     age_txt = _format_age_text(run_state.age_seconds(main_state))
-    st.caption(f"Letzter **main.py**-Lauf: **{completed}** · vor **{age_txt}**")
+    parts.append(("caption", f"Letzter **main.py**-Lauf: **{completed}** · vor **{age_txt}**"))
+    return parts
+
+
+def render_status_strip(main_state: dict | None) -> None:
+    _render_parts(status_strip_parts(main_state, silent=config.is_silent_mode()))

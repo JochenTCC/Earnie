@@ -63,9 +63,8 @@ def mismatched_counter_warning_text(
     )
 
 
-def render_coarse_counter_warning() -> None:
-    import streamlit as st
-
+def counter_warnings() -> list[str]:
+    """Both warnings with the channels the sampler has marked."""
     from integrations.loxone_meter_energy import load_live_profile_consumers
     from runtime_store.power_interval_sampler import (
         coarse_counter_channels,
@@ -73,9 +72,15 @@ def render_coarse_counter_warning() -> None:
     )
 
     consumers = load_live_profile_consumers()
-    for text in (
+    texts = (
         coarse_counter_warning_text(coarse_counter_channels(), consumers),
         mismatched_counter_warning_text(mismatched_counter_channels(), consumers),
-    ):
-        if text:
-            st.warning(text)
+    )
+    return [text for text in texts if text]
+
+
+def render_coarse_counter_warning() -> None:
+    from ui.frontend import st
+
+    for text in counter_warnings():
+        st.warning(text)

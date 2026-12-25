@@ -28,7 +28,7 @@ Wrong values stop the start.
 | 2 | Manual devices (`page_devices`, web: `ui/web/devices.py`) | done 2026-12-25 |
 | 3 | Optimizer service (`page_daemon`, web: `ui/web/service.py`) and the sidebar as a page: backup, support package, contact (`ui/web/backup.py`) | done 2026-12-25 |
 | 4 | Smarthome backend (`page_smarthome_backend`, web: `ui/web/backend.py`) | done 2026-12-25 |
-| 5 | EHAL-Com (`page_loxone_debug`) | open |
+| 5 | EHAL-Com (`page_loxone_debug`, web: `ui/web/ehal_com.py`, `write_test.py`) | done 2026-12-25 |
 | 6 | Configuration migration (`page_config_migration`); moved forward, because without Streamlit a pending migration has no way out on the box | open |
 | – | Early test on a Raspberry Pi with 1 GB, before the largest page | open |
 | 7 | House configurator (`page_house_config`) | open |
@@ -74,6 +74,15 @@ Memory after page 1 (PC lab, started with `EARNIE_UI=web`, right after a browser
 - **Import, new heat pump:** as in Streamlit, the import asks for the heating power and saves nothing before. The job answers `needs_heating_power` instead of a message, and Earnie does not restart.
 - **Import:** the button is always active for Loxone; an unreachable Miniserver is reported after the click (Streamlit probes it with every page visit).
 - **Shadow mode:** no actions, not even editing the credentials (Streamlit allows that with a writable configuration).
+
+## EHAL-Com
+
+- **Shared content:** the `*_parts` functions of `ui/loxone_debug.py` return what a section shows as (kind, content); both UIs only draw it.
+- **Live reads** run in the thread of the request, not in the builder thread: with a slow Miniserver they take longer than any page. Windows that ask at the same time share one read. The separate "test connection" button of Home Assistant and OpenEMS is left out, the table reads the same telemetry every 10 s.
+- **Write test** runs as a job of its own process (the same one-at-a-time lock as the Smarthome backend), so it uses the silent mode and configuration of now. Its input is checked against the bounds shown on the page and refused, not clamped; the shared code clamps again. A forced battery power needs the release and two confirmations, as in Streamlit.
+- **Push token:** the page only says whether one is set. An empty field puts the stored one into the downloaded package, which cannot work without it; anyone in the home network can download it, as in Streamlit.
+- **Switching an optional signal** saves the files and requests a run (Streamlit: valid with the next cycle).
+- **Fail-safe values** are saved all at once and only for exactly the signals on offer.
 
 ## Left out of the Cockpit
 

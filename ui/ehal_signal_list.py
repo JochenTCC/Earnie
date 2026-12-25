@@ -3,8 +3,6 @@ from __future__ import annotations
 
 from typing import Any
 
-import streamlit as st
-
 from ehal.signal_catalog import set_binding_activation
 from ehal.signal_export import build_export_zip, normalize_export_host
 from ehal.signal_list import SignalRow, build_signal_rows
@@ -15,6 +13,7 @@ from scripts.pilot_vo_template_gen import TOKEN_RE as VO_TOKEN_RE
 from scripts.pilot_vo_template_gen import TOKEN_PLACEHOLDER
 from ui.auto_persist import SHADOW_READONLY_CAPTION
 from ui.ehal_unit_display import units_for_field
+from ui.frontend import st
 
 _MATCH_SYMBOL = {
     "ok": "✅",
@@ -26,6 +25,86 @@ _MATCH_SYMBOL = {
 }
 _DASH = "—"
 
+LIST_CAPTION = (
+    "Earnie definiert die Signale (qualifizierte EHAL-IDs). "
+    "Match-Status: Lesen = zuletzt empfangen (Push-Inbox); "
+    "Schreiben = zuletzt vom Hub abgerufen (status.json-Callback)."
+)
+NO_COMPONENTS = "Keine konfigurierten Komponenten — Hauskonfigurator prüfen."
+OPTIONAL_TITLE = "Optionale Signale aktivieren / deaktivieren"
+OPTIONAL_CAPTION = (
+    "Ein = Binding-Schlüssel mit leerem Wert anlegen; "
+    "Aus = Schlüssel entfernen. Pflichtsignale sind nicht abschaltbar."
+)
+EXPORT_MODES = {"needed": "nur aktivierte", "all": "alle (Pflicht + optional)"}
+EXPORT_FILE_NAME = "earnie_signal_export.zip"
+HOST_LABEL = "IP-Adresse des Geräts, auf dem Earnie läuft"
+TOKEN_HELP = (
+    "EARNIE_PUSH_TOKEN — steht dann schon in den VO-Befehlen. Ohne gesetztes "
+    "Token bleibt der Platzhalter stehen; Earnie ignoriert ihn."
+)
+
+
+def unreadable_text(exc: Exception) -> str:
+    return (
+        "Signalliste nicht verfügbar: Konfiguration nicht lesbar — "
+        f"{exc} Bitte die Datei im Konfigurationsverzeichnis prüfen."
+    )
+
+
+def signal_rows(house: dict, components: dict, *, backend: str) -> list[SignalRow]:
+    published, fetched_at = _load_publish_state()
+    return build_signal_rows(
+        house,
+        components,
+        inbox=_load_inbox(),
+        published=published,
+        fetched_at=fetched_at,
+        backend=backend,
+    )
+
+
+def optional_rows(rows: list[SignalRow]) -> list[SignalRow]:
+    """Rows with a switch."""
+    return [r for r in rows if r.binding_key and not r.is_required and r.component_kind]
+
+
+def activate_signal(row: SignalRow, activated: bool) -> None:
+    """Apply one switch to the files on disk."""
+    house, components = _load_docs()
+    house, components = set_binding_activation(
+        house,
+        components,
+        component_kind=row.component_kind,  # type: ignore[arg-type]
+        entity_id=row.entity_id,
+        binding_key=row.binding_key,
+        activated=activated,
+        consumer_type=row.consumer_type,
+        is_required=False,
+    )
+    _persist_docs(house, components)
+
+
+def export_caption(backend: str) -> str:
+    if backend == BACKEND_LOXONE:
+        return "Loxone: ZIP mit VO-/VI-Vorlagen und Signallisten-CSV."
+    return (
+        "Home Assistant: das YAML-Paket (Push-Carrier) steht weiter oben im "
+        "Abschnitt **HA Push-Carrier** zum Download bereit. Dieser Export "
+        "liefert nur die Loxone-VO/VI-Vorlagen (ZIP)."
+    )
+
+
+def checked_token(token: str) -> str:
+    """The token for the VO commands; an empty one leaves the placeholder."""
+    text = str(token or "").strip() or TOKEN_PLACEHOLDER
+    if not VO_TOKEN_RE.match(text):
+        raise ValueError(
+            "Push-Token: nur Buchstaben, Ziffern, _ und -, mindestens 8 Zeichen "
+            "(steht unkodiert in jedem VO-Befehl)."
+        )
+    return text
+
 
 def render_ehal_signal_list_section() -> None:
     """Contract table: qualified ID · meaning · Pflicht/aktiviert · match · export."""
@@ -34,36 +113,20 @@ def render_ehal_signal_list_section() -> None:
     except (ValueError, OSError) as exc:
         # Fail loud: no table and no switches, so nothing can be saved over a file
         # that could not be read.
-        st.error(
-            "Signalliste nicht verfügbar: Konfiguration nicht lesbar — "
-            f"{exc} Bitte die Datei im Konfigurationsverzeichnis prüfen."
-        )
+        st.error(unreadable_text(exc))
         return
-    inbox = _load_inbox()
-    published, fetched_at = _load_publish_state()
     backend = active_ehal_backend()
-    rows = build_signal_rows(
-        house,
-        components,
-        inbox=inbox,
-        published=published,
-        fetched_at=fetched_at,
-        backend=backend,
-    )
-    st.caption(
-        "Earnie definiert die Signale (qualifizierte EHAL-IDs). "
-        "Match-Status: Lesen = zuletzt empfangen (Push-Inbox); "
-        "Schreiben = zuletzt vom Hub abgerufen (status.json-Callback)."
-    )
+    rows = signal_rows(house, components, backend=backend)
+    st.caption(LIST_CAPTION)
     if not rows:
-        st.info("Keine konfigurierten Komponenten — Hauskonfigurator prüfen.")
+        st.info(NO_COMPONENTS)
         return
     st.dataframe(
         _table_records(rows, backend=backend),
         use_container_width=True,
         hide_index=True,
     )
-    _render_optional_toggles(house, components, rows)
+    _render_optional_toggles(rows)
     _render_export(house, components, backend=backend)
 
 
@@ -108,43 +171,21 @@ def _toggle_key(row: SignalRow) -> str:
 
 
 def _on_toggle(key: str, row: SignalRow) -> None:
-    """Apply one click to the files on disk (callback: runs only on a real change)."""
-    activated = bool(st.session_state.get(key))
+    """Callback: runs only on a real change."""
     try:
-        house, components = _load_docs()
-        house, components = set_binding_activation(
-            house,
-            components,
-            component_kind=row.component_kind,  # type: ignore[arg-type]
-            entity_id=row.entity_id,
-            binding_key=row.binding_key,
-            activated=activated,
-            consumer_type=row.consumer_type,
-            is_required=False,
-        )
-        _persist_docs(house, components)
+        activate_signal(row, bool(st.session_state.get(key)))
     except ConfigReadOnlyError:
         st.session_state[_TOGGLE_ERROR_KEY] = ("caption", SHADOW_READONLY_CAPTION)
     except (ValueError, OSError) as exc:
         st.session_state[_TOGGLE_ERROR_KEY] = ("error", str(exc))
 
 
-def _render_optional_toggles(
-    house: dict, components: dict, rows: list[SignalRow]
-) -> None:
-    del house, components  # the callback re-reads the files it changes
-    optional = [
-        r
-        for r in rows
-        if r.binding_key and not r.is_required and r.component_kind
-    ]
+def _render_optional_toggles(rows: list[SignalRow]) -> None:
+    optional = optional_rows(rows)
     if not optional:
         return
-    with st.expander("Optionale Signale aktivieren / deaktivieren", expanded=False):
-        st.caption(
-            "Ein = Binding-Schlüssel mit leerem Wert anlegen; "
-            "Aus = Schlüssel entfernen. Pflichtsignale sind nicht abschaltbar."
-        )
+    with st.expander(OPTIONAL_TITLE, expanded=False):
+        st.caption(OPTIONAL_CAPTION)
         readonly = is_shadow_config_readonly()
         if readonly:
             st.caption(SHADOW_READONLY_CAPTION)
@@ -181,25 +222,14 @@ def _render_export(house: dict, components: dict, *, backend: str) -> None:
     st.subheader("Export")
     mode = st.radio(
         "Umfang",
-        options=["needed", "all"],
-        format_func=lambda m: (
-            "nur aktivierte"
-            if m == "needed"
-            else "alle (Pflicht + optional)"
-        ),
+        options=list(EXPORT_MODES),
+        format_func=EXPORT_MODES.__getitem__,
         horizontal=True,
         key="ehal_signal_export_mode",
     )
-    if backend == BACKEND_LOXONE:
-        st.caption("Loxone: ZIP mit VO-/VI-Vorlagen und Signallisten-CSV.")
-    else:
-        st.caption(
-            "Home Assistant: das YAML-Paket (Push-Carrier) steht weiter oben im "
-            "Abschnitt **HA Push-Carrier** zum Download bereit. Dieser Export "
-            "liefert nur die Loxone-VO/VI-Vorlagen (ZIP)."
-        )
+    st.caption(export_caption(backend))
     host = st.text_input(
-        "IP-Adresse des Geräts, auf dem Earnie läuft",
+        HOST_LABEL,
         value=_default_host(),
         key="ehal_signal_export_host",
     )
@@ -214,15 +244,12 @@ def _render_export(house: dict, components: dict, *, backend: str) -> None:
         "Push-Token",
         value=_default_token(),
         key="ehal_signal_export_token",
-        help="EARNIE_PUSH_TOKEN — steht dann schon in den VO-Befehlen. Ohne gesetztes "
-        "Token bleibt der Platzhalter stehen; Earnie ignoriert ihn.",
+        help=TOKEN_HELP,
     )
-    export_token = str(token or "").strip() or TOKEN_PLACEHOLDER
-    if not VO_TOKEN_RE.match(export_token):
-        st.error(
-            "Push-Token: nur Buchstaben, Ziffern, _ und -, mindestens 8 Zeichen "
-            "(steht unkodiert in jedem VO-Befehl)."
-        )
+    try:
+        export_token = checked_token(token)
+    except ValueError as exc:
+        st.error(str(exc))
         return
     if not str(host or "").strip():
         st.caption("Host eingeben, um den ZIP-Download freizuschalten.")
@@ -250,7 +277,7 @@ def _render_export(house: dict, components: dict, *, backend: str) -> None:
     st.download_button(
         "ZIP herunterladen (VO + VI + README)",
         data=payload,
-        file_name="earnie_signal_export.zip",
+        file_name=EXPORT_FILE_NAME,
         mime="application/zip",
         key="ehal_signal_export_zip",
     )

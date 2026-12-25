@@ -26,7 +26,8 @@ from ui.web.restart import check_restart, restart_soon
 from ui.web.service import RESTARTING
 
 _JOB_TIMEOUT_SEC = 600  # the port scan of a whole home network takes some minutes
-_READING = ("scan", "verify", "save_lan")
+# Without a restart afterwards; the write test belongs to the page EHAL-Com.
+_READING = ("scan", "verify", "save_lan", "write_test")
 _WRITING = ("save_loxone", "save_ha", "save_openems", "take_over", "import")
 _job_running = threading.Lock()
 

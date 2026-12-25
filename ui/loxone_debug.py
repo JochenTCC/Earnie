@@ -1,10 +1,13 @@
-"""EHAL-Com: Live-Lese- und Schreib-Debug für die Streamlit-UI."""
+"""EHAL-Com: Live-Lesen und Live-Schreiben.
+
+The ``*_parts`` functions return what a section shows as ``(kind, content)`` for both UIs: a text
+with the kind of its notice (``caption``, ``info``, ``success``, ``warning``, ``error``) or rows of a
+table (``read_rows``, ``write_rows``).
+"""
 from __future__ import annotations
 
 from datetime import datetime
 from typing import Any
-
-import streamlit as st
 
 import config
 from integrations import ehal_live
@@ -26,8 +29,36 @@ from integrations.loxone_connectivity import LoxoneCheck, loxone_env_configured,
 from runtime_store import run_state
 from runtime_store.main_daemon import status as daemon_status
 from ui.fragment_refresh import STATUS_FRAGMENT_RUN_EVERY
+from ui.frontend import st
 from ui.runtime_config import reload_runtime_config
 from ui.sankey_produktiv import has_produktiv_run
+
+Parts = list[tuple[str, Any]]
+
+LOXONE_READS_CAPTION = (
+    "Nur `sens_*` / `get_*`, qualifizierte IDs "
+    "(`consumer.*` / `heatpump.*` / `pool.*` / `evcs.*` / `ev.*` / `ess.*`) "
+    "und `request_optimize` (VO `Earnie_Request_Optimize`) · "
+    "Tabelle aktualisiert sich automatisch (ca. alle 10 Sekunden)."
+)
+SNAPSHOT_TITLE = "Letzter Lauf — Lese-Snapshot aus run_state"
+
+
+def _render_parts(parts: Parts) -> None:
+    for kind, content in parts:
+        if kind == "read_rows":
+            from ui.ehal_live_read_style import style_live_read_rows
+
+            st.dataframe(style_live_read_rows(content), width="stretch", hide_index=True)
+        elif kind == "write_rows":
+            _render_write_table(content)
+        else:
+            getattr(st, kind)(content)
+
+
+def network_reads_caption() -> str:
+    hub = "HA" if ehal_live.is_ha_backend() else "OpenEMS"
+    return f"Backend **{hub}/EHAL** — nur `sens_*` / `get_*` Telemetrie über REST."
 
 
 
@@ -110,57 +141,57 @@ def _telemetry_mapping_for_adapter(adapter: Any) -> dict[str, str]:
 
 
 
-def render_ehal_write_error_banner() -> None:
-    """Show last EHAL Write-Error-Telemetry from runtime/ehal_write_error.json."""
+def ehal_write_error_text() -> str | None:
+    """Last EHAL Write-Error-Telemetry from runtime/ehal_write_error.json."""
     from integrations.ehal_live import load_write_error
 
     error = load_write_error()
     if not error:
-        return
+        return None
     fields = ", ".join(error.get("failed_fields") or [])
     hub = error.get("hub_status")
     hub_txt = f" (Hub-Status: {hub})" if hub else ""
-    st.error(
+    return (
         f"**EHAL Schreibfehler** — {error.get('message', 'unbekannt')} "
         f"| Felder: {fields or '—'}{hub_txt}"
     )
 
 
-@st.fragment(run_every=STATUS_FRAGMENT_RUN_EVERY)
-def _render_live_reads_fragment() -> None:
-    reload_runtime_config()
+def loxone_read_parts() -> Parts:
+    """Every configured Merker, read now from the Miniserver or the push inbox."""
     read_at = datetime.now().isoformat(timespec="seconds")
 
     if not loxone_env_configured():
-        st.caption("Live-Lesen nicht möglich — Zugangsdaten fehlen.")
-        return
+        return [("caption", "Live-Lesen nicht möglich — Zugangsdaten fehlen.")]
 
     from runtime_store.loxone_auth_error import load_loxone_auth_error
 
     if load_loxone_auth_error():
-        st.error(
+        return [(
+            "error",
             "Live-Lesen pausiert — Loxone-Zugang verweigert. "
-            "Bitte Zugangsdaten unter **Smarthome-Backend → Anbindung** prüfen."
-        )
-        return
+            "Bitte Zugangsdaten unter **Smarthome-Backend → Anbindung** prüfen.",
+        )]
 
     try:
         checks = run_read_checks()
-    except Exception as exc:
-        st.error(f"Loxone-Lese-Prüfung fehlgeschlagen: {exc}")
-        return
+    except Exception as exc:  # noqa: BLE001 — shown
+        return [("error", f"Loxone-Lese-Prüfung fehlgeschlagen: {exc}")]
 
     ok = sum(1 for item in checks if item.passed)
-    st.caption(f"{ok}/{len(checks)} Merker erfolgreich gelesen · Stand **{read_at}**")
+    parts: Parts = [
+        ("caption", f"{ok}/{len(checks)} Merker erfolgreich gelesen · Stand **{read_at}**")
+    ]
     rows = build_read_rows(checks, read_at)
     if rows:
-        from ui.ehal_live_read_style import style_live_read_rows
+        parts.append(("read_rows", rows))
+    return parts
 
-        st.dataframe(
-            style_live_read_rows(rows),
-            width="stretch",
-            hide_index=True,
-        )
+
+@st.fragment(run_every=STATUS_FRAGMENT_RUN_EVERY)
+def _render_live_reads_fragment() -> None:
+    reload_runtime_config()
+    _render_parts(loxone_read_parts())
 
 
 def _local_receipt_time(raw: object) -> str:
@@ -212,9 +243,8 @@ def _ha_push_read_info(
     return info, details
 
 
-@st.fragment(run_every=STATUS_FRAGMENT_RUN_EVERY)
-def _render_ehal_telemetry_fragment() -> None:
-    reload_runtime_config()
+def telemetry_parts() -> Parts:
+    """Telemetry of Home Assistant or OpenEMS, read now."""
     read_at = datetime.now().isoformat(timespec="seconds")
     from integrations.ehal_live import get_network_adapter, read_live_power_kw
     from integrations.ha_adapter import HaHttpError
@@ -224,10 +254,8 @@ def _render_ehal_telemetry_fragment() -> None:
         adapter = get_network_adapter()
         telemetry = adapter.read_telemetry()
     except (OpenemsHttpError, HaHttpError, ValueError, OSError) as exc:
-        st.error(f"EHAL-Telemetrie fehlgeschlagen: {exc}")
-        return
+        return [("error", f"EHAL-Telemetrie fehlgeschlagen: {exc}")]
 
-    st.caption(f"EHAL-Telemetrie · Stand **{read_at}**")
     mapping = _telemetry_mapping_for_adapter(adapter)
     telemetry_payload = dict(telemetry)
     expected = None
@@ -245,37 +273,35 @@ def _render_ehal_telemetry_fragment() -> None:
     else:
         push_info = None
         push_details = None
-    from ui.ehal_live_read_style import style_live_read_rows
-
-    st.dataframe(
-        style_live_read_rows(
-            build_telemetry_rows(
-                telemetry_payload,
-                read_at,
-                mapping=mapping,
-                expected_fields=expected,
-                push_info=push_info,
-                push_details=push_details,
-            )
-        ),
-        width="stretch",
-        hide_index=True,
+    rows = build_telemetry_rows(
+        telemetry_payload,
+        read_at,
+        mapping=mapping,
+        expected_fields=expected,
+        push_info=push_info,
+        push_details=push_details,
     )
+    parts: Parts = [("caption", f"EHAL-Telemetrie · Stand **{read_at}**"), ("read_rows", rows)]
     power = read_live_power_kw()
     if power:
-        st.caption(
+        parts.append((
+            "caption",
             f"Live-Leistung (kW): PV {power['pv']} · Haus {power['house']} · "
-            f"Batterie {power['battery']} · Netz {power['grid']}"
-        )
+            f"Batterie {power['battery']} · Netz {power['grid']}",
+        ))
+    return parts
+
+
+@st.fragment(run_every=STATUS_FRAGMENT_RUN_EVERY)
+def _render_ehal_telemetry_fragment() -> None:
+    reload_runtime_config()
+    _render_parts(telemetry_parts())
 
 
 def render_live_reads_section() -> None:
     st.subheader("Live-Lesen")
     if ehal_live.is_ehal_network_backend():
-        hub = "HA" if ehal_live.is_ha_backend() else "OpenEMS"
-        st.caption(
-            f"Backend **{hub}/EHAL** — nur `sens_*` / `get_*` Telemetrie über REST."
-        )
+        st.caption(network_reads_caption())
         if st.button("Verbindung testen", key="ehal_debug_test_connection"):
             from integrations.ehal_live import get_network_adapter
             from integrations.ha_adapter import HaHttpError
@@ -293,12 +319,7 @@ def render_live_reads_section() -> None:
         _render_ehal_telemetry_fragment()
         return
 
-    st.caption(
-        "Nur `sens_*` / `get_*`, qualifizierte IDs "
-        "(`consumer.*` / `heatpump.*` / `pool.*` / `evcs.*` / `ev.*` / `ess.*`) "
-        "und `request_optimize` (VO `Earnie_Request_Optimize`) · "
-        "Tabelle aktualisiert sich automatisch (ca. alle 10 Sekunden)."
-    )
+    st.caption(LOXONE_READS_CAPTION)
     if st.button("Jetzt aktualisieren", key="loxone_debug_refresh_reads"):
         st.rerun()
     _render_live_reads_fragment()
@@ -312,165 +333,177 @@ def _render_write_table(rows: list[dict[str, str]]) -> None:
     )
 
 
-def _render_write_summary(rows: list[dict[str, str]], raw_count: int) -> None:
+def write_summary_parts(rows: list[dict[str, str]], raw_count: int) -> Parts:
     """Success/error summary plus the omitted-Merker caption."""
-    failed = [row for row in rows if row.get("Erfolg") == "Nein"]
-    summary = write_summary_from_rows(rows)
-    if failed:
-        st.error(summary)
-    else:
-        st.success(summary)
+    failed = any(row.get("Erfolg") == "Nein" for row in rows)
+    parts: Parts = [("error" if failed else "success", write_summary_from_rows(rows))]
     omitted = _omitted_write_caption(raw_count, rows)
     if omitted:
-        st.caption(omitted)
+        parts.append(("caption", omitted))
+    return parts
 
 
-def _render_hub_write_failure() -> None:
+def _render_write_summary(rows: list[dict[str, str]], raw_count: int) -> None:
+    _render_parts(write_summary_parts(rows, raw_count))
+
+
+def hub_write_failure_text() -> str | None:
     """Home Assistant reports (push ``hub_write_failed``) that a setpoint was not applied."""
     from runtime_store.ehal_push_inbox import hub_write_failure_age_s
 
     age = hub_write_failure_age_s()
-    if age is not None:
-        st.warning(
-            f"Home Assistant meldet: mindestens ein Sollwert wurde nicht angewendet "
-            f"(zuletzt vor {age:.0f} s). Ziel-Entity und HA-Log prüfen — „Erfolg“ unten "
-            "heißt nur: veröffentlicht."
-        )
+    if age is None:
+        return None
+    return (
+        f"Home Assistant meldet: mindestens ein Sollwert wurde nicht angewendet "
+        f"(zuletzt vor {age:.0f} s). Ziel-Entity und HA-Log prüfen — „Erfolg“ unten "
+        "heißt nur: veröffentlicht."
+    )
 
 
-def _render_ehal_writes(
+def _render_hub_write_failure() -> None:
+    text = hub_write_failure_text()
+    if text:
+        st.warning(text)
+
+
+def ehal_write_parts(
     main_state: dict | None,
     *,
     silent_run: bool,
     completed_at: str,
     loxone_sent: dict,
     ehal_writes: list | None,
-) -> None:
-    _render_hub_write_failure()
+) -> Parts:
     if not has_produktiv_run(main_state):
-        st.caption("Noch kein Produktiv-Durchlauf — Sollwerte leer, Mapping aus Config.")
-        _render_write_table(build_ehal_write_rows([]))
-        return
+        return [
+            ("caption", "Noch kein Produktiv-Durchlauf — Sollwerte leer, Mapping aus Config."),
+            ("write_rows", build_ehal_write_rows([])),
+        ]
     if silent_run or ehal_writes is None:
-        if silent_run:
-            st.info("Silent-Modus beim letzten Lauf — keine EHAL-Schreibvorgänge.")
-        else:
-            st.warning(
+        notice = (
+            ("info", "Silent-Modus beim letzten Lauf — keine EHAL-Schreibvorgänge.")
+            if silent_run
+            else (
+                "warning",
                 "Der letzte Lauf war nicht im Silent-Modus, hat aber keine "
                 "EHAL-Schreibdaten (`ehal_writes`) gespeichert. Unten stehen die "
-                "geplanten Sollwerte, nicht die geschriebenen — Optimierer-Log prüfen."
+                "geplanten Sollwerte, nicht die geschriebenen — Optimierer-Log prüfen.",
             )
-        _render_write_table(
+        )
+        rows = (
             build_intended_write_rows(loxone_sent, completed_at)
             if loxone_sent
             else build_ehal_write_rows([])
         )
-        return
-    write_rows = build_ehal_write_rows(ehal_writes or [])
-    if ehal_writes:
-        _render_write_summary(write_rows, len(ehal_writes))
-    else:
-        st.caption("Letzter Lauf ohne EHAL-Schreibdatensätze.")
-    _render_write_table(write_rows)
+        return [notice, ("write_rows", rows)]
+    rows = build_ehal_write_rows(ehal_writes)
+    summary = (
+        write_summary_parts(rows, len(ehal_writes))
+        if ehal_writes
+        else [("caption", "Letzter Lauf ohne EHAL-Schreibdatensätze.")]
+    )
+    return [*summary, ("write_rows", rows)]
 
 
-def _render_loxone_writes(
+def _render_ehal_writes(main_state: dict | None, **run: Any) -> None:
+    _render_hub_write_failure()
+    _render_parts(ehal_write_parts(main_state, **run))
+
+
+def loxone_write_parts(
     main_state: dict | None,
     *,
     silent_now: bool,
     silent_run: bool,
     completed_at: str,
     loxone_sent: dict,
-) -> None:
+) -> Parts:
     if not has_produktiv_run(main_state):
-        st.caption("Noch kein Produktiv-Durchlauf — Sollwerte leer, Mapping aus Config.")
-        _render_write_table(build_write_rows_from_trace([]))
-        return
+        return [
+            ("caption", "Noch kein Produktiv-Durchlauf — Sollwerte leer, Mapping aus Config."),
+            ("write_rows", build_write_rows_from_trace([])),
+        ]
 
     loxone_writes = main_state.get("loxone_writes")
 
     if silent_run or loxone_writes is None:
-        st.info("Silent-Modus beim letzten Lauf — keine Schreibvorgänge ausgeführt.")
-        _render_write_table(build_intended_write_rows(loxone_sent, completed_at))
+        parts: Parts = [
+            ("info", "Silent-Modus beim letzten Lauf — keine Schreibvorgänge ausgeführt."),
+            ("write_rows", build_intended_write_rows(loxone_sent, completed_at)),
+        ]
         if not loxone_sent and silent_now:
-            st.caption("Keine `loxone_sent`-Werte im letzten Lauf gespeichert.")
-        return
+            parts.append(("caption", "Keine `loxone_sent`-Werte im letzten Lauf gespeichert."))
+        return parts
 
     if not loxone_writes:
-        st.warning(
-            "Letzter Lauf ohne Silent-Modus, aber keine `loxone_writes` gespeichert "
-            "(Lauf vor dem Debug-Update?)."
-        )
-        _render_write_table(
+        rows = (
             build_intended_write_rows(loxone_sent, completed_at)
             if loxone_sent
             else build_write_rows_from_trace([])
         )
-        return
+        return [
+            (
+                "warning",
+                "Letzter Lauf ohne Silent-Modus, aber keine `loxone_writes` gespeichert "
+                "(Lauf vor dem Debug-Update?).",
+            ),
+            ("write_rows", rows),
+        ]
 
-    write_rows = build_write_rows_from_trace(loxone_writes)
-    _render_write_summary(write_rows, len(loxone_writes))
-    _render_write_table(write_rows)
+    rows = build_write_rows_from_trace(loxone_writes)
+    return [*write_summary_parts(rows, len(loxone_writes)), ("write_rows", rows)]
 
 
-def _render_device_min_soc_status() -> None:
+def device_min_soc_part() -> tuple[str, str] | None:
     """Held device minimum SoC and today's writes (``set_ess_min_soc``, flash-limited)."""
     from integrations.ehal_live_ess_min_soc import status_text
 
     try:
         text = status_text()
     except (OSError, ValueError) as exc:
-        st.warning(f"Geräte-Min-SoC: Status nicht lesbar ({exc})")
-        return
-    if text:
-        st.caption(text)
+        return "warning", f"Geräte-Min-SoC: Status nicht lesbar ({exc})"
+    return ("caption", text) if text else None
+
+
+def last_run_facts(main_state: dict | None) -> dict[str, Any]:
+    """What the last run stored, as the write sections take it."""
+    state = main_state or {}
+    return {
+        "silent_run": bool(state.get("silent_mode", state.get("loxone_silent_mode"))),
+        "completed_at": str(state.get("completed_at") or ""),
+        "loxone_sent": state.get("loxone_sent") or {},
+    }
 
 
 def render_last_writes_section(main_state: dict | None) -> None:
     st.subheader("Live-Schreiben")
-    _render_device_min_soc_status()
-
-    silent_now = config.is_silent_mode()
-    silent_run = bool(
-        (main_state or {}).get("silent_mode", (main_state or {}).get("loxone_silent_mode"))
-    )
-    completed_at = str((main_state or {}).get("completed_at") or "")
-    loxone_sent = (main_state or {}).get("loxone_sent") or {}
-
+    min_soc = device_min_soc_part()
+    if min_soc:
+        _render_parts([min_soc])
+    facts = last_run_facts(main_state)
     if ehal_live.is_ehal_network_backend():
-        _render_ehal_writes(
-            main_state,
-            silent_run=silent_run,
-            completed_at=completed_at,
-            loxone_sent=loxone_sent,
-            ehal_writes=(main_state or {}).get("ehal_writes"),
-        )
+        _render_ehal_writes(main_state, **facts, ehal_writes=(main_state or {}).get("ehal_writes"))
         return
+    _render_parts(loxone_write_parts(main_state, **facts, silent_now=config.is_silent_mode()))
 
-    _render_loxone_writes(
-        main_state,
-        silent_now=silent_now,
-        silent_run=silent_run,
-        completed_at=completed_at,
-        loxone_sent=loxone_sent,
+
+def last_run_snapshot(main_state: dict | None) -> dict[str, Any] | None:
+    if not has_produktiv_run(main_state):
+        return None
+    keys = (
+        "completed_at", "soc_percent", "flex_live_kw", "flex_measured_ids",
+        "event_trigger_snapshot", "consumption_snapshot", "ehal_writes",
     )
+    return {key: main_state.get(key) for key in keys}
 
 
 def render_last_run_snapshot_expander(main_state: dict | None) -> None:
-    if not has_produktiv_run(main_state):
+    snapshot = last_run_snapshot(main_state)
+    if snapshot is None:
         return
-    with st.expander("Letzter Lauf — Lese-Snapshot aus run_state"):
-        st.json(
-            {
-                "completed_at": main_state.get("completed_at"),
-                "soc_percent": main_state.get("soc_percent"),
-                "flex_live_kw": main_state.get("flex_live_kw"),
-                "flex_measured_ids": main_state.get("flex_measured_ids"),
-                "event_trigger_snapshot": main_state.get("event_trigger_snapshot"),
-                "consumption_snapshot": main_state.get("consumption_snapshot"),
-                "ehal_writes": main_state.get("ehal_writes"),
-            }
-        )
+    with st.expander(SNAPSHOT_TITLE):
+        st.json(snapshot)
 
 
 def render_loxone_debug_block() -> None:

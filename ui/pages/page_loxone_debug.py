@@ -1,13 +1,12 @@
 """EHAL-Com: Debug-Seite für Live-Lesen, Live-Schreiben und Signalliste."""
 from __future__ import annotations
 
-import streamlit as st
-
 from runtime_store.ehal_setup import (
     BACKEND_HA,
     BACKEND_LOXONE,
     active_ehal_backend,
 )
+from ui.frontend import st
 from ui.help_hint import render_page_title_with_help
 from ui.loxone_debug import render_loxone_debug_block
 from ui.setup_readiness import (
@@ -16,6 +15,7 @@ from ui.setup_readiness import (
     needs_planning_onboarding,
 )
 
+PAGE_TITLE = "🔗 EHAL-Com"
 _EHAL_COM_HELP = (
     "Live-Übersicht für Loxone, Home Assistant (EHAL) oder OpenEMS. "
     "Zugangsdaten und Backend-Wechsel liegen auf **Smarthome-Backend**. "
@@ -37,39 +37,43 @@ _COCKPIT_LOCKED_NOTICE = (
 )
 
 
-def _render_cockpit_locked_notice() -> None:
+def cockpit_locked_notice() -> str | None:
     """Explain why Betrieb stays hidden after planning is ready."""
-    if not needs_planning_onboarding():
-        return
-    if not is_planning_ready() or is_betrieb_unlocked():
-        return
-    st.info(_COCKPIT_LOCKED_NOTICE)
+    if not needs_planning_onboarding() or not is_planning_ready() or is_betrieb_unlocked():
+        return None
+    return _COCKPIT_LOCKED_NOTICE
 
 
-def _render_live_topology_status() -> None:
-    """Refuse-style error when Topology P1 live rules fail (not warn-only)."""
+def live_topology_notice() -> tuple[str, str] | None:
+    """(kind, text): an error when Topology P1 live rules fail (not warn-only)."""
     from house_config.topology_live import validate_live_topology_from_config_dir
 
     try:
         validate_live_topology_from_config_dir()
     except ValueError as exc:
-        st.error(f"Live-Topologie abgelehnt: {exc}")
+        return "error", f"Live-Topologie abgelehnt: {exc}"
     except Exception as exc:  # noqa: BLE001 — sidecars may be absent in setup
-        st.warning(f"Live-Topologie nicht prüfbar: {exc}")
+        return "warning", f"Live-Topologie nicht prüfbar: {exc}"
+    return None
 
 
 def render() -> None:
     import config
 
     render_page_title_with_help(
-        "🔗 EHAL-Com",
+        PAGE_TITLE,
         _EHAL_COM_HELP,
         key="ehal_com_help",
         page_docs_key="ehal-com",
     )
     st.caption(f"Konfiguration: `{config.CONFIG.config_path}`")
-    _render_cockpit_locked_notice()
-    _render_live_topology_status()
+    locked = cockpit_locked_notice()
+    if locked:
+        st.info(locked)
+    topology = live_topology_notice()
+    if topology:
+        kind, text = topology
+        (st.error if kind == "error" else st.warning)(text)
 
     from ui.coarse_counter_warning import render_coarse_counter_warning
 

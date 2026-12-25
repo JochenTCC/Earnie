@@ -22,6 +22,7 @@ from runtime_store.persist_paths import (
 from ui import ehal_connection, ehal_greenfield_import, setup_dotenv
 from ui.house_config_io import load_main_config
 from ui.pages import page_smarthome_backend as shared
+from ui.web import write_test
 
 PASSWORD_AGAIN = (
     "Bitte das Passwort neu eingeben: Das gespeicherte gilt nur für die bisherige Adresse "
@@ -201,7 +202,7 @@ def run(params: dict[str, Any]) -> dict[str, Any]:
         raise ValueError(f"Nicht gespeichert, die bisherige Konfiguration gilt weiter. Grund: {exc}") from exc
 
 
-READING: dict[str, Callable] = {"scan": scan, "verify": verify, "save_lan": save_lan}
+READING: dict[str, Callable] = {"scan": scan, "verify": verify, "save_lan": save_lan, "write_test": write_test.run}
 # After these the daemon needs a restart: it reads .env and checks the backend at its start only.
 WRITING: dict[str, Callable] = {
     "save_loxone": save_loxone,

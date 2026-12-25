@@ -33,7 +33,7 @@ HELP = (
 RESTARTING = "Earnie startet neu. Die Seite lädt sich danach selbst neu."
 
 
-def _silent() -> bool:
+def silent_mode() -> bool:
     """Read from the files: this process keeps its configuration until the next planning cycle."""
     if is_shadow_mode():
         return True
@@ -90,7 +90,7 @@ def page(message: str | None = None) -> dict[str, Any]:
         "error": shared.ehal_write_error_text(),
         "status": shared.status_text(daemon),
         "silent": {
-            "on": _silent(),
+            "on": silent_mode(),
             "disabled": shadow,
             "label": shared.SILENT_LABEL,
             "caption": shared.silent_caption(shadow),

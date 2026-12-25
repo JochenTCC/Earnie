@@ -1,7 +1,8 @@
 """``st`` for shared UI modules while the daemon answers a web request.
 
 Only what the shared, non-rendering code reads: the request's headers and query, and a
-``session_state`` that lives for one request. ``fragment`` returns the function unchanged.
+``session_state`` that lives for one request. ``fragment`` and ``dialog`` return the function
+unchanged.
 Every other attribute raises: code that renders with Streamlit must not run in the daemon.
 """
 from __future__ import annotations
@@ -56,6 +57,11 @@ class _StreamlitView:
     def fragment(func=None, *, run_every=None):
         del run_every  # the browser polls
         return func if func is not None else (lambda inner: inner)
+
+    @staticmethod
+    def dialog(_title: str, **_kw):
+        """The function is unchanged; it renders and therefore raises when it is called."""
+        return lambda func: func
 
     @staticmethod
     def cache_data(*, ttl: float, show_spinner: bool = False):

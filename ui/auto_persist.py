@@ -6,7 +6,7 @@ import json
 from collections.abc import Callable
 from typing import Any
 
-import streamlit as st
+from ui.frontend import st
 
 
 SHADOW_READONLY_CAPTION = "Shadow-Modus: Konfiguration schreibgeschützt — nicht gespeichert."

@@ -25,7 +25,9 @@ p { margin: 6px 0; }
 .legend { display: flex; flex-wrap: wrap; gap: 2px 16px; font-size: .85rem; margin: 4px 0; }
 .legend i { display: inline-block; width: 12px; height: 12px; border-radius: 2px; margin-right: 6px; border: 1px solid #8884; vertical-align: -1px; }
 .fields { display: grid; gap: 12px; margin-top: 8px; }
-label { display: block; }
+.fields > * { min-width: 0; overflow-wrap: anywhere; }
+input, select { max-width: 100%; }
+label { display: block; overflow-wrap: anywhere; }
 label.switch { display: flex; gap: 8px; align-items: baseline; }
 input, select, button { font: inherit; color: inherit; }
 input[type=time], input[type=date], input[type=number], input[type=text], input[type=password], textarea, select { min-height: 38px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
@@ -63,3 +65,17 @@ pre { overflow: auto; max-height: 60vh; margin: 8px 0; padding: 10px; border: 1p
 footer .sponsor { display: inline-block; padding: 6px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--text); text-decoration: none; }
 code, .caption { overflow-wrap: anywhere; }
 .facts { border-collapse: collapse; }
+.scroll { overflow-x: auto; margin: 8px 0; }
+.data { border-collapse: collapse; font-size: .85rem; }
+.data th, .data td { padding: 5px 14px 5px 0; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
+.data th { white-space: nowrap; }
+.data td { max-width: 420px; overflow-wrap: break-word; }
+.data td code { overflow-wrap: normal; }
+@media (max-width: 640px) {
+  #ehal-test-form thead { display: none; }
+  #ehal-test-form .data, #ehal-test-rows { display: block; }
+  #ehal-test-rows tr { display: grid; grid-template-columns: 32px 1fr; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  #ehal-test-rows td { grid-column: 2; padding: 2px 0; border: 0; overflow-wrap: anywhere; }
+  #ehal-test-rows td:first-child { grid-area: 1 / 1; }
+  #ehal-test-rows td code { overflow-wrap: anywhere; }
+}

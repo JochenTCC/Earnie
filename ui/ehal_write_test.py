@@ -1,9 +1,10 @@
-"""EHAL-Com Schreibtest UI: multi-field table + one-shot batch write/roundtrip."""
+"""EHAL-Com Schreibtest: multi-field table + one-shot batch write/roundtrip.
+
+``probe_input`` and ``run_action`` hold the rules for both UIs; the rest renders with Streamlit.
+"""
 from __future__ import annotations
 
 from typing import Any
-
-import streamlit as st
 
 import config
 from integrations.ehal_write_test import (
@@ -40,11 +41,90 @@ from integrations.ehal_write_test_soft_fields import (
     not_sendable,
     soft_field_range,
 )
+from ui.frontend import st
 
 _SESSION_PENDING = "ehal_write_test_pending"
 _SESSION_RESULT = "ehal_write_test_result"
 _SESSION_OPEN = "ehal_write_test_open"
 _DEFAULT_FORCE_W = 100.0
+MAX_WAIT_S = 10.0
+
+INTRO = (
+    "Alle gemappten Schreib-Felder (Plant, Batterien entity-scoped, EV, Flex, Wärmepumpe). "
+    "**Senden** je Zeile aktivieren, Werte setzen, dann schreiben. "
+    "Optional Auto-Roundtrip: Loxone = Publish + Miniserver-Callback "
+    "(kein Hub-HTTP-Echo). Ein geschriebener Wert gilt nur, bis der nächste Zyklus "
+    "den Plan veröffentlicht (höchstens 15 Minuten)."
+)
+HOUSESIM_HINT = (
+    "HouseSim / Lab-Adapter erkannt — ideal zum Testen, "
+    "bevor echte Anlagenwerte geschrieben werden."
+)
+SILENT_HINT = (
+    "Silent-Modus aktiv — Schreibtest deaktiviert. "
+    "Silent auf **Optimierer-Dienst** bzw. in der Statusleiste ausschalten."
+)
+NO_FIELDS = "Keine gemappten Schreib-Felder. Bindings auf EHAL-Com setzen."
+FORCE_LABEL = f"``set_ess_active_power`` schreiben freigeben (±{ACTIVE_POWER_MAX_ABS_W:g} W)"
+FORCE_HELP = (
+    "Zeilen sind immer sichtbar. Ohne Haken ist Senden für "
+    "``set_ess_active_power`` (auch entity-scoped) gesperrt. "
+    f"Default-Wert {_DEFAULT_FORCE_W:g} W, hart ±{ACTIVE_POWER_MAX_ABS_W:g} W."
+)
+RESTORE_HELP = (
+    "ESS Automatik + EVCS 0 A (wie Startup-Safe-Push), Freigaben aus, "
+    "Wärmepumpe neutral, Ziel-SoC 99 %."
+)
+RESTORE_CONFIRM = (
+    "Sichere Sollwerte schreiben (**ESS Automatik**, **EVCS 0 A**, **Freigaben aus**, "
+    "**Wärmepumpe neutral**) "
+    "auf das **live** Backend?"
+)
+_CHOICES: dict[str, dict[Any, str]] = {
+    "set_ess_mode": {0: "0 Automatik", 1: "1 Laden", 2: "2 Entladen"},
+    SOURCE_SELECT_FIELD: {0: "0 Netz", 1: "1 Batterie"},
+    FLEX_SET_ENABLE_KIND: {0: "0 Aus", 1: "1 Ein"},
+    "set_evcs_mode": {"off": "off", "pv": "pv", "now": "now"},
+    KIND_SET_SG_READY_STATE: SG_READY_PROBE_LABELS,
+}
+
+
+def max_battery_power_kw() -> float:
+    return float(config.get_battery_params().get("max_power_kw") or 0.0)
+
+
+def probe_input(
+    field: str, *, max_power_kw: float, ev_nominal_a: float | None, force_ess_active: bool
+) -> dict[str, Any]:
+    """The value input of a row: ``options``, or a number with its bounds, or only a ``note``."""
+    kind = probe_kind(field)
+    if kind in _CHOICES:
+        return {"options": _CHOICES[kind]}
+    lo, hi, unit = probe_value_bounds(
+        field,
+        max_power_kw=max_power_kw,
+        ev_nominal_a=ev_nominal_a,
+        force_ess_active=force_ess_active,
+    )
+    if lo is None or hi is None:
+        return {"note": unit or "—"}
+    step = 100.0 if unit == "W" and kind == FORCE_ESS_ACTIVE_POWER else (
+        1.0 if unit in ("W", "%") else 0.5
+    )
+    return {
+        "min": float(lo),
+        "max": float(hi),
+        "step": step,
+        "value": float(_default_probe_value(kind, hi=float(hi))),
+        "unit": unit,
+    }
+
+
+def force_warning(lines: str) -> str:
+    return (
+        f"**Zweite Bestätigung:** {lines} "
+        f"(max ±{ACTIVE_POWER_MAX_ABS_W:g} W) erzwingt Batterieleistung."
+    )
 
 
 def _keep_open() -> None:
@@ -58,33 +138,20 @@ def _keep_open() -> None:
 
 
 def _render_write_test_intro() -> None:
-    st.caption(
-        "Alle gemappten Schreib-Felder (Plant, Batterien entity-scoped, EV, Flex, Wärmepumpe). "
-        "**Senden** je Zeile aktivieren, Werte setzen, dann schreiben. "
-        "Optional Auto-Roundtrip: Loxone = Publish + Miniserver-Callback "
-        "(kein Hub-HTTP-Echo). Ein geschriebener Wert gilt nur, bis der nächste Zyklus "
-        "den Plan veröffentlicht (höchstens 15 Minuten)."
-    )
+    st.caption(INTRO)
     if looks_like_housesim():
-        st.info(
-            "HouseSim / Lab-Adapter erkannt — ideal zum Testen, "
-            "bevor echte Anlagenwerte geschrieben werden."
-        )
+        st.info(HOUSESIM_HINT)
 
 
 def _render_force_checkbox(*, disabled: bool) -> bool:
     return bool(
         st.checkbox(
-            f"``set_ess_active_power`` schreiben freigeben (±{ACTIVE_POWER_MAX_ABS_W:g} W)",
+            FORCE_LABEL,
             value=False,
             key="ehal_write_test_force",
             on_change=_keep_open,
             disabled=disabled,
-            help=(
-                "Zeilen sind immer sichtbar. Ohne Haken ist Senden für "
-                "``set_ess_active_power`` (auch entity-scoped) gesperrt. "
-                f"Default-Wert {_DEFAULT_FORCE_W:g} W, hart ±{ACTIVE_POWER_MAX_ABS_W:g} W."
-            ),
+            help=FORCE_HELP,
         )
     )
 
@@ -94,7 +161,7 @@ def _render_wait_input(*, disabled: bool) -> float:
         st.number_input(
             "Roundtrip-Wartezeit (s)",
             min_value=0.0,
-            max_value=10.0,
+            max_value=MAX_WAIT_S,
             value=float(DEFAULT_ROUNDTRIP_WAIT_S),
             step=0.5,
             key="ehal_write_test_wait",
@@ -137,10 +204,7 @@ def _render_write_test_buttons(
             key="ehal_write_test_restore_btn",
             on_click=_keep_open,
             disabled=silent,
-            help=(
-                "ESS Automatik + EVCS 0 A (wie Startup-Safe-Push), Freigaben aus, "
-                "Wärmepumpe neutral, Ziel-SoC 99 %."
-            ),
+            help=RESTORE_HELP,
         ):
             _queue_action("restore", values={}, force=False, wait_s=0.0)
             st.rerun()
@@ -165,10 +229,7 @@ def render_write_test_section() -> None:
 
         silent = not writes_allowed()
         if silent:
-            st.warning(
-                "Silent-Modus aktiv — Schreibtest deaktiviert. "
-                "Silent auf **Optimierer-Dienst** bzw. in der Statusleiste ausschalten."
-            )
+            st.warning(SILENT_HINT)
 
         force = _render_force_checkbox(disabled=silent)
 
@@ -180,12 +241,10 @@ def render_write_test_section() -> None:
             return
 
         if not fields:
-            st.caption(
-                "Keine gemappten Schreib-Felder. Bindings auf EHAL-Com setzen."
-            )
+            st.caption(NO_FIELDS)
             return
 
-        max_power_kw = float(config.get_battery_params().get("max_power_kw") or 0.0)
+        max_power_kw = max_battery_power_kw()
         if max_power_kw <= 0.0:
             st.warning(power_limit_unknown_notice())
         selected = _render_probe_table(
@@ -273,78 +332,33 @@ def _render_row_value(
     disabled: bool,
     container: Any,
 ) -> Any:
-    kind = probe_kind(field)
-    lo, hi, unit = probe_value_bounds(
+    entry = probe_input(
         field,
         max_power_kw=max_power_kw,
         ev_nominal_a=ev_nominal_a,
         force_ess_active=force_ess_active,
     )
-    if kind == "set_ess_mode":
-        labels = {0: "0 Automatik", 1: "1 Laden", 2: "2 Entladen"}
-        return container.selectbox(
-            "Wert",
-            options=[0, 1, 2],
-            format_func=lambda m: labels[m],
-            key=f"ehal_write_test_val_{field}",
-            on_change=_keep_open,
-            disabled=disabled,
-            label_visibility="collapsed",
-        )
-    if kind in (SOURCE_SELECT_FIELD, FLEX_SET_ENABLE_KIND):
-        labels = (
-            {0: "0 Netz", 1: "1 Batterie"}
-            if kind == SOURCE_SELECT_FIELD
-            else {0: "0 Aus", 1: "1 Ein"}
-        )
-        return container.selectbox(
-            "Wert",
-            options=[0, 1],
-            format_func=lambda m: labels[int(m)],
-            key=f"ehal_write_test_val_{field}",
-            on_change=_keep_open,
-            disabled=disabled,
-            label_visibility="collapsed",
-        )
-    if kind == "set_evcs_mode":
-        return container.selectbox(
-            "Wert",
-            options=["off", "pv", "now"],
-            key=f"ehal_write_test_val_{field}",
-            on_change=_keep_open,
-            disabled=disabled,
-            label_visibility="collapsed",
-        )
-
-    if kind == KIND_SET_SG_READY_STATE:
-        return container.selectbox(
-            "Wert",
-            options=list(SG_READY_PROBE_LABELS),
-            format_func=lambda state: SG_READY_PROBE_LABELS[int(state)],
-            key=f"ehal_write_test_val_{field}",
-            on_change=_keep_open,
-            disabled=disabled,
-            label_visibility="collapsed",
-        )
-
-    if lo is None or hi is None:
-        container.caption(unit or "—")
+    if "note" in entry:
+        container.caption(entry["note"])
         return None
-
-    default = _default_probe_value(kind, hi=float(hi))
-    step = 100.0 if unit == "W" and kind == FORCE_ESS_ACTIVE_POWER else (
-        1.0 if unit in ("W", "%") else 0.5
-    )
+    shared = {
+        "key": f"ehal_write_test_val_{field}",
+        "on_change": _keep_open,
+        "disabled": disabled,
+        "label_visibility": "collapsed",
+    }
+    if "options" in entry:
+        labels = entry["options"]
+        return container.selectbox(
+            "Wert", options=list(labels), format_func=lambda value: labels[value], **shared
+        )
     return container.number_input(
-        f"Wert ({unit})",
-        min_value=float(lo),
-        max_value=float(hi),
-        value=float(default),
-        step=float(step),
-        key=f"ehal_write_test_val_{field}",
-        on_change=_keep_open,
-        disabled=disabled,
-        label_visibility="collapsed",
+        f"Wert ({entry['unit']})",
+        min_value=entry["min"],
+        max_value=entry["max"],
+        value=entry["value"],
+        step=entry["step"],
+        **shared,
     )
 
 
@@ -395,15 +409,11 @@ def _queue_action(
 
 
 def _render_restore_confirm() -> None:
-    st.markdown(
-        "Sichere Sollwerte schreiben (**ESS Automatik**, **EVCS 0 A**, **Freigaben aus**, "
-        "**Wärmepumpe neutral**) "
-        "auf das **live** Backend?"
-    )
+    st.markdown(RESTORE_CONFIRM)
     col_yes, col_no = st.columns(2)
     with col_yes:
         if st.button("Ja, wiederherstellen", type="primary", key="ewt_restore_yes"):
-            _run_restore()
+            _execute_pending()
             st.session_state.pop(_SESSION_PENDING, None)
             st.rerun()
     with col_no:
@@ -420,10 +430,7 @@ def _render_force_confirm(pending: dict, values: dict[str, Any]) -> None:
     force_lines = ", ".join(
         f"`{f}={values[f]!r}`" for f in _force_fields(values)
     ) or FORCE_ESS_ACTIVE_POWER
-    st.error(
-        f"**Zweite Bestätigung:** {force_lines} "
-        f"(max ±{ACTIVE_POWER_MAX_ABS_W:g} W) erzwingt Batterieleistung."
-    )
+    st.error(force_warning(force_lines))
     st.caption("Nur wenn Sie bewusst testen — danach wiederherstellen.")
     col_yes, col_no = st.columns(2)
     with col_yes:
@@ -495,42 +502,31 @@ def _confirm_write_test_dialog() -> None:
     _render_execute_confirm(action=action, values=values, has_force=has_force)
 
 
-def _run_manual_write(
-    values: dict, *, force: bool, max_kw: float, ev_a: Any
-) -> None:
+def _manual_write(values: dict, *, force: bool, max_kw: float, ev_a: Any) -> dict[str, Any]:
     error, clamped = write_probes(
         values,
         force_ess_active=force,
         max_power_kw=max_kw,
         ev_nominal_a=ev_a,
     )
-    if error is None:
-        from integrations.ehal_write import published_fetched_at
+    if error is not None:
+        message = str(error.get("message") or error)
+        return {"kind": "manual_err", "values": clamped, "message": message}
+    from integrations.ehal_write import published_fetched_at
 
-        fetched = published_fetched_at()
-        suffix = (
-            f"; Miniserver fetched at {fetched}" if fetched else ""
-        )
-        st.session_state[_SESSION_RESULT] = {
-            "kind": "manual_ok",
-            "values": clamped,
-            "message": (
-                "Schreiben OK (published): "
-                + ", ".join(f"{k}={v!r}" for k, v in clamped.items())
-                + suffix
-            ),
-        }
-    else:
-        st.session_state[_SESSION_RESULT] = {
-            "kind": "manual_err",
-            "values": clamped,
-            "message": str(error.get("message") or error),
-        }
+    fetched = published_fetched_at()
+    suffix = f"; Miniserver fetched at {fetched}" if fetched else ""
+    written = ", ".join(f"{k}={v!r}" for k, v in clamped.items())
+    return {
+        "kind": "manual_ok",
+        "values": clamped,
+        "message": f"Schreiben OK (published): {written}{suffix}",
+    }
 
 
-def _run_roundtrip(
+def _roundtrip(
     values: dict, *, force: bool, wait_s: float, max_kw: float, ev_a: Any
-) -> None:
+) -> dict[str, Any]:
     result = roundtrip_batch(
         values,
         force_ess_active=force,
@@ -539,7 +535,7 @@ def _run_roundtrip(
         max_power_kw=max_kw,
         ev_nominal_a=ev_a,
     )
-    st.session_state[_SESSION_RESULT] = {
+    return {
         "kind": f"roundtrip_{result.status.value}",
         "values": result.written,
         "echoes": result.echoes,
@@ -547,68 +543,73 @@ def _run_roundtrip(
     }
 
 
+def _restore() -> dict[str, Any]:
+    if not writes_allowed():
+        raise WriteTestSilentError("Silent-Modus aktiv — Wiederherstellen blockiert.")
+    restore_safe_setpoints()
+    return {
+        "kind": "restore_ok",
+        "message": (
+            "Sichere Sollwerte gesendet (ESS Automatik, EVCS 0 A, Freigaben aus, "
+            "Wärmepumpe neutral)."
+        ),
+    }
+
+
+def run_action(
+    action: str, values: dict[str, Any], *, force: bool, wait_s: float
+) -> dict[str, Any] | None:
+    """Write to the live backend: ``manual``, ``roundtrip`` or ``restore``; a failure is a result."""
+    try:
+        if action == "restore":
+            return _restore()
+        limits = {"max_kw": max_battery_power_kw(), "ev_a": default_ev_nominal_a()}
+        if action == "manual":
+            return _manual_write(values, force=force, **limits)
+        if action == "roundtrip":
+            return _roundtrip(values, force=force, wait_s=wait_s, **limits)
+        return None
+    except WriteTestSilentError as exc:
+        return {"kind": "silent", "message": str(exc)}
+    except WriteTestClampError as exc:
+        return {"kind": "clamp", "message": str(exc)}
+    except (ValueError, OSError, TypeError, RuntimeError) as exc:
+        # RuntimeError: hub errors (HaHttpError, OpenemsHttpError, LoxoneAdapterError).
+        return {"kind": "error", "message": str(exc)}
+
+
 def _execute_pending() -> None:
     pending = st.session_state.get(_SESSION_PENDING) or {}
-    action = str(pending.get("action") or "")
-    values = pending.get("values") if isinstance(pending.get("values"), dict) else {}
-    force = bool(pending.get("force"))
     raw_wait = pending.get("wait_s")
-    wait_s = float(DEFAULT_ROUNDTRIP_WAIT_S if raw_wait is None else raw_wait)
-    max_kw = float(config.get_battery_params().get("max_power_kw") or 0.0)
-    ev_a = default_ev_nominal_a()
-
-    try:
-        if action == "manual":
-            _run_manual_write(values, force=force, max_kw=max_kw, ev_a=ev_a)
-            return
-
-        if action == "roundtrip":
-            _run_roundtrip(values, force=force, wait_s=wait_s, max_kw=max_kw, ev_a=ev_a)
-    except WriteTestSilentError as exc:
-        st.session_state[_SESSION_RESULT] = {"kind": "silent", "message": str(exc)}
-    except WriteTestClampError as exc:
-        st.session_state[_SESSION_RESULT] = {"kind": "clamp", "message": str(exc)}
-    except (ValueError, OSError, TypeError, RuntimeError) as exc:
-        # RuntimeError: hub errors (HaHttpError, OpenemsHttpError, LoxoneAdapterError).
-        st.session_state[_SESSION_RESULT] = {"kind": "error", "message": str(exc)}
+    result = run_action(
+        str(pending.get("action") or ""),
+        pending.get("values") if isinstance(pending.get("values"), dict) else {},
+        force=bool(pending.get("force")),
+        wait_s=float(DEFAULT_ROUNDTRIP_WAIT_S if raw_wait is None else raw_wait),
+    )
+    if result is not None:
+        st.session_state[_SESSION_RESULT] = result
 
 
-def _run_restore() -> None:
-    try:
-        if not writes_allowed():
-            raise WriteTestSilentError(
-                "Silent-Modus aktiv — Wiederherstellen blockiert."
-            )
-        restore_safe_setpoints()
-        st.session_state[_SESSION_RESULT] = {
-            "kind": "restore_ok",
-            "message": (
-                "Sichere Sollwerte gesendet (ESS Automatik, EVCS 0 A, Freigaben aus, "
-                "Wärmepumpe neutral)."
-            ),
-        }
-    except WriteTestSilentError as exc:
-        st.session_state[_SESSION_RESULT] = {"kind": "silent", "message": str(exc)}
-    except (ValueError, OSError, TypeError, RuntimeError) as exc:
-        # RuntimeError: hub errors (HaHttpError, OpenemsHttpError, LoxoneAdapterError).
-        st.session_state[_SESSION_RESULT] = {"kind": "error", "message": str(exc)}
+def result_notices(result: dict[str, Any]) -> list[tuple[str, str]]:
+    """``(kind, text)`` of an action's result."""
+    kind = str(result.get("kind") or "")
+    if kind in ("manual_ok", "restore_ok", f"roundtrip_{RoundtripStatus.PASS.value}"):
+        level = "success"
+    elif kind == f"roundtrip_{RoundtripStatus.PARTIAL.value}":
+        level = "warning"
+    else:
+        level = "error"
+    notices = [(level, str(result.get("message") or ""))]
+    echoes = result.get("echoes")
+    if isinstance(echoes, dict) and echoes:
+        notices.append(("caption", "Echo: " + ", ".join(f"{k}={v!r}" for k, v in echoes.items())))
+    return notices
 
 
 def _render_last_result() -> None:
     result = st.session_state.get(_SESSION_RESULT)
     if not isinstance(result, dict):
         return
-    kind = str(result.get("kind") or "")
-    message = str(result.get("message") or "")
-    if kind in ("manual_ok", "restore_ok", f"roundtrip_{RoundtripStatus.PASS.value}"):
-        st.success(message)
-    elif kind == f"roundtrip_{RoundtripStatus.PARTIAL.value}":
-        st.warning(message)
-    else:
-        st.error(message)
-    echoes = result.get("echoes")
-    if isinstance(echoes, dict) and echoes:
-        st.caption(
-            "Echo: "
-            + ", ".join(f"{k}={v!r}" for k, v in echoes.items())
-        )
+    for kind, text in result_notices(result):
+        getattr(st, kind)(text)

@@ -625,6 +625,216 @@ $('import-start').addEventListener('click', async () => {
   power.focus();
 });
 
+// --- EHAL-Com ----------------------------------------------------------------------------------
+
+const ehal = { data: null, busy: false };
+
+function dataTable({ columns, rows, colors }) {
+  const body = rows.map((row, index) => `<tr${colors?.[index] ? ` style="color:${escapeHtml(colors[index])}"` : ''}>${row.map((cell) => `<td>${escapeHtml(cell)}</td>`).join('')}</tr>`).join('');
+  return `<div class="scroll" tabindex="0"><table class="data"><thead><tr>${columns.map((name) => `<th>${escapeHtml(name)}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table></div>`;
+}
+const partsHtml = (parts) => parts.map((part) => (part.table ? dataTable(part.table)
+  : `<div class="${part.kind === 'caption' ? 'caption' : `notice ${part.kind}`}">${paragraphs(part.text.split('\n\n'))}</div>`)).join('');
+const plainText = (text) => text.replaceAll('**', '').replaceAll('`', '');
+
+function addressForm(form, section) {
+  setHtml(form.querySelector('.fields'), `<label>${escapeHtml(section.host_label)} <input type="text" name="host" value="${escapeHtml(section.host)}" autocapitalize="off" spellcheck="false" required></label>
+    <label>HTTP-Port <input type="number" name="port" min="1" max="65535" value="${section.port}" required></label>
+    <label>Push-Token <input type="text" name="token" placeholder="${escapeHtml(section.token_hint)}" autocomplete="off" autocapitalize="off" spellcheck="false"><small class="caption">${escapeHtml(section.token_help)}</small></label>`);
+}
+const address = (form) => ({ host: form.elements.host.value, port: form.elements.port.valueAsNumber, token: form.elements.token.value });
+
+function testRow(row) {
+  let input = `<span class="caption">${escapeHtml(row.note ?? '')}</span>`;
+  if (row.options) input = `<select name="value">${row.options.map(([value, label], index) => `<option value="${index}">${escapeHtml(label)}</option>`).join('')}</select>`;
+  else if (!row.note) input = `<input type="number" name="value" min="${row.min}" max="${row.max}" step="any" value="${row.value}" required>`;
+  return `<tr data-field="${escapeHtml(row.field)}"><td><input type="checkbox" name="send" aria-label="${escapeHtml(row.field)} senden"></td>
+    <td><code>${escapeHtml(row.field)}</code>${row.unit_note ? `<div class="caption">${escapeHtml(row.unit_note)}</div>` : ''}</td>
+    <td class="caption">${escapeHtml(row.mapping)}${row.force ? ' · Freigabe nötig' : ''}</td><td>${input}</td></tr>`;
+}
+
+// What can be ticked and sent now; a row that is locked again is no longer ticked.
+function markTest() {
+  const { test } = ehal.data, off = Boolean(test.silent) || ehal.busy, force = $('ehal-test-force').checked;
+  $('ehal-test-force').disabled = off;
+  $('ehal-test-wait').disabled = off;
+  let chosen = 0;
+  for (const line of $('ehal-test-rows').children) {
+    const row = test.rows.find((one) => one.field === line.dataset.field), locked = Boolean(row.note) || (row.force && !force);
+    const send = line.querySelector('[name=send]'), value = line.querySelector('[name=value]');
+    if (locked) send.checked = false;
+    send.disabled = off || locked;
+    if (value) value.disabled = off || !send.checked;
+    chosen += send.checked;
+  }
+  for (const button of $('ehal-test-actions').children) button.disabled = off || (button.value !== 'restore' && !chosen);
+}
+
+function showTest(test) {
+  $('ehal-test').hidden = !test;
+  if (!test) return;
+  setHtml($('ehal-test-hints'), `<p class="caption">${markdown(test.intro)}</p>${[['info', test.housesim], ['warning', test.silent], ['error', test.error], ['caption', test.empty], ['warning', test.limit_warning]]
+    .filter(([, text]) => text).map(([kind, text]) => `<p class="${kind === 'caption' ? 'caption' : `notice ${kind}`}">${markdown(text)}</p>`).join('')}`);
+  $('ehal-test-form').hidden = !test.rows.length;
+  setHtml($('ehal-test-force-label'), markdown(test.force_label));
+  setHtml($('ehal-test-force-help'), markdown(test.force_help));
+  setHtml($('ehal-test-rows'), test.rows.map(testRow).join(''));
+  setHtml($('ehal-test-actions'), Object.entries(test.actions).map(([action, label]) => `<button value="${action}">${escapeHtml(label)}</button>`).join(''));
+  setText($('ehal-test-restore-help'), `${test.actions.restore}: ${test.restore_help}`);
+  const wait = $('ehal-test-wait');
+  wait.max = test.wait_max;
+  if (!wait.value && document.activeElement !== wait) wait.value = test.wait;
+  markTest();
+}
+
+function safeField(signal) {
+  const value = signal.value ?? '';
+  const input = signal.choices
+    ? `<select name="${escapeHtml(signal.id)}"><option value="">kein Wert</option>${signal.choices.map(([key, label]) => `<option value="${key}"${key === signal.value ? ' selected' : ''}>${escapeHtml(label)}</option>`).join('')}</select>`
+    : `<input type="number" name="${escapeHtml(signal.id)}" step="any"${signal.min === null ? '' : ` min="${signal.min}"`} value="${value}" placeholder="kein Wert">`;
+  return `<label>${escapeHtml(signal.label)} ${input}</label>`;
+}
+
+function showCarrier(data) {
+  $('ehal-carrier').hidden = !data;
+  if (!data) return;
+  setHtml($('carrier-caption'), markdown(data.caption));
+  show($('carrier-error'), data.error);
+  setText($('carrier-safe-caption'), data.fail_safe_caption);
+  setText($('carrier-note'), [data.note, data.readonly].filter(Boolean).join(' '));
+  $('carrier-safe').hidden = !data.signals.length;
+  setHtml($('carrier-safe-fields'), data.signals.map(safeField).join(''));
+  for (const field of $('carrier-safe').elements) field.disabled = Boolean(data.readonly);
+  addressForm($('carrier-form'), data);
+}
+
+function showSignals(data) {
+  show($('signals-error'), data.error);
+  $('signals-body').hidden = Boolean(data.error);
+  if (data.error) return;
+  setText($('signals-caption'), data.caption);
+  show($('signals-empty'), data.empty);
+  setHtml($('signals-table'), data.empty ? '' : dataTable(data.table));
+  $('signals-optional').hidden = !data.optional.length;
+  setText($('signals-optional-title'), data.optional_title);
+  setText($('signals-optional-caption'), data.optional_caption);
+  show($('signals-readonly'), data.readonly);
+  setHtml($('signals-switches'), data.optional.map((signal) => `<label class="switch"><input type="checkbox" value="${escapeHtml(signal.id)}"> ${escapeHtml(signal.label)}</label>`).join(''));
+  // Always the stored state, also after a refused switch.
+  [...$('signals-switches').querySelectorAll('input')].forEach((box, index) => Object.assign(box, { checked: data.optional[index].on, disabled: Boolean(data.readonly) }));
+  setHtml($('export-caption'), markdown(data.export.caption));
+  setHtml($('export-modes'), `<legend>Umfang</legend>${Object.entries(data.export.modes).map(([mode, label], index) => `<label class="switch"><input type="radio" name="mode" value="${mode}"${index ? '' : ' checked'}> ${escapeHtml(label)}</label>`).join('')}`);
+  addressForm($('export-form'), data.export);
+}
+
+function showEhal(data) {
+  ehal.data = data;
+  setText($('ehal-title'), data.title);
+  setHtml($('ehal-help'), paragraphs(data.help.split('\n\n')));
+  setHtml($('ehal-path'), markdown(data.path));
+  setHtml($('ehal-notices'), partsHtml(data.notices));
+  setText($('ehal-callback'), data.callback);
+  setHtml($('ehal-status'), partsHtml(data.status));
+  setHtml($('ehal-reads-caption'), markdown(data.reads_caption));
+  setHtml($('ehal-writes'), partsHtml(data.writes));
+  $('ehal-would').hidden = !data.would_write;
+  setText($('ehal-would-title'), data.would_write?.title);
+  setHtml($('ehal-would-rows'), data.would_write ? partsHtml([data.would_write.part]) : '');
+  showTest(data.test);
+  $('ehal-snapshot').hidden = !data.snapshot;
+  setText($('ehal-snapshot-title'), data.snapshot_title);
+  setText($('ehal-snapshot-text'), data.snapshot);
+  showCarrier(data.carrier);
+  showSignals(data.signals);
+}
+
+const loadEhal = async () => showEhal(await api('api/ehal/page'));
+async function loadEhalLive() {
+  const { parts } = await api('api/ehal/live');
+  $('ehal-reading').hidden = true;
+  setHtml($('ehal-reads'), partsHtml(parts));
+}
+
+async function ehalAction(action) {
+  show($('ehal-error'), null);
+  show($('ehal-message'), null);
+  try {
+    await action();
+  } catch (error) {
+    show($('ehal-error'), error.message);
+    $('ehal-error').scrollIntoView({ block: 'center' });
+  }
+}
+
+async function saveEhal(change) {
+  await ehalAction(async () => {
+    try {
+      const data = await post(change);
+      showEhal(data);
+      show($('ehal-message'), data.message);
+    } catch (error) {
+      await loadEhal().catch(() => {});
+      throw error;
+    }
+  });
+}
+
+function chosenProbes() {
+  const values = {};
+  for (const line of $('ehal-test-rows').children) {
+    if (!line.querySelector('[name=send]').checked) continue;
+    const row = ehal.data.test.rows.find((one) => one.field === line.dataset.field), input = line.querySelector('[name=value]');
+    values[row.field] = row.options ? row.options[input.value][0] : input.valueAsNumber;
+  }
+  return values;
+}
+
+function confirmProbes(action, values) {
+  const { test } = ehal.data, list = (fields) => fields.map((field) => `${field}=${values[field]}`).join(', ');
+  if (action === 'restore') return confirm(plainText(test.restore_confirm));
+  const forced = Object.keys(values).filter((field) => test.rows.find((row) => row.field === field).force);
+  if (forced.length && !confirm(plainText(test.force_warning.replace('{fields}', list(forced))))) return false;
+  return confirm(`${test.actions[action]}: ${list(Object.keys(values))} — schreibt live auf das Smarthome-Backend.`);
+}
+
+$('ehal-test-form').addEventListener('change', markTest);
+$('ehal-test-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const action = event.submitter?.value;
+  if (!action || ehal.busy) return;
+  const values = action === 'restore' ? {} : chosenProbes();
+  if (!confirmProbes(action, values)) return;
+  const job = { job: 'write_test', action, values, force: $('ehal-test-force').checked, wait: $('ehal-test-wait').valueAsNumber };
+  const result = $('ehal-test-result');
+  ehal.busy = true;
+  markTest();
+  result.innerHTML = '<p class="caption">Schreibe …</p>';
+  try {
+    const { notices } = await api('api/backend/job', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Earnie-Web': '1' }, body: JSON.stringify(job) });
+    result.innerHTML = partsHtml(notices);
+  } catch (error) {
+    result.innerHTML = partsHtml([{ kind: 'error', text: error.message }]);
+  } finally {
+    ehal.busy = false;
+    markTest();
+  }
+  run(loadEhal);
+});
+$('ehal-refresh').addEventListener('click', () => run(loadEhalLive));
+$('signals-switches').addEventListener('change', (e) => saveEhal({ kind: 'signal', signal: e.target.value, on: e.target.checked }));
+$('carrier-safe').addEventListener('submit', (event) => {
+  event.preventDefault();
+  const fields = [...$('carrier-safe-fields').querySelectorAll('input, select')];
+  saveEhal({ kind: 'ha_fail_safe', values: Object.fromEntries(fields.map((field) => [field.name, field.value === '' ? null : Number(field.value)])) });
+});
+for (const [id, path] of [['carrier-form', 'api/ehal/carrier'], ['export-form', 'api/ehal/export']]) {
+  $(id).addEventListener('submit', (event) => {
+    event.preventDefault();
+    const body = { ...address(event.target), mode: event.target.elements.mode?.value };
+    ehalAction(() => download(path, upload(JSON.stringify(body))));
+  });
+}
+
 // --- backup, support package, contact ---------------------------------------------------------
 
 async function loadBackup() {
@@ -732,7 +942,7 @@ async function loadNotices() {
   $('shell-notices').innerHTML = list.map((n) => `<p class="notice ${escapeHtml(n.kind)}">${markdown(n.text)}</p>`).join('');
 }
 
-const TITLES = { cockpit: '🏡 Cockpit', monitor: '🔋 Monitor', devices: '🔌 Manuelle Geräte', service: '🛠️ Optimierer-Dienst', backend: '📡 Smarthome-Backend', backup: '💾 Sichern' };
+const TITLES = { cockpit: '🏡 Cockpit', monitor: '🔋 Monitor', devices: '🔌 Manuelle Geräte', service: '🛠️ Optimierer-Dienst', backend: '📡 Smarthome-Backend', ehal: '🔗 EHAL-Com', backup: '💾 Sichern' };
 function showFrame() {
   const { pages, attribution, links, sponsor } = state.meta;
   $('pages').innerHTML = pages.map((page) => `<a href="#${page}">${TITLES[page]}</a>`).join('');
@@ -746,6 +956,7 @@ const PAGES = {
   devices: { status: [], charts: [loadDevices, loadNotices] },
   service: { status: [loadServiceLog], charts: [loadService, loadNotices] },
   backend: { status: [], charts: [loadBackend, loadNotices] },
+  ehal: { status: [loadEhalLive], charts: [loadEhal, loadNotices] },
   backup: { status: [], charts: [loadBackup, loadNotices] },
   monitor: { status: [loadMonitorLive], charts: [loadMonitorCharts, loadNotices] },
 };

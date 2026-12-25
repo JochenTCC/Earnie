@@ -3,8 +3,6 @@ from __future__ import annotations
 
 import os
 
-import streamlit as st
-
 from ehal.signal_export import normalize_export_host
 from house_config.ha_fail_safe import (
     FAIL_SAFE_VALUES_KEY,
@@ -22,16 +20,64 @@ from runtime_store.shadow.errors import ConfigReadOnlyError
 from runtime_store.shadow.mode import is_shadow_config_readonly
 from scripts.pilot_vo_template_gen import TOKEN_PLACEHOLDER
 from ui.auto_persist import SHADOW_READONLY_CAPTION
+from ui.frontend import st
+
+PACKAGE_CAPTION = (
+    "Push-Transport: rest_command + periodische Automationen, status.json-Sensor, "
+    "Sollwert-Automationen. ENTITY_*-Platzhalter in Home Assistant ersetzen — "
+    "Earnie speichert keine entity_ids."
+)
+HOST_LABEL = "Earnie-Host (für HA erreichbar)"
+TOKEN_HELP = "EARNIE_PUSH_TOKEN — Platzhalter lassen und in HA ersetzen, wenn leer."
+PACKAGE_FILE_NAME = "earnie_ha_carrier.yaml"
+FAIL_SAFE_CAPTION = (
+    f"Ist Earnie {DEFAULT_WATCHDOG_TIMEOUT_S / 60:g} Minuten nicht erreichbar, schreibt "
+    "Home Assistant diese Werte, bis Earnie "
+    "wieder antwortet. Was sicher ist, hängt vom Gerät ab, z. B. Entladegrenze = maximale "
+    "Entladeleistung, Wärmepumpe freigegeben. Ohne Wert bleibt das Signal, wie es ist. "
+    "Batteriemodus und Quellenwahl setzt das Paket selbst: die Quellenwahl auf Netz, den "
+    "Batteriemodus passend zu den Fail-safe-Werten der Batterie (ohne Wert Automatik). "
+    "Danach das YAML-Paket neu herunterladen und in Home Assistant importieren."
+)
+NO_FAIL_SAFE_SIGNAL = "Kein aktiviertes Signal, das einen Fail-safe-Wert annehmen kann."
+FAIL_SAFE_SAVED = "Fail-safe-Werte gespeichert. YAML-Paket neu herunterladen und importieren."
+
+
+def unreadable_text(exc: Exception) -> str:
+    return (
+        "YAML-Paket nicht verfügbar: Konfiguration nicht lesbar — "
+        f"{exc} Bitte die Datei im Konfigurationsverzeichnis prüfen."
+    )
+
+
+def carrier_yaml(house: dict, components: dict, *, host: str, port: int, token: str) -> str:
+    from integrations.ehal_live_adapters import ha_boolean_invert
+
+    return build_carrier_yaml(
+        house,
+        components,
+        earnie_host=host,
+        earnie_port=port,
+        token=str(token or "").strip() or TOKEN_PLACEHOLDER,
+        boolean_invert=ha_boolean_invert(),
+    )
+
+
+def saved_fail_safe_values(house: dict) -> dict:
+    return (house.get("plant") or {}).get(FAIL_SAFE_VALUES_KEY) or {}
+
+
+def store_fail_safe_values(entered: dict[str, float | None]) -> None:
+    """Replaces all values; a refused one raises ``ValueError`` and saves nothing."""
+    from ui.house_config_io import load_house_profiles, save_house_profiles
+
+    save_house_profiles(house_with_fail_safe_values(load_house_profiles(), entered))
 
 
 def render_ha_carrier_yaml_download() -> None:
     """Host / port / token form and download button for the HA YAML package."""
     st.subheader("HA YAML-Paket")
-    st.caption(
-        "Push-Transport: rest_command + periodische Automationen, status.json-Sensor, "
-        "Sollwert-Automationen. ENTITY_*-Platzhalter in Home Assistant ersetzen — "
-        "Earnie speichert keine entity_ids."
-    )
+    st.caption(PACKAGE_CAPTION)
     try:
         _render_fail_safe_values(*_load_docs())
         # After the form: a save above belongs in the package below.
@@ -39,13 +85,10 @@ def render_ha_carrier_yaml_download() -> None:
     except (ValueError, OSError) as exc:
         # Fail loud: a package built without components.json would silently lack
         # every battery / inverter / wallbox signal.
-        st.error(
-            "YAML-Paket nicht verfügbar: Konfiguration nicht lesbar — "
-            f"{exc} Bitte die Datei im Konfigurationsverzeichnis prüfen."
-        )
+        st.error(unreadable_text(exc))
         return
     host = st.text_input(
-        "Earnie-Host (für HA erreichbar)",
+        HOST_LABEL,
         value=_default_host(),
         key="ha_carrier_export_host",
     )
@@ -60,7 +103,7 @@ def render_ha_carrier_yaml_download() -> None:
         "Push-Token",
         value=_default_token(),
         key="ha_carrier_export_token",
-        help="EARNIE_PUSH_TOKEN — Platzhalter lassen und in HA ersetzen, wenn leer.",
+        help=TOKEN_HELP,
     )
     if not str(host or "").strip():
         st.caption("Host eingeben, um den YAML-Download freizuschalten.")
@@ -73,23 +116,14 @@ def render_ha_carrier_yaml_download() -> None:
     if export_host != str(host).strip():
         st.caption(f"Adresse ohne Schema übernommen: `{export_host}`")
     try:
-        from integrations.ehal_live_adapters import ha_boolean_invert
-
-        text = build_carrier_yaml(
-            house,
-            components,
-            earnie_host=export_host,
-            earnie_port=int(port),
-            token=str(token or "").strip() or TOKEN_PLACEHOLDER,
-            boolean_invert=ha_boolean_invert(),
-        )
+        text = carrier_yaml(house, components, host=export_host, port=int(port), token=token)
     except Exception as exc:  # noqa: BLE001 — show in UI
         st.error(f"YAML-Export fehlgeschlagen: {exc}")
         return
     st.download_button(
         "YAML-Paket herunterladen",
         data=text.encode("utf-8"),
-        file_name="earnie_ha_carrier.yaml",
+        file_name=PACKAGE_FILE_NAME,
         mime="text/yaml",
         key="ha_carrier_export_yaml",
     )
@@ -98,27 +132,19 @@ def render_ha_carrier_yaml_download() -> None:
 def _render_fail_safe_values(house: dict, components: dict) -> None:
     """One optional value per written number; saving replaces all of them."""
     st.markdown("##### Fail-safe-Werte")
-    st.caption(
-        f"Ist Earnie {DEFAULT_WATCHDOG_TIMEOUT_S / 60:g} Minuten nicht erreichbar, schreibt "
-        "Home Assistant diese Werte, bis Earnie "
-        "wieder antwortet. Was sicher ist, hängt vom Gerät ab, z. B. Entladegrenze = maximale "
-        "Entladeleistung, Wärmepumpe freigegeben. Ohne Wert bleibt das Signal, wie es ist. "
-        "Batteriemodus und Quellenwahl setzt das Paket selbst: die Quellenwahl auf Netz, den "
-        "Batteriemodus passend zu den Fail-safe-Werten der Batterie (ohne Wert Automatik). "
-        "Danach das YAML-Paket neu herunterladen und in Home Assistant importieren."
-    )
+    st.caption(FAIL_SAFE_CAPTION)
     try:
         signals = fail_safe_signals_from_docs(house, components)
     except ValueError as exc:
         st.error(str(exc))
         return
     if not signals:
-        st.caption("Kein aktiviertes Signal, das einen Fail-safe-Wert annehmen kann.")
+        st.caption(NO_FAIL_SAFE_SIGNAL)
         return
     readonly = is_shadow_config_readonly()
     if readonly:
         st.caption(SHADOW_READONLY_CAPTION)
-    saved = (house.get("plant") or {}).get(FAIL_SAFE_VALUES_KEY) or {}
+    saved = saved_fail_safe_values(house)
     with st.form("ha_fail_safe__form"):
         entered = {
             sig.ehal_id: _fail_safe_input(sig.ehal_id, saved.get(sig.ehal_id), readonly=readonly)
@@ -159,16 +185,14 @@ def _fail_safe_input(ehal_id: str, saved: float | None, *, readonly: bool) -> fl
 
 
 def _save_fail_safe_values(entered: dict[str, float | None]) -> None:
-    from ui.house_config_io import load_house_profiles, save_house_profiles
-
     try:
-        save_house_profiles(house_with_fail_safe_values(load_house_profiles(), entered))
+        store_fail_safe_values(entered)
     except ConfigReadOnlyError:
         st.caption(SHADOW_READONLY_CAPTION)
     except ValueError as exc:
         st.error(str(exc))
     else:
-        st.success("Fail-safe-Werte gespeichert. YAML-Paket neu herunterladen und importieren.")
+        st.success(FAIL_SAFE_SAVED)
 
 
 def _load_docs() -> tuple[dict, dict]:
