@@ -2,6 +2,22 @@
 
 Archive of completed work. Open todos → [Backlog.md](Backlog.md) · Bugfixes → [Backlog-Bugfixes.md](Backlog-Bugfixes.md).
 
+### Bugfix — Cockpit follows the house, charge limit off the step grid (2026-12-25)
+
+- [x] **Bugfix — „Energie gerade“ in the Cockpit is out of step with the house** *(found 2026-12-21 by the maintainer on the live site, 2.9.0-dev.6; fixed 2026-12-21, verified live 2026-12-25)*: an open Cockpit page kept the live figures of its last load or click, while the real power flows moved on.
+  - **Cause (reproduced in a test and in the browser):** `ui/pages/page_home.py` read the live values once per page run and had no timer. Also, the plan snapshot was loaded between the power balance and the consumers of one picture. No cache in the live read paths; on Loxone and HA push the values come from the push inbox.
+  - **Fixed:** status sentence, picture and the live line of each EV card are one fragment on the interval of the Monitor's power flow (`ui.fragment_refresh_status_sec`, default 10 s) and use the same reads, which follow each other directly; the plan card refreshes on the interval of the charts (default 60 s). The inputs are outside both. Tests: `tests/apptest/test_cockpit_live_refresh_apptest.py`.
+  - **Remaining age:** the smarthome sends each signal on its own, by default every 10 s, so the figures can be about 20 s old and, during a quick change, about 10 s apart from each other. The Monitor's power flow has the same limit.
+  - **Verified live (2026-12-25, maintainer, 2.9.0-dev.11):** an open page follows the house by itself and agrees with the Monitor, a half-typed „Fertig um“ stays.
+
+- [x] **Bugfix — the charge limit slider shows 99 % as 100 %** *(found 2026-12-22 in the live check, 2.9.0-dev.6; fixed 2026-12-24, verified live 2026-12-25)*: the smarthome limit is 99 % (`cockpit_inputs.json`), the Cockpit's „Ladeziel (%)“ slider shows 100 „aus dem Smarthome“; the slider has steps of 5 % from 20 to 100 and snaps the value. The user reads a limit the car does not have, and moving the slider back would write 100. **Done when:** a smarthome value off the step grid is shown as it is, with an AppTest.
+  - **Fixed:** the slider's steps also contain the value in force and the smarthome's own value (`_limit_options`, `ui/cockpit_inputs_panel.py`). Tests: `tests/apptest/test_cockpit_inputs_panel_apptest.py`.
+  - **Verified live (2026-12-25, maintainer, 2.9.0-dev.11):** with a smarthome limit of 99 % the slider shows 99, and 99 can be chosen again after a change.
+
+### Dependency reduction — PyYAML only for tests (2026-12-25)
+
+- [x] **PyYAML → `[dev]`** `[qual]` *(part of Dependency reduction — direct dependencies, library review 2026-10-29)*: only tests import `yaml`, the HA carrier YAML is built as text. PyYAML moved from `dependencies` to the `dev` extra in `pyproject.toml`; Earnie no longer asks for it at runtime.
+
 ### Bugfix — EU archive and site weather fetched at the right time (2026-12-25)
 
 - [x] **Bugfix — EU power archive is downloaded inside the cycle, setpoints come late** *(found 2026-12-18 on the lab Raspberry Pi 5, 2.9.0-dev.3; fixed 2026-12-21, verified live 2026-12-25)*: when Energy-Charts has no data for a country (that day Denmark, HTTP 404), the price forecast loads the EU power of the reference day again about once an hour, and that download can fall into the regular cycle instead of the idle time before it. Measured: tick 16:15, 62 s download, plan ready 48 s after the tick; tick 18:00, 39 s download, setpoints 25 s late. The rest of the cycle takes under 1 s there, so the learned start lead was only 15 s.

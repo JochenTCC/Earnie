@@ -2,7 +2,8 @@
 
 Which devices stand on the field comes from the house profile; a figure appears only when it is
 measured. The sums (PV, grid, battery, house) are those of ``ehal_live.read_live_power_kw``.
-Per PV field, figures are shown only when every field has a reading and they add up to the sum.
+Per PV field, figures are shown only when every field has a reading and they add up to the sum
+(within a tolerance); they then share out the sum, which is the figure of the power balance.
 An EV shows its charge level while plugged in; a wallbox without a car is shown as free, and
 only when the plug signal says so (unknown = the car stays, without a claim).
 """
@@ -155,12 +156,23 @@ def _pv_field_kw() -> list[float] | None:
 
 
 def pv_figures(total_kw: float, fields_kw: list[float] | None) -> tuple[float, ...]:
-    """The single fields when they add up to the total, else the total alone."""
+    """The total shared out by the single fields when they add up to it, else the total alone."""
     if not fields_kw or not 1 < len(fields_kw) <= field.MAX_PV_FIELDS:
         return (total_kw,)
-    if abs(sum(fields_kw) - total_kw) > max(field.ACTIVE_KW, _PV_SUM_TOLERANCE * total_kw):
+    fields_sum = sum(fields_kw)
+    if abs(fields_sum - total_kw) > max(field.ACTIVE_KW, _PV_SUM_TOLERANCE * total_kw):
         return (total_kw,)
-    return tuple(fields_kw)
+    if fields_sum <= 0:
+        return (total_kw, *([0.0] * (len(fields_kw) - 1)))
+    return tuple(kw * total_kw / fields_sum for kw in fields_kw)
+
+
+def kind_kw(tiles: tuple[field.Consumer, ...], *kinds: str) -> float | None:
+    """Sum over the tiles of these kinds; ``None`` without one or when one has no reading."""
+    values = [tile.kw for tile in tiles if tile.kind in kinds]
+    if not values or any(value is None for value in values):
+        return None
+    return sum(values)
 
 
 def _battery_socs() -> tuple[float | None, ...]:
@@ -189,7 +201,6 @@ def _demo_energy(power: dict[str, float], lives: dict[str, EvLive]) -> field.Ene
         grid_kw=power["grid"],
         battery_kw=power["battery"],
         battery_socs=(day.battery_soc,),
-        house_kw=power["house"],
         consumers=(*evs, field.Consumer(field.KIND_HEAT, "Heizung", slot.heat_kw)),
         dark=power["pv"] < field.ACTIVE_KW,
     )
@@ -206,8 +217,8 @@ def energy_now(power: dict[str, float], lives: dict[str, EvLive]) -> field.Energ
         pv_kw=pv_figures(power["pv"], _safe("Leistung je PV-Feld", _pv_field_kw, None)),
         grid_kw=power["grid"],
         battery_kw=power["battery"],
-        battery_socs=_battery_socs(),
-        house_kw=power["house"],
+        # A battery that has power but is not planned with still gets its tile.
+        battery_socs=_battery_socs() or ((None,) if abs(power["battery"]) >= field.ACTIVE_KW else ()),
         consumers=consumer_tiles(
             _sankey_breakdown_consumers(),
             _safe("Leistung der Verbraucher", _measured_kw, {}),
