@@ -305,6 +305,39 @@ def _merge_published_into_payload(
         payload[wire] = float(value)
 
 
+def _ha_status_payload(heartbeat: int) -> dict[str, float | int]:
+    """Home Assistant: the heartbeat and the setpoints Earnie really published.
+
+    The HA package takes every key it finds as a command in the HA unit (W, A) and asserts
+    it again every few seconds. The Loxone view of the payload does not fit there: its
+    placeholders are kW (a 9 kW export cap would become 9 W), and ``loxone_sent`` holds the
+    planned values of a Silent cycle too. A missing key means "no setpoint", and the
+    generated automations then write nothing.
+    """
+    from ehal.push_signals import HEARTBEAT_WRITE_ID
+
+    payload: dict[str, float | int] = {HEARTBEAT_WRITE_ID: heartbeat}
+    _merge_published_into_payload(payload, ())
+    return payload
+
+
+def _merge_powerstation_writes(payload: dict[str, float | int]) -> None:
+    """2.7.h / 2.7.g physical powerstation writes cached by live hooks.
+
+    Pattern-B ``ess.{slug}.{kind}`` only (incl. Quellenwahl). Flat limit / mode keys stay
+    the house battery's and are never overwritten by a powerstation.
+    """
+    try:
+        from ehal.ess_fields import parse_ess_entity_scoped
+        from optimizer.powerstation_live import last_powerstation_sent
+
+        for key, value in last_powerstation_sent().items():
+            if parse_ess_entity_scoped(key):
+                payload[key] = float(value)
+    except Exception:  # noqa: BLE001 — status JSON must never fail
+        pass
+
+
 def build_loxone_status_payload(
     *,
     loxone_sent: Mapping[str, float] | None = None,
@@ -312,7 +345,15 @@ def build_loxone_status_payload(
     plant_io_index: Mapping[str, str] | None = None,
     now_ts: float | None = None,
 ) -> dict[str, float | int]:
-    """Build VI status JSON (kW / A / 0|1 / mode; ``heartbeat_earnie`` Unix seconds)."""
+    """Build VI status JSON (kW / A / 0|1 / mode; ``heartbeat_earnie`` Unix seconds).
+
+    On the HA backend only published setpoints are served (see ``_ha_status_payload``).
+    """
+    from integrations.ehal_live import is_ha_backend
+
+    if is_ha_backend():
+        return _ha_status_payload(int(now_ts if now_ts is not None else time.time()))
+
     if loxone_sent is None:
         from runtime_store import run_state
 
@@ -345,18 +386,7 @@ def build_loxone_status_payload(
         HEARTBEAT_WRITE_ID: int(now_ts if now_ts is not None else time.time()),
     }
     payload.update(_plant_status_keys(sent, plant_only))
-    # 2.7.h / 2.7.g physical powerstation writes cached by live hooks: Pattern-B
-    # ``ess.{slug}.{kind}`` only (incl. Quellenwahl). Flat limit / mode keys stay
-    # the house battery's and are never overwritten by a powerstation.
-    try:
-        from ehal.ess_fields import parse_ess_entity_scoped
-        from optimizer.powerstation_live import last_powerstation_sent
-
-        for key, value in last_powerstation_sent().items():
-            if parse_ess_entity_scoped(key):
-                payload[key] = float(value)
-    except Exception:  # noqa: BLE001 — status JSON must never fail
-        pass
+    _merge_powerstation_writes(payload)
     payload.update(_consumer_status_keys(sent, live_consumers))
     for key, value in _pool_keys_from_snapshot(sent).items():
         payload.setdefault(key, value)

@@ -23,6 +23,10 @@ Fix is **implemented** (code + tests + optional PATCH in `version.py`), but **pr
 
 ## Bugfix Verifications Pending (Do not remove this chapter — even if empty) + Testing Todos
 
+- [ ] **Bugfix — Home Assistant got a feed-in limit of a few watts, and Silent mode still controlled devices** *(found 2026-12-25 in the code review; fixed 2026-12-25, live check open; same code in 2.8.0)*: `status.json` served the Loxone view of the setpoints to Home Assistant too. The export-limit placeholder is kW there, HA reads W: a 9 kW plant got 9 W, for good with a `read_only` battery or in Silent mode, else until the first finished cycle. The planned values of a Silent cycle (`loxone_sent`) went out as well: EV current and mode, heat pump enable, export limit.
+  - **Fixed:** on the HA backend `build_loxone_status_payload` (`integrations/loxone_status_json.py`) serves the heartbeat and the published setpoints only. Loxone is unchanged. The HA package needs no new import. Tests: `tests/test_ha_status_json_regression.py`.
+  - **After the update:** where the limit was written, set the inverter's feed-in limit back by hand; Earnie no longer writes one in these states.
+  - **Live check:** HA install in Silent mode: the attributes of `sensor.earnie_ehal_status` show no `set_*` value on a fresh runtime, and EV and heat pump follow HA alone.
 - [ ] **Bugfix — "Jahresverbrauch" on a CSV shorter than a year is a partial sum** *(found 2026-11-21; decided and fixed 2026-12-23)*: metrics of a CSV under 8760 h are labelled with the covered dates, the model shows the same period, and the deviation hint compares the two. The flat base load of the chart is now spread over the period, not over 8760 h. Tests: `tests/test_short_csv_period_regression.py`.
   - **Acceptance:** the house configurator shows both period values for a real short CSV.
 - [ ] **Bugfix — baselines hold the virtual reserve in every slot** *(found 2026-11-25; decided and fixed 2026-12-23)*: baselines and the savings ledger's shadow plant never hold the virtual reserve (`savings_v: 5`, every chain restarts once). Tests: `tests/test_chart1_control_plan.py`, `tests/test_savings_ledger_plan_battery.py`.
