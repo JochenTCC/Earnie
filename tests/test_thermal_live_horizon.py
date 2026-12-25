@@ -139,7 +139,7 @@ def live(monkeypatch):
         if house_slot_kwh is not None:
             monkeypatch.setattr(
                 "optimizer.thermal_flex_context._live_house_slot_energy_kwh",
-                lambda matrix, _source, _profile: [house_slot_kwh] * len(matrix),
+                lambda matrix, _source, _profile: ([house_slot_kwh] * len(matrix), False),
             )
             monkeypatch.setattr(
                 "optimizer.targets._live_house_horizon_need_kwh",

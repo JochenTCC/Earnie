@@ -292,18 +292,38 @@ def resolve_heating_rod_horizon_kwh(
 
 
 def is_measured_thermal_target(consumer: dict, optimization_matrix: list | None) -> bool:
-    """True when the RC target is computed from the measured water temperature.
+    """True when the target is computed from a temperature that already holds today's heat.
 
-    That temperature already holds today's delivered heat, so the delivered kWh must not be
-    subtracted from the target again (it would plan too little heat for the horizon).
+    Pool: the measured water temperature. Heat pump and heating rod: the store temperature or
+    the room / carried house temperature (``thermal_live_carry``). The delivered kWh must not be
+    subtracted from such a target again (it would plan too little heat for the horizon).
     """
     from optimizer.live_cycle_scope import is_live_thermal_planning
 
     # Same condition as the Live store level (``thermal_rc_live``), so a measured target is
     # never squeezed into today's slots without its subtraction.
-    return consumer.get("daily_target_source") == "thermal" and is_live_thermal_planning(
-        optimization_matrix
-    )
+    if not is_live_thermal_planning(optimization_matrix):
+        return False
+    source = consumer.get("daily_target_source")
+    if source == "thermal_annual":
+        return _live_heat_need_from_temperature(str(consumer["id"]))
+    return source in ("thermal", "heating_rod")
+
+
+def _live_heat_need_from_temperature(consumer_id: str) -> bool:
+    """A store or a living area; without both only hot water per day is planned, no temperature."""
+    from house_config.planning_flex_bridge import _house_thermal_consumers
+    from optimizer.scenario_planning_scope import planning_runtime_settings
+    from optimizer.thermal_coupled import heat_storage_enabled
+
+    profile = planning_runtime_settings().get("_house_profile")
+    for item in _house_thermal_consumers(profile) if profile else []:
+        if str(item["id"]) == consumer_id:
+            thermal = item.get("thermal") or item
+            return heat_storage_enabled(thermal.get("heat_storage")) or (
+                float(thermal.get("living_area_m2", 0.0) or 0.0) > 0.0
+            )
+    return False
 
 
 def resolve_horizon_target_kwh(
