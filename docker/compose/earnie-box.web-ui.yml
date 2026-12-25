@@ -1,0 +1,21 @@
+# Earnie-Box – Zusatz NUR für Tests: Oberfläche ohne Streamlit (docs/dev/web-ui-pi-test.md).
+#
+# Baut Earnie aus dem ausgecheckten Branch, statt das fertige Image zu laden:
+#   docker compose --project-directory . \
+#     -f docker/compose/earnie-box.yml -f docker/compose/earnie-box.web-ui.yml up -d --build
+#
+# Zum Vergleich mit Streamlit: EARNIE_UI=streamlit davor setzen, dann denselben Befehl.
+
+services:
+  earnie:
+    image: earnie-web-ui-test
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    environment:
+      EARNIE_UI: ${EARNIE_UI:-web}
+
+  openems-edge:
+    environment:
+      # Begrenzt den Java-Heap wie in den Pi-Messungen vom Dezember 2026.
+      JAVA_TOOL_OPTIONS: ${OPENEMS_JAVA_OPTIONS:--Xmx192m}

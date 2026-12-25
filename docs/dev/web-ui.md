@@ -34,7 +34,7 @@ The web UI listens before the daemon waits for the first values of the smart hom
 | 4 | Smarthome backend (`page_smarthome_backend`, web: `ui/web/backend.py`) | done 2026-12-25 |
 | 5 | EHAL-Com (`page_loxone_debug`, web: `ui/web/ehal_com.py`, `write_test.py`) | done 2026-12-25 |
 | 6 | Configuration migration (`page_config_migration`, web: `ui/web/migration.py`) and the page for a configuration that does not load (`ui/web/config_error.py`); moved forward, because without Streamlit neither has a way out on the box | done 2026-12-25 |
-| – | Early test on a Raspberry Pi with 1 GB, before the largest page | open |
+| – | Early test on a Raspberry Pi with 1 GB, before the largest page ([plan](web-ui-pi-test.md)) | prepared, not run |
 | 7 | House configurator (`page_house_config`) | open |
 | 8 | Setup assistant (`page_setup_assistant`), first start without a configuration | open |
 | 9 | Tariffs (`page_tariffs`) and the Earnie-TarEd editor | open |

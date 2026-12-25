@@ -79,3 +79,12 @@ def test_test_ui_pins_same_openems_version_as_box() -> None:
     edge_tag = _load(BOX)["services"]["openems-edge"]["image"].split(":", 1)[1]
     ui_tag = _load(TEST_UI)["services"]["openems-ui"]["image"].split(":", 1)[1]
     assert edge_tag == ui_tag
+
+
+def test_web_ui_override_only_changes_image_ui_and_java_heap() -> None:
+    services = _load(ROOT / "docker/compose/earnie-box.web-ui.yml")["services"]
+    assert set(services) == {"earnie", "openems-edge"}
+    assert set(services["earnie"]) == {"image", "build", "environment"}
+    assert _env(services["earnie"]) == {"EARNIE_UI": "${EARNIE_UI:-web}"}
+    assert set(services["openems-edge"]) == {"environment"}
+    assert set(_env(services["openems-edge"])) == {"JAVA_TOOL_OPTIONS"}
