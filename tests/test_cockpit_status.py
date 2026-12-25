@@ -337,11 +337,22 @@ def test_grid_purchase_measured_beats_the_planned_sun():
 @pytest.mark.parametrize("power, rule", [
     ((5.0, 0.0, -3.0), "battery_pv"),
     ((5.0, 0.2, -3.0), "battery_pv"),  # the inverter's control lets a little grid power in
-    ((0.0, 3.5, -3.0), "battery_grid"),
+    ((0.0, 3.5, -3.0), "battery_unplanned"),
     ((0.0, 0.0, 1.5), "battery_supplies"),
 ])
 def test_battery_sentence_follows_the_measured_power(power, rule):
     assert _live(_slot(), power).rule == rule
+
+
+def test_only_planned_grid_charging_is_named_as_earnies_choice():
+    """A load peak while the inverter still charges: not Earnie's doing, and not cheap."""
+    status = _live(_slot(price_ct=45.0), (2.0, 2.0, -1.8))
+    assert status.rule == "battery_unplanned"
+    assert "günstig" not in status.sentence + status.reason
+    _plain(status)
+    planned = _slot(battery_kw=3.0, grid_kw=3.5)
+    assert _live(planned, (0.0, 3.4, -2.9)).rule == "battery_grid"
+    assert _live(_slot(), (2.0, 9.0, -1.8), ev=7.0).rule == "ev_charging"
 
 
 def test_a_discharging_battery_is_not_held():

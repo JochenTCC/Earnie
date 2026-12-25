@@ -106,6 +106,19 @@ def test_the_sentence_agrees_with_the_picture(page):
     assert "0,2 kW" in _picture(at) and "0,6 kW" in _picture(at)
 
 
+@pytest.mark.parametrize("grid, battery, car_kw, note", [
+    (0.14, 0.14, 0.28, "nur vom Runden"),
+    (0.5, 0.0, 3.7, "Die Geräte melden gerade mehr"),
+])
+def test_a_house_below_zero_names_its_cause(page, monkeypatch, grid, battery, car_kw, note):
+    page["power"] = {"pv": 0.0, "grid": grid, "battery": battery, "house": grid + battery}
+    monkeypatch.setattr("ui.cockpit_energy_now._measured_kw", lambda: {"e_golf": car_kw})
+    at = AppTest.from_file(str(_SCRIPT)).run(timeout=30)
+    assert not at.exception, at.exception
+    notes = [c.value for c in at.caption if c.value.startswith("Haus unter 0")]
+    assert len(notes) == 1 and note in notes[0]
+
+
 def test_without_a_plan_the_grid_shows_no_price(page):
     page["plan"] = False
     page["power"] = {"pv": 0.0, "grid": 2.0, "battery": 0.0, "house": 2.0}

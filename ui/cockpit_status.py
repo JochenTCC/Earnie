@@ -19,15 +19,16 @@ Rule table, first match wins (``CockpitStatus.rule``):
 | 3  | plan_not_shown    | snapshot says ``NO_PLAN_FORECAST_FAILED``                     | „Earnie hat geplant, kann den Plan aber nicht zeigen.“|
 | 4  | plan_missing      | no snapshot, stale snapshot, or no slot for ``now``          | „Earnie hat noch keinen aktuellen Plan.“              |
 | 5  | absent            | absence is active                                            | „Du bist abwesend, Earnie spart für dich.“            |
-| 6  | battery_grid      | battery charges, at least half of it from the grid            | „Earnie lädt die Batterie mit günstigem Netzstrom.“   |
+| 6  | battery_grid      | battery charges as planned, at least half from the grid       | „Earnie lädt die Batterie mit günstigem Netzstrom.“   |
 | 7  | ev_charging       | an EV charges in the current slot                            | „Das Auto lädt gerade.“                               |
 | 8  | heat_pump         | the heat pump (house heat) runs in the current slot          | „Die Wärmepumpe heizt mit Sonnenstrom vor.“           |
-| 9  | battery_pv        | battery charges otherwise                                    | „Die Sonne lädt gerade die Batterie.“                 |
-| 10 | battery_hold      | battery command is the discharge block and it gives no power  | „Earnie hält die Batterie für später voll.“           |
-| 11 | battery_supplies  | battery discharges                                           | „Die Batterie versorgt gerade das Haus.“              |
-| 12 | ev_waiting        | no EV charging now, but later in the plan                    | „Das Auto lädt ab 1 Uhr.“                             |
-| 13 | sun_covers        | PV covers the house                                          | „Alles ruhig: Die Sonne deckt den Hausverbrauch.“     |
-| 14 | grid_supplies     | anything else: the house buys from the grid                  | „Das Haus nimmt gerade Strom aus dem Netz.“           |
+| 9  | battery_unplanned | battery charges like 6, but the plan has no grid charging     | „Die Batterie lädt gerade aus dem Netz.“              |
+| 10 | battery_pv        | battery charges otherwise                                    | „Die Sonne lädt gerade die Batterie.“                 |
+| 11 | battery_hold      | battery command is the discharge block and it gives no power  | „Earnie hält die Batterie für später voll.“           |
+| 12 | battery_supplies  | battery discharges                                           | „Die Batterie versorgt gerade das Haus.“              |
+| 13 | ev_waiting        | no EV charging now, but later in the plan                    | „Das Auto lädt ab 1 Uhr.“                             |
+| 14 | sun_covers        | PV covers the house                                          | „Alles ruhig: Die Sonne deckt den Hausverbrauch.“     |
+| 15 | grid_supplies     | anything else: the house buys from the grid                  | „Das Haus nimmt gerade Strom aus dem Netz.“           |
 
 Connection and plan state come first: a sentence about the plan would be wrong while the plan
 is not reaching the plant or does not exist. Absence comes before the device rules because it
@@ -93,6 +94,8 @@ class StatusFacts:
     # charging then rests on the arrival forecast.
     ev_unplugged: bool = False
     cloud_pct: float | None = None  # forecast cloud cover now; None: not known
+    # False: the battery charges from the grid by the readings only, the plan does not want it.
+    grid_charge_planned: bool = True
 
 
 @dataclass(frozen=True)
@@ -211,7 +214,11 @@ def with_live_power(
         ev_kw=planned.ev_kw if ev_kw is None or facts.ev_unplugged else ev_kw,
         heat_kw=planned.heat_kw if heat_kw is None else heat_kw,
     )
-    return replace(facts, slots=(current, *facts.slots[1:]))
+    return replace(
+        facts,
+        slots=(current, *facts.slots[1:]),
+        grid_charge_planned=planned.battery_kw > POWER_EPS_KW and planned.grid_kw > POWER_EPS_KW,
+    )
 
 
 # --- wording helpers ---------------------------------------------------------------------
@@ -311,11 +318,18 @@ def _rule_state(facts: StatusFacts) -> CockpitStatus | None:
     return None
 
 
+def _charges_from_grid(slot: PlanSlot) -> bool:
+    """The battery charges, at least half of it from the grid (else the grid only fills up)."""
+    return (
+        slot.battery_kw > POWER_EPS_KW
+        and slot.grid_kw > POWER_EPS_KW
+        and slot.grid_kw >= slot.battery_kw / 2
+    )
+
+
 def _rule_battery_grid(facts: StatusFacts) -> CockpitStatus | None:
     now_slot = facts.slots[0]
-    if now_slot.battery_kw <= POWER_EPS_KW or now_slot.grid_kw <= POWER_EPS_KW:
-        return None
-    if now_slot.grid_kw < now_slot.battery_kw / 2:  # mostly sun, the grid only fills up
+    if not facts.grid_charge_planned or not _charges_from_grid(now_slot):
         return None
     return CockpitStatus(
         "🔌",
@@ -377,6 +391,17 @@ def _rule_heat_pump(facts: StatusFacts) -> CockpitStatus | None:
         "Die Wärmepumpe heizt gerade.",
         f"Das Haus braucht Wärme, und der Strom kostet jetzt {_ct(now_slot.price_ct)}.",
         "heat_pump",
+    )
+
+
+def _rule_battery_unplanned(facts: StatusFacts) -> CockpitStatus | None:
+    if facts.grid_charge_planned or not _charges_from_grid(facts.slots[0]):
+        return None
+    return CockpitStatus(
+        "🔌",
+        "Die Batterie lädt gerade aus dem Netz.",
+        "Earnie hat das nicht geplant. Meist regelt der Wechselrichter nur kurz nach.",
+        "battery_unplanned",
     )
 
 
@@ -462,6 +487,7 @@ _DEVICE_RULES = (
     _rule_battery_grid,
     _rule_ev_charging,
     _rule_heat_pump,
+    _rule_battery_unplanned,
     _rule_battery_pv,
     _rule_battery_hold,
     _rule_battery_supplies,

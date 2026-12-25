@@ -97,6 +97,17 @@ def test_a_house_below_zero_is_not_cut_off():
     assert "−3,2 kW" in _labels(now) and "Haus −3,2 kW" in field.alt_text(now)
 
 
+@pytest.mark.parametrize("pv, grid, battery, load, by_rounding", [
+    ((0.0,), 0.14, 0.14, 0.28, True),  # balanced, shown as 0,1 + 0,1 − 0,3
+    ((0.14, 0.14, 0.14), 0.0, 0.0, 0.42, True),
+    ((0.0,), 0.5, 0.0, 3.7, False),  # the readings do not fit together
+    ((0.0,), 0.5, 0.0, 0.2, False),  # not below 0
+])
+def test_a_house_below_zero_only_by_rounding(pv, grid, battery, load, by_rounding):
+    now = replace(_NOW, pv_kw=pv, grid_kw=grid, battery_kw=battery, consumers=(replace(_CAR, kw=load),))
+    assert now.below_zero_by_rounding is by_rounding
+
+
 def test_free_wallbox():
     free = field.Consumer(field.KIND_WALLBOX, "Wallbox", 0.0)
     assert _labels(replace(_NOW, consumers=(free,)))[-2:] == ["Wallbox", "frei"]

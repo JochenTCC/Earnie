@@ -197,7 +197,9 @@ def _render_flow_card(
             st.caption(money)
         if any(c.kw is None for c in now.consumers):
             st.caption("„kein Wert“: nicht gemessen, der Verbrauch steckt beim Haus.")
-        if now.rest_kw < 0:
+        if now.below_zero_by_rounding:
+            st.caption("Haus unter 0: Das kommt nur vom Runden der Werte.")
+        elif now.rest_kw < 0:
             st.caption(
                 "Haus unter 0: Die Geräte melden gerade mehr, als im Haus ankommt. "
                 "Meist kommen die Messwerte nur ein paar Sekunden versetzt an."

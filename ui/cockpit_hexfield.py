@@ -126,6 +126,13 @@ class EnergyNow:
         loads = [c.kw or 0.0 for c in shown_consumers(self.consumers)]
         return _shown(sum(map(_shown, sources)) - sum(map(_shown, loads)))
 
+    @property
+    def below_zero_by_rounding(self) -> bool:
+        """The house is shown below 0, but the readings themselves fit together."""
+        measured = sum(self.pv_kw) + self.grid_kw + self.battery_kw
+        measured -= sum(c.kw or 0.0 for c in self.consumers)
+        return self.rest_kw < 0 and _shown(measured) >= 0
+
 
 def _shown(kw: float) -> float:
     """``kw`` as the picture shows it, see ``_kw``."""
