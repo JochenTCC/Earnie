@@ -141,7 +141,7 @@ Pflichtfragen (z. B. Loxone-Merkernamen, alte HA-Vorzeichen, Netzbereich, USt-Sa
 | **Produktiv-Daemon** | `python main.py`                  | Liest Telemetrie über EHAL, optimiert und schreibt Steuerwerte. Läuft dauerhaft, auch als Kindprozess der Streamlit-App. |
 
 
-Nur `main.py` steuert die Anlage im Produktivbetrieb (Schreibvorgänge über EHAL). Die App **zeigt** den berechneten 24–48-Stunden-Horizont (`live_optimization_debug.json`). Unter **Daemon Control → Optimierer-Dienst** kann sie den Daemon starten, stoppen und neu starten. Vor dem Start prüft Earnie `runtime/main.lock`, um eine bereits laufende Instanz zu erkennen.
+Nur `main.py` steuert die Anlage im Produktivbetrieb (Schreibvorgänge über EHAL). Die App **zeigt** den berechneten 24–48-Stunden-Horizont (`live_optimization_debug.json.gz`). Unter **Daemon Control → Optimierer-Dienst** kann sie den Daemon starten, stoppen und neu starten. Vor dem Start prüft Earnie `runtime/main.lock`, um eine bereits laufende Instanz zu erkennen.
 
 ### Sichere Sollwerte und Silent / Loud
 
@@ -208,7 +208,7 @@ Standardverzeichnis: `earnie_env/runtime/`. Es lässt sich mit `EARNIE_RUNTIME_P
 | `main.lock` / `main.pid`        | Sperre gegen eine zweite Instanz des Produktiv-Daemons. `main.lock` wird gehalten; die PID steht zusätzlich in `main.pid` (für Status/Stop unter Windows). |
 | `optimizer_run_state.json`      | Letzter erfolgreicher `main.py`-Durchlauf (SoC, Modus, Soll-Leistungen, Flex-Soll).          |
 | `optimization_history.jsonl`    | Historie aller Produktiv-Durchläufe, eine Zeile JSON pro Lauf. Monatlich rotiert, max. 12 Archive. Enthält u. a. `consumption_snapshot`, optional `closed_interval`. |
-| `live_optimization_debug.json`  | Anzeige-Snapshot des Optimierungs-Horizonts (von `main.py` geschrieben, von der App gelesen). |
+| `live_optimization_debug.json.gz`  | Anzeige-Snapshot des Optimierungs-Horizonts (von `main.py` geschrieben, von der App gelesen). |
 | `tared_market/market_<zone>.json` | Cache der Live-Day-Ahead-Preise (QH, letzte 7 Tage bis morgen; Zone z. B. `AT`; Quelle ENTSO-E, Energy-Charts oder aWATTar). Deckt er das erwartete Fenster ab, fragt Earnie keine Quelle. Eine Datei `live_day_ahead_<zone>.json` liest Earnie nicht; sie kann gelöscht werden. |
 | `tared_market/market_archive/<zone>/` | Monats-Cache der Börsenpreise für Szenario-Explorer und Backtesting (`JJJJ-MM.json`, Quelle Energy-Charts). Abgeschlossene Monate werden nicht erneut abgefragt; löschen erzwingt einen neuen Abruf. |
 | `local_settings.json`           | Lokale Betriebseinstellungen, z. B. `silent_mode` (auch über die Seite **Optimierer-Dienst**) und die Cycle-Recorder-Schlüssel `recorder_enabled` / `recorder_retention_days`. |
@@ -320,7 +320,7 @@ Betriebsstatus der wichtigsten Log-, Historien- und Debug-Dateien:
 | `earnie.log`                         | **aktiv**                      | Rotierendes Python-Log von `main.py` (monatlich, max. 12 Archive). |
 | `main_stdio.log`                     | **aktiv**                      | stdout/stderr bei UI-/Auto-Start. Rotation beim Spawn (≥ 5 MiB oder Monat, max. 12 Archive). |
 | `optimizer_run_state.json`           | **aktiv**                      | Letzter erfolgreicher `main.py`-Durchlauf.                    |
-| `live_optimization_debug.json`       | **aktiv**                      | Anzeige-Snapshot des Optimierungs-Horizonts für die Streamlit-App. |
+| `live_optimization_debug.json.gz`       | **aktiv**                      | Anzeige-Snapshot des Optimierungs-Horizonts für die Streamlit-App. |
 | `cycle_stats.jsonl`                  | **aktiv**                      | Dauer, Vorlauf und Pünktlichkeit je Optimierungslauf (rollierend 7 Tage), siehe [Zyklus-Pünktlichkeit und Vorlauf](#zyklus-pünktlichkeit-und-vorlauf-immer-aktiv). |
 | `savings_ledger.jsonl`               | **aktiv**                      | Ersparnis-Buch: eine JSON-Zeile je abgeschlossenem Tag von Sonnenaufgang zu Sonnenaufgang. Vergleicht die gemessenen Kosten mit einer Schattenanlage ohne Earnie (gleiche PV, gleiche Preise, je Gerät der gleiche Tagesverbrauch zur gewohnten Zeit, Batterie im Herstellermodus mit den Lade- und Entladegrenzen und der Energiereserve der echten Batterie; ohne Hausbatterie auch ohne Batterie). Wird nur angehängt, nicht rotiert. Ändert sich die Rechnung mit einem Update, beginnt eine neue Zählung. Nachträglich aus dem Verlauf aufbauen: `python -m scripts.build_savings_ledger --since <JJJJ-MM-TT>` (`--dry-run` zeigt nur die Tagestabelle, `--rebuild` ersetzt ein vorhandenes Buch; Earnie vorher stoppen). |
 | `savings_ledger_slots.jsonl`         | **aktiv**                      | Viertelstundenwerte der abgeschlossenen Tage zum Ersparnis-Buch: eine JSON-Zeile je Tag. Wird nur angehängt, nicht rotiert. Fehlt die Datei oder ist sie defekt, neu aufbauen, ohne Buch und Zustand zu ändern: `python -m scripts.build_savings_ledger --since <JJJJ-MM-TT> --slots-only` (Earnie vorher stoppen; bricht ab, wenn der Verlauf nicht zum Buch passt). |
@@ -439,7 +439,7 @@ Das vollständige Paket enthält die Optimierungshistorie der Recorder-Tage (wie
 | Inhalt | Pflicht / optional |
 | ------ | ------------------ |
 | `runtime/optimization_history.jsonl` | Pflicht. Standard: nur die Zeilen der Recorder-Tage (auch aus Monatsarchiven); mit Häkchen vollständig samt Monatsarchiven (`manifest.history`) |
-| `optimizer_run_state.json`, `live_optimization_debug.json`, `flexible_consumers_state.json`, `pv_counter_state.json`, `powerstation_reserves.json`, `capacity_peaks.json`, `capacity_peaks_observe.json`, `capacity_peaks_observe_measured.json`, `import_cap_report.json`, `cycle_stats.jsonl`, `daemon_heartbeat.json` | Optional, falls vorhanden |
+| `optimizer_run_state.json`, `live_optimization_debug.json.gz`, `flexible_consumers_state.json`, `pv_counter_state.json`, `powerstation_reserves.json`, `capacity_peaks.json`, `capacity_peaks_observe.json`, `capacity_peaks_observe_measured.json`, `import_cap_report.json`, `cycle_stats.jsonl`, `daemon_heartbeat.json` | Optional, falls vorhanden |
 | `earnie.log`, `main_stdio.log` | Optional, falls vorhanden (aktueller Monat) |
 | `recorder/` (Cycle-Recorder-Ringpuffer inkl. Config-Snapshots) | Optional. Fenster = Retention (Default 7 Tage); enthält Lastprofile. Die Config-Snapshots liegen platzsparend in `recorder/configs.pack.json` (gleiche Zeilen nur einmal), die Zyklen als `recorder/cycles_<Datum>.jsonl.xz` (xz statt gzip). |
 | `anhaenge/*` | Optional: hochgeladene Anhänge (`manifest.attachments`) |

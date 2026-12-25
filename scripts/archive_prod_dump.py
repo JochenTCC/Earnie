@@ -12,6 +12,7 @@ into the private repo ``Earnie-regression-private`` (Regression P2).
 from __future__ import annotations
 
 import argparse
+import gzip
 import json
 import shutil
 import zipfile
@@ -166,6 +167,11 @@ def archive_prod_dump(
     copied: list[str] = []
     for name in ARCHIVE_FILES:
         src = source_dir / name
+        packed = source_dir / f"{name}.gz"
+        if packed.is_file():
+            (target / name).write_bytes(gzip.decompress(packed.read_bytes()))
+            copied.append(name)
+            continue
         if not src.is_file():
             continue
         shutil.copy2(src, target / name)

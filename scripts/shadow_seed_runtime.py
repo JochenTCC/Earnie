@@ -12,6 +12,7 @@ _COPY_NAMES = (
     "power_interval_sampler_state.json",
     "flexible_consumers_state.json",
     "optimizer_run_state.json",
+    "live_optimization_debug.json.gz",
     "live_optimization_debug.json",
 )
 
