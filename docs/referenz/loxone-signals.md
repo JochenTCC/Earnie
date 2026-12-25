@@ -387,6 +387,8 @@ Notes:
 - The EV also needs the charge current `min_current_a` and `max_current_a` (see [E-Auto und Wallbox](../konfiguration/flexible-verbraucher.md#e-auto-und-wallbox-ladestrom) (German)).
 - The **EV mode** is written only via `set_evcs_mode` (`Earnie_EAuto_Modus`). Earnie writes neither `pv_follow` nor immediate-command Merker.
 - **Pool filter:** The house profile consumer `pool_filter` carries its EHAL roles (including `get_filter_remaining_hours`) under `ehal_bindings`. Default prefix: `Earnie_Pool_*` / `Earnie_Pool_Filter_*` (see [EHAL-Com, section C.6 Pool](../ui/ehal-com.md#c6-pool--swimspa-stub)).
+- **Pool filter counter:** `get_filter_remaining_hours` holds the open filter hours. By default it counts the native runs too, and Earnie subtracts them from its plan. If the counter covers only the runs Earnie enables, set `filter_schedule.counter_includes_native` to `false` (see [Pool-Filter](../konfiguration/flexible-verbraucher.md#pool-filter-filter_schedule-und-loxone_remaining_hours) (German)).
+- **Pool filter state:** `sens_filter_active` must be 1 during every filter run, native ones included.
 
 <a id="request-optimize"></a>
 
