@@ -2,6 +2,78 @@
 
 Archive of completed work. Open todos → [Backlog.md](Backlog.md) · Bugfixes → [Backlog-Bugfixes.md](Backlog-Bugfixes.md).
 
+### Bugfix — December code review, fixes covered by tests (2026-12-26)
+
+- **Note:** the acceptance of these fixes names nothing beyond their automated tests, so no live check is open. The fixes with an open live check stay in [Backlog-Bugfixes.md](Backlog-Bugfixes.md).
+
+- [x] **Bugfix — wrong slots in the night the clocks go back** *(found and fixed 2026-12-25)*: the scheduler counted on the wall clock; four quarter hours got the plan of another hour. It now counts elapsed time. Tests: `tests/test_review_2026_12_cycle_regression.py` (runs the real loop through both nights).
+  - **Acceptance:** none beyond the tests (next night: 2027-10-31).
+- [x] **Bugfix — several batteries in `components.json`: setpoints went to the first one** *(found and fixed 2026-12-25)*: the battery of the Live scenario counts as the primary one, for its state of charge, its limits and its setpoints. Tests: `tests/test_review_2026_12_cycle_regression.py`.
+  - **Acceptance:** none beyond the tests; relevant only with an old battery kept in the catalogue or a powerstation.
+- [x] **Bugfix — smaller findings in the daemon's cycle** *(found and fixed 2026-12-25)*: after an outage the old state of charge no longer overrides the sensor; the measured quarter hour closed by an aborted cycle is stored by the retry; the retry of an aborted cycle plans for the same quarter hour; a status check at the wrong moment no longer stops the daemon's start. Tests: `tests/test_review_2026_12_cycle_regression.py`.
+  - **Acceptance:** none beyond the tests.
+- [x] **Bugfix — an EV without charging power migrated into a config that does not load** *(found and fixed 2026-12-25)*: `dm6.wallboxes` asks for the power, the validation reads the wallboxes. Tests: `tests/test_review_2026_12_config_regression.py`.
+  - **Acceptance:** none beyond the tests.
+- [x] **Bugfix — the page for a config that does not load had no upload** *(found and fixed 2026-12-25)*: it shows the pack import, also for invalid JSON.
+  - **Acceptance:** none beyond the tests.
+- [x] **Bugfix — smaller migration findings** *(found and fixed 2026-12-25)*: filter start 0:00 became 10:00; a plant binding was dropped when the battery held an empty or different one; the to-do for a battery efficiency above 0.97 claimed an unchanged product; a change of the hub to Loxone closed the migration gate.
+  - **Acceptance:** none beyond the tests.
+- [x] **Bugfix — state files after a power cut** *(found and fixed 2026-12-25)*: savings ledger, `cons_data`, profiles, month peaks, heat pump runs, consumer state and local settings are written with fsync and rename; a damaged consumer state is named in the log; a damaged reserve file is moved aside instead of stopping every cycle; one torn recorder entry no longer drops the whole recording from the support package. Tests: `tests/test_review_2026_12_storage_regression.py`.
+  - **Acceptance:** none beyond the tests.
+- [x] **Bugfix — memory grew while cycles kept failing** *(found and fixed 2026-12-25)*: about 130 KB per failed cycle stayed in the recorder. Tests: `tests/test_review_2026_12_storage_regression.py`.
+  - **Acceptance:** none beyond the tests.
+- [x] **Bugfix — Loxone: a PV meter a few watts below 0 at night stopped the live reading** *(found and fixed 2026-12-25)*: down to `plant.balance_tolerance_w` the value counts as 0, a larger negative one stays an error. Tests: `tests/test_review_2026_12_loxone_regression.py`.
+  - **Acceptance:** none beyond the tests.
+- [x] **Bugfix — Loxone: smaller findings** *(found and fixed 2026-12-25)*: the signal list shows W for the charge power reported by the car; the import takes "Netzwerkschrank" / "Netzteil …" as consumers; a push at the same time no longer loses the time of the last `status.json` fetch. Tests: `tests/test_review_2026_12_loxone_regression.py`.
+  - **Acceptance:** none beyond the tests.
+- [x] **Bugfix — ready-by time in the night of a clock change** *(found and fixed 2026-12-25)*: it was one hour off. Tests: `tests/test_review_2026_12_evsim_regression.py`.
+  - **Acceptance:** none beyond the tests.
+- [x] **Bugfix — stars of the start recommendation at negative prices** *(found and fixed 2026-12-25)*: every start had one star, also the cheapest. Tests: `tests/test_review_2026_12_evsim_regression.py`.
+  - **Acceptance:** none beyond the tests.
+- [x] **Bugfix — `cons_data` took the new setpoint for a power measured before it** *(found and fixed 2026-12-25)*: for a Loxone consumer without a meter the first and last sample of a run was wrong. It now uses the power the last cycle sent. Tests: `tests/test_review_2026_12_flex_base_load_regression.py`.
+  - **Acceptance:** none beyond the tests.
+  - **Known limit:** in the plan's running quarter hour the power of an unmetered Loxone consumer still stays in the base load.
+- [x] **Bugfix — battery used to burn PV that has to be curtailed** *(found and fixed 2026-12-25)*: with battery wear off and an export cap, charging and discharging at once was free. Throughput costs 0.0001 ct/kWh now in plans where the cap can bind. Tests: `tests/test_review_2026_12_milp_regression.py`.
+  - **Acceptance:** none beyond the tests.
+- [x] **Bugfix — charging planned for a car that is away** *(found and fixed 2026-12-25)*: at negative prices or with PV above the export cap, the plan could charge before the arrival or after the deadline. Tests: `tests/test_review_2026_12_milp_regression.py`.
+  - **Acceptance:** none beyond the tests.
+- [x] **Bugfix — pool filter program shorter than its whole hours** *(found and fixed 2026-12-25)*: a program of 1.5 h blocked 2 h, one of 0.25 h blocked 1 h. Tests: `tests/test_review_2026_12_milp_regression.py`.
+  - **Acceptance:** none beyond the tests.
+- [x] **Bugfix — house without a heat store cooled down while prices kept falling** *(found, decided and fixed 2026-12-25)*: the plan only had to deliver the day's heat by midnight, so with falling prices the heating moved to the evening every day (18.2 °C in the simulation, target 21.5 °C). More than 1 K below the comfort band the heat pump now runs at once, whatever the price, and goes on until 0.5 K below the band; its own limits (time window, longest run, starts) go first. Tests: `tests/test_review_2026_12_thermal_regression.py`.
+  - **Acceptance:** none beyond the tests; the log names the case.
+- [x] **Bugfix — impossible store temperature was used** *(found and fixed 2026-12-25)*: a broken sensor (-127 °C, 200 °C) heated all day or not at all. It now counts as missing, with a warning. Tests: `tests/test_review_2026_12_thermal_regression.py`.
+  - **Acceptance:** none beyond the tests.
+- [x] **Bugfix — fuel cost and heating rod in the Scenario Explorer: wrong house in the current year** *(found and fixed 2026-12-25)*: the house was calibrated on the part of the year that has weather data (January fuel +15 %), and days after the end of the archive had no heat. Tests: `tests/test_review_2026_12_thermal_regression.py`.
+  - **Acceptance:** none beyond the tests; results over the last 12 months with a fuel source or a rod change.
+- [x] **Bugfix — limits of the heat pump** *(found and fixed 2026-12-25)*: no run starts outside `thermal_flex_window` any more, also at negative prices; a small heat pump shares its power between hot water and house instead of stopping the year profile with an error; two full days in a row fit together; the starts of today count for a pump without a store and for a heating rod. Tests: `tests/test_review_2026_12_thermal_regression.py`.
+  - **Acceptance:** none beyond the tests.
+- [x] **Bugfix — weather of the wrong hour around a clock change** *(found and fixed 2026-12-25)*: live slots count real hours, but the Open-Meteo values were laid out by wall clock, so temperature and irradiance were one hour off after the change (PV only with Open-Meteo as source or substitute). Tests: `tests/test_review_2026_12_prices_regression.py`.
+  - **Acceptance:** none beyond the tests (next change: 2027-03-28).
+- [x] **Bugfix — Scenario Explorer: changed levies did not renew stored results** *(found and fixed 2026-12-25)*: the price fingerprint held the name of the levy set, not its values. Results of houses with a levy set are computed once more. Tests: `tests/test_review_2026_12_prices_regression.py`.
+  - **Acceptance:** none beyond the tests.
+- [x] **Bugfix — price forecast with gaps in the EU data** *(found and fixed 2026-12-25)*: one missing weather value made the mean too low or not a number; a country without load data for some hours lowered the EU load without a stand-in. Tests: `tests/test_review_2026_12_prices_regression.py`.
+  - **Acceptance:** none beyond the tests.
+- [x] **Bugfix — editing a battery changed which one is controlled** *(found and fixed 2026-12-25)*: a saved battery moved to the end of the list, so another house battery, also one used only for comparison, became the first and got the setpoints. Tests: `tests/test_review_2026_12_ui_regression.py`.
+  - **Acceptance:** none beyond the tests. A file reordered before keeps its order; the Live battery is resolved by its id since the cycle fixes of this review.
+- [x] **Bugfix — "Übernehmen" pressed again in the setup assistant** *(found and fixed 2026-12-25)*: it overwrote changes made in the forms without showing the list. Test: `tests/apptest/test_page_setup_assistant_apptest.py`.
+  - **Acceptance:** none beyond the tests.
+- [x] **Bugfix — CSV import** *(found and fixed 2026-12-25)*: a rejected battery or grid file replaced the stored one; a corrected file of the same name was not used in the balance; with counter and power in one file the power column was read as a counter; energy per interval under a `[kWh]` header was read as a meter reading and is now refused; an upload in a new profile could replace a file of the profile shown before. Tests: `tests/test_review_2026_12_ui_regression.py`.
+  - **Acceptance:** none beyond the tests. Wrongly imported files must be uploaded again.
+- [x] **Bugfix — smaller UI faults** *(found and fixed 2026-12-25)*: "Jetzt laden" kept the old target after the charge limit was raised; a stored 0 for tolerance or heat loss came back as the default; the battery level in the energy flow stood still between page runs; the Monitor took longer with every month of log. Tests: `tests/test_review_2026_12_ui_regression.py`.
+  - **Acceptance:** none beyond the tests.
+- [x] **Bugfix — container health check with another UI port** *(found and fixed 2026-12-25)*: it always asked 8501. Tests: `tests/test_review_2026_12_ui_regression.py`.
+  - **Acceptance:** none beyond the tests.
+- [x] **Bugfix — climate cache after a power cut** *(found and fixed 2026-12-25)*: a cut-off file stopped heat pump planning until it was deleted; files are now replaced as a whole, and at most 16 stay in memory. Tests: `tests/test_review_2026_12_ui_regression.py`.
+  - **Acceptance:** none beyond the tests.
+- [x] **Bugfix — Scenario Explorer run** *(found and fixed 2026-12-25)*: a failing scenario was reported only after all others were done; the progress file was written 35,000 times per reference; an interrupted save mixed two runs; the note on load shifting counted quarter-hour kW as kWh. Tests: `tests/test_review_2026_12_simulation_regression.py`.
+  - **Acceptance:** none beyond the tests.
+- [x] **Bugfix — "Historisch" paid the fee of the feed-in supplier** *(found, decided and fixed 2026-12-25)*: a scenario without PV and without a battery has no contract for feed-in. Savings against "Historisch" get smaller by that fee if import and export are at different suppliers. Tests: `tests/test_review_2026_12_decisions_regression.py`.
+  - **Acceptance:** none beyond the tests.
+- [x] **Bugfix — one-time UI simulation replaced the plan of the service** *(found, decided and fixed 2026-12-25)*: Cockpit and devices showed it as a running plan. It now stays in the browser session. Tests: `tests/test_ui_cov_live_mode.py`.
+  - **Acceptance:** none beyond the tests.
+- [x] **Bugfix — HA add-on: option `ehal_http_port` cut Home Assistant off** *(found, decided and fixed 2026-12-25)*: only container port 8541 is mapped, so Earnie now always listens there and the option is informational. Tests: `tests/test_addon_options.py`.
+  - **Acceptance:** none beyond the tests; packages generated with another port need a new import.
+
 ### Weather and market data credit in the UI and docs (2026-12-26)
 
 - [x] **Weather data credit in the UI and docs** `[fix]` *(found 2026-12-23)*: Open-Meteo data are CC BY 4.0 and need a visible credit where they are shown; neither the UI nor the user docs carried one with link and licence.
