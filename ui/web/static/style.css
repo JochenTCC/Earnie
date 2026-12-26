@@ -73,8 +73,8 @@ code, .caption { overflow-wrap: anywhere; }
 .data td code { overflow-wrap: normal; }
 #migration-form .fields :is(select, input:not([type=checkbox])) { display: block; margin: 4px 0; }
 main.editor { max-width: 960px; }
-.tree, .tree .inner, .e-box, .e-column { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-.tree > *, .tree .inner > *, .e-box > *, .e-column > * { min-width: 0; margin: 0; }
+.tree, .tree .inner, .e-box, .e-column, .e-tab:not([hidden]) { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.tree > *, .tree .inner > *, .e-box > *, .e-column > *, .e-tab > * { min-width: 0; margin: 0; }
 .e-box.row { flex-direction: row; flex-wrap: wrap; gap: 10px 16px; }
 .e-markdown table { width: 100%; border-collapse: collapse; }
 .e-markdown th, .e-markdown td { padding: 5px 8px 5px 0; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); overflow-wrap: break-word; hyphens: auto; }
@@ -84,7 +84,7 @@ main.editor { max-width: 960px; }
 .tree h5, .tree h6 { font-size: 1rem; }
 .tree ul { margin: 4px 0; padding-left: 22px; }
 .tree p { margin: 4px 0; }
-.tree :is(input[type=number], input[type=text], select) { display: block; width: 100%; margin-top: 2px; }
+.tree :is(input[type=number], input[type=text], input[type=date], input[type=time], textarea, select) { display: block; width: 100%; margin-top: 2px; }
 .tree fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 .tree legend { padding: 0; }
 .tree .switch { padding: 3px 0; }
@@ -98,11 +98,28 @@ details.popover[open] { flex-basis: 100%; }
 .hint { min-height: 24px; width: 24px; padding: 0; margin-left: 6px; border-radius: 50%; font-size: .8rem; color: var(--muted); }
 .wrong { color: #a02c1c; }
 .segments { display: flex; flex-wrap: wrap; gap: 4px; }
-.segments [aria-pressed=true], button.primary { background: #e4eef7; border-color: var(--accent); font-weight: 600; }
+.segments :is([aria-pressed=true], [aria-selected=true]), button.primary { background: #e4eef7; border-color: var(--accent); font-weight: 600; }
 button.stretched { width: 100%; }
+.e-button:has(.stretched) { display: flex; flex-wrap: wrap; align-items: center; }
+.e-button .stretched { flex: 1; }
+.e-button .hint-text { flex-basis: 100%; }
 a.button { display: inline-block; padding: 6px 14px; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: inherit; text-decoration: none; }
 .figure { font-size: 1.4rem; font-weight: 600; overflow-wrap: anywhere; }
 .busy { position: sticky; top: 8px; z-index: 5; width: fit-content; margin: 0 auto 8px; padding: 6px 16px; border-radius: 16px; background: var(--text); color: #fff; }
+.orange { color: #a35200; }
+.e-tabs > .segments { margin-bottom: 10px; }
+.wide { overflow: auto; max-height: 460px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
+.wide table { width: 100%; border-collapse: collapse; }
+.wide :is(th, td) { padding: 6px 10px; text-align: left; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.wide .long { white-space: normal; min-width: 170px; }
+.wide .digits { text-align: right; font-variant-numeric: tabular-nums; }
+.wide th { position: sticky; top: 0; z-index: 1; background: var(--page); font-weight: 600; }
+.wide th button { min-height: 28px; padding: 0; border: 0; background: none; font-weight: inherit; text-align: inherit; }
+.wide tr.ticked { background: #e4eef7; }
+.wide .tick { width: 38px; text-align: center; }
+.wide .tick input { vertical-align: middle; }
+.wide.cells :is(th, td) { padding: 5px 4px; }
+.wide.cells td input { min-width: 62px; margin: 0; }
 .e-component { --st-text-color: var(--text); --st-font: inherit; --st-primary-color: var(--accent); --st-background-color: var(--card); --st-secondary-background-color: var(--page); overflow-x: auto; }
 @media (max-width: 640px) {
   .e-component > * { min-width: 620px; }

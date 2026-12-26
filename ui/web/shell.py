@@ -21,7 +21,7 @@ _restored: str | None = None
 _BOOT = f"{time.time_ns()}"
 
 
-_SETUP_PAGES = ("setup", "house_config", "service", "backend", "ehal", "backup")
+_SETUP_PAGES = ("setup", "house_config", "tariffs", "service", "backend", "ehal", "backup")
 
 
 def pages() -> list[str]:

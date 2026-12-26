@@ -8,7 +8,9 @@ const state = { page: null, meta: null, window: { cycle: 0, segment: 0 }, anchor
 const escapeHtml = (text) => String(text).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const markdown = (text) => escapeHtml(text ?? '')
   .replace(/:small\[(.*?)\]/g, '<small>$1</small>')
+  .replace(/:orange\[(.*?)\]/g, '<span class="orange">$1</span>')
   .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+  .replace(/(^|[\s(])\*([^\s*](?:[^*\n]*[^\s*])?)\*(?=[\s.,;:)!?]|$)/g, '$1<em>$2</em>')
   .replace(/`(.+?)`/g, '<code>$1</code>')
   .replace(/\[([^\]]+)\]\((https:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')
   .replace(/ {2}\n/g, '<br>')
@@ -1113,7 +1115,7 @@ async function loadNotices() {
   if (changed) { showFrame(); markPage(); }
 }
 
-const TITLES = { cockpit: '🏡 Cockpit', monitor: '🔋 Monitor', devices: '🔌 Manuelle Geräte', setup: '🧭 Einrichtung', house_config: '🏠 Hauskonfigurator', service: '🛠️ Optimierer-Dienst', backend: '📡 Smarthome-Backend', ehal: '🔗 EHAL-Com', backup: '💾 Sichern', migration: 'Konfigurations-Migration', config_error: 'Konfigurationsfehler' };
+const TITLES = { cockpit: '🏡 Cockpit', monitor: '🔋 Monitor', devices: '🔌 Manuelle Geräte', setup: '🧭 Einrichtung', house_config: '🏠 Hauskonfigurator', tariffs: '💶 Tarife', service: '🛠️ Optimierer-Dienst', backend: '📡 Smarthome-Backend', ehal: '🔗 EHAL-Com', backup: '💾 Sichern', migration: 'Konfigurations-Migration', config_error: 'Konfigurationsfehler' };
 function showFrame() {
   const { pages, attribution, links, sponsor } = state.meta;
   $('pages').innerHTML = pages.map((page) => `<a href="#${page}">${TITLES[page]}</a>`).join('');
@@ -1127,6 +1129,7 @@ const PAGES = {
   devices: { status: [], charts: [loadDevices, loadNotices] },
   setup: { status: [], charts: [() => openEditor('setup'), loadNotices] },
   house_config: { status: [], charts: [() => openEditor('house_config'), loadNotices] },
+  tariffs: { status: [], charts: [() => openEditor('tariffs'), loadNotices] },
   service: { status: [loadServiceLog], charts: [loadService, loadNotices] },
   backend: { status: [], charts: [loadBackend, loadNotices] },
   ehal: { status: [loadEhalLive], charts: [loadEhal, loadNotices] },

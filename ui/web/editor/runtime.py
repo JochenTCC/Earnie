@@ -16,11 +16,14 @@ from collections import OrderedDict
 from collections.abc import Callable, Iterable
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+from datetime import date, time, timedelta
 from numbers import Integral, Real
 from types import ModuleType, SimpleNamespace
 from typing import Any
 
+from ui.web.editor import altair
 from ui.web.editor.state import SessionState, Widget, widget_id
+from ui.web.editor.tables import Tables, column_config
 from ui.web.figure import plain
 
 logger = logging.getLogger(__name__)
@@ -159,8 +162,10 @@ class _Limits:
         return default if self.exclude(number) else number
 
 
-class Elements:
+class Elements(Tables):
     """The calls that ``st`` and every container share."""
+
+    _identity = staticmethod(_identity)
 
     def _children(self) -> list[dict[str, Any]]:
         raise NotImplementedError
@@ -179,6 +184,11 @@ class Elements:
 
     def markdown(self, body: Any, *, help: str | None = None) -> None:
         self._add("markdown", text=_text(body), help=help)
+
+    def write(self, body: Any) -> None:
+        if not isinstance(body, str):
+            raise NotImplementedError(f"st.write: {type(body).__name__}")
+        self.markdown(body)
 
     def caption(self, body: Any, *, help: str | None = None) -> None:
         self._add("caption", text=_text(body), help=help)
@@ -233,7 +243,17 @@ class Elements:
             raise NotImplementedError(f"st.plotly_chart: width={width!r}")
         self._add("chart", chart={"data": figure.data, "layout": figure.layout})
 
+    def altair_chart(self, chart: Any, *, width: Any = None) -> None:
+        if not isinstance(chart, altair.Chart):
+            raise NotImplementedError(f"st.altair_chart: {type(chart).__name__}")
+        self.plotly_chart(chart.figure(), width=width)
+
     # --- containers -------------------------------------------------------------------------
+
+    def tabs(self, tabs: Iterable[str]) -> list["Container"]:
+        """All tabs are drawn; the browser shows one of them."""
+        row = self._container("tabs")
+        return [row._container("tab", label=_text(label)) for label in tabs]
 
     def container(
         self, *, border: bool | None = None, horizontal: bool = False, vertical_alignment: str = "top",
@@ -377,6 +397,79 @@ class Elements:
         )
         return current
 
+    def text_area(
+        self, label: str, value: str = "", *, key: Any = None, help: str | None = None,
+        on_change: Callable | None = None, args: tuple | None = None, kwargs: dict | None = None,
+        placeholder: str | None = None, disabled: bool = False, label_visibility: str = "visible",
+    ) -> str:
+        def read(raw: Any) -> str:
+            if not isinstance(raw, str):
+                raise ValueError(f"{label}: ungültige Eingabe.")
+            return raw
+
+        widget = Widget(read=read, disabled=disabled, on_change=on_change, args=tuple(args or ()), kwargs=kwargs)
+        wid, current = self._widget("textarea", key, [label, value, help, placeholder], str(value), widget)
+        self._field(
+            "textarea", wid, label, current, help=help, disabled=disabled, label_visibility=label_visibility,
+            placeholder=placeholder,
+        )
+        return current
+
+    def date_input(
+        self, label: str, value: date, min_value: date | None = None, max_value: date | None = None,
+        key: Any = None, help: str | None = None, on_change: Callable | None = None, args: tuple | None = None,
+        kwargs: dict | None = None, *, disabled: bool = False, label_visibility: str = "visible",
+    ) -> date:
+        """One day; an empty field counts as the default."""
+        return self._moment(
+            "date", label, value, _Limits(label, min_value, max_value, False), None, key, help, on_change, args,
+            kwargs, disabled, label_visibility,
+        )
+
+    def time_input(
+        self, label: str, value: time, key: Any = None, help: str | None = None, on_change: Callable | None = None,
+        args: tuple | None = None, kwargs: dict | None = None, *, step: int | timedelta = 900,
+        disabled: bool = False, label_visibility: str = "visible",
+    ) -> time:
+        """A time of day; the browser offers only full steps, an empty field counts as the default."""
+        seconds = int(step.total_seconds()) if isinstance(step, timedelta) else step
+        return self._moment(
+            "time", label, value, _Limits(label, None, None, False), seconds, key, help, on_change, args, kwargs,
+            disabled, label_visibility,
+        )
+
+    def _moment(
+        self, kind: str, label: str, value: Any, limits: "_Limits", step: int | None, key: Any, help: str | None,
+        on_change: Callable | None, args: tuple | None, kwargs: dict | None, disabled: bool, label_visibility: str,
+    ) -> Any:
+        """A date or a time: ISO text in the browser."""
+        cls = {"date": date, "time": time}[kind]
+        if type(value) is not cls:
+            raise NotImplementedError(f"st.{kind}_input: value={value!r}")
+
+        def read(raw: Any) -> Any:
+            if raw is None:
+                return value
+            try:
+                given = cls.fromisoformat(raw)
+            except (TypeError, ValueError):
+                raise ValueError(f"{label}: {'Datum' if kind == 'date' else 'Uhrzeit'} erwartet.") from None
+            return value if limits.exclude(given) else given
+
+        widget = Widget(read=read, disabled=disabled, on_change=on_change, args=tuple(args or ()), kwargs=kwargs)
+        wid, current = self._widget(kind, key, [label, value, limits.low, limits.high, step, help], value, widget)
+        self._field(
+            kind, wid, label, self._iso(current), help=help, disabled=disabled, label_visibility=label_visibility,
+            min=self._iso(limits.low), max=self._iso(limits.high), step=step,
+        )
+        return current
+
+    @staticmethod
+    def _iso(moment: date | time | None) -> str | None:
+        if moment is None:
+            return None
+        return moment.strftime("%H:%M") if isinstance(moment, time) else moment.isoformat()
+
     def number_input(
         self, label: str, min_value: Real | None = None, max_value: Real | None = None, value: Any = "min",
         step: Real | None = None, format: str | None = None, key: Any = None, help: str | None = None,
@@ -468,8 +561,9 @@ class Elements:
         self, label: str, options: Iterable[Any], *, selection_mode: str = "single", default: Any = None,
         format_func: Callable[[Any], Any] = str, key: Any = None, help: str | None = None,
         on_change: Callable | None = None, args: tuple | None = None, kwargs: dict | None = None,
-        disabled: bool = False, label_visibility: str = "visible",
+        disabled: bool = False, label_visibility: str = "visible", required: bool = False,
     ) -> Any:
+        del required  # the browser never takes the choice back
         if selection_mode != "single":
             raise NotImplementedError("st.segmented_control: several choices")
         choices = list(options)
@@ -695,6 +789,7 @@ def streamlit_module() -> ModuleType:
     module.stop = _stop
     module.fragment = _fragment
     module.cache_data = _cache_data
+    module.column_config = column_config
     module.components = SimpleNamespace(v2=SimpleNamespace(component=_component))
     return module
 

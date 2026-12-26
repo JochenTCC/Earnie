@@ -19,7 +19,10 @@ import sys
 from collections import OrderedDict
 from typing import Any, BinaryIO
 
-PAGES = {"setup": "ui.pages.page_setup_assistant", "house_config": "ui.pages.page_house_config"}
+PAGES = {
+    "setup": "ui.pages.page_setup_assistant", "house_config": "ui.pages.page_house_config",
+    "tariffs": "ui.pages.page_tariffs",
+}
 MAX_WINDOWS = 6
 _LENGTH = struct.Struct(">Q")
 
@@ -104,14 +107,17 @@ def _render(page: str) -> None:
 
 
 def _prepare() -> None:
-    """Our ``st`` and ``go`` in place of the packages, before the first page module is imported."""
+    """Our ``st``, ``altair`` and ``go`` in place of the packages, before the first page module is imported."""
     from ui import frontend
+    from ui.web.editor import altair
     from ui.web.editor.runtime import streamlit_module
 
-    if "streamlit" in sys.modules or "plotly" in sys.modules:
-        raise RuntimeError("Streamlit or Plotly is already loaded in the editor process.")
+    loaded = sorted({"streamlit", "plotly", "altair"} & set(sys.modules))
+    if loaded:
+        raise RuntimeError(f"Already loaded in the editor process: {loaded}")
     module = streamlit_module()
     sys.modules["streamlit"] = module
+    sys.modules["altair"] = altair  # Earnie-TarEd draws its price curves with it
     sys.modules["plotly"] = None  # an import that goes past ui.frontend fails here
     frontend.select_web(editor_st=module)
 

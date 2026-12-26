@@ -2,7 +2,7 @@
 // Editor pages: draws the tree of ui/web/editor/runtime.py and sends back what was changed.
 // Uses the helpers of app.js ($, api, draw, markdown, escapeHtml, show, upload).
 
-const EDITOR_PAGES = ['setup', 'house_config'];
+const EDITOR_PAGES = ['setup', 'house_config', 'tariffs'];
 const editor = {
   page: null, // shown and up to date; app.js clears it when the page is left
   window: Array.from(crypto.getRandomValues(new Uint32Array(4)), (n) => n.toString(36).padStart(7, '0')).join(''),
@@ -11,7 +11,7 @@ const editor = {
   running: false,
 };
 const ICONS = { ':material/help_outline:': '❔', ':material/menu_book:': '📖' };
-const CONTAINERS = new Set(['box', 'columns', 'column', 'expander', 'popover']);
+const CONTAINERS = new Set(['box', 'columns', 'column', 'expander', 'popover', 'tabs', 'tab']);
 
 for (const page of EDITOR_PAGES) {
   $('footer').insertAdjacentHTML('beforebegin', `<main id="${page}" class="editor" hidden>
@@ -116,12 +116,13 @@ function create(node) {
     element.open = Boolean(node.open);
     element.addEventListener('toggle', () => {
       if (element.node.live && element.open !== element.node.open) changed(element.node.id, element.open);
-      if (element.open) for (const chart of element.querySelectorAll('.js-plotly-plot')) window.Plotly.Plots.resize(chart);
+      if (element.open) fitCharts(element);
     });
     return element;
   }
   const element = document.createElement('div');
   element.className = `e-${node.t}`;
+  if (node.t === 'tabs') element.innerHTML = '<div class="segments" role="tablist"></div><div class="inner"></div>';
   return element;
 }
 
@@ -131,6 +132,7 @@ function update(element, node) {
   if (CONTAINERS.has(node.t)) {
     if (!before || attributes(before) !== attributes(node)) drawContainer(element, node, before);
     patch(element.querySelector(':scope > .inner') ?? element, node.c);
+    if (node.t === 'tabs') showTab(element, element.shown ?? 0);
     return element;
   }
   const same = before && attributes({ ...before, value: null }) === attributes({ ...node, value: null });
@@ -142,6 +144,29 @@ function update(element, node) {
   // A value typed while the answer was on its way wins; it is sent next.
   if (SET[node.t] && !(node.id in editor.pending)) SET[node.t](element, node.value);
   return element;
+}
+
+/** Show one tab. The buttons stay when only their labels change, so that the focus stays too. */
+function showTab(element, shown) {
+  const [bar, inner] = element.children;
+  element.shown = shown;
+  element.node.c.forEach((tab, index) => {
+    let button = bar.children[index];
+    if (!button) {
+      button = document.createElement('button');
+      button.type = 'button';
+      button.setAttribute('role', 'tab');
+      button.addEventListener('click', () => { showTab(element, index); fitCharts(element); });
+      bar.append(button);
+    }
+    button.innerHTML = markdown(tab.label);
+    button.setAttribute('aria-selected', String(index === shown));
+    inner.children[index].hidden = index !== shown;
+  });
+}
+/** A chart drawn while it was hidden has no width yet. */
+function fitCharts(element) {
+  for (const chart of element.querySelectorAll('.js-plotly-plot')) if (chart.offsetParent) window.Plotly.Plots.resize(chart);
 }
 
 function drawContainer(element, node, before) {
@@ -236,6 +261,127 @@ function drawSwitch(element, node) {
   input.disabled = Boolean(node.disabled);
   input.addEventListener('change', () => changed(node.id, input.checked));
 }
+function drawMoment(element, node) {
+  const input = field(element, node, `<input type="${node.t}" data-control="input">`);
+  for (const name of ['min', 'max', 'step']) if (node[name] !== undefined) input[name] = node[name];
+  input.addEventListener('change', () => {
+    const wrong = element.querySelector('.wrong');
+    if (input.value && input.validity.valid) { show(wrong, null); changed(node.id, input.value); return; }
+    show(wrong, node.t === 'time' ? `Nicht übernommen: Uhrzeit in Schritten von ${node.step / 60} Minuten erwartet.` : 'Nicht übernommen: Datum erwartet.');
+    input.value = element.node.value;
+  });
+}
+// --- tables -----------------------------------------------------------------------------------
+
+function cellText(column, value, gap) {
+  if (value === null) return gap ?? '';
+  if (column.kind === 'date') return new Date(`${String(value).slice(0, 10)}T12:00`).toLocaleDateString();
+  if (column.kind !== 'number' || typeof value !== 'number') return String(value);
+  const count = digits(column.format) ?? (column.step < 1 ? Math.round(-Math.log10(column.step)) : null);
+  return value.toLocaleString(undefined, column.whole ? { useGrouping: false } : count === null ? { maximumFractionDigits: 3 } : { minimumFractionDigits: count, maximumFractionDigits: count });
+}
+
+/** Order of the rows after a click on a heading; empty cells stay at the end. */
+function sortedRows(node, sort) {
+  const order = node.rows.map((_, index) => index);
+  const at = node.columns.findIndex((column) => column.id === sort?.id);
+  if (at < 0) return order;
+  const compare = (a, b) => (typeof a === 'number' && typeof b === 'number' ? a - b : String(a).localeCompare(String(b), undefined, { numeric: true }));
+  return order.sort((one, two) => {
+    const a = node.rows[one][at], b = node.rows[two][at];
+    if (a === null || b === null) return (a === null) - (b === null);
+    return sort.down ? compare(b, a) : compare(a, b);
+  });
+}
+
+const cellClass = (column) => (column.kind === 'number' ? 'digits' : column.kind === 'text' && !column.small ? 'long' : '');
+function drawTable(element, node) {
+  const { sort } = element, name = node.columns.findIndex((column) => column.kind === 'text');
+  const scrolled = element.querySelector('.wide')?.scrollLeft ?? 0;
+  const head = node.columns.map((column) => {
+    const sorted = sort?.id === column.id ? (sort.down ? 'descending' : 'ascending') : null;
+    return `<th class="${cellClass(column)}"${sorted ? ` aria-sort="${sorted}"` : ''}><button type="button" data-sort="${escapeHtml(column.id)}" data-control="sort-${escapeHtml(column.id)}" title="${escapeHtml(column.help ?? 'Sortieren')}">${escapeHtml(column.label)}${sorted ? (sort.down ? ' ↓' : ' ↑') : ''}</button></th>`;
+  }).join('');
+  const body = sortedRows(node, sort).map((index) => {
+    const row = node.rows[index];
+    const tick = node.selectable ? `<td class="tick"><input type="checkbox" data-row="${index}" data-control="row${index}" aria-label="${escapeHtml(`${row[name] ?? `Zeile ${index + 1}`} auswählen`)}"></td>` : '';
+    return `<tr>${tick}${node.columns.map((column, at) => `<td class="${cellClass(column)}">${escapeHtml(cellText(column, row[at], node.gap))}</td>`).join('')}</tr>`;
+  }).join('');
+  const all = node.selectable ? '<th class="tick"><input type="checkbox" data-all data-control="all" aria-label="Alle auswählen"></th>' : '';
+  element.innerHTML = `<div class="wide" tabindex="0"><table><thead><tr>${all}${head}</tr></thead><tbody>${body}</tbody></table></div>`;
+  element.firstChild.scrollLeft = scrolled;
+  for (const button of element.querySelectorAll('[data-sort]')) {
+    button.addEventListener('click', () => {
+      const ticks = node.selectable ? tickedRows(element) : null, id = button.dataset.sort;
+      element.sort = element.sort?.id !== id ? { id } : element.sort.down ? null : { id, down: true };
+      drawTable(element, element.node);
+      if (ticks) showTicks(element, ticks);
+      element.querySelector(`[data-control="${CSS.escape(button.dataset.control)}"]`).focus();
+    });
+  }
+  if (!node.selectable) return;
+  element.querySelector('table').onchange = (event) => {
+    if ('all' in event.target.dataset) for (const box of element.querySelectorAll('[data-row]')) box.checked = event.target.checked;
+    const rows = tickedRows(element);
+    showTicks(element, rows);
+    changed(node.id, rows);
+  };
+}
+const tickedRows = (element) => [...element.querySelectorAll('[data-row]:checked')].map((box) => Number(box.dataset.row)).sort((a, b) => a - b);
+function showTicks(element, rows) {
+  if (!element.node.selectable) return;
+  const boxes = [...element.querySelectorAll('[data-row]')], all = element.querySelector('[data-all]');
+  for (const box of boxes) {
+    box.checked = rows.includes(Number(box.dataset.row));
+    box.closest('tr').classList.toggle('ticked', box.checked);
+  }
+  all.checked = boxes.length > 0 && rows.length === boxes.length;
+  all.indeterminate = rows.length > 0 && !all.checked;
+}
+
+/** A table to edit: every change sends all rows. */
+function drawGrid(element, node) {
+  element.innerHTML = `<div class="wide cells"><table><thead><tr>${node.columns.map((column) => `<th>${escapeHtml(column.label)}</th>`).join('')}<th></th></tr></thead><tbody></tbody></table></div>
+    <p class="caption wrong" role="alert" hidden></p><p><button type="button" data-control="add">+ Zeile</button></p>`;
+  element.rowsShown = null;
+  element.querySelector('[data-control=add]').addEventListener('click', () => {
+    const rows = [...JSON.parse(element.rowsShown), element.node.columns.map(() => null)];
+    showGridRows(element, rows);
+    changed(node.id, rows);
+    element.querySelector('tbody tr:last-child input').focus();
+  });
+}
+function showGridRows(element, rows) {
+  const { columns, id } = element.node, body = element.querySelector('tbody');
+  const focused = element.contains(document.activeElement) ? document.activeElement.dataset.control : null;
+  element.rowsShown = JSON.stringify(rows);
+  body.innerHTML = rows.map((row, at) => `<tr>${row.map((value, index) => {
+    const column = columns[index], number = column.kind === 'number';
+    const limits = ['min', 'max'].filter((name) => column[name] !== undefined).map((name) => ` ${name}="${column[name]}"`).join('');
+    return `<td><input type="${number ? 'number' : 'text'}"${number ? ` step="${column.step ?? (column.whole ? 1 : 'any')}"${limits}` : ''} data-control="c${at}-${index}" aria-label="${escapeHtml(`${column.label}, Zeile ${at + 1}`)}" value="${escapeHtml(value ?? '')}"></td>`;
+  }).join('')}<td><button type="button" data-control="x${at}" aria-label="Zeile ${at + 1} löschen">✕</button></td></tr>`).join('');
+  [...body.rows].forEach((line, at) => {
+    line.querySelectorAll('input').forEach((input, index) => input.addEventListener('change', () => {
+      const now = JSON.parse(element.rowsShown), wrong = element.querySelector('.wrong');
+      if (!input.validity.valid) {
+        show(wrong, `Nicht übernommen: ${columns[index].whole ? 'ganze Zahl' : 'Zahl'} erwartet.`);
+        input.value = now[at][index] ?? '';
+        return;
+      }
+      show(wrong, null);
+      now[at][index] = input.value === '' ? null : columns[index].kind === 'number' ? input.valueAsNumber : input.value;
+      element.rowsShown = JSON.stringify(now);
+      changed(id, now);
+    }));
+    line.querySelector('button').addEventListener('click', () => {
+      const now = JSON.parse(element.rowsShown).filter((_, index) => index !== at);
+      showGridRows(element, now);
+      changed(id, now);
+    });
+  });
+  if (focused) element.querySelector(`[data-control="${CSS.escape(focused)}"]`)?.focus();
+}
+
 const choiceButtons = (element) => element.querySelectorAll('[data-option]');
 
 const DRAW = {
@@ -274,6 +420,15 @@ const DRAW = {
     if (node.max_chars) input.maxLength = node.max_chars;
     input.addEventListener('change', () => changed(node.id, input.value));
   },
+  textarea(element, node) {
+    const input = field(element, node, '<textarea rows="4" data-control="input"></textarea>');
+    if (node.placeholder) input.placeholder = node.placeholder;
+    input.addEventListener('change', () => changed(node.id, input.value));
+  },
+  date: drawMoment,
+  time: drawMoment,
+  table: drawTable,
+  grid: drawGrid,
   number(element, node) {
     const input = field(element, node, '<input type="number" data-control="input">');
     for (const name of ['min', 'max', 'placeholder']) if (node[name] !== undefined) input[name] = node[name];
@@ -302,7 +457,8 @@ const DRAW = {
   },
   multi(element, node) {
     element.innerHTML = `<fieldset><legend${node.label_shown ? ' class="unseen"' : ''}>${markdown(node.label)}${hint(node)}</legend>${hintText(node)}`
-      + node.options.map((option, index) => `<label class="switch"><input type="checkbox" data-option="${index}" data-control="o${index}"> <span>${markdown(option)}</span></label>`).join('')
+      + `<div class="${node.options.every((option) => option.length <= 10) ? 'levels' : ''}">` // weekdays, months
+      + node.options.map((option, index) => `<label class="switch"><input type="checkbox" data-option="${index}" data-control="o${index}"> <span>${markdown(option)}</span></label>`).join('') + '</div>'
       + (node.options.length ? '' : '<p class="caption">Keine Auswahl vorhanden.</p>') + '</fieldset>';
     wireHint(element);
     element.querySelector('fieldset').disabled = Boolean(node.disabled);
@@ -327,6 +483,11 @@ const SET = {
     const input = element.querySelector('[data-control=input]');
     if (!(input === document.activeElement && element.typing)) input.value = numberText(element.node, value);
   },
+  textarea(element, value) { SET.text(element, value); },
+  date(element, value) { SET.text(element, value); },
+  time(element, value) { SET.text(element, value); },
+  table(element, value) { showTicks(element, value); },
+  grid(element, value) { if (JSON.stringify(value) !== element.rowsShown) showGridRows(element, value); },
   select(element, value) {
     const input = element.querySelector('select'), node = element.node;
     if (value === null && input.options[0]?.value !== '') input.insertAdjacentHTML('afterbegin', `<option value="">${escapeHtml(node.placeholder ?? '— bitte wählen —')}</option>`);
@@ -337,9 +498,10 @@ const SET = {
   multi(element, value) { choiceButtons(element).forEach((input, index) => { input.checked = value.includes(element.node.options[index]); }); },
 };
 
+const TYPED = '.e-text, .e-textarea, .e-number, .e-date, .e-time';
 // Typed but not finished: an answer that arrives meanwhile must not overwrite it.
-document.addEventListener('input', (event) => { const element = event.target.closest('.e-text, .e-number'); if (element) element.typing = true; });
-document.addEventListener('change', (event) => { const element = event.target.closest('.e-text, .e-number'); if (element) element.typing = false; }, true);
+document.addEventListener('input', (event) => { const element = event.target.closest(TYPED); if (element) element.typing = true; });
+document.addEventListener('change', (event) => { const element = event.target.closest(TYPED); if (element) element.typing = false; }, true);
 
 // --- components with their own script (ui/horizon_bars_component.py) ---------------------------
 

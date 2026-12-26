@@ -7,7 +7,7 @@ Status: in work on branch `claude/epic-thompson-9aapz9` (decided 2026-12-25: sta
 - The daemon serves the UI (`ui/web/`), one process. The browser draws; there is no build step and no JavaScript framework.
 - Pages are rebuilt one at a time, each complete before the next. The Streamlit pages stay and share texts and rules with the web pages, so both can be compared and `main` can go on.
 - The **Monitor** is only in the expert version (`EARNIE_WEB_UI_EXPERT=1`). What a household needs from it moved to the web Cockpit: wallbox assignment, PV snow switch, plant notices.
-- The tariff editor of Earnie-TarEd (its own Streamlit UI, embedded in Earnie) is rebuilt too, on the branch of the same name in that repo. Otherwise Streamlit stays installed.
+- The tariff editor of Earnie-TarEd is part of it: embedded in Earnie, the released package (0.1.19) runs unchanged on `ui/web/editor/`. Its standalone page stays on Streamlit.
 - Scenario Explorer, price forecast (Dev) and the example house (`EARNIE_COCKPIT_DEMO`) stay Streamlit-only; none of them runs on the box.
 
 ## Start
@@ -37,7 +37,7 @@ The web UI listens before the daemon waits for the first values of the smart hom
 | – | Early test on a Raspberry Pi with 1 GB, before the largest page ([plan](web-ui-pi-test.md)) | prepared, not run |
 | 7 | House configurator (`page_house_config`), runs unchanged on `ui/web/editor/` | done 2026-12-26 |
 | 8 | Setup assistant (`page_setup_assistant`, runs unchanged on `ui/web/editor/`), first start without a configuration | done 2026-12-26 |
-| 9 | Tariffs (`page_tariffs`) and the Earnie-TarEd editor | open |
+| 9 | Tariffs (`page_tariffs`) with the embedded Earnie-TarEd editor, both run unchanged on `ui/web/editor/` | done 2026-12-26 |
 | 10 | Scenario configurator (`page_scenario_editor`): what the box needs of it | open |
 | 11 | Analysis of consumption and costs (`page_consumer_analysis`) | open |
 | 12 | Packaging: image without Streamlit, Plotly and `pyarrow`; Home Assistant ingress | open |
@@ -46,12 +46,14 @@ Memory after page 1 (PC lab, started with `EARNIE_UI=web`, right after a browser
 
 ## Editor pages
 
-The house configurator is 18,000 lines with about 800 Streamlit calls. Its page modules are not rebuilt, they run unchanged on a small replacement for Streamlit; pages 8 to 11 can use it too.
+The house configurator is 18,000 lines with about 800 Streamlit calls. Its page modules are not rebuilt, they run unchanged on a small replacement for Streamlit; pages 8 and 9 use it too, 10 and 11 can.
 
 | Part | Task |
 | --- | --- |
 | `ui/web/editor/state.py` | `st.session_state` with Streamlit's rules for widget values |
 | `ui/web/editor/runtime.py` | the calls the pages use; each adds a node to a tree |
+| `ui/web/editor/tables.py` | `dataframe` (with row selection), `data_editor`, `column_config` |
+| `ui/web/editor/altair.py` | stands in for `altair`: the line charts of Earnie-TarEd, drawn with Plotly |
 | `ui/web/editor/worker.py` | the process that runs the pages |
 | `ui/web/editor/client.py` | the daemon's side: starts, asks and ends that process |
 | `ui/web/static/editor.js` | draws the tree, changes only what is different, sends back changed values |
@@ -60,8 +62,10 @@ The house configurator is 18,000 lines with about 800 Streamlit calls. Its page 
 - **In the worker**, `import streamlit` gives the replacement and `import plotly` fails; charts take `go` from `ui.frontend`. A call or parameter that is not covered raises and is shown on the page. A new page usually needs a few more calls in `runtime.py`.
 - **Input:** one session per browser window, as in Streamlit; a reload starts anew. When the process ended in the meantime, the last input is not saved and the page says so. A saved change is used by the next planning run (no extra run is requested), as in Streamlit.
 - **Fragments** run as a whole page, `run_every` is refused.
-- **Differences to the Streamlit page:** a number outside its limits is refused with the limits named; the help texts open on a click, so they work on a phone.
-- **Tests:** `tests/test_web_editor_parity.py` runs the existing AppTests of the page on the replacement, `tests/test_web_editor.py` covers rules and process. A new editor page adds its AppTests to the groups there.
+- **Differences to the Streamlit page:** a number outside its limits is refused with the limits named; the help texts open on a click, so they work on a phone; a time is refused when it is not on a full step (15 minutes).
+- **Tables** are sorted in the browser only. A table to edit sends all its rows; its value in `st.session_state` is these rows, not Streamlit's list of changes.
+- **Earnie-TarEd** is pinned by tag. After raising the tag, run its UI tests (`tests/test_ui_embed.py` there) with `-p tests.web_editor_apptest`; Earnie's own group `tariffs` covers the embedded page.
+- **Tests:** `tests/test_web_editor_parity.py` runs the existing AppTests of the page on the replacement, `tests/test_web_editor.py` covers rules and process, `tests/test_web_editor_tables.py` tables and curves. A new editor page adds its AppTests to the groups there.
 
 ## Rules for a page
 

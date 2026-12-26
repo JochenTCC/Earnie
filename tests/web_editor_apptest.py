@@ -13,13 +13,16 @@ from types import ModuleType, SimpleNamespace
 from typing import Any
 
 from ui import frontend
-from ui.web.editor import runtime
+from ui.web.editor import altair, runtime
 
 _MODULE = runtime.streamlit_module()
 _formats: dict[str, Callable[[Any], Any]] = {}
+_frames: dict[str, Any] = {}
 _KINDS = {
     "text_input": "text", "number_input": "number", "selectbox": "select", "multiselect": "multi",
     "segmented_control": "segments", "button_group": "segments", "file_uploader": "file", "plotly_chart": "chart",
+    "vega_lite_chart": "chart", "arrow_vega_lite_chart": "chart", "dataframe": "table", "text_area": "textarea",
+    "date_input": "date", "time_input": "time", "tabs": "tab",
     "vertical": "box", "column": "column",
 }
 _NOTICES = ("info", "success", "warning", "error")
@@ -44,6 +47,18 @@ def _remember_formats() -> None:
 
     runtime.Elements._choice = recorded_choice
     runtime.Elements.multiselect = recorded_multi
+
+
+def _remember_frames() -> None:
+    """The browser gets formatted columns; a test reads the frame of the page, with its index."""
+    dataframe = runtime.Elements.dataframe
+
+    def recorded(self, data=None, **kwargs):
+        value = dataframe(self, data, **kwargs)
+        _frames[self._children()[-1]["id"]] = data
+        return value
+
+    runtime.Elements.dataframe = recorded
 
 
 class Element:
@@ -84,6 +99,8 @@ class Element:
 
     @property
     def value(self) -> Any:
+        if self._node["t"] == "table":
+            return _frames[self._node["id"]]
         if self._node["t"] == "metric":
             return self._node["value"]
         if "id" not in self._node or self._node["t"] == "expander":
@@ -106,6 +123,8 @@ class Element:
             raw: Any = [self._option_text(item) for item in value]
         elif "options" in self._node and value is not None:
             raw = self._option_text(value)
+        elif self._node["t"] in ("date", "time"):
+            raw = value.isoformat()
         else:
             raw = value
         return self._change(raw, value)
@@ -293,9 +312,10 @@ def _install() -> None:
     testing, v1 = ModuleType("streamlit.testing"), ModuleType("streamlit.testing.v1")
     v1.AppTest = AppTest
     _MODULE.__path__ = []  # a package: `streamlit.testing.v1` is found below it
-    sys.modules.update({"streamlit": _MODULE, "streamlit.testing": testing, "streamlit.testing.v1": v1})
+    sys.modules.update({"altair": altair, "streamlit": _MODULE, "streamlit.testing": testing, "streamlit.testing.v1": v1})
     frontend.select_web(editor_st=_MODULE)
     _remember_formats()
+    _remember_frames()
 
 
 _install()
