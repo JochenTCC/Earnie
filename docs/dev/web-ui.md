@@ -85,7 +85,7 @@ Decided 2026-12-26: a page that needs too much memory and is not tied to the run
 | Analysis | no: only looks back, but reads the log on the box | editor process, the most of all |
 | Monitor (expert version only) | no | in the daemon, about 25 MB more, stay until the restart |
 
-All editor pages share one process: 85 to 105 MB with one of the configuration pages, 145 to 170 MB with the analysis, up to 225 MB for a moment. It ends 15 minutes after the last input and is the first to go when memory runs out. Nothing is moved before the test on the Pi has shown what is free. If it is too much, the analysis goes first, then the house configurator and the setup assistant; the configuration pack already carries a configuration prepared elsewhere to the box. The monthly price and the choice of tariff then still need a small form in the daemon.
+All editor pages share one process: 85 to 105 MB with one of the configuration pages, 145 to 220 MB with the analysis (it keeps a year of quarter hours; how much that is depends on the log), 225 MB at most. It ends 15 minutes after the last input and is the first to go when memory runs out. Nothing is moved before the test on the Pi has shown what is free. If it is too much, the analysis goes first, then the house configurator and the setup assistant; the configuration pack already carries a configuration prepared elsewhere to the box. The monthly price and the choice of tariff then still need a small form in the daemon.
 
 ## Rules for a page
 
