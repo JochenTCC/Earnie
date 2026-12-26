@@ -717,6 +717,8 @@ Die folgenden Felder gelten, wenn der Block gesetzt ist und `enabled: true` enth
 - **Vor der geplanten Ankunft:** Der Connect-Zeitpunkt bleibt die Ankunftsstunde (kein „ab jetzt“).
 - **Auto nicht angesteckt:** Der **aktuelle** Viertelstunden-Slot bleibt ohne Ladeplan und ohne Live-Sollwert. Zukünftige Slots darf Earnie weiter planen.
 
+**Steckersignal ohne neuen Wert:** Bleibt der Push aus, gilt der zuletzt gemeldete Stand (angesteckt oder abgesteckt) ohne Zeitgrenze weiter, auch nach einem Neustart. Ein gemeldetes `0` zählt sofort als abgesteckt. Kommt statt `1` oder `0` ein unlesbarer Text, gilt der letzte Stand noch 5 Minuten. Danach hat das Signal keinen Wert, ebenso wenn noch nie einer ankam (bei Loxone auch, solange seit der Einrichtung noch kein Auto angesteckt war): Earnie plant dann wie ohne angestecktes Auto, und das `earnie.log` warnt mit „Steckersignal … ohne Wert“ und dem Namen des Signals.
+
 Entwickler-Spec: [ev-return-prognosis.md](../dev/done/ev-return-prognosis.md).
 
 Ladeziel in kWh (vereinfacht; die Akkukapazität stammt aus Live-EHAL, wenn gebunden):

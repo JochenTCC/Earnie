@@ -70,6 +70,7 @@ from integrations.ehal_live_ops import (  # noqa: F401 — façade re-exports
     map_ess_setpoints,
     normalize_loxone_time_to_unix,
     publish_setpoint_traced,
+    push_value_never_sent,
     read_absent_mode,
     read_consumer_meter_kw,
     read_generic_value,

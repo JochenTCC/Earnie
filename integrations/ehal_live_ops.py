@@ -26,6 +26,13 @@ def read_generic_value(address: str) -> Optional[float]:
     return loxone_client.fetch_loxone_generic_value(address)
 
 
+def push_value_never_sent(address: str) -> bool:
+    """Whether a read 0 is only assumed: the hub never sent this signal while its link is up."""
+    from integrations import loxone_client
+
+    return loxone_client.push_value_never_sent(address)
+
+
 def read_optional_temp_c(io_name: str) -> float | None:
     """Optional temperature °C from a live address (Loxone push)."""
     name = str(io_name or "").strip()

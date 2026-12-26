@@ -177,6 +177,35 @@ def _immediate_minimum_fields(
     }
 
 
+def _read_plugged_in(consumer: dict, plug_name: str) -> bool | None:
+    """Plug state from the mapped signal; ``None`` (logged) when it has no value.
+
+    The push inbox holds the last plug state without a time limit, also over a restart. No
+    value therefore means a signal that never arrived or cannot be read, not a short dropout.
+    With a link the inbox assumes 0 for a signal that never arrived; here that is no value.
+    The inbox rule itself stays: the wallbox assignment needs that 0 to see the first plug-in.
+    """
+    value = ehal_live.read_generic_value(plug_name)
+    if value is None or (value == 0 and ehal_live.push_value_never_sent(plug_name)):
+        logger.warning(
+            "%s: Steckersignal '%s' ohne Wert – Earnie plant wie ohne angeschlossenes Auto.",
+            consumer.get("name") or consumer.get("id"),
+            plug_name,
+        )
+        return None
+    return int(round(float(value))) == 1
+
+
+def _name_missing_plug_value(ctx: dict, plugged_in: bool | None) -> dict:
+    """The context of an absent car; without a plug value its label says so, not „absent“."""
+    if plugged_in is not None:
+        return ctx
+    label = str(ctx["source_label"])
+    for claim in ("nicht angeschlossen", "abwesend"):
+        label = label.replace(claim, "Steckersignal ohne Wert")
+    return {**ctx, "plug_unknown": True, "source_label": label}
+
+
 def fetch_loxone_charging_context(
     consumer: dict,
     horizon_start: datetime,
@@ -188,18 +217,17 @@ def fetch_loxone_charging_context(
         plugged_in = False  # not assigned: at no wallbox yet (multi-EV M4, D8)
     else:
         plug_name = marker_sens_evcs_connected(consumer)
-        plugged_val = (
-            ehal_live.read_generic_value(plug_name) if plug_name else None
-        )
-        plugged_in = plugged_val is not None and int(round(float(plugged_val))) == 1
+        plugged_in = _read_plugged_in(consumer, plug_name) if plug_name else False
     if not plugged_in:
         if sched.get("forecast_when_absent"):
-            return _loxone_absent_forecast_context(
+            absent = _loxone_absent_forecast_context(
                 consumer,
                 horizon_start,
                 open_cycle_deadline=open_cycle_deadline,
             )
-        return _loxone_inactive_context("loxone (nicht angeschlossen)")
+        else:
+            absent = _loxone_inactive_context("loxone (nicht angeschlossen)")
+        return _name_missing_plug_value(absent, plugged_in)
     if _cc().loxone_reports_charge_complete(consumer):
         return _loxone_plugged_in_complete_context()
     ready_raw = _facade_loxone_ready_raw(consumer)
@@ -276,12 +304,26 @@ def _config_path_with_plugged_in(
         plug_name = marker_sens_evcs_connected(consumer)
         if not plug_name:
             return result
-        plugged_val = ehal_live.read_generic_value(plug_name)
-        plugged_in = plugged_val is not None and int(round(float(plugged_val))) == 1
+        plugged_in = _read_plugged_in(consumer, plug_name)
     if plugged_in:
         out = dict(result)
         out["plugged_in"] = True
         return out
+    absent = _config_path_absent_context(
+        result, consumer, sched, horizon_start, ready_raw, open_cycle_deadline
+    )
+    return _name_missing_plug_value(absent, plugged_in)
+
+
+def _config_path_absent_context(
+    result: dict,
+    consumer: dict,
+    sched: dict,
+    horizon_start: datetime,
+    ready_raw: str | float | None,
+    open_cycle_deadline: datetime | None,
+) -> dict:
+    """Config path without a plugged-in car: forecast of the next charge, or inactive."""
     if not sched.get("forecast_when_absent"):
         return _loxone_inactive_context("config (nicht angeschlossen)")
     target_kwh = float(result.get("target_kwh") or 0.0)

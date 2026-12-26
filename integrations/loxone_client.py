@@ -291,6 +291,19 @@ def _log_unbound_push_read(
     )
 
 
+def push_value_never_sent(io_name: str) -> bool:
+    """Whether the inbox assumes 0 for this signal because the hub never sent a value."""
+    from ehal.loxone_push_source import resolve_push_binding
+    from runtime_store.ehal_push_inbox import STATE_ZERO_ASSUMED_NEVER, read_push_value
+
+    name = str(io_name or "").strip()
+    binding = resolve_push_binding(name)
+    if binding is None and not _looks_like_ehal_id(name):
+        return False
+    _value, state = read_push_value(name if binding is None else binding.ehal_id)
+    return state == STATE_ZERO_ASSUMED_NEVER
+
+
 def fetch_loxone_generic_value(io_name: str) -> Optional[float]:
     """Numeric live read from the VO push inbox only (no hub poll).
 
