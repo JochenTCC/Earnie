@@ -1,13 +1,4 @@
-"""Warn when a battery's live power limit is Earnie's own setpoint read back.
-
-With ``limits_from_live`` the plan takes ``get_ess_max_charge_power`` /
-``get_ess_max_discharge_power`` as the device's limits. If the smarthome feeds them from the
-register (or Merker) that ``set_ess_*_power_limit`` writes, Earnie plans one cycle later with
-its own setpoint as the device maximum: a discharge limit of 0 for a hold then blocks the
-battery. Detection: over ``MIN_MATCHES`` cycles in a row the read limit equals the limit
-written the cycle before, and it followed at least one change. A static limit never changes,
-and a derating by the device is read before Earnie writes it. It only warns, the plan stays.
-"""
+"""Warns when a battery's live power limit is Earnie's own setpoint read back."""
 from __future__ import annotations
 
 import logging
@@ -16,7 +7,6 @@ from dataclasses import dataclass
 import config
 from integrations.loxone_ess_setpoints import ess_c1_kind_values
 
-# The cycle's log lines keep the daemon's logger name (dump workflow, caplog tests).
 logger = logging.getLogger("main")
 
 MIN_MATCHES = 4
@@ -36,8 +26,6 @@ def _same(a: float, b: float) -> bool:
 
 @dataclass
 class _Track:
-    """One direction of the primary battery over the cycles of this process."""
-
     written: float | None = None
     read: float | None = None
     matches: int = 0
@@ -45,7 +33,6 @@ class _Track:
     active: bool = False
 
     def note(self, read: float | None, written: float | None) -> bool:
-        """This cycle's read limit and the limit written after it (kW); True while it is an echo."""
         if read is None or self.written is None or not _same(read, self.written):
             self.matches, self.followed_change, self.active = 0, False, False
         else:
@@ -100,7 +87,6 @@ def _read_limits_kw(battery: dict, telemetry: dict | None) -> dict[str, float | 
 
 
 def _written_limits_kw(control, battery: dict, telemetry: dict | None) -> dict[str, float | None]:
-    """Limits this cycle sent for the primary battery, the same values on every backend."""
     from settings.ess_limits_resolve import apply_effective_ess_limits
 
     values = dict(

@@ -1,8 +1,6 @@
-"""Savings forecast and persistence of the cycle (P15, P16).
+"""Savings forecast and persistence of the cycle.
 
-Run state, history, display snapshot, savings ledger, cap report and the recorder line.
-Module attributes are looked up at call time (``run_state.save_run_state`` and others):
-tests and the EarlyStart runner patch them there.
+Patch points: module attributes such as ``run_state.save_run_state``, looked up at call time.
 """
 from __future__ import annotations
 
@@ -39,7 +37,6 @@ from runtime_store import (
 from runtime_store.cycle_timing import CycleTimer
 from runtime_store.live_display_loader import serialize_planning_window
 
-# The cycle's log lines keep the daemon's logger name (dump workflow, caplog tests).
 logger = logging.getLogger("main")
 
 
@@ -51,11 +48,6 @@ def _save_no_plan_snapshot(
     *,
     reason: str = live_optimization_debug.NO_PLAN_AUTOMATIK,
 ) -> None:
-    """Chart 1 of a cycle without a chart plan: replace the last plan by "kein Plan".
-
-    ``reason``: ``NO_PLAN_AUTOMATIK`` (no optimal solve) or ``NO_PLAN_FORECAST_FAILED``
-    (plan sent, but its chart / forecast simulation failed).
-    """
     try:
         live_optimization_debug.save_debug_snapshot(
             live_optimization_debug.build_no_plan_payload(
@@ -80,7 +72,7 @@ def _save_no_plan_snapshot(
 
 
 def save_import_cap_report(report: dict | None) -> None:
-    """Latest plan's cap report for the Monitor page; a failure is logged, never fatal."""
+    """Save the latest plan's cap report for the Monitor page; a failed save is logged, never raised."""
     from runtime_store import import_cap_report_store
 
     try:
@@ -122,12 +114,10 @@ def forecast_savings(
     current_soc,
     closed_interval: dict | None,
 ) -> SavingsForecast:
-    """P15: savings of the sent plan against the baselines (no own solve)."""
+    """Savings of the sent plan against the baselines."""
     milp_plan = solved.milp_plan
     savings_snapshot = None
     savings_info = None
-    # Chart 1 and the forecast show the plan that was sent (no own solve). The Automatik
-    # fallback without an optimal solve has none: no chart plan, no forecast, no other solve.
     horizon_schedule = (
         milp_plan.get(HORIZON_SCHEDULE_KEY) if isinstance(milp_plan, dict) else None
     )
@@ -153,9 +143,7 @@ def forecast_savings(
                     horizon_schedule=horizon_schedule,
                     horizon_targets_kwh=prepared.consumer_remaining,
                     charging_contexts=prepared.charging_contexts,
-                    # The plan's batteries: live power limits bind the baselines too (not the reserve).
                     battery_params=prepared.battery_params,
-                    # Heat pumps, pools, rods: BL Ziel delivers the plan's energy in the plan's window.
                     plan_energy_ids=milp_plan.get(HEAT_STORE_PLANNED_KEY, ()),
                 )
                 savings_snapshot = optimizer.build_savings_snapshot(savings_info)
@@ -188,7 +176,7 @@ def persist_cycle(
     savings: SavingsForecast,
     outputs: CycleOutputs,
 ) -> None:
-    """P16: cons_data, run state, display snapshot, history, ledger, cap report, recorder."""
+    """Persist cons_data, run state, display snapshot, history, ledger, cap report and recorder line."""
     if not run.out_of_band:
         _record_cons_data(measured, outputs.pv_delta)
     consumption_snapshot = _consumption_snapshot(measured)
@@ -212,7 +200,6 @@ def persist_cycle(
 
 
 def _record_cons_data(measured: LiveMeasurement, pv_delta: float) -> None:
-    """Measured loads into cons_data (regular runs only); a failure is logged."""
     try:
         written = cons_data_store.record_and_maybe_flush(
             total_kw=measured.total_kw,
@@ -230,7 +217,6 @@ def _record_cons_data(measured: LiveMeasurement, pv_delta: float) -> None:
 
 
 def _consumption_snapshot(measured: LiveMeasurement) -> dict | None:
-    """Consumption snapshot for the production log; ``None`` without (or with dead) telemetry."""
     consumption_snapshot = None
     if measured.live_power:
         consumption_snapshot = live_consumption.build_consumption_snapshot(
@@ -258,10 +244,6 @@ def _save_cycle_outputs(
     outputs: CycleOutputs,
     consumption_snapshot: dict | None,
 ) -> None:
-    """Run payload, decision sample, run state, display snapshot, history and ledger.
-
-    One ``try``: a failure skips everything after it (e.g. no ``k_act`` in row 0).
-    """
     try:
         run_payload = _run_payload(
             run,
@@ -282,8 +264,6 @@ def _save_cycle_outputs(
                 soc_percent=float(outputs.current_soc),
                 soc_percent_by_ess=inputs.soc_by_id or None,
             )
-        # A failed save must not skip the display snapshot below: without it Chart 1
-        # would keep the previous cycle's plan as the current one.
         _save_run_state(run_payload)
         _save_display_snapshot(
             run_payload,
@@ -296,7 +276,6 @@ def _save_cycle_outputs(
             optimization_history.append_production_run(run_payload)
         except OSError as exc:
             logger.warning("optimization_history: Anhängen fehlgeschlagen: %s", exc)
-        # Savings ledger (Ledger P5): books the slot closed by this cycle; never raises.
         savings_ledger_daemon.on_cycle(outputs.closed_interval, run_payload)
     except Exception as e:
         logger.warning("Durchlauf konnte nicht vollständig gespeichert werden: %s", e)
@@ -315,7 +294,6 @@ def _run_payload(
     outputs: CycleOutputs,
     consumption_snapshot: dict | None,
 ) -> dict:
-    """Production log entry of this cycle (run state, history, display snapshot, ledger)."""
     current_market_item = prepared.optimization_matrix[0]
     if "k_act" not in current_market_item:
         raise KeyError(
@@ -376,7 +354,6 @@ def _run_payload(
 def _ess_limit_echo(
     control: ControlDecision, prepared: PreparedPlan, writes: SetpointWrites
 ) -> list[str]:
-    """Directions whose live battery limit is Earnie's own setpoint; a failed check is logged."""
     from live_cycle import ess_limit_echo
 
     sent = writes.ehal_writes is not None or writes.loxone_writes is not None
@@ -388,11 +365,6 @@ def _ess_limit_echo(
 
 
 def _shadow_battery_limits(battery_params) -> dict | None:
-    """Savings ledger v4: the plan battery's limits for the shadow plant; ``None`` without one.
-
-    Without a plant battery (house batteries with different control modes) the entry carries
-    no limits; the cycle is still saved and logged.
-    """
     shadow_battery_limits = None
     try:
         shadow_battery_limits = plan_battery_limits(battery_params)
@@ -414,7 +386,6 @@ def _run_payload_plan(
     outputs: CycleOutputs,
     consumption_snapshot: dict | None,
 ) -> dict:
-    """Plan, consumer and measurement part of the run payload (after the price / PV part)."""
     return {
         "forecast_consumption_kw": round(
             float(prepared.optimization_matrix[0]["expected_p_act"]), 3
@@ -451,7 +422,6 @@ def _run_payload_plan(
 
 
 def _save_run_state(run_payload: dict) -> None:
-    """Run state file; a failure is logged. A saved successful run counts for the usage ping."""
     run_state_saved = False
     try:
         run_state.save_run_state(run_payload)
@@ -466,7 +436,6 @@ def _save_run_state(run_payload: dict) -> None:
 
 
 def _known_cloud_cover() -> dict[str, float]:
-    """Cloud cover for the sky in the Cockpit; a failure must not cost the plan its snapshot."""
     from datetime import datetime, timezone
 
     from data.outdoor_forecast import known_cloud_cover_pct
@@ -485,7 +454,6 @@ def _save_display_snapshot(
     optimization_matrix: list,
     planning_window,
 ) -> None:
-    """Chart 1 snapshot: the sent plan, or "kein Plan" (no solve / failed forecast)."""
     savings_info = savings.savings_info
     if savings_info:
         try:
@@ -522,8 +490,6 @@ def _save_display_snapshot(
                 "live_optimization_debug: Snapshot konnte nicht gespeichert werden: %s",
                 exc,
             )
-            # Same as a failed forecast: the previous cycle's plan must not stay
-            # in Chart 1 as the current one.
             _save_no_plan_snapshot(
                 run_payload,
                 current_soc,
@@ -536,8 +502,6 @@ def _save_display_snapshot(
             run_payload, current_soc, optimization_matrix, planning_window
         )
     else:
-        # The plan was sent but its chart / forecast simulation failed: without a
-        # snapshot Chart 1 would keep showing the previous cycle's plan as current.
         _save_no_plan_snapshot(
             run_payload,
             current_soc,
@@ -555,7 +519,6 @@ def _finish_recording(
     recorder_token,
     cap_report: dict | None,
 ) -> None:
-    """Recorder line with the converted mode, flags and solve log; a failure is logged."""
     try:
         immediate = any(
             bool((ctx or {}).get("immediate_charge"))

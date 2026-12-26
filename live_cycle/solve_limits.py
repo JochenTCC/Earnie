@@ -1,4 +1,4 @@
-"""Limits of this cycle's MILP solves: speed of the device and time before the tick."""
+"""Limits of this cycle's MILP solves."""
 from __future__ import annotations
 
 import logging
@@ -8,18 +8,13 @@ from optimizer.live_solve import HARD_LIMIT_SEC, LiveSolveLimits, limits_for_dev
 from optimizer.start_scheduler import other_phases_sec
 from runtime_store import cycle_duration_stats
 
-# The cycle's log lines keep the daemon's logger name (dump workflow, caplog tests).
 logger = logging.getLogger("main")
 
 _cap_warned = False
 
 
 def current_limits() -> LiveSolveLimits:
-    """Limits from the measured solver index and the measured cycles of this platform.
-
-    Until the index is measured (first cycle on a device) the times of the reference device
-    apply, as on every device before the index existed.
-    """
+    """MILP solve limits from the measured solver index and cycle times of this platform."""
     platform = cycle_duration_stats.platform_info()["id"]
     measured = solver_index.load(platform)
     try:

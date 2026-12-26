@@ -1,8 +1,6 @@
-"""Input phases of the cycle (P0–P9): run start, inputs, SoC plausibility, consumers, recorder.
+"""Input phases of the cycle: run start, inputs, SoC plausibility, consumers, recorder.
 
-Module attributes are looked up at call time (``ehal_live.read_ess_soc``,
-``tared_live_market.fetch_live_day_ahead_prices``, ``thermal_targets.…``): tests and the
-EarlyStart runner patch them there.
+Patch points: module attributes such as ``ehal_live.read_ess_soc``, looked up at call time.
 """
 from __future__ import annotations
 
@@ -42,16 +40,13 @@ from runtime_store.soc_plausibility import (
 )
 from version import __version__
 
-# The cycle's log lines keep the daemon's logger name (dump workflow, caplog tests).
 logger = logging.getLogger("main")
 
-# Wait after a cycle that aborted before planning (no SoC / no prices yet). Not shorter than
-# the HA push interval (10 s): a retry cannot see newer inputs earlier.
 ABORTED_CYCLE_RETRY_SEC = 30.0
 
 
 def begin_cycle_run(run_trigger: str, timing: CycleTimer, tick: datetime | None) -> CycleRun:
-    """P0: reload the config and fix how this cycle runs."""
+    """Reload the config and return how this cycle runs."""
     config.reload_config()
     config.require_runtime_params_loaded()
     return CycleRun(
@@ -91,10 +86,7 @@ def log_cycle_banner(run: CycleRun) -> None:
 
 
 def read_cycle_inputs(run: CycleRun) -> CycleInputs | None:
-    """P1–P6: profile month, SoC, planning window, prices and matrix, live snapshot, snow.
-
-    ``None``: the cycle aborts before planning (the reason is logged here).
-    """
+    """SoC, planning window, matrix, live snapshot and snow; ``None``: abort before planning (logged)."""
     try:
         profile_manager.check_and_update_profile_if_new_month()
     except profile_manager.ConsumptionProfileUnavailableError as exc:
@@ -134,11 +126,6 @@ def read_cycle_inputs(run: CycleRun) -> CycleInputs | None:
 
 
 def _apply_cockpit_inputs(timing: CycleTimer) -> None:
-    """P1a: reconcile the Cockpit inputs with the smarthome and install the overlay (D4).
-
-    Before every read of the four inputs in this cycle (deadlines, limit, charge-now floor,
-    absence), so the whole cycle sees one decision.
-    """
     from integrations import cockpit_inputs_live
 
     with timing.phase("ehal_read"):
@@ -146,7 +133,6 @@ def _apply_cockpit_inputs(timing: CycleTimer) -> None:
 
 
 def _read_soc(timing: CycleTimer) -> tuple[Any, dict | None] | None:
-    """P2: SoC and SoC by ESS id; ``None`` aborts the cycle (no SoC yet)."""
     with timing.phase("ehal_read"):
         current_soc = ehal_live.read_ess_soc()
         if current_soc is None:
@@ -164,7 +150,6 @@ def _read_soc(timing: CycleTimer) -> tuple[Any, dict | None] | None:
 
 
 def _read_planning_window():
-    """P3: live planning window of this cycle (logged)."""
     config.is_sunrise_planning_horizon()
     planning_window = profile_manager.compute_live_planning_window()
     logger.info(
@@ -180,11 +165,6 @@ def _read_planning_window():
 
 
 def _build_planning_matrix(timing: CycleTimer, planning_window):
-    """P4: prices and planning matrix.
-
-    ``(optimization_matrix, pv_api_status, sunrise_soc_min_index, pv_forecast_kw_for_log)``,
-    or ``None`` when the cycle aborts (no prices, no PV forecast or consumption profile).
-    """
     with timing.phase("prices_matrix"):
         market_data = tared_live_market.fetch_live_day_ahead_prices(planning_end=planning_window.end)
         if not market_data:
@@ -231,16 +211,10 @@ def _log_pv_forecast_status(pv_api_status: dict) -> None:
 
 
 def _apply_live_snapshot(optimization_matrix: list) -> tuple[dict | None, dict[str, float], list]:
-    """P5: live power into matrix row 0 when the snapshot is accepted.
-
-    ``(live_power, flex_kw_for_matrix, optimization_matrix)``; the matrix is the input one
-    when there is no live power or the snapshot is rejected (reason logged).
-    """
     live_power = ehal_live.read_live_power_kw()
     flex_kw_for_matrix: dict[str, float] = {}
     if live_power:
         if ehal_live.is_ehal_network_backend():
-            # HA: the measured consumers leave the base load.
             flex_kw_for_matrix = ehal_live.fetch_network_flex_live_kw(
                 config.get_flexible_consumers()
             )
@@ -282,7 +256,6 @@ def _apply_live_snapshot(optimization_matrix: list) -> tuple[dict | None, dict[s
 
 
 def _planning_baseload_kw(snapshot: dict) -> float | None:
-    """Base load for slot 0 from the last minutes; ``None`` keeps the forecast (logged)."""
     baseload_kw = live_consumption.steady_baseload_kw(
         snapshot,
         power_interval_sampler.recent_samples(live_consumption.STEADY_BASELOAD_WINDOW_SEC),
@@ -305,7 +278,7 @@ def _planning_baseload_kw(snapshot: dict) -> float | None:
 
 
 def plausible_soc(inputs: CycleInputs, plausibility_interval: dict | None):
-    """P7: SoC to plan with — the reported one, unless the history shows a bad reading."""
+    """SoC to plan with [%]: the reported one, unless the history shows a bad reading."""
     current_soc = inputs.reported_soc
     reported_soc = float(current_soc)
     prev_logged_soc, history_rows = _load_soc_history()
@@ -334,22 +307,18 @@ def plausible_soc(inputs: CycleInputs, plausibility_interval: dict | None):
     return current_soc
 
 
-# An older last row (Earnie was off) says nothing about the SoC of today.
 _SOC_HISTORY_MAX_AGE_SEC = 2 * optimization_schedule.QUARTER_HOUR_SECONDS
 
 
 def _history_row_age_sec(row: dict) -> float:
-    """Age of a logged row; infinite without a readable time."""
     instant = log_entry_instant(row.get("_raw") or row)
     return math.inf if instant is None else elapsed_sec(datetime.now(), instant)
 
 
 def _load_soc_history() -> tuple[Any, list]:
-    """Last logged SoC and the last history rows; ``(None, [])`` skips the check."""
     try:
         history_rows = optimization_history.recent_history_rows()
     except OSError as exc:
-        # The cycle still plans with the reported SoC; only the plausibility check is lost.
         logger.warning(
             "SoC-Plausibilität entfällt in diesem Zyklus: %s",
             exc,
@@ -367,7 +336,6 @@ def _consecutive_reported(
     plausibility_interval: dict | None,
     prev_logged_soc,
 ) -> tuple[int, bool]:
-    """Cycles in a row that reported this SoC, and whether the closed interval confirms it."""
     history_raw = [
         (row.get("_raw") or row)
         for row in history_rows
@@ -415,11 +383,9 @@ def _log_soc_check(
 
 
 def resolve_consumers(inputs: CycleInputs) -> ConsumerSetup:
-    """P8: EV assignment, live consumers, absent mode, daily targets, thermal state (logged)."""
+    """EV assignment, live consumers, absent mode, daily targets and thermal state."""
     optimization_matrix = inputs.optimization_matrix
     current_hour = planning_now().hour
-    # Dynamic EV assignment before any consumer is read: assigned cars are planned with
-    # their wallbox, unassigned ones are not planned (multi-EV M3).
     ev_assignment_live.tick()
     targets = consumer_targets.resolve_consumer_daily_targets(matrix=optimization_matrix)
     if ehal_live.is_ehal_network_backend():
@@ -467,7 +433,6 @@ def resolve_consumers(inputs: CycleInputs) -> ConsumerSetup:
 def _collect_thermal_state(
     optimization_matrix: list, live_consumers: list, targets: dict, house_profile: dict
 ) -> list:
-    """Thermal observability of the live consumers plus the heat storages."""
     baseline_targets = consumer_targets.resolve_historical_baseline_targets_kwh(
         matrix=optimization_matrix,
     )
@@ -476,7 +441,6 @@ def _collect_thermal_state(
         live_consumers,
         active_targets_kwh=targets,
         baseline_targets_kwh=baseline_targets,
-        # Same hours as the pool's RC target and Live store: one memoized plan per cycle.
         horizon=thermal_rc_horizon_hours(optimization_matrix),
     )
     thermal_observability.extend(
@@ -503,7 +467,6 @@ def _log_thermal_observability(thermal_observability: list) -> None:
 
 def _log_thermal_item(item: dict) -> None:
     _rc = item.get("readings_c") or {}
-    # Optional °C may be None (missing live Ist / heat_storage uses temp_eq).
     _ist_c = _rc.get("actual")
     if _ist_c is None:
         _ist_c = _rc.get("temp_eq")
@@ -536,7 +499,7 @@ def _log_thermal_item(item: dict) -> None:
 
 
 def begin_recording(inputs: CycleInputs, current_soc, targets: dict):
-    """P9: recorder start (opens the forecast and push-read capture); ``None`` on failure."""
+    """Start the cycle recorder and return its token; ``None`` on failure."""
     recorder_token = None
     try:
         recorder_token = cycle_recorder.begin_cycle(

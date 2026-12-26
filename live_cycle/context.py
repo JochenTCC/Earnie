@@ -1,8 +1,4 @@
-"""Run context and phase results of one optimization cycle (``main._main_cycle``).
-
-Plain containers: each phase returns one, the orchestrator passes it on explicitly. No
-defaults that could stand in for a missing value, no logic.
-"""
+"""Run context and phase results of one optimization cycle, plain containers."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -14,7 +10,7 @@ from runtime_store.cycle_timing import CycleTimer
 
 @dataclass(frozen=True)
 class CycleRun:
-    """How this cycle runs: trigger, timer and early-start tick (P0)."""
+    """How this cycle runs: trigger, timer and early-start tick."""
 
     run_trigger: str
     timing: CycleTimer
@@ -25,11 +21,7 @@ class CycleRun:
 
 @dataclass(frozen=True)
 class CycleInputs:
-    """Inputs read before planning (P1–P6).
-
-    ``reported_soc`` is the SoC as ``read_ess_soc`` returned it (not converted); the
-    plausibility check (P7) may correct it.
-    """
+    """Inputs read before planning; ``reported_soc`` is the SoC as ``read_ess_soc`` returned it."""
 
     reported_soc: Any
     soc_by_id: dict | None
@@ -46,22 +38,19 @@ class CycleInputs:
 
 @dataclass(frozen=True)
 class ConsumerSetup:
-    """Consumers of this cycle with their targets and thermal state (P8)."""
+    """Consumers of this cycle with their targets and thermal state."""
 
     current_hour: int
     targets: dict
     live_consumers: list
     absent_status: dict
     thermal_observability: list
-    # Every live consumer before the absent-mode filter: the measurement for
-    # cons_data covers them all, otherwise a skipped consumer's load is booked
-    # as baseload and planned again as unnamed Grundlast.
     measured_consumers: list
 
 
 @dataclass(frozen=True)
 class PreparedPlan:
-    """Everything the solve needs besides the inputs (P10)."""
+    """Everything the solve needs besides the inputs."""
 
     optimization_matrix: list
     targets: dict
@@ -81,7 +70,7 @@ class PreparedPlan:
 
 @dataclass(frozen=True)
 class SolveResult:
-    """MILP decision for slot 0 and the plan (P11)."""
+    """MILP decision for slot 0 and the plan."""
 
     mode: Any
     target_power: Any
@@ -95,7 +84,7 @@ class SolveResult:
 
 @dataclass(frozen=True)
 class ControlDecision:
-    """Control values derived from the plan (P14a); mode / power / SoC after the device floor."""
+    """Control values derived from the plan; mode / power / SoC after the device floor."""
 
     mode: Any
     target_power: Any
@@ -107,13 +96,13 @@ class ControlDecision:
     primary_battery: dict
     battery_plan_kw: Any
     automatik_discharge_cap: float | None
-    # HeatControl P6: room offset per heat pump (K); a heat pump without one gets 0.
+    # Room offset per heat pump [K]; 0 = no shift.
     room_offsets: dict
 
 
 @dataclass(frozen=True)
 class PowerstationSetpoints:
-    """Powerstation charge and source setpoints of slot 0 and their write records (P14b)."""
+    """Powerstation charge and source setpoints of slot 0 and their write records."""
 
     phys_charge: dict
     standby_sources: dict
@@ -122,7 +111,7 @@ class PowerstationSetpoints:
 
 @dataclass(frozen=True)
 class SetpointWrites:
-    """Write records of the backend dispatch (P14d); ``None`` where nothing was sent."""
+    """Write records of the backend dispatch; ``None`` where nothing was sent."""
 
     ehal_writes: list[dict] | None
     loxone_writes: list[dict] | None
@@ -130,7 +119,7 @@ class SetpointWrites:
 
 @dataclass(frozen=True)
 class LiveMeasurement:
-    """Live power and measured flexible loads after the writes (P14f)."""
+    """Live power and measured flexible loads after the writes."""
 
     live_power: dict | None
     total_kw: float | None
@@ -138,12 +127,11 @@ class LiveMeasurement:
     flex_chart_kw: dict
     measured_ids: set[str]
     booking_kw: dict
-    """Live power per consumer for the delivery booking (``register_consumer_delivery``)."""
 
 
 @dataclass(frozen=True)
 class SavingsForecast:
-    """Savings forecast of the sent plan (P15); ``None`` values when there is none."""
+    """Savings forecast of the sent plan; ``None`` values when there is none."""
 
     horizon_schedule: Any
     savings_info: dict | None
@@ -152,11 +140,7 @@ class SavingsForecast:
 
 @dataclass(frozen=True)
 class CycleOutputs:
-    """What persistence needs besides the phase results.
-
-    The orchestrator's own values (SoC to plan with, closed interval, PV delta, recorder
-    token) and the sent snapshot and delivery registration of the writes (P14g–h).
-    """
+    """What persistence needs besides the phase results."""
 
     current_soc: Any
     closed_interval: dict | None
