@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import os
 from dataclasses import fields
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -258,7 +259,8 @@ def test_save_runs_the_plausibility_check_once_without_findings():
 
 def _write_monthly_export(cent: float) -> bytes:
     path = _config_dir() / "user_tariffs.json"
-    rates = [{"year": 2026, "month": 12, "tariff_cent_kwh": cent}]
+    today = date.today()  # the preview prices the current month
+    rates = [{"year": today.year, "month": today.month, "tariff_cent_kwh": cent}]
     tariff = {
         "id": "user_monat", "label": "Monatstarif", "type": "monthly_table", "land": "AT",
         "supplier_id": "user_me", "monthly_rates": rates, "vat_percent": 0,
@@ -292,7 +294,8 @@ def _editor_has_save_guard() -> bool:
 def test_a_monthly_feed_in_rate_of_zero_is_refused_before_saving():
     """It was saved, and then no page that reads the tariffs loaded any more."""
     at, before = _open_monthly_export(0.0)
-    assert any("Monatspreis für 12/2026 muss über 0 ct/kWh liegen" in e.value for e in at.error)
+    month = date.today().strftime("%m/%Y")
+    assert any(f"Monatspreis für {month} muss über 0 ct/kWh liegen" in e.value for e in at.error)
     assert not [b for b in at.button if b.key == _PREFIX + "ui.save"]
     assert (_config_dir() / "user_tariffs.json").read_bytes() == before
 
