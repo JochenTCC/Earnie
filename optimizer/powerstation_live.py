@@ -163,11 +163,14 @@ def load_cycle_reserves(
         load_active_reserves(), absent_active=absent_active
     )
     sync_triggers_from_telemetry(telemetry, reserves)
-    sync_physical_reserves_from_soc(reserves)
+    with_soc = sync_physical_reserves_from_soc(reserves)
     # Re-load after trigger updates so MILP sees discharging state.
-    return without_absent_virtual_reserves(
+    reserves = without_absent_virtual_reserves(
         load_active_reserves(), absent_active=absent_active
     )
+    for reserve in physical_reserves(reserves):
+        reserve["level_from_soc"] = str(reserve["powerstation_id"]) in with_soc
+    return reserves
 
 
 def apply_reserves_to_battery_params(
@@ -378,35 +381,46 @@ def advance_physical_reserves(
 ) -> None:
     """Book the coming slot of the physical packs and end finished appliance runs.
 
-    A pack with a mapped SoC is not booked here: ``sync_physical_reserves_from_soc`` reads
-    what it holds at the start of each cycle.
+    A pack whose own SoC arrived in this cycle (``level_from_soc``, set by
+    ``load_cycle_reserves``) is not booked here: the SoC says what it holds. A mapped SoC
+    without a value does not count, otherwise the pack would be charged without end.
     """
     charge_kw = physical_charge_setpoints_kw(reserves)
     for reserve in physical_reserves(reserves):
         ps_id = str(reserve["powerstation_id"])
-        own_soc = bool(_binding_for_ps(ps_id, "sens_ess_soc"))
         advance_reserve_after_slot(
             powerstation_id=ps_id,
-            charged_kwh=0.0 if own_soc else charge_kw[ps_id] * dt_h,
+            charged_kwh=0.0 if reserve["level_from_soc"] else charge_kw[ps_id] * dt_h,
             now=now,
         )
 
 
-def sync_physical_reserves_from_soc(reserves: list[dict[str, Any]]) -> None:
+def sync_physical_reserves_from_soc(reserves: list[dict[str, Any]]) -> set[str]:
     """Take the stored energy of the physical packs from their own SoC, when mapped.
 
-    Without a value the last known energy stays.
+    Returns the ids of the packs whose SoC arrived. Without a value the last known energy
+    stays, and ``advance_physical_reserves`` books the power sent.
     """
     from integrations import ehal_live
 
     packs = {str(ps.get("id")): ps for ps in _planning_powerstations()}
+    with_soc: set[str] = set()
     for reserve in physical_reserves(reserves):
         ps_id = str(reserve["powerstation_id"])
         if not _binding_for_ps(ps_id, "sens_ess_soc"):
             continue
         soc = ehal_live.read_mapped_ess_soc(packs[ps_id])
-        if soc is not None:
-            set_physical_stored_energy(ps_id, packs[ps_id], soc)
+        if soc is None:
+            logger.warning(
+                "Powerstation '%s': Ladestand (ess.%s.sens_ess_soc) ohne Wert – Füllstand der "
+                "Reserve wird aus der gesendeten Ladeleistung gerechnet.",
+                ps_id,
+                ps_id,
+            )
+            continue
+        set_physical_stored_energy(ps_id, packs[ps_id], soc)
+        with_soc.add(ps_id)
+    return with_soc
 
 
 def sync_triggers_from_telemetry(
