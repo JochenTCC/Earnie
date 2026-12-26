@@ -119,7 +119,7 @@ def _site_areas(docs: Docs) -> list[dict[str, Any]]:
     return [area for area in areas or () if isinstance(area, dict)]
 
 
-def _is_open(area: dict[str, Any]) -> bool:
+def is_open(area: dict[str, Any]) -> bool:
     return str(area.get("id")) in AREAS and not any(key in area for key in _DONE_KEYS)
 
 
@@ -133,7 +133,7 @@ def _matches_regulation(area: dict[str, Any]) -> bool:
 
 
 def detect(docs: Docs) -> bool:
-    return any(_is_open(area) for area in _site_areas(docs))
+    return any(is_open(area) for area in _site_areas(docs))
 
 
 def _question_id(area: dict[str, Any]) -> str:
@@ -143,7 +143,7 @@ def _question_id(area: dict[str, Any]) -> str:
 def questions_for(docs: Docs) -> tuple[Question, ...]:
     questions = []
     for area in _site_areas(docs):
-        if not _is_open(area) or _matches_regulation(area):
+        if not is_open(area) or _matches_regulation(area):
             continue
         reference = AREAS[str(area["id"])]
         questions.append(
@@ -231,7 +231,7 @@ def apply(docs: Docs, answers: Answers) -> StepResult:
         )
     needs_levies = False
     for area in _site_areas(out):
-        if not _is_open(area):
+        if not is_open(area):
             continue
         added, message = _migrate_area(area, answers)
         if message is not None:

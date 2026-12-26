@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import copy
 import json
+import shutil
 from datetime import datetime
 from pathlib import Path
 
@@ -15,6 +16,7 @@ from tared.context import PricingContext
 
 from house_config.netznutzung import default_netznutzung_config
 from house_config.tared_tariffs import load_grid_fees, profile_grid_fee
+from runtime_store.migration import plan_migration, run_migration
 from runtime_store.migration.registry import STEPS
 from runtime_store.migration.steps import grid_area_levies, grid_fees_2027
 from runtime_store.migration.steps.grid_fees_2027 import (
@@ -189,6 +191,56 @@ def test_todo_names_own_grid_areas(contribution, docs):
     user = {"user_grid_fees.json": {"areas": [{"id": "user_house"}]}}
     assert "user_grid_fees.json" in STEP.manual_todos({**docs, **user}, {**after, **user})[1].text_de
     assert STEP.manual_todos(after, after) == []
+
+
+@pytest.fixture
+def old_pack(tmp_path) -> Path:
+    """A site from before the levies whose work price in Vorarlberg is its own."""
+    dest = tmp_path / "pack"
+    shutil.copytree(CATALOG_2026.parents[2] / "v5_pre_grid_levies", dest)
+    path = dest / "grid_fees.json"
+    doc = {"grid_fees.json": json.loads(path.read_text(encoding="utf-8"))}
+    _area(doc, "AT-VBG")["base_cent_kwh"]["unmetered_power"] = 5.5
+    path.write_text(json.dumps(doc["grid_fees.json"], ensure_ascii=False), encoding="utf-8")
+    return dest
+
+
+@pytest.mark.parametrize(
+    ("levies", "answers_2027", "work_price", "levy_set"),
+    [
+        (grid_area_levies.CHOICE_ADD, CHOICE_UPDATE, 4.21, LEVY_SET_ID),
+        (grid_area_levies.CHOICE_ADD, CHOICE_KEEP, 5.5, LEVY_SET_ID),
+        (grid_area_levies.CHOICE_SKIP, None, 5.5, None),
+    ],
+)
+def test_the_plan_asks_everything_the_run_needs(contribution, old_pack, levies, answers_2027, work_price, levy_set):
+    """The wizard shows the questions of the plan only (review 2026-12-26)."""
+    steps = tuple(step for step in STEPS if step is not STEP) + (STEP,)
+    first, second = f"{grid_area_levies.Q_PREFIX}AT-VBG", f"{Q_AREA_PREFIX}AT-VBG"
+    assert [q.id for q in plan_migration(old_pack, steps=steps).questions] == [first, second]
+    answers = {first: levies} if answers_2027 is None else {first: levies, second: answers_2027}
+    run_migration(old_pack, answers, steps=steps)
+    after = {"grid_fees.json": json.loads((old_pack / "grid_fees.json").read_text(encoding="utf-8"))}
+    assert _area(after, "AT-VBG")["base_cent_kwh"]["unmetered_power"] == work_price
+    assert _area(after, "AT-VBG").get("levy_set") == levy_set
+    assert _area(after, "AT-WIEN")["base_cent_kwh"]["unmetered_power"] == 6.58
+    assert plan_migration(old_pack, steps=steps).pending_step_ids == ()
+
+
+def test_plan_names_the_step_when_every_area_is_undecided(contribution, old_pack):
+    path = old_pack / "grid_fees.json"
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    doc["areas"] = [area for area in doc["areas"] if area["id"] == "AT-VBG"]
+    path.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
+    steps = tuple(step for step in STEPS if step is not STEP) + (STEP,)
+    assert plan_migration(old_pack, steps=steps).pending_step_ids[-1] == STEP.id
+
+
+def test_todo_names_the_areas_that_keep_own_values(contribution, docs):
+    _area(docs, "AT-WIEN")["base_cent_kwh"]["unmetered_power"] = 8.1
+    after = _run(docs, {f"{Q_AREA_PREFIX}AT-WIEN": CHOICE_KEEP})
+    (_, kept) = STEP.manual_todos(docs, after)
+    assert "AT-WIEN" in kept.text_de and "AT-VBG" not in kept.text_de
 
 
 def test_archived_configs_keep_their_prices():

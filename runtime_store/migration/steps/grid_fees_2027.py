@@ -9,7 +9,9 @@ Like ``tf1.grid_area_levies`` a correction of data without a format change, in t
 (``attended_only``): a recorder snapshot keeps the prices its plan was made with. It follows that
 step in the chain. An area is open while it names the levy set of 2026, so every answer closes it.
 Grid prices that differ from the 2026 regulation, and changed levies, may be kept by hand: the user
-decides. Areas without the levy set (``components: []``) and ``user_grid_fees.json`` stay untouched.
+decides. The dry run of the wizard has no answers, so an area ``tf1.grid_area_levies`` asks about is
+still without levies there; it counts as undecided and its question is part of the plan. In the run
+with answers that step has settled it. Areas without the levy set (``components: []``) and ``user_grid_fees.json`` stay untouched.
 """
 from __future__ import annotations
 
@@ -40,6 +42,9 @@ CHOICE_KEEP = "Eigene Werte behalten"
 _CHOICES = (CHOICE_UPDATE, CHOICE_KEEP)
 _SNE_T_V = "SNE-T-V 2027, BGBl. II Nr. 381/2026 (in Kraft ab 01.01.2027)"
 _CHECKED_AT = "2026-12-26"
+_HINT_UNDECIDED = (
+    f" Die Antwort zählt nur, wenn du bei diesem Netzbereich „{levies_2026.CHOICE_ADD}“ gewählt hast."
+)
 _OLD_FLAT_EUR = 54.0
 _FLAT_EUR = 82.8  # 690 cent per month
 
@@ -154,6 +159,12 @@ def _open_areas(docs: Docs) -> list[dict[str, Any]]:
     return [area for area in areas if isinstance(area, dict) and area.get("levy_set") == OLD_LEVY_SET_ID]
 
 
+def _undecided_areas(docs: Docs) -> list[dict[str, Any]]:
+    """Dry run only: areas whose question of ``tf1.grid_area_levies`` has no answer yet."""
+    areas = _doc_part(docs, "areas", list)
+    return [area for area in areas if isinstance(area, dict) and levies_2026.is_open(area)]
+
+
 def _values(parts: Any, key: str) -> dict[str, Any]:
     """Only the amounts: a site may have older labels, sources or notes."""
     return {str(part.get("id")): part.get(key) for part in parts or () if isinstance(part, dict)}
@@ -181,10 +192,10 @@ def _own_prices(area: dict[str, Any]) -> bool:
 
 
 def detect(docs: Docs) -> bool:
-    return bool(_open_areas(docs))
+    return bool(_open_areas(docs) or _undecided_areas(docs))
 
 
-def _area_question(area: dict[str, Any]) -> Question:
+def _area_question(area: dict[str, Any], hint: str = "") -> Question:
     new = _AREAS[str(area["id"])]
     return Question(
         id=f"{Q_AREA_PREFIX}{area['id']}",
@@ -195,6 +206,7 @@ def _area_question(area: dict[str, Any]) -> Question:
             f"Die Verordnung für 2027 nennt {new.unmetered} Cent/kWh (nicht gemessene Leistung) und "
             f"{new.metered} Cent/kWh (gemessene Leistung), {new.grid_loss} Cent/kWh Netzverlustentgelt und "
             f"{_FLAT_EUR} Euro Grundpauschale im Jahr. „{CHOICE_KEEP}“ ist richtig, wenn du die Werte selbst pflegst."
+            f"{hint}"
         ),
         kind="choice",
         required=True,
@@ -205,6 +217,7 @@ def _area_question(area: dict[str, Any]) -> Question:
 def questions_for(docs: Docs) -> tuple[Question, ...]:
     open_areas = _open_areas(docs)
     questions = [_area_question(area) for area in open_areas if _own_prices(area)]
+    questions += [_area_question(area, _HINT_UNDECIDED) for area in _undecided_areas(docs)]
     if open_areas and _own_levies(docs):
         questions.append(
             Question(
@@ -290,6 +303,8 @@ def apply(docs: Docs, answers: Answers) -> StepResult:
     message = _unknown_answer(docs, answers)
     if message is not None:
         return _blocked(docs, message)
+    if not _open_areas(docs):  # dry run with undecided areas only
+        return StepResult(docs=docs, changed_files=())
     levies = _new_levies(docs, CONTRIBUTION_2027, answers)
     out = {key: copy.deepcopy(value) for key, value in docs.items()}
     doc = out[GRID_FEES]
@@ -312,19 +327,36 @@ def apply(docs: Docs, answers: Answers) -> StepResult:
     return StepResult(docs=out, changed_files=(GRID_FEES,))
 
 
+def _keeps_own_prices(area: Any) -> bool:
+    new = _AREAS.get(str(area.get("id"))) if isinstance(area, dict) else None
+    return new is not None and (
+        area.get("base_cent_kwh") != {"unmetered_power": new.unmetered, "metered_power": new.metered}
+        or area.get("levy_set") != LEVY_SET_ID
+        or _values(area.get("components"), "cent_kwh") != {"grid_loss": new.grid_loss}
+        or _values(area.get("fixed_eur_year"), "eur_year")
+        != {"grid_base_fee": {"unmetered_power": _FLAT_EUR, "metered_power": None}}
+    )
+
+
 def manual_todos(before: Docs, after: Docs) -> list[ManualTodo]:
     if before.get(GRID_FEES) == after.get(GRID_FEES):
         return []
     texts = [
-        "Die Bezugspreise enthalten jetzt die Netzentgelte und Abgaben für 2027. Pläne, Spar-Ledger und neue "
+        "Der Netzkatalog enthält jetzt die Netzentgelte und Abgaben für 2027. Pläne, Spar-Ledger und neue "
         "Läufe im Szenario-Explorer rechnen ab sofort damit, auch für frühere Zeiträume. Ältere Ergebnisse sind "
         "dadurch nicht direkt vergleichbar."
     ]
+    kept = [str(area["id"]) for area in _doc_part(after, "areas", list) if _keeps_own_prices(area)]
+    if kept:
+        texts.append(
+            f"Diese Netzbereiche behalten eigene Werte: {', '.join(kept)}. "
+            "Bitte mit dem Preisblatt 2027 vergleichen, wenn dein Haus einen davon nutzt."
+        )
     user_doc = after.get(USER_GRID_FEES)
     if isinstance(user_doc, dict) and user_doc.get("areas"):
         texts.append(
             "Eigene Netzbereiche (`user_grid_fees.json`) hat Earnie nicht geändert. "
-            "Bitte Arbeitspreis und Abgaben dort mit dem Preisblatt 2027 vergleichen."
+            "Bitte Arbeitspreis, Abgaben und Zeitfenster (SNAP, WiNAP) dort mit dem Preisblatt 2027 vergleichen."
         )
     return [ManualTodo(step_id=STEP_ID, text_de=text) for text in texts]
 
