@@ -1,16 +1,4 @@
-"""EHAL functions and the fields each one needs (backend-agnostic).
-
-A function (e.g. "limit the battery") is available only when *all* of its
-required EHAL fields are mapped. A partly mapped function is reported as
-``incomplete`` (UI warning) and treated as unavailable by the adapters — it
-becomes available again as soon as the mapping is completed. Nothing mapped
-means ``not_configured`` (no warning).
-
-``started_by`` marks the fields that mean the user actually began that
-function. Shared fields that already belong to another function (ESS limits)
-do not count: a limits-only plant is ``not_configured`` for force
-charge/discharge, not a half-finished ``ess_active``.
-"""
+"""EHAL functions and the fields each one needs, independent of the backend."""
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
@@ -35,7 +23,6 @@ EHAL_FUNCTIONS: tuple[EhalFunction, ...] = (
     EhalFunction(
         "telemetry",
         "Grundtelemetrie (Netz, PV, SoC)",
-        # SoC / inv PV kinds are satisfied by entity-scoped ess.|inv.{id}.* via _mapped_fields.
         ("sens_grid_power_active", "sens_inv_power_pv", "sens_ess_soc"),
     ),
     EhalFunction(
@@ -98,7 +85,6 @@ EHAL_FUNCTIONS: tuple[EhalFunction, ...] = (
         "Gebäude als Speicher (Raumtemperatur und Raum-Offset)",
         ("sens_temperature_room", "set_temperature_room_offset"),
         "Ohne Raumtemperatur kennt Earnie den Stand des Hauses nicht; das Haus bleibt passiv.",
-        # The room temperature alone is a feedback read (HeatControl P1), not a start of P6.
         ("set_temperature_room_offset",),
     ),
 )
@@ -118,11 +104,6 @@ def _mapped_fields(
     *,
     require_nonempty_value: bool = True,
 ) -> set[str]:
-    """Flat keys plus entity-scoped kinds (``ess|inv|pv|evcs.{slug}.*`` → kind).
-
-    ``require_nonempty_value``: HA needs a real ``entity_id``. Loxone Q8 uses empty
-    strings as activation flags — pass ``False`` so key presence counts.
-    """
     from ehal.ess_fields import ess_field_kind
     from ehal.inverter_fields import inv_field_kind
     from ehal.pv_fields import pv_field_kind
@@ -155,16 +136,10 @@ def function_statuses(
     vendor_ess_active: bool = False,
     require_nonempty_value: bool = True,
 ) -> list[FunctionStatus]:
-    """Status of every function; ``fields`` restricts to functions whose required
-    fields all belong to one mapping entity (e.g. plant vs. EV consumer).
-
-    ``vendor_ess_active``: treat ``set_ess_active_power`` as mapped when a HA
-    vendor force driver (e.g. huawei_solar) is configured.
-    """
+    """Status of every function; ``fields`` restricts to functions whose required fields are all in it."""
     present = _mapped_fields(mapped, require_nonempty_value=require_nonempty_value)
     if vendor_ess_active:
         present.add("set_ess_active_power")
-    # entity-scoped ess.{slug}.* expands to flat kinds so battery entity scope matches.
     scope = (
         _mapped_fields(fields, require_nonempty_value=require_nonempty_value)
         if fields is not None
@@ -199,7 +174,6 @@ def _active_keys(
 
 
 def _kind_namespace(kind: str) -> str | None:
-    """Device type whose fields must come from one entity (battery, inverter, …)."""
     from ehal.ess_fields import ESS_FIELD_KINDS
     from ehal.inverter_fields import INVERTER_FIELD_KINDS
     from ehal.pv_fields import PV_FIELD_KINDS
@@ -219,7 +193,6 @@ def _kind_namespace(kind: str) -> str | None:
 def _entity_kinds(
     mapped: Mapping[str, object] | Iterable[str], *, require_nonempty_value: bool
 ) -> tuple[set[str], dict[str, dict[str, set[str]]]]:
-    """(flat keys, namespace → Kennung → kinds) of the active keys."""
     from ehal.ess_fields import parse_ess_entity_scoped
     from ehal.inverter_fields import parse_inv_entity_scoped
     from ehal.pv_fields import parse_pv_entity_scoped
@@ -253,12 +226,6 @@ def _missing_fields(
     flat: set[str],
     entities: dict[str, dict[str, set[str]]],
 ) -> tuple[str, ...]:
-    """Required fields that are not mapped, in the order of ``function.required``.
-
-    Fields of one device type must sit on one entity: the charge limit of one battery
-    and the discharge limit of another do not make a function. Of several entities the
-    one with the fewest missing fields counts (a second, read-only battery is no gap).
-    """
     missing: set[str] = set()
     by_namespace: dict[str, list[str]] = {}
     for field in function.required:
@@ -276,7 +243,6 @@ def _missing_fields(
 
 
 def _not_started(function: EhalFunction, present: set[str]) -> bool:
-    """True when ``started_by`` is set and none of those fields are mapped."""
     if not function.started_by:
         return False
     return not any(field in present for field in function.started_by)
@@ -288,12 +254,7 @@ def incomplete_function_fields(
     vendor_ess_active: bool = False,
     require_nonempty_value: bool = True,
 ) -> set[str]:
-    """Required fields of functions that are only partly mapped.
-
-    Adapters report these in the live write trace. A function that was never
-    started (``not_configured``) is omitted — an unmapped mode is not a
-    half-finished function.
-    """
+    """Required fields of all partly mapped functions."""
     fields: set[str] = set()
     for status in function_statuses(
         mapped,

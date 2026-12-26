@@ -1,9 +1,5 @@
-"""Consumer EHAL binding keys: storage uses typed namespaces; ``flex.*`` is legacy.
-
-Role stubs (``flex.power_name`` / ``flex.enable_name`` / ``flex.sens_power_act``)
-and legacy entity-scoped ``flex.{slug}.{kind}`` expand to
-``consumer|heatpump|pool.{slug}.{kind}`` via :func:`canonicalize_consumer_bindings`.
-Zähler ids ``zaehler_<slug>`` use ``<slug>`` as Kennung.
+"""Consumer EHAL binding keys ``{namespace}.{slug}.<kind>`` (consumer, heatpump, pool);
+``flex.*`` is legacy.
 """
 
 from __future__ import annotations
@@ -154,12 +150,7 @@ def canonicalize_consumer_bindings(
     consumer_id: str,
     consumer_type: str = "",
 ) -> dict[str, str]:
-    """Rewrite flex stubs / ``flex.*`` to typed namespaces; leave other keys.
-
-    Empty string values are kept as Loxone activation flags (2.7.q Q8).
-    When two keys canonicalize to the same field, the first hub address wins; an empty
-    activation flag never replaces an address.
-    """
+    """Copy with stubs / ``flex.*`` keys as typed keys; empty values kept, first address per key wins."""
     if not isinstance(bindings, dict):
         return {}
     out: dict[str, str] = {}
@@ -182,10 +173,7 @@ def expand_flex_bindings(
     consumer_id: str,
     consumer_type: str = "",
 ) -> dict[str, str]:
-    """Rewrite flex role stubs to typed storage keys.
-
-    Prefer :func:`canonicalize_consumer_bindings` with an explicit consumer type.
-    """
+    """Same as :func:`canonicalize_consumer_bindings`."""
     return canonicalize_consumer_bindings(bindings, consumer_id, consumer_type)
 
 
@@ -205,7 +193,6 @@ def binding_address(
     typed = consumer_storage_field(consumer_id, consumer_type, kind_s)
     if typed in bindings:
         return str(bindings.get(typed) or "").strip()
-    # Type unknown: any typed namespace with this Kennung + kind.
     if not str(consumer_type or "").strip():
         slug = flex_ehal_slug(consumer_id)
         for ns in ("consumer", "heatpump", "pool"):

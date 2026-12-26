@@ -1,13 +1,4 @@
-"""EHAL field registry: hub ↔ EHAL conversion from role JSON.
-
-Loxone: optional ``loxone`` blocks (factor/sign = hub → EHAL). Reads use
-``apply_loxone_read``; writes use ``apply_loxone_write`` (inverse after EHAL clamps).
-OpenEMS: optional ``openems`` blocks (W-native polarity / clamps).
-
-Mapping completeness stays on top-level ``required`` in role JSON. Loxone abort
-vs omit is ``loxone.read_required``. Decision logic (derive consumers, plant
-alias, Automatik omit) stays in the adapter.
-"""
+"""EHAL field registry: conversion between hub and EHAL values from the role JSON files."""
 
 from __future__ import annotations
 
@@ -20,11 +11,7 @@ from ehal.profiles import list_device_roles, load_device_role
 
 @dataclass(frozen=True)
 class LoxoneConversionSpec:
-    """Static Loxone ↔ EHAL conversion for one field kind.
-
-    ``factor`` / ``sign`` always mean hub → EHAL (``ehal = hub * sign * factor``).
-    Write applies the inverse after EHAL-space clamps.
-    """
+    """Loxone ↔ EHAL conversion of one field kind; ``factor`` / ``sign`` mean hub → EHAL."""
 
     field: str
     unit: str
@@ -50,8 +37,6 @@ class OpenemsConversionSpec:
     clamp_max: float | None
 
 
-# LoxoneAdapter.read_telemetry membership (order fixed). Not ehal.field_catalog —
-# sens_ess_power is required here and membership differs from mapping catalogs.
 PLANT_REQUIRED_READ_FIELDS: tuple[str, ...] = (
     "sens_grid_power_active",
     "sens_ess_power",
@@ -89,7 +74,6 @@ def _clamp_ehal(value: float, clamp_min: float | None, clamp_max: float | None) 
 
 
 def _spec_key(field: str) -> str:
-    """Bare kind of a role field: ``flex.{hk_id}.sens_power_act`` → ``sens_power_act``."""
     return field.rsplit(".", 1)[-1] if "{" in field else field
 
 
@@ -122,7 +106,6 @@ def _loxone_specs() -> dict[str, LoxoneConversionSpec]:
 
 
 def _openems_entry_spec(entry: Any) -> OpenemsConversionSpec | None:
-    """OpenEMS conversion of one role ``ehal_fields`` entry; None without a usable block."""
     if not isinstance(entry, dict):
         return None
     block = entry.get("openems")
@@ -191,11 +174,7 @@ def apply_loxone_read(raw: Any, spec: LoxoneConversionSpec) -> float | None:
 
 
 def apply_loxone_write(value_ehal: float, spec: LoxoneConversionSpec) -> float:
-    """Convert an EHAL value to Loxone hub units (inverse of hub → EHAL).
-
-    Applies ``clamp_min`` / ``clamp_max`` in EHAL space first. Ignores
-    ``omit_if`` and ``read_required``.
-    """
+    """EHAL value in Loxone hub units, clamped in EHAL space first; zero factor/sign raises."""
     scale = float(spec.sign) * float(spec.factor)
     if not scale:
         raise ValueError(f"loxone write factor/sign is zero for {spec.field}")

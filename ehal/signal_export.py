@@ -30,11 +30,7 @@ Host: {host}:{port}
 
 
 def normalize_export_host(raw: str) -> str:
-    """Host for template addresses: strip a pasted ``http(s)://`` and trailing ``/``.
-
-    The templates add scheme and port themselves; a port or path left in the field
-    would end up twice in the address, so it fails loud instead.
-    """
+    """Host without ``http(s)://`` and trailing ``/``; a port or path raises ``ValueError``."""
     host = str(raw or "").strip()
     scheme, sep, rest = host.partition("://")
     if sep and scheme.lower() in ("http", "https"):
@@ -109,7 +105,6 @@ def _write_vo_group(
                     "digital" if sig.digital else "analog",
                 ]
             )
-    # Optional ad-hoc optimize: a POST control command, not a telemetry push.
     status = request_optimize_signal()
     name = f"VO_Earnie_{status.group}.xml"
     zf.writestr(name, _bom(render_status_template(host=host, port=port)))

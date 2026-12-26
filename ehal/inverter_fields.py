@@ -1,9 +1,9 @@
-"""Entity-scoped inverter EHAL field names: ``inv.{slug}.sens_inv_power_ac`` (2.7.l P4)."""
+"""Entity-scoped inverter EHAL field names ``inv.{slug}.<kind>``."""
 from __future__ import annotations
 
 import re
 
-# Canonical §C field kinds (suffix after inv.{slug}.)
+# Field kinds (suffix after inv.{slug}.)
 INVERTER_FIELD_KINDS: frozenset[str] = frozenset(
     {
         "sens_inv_power_ac",

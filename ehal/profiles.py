@@ -1,7 +1,4 @@
-"""Load and validate device-role, hardware-profile, and Loxone recipe templates (2.4.g).
-
-No network I/O. Does not change Live wire schemas (telemetry/setpoint/capabilities).
-"""
+"""Load and validate device-role, hardware-profile and Loxone recipe templates."""
 
 from __future__ import annotations
 
@@ -24,7 +21,6 @@ _HW_EXAMPLES = _HW_DIR / "examples"
 _RECIPES_DIR = _REPO_ROOT / "share" / "loxone" / "recipes"
 _RECIPE_SCHEMA = _RECIPES_DIR / "recipe.schema.json"
 
-# M1 EHAL field surface (telemetry + setpoint + capabilities; schema_version 4 / §C).
 M1_EHAL_FIELDS: frozenset[str] = frozenset(
     {
         "sens_grid_power_active",
@@ -71,7 +67,6 @@ M1_EHAL_FIELDS: frozenset[str] = frozenset(
     }
 )
 
-# HITL display labels (German) for M1 mapping fields — single source for UI.
 _FIELD_LABELS_DE: dict[str, str] = {
     "sens_grid_power_active": "Netzleistung (W, +Bezug)",
     "sens_pv_production_active": "PV-String Leistung (W, optional)",
@@ -133,7 +128,6 @@ _FIELD_LABELS_DE: dict[str, str] = {
     **HEAT_FIELD_LABELS_DE,
 }
 
-# Field → device role_id for HITL grouping (M1 plant roles only).
 _FIELD_ROLE: dict[str, str] = {
     "sens_grid_power_active": "grid",
     "sens_power_consumers": "grid",
@@ -286,7 +280,7 @@ def role_field_labels() -> dict[str, str]:
 
 
 def field_role_id(field: str) -> str | None:
-    """Return device role_id for an M1 mapping field, or None."""
+    """Return device role_id for a mapping field, or None."""
     from ehal.ess_fields import ess_field_kind
     from ehal.inverter_fields import inv_field_kind
     from ehal.pv_fields import pv_field_kind
@@ -308,7 +302,7 @@ def role_group_label(role_id: str) -> str:
 
 
 def m1_fields_for_role(role_id: str) -> list[str]:
-    """M1 EHAL field names listed on a role template (excludes kind=stub)."""
+    """EHAL field names listed on a role template (known mapping fields, without stubs)."""
     role = load_device_role(role_id)
     out: list[str] = []
     for item in role.get("ehal_fields") or []:
@@ -323,12 +317,7 @@ def m1_fields_for_role(role_id: str) -> list[str]:
 
 
 def group_fields_by_role(fields: tuple[str, ...] | list[str]) -> list[tuple[str, list[str]]]:
-    """Order fields into (role_id, fields) groups for HITL sections.
-
-    Unknown fields are collected under role_id ``other``.
-    entity-scoped ``ess.{slug}.*`` / ``inv.{slug}.*`` / ``pv.{slug}.*`` group under
-    ``ess`` / ``inverter`` / ``pv``.
-    """
+    """``[(role_id, fields)]`` in role order; unknown fields under ``other``."""
     role_ids = ("grid", "pv", "ess", "inverter", "evcs")
     buckets: dict[str, list[str]] = {rid: [] for rid in role_ids}
     other: list[str] = []

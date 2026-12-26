@@ -1,9 +1,9 @@
-"""Entity-scoped ESS EHAL field names: ``ess.{slug}.sens_ess_soc`` etc. (2.7.c)."""
+"""Entity-scoped ESS EHAL field names ``ess.{slug}.<kind>``."""
 from __future__ import annotations
 
 import re
 
-# Canonical §C field kinds (suffix after ess.{slug}.)
+# Field kinds (suffix after ess.{slug}.)
 ESS_FIELD_KINDS: frozenset[str] = frozenset(
     {
         "sens_ess_soc",
@@ -24,11 +24,8 @@ ESS_FIELD_KINDS: frozenset[str] = frozenset(
     }
 )
 
-# Mapping UI battery rows (2.7.m). Quellenwahl is role-gated in the UI to
-# physical standby_backup only (see fields_for_battery).
 ESS_BATTERY_MAPPING_KINDS: tuple[str, ...] = tuple(sorted(ESS_FIELD_KINDS))
 
-# Kinds shown for every mappable battery (house / single_use / …).
 ESS_BATTERY_MAPPING_KINDS_BASE: tuple[str, ...] = tuple(
     sorted(k for k in ESS_FIELD_KINDS if k != "set_ess_source_select")
 )
@@ -85,7 +82,7 @@ def parse_ess_entity_scoped(field: str) -> tuple[str, str] | None:
 
 
 def expand_ess_field(field: str, battery_id: str) -> str:
-    """Map flat plant ESS key → entity-scoped for this battery; leave others."""
+    """Flat or entity-scoped ESS name as this battery's ``ess.{slug}.{kind}``; other names unchanged."""
     kind = ess_field_kind(field)
     name = str(field or "").strip()
     if kind is None:
@@ -101,7 +98,7 @@ def expand_ess_bindings(
     bindings: dict | None,
     battery_id: str,
 ) -> dict[str, str]:
-    """Rewrite flat ESS keys to entity-scoped; leave non-ESS keys unchanged."""
+    """Copy of ``bindings`` with ESS keys rewritten to this battery; entries without address are dropped."""
     if not isinstance(bindings, dict):
         return {}
     out: dict[str, str] = {}
@@ -127,7 +124,7 @@ def binding_address(
 
 
 def plant_flat_ess_keys(bindings: dict | None) -> dict[str, str]:
-    """Subset of plant bindings that are flat ESS §C keys."""
+    """Flat ESS keys of the plant bindings that have an address, with their address."""
     if not isinstance(bindings, dict):
         return {}
     out: dict[str, str] = {}
