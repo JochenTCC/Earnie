@@ -241,8 +241,16 @@ def test_silent_mode_hides_neither_a_lost_connection_nor_a_missing_plan():
 # --- Docker: Earnie comes back after a reboot -------------------------------------------------
 
 
-@pytest.mark.parametrize("name", ["synology", "proxmox", "loxberry"])
-def test_productive_compose_restarts_after_a_reboot(name):
-    text = (REPO_ROOT / "docker" / "compose" / f"{name}_productive.yml").read_text(encoding="utf-8")
+@pytest.mark.parametrize(
+    "path",
+    [
+        "docker/compose/synology_productive.yml",
+        "docker/compose/proxmox_productive.yml",
+        "docker/compose/loxberry_productive.yml",
+        "packaging/loxberry/data/docker/docker-compose.yml",
+    ],
+)
+def test_productive_compose_restarts_after_a_reboot(path):
+    text = (REPO_ROOT / path).read_text(encoding="utf-8")
     assert "    restart: unless-stopped\n" in text
     assert "restart: on-failure" not in text

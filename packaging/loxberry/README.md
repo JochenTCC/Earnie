@@ -12,7 +12,7 @@ Plugin SemVer (`plugin.cfg` `VERSION`) is **independent** of Earnie `version.py`
 
 `:latest` / `:next` only move when an Earnie release is **approved** (job `promote` in `release-publish.yml`) with `targets` `both` or `docker` — an HA-only run (`targets=ha`) leaves them unchanged (the plugin's *update available* check therefore reads the `org.opencontainers.image.version` label of `:latest` / `:next` from GHCR — `webfrontend/htmlauth/earnie_ghcr.php` — not GitHub Releases, which only feed the pinned-version list); a tag push alone publishes just `:<version>`. To test a candidate on your own LoxBerry before approving: variant `pinned` + `EARNIE_PINNED_VERSION=<candidate>`, then switch back.
 
-Refresh manually: Plugin Admin → **Image aktualisieren** / save settings, or `bin/earnie_ctl.sh pull`. Daily timer runs `earnie_ctl.sh auto-pull` (skips `pinned` and `AUTO_UPDATE=0`; the container is replaced only when the image changed). LoxBerry `plugin.cfg` `AUTOMATIC_UPDATES` is **only** the plugin ZIP — separate from the Earnie image version variant.
+Refresh manually: Plugin Admin → **Image aktualisieren** / save settings, or `bin/earnie_ctl.sh pull`. Daily timer runs `earnie_ctl.sh auto-pull` (skips `pinned` and `AUTO_UPDATE=0`; the container is replaced only when the image changed). After a successful start `earnie_ctl.sh` removes the image Earnie ran before, never another one. LoxBerry `plugin.cfg` `AUTOMATIC_UPDATES` is **only** the plugin ZIP — separate from the Earnie image version variant.
 
 ## Manual ZIP for Plugin Admin
 

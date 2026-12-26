@@ -86,18 +86,74 @@ def test_both_addon_channels_use_the_same_start_script() -> None:
 # --- HAOE-10: nightly image check on LoxBerry ---
 
 
-@pytest.mark.parametrize(("action", "restarts"), [("auto-pull", 0), ("pull", 1)])
-def test_haoe10_only_the_manual_pull_restarts_earnie(tmp_path, action, restarts) -> None:
-    calls = tmp_path / "calls"
-    for name in ("docker", "systemctl"):
-        _stub(tmp_path / "bin", name, f'echo "{name} $*" >> {calls}')
+_REPO = "ghcr.io/jochentcc/earnie-energy"
+# Stub of the Docker CLI. State files: "container" (reference and image id of the Earnie
+# container, absent when stopped), "local" (image id of the configured tag).
+_DOCKER = r"""
+echo "docker $*" >> "$S/calls"
+case "$1 $2" in
+  "inspect -f") [ -f "$S/container" ] && cat "$S/container" || exit 1 ;;
+  "image inspect") [ -f "$S/local" ] && [ "$5" = "$REPO:latest" ] && cat "$S/local" || exit 1 ;;
+  "image rm") [ ! -f "$S/rm_fails" ] ;;
+  "compose up") [ -f "$S/up_fails" ] && exit 1; echo "$REPO:latest $NEW" > "$S/container" ;;
+esac
+"""
+
+
+def _run_ctl(tmp_path: Path, action: str, *, new: str = "sha256:new") -> list[str]:
+    """Run the control script against the stub; returns the calls that change something."""
+    _stub(tmp_path / "bin", "docker", _DOCKER)
+    _stub(tmp_path / "bin", "systemctl", 'echo "systemctl $*" >> "$S/calls"')
     script = CTL.read_text(encoding="utf-8").replace("/usr/bin/docker", "docker")
     script = script.replace("REPLACELBPDATADIR", str(tmp_path)).replace("REPLACELBPCONFIGDIR", str(tmp_path))
-    (tmp_path / "docker").mkdir()
+    (tmp_path / "docker").mkdir(exist_ok=True)
     ctl = tmp_path / "ctl.sh"
     ctl.write_text(script, encoding="utf-8")
-    path = f"{tmp_path / 'bin'}:{os.environ['PATH']}"
-    subprocess.run(["bash", str(ctl), action], env={**os.environ, "PATH": path}, check=True)
-    lines = calls.read_text(encoding="utf-8").splitlines()
-    assert lines[:2] == ["docker compose pull", "docker compose up -d --remove-orphans"]
-    assert lines[2:] == ["systemctl restart earnie"] * restarts
+    env = {"PATH": f"{tmp_path / 'bin'}:{os.environ['PATH']}", "S": str(tmp_path), "REPO": _REPO, "NEW": new}
+    subprocess.run(["bash", str(ctl), action], env={**os.environ, **env}, check=True)
+    lines = (tmp_path / "calls").read_text(encoding="utf-8").splitlines()
+    return [line for line in lines if "inspect" not in line]
+
+
+_UPDATE = ["docker compose pull", "docker compose up -d --remove-orphans"]
+
+
+@pytest.mark.parametrize(("action", "restarts"), [("auto-pull", 0), ("pull", 1)])
+def test_haoe10_only_the_manual_pull_restarts_earnie(tmp_path, action, restarts) -> None:
+    assert _run_ctl(tmp_path, action) == _UPDATE + ["systemctl restart earnie"] * restarts
+
+
+# --- LoxBerry: the replaced image is removed, nothing else ---
+
+
+def test_update_removes_only_the_replaced_earnie_image(tmp_path) -> None:
+    (tmp_path / "container").write_text(f"{_REPO}:latest sha256:old\n", encoding="utf-8")
+    assert _run_ctl(tmp_path, "auto-pull") == [*_UPDATE, "docker image rm sha256:old"]
+
+
+def test_update_of_a_stopped_earnie_removes_the_old_image_of_the_tag(tmp_path) -> None:
+    (tmp_path / "local").write_text("sha256:old\n", encoding="utf-8")
+    assert _run_ctl(tmp_path, "auto-pull") == [*_UPDATE, "docker image rm sha256:old"]
+
+
+@pytest.mark.parametrize("case", ["unchanged", "failed_start", "foreign_image"])
+def test_update_keeps_every_image_without_a_replacement(tmp_path, case) -> None:
+    repo = "example.org/other" if case == "foreign_image" else _REPO
+    (tmp_path / "container").write_text(f"{repo}:latest sha256:old\n", encoding="utf-8")
+    if case == "failed_start":
+        (tmp_path / "up_fails").touch()
+    new = "sha256:old" if case == "unchanged" else "sha256:new"
+    assert _run_ctl(tmp_path, "auto-pull", new=new) == _UPDATE
+
+
+def test_a_refused_removal_does_not_stop_the_update(tmp_path) -> None:
+    (tmp_path / "container").write_text(f"{_REPO}:latest sha256:old\n", encoding="utf-8")
+    (tmp_path / "rm_fails").touch()
+    assert _run_ctl(tmp_path, "pull")[-1] == "systemctl restart earnie"
+
+
+def test_plugin_install_updates_through_the_control_script(tmp_path) -> None:
+    """A plugin upgrade pulls a new image too; it must not leave the old one behind."""
+    text = (CTL.parents[1] / "postroot.sh").read_text(encoding="utf-8")
+    assert 'bash "$PBIN/earnie_ctl.sh" pull' in text
+    assert "docker compose pull" not in text
