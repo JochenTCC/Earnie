@@ -70,6 +70,8 @@ def test_generate_consumption_profile_writes_canonical_flex_columns(tmp_path, mo
     monkeypatch.setattr(pm, "total_consumption_profiles_file", lambda: str(total_path))
     monkeypatch.setattr(pm, "flexible_consumer_profiles_file", lambda: str(flex_path))
     monkeypatch.setattr(pm.config, "get_flexible_consumers", lambda: consumers)
+    # The consumers above do not belong to the fixture house: no loads to take out of the base load.
+    monkeypatch.setattr(pm.config, "get_resolved_runtime_settings", lambda: {})
     monkeypatch.setattr(
         "data.cons_data_house_profile.expected_cons_data_consumer_ids",
         lambda: ["ev"],

@@ -62,6 +62,7 @@ year model without `cooling`, so heating results are unchanged.
 | --- | --- |
 | Grundlast | `resolve_profile_baseload` → `compute_baseload_kwh(cooling_kwh=…)` (reference system) |
 | Live forecast overlay, SE baseload overlay | `thermal_hourly_overlay` adds `cooling_kw_for_slots` (also for a MILP heating or a parked heating consumer) |
+| Live measured base load | `data/measured_baseload_peel.py` takes the cooling out with the archive weather of the measured hours (reference year with a warning when the archive cannot be loaded) |
 | SE meter residual (path B) | `meter_residual_baseload_kw` peels the cooling |
 | Consumption breakdown, Gesamt-Lastverhalten | `build_modeled_hourly_kw_by_consumer` / `build_modeled_kw_for_timestamps` series `<heating id>_cooling` (label „Klimaanlage“); the Hauskonfigurator chart stubs get the switch via `preview["cooling_profile"]` |
 | SE synthetic `cons_data` | `cons_data_consumer_ids` adds the column `<heating id>_cooling_kw`, included in `total_kw`; the synthesis fingerprint changes when the switch is on (data reported stale) |
