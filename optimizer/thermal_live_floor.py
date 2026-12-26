@@ -1,4 +1,4 @@
-"""Open-loop store floor simulation helpers (split from thermal_live_store)."""
+"""Normal operation of the heat store over the horizon."""
 from __future__ import annotations
 from dataclasses import dataclass
 from optimizer.thermal_coupled import (
@@ -50,8 +50,6 @@ def _resolve_house_live_params(
             False, 0.0, 0.0, house_temp, max_heat, target, limit
         )
     if house_heat_loss_kw_per_k is None or float(house_heat_loss_kw_per_k) <= 0.0:
-        # H comes from ThermalParameters (reference-year calibration); a short
-        # Live forecast alone inflates H by ~8760/n (thermals-p2 §Live store floor).
         raise ValueError(
             "Live-Speicherplan mit Wohnfläche braucht house_heat_loss_kw_per_k "
             "(optimizer.thermal_parameters.house_thermal_parameters)."
@@ -67,8 +65,6 @@ def _resolve_house_live_params(
     )
 
 
-# Recover toward target at most this many K per Euler hour. Full C·ΔT in one hour
-# emptied a warm buffer (~5 K drop) and forced WP while T_eq was still above band_max.
 _MAX_HOUSE_CLIMB_K_PER_H = 0.1
 
 
@@ -78,14 +74,6 @@ def _space_heat_demand_kw(
     ambient: float,
     gain_kw: float = 0.0,
 ) -> float:
-    """Store draw for space heat: envelope hold / rate-limited climb — not WP dump.
-
-    See internal doc heat-control-sg-ready § 8.9.
-
-    Using ``max_heat`` as continuous demand emptied a hot buffer (e.g. 67 °C) in
-    ~3 h and forced Freigabe while T_eq was still far above setpoint. Pulling
-    ``C·(target−T)`` in one hour (leicht Bauweise) caused the same early drain.
-    """
     if not house.use_house:
         return 0.0
     if float(ambient) >= house.heating_limit_c - 1e-9:
@@ -111,12 +99,6 @@ def _simulate_store_floor_hours(
     house: _HouseLiveParams,
     gain_kw_by_hour: list[float] | None = None,
 ) -> tuple[list[bool], list[float], float, list[float], list[float]]:
-    """Normal operation over the horizon.
-
-    Returns forced flags, electric kWh per hour, floor electricity, the store temperature at
-    the end of each hour and the net heat drawn from the store per hour [kW] (house + hot
-    water − collector, without the store's own loss; HeatControl P3 target).
-    """
     store_temp = float(start_temp_c)
     gains = list(gain_kw_by_hour or [])
     house_temp = house.house_temp

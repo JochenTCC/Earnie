@@ -1,4 +1,4 @@
-"""Thermals P2 — linear house ↔ heat-storage ↔ solar coupling (WP charges store)."""
+"""House, heat store and solar collector."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -12,7 +12,6 @@ from optimizer.thermal_model import (
     compute_heat_loss_kw,
 )
 
-# Absolute store ceiling (°C): solar input capped only above this; WP stops at setpoint.
 HEAT_STORAGE_ABS_MAX_C = 95.0
 
 
@@ -24,7 +23,7 @@ def heat_storage_enabled(heat_storage: dict | None) -> bool:
 
 
 def normalize_heat_storage(raw: dict | None) -> dict | None:
-    """Normalize heat_storage dict; return None when disabled."""
+    """Normalize heat_storage dict; None when disabled."""
     if not isinstance(raw, dict):
         return None
     volume = float(raw.get("volume_liters", 0.0) or 0.0)
@@ -40,7 +39,6 @@ def normalize_heat_storage(raw: dict | None) -> dict | None:
     share = float(raw.get("low_sensor_share", heat_storage_default("low_sensor_share")))
     if not 0.05 <= share <= 1.0:
         raise ValueError(f"heat_storage.low_sensor_share muss zwischen 0,05 und 1 liegen (ist {share:g}).")
-    # 0 is a valid loss (loss-free store); only a missing value takes the default.
     loss_raw = raw.get("heat_loss_kw_per_k")
     loss = loss_default if loss_raw in (None, "") else float(loss_raw)
     return {
@@ -48,8 +46,6 @@ def normalize_heat_storage(raw: dict | None) -> dict | None:
         "heat_loss_kw_per_k": max(0.0, loss),
         "setpoint_c": float(raw.get("setpoint_c", heat_storage_default("setpoint_c"))),
         "tolerance_c": max(0.1, float(raw.get("tolerance_c", tol_default) or tol_default)),
-        # HeatControl P2: on levels 0 and 1 a charge (enable 1 / state 3) ends at
-        # setpoint + boost; normal operation ends at the setpoint.
         "boost_k": boost,
         "low_sensor_share": share,
     }
@@ -86,7 +82,6 @@ def _max_heat_in_for_limit(
     heat_loss_kw_per_k: float,
     capacity_kwh_per_k: float,
 ) -> float:
-    """Max heat_in (kW) so end-of-hour store T equals limit_c."""
     loss = compute_heat_loss_kw(temp_c, ambient_c, heat_loss_kw_per_k)
     return (limit_c - temp_c) * capacity_kwh_per_k + demand_kw + loss
 
@@ -103,11 +98,7 @@ def step_coupled_hour(
     wp_electric_kw: float,
     jaz: float,
 ) -> CoupledHourResult:
-    """One Euler hour: solar + demand on store; WP hard-on below min, off above setpoint.
-
-    Store may float up to ``HEAT_STORAGE_ABS_MAX_C`` from solar; WP heat is capped at
-    ``band.setpoint_c``. Solar input is reduced only when T would exceed the abs max.
-    """
+    """One hour of the heat store."""
     if capacity_kwh_per_k <= 0:
         raise ValueError("capacity_kwh_per_k muss > 0 sein")
     if jaz <= 0:
@@ -158,7 +149,6 @@ def _hourly_solar_from_daily(
     daylight_start: int = 8,
     daylight_hours: int = 10,
 ) -> list[float]:
-    """Spread daily collector yield over daytime hours."""
     hours = [0.0] * 24
     if solar_day_kwh <= 0.0 or daylight_hours <= 0:
         return hours
@@ -174,7 +164,6 @@ def _group_hourly_by_day(
     hourly_collector_wm2: pd.Series | None,
     area_m2: float,
 ) -> list[tuple[date, list[float], list[float]]]:
-    """Build (day, ambient[24], solar_kw[24]) rows from hourly climate."""
     from data.open_meteo_solar_archive import irradiance_wm2_to_thermal_kwh
 
     if hourly_temperature_c.empty:
@@ -248,7 +237,7 @@ def coupled_year_result(
     hourly_solar_gain_kw: pd.Series | None = None,
     start_house_temp_c: float | None = None,
 ) -> CoupledYearResult:
-    """Run coupled store + house RC; return daily electric and hourly temps."""
+    """Daily electricity and hourly temperatures of house and store."""
     from optimizer.thermal_house import house_year_result
 
     storage = normalize_heat_storage(heat_storage)
@@ -293,21 +282,15 @@ def coupled_year_result(
 
 
 def coupled_daily_electric_kwh(**kwargs) -> list[float]:
-    """WP electric kWh per calendar day via coupled store + house RC.
-
-    Keyword arguments match ``coupled_year_result``.
-    """
+    """WP electric kWh per calendar day with a heat store."""
     return coupled_year_result(**kwargs).daily_electric_kwh
 
 
 def coupled_hourly_store_temp_c(**kwargs) -> list[float]:
-    """Hourly heat-storage temperature (°C) from the coupled simulation.
-
-    Keyword arguments match ``coupled_year_result``.
-    """
+    """Hourly heat-storage temperature (°C)."""
     return coupled_year_result(**kwargs).hourly_store_temp_c
 
 
 def coupled_hourly_house_temp_c(**kwargs) -> list[float]:
-    """Hourly house indoor temperature (°C) from the coupled simulation."""
+    """Hourly house indoor temperature (°C)."""
     return coupled_year_result(**kwargs).hourly_house_temp_c

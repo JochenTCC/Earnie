@@ -1,7 +1,6 @@
-"""Heat-storage observability snapshots for optimization_history (split from thermal_live_store).
+"""Heat-storage observability snapshots for optimization_history.
 
-Shared names resolve through the ``thermal_live_store`` facade at call time (``live``), so
-patches on that module stay effective.
+Shared names are looked up at call time: patch them on ``optimizer.thermal_live_store``.
 """
 from __future__ import annotations
 
@@ -14,7 +13,6 @@ from optimizer.thermal_model import capacity_kwh_per_k_from_volume, heat_content
 
 EQ_SOURCE_MEASURED = "measured"
 EQ_SOURCE_SETPOINT_NO_VALUE = "setpoint_no_value"
-"""Observability ``eq_source``: T_eq had no value, the store plan started at the setpoint."""
 
 
 def build_heat_storage_observability(
@@ -48,21 +46,17 @@ def build_heat_storage_observability(
         "readings_c": {
             "temp_eq": round(plan.temp_eq_c, 3),
             "temp_low": plan.temp_low_c,
-            # T_eq − T_low: the plan runs on the bottom sensor (the controller switches on it).
             "stratification_k": plan.stratification_k,
             "plan_start": plan.start_temp_c,
             "setpoint": plan.band.setpoint_c,
             "tolerance": plan.band.tolerance_c,
             "band_min": plan.band.min_c,
             "band_max": plan.band.max_c,
-            # HeatControl P2: an Earnie charge ends at setpoint + boost.
             "boost": plan.boost_k,
             "charge_max": plan.charge_max_c,
         },
-        # "backend": Live planned with the band the backend reports, not the configured one.
         "band_source": plan.band_source,
         "feedback": dict(plan.feedback),
-        # HeatControl P5: JAZ or COP curve, and where the source temperature comes from.
         "efficiency": efficiency_observability(plan.efficiency, plan.jaz),
         "heat_content_kwh": {
             "q_meas": round(q_meas, 3),
@@ -75,7 +69,6 @@ def build_heat_storage_observability(
             "heat_loss_kw_per_k": float(storage["heat_loss_kw_per_k"]),
         },
         "used_measured_eq": plan.used_measured_eq,
-        # Start of the store plan: the measured T_eq, or the setpoint when T_eq has no value.
         "eq_source": EQ_SOURCE_MEASURED if plan.used_measured_eq else EQ_SOURCE_SETPOINT_NO_VALUE,
         "used_measured_low": plan.used_measured_low,
         "collector_solar_source": plan.solar_source,
@@ -85,10 +78,6 @@ def build_heat_storage_observability(
 
 
 def _building_observability(plan) -> dict[str, Any]:
-    """HeatControl P6: whether the house is planned as a store and from which room temperature.
-
-    Absent without a comfort band, so plants without P6 record what they recorded before.
-    """
     if plan.building_source == "off":
         return {}
     building = plan.building
@@ -123,7 +112,6 @@ def collect_heat_storage_observability(
             continue
         cid = consumer.get("id") or "?"
         try:
-            # Only with a store; a missing outdoor temperature is this item's error.
             if ambient_forecast is None:
                 ambient_forecast = live._live_ambient_forecast(
                     max(1, int(horizon)), house_doc=house_doc
