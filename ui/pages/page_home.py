@@ -41,6 +41,7 @@ from ui.cockpit_status import (
 from ui.fragment_refresh import CHARTS_FRAGMENT_RUN_EVERY, STATUS_FRAGMENT_RUN_EVERY
 from ui.help_hint import render_page_title_with_help
 from ui.hexfield_component import hexfield as show_hexfield
+from ui.market_price_notice import render_market_price_notice
 from ui.runtime_config import reload_runtime_config
 from ui.start_page_control import render_start_page_control
 
@@ -413,6 +414,8 @@ def _render_live(evs: list[dict], ev_lines: dict) -> None:
             heat_kw=energy.kind_kw(picture.consumers, hexfield.KIND_HEAT),
         )
     _render_status_card(cockpit_status(facts), planned_at, power is not None, now)
+    if not demo.active():
+        render_market_price_notice()
     _render_flow_card(power, picture, facts)
     for ev in evs:
         cid = str(ev["id"])

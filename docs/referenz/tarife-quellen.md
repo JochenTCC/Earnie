@@ -99,7 +99,7 @@ The tariff depends on the export tariff type:
 
 ### Example: VKW PV-Einspeisetarif Dynamisch
 
-Tariff ≈ EPEX − **0.60** cent/kWh (**without VAT** according to the product page). At an exchange price of 10.00 cent/kWh this gives **9.40 cent/kWh**. There is no factor ×1.20, because the catalog sets `prices_include_vat` false and `vat_percent` 0.
+Tariff ≈ EPEX − **0.62** cent/kWh (**without VAT** according to the product page). At an exchange price of 10.00 cent/kWh this gives **9.38 cent/kWh**. There is no factor ×1.20, because the catalog sets `prices_include_vat` false and `vat_percent` 0.
 
 The same VAT pattern applies to `at_vkw_pv_flex` (`monthly_table`) and all other feed-in tariffs in the catalog (OeMAG family, SUNNY): the tariff gets **no** VAT surcharge.
 
@@ -188,8 +188,8 @@ The formulas for recalculating are on this page; the technical mapping is in [pr
 | Strom Duo | Fixed price as `monthly_table`: Oct–Mar 9.40 ct net; Apr–Sep 9.15 ct net (blend of the normal rate 9.40 and the summer window 8.40, 10:00–16:00) | `at_vkw_strom_duo` |
 | Strom Duo ohne Sonderrabatt | Normal price as `monthly_table`: Oct–Mar 12.20 ct net; Apr–Sep 11.95 ct net (blend of 12.20 and the summer window 11.20, 10:00–16:00) | `at_vkw_strom_duo_normalpreis` |
 | Strom Einfach | Fixed price around the clock: 17.20 ct net (normal price without the temporary special discount of 7.30 ct valid until 2027-03-31) | `at_vkw_strom_einfach` |
-| PV Dynamisch | EPEX − 0.60 ct net | `at_vkw_pv_dynamisch` |
-| PV Flex | RefMarkt PV − 0.60 ct | `at_vkw_pv_flex` |
+| PV Dynamisch | EPEX − 0.62 ct net | `at_vkw_pv_dynamisch` |
+| PV Flex | RefMarkt PV − 0.62 ct | `at_vkw_pv_flex` |
 
 ### Attribution
 
@@ -222,7 +222,7 @@ This section makes catalog maintenance transparent: it compares public sources w
 | -- | ------- | ----- | ------ |
 | `awattar_at` | 1.5 ct + 3 % markup, net | Tariff sheet includes 3 %; marketing page often without 3 % | Match (catalog more complete) |
 | `at_vkw_strom_dynamisch` | 1.2 ct net | Official +1.20 ct net | Match |
-| `at_vkw_pv_dynamisch` / `at_vkw_pv_flex` | Deduction 0.6; `vat_percent` 0 (without VAT) | Official without VAT | Match |
+| `at_vkw_pv_dynamisch` / `at_vkw_pv_flex` | Deduction 0.62; `vat_percent` 0 (without VAT) | Official 0.62 ct without VAT (vkw.at, checked 2026-12-18) | Match |
 | `at_smartenergy_smartcontrol` | 1.20 ct net (`prices_include_vat` false) | Official 1.20 net / 1.44 incl. VAT | Match |
 | `at_spotty_smart_active` | 1.49 ct net | ≈ 1.79 incl. VAT / 1.2 | Match |
 | `de_tibber_tibber_dynamic` | 1.81 ct net | Support 2.15 ct gross / 1.19 | Match |

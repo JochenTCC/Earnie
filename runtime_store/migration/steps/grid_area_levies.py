@@ -43,7 +43,7 @@ _SNE_V = "SNE-V 2018 - Novelle 2026, BGBl. II Nr. 305/2025 (in Kraft ab 01.01.20
 _CHECKED_AT = "2026-11-07"
 _FOERDERBEITRAG = "Erneuerbaren-Förderbeitragsverordnung 2026, BGBl. II Nr. 301/2025"
 
-_LEVY_SET: dict[str, Any] = {
+LEVY_SET: dict[str, Any] = {
     "label": "Bundesweite Abgaben, Netzebene 7, 2026",
     "components": [
         {
@@ -95,7 +95,7 @@ class _Area(NamedTuple):
     grid_loss: float  # § 6 lit. b, cent/kWh
 
 
-_AREAS: dict[str, _Area] = {
+AREAS: dict[str, _Area] = {
     "AT-BGLD": _Area("a", 8.46, 5.83, 0.0),
     "AT-KTN": _Area("b", 9.67, 5.47, 0.368),
     "AT-KLGF": _Area("c", 6.9, 4.36, 0.578),
@@ -119,12 +119,12 @@ def _site_areas(docs: Docs) -> list[dict[str, Any]]:
     return [area for area in areas or () if isinstance(area, dict)]
 
 
-def _is_open(area: dict[str, Any]) -> bool:
-    return str(area.get("id")) in _AREAS and not any(key in area for key in _DONE_KEYS)
+def is_open(area: dict[str, Any]) -> bool:
+    return str(area.get("id")) in AREAS and not any(key in area for key in _DONE_KEYS)
 
 
 def _matches_regulation(area: dict[str, Any]) -> bool:
-    reference = _AREAS[str(area["id"])]
+    reference = AREAS[str(area["id"])]
     base = area.get("base_cent_kwh")
     return isinstance(base, dict) and (
         base.get("unmetered_power") == reference.unmetered
@@ -133,7 +133,7 @@ def _matches_regulation(area: dict[str, Any]) -> bool:
 
 
 def detect(docs: Docs) -> bool:
-    return any(_is_open(area) for area in _site_areas(docs))
+    return any(is_open(area) for area in _site_areas(docs))
 
 
 def _question_id(area: dict[str, Any]) -> str:
@@ -143,9 +143,9 @@ def _question_id(area: dict[str, Any]) -> str:
 def questions_for(docs: Docs) -> tuple[Question, ...]:
     questions = []
     for area in _site_areas(docs):
-        if not _is_open(area) or _matches_regulation(area):
+        if not is_open(area) or _matches_regulation(area):
             continue
-        reference = _AREAS[str(area["id"])]
+        reference = AREAS[str(area["id"])]
         questions.append(
             Question(
                 id=_question_id(area),
@@ -169,7 +169,7 @@ def questions_for(docs: Docs) -> tuple[Question, ...]:
 
 def _grid_parts(area: dict[str, Any]) -> None:
     area["components"] = [
-        {"id": "grid_loss", "label": "Netzverlustentgelt", "cent_kwh": _AREAS[str(area["id"])].grid_loss}
+        {"id": "grid_loss", "label": "Netzverlustentgelt", "cent_kwh": AREAS[str(area["id"])].grid_loss}
     ]
     area["fixed_eur_year"] = [
         {
@@ -186,7 +186,7 @@ def _grid_parts(area: dict[str, Any]) -> None:
 
 
 def _stamp_source(area: dict[str, Any]) -> None:
-    letter = _AREAS[str(area["id"])].letter
+    letter = AREAS[str(area["id"])].letter
     source = f"{_SNE_V}: § 5 Abs. 1 Z 6 lit. {letter} (Netzebene 7), § 6 lit. b (Netzverlustentgelt)"
     area["source"] = source
     area["check"] = {"state": "checked", "checked_at": _CHECKED_AT, "source": source}
@@ -223,7 +223,7 @@ def apply(docs: Docs, answers: Answers) -> StepResult:
     out = {key: copy.deepcopy(value) for key, value in docs.items()}
     doc = out.get(GRID_FEES)
     levy_sets = doc.get("levy_sets") if isinstance(doc, dict) else None
-    if isinstance(levy_sets, dict) and levy_sets.get(LEVY_SET_ID, _LEVY_SET) != _LEVY_SET:
+    if isinstance(levy_sets, dict) and levy_sets.get(LEVY_SET_ID, LEVY_SET) != LEVY_SET:
         return _blocked(
             docs,
             f"grid_fees.json: Der Abgabensatz {LEVY_SET_ID} ist schon vorhanden und weicht ab. "
@@ -231,7 +231,7 @@ def apply(docs: Docs, answers: Answers) -> StepResult:
         )
     needs_levies = False
     for area in _site_areas(out):
-        if not _is_open(area):
+        if not is_open(area):
             continue
         added, message = _migrate_area(area, answers)
         if message is not None:
@@ -239,7 +239,7 @@ def apply(docs: Docs, answers: Answers) -> StepResult:
         if added:
             needs_levies = True
     if needs_levies:
-        doc.setdefault("levy_sets", {})[LEVY_SET_ID] = copy.deepcopy(_LEVY_SET)
+        doc.setdefault("levy_sets", {})[LEVY_SET_ID] = copy.deepcopy(LEVY_SET)
         if str(doc.get("description") or "").startswith(_OLD_DESCRIPTION_START):
             doc["description"] = _DESCRIPTION
     return StepResult(docs=out, changed_files=(GRID_FEES,))

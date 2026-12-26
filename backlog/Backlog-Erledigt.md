@@ -2,6 +2,21 @@
 
 Completed work since version 2.8.0, newest on top. Earlier versions: [release notes](../.github/release-notes/). Open work → [Backlog.md](Backlog.md) · Bugfixes → [Backlog-Bugfixes.md](Backlog-Bugfixes.md).
 
+### Bugfix — second round of lab tests (2026-12-26)
+
+- [x] **Bugfix — the tariff page saves a monthly feed-in rate that Earnie rejects** *(found 2026-12-25 in the code review; fixed 2026-12-26 with Earnie-TarEd `v0.1.21`)*: a monthly table with 0.0 or a negative rate was saved, and then Szenarienkonfigurator and Scenario Explorer did not load. The page now refuses it and names the month.
+- [x] **Bugfix — invoices of the Scenario Explorer overwrite each other or stay from old runs** *(found 2026-12-25 in the code review; fixed 2026-12-26)*: two scenarios with similar names shared one invoice file and one bar in the monthly chart; invoices of deleted scenarios stayed.
+- [x] **Bugfix — a window computed on demand is not the window the run booked** *(found 2026-12-25 in the code review; fixed 2026-12-26)*: such a chart can differ from the booked costs; it now carries the note „Nachrechnung“.
+- [x] **Bugfix — battery efficiency and standby recommendation use the first battery only** *(found 2026-12-25 in the code review; fixed 2026-12-26)*: with several house batteries the recommendation was wrong. It is now left out there, with a note.
+- [x] **Bugfix — past energy of an appliance depends on today's start plans** *(found 2026-12-25 in the code review; fixed 2026-12-26)*: for appliances without own metering past hours changed when a start plan expired. They now stay in the base load.
+- [x] **Bugfix — "Geräte" offered start times in the past when the plan was old** *(found 2026-12-25 in the code review; fixed 2026-12-26)*: after an outage of the optimizer the page recommended starts that were already over.
+- [x] **Bugfix — old climate files were never deleted** *(found 2026-12-25 in the code review; fixed 2026-12-26)*: the cache of the weather archive grew every day.
+- [x] **Bugfix — regenerated baseline has almost no base load** *(found 2026-11-22; fixed 2026-11-22, warning added 2026-12-23)*: when the consumers of the house profile take nearly the whole annual consumption, the plan expected too little base load. Measured hours now have priority, and a warning names a fitting annual consumption.
+
+### Bugfix — reserve file lock accepted in production (2026-12-26)
+
+- [x] **Bugfix — UI and daemon wrote the reserve file without a common lock** *(found 2026-12-25 in the code review; fixed 2026-12-26)*: „Gerät läuft jetzt“ could be lost when it was pressed at the wrong moment.
+
 ### Bugfix — accepted in lab tests (2026-12-26)
 
 - [x] **Bugfix — a physical powerstation as appliance reserve was charged without end** *(found and fixed 2026-12-25)*: its own state of charge now ends the charge, and its output releases the reserve.

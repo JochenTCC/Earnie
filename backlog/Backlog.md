@@ -11,12 +11,14 @@ Open bugfixes → [Backlog-Bugfixes.md](Backlog-Bugfixes.md)
 ### Version 2.8.1
 
 - **Note (2026-11-18, maintainer):** **Grid catalog upkeep** moved here from Version 2.8; 2.8 ships with the 2026 levy set.
-- **Note (2026-12-10, maintainer):** the inverter form labels are done on `main` (`0ebf599a`) and go into 2.8.1: pick them to `release/2.8` in the release clone (`git cherry-pick -x 0ebf599a`).
+- **Note (2026-12-10, maintainer):** the inverter form labels are done on `main` (`0ebf599a`) and picked to `release/2.8` for 2.8.1 on 2026-12-25 (`dae2f7cc`).
+- **Note (2026-12-26):** the fixes of the December code review for 2.8.1 are on `release/2.8` since 2026-12-25 (PRs #130 and #131); the version there is still 2.8.0.
 
 - [ ] **Grid catalog upkeep** `[chore]` *(2026-11-07)*: grid fees and levies for 2027. **Done when:** the levy set holds the 2027 rates and the earnie-server file matches the seed.
-  - [ ] **Levy set 2027:** add it once the ordinances for 2027 are published.
-  - [ ] **earnie-server grid file:** add the renewables contribution on the flat fee and the electricity levy.
-  - [ ] **Study packs:** rebuild the existing study packs with the grid area levies.
+  - [ ] **Levy set 2027:** the electricity levy (1.5 ct/kWh), the Förderpauschale (0 for 2027) and all grid fees are final; the ordinance for the Förderbeitrag 2027 is missing.
+  - [ ] **Grid fees 2027 in the catalog:** together with the levy set. Existing installs get them through the config migration, which asks before it replaces values the user changed. The step is built and tested, but not switched on; not in a release before 2027-01-01.
+  - [x] **earnie-server grid file:** both levies added, equal to the seed (2026-12-26).
+  - [x] **Study packs:** checked 2026-12-26.
 - [ ] **SonarCloud code smells — the daemon cycle and the gate value** `[qual]`: what is left of the Sonar triage after the cleanup; smaller groups are fixed when a file is touched.
 - [ ] **Grid import measurement: push lag as offset** `[qual]`: **Parked (2026-11-30, maintainer)** until users report quarter-hour peaks that do not match their operator's bill.
 
@@ -75,6 +77,9 @@ Open bugfixes → [Backlog-Bugfixes.md](Backlog-Bugfixes.md)
   - [ ] **Cockpit input starts a run** `[feat]` *(found 2026-12-21 in the live check)*: a change in the Cockpit takes effect shortly after the last input instead of at the next quarter hour; an unreachable service is shown on the card.
 - [ ] **Chart legends — rework the concept** `[feat]` *(2026-11-17; planned for 2.9 on 2026-12-11)*: the legends take too much room; one concept for all charts, on phone and desktop. **Done:** applied to the cockpit charts first, `docs/ui/charts.md` updated.
 - [ ] **Scenario editor usability — activation in the Explorer** `[feat]` *(proposal 2026-11-22; planned for 2.9 on 2026-12-11)*: scenarios can be switched on and off in the Szenarien-Explorer itself; stale results are marked.
+- [ ] **Epic DatedGrid — grid prices and levies with a validity date** `[feat]` *(epic **DatedGrid**; decided 2026-12-26, maintainer; ships before 2027-07-01)*: decided grid prices are stored ahead and apply from their date. P1 is in the Earnie-TarEd backlog, P2 on the server.
+  - [ ] **DatedGrid P3 — Earnie reads versions:** **Done when:** a scenario across 2027-07-01 shows both prices in invoice and plan, and a later price change marks stored results as outdated.
+  - [ ] **DatedGrid P4 — Catalog and migration:** the changes within 2027 in Kärnten, Klagenfurt (1 July) and Salzburg (1 October). **Done when:** an install with the 2027 catalog gets the versions through the wizard; user docs and release notes are updated.
 - [ ] **Open-Meteo — fewer forecast requests** `[qual]` *(2026-12-21, planned for 2.9, maintainer)*: far fewer requests to the weather service at the same forecast quality.
   - [x] **P1 — one request per site** *(2026-12-21)*
   - [ ] **P2 — fetch by model run:** request only when a new forecast can exist; a failed request falls back to the stored forecast for at most 6 h, with a warning.

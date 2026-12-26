@@ -4,9 +4,6 @@ A monthly rate of 0 or below was saved; afterwards the whole tariff document fai
 """
 from __future__ import annotations
 
-import logging
-from dataclasses import dataclass
-
 import pytest
 
 from house_config.tariffs_store import user_tariff_refusal
@@ -42,17 +39,3 @@ def test_other_load_errors_are_named():
     twice = _monthly(7.0)
     twice["monthly_rates"][1]["month"] = 11
     assert "doppelter Eintrag" in user_tariff_refusal("export_tariffs", twice)
-
-
-def test_an_editor_without_the_hook_still_works_and_is_logged(caplog):
-    """The pinned Earnie-TarEd v0.1.19 has no ``save_guard``; passing it would break the page."""
-
-    @dataclass
-    class OldConfig:
-        data_dir: str
-
-    page_tariffs._save_guard_option.cache_clear()
-    with caplog.at_level(logging.WARNING):
-        assert page_tariffs._save_guard_option(OldConfig) == {}
-    page_tariffs._save_guard_option.cache_clear()
-    assert "save_guard" in caplog.text
