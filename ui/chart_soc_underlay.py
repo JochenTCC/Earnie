@@ -567,7 +567,8 @@ def add_ess_mode_soc_underlay_traces(
     """Thicker translucent SoC underlay by ESS mode (hold/charge/discharge).
 
     Slots with a raised SoC floor (``Reserve-Boden SoC (%)``, virtual reserve) get a narrower
-    yellow-orange band on top.
+    yellow-orange band on top, except while the plan force-charges: the battery is being
+    filled there and holds no floor.
     """
     has_command = "Steuerbefehl" in df.columns
     has_floor = COL_RESERVE_FLOOR_SOC in df.columns
@@ -605,7 +606,9 @@ def add_ess_mode_soc_underlay_traces(
     if not has_floor:
         return
     floor_kinds = [
-        SOC_UNDERLAY_RESERVE_FLOOR if _optional_float(df[COL_RESERVE_FLOOR_SOC].iloc[i]) is not None
+        SOC_UNDERLAY_RESERVE_FLOOR
+        if _optional_float(df[COL_RESERVE_FLOOR_SOC].iloc[i]) is not None
+        and kinds[i] != ESS_UNDERLAY_CHARGE
         else None
         for i in range(length)
     ]

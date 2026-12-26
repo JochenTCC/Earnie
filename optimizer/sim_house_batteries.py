@@ -14,6 +14,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from optimizer import battery as bat
+from optimizer.ess_min_soc import planned_mode_as_sent
 from optimizer.milp_horizon import plant_soc_percent
 from optimizer.sim_chart_rows import (
     COL_PV_PROGNOSE,
@@ -21,6 +22,7 @@ from optimizer.sim_chart_rows import (
     chart_row_layout,
     flexible_consumer_power_kw,
     set_chart_row_battery_action,
+    with_discharge_floor,
 )
 from optimizer.slot_duration import DEFAULT_DT_H
 
@@ -84,6 +86,8 @@ def house_battery_controls(
     soc_by_house: dict[str, float],
     house: list[dict],
     plant: dict,
+    *,
+    discharge_floors: dict[str, float] | None = None,
 ) -> tuple[HouseBatteryControl, ...]:
     """Control of each house battery from its part of the plan.
 
@@ -108,6 +112,12 @@ def house_battery_controls(
         mode, target_power, _ = bat.derive_control_from_milp_plan(
             milp_plan, row, total_flex, soc, planned, view, dt_h=DEFAULT_DT_H
         )
+        mode = planned_mode_as_sent(
+            mode,
+            soc=soc,
+            battery_params=params,
+            slot_floor_soc=(discharge_floors or {}).get(ess_id),
+        )
         controls.append(HouseBatteryControl(ess_id, mode, target_power))
     return tuple(controls)
 
@@ -120,18 +130,22 @@ def step_house_batteries(
     pv: float,
     con: float,
     total_flex: float,
+    discharge_floors: dict[str, float] | None = None,
 ) -> tuple[dict[str, float], float]:
     """End SoC of each house battery after one slot and the summed battery action [kW].
 
     Forced charge or discharge runs at the battery's target power. The other batteries take the
     house residual one after the other, each as far as its power and SoC limits allow.
+    ``discharge_floors``: SoC (%) by battery where the plan stops the discharge in this slot.
     """
     params_by_id = dict(stepping_batteries(house))
     residual = pv - con - total_flex
     end: dict[str, float] = dict(soc_by_house)
     total = 0.0
     for control in controls:
-        params = params_by_id[control.ess_id]
+        params = with_discharge_floor(
+            params_by_id[control.ess_id], (discharge_floors or {}).get(control.ess_id)
+        )
         max_power = float(params["max_power_kw"])
         if control.mode in _FORCED_MODES:
             action = bat.battery_plan_kw_from_control(
@@ -168,16 +182,31 @@ def house_chart_row(
     planned_soc_by_ess: dict[str, float] | None,
     consumer_powers: dict[str, float],
     consumer_pv_follow: dict[str, int],
+    *,
+    discharge_floors: dict[str, float] | None = None,
 ) -> tuple[dict, tuple[HouseBatteryControl, ...]]:
     """Chart row of one slot with several house batteries and the controls of the batteries."""
     pv = row["expected_p_pv"]
     con = bat.effective_p_act(row, plant)
     total_flex = sum(consumer_powers.values())
     controls = house_battery_controls(
-        milp_plan, planned_soc_by_ess, row, total_flex, soc_by_house, house, plant
+        milp_plan,
+        planned_soc_by_ess,
+        row,
+        total_flex,
+        soc_by_house,
+        house,
+        plant,
+        discharge_floors=discharge_floors,
     )
     _, total = step_house_batteries(
-        controls, house, soc_by_house, pv=pv, con=con, total_flex=total_flex
+        controls,
+        house,
+        soc_by_house,
+        pv=pv,
+        con=con,
+        total_flex=total_flex,
+        discharge_floors=discharge_floors,
     )
     first = controls[0] if controls else HouseBatteryControl("", bat.MODE_AUTOMATIK, 0.0)
     chart_row = chart_row_layout(
@@ -200,6 +229,8 @@ def finalize_house_row_energy(
     controls: tuple[HouseBatteryControl, ...],
     house: list[dict],
     soc_by_house: dict[str, float],
+    *,
+    discharge_floors: dict[str, float] | None = None,
 ) -> dict[str, float]:
     """Battery action and grid power of the final row (flex capped); returns the end SoCs."""
     end, total = step_house_batteries(
@@ -209,6 +240,7 @@ def finalize_house_row_energy(
         pv=float(chart_row[COL_PV_PROGNOSE]),
         con=float(chart_row[COL_VERBRAUCH_PROGNOSE]),
         total_flex=flexible_consumer_power_kw(chart_row),
+        discharge_floors=discharge_floors,
     )
     set_chart_row_battery_action(chart_row, total)
     return end

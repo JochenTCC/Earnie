@@ -1,0 +1,156 @@
+"""Chart 1 showed the planned SoC below the reserve floor (maintainer's plant, 2026-12-26).
+
+The plan held the reserve floor. The slot simulation took the idle drain above the floor (the
+MILP leaves it out) and then booked the plan's later discharge down to the configured min_soc.
+"""
+from __future__ import annotations
+
+import plotly.graph_objects as go
+import pandas as pd
+import pytest
+
+from optimizer import battery as bat
+from optimizer.battery import IDLE_DRAIN_KEY
+from optimizer.ess_min_soc import DEVICE_MIN_SOC_KEY, planned_mode_as_sent
+from optimizer.milp_result import DISCHARGE_FLOOR_SOC_KEY
+from optimizer.sim_chart_rows import COL_RESERVE_FLOOR_SOC, COL_SOC
+from optimizer.sim_house_batteries import HouseBatteryControl, step_house_batteries
+from optimizer.simulation import simulate_horizon
+from tests.test_ess_mode_soc_underlay import _BATTERY, _chart_df
+from tests.test_reserve_price_floor import (
+    _BASE_SOC,
+    _FLOOR_SOC,
+    _SOC_TOL,
+    _START,
+    _battery,
+    _matrix,
+    _prepared,
+    _reserve,
+    _schedule,
+)
+from ui.chart_soc_underlay import (
+    SOC_UNDERLAY_RESERVE_FLOOR,
+    _ESS_UNDERLAY_TRACE_NAMES,
+    add_ess_mode_soc_underlay_traces,
+)
+from ui.charts import ChartSlotAxis
+
+# Hold through the cheap slots (drain), then discharge the free energy at the peak.
+_PRICES = [20.0] * 16 + [40.0] * 8
+_START_SOC = 18.0
+
+
+def _rows(battery: dict, prices: list[float] = _PRICES) -> tuple[list[dict], list[dict]]:
+    matrix = _matrix(prices, load_kw=1.5)
+    schedule = _schedule(matrix, _START_SOC, battery)
+    rows = simulate_horizon(
+        matrix,
+        _START_SOC,
+        battery_params=battery,
+        k_push=5.0,
+        verbose=False,
+        matrix_prepared=True,
+        flexible_consumers=[],
+        commit_hours=len(matrix),
+        horizon_schedule=schedule,
+    )
+    return schedule, rows
+
+
+def _simulated_soc(battery: dict) -> tuple[list[dict], list[float]]:
+    schedule, rows = _rows(battery)
+    return schedule, [float(row[COL_SOC]) for row in rows] + [float(rows[-1]["_horizon_end_soc"])]
+
+
+def test_simulated_soc_stops_at_the_device_minimum_soc() -> None:
+    battery = {
+        **_prepared(_reserve(basis=(20.0, _START)), **{IDLE_DRAIN_KEY: 0.12}),
+        DEVICE_MIN_SOC_KEY: _FLOOR_SOC,
+    }
+    schedule, soc = _simulated_soc(battery)
+    assert sum(slot["milp_plan"]["p_discharge"] for slot in schedule) > 0.0, "no discharge planned"
+    assert min(soc) >= _FLOOR_SOC - _SOC_TOL
+
+
+def test_discharge_stops_at_the_reserve_floor_without_the_device_channel() -> None:
+    battery = _prepared(_reserve(basis=(20.0, _START)), **{IDLE_DRAIN_KEY: 0.12})
+    schedule, soc = _simulated_soc(battery)
+    drain_pct = 0.12 * 0.25 / 15.0 * 100.0
+    checked = 0
+    for t, slot in enumerate(schedule):
+        floors = slot.get(DISCHARGE_FLOOR_SOC_KEY)
+        if not floors:
+            continue
+        checked += 1
+        # Only the idle drain may take the battery below the floor, never the discharge.
+        assert soc[t + 1] >= min(floors["house"], soc[t]) - drain_pct - _SOC_TOL, f"slot {t}"
+    assert checked
+
+
+def test_no_reserve_leaves_the_discharge_down_to_min_soc() -> None:
+    schedule, soc = _simulated_soc(_battery())
+    assert not any(DISCHARGE_FLOOR_SOC_KEY in slot for slot in schedule)
+    assert min(soc) == pytest.approx(_BASE_SOC, abs=_SOC_TOL)
+
+
+def test_several_batteries_stop_only_the_battery_with_the_floor() -> None:
+    house = [_battery(id="a"), _battery(id="b")]
+    controls = tuple(HouseBatteryControl(i, bat.MODE_AUTOMATIK, 0.0) for i in ("a", "b"))
+    end, _ = step_house_batteries(
+        controls,
+        house,
+        {"a": 13.0, "b": 13.0},
+        pv=0.0,
+        con=10.0,
+        total_flex=0.0,
+        discharge_floors={"a": _FLOOR_SOC},
+    )
+    assert end["a"] == pytest.approx(_FLOOR_SOC)
+    assert end["b"] < _FLOOR_SOC
+
+
+def test_forced_charge_slot_has_no_reserve_band() -> None:
+    charge = bat.steuerbefehl_for_mode(bat.MODE_ZWANGS_LADEN, 5.0)
+    hold = bat.steuerbefehl_for_mode(bat.MODE_ENTLADESPERRE, 0.0)
+    df = _chart_df([charge, hold, hold, hold], [5.0, 13.0, 13.0, 13.0])
+    df[COL_RESERVE_FLOOR_SOC] = [13.0] * 4
+    fig = go.Figure()
+    add_ess_mode_soc_underlay_traces(
+        fig, df, ChartSlotAxis.from_dataframe(df), battery_params=_BATTERY
+    )
+    name = _ESS_UNDERLAY_TRACE_NAMES[SOC_UNDERLAY_RESERVE_FLOOR]
+    traces = [trace for trace in fig.data if trace.name == name]
+    assert len(traces) == 1
+    first = min(pd.Timestamp(x).replace(tzinfo=None) for x in traces[0].x)
+    assert first >= pd.Timestamp(df["slot_datetime"].iloc[1]).replace(tzinfo=None)
+
+
+def test_plan_shows_a_hold_at_the_device_floor_as_automatik() -> None:
+    # The live cycle sends Automatik there, the history shows it: the plan has to match.
+    battery = {**_prepared(_reserve(basis=(20.0, _START))), DEVICE_MIN_SOC_KEY: _FLOOR_SOC}
+    # hold, peak down to the floor, hold at the floor
+    _, rows = _rows(battery, [20.0] * 8 + [40.0] * 4 + [20.0] * 8)
+    at_floor = [r for r in rows if float(r[COL_SOC]) <= _FLOOR_SOC + 1.0]
+    above = [r for r in rows if float(r[COL_SOC]) > _FLOOR_SOC + 1.0]
+    assert at_floor
+    assert not any("Entladesperre" in r["Steuerbefehl"] for r in at_floor)
+    assert any("Entladesperre" in r["Steuerbefehl"] for r in above)
+
+
+@pytest.mark.parametrize(
+    ("soc", "slot_floor", "device", "expected"),
+    [
+        (13.0, 13.0, 13.0, bat.MODE_AUTOMATIK),
+        (15.0, 13.0, 13.0, bat.MODE_ENTLADESPERRE),  # price-driven hold above the floor
+        (13.0, 14.0, 13.0, bat.MODE_ENTLADESPERRE),  # the device does not cover the reserve
+        (13.0, 13.0, None, bat.MODE_ENTLADESPERRE),  # no set_ess_min_soc channel
+    ],
+)
+def test_planned_hold_follows_the_live_conversion(soc, slot_floor, device, expected) -> None:
+    params = _battery() if device is None else {**_battery(), DEVICE_MIN_SOC_KEY: device}
+    assert (
+        planned_mode_as_sent(
+            bat.MODE_ENTLADESPERRE, soc=soc, battery_params=params, slot_floor_soc=slot_floor
+        )
+        == expected
+    )

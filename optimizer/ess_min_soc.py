@@ -302,6 +302,27 @@ def device_holds_floor(bat: dict, slot0_floor_kwh: float) -> bool:
     return float(slot0_floor_kwh) <= floor + 1e-6
 
 
+def planned_mode_as_sent(
+    mode: int, *, soc: float, battery_params: dict, slot_floor_soc: float | None
+) -> int:
+    """Mode the live cycle will send for a planned slot (``hold_mode_with_device_floor``).
+
+    A planned Entladesperre at the device's own minimum SoC goes out as Automatik, so the plan
+    in Chart 1 must show it that way too. ``slot_floor_soc`` is the slot's discharge floor: a
+    reserve floor above the device's keeps the Entladesperre.
+    """
+    from .battery import MODE_AUTOMATIK, MODE_ENTLADESPERRE
+
+    if mode != MODE_ENTLADESPERRE or DEVICE_MIN_SOC_KEY not in battery_params:
+        return mode
+    device = float(battery_params[DEVICE_MIN_SOC_KEY])
+    if float(soc) > device + SOC_READING_RESOLUTION_PCT + _EPS:
+        return mode
+    if slot_floor_soc is not None and float(slot_floor_soc) > device + 1e-6:
+        return mode
+    return MODE_AUTOMATIK
+
+
 def hold_mode_with_device_floor(
     control: tuple[int, float, float],
     *,

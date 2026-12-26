@@ -21,6 +21,8 @@ logger = logging.getLogger(__name__)
 # Schedule slot key: the primary battery's lower SoC bound (%) at the end of the slot where the
 # virtual reserve raised it above the configured min_soc (not for the device minimum SoC alone).
 RESERVE_FLOOR_SOC_KEY = "reserve_floor_soc_percent"
+# Schedule slot: SoC (%) per house battery below which it does not discharge in this slot.
+DISCHARGE_FLOOR_SOC_KEY = "discharge_floor_soc_by_ess"
 # Raised by less than this (SoC %) counts as not raised (float noise of the bound).
 _RAISED_FLOOR_MIN_PCT = 0.05
 
@@ -213,6 +215,34 @@ def raised_floor_soc_by_slot(model: MilpHorizonModel) -> list[float | None]:
     return out
 
 
+def discharge_floor_soc_by_slot(model: MilpHorizonModel) -> list[dict[str, float]]:
+    """SoC floor (%) of the primary battery per slot; empty where it is the configured min_soc.
+
+    The higher of the plan's own bound (virtual reserve, ``reserve_floor_kwh``) and the minimum
+    SoC the device holds (``set_ess_min_soc``). The slot simulation must stop a discharge there,
+    as the plan and the plant do; ``raised_floor_soc_by_slot`` only marks the paying slots.
+    """
+    from .ess_min_soc import DEVICE_MIN_SOC_KEY
+
+    horizon = int(model.horizon)
+    ess_ids = model.ess_ids or []
+    if not ess_ids:
+        return [{} for _ in range(horizon)]
+    params = (model.battery_params_by_id or {})[ess_ids[0]]
+    capacity = float(params.get("battery_capacity_kwh") or 0.0)
+    if capacity <= 0.0:
+        return [{} for _ in range(horizon)]
+    min_soc = float(params["min_soc"])
+    device = float(params.get(DEVICE_MIN_SOC_KEY, min_soc))
+    out: list[dict[str, float]] = []
+    for t in range(horizon):
+        floor = max(min_soc, device)
+        if model.reserve_floor_kwh:
+            floor = max(floor, float(model.reserve_floor_kwh[t]) / capacity * 100.0)
+        out.append({str(ess_ids[0]): floor} if floor > min_soc + 1e-9 else {})
+    return out
+
+
 def extract_horizon_schedule(
     model: MilpHorizonModel,
     battery_params: dict,
@@ -227,6 +257,7 @@ def extract_horizon_schedule(
     min_soc, max_soc, capacity = _plan_soc_range(model, battery_params)
     presets_by_slot = _normalize_preset_by_slot(preset_powers_t0_or_by_slot)
     raised_floors = raised_floor_soc_by_slot(model)
+    discharge_floors = discharge_floor_soc_by_slot(model)
     slots: list[dict[str, Any]] = []
     for t in range(model.horizon):
         milp_plan = _extract_milp_plan_at(model, t)
@@ -252,6 +283,8 @@ def extract_horizon_schedule(
             slot["planned_soc_by_ess"] = by_ess
         if raised_floors[t] is not None:
             slot[RESERVE_FLOOR_SOC_KEY] = raised_floors[t]
+        if discharge_floors[t]:
+            slot[DISCHARGE_FLOOR_SOC_KEY] = discharge_floors[t]
         slots.append(slot)
     return slots
 

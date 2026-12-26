@@ -6,7 +6,9 @@ from datetime import datetime
 from data.price_sources import is_extrapolated_source
 from optimizer import battery as bat
 from optimizer.consumer_power import uses_pv_follow
+from optimizer.ess_min_soc import planned_mode_as_sent
 from optimizer.import_cap_report import SLOT_CAUSE_KEY, SLOT_LIMIT_KEY
+from optimizer.reserve_price_floor import BASE_MIN_SOC_KEY
 from optimizer.slot_duration import DEFAULT_DT_H
 from optimizer.targets import consumer_column_name, consumer_pv_follow_column_name
 
@@ -246,6 +248,30 @@ def set_chart_row_battery_action(chart_row: dict, batt_action: float) -> None:
     )
 
 
+def with_discharge_floor(battery_params: dict, floor_soc: float | None) -> dict:
+    """Battery parameters for booking one slot whose plan stops the discharge at ``floor_soc``.
+
+    Only for the SoC step: the control is still derived from the configured ``min_soc``. A SoC
+    already below the floor stays where it is (``apply_soc_change``). The idle drain keeps its
+    own floor: the battery drains through a reserve floor, not through the device's.
+    """
+    if floor_soc is None or float(floor_soc) <= float(battery_params["min_soc"]):
+        return battery_params
+    return {
+        **battery_params,
+        "min_soc": float(floor_soc),
+        BASE_MIN_SOC_KEY: battery_params.get(BASE_MIN_SOC_KEY, battery_params["min_soc"]),
+    }
+
+
+def slot_discharge_floor(slot: dict | None) -> float | None:
+    """Discharge floor (%) of a schedule slot with a single house battery (``None`` without)."""
+    from optimizer.milp_result import DISCHARGE_FLOOR_SOC_KEY
+
+    floors = (slot or {}).get(DISCHARGE_FLOOR_SOC_KEY) or {}
+    return next(iter(floors.values()), None)
+
+
 def _chart_row_from_schedule_slot(
     row: dict,
     sim_soc: float,
@@ -269,10 +295,14 @@ def _chart_row_from_schedule_slot(
         battery_params,
         dt_h=DEFAULT_DT_H,
     )
+    floor_soc = slot_discharge_floor(slot)
+    mode = planned_mode_as_sent(
+        mode, soc=sim_soc, battery_params=battery_params, slot_floor_soc=floor_soc
+    )
     result = _chart_row_from_controls(
         row,
         sim_soc,
-        battery_params,
+        with_discharge_floor(battery_params, floor_soc),
         consumers_cfg,
         mode,
         target_power,

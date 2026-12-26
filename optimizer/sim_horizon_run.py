@@ -19,6 +19,7 @@ from .cbc_events import (
 )
 from .charging_context import resolve_charging_contexts
 from .generic_flex_run import continue_on_from_state, update_generic_flex_run_state
+from .milp_result import DISCHARGE_FLOOR_SOC_KEY
 from .slot_duration import DEFAULT_DT_H
 from .targets import consumer_column_name
 from .sim_chart_rows import (
@@ -26,6 +27,8 @@ from .sim_chart_rows import (
     attach_ess_soc_columns,
     finalize_chart_row_energy,
     reserve_floor_marks,
+    slot_discharge_floor,
+    with_discharge_floor,
 )
 from .sim_house_batteries import (
     HouseBatteryControl,
@@ -345,6 +348,7 @@ def _commit_slot_outcome(
             planned_by,
             dict(slot.get("consumer_powers") or {}),
             dict(slot.get("consumer_pv_follow") or {}),
+            discharge_floors=slot.get(DISCHARGE_FLOOR_SOC_KEY),
         )
         chart_row.update(_slot_limit_marks(slot))
         chart_row.update(reserve_floor_marks(slot))
@@ -374,7 +378,11 @@ def _finish_run_slot(
     )
     if state.several:
         soc_by_house = finalize_house_row_energy(
-            chart_row, outcome.controls, state.house, state.soc_by_house
+            chart_row,
+            outcome.controls,
+            state.house,
+            state.soc_by_house,
+            discharge_floors=(outcome.slot or {}).get(DISCHARGE_FLOOR_SOC_KEY),
         )
         state.soc_by_house = _house_soc_after_hold_slot(
             setup.options, slot_index, state.house, soc_by_house, outcome.planned_by
@@ -383,7 +391,11 @@ def _finish_run_slot(
     else:
         old_soc = float(chart_row["Simulierter SoC (%)"])
         sim_soc = finalize_chart_row_energy(
-            chart_row, outcome.mode, outcome.target_power, old_soc, setup.battery_params
+            chart_row,
+            outcome.mode,
+            outcome.target_power,
+            old_soc,
+            with_discharge_floor(setup.battery_params, slot_discharge_floor(outcome.slot)),
         )
         state.sim_soc = _soc_after_hold_slot(setup.options, slot_index, sim_soc)
     _advance_chart_soc_after_slot(
