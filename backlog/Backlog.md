@@ -78,7 +78,7 @@ Open bugfixes → [Backlog-Bugfixes.md](Backlog-Bugfixes.md)
 - [ ] **Chart legends — rework the concept** `[feat]` *(2026-11-17; planned for 2.9 on 2026-12-11)*: the legends take too much room; one concept for all charts, on phone and desktop. **Done:** applied to the cockpit charts first, `docs/ui/charts.md` updated.
 - [ ] **Scenario editor usability — activation in the Explorer** `[feat]` *(proposal 2026-11-22; planned for 2.9 on 2026-12-11)*: scenarios can be switched on and off in the Szenarien-Explorer itself; stale results are marked.
 - [ ] **Epic DatedGrid — grid prices and levies with a validity date** `[feat]` *(epic **DatedGrid**; decided 2026-12-26, maintainer; ships before 2027-07-01)*: decided grid prices are stored ahead and apply from their date. P1 is in the Earnie-TarEd backlog, P2 on the server.
-  - [ ] **DatedGrid P3 — Earnie reads versions:** **Done when:** a scenario across 2027-07-01 shows both prices in invoice and plan, and a later price change marks stored results as outdated.
+  - [ ] **DatedGrid P3 — Earnie reads versions:** the Earnie-TarEd pin is raised (`v0.1.22`, 2026-12-26). **Done when:** a scenario across 2027-07-01 shows both prices in invoice and plan, and a later price change marks stored results as outdated.
   - [ ] **DatedGrid P4 — Catalog and migration:** the changes within 2027 in Kärnten, Klagenfurt (1 July) and Salzburg (1 October). **Done when:** an install with the 2027 catalog gets the versions through the wizard; user docs and release notes are updated.
 - [ ] **Open-Meteo — fewer forecast requests** `[qual]` *(2026-12-21, planned for 2.9, maintainer)*: far fewer requests to the weather service at the same forecast quality.
   - [x] **P1 — one request per site** *(2026-12-21)*
