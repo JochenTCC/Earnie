@@ -28,6 +28,7 @@ from runtime_store.cycle_duration_stats import (
     EVENT_DAY_AHEAD_FETCH,
     record_event as record_cycle_event,
 )
+from runtime_store.market_price_status import save_status
 from runtime_store.planning_clock import planning_now
 
 logger = logging.getLogger(__name__)
@@ -161,6 +162,22 @@ def _to_live_rows(prices: dict[datetime, float]) -> list[dict[str, Any]]:
     return rows
 
 
+def _save_price_status(now: datetime, data: Any) -> None:
+    """Problems of this fetch for the cockpit warning."""
+    params = {note.code: note.params for note in data.notes}
+    save_status(
+        checked_at=now,
+        available=True,
+        hourly_last=params.get(api.WarningCode.MARKET_DATA_HOURLY, {}).get("last"),
+        missing_from=params.get(api.WarningCode.MARKET_DATA_INCOMPLETE, {}).get("missing_from"),
+        failed_sources=[
+            note.params["source"]
+            for note in data.notes
+            if note.code == api.WarningCode.MARKET_SOURCE_FAILED
+        ],
+    )
+
+
 def fetch_live_day_ahead_prices(
     planning_end: datetime | None = None,
 ) -> list[dict[str, Any]] | None:
@@ -178,6 +195,7 @@ def fetch_live_day_ahead_prices(
         else ZoneInfo(config.get_planning_timezone())
     )
     zone = _runtime_market_zone()
+    now = planning_now(tz)
     requested: list[str] = []
 
     def _get(url: str, params: Any, timeout: float) -> str:
@@ -195,13 +213,15 @@ def fetch_live_day_ahead_prices(
             get=_get,
             history_days=MAX_MIRROR_LOOKBACK_DAYS,
             timeout=HTTP_TIMEOUT_S,
-            now=planning_now(tz),
+            now=now,
         )
     except api.TaredError as exc:
         if exc.code != api.ErrorCode.MARKET_DATA_UNAVAILABLE:
             raise
         logger.error("Keine Day-Ahead-Preise für %s: %s", zone, exc)
+        save_status(checked_at=now, available=False)
         return None
+    _save_price_status(now, data)
     for note in data.notes:
         logger.warning("Day-Ahead %s: %s (%s)", zone, note.message, note.code)
     logger.info(

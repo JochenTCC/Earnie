@@ -13,7 +13,8 @@ A device without a reading keeps its tile with „kein Wert“ and a thin line; 
 of the house then. No figure is estimated here.
 
 The figures shown add up to 0 (sources minus loads): the house has no meter of its own, so its
-figure is what remains of the others as they are shown, rounded to 0.1 kW.
+figure is what remains of the others as they are shown, rounded to 0.1 kW. A battery with no more
+than its own consumption counts as idle (0), with the threshold of the status sentence.
 
 Tiles carry the user's names, shortened where needed (``ui/hexfield_names.py``); ``name_legend``
 gives the full names of the shortened ones.
@@ -36,6 +37,7 @@ from ui.chart_colors import (
     COCKPIT_PRICE_MID,
 )
 from ui.cockpit_cards import PRICE_HIGH, PRICE_LOW, PRICE_MID, GridPrices
+from ui.cockpit_status import POWER_EPS_KW
 from ui.hexfield_names import short_names
 
 ACTIVE_KW = 0.05
@@ -116,6 +118,14 @@ class EnergyNow:
     house_known: bool = True  # False: the readings do not fit together, the house has no figure
 
     @property
+    def battery_flow_kw(self) -> float:
+        """Battery power as the picture shows it: 0 up to the threshold of the status sentence.
+
+        A held battery still covers its own consumption; that is no „gibt“.
+        """
+        return self.battery_kw if abs(self.battery_kw) > POWER_EPS_KW else 0.0
+
+    @property
     def grid_ct_per_hour(self) -> float | None:
         """Money at the present power: < 0 costs, > 0 earns; ``None`` when idle or not known."""
         if self.prices is None or abs(self.grid_kw) < ACTIVE_KW:
@@ -131,7 +141,7 @@ class EnergyNow:
         remainder below 0 is rounding or meter tolerance and shown as 0. Readings that do not
         fit together are handled before, in ``ui/cockpit_balance.py``.
         """
-        sources = [*self.pv_kw, self.grid_kw, self.battery_kw]
+        sources = [*self.pv_kw, self.grid_kw, self.battery_flow_kw]
         loads = [c.kw or 0.0 for c in shown_consumers(self.consumers)]
         return max(0.0, _shown(sum(map(_shown, sources)) - sum(map(_shown, loads))))
 
@@ -166,7 +176,7 @@ def shown_consumers(consumers: tuple[Consumer, ...]) -> tuple[Consumer, ...]:
 
 
 def main_source_color(now: EnergyNow) -> str:
-    sources = ((sum(now.pv_kw), _SUN), (now.grid_kw, _GRID), (now.battery_kw, _BATTERY))
+    sources = ((sum(now.pv_kw), _SUN), (now.grid_kw, _GRID), (now.battery_flow_kw, _BATTERY))
     return max(sources, key=lambda s: s[0])[1]
 
 
@@ -629,25 +639,25 @@ def _add_grid(out: _Layers, now: EnergyNow, source: str) -> None:
 
 
 def _battery_verb(kw: float) -> str:
-    if abs(kw) < ACTIVE_KW:
+    if kw == 0:
         return "wartet"
     return "gibt" if kw > 0 else "lädt"
 
 
 def _add_batteries(out: _Layers, now: EnergyNow, source: str) -> None:
-    count, verb = len(now.battery_socs), _battery_verb(now.battery_kw)
-    color = _BATTERY if now.battery_kw > 0 else source
-    single_kw = now.battery_kw if count == 1 else None
+    count, verb = len(now.battery_socs), _battery_verb(now.battery_flow_kw)
+    color = _BATTERY if now.battery_flow_kw > 0 else source
+    single_kw = now.battery_flow_kw if count == 1 else None
     if count:
-        out.line(count * _W, 0, -now.battery_kw, color)
+        out.line(count * _W, 0, -now.battery_flow_kw, color)
     for i, soc in enumerate(now.battery_socs, start=1):
         level = "?" if soc is None else f"{soc:.0f}%"
-        label = (f"{verb} {level}", _kw(now.battery_kw)) if count == 1 else (level,)
+        label = (f"{verb} {level}", _kw(now.battery_flow_kw)) if count == 1 else (level,)
         drawing = _draw_battery(i * _W, _DEVICE_DY, soc, single_kw)
         name = now.battery_names[i - 1] if now.battery_names else "Batterie"
         out.device(i * _W, 0, drawing, name, *label)
     if count > 1:  # only the sum is measured: one label across all batteries
-        out.labels.append(_label((count + 1) / 2 * _W, _LABEL_DY + _LINE_H, f"{verb} {_kw(now.battery_kw)}"))
+        out.labels.append(_label((count + 1) / 2 * _W, _LABEL_DY + _LINE_H, f"{verb} {_kw(now.battery_flow_kw)}"))
 
 
 def _consumer_value(consumer: Consumer) -> str:
@@ -716,7 +726,7 @@ def alt_text(now: EnergyNow) -> str:
     """The figures as a sentence for screen readers."""
     parts = [f"PV {_kw(sum(map(_shown, now.pv_kw)))}", f"Netz {'Einspeisung' if now.grid_kw < 0 else 'Bezug'} {_grid_value(now)}"]
     if now.battery_socs:
-        parts.append(f"Batterie {'gibt' if now.battery_kw > 0 else 'lädt'} {_kw(now.battery_kw)}")
+        parts.append(f"Batterie {_battery_verb(now.battery_flow_kw)} {_kw(now.battery_flow_kw)}")
     parts.append(f"Haus {_house_value(now)}")
     parts += [_consumer_alt(c) for c in now.consumers]
     return "Energie gerade: " + ", ".join(parts) + (f". {money_text(now)}" if money_text(now) else "")
