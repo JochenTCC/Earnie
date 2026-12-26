@@ -1,12 +1,4 @@
-"""HTTP layer: one retry policy for every public data feed.
-
-Retries HTTP 429 / 502 / 503 / 504 with exponential backoff (``Retry-After`` wins when the server
-sends it), raises the last error when the attempts are used up, and raises
-:class:`ApiUnreachableError` at the first connection error or timeout (asking again only repeats
-the wait). :func:`fetch_budget` caps the network time of all requests inside a block (requests,
-retries and waits; computation between the requests does not count).
-:meth:`Session.get_json_cached` serves settled archive days from the disk cache (:mod:`opendata.cache`).
-"""
+"""HTTP layer of the public data feeds: GET JSON with retries, network time budget, disk cache."""
 from __future__ import annotations
 
 import time
@@ -28,11 +20,7 @@ RETRY_BASE_SECONDS = 2.0
 
 
 class ApiUnreachableError(RuntimeError):
-    """Connection-level failure (no route, timeout, DNS): the host is not answering.
-
-    Raised at the first failed attempt and never retried: every further request of
-    the same run would only wait for the next timeout.
-    """
+    """Connection-level failure (no route, timeout, DNS): the host is not answering."""
 
 
 class FetchBudgetExceeded(RuntimeError):
@@ -48,7 +36,7 @@ class Response(Protocol):
     def raise_for_status(self) -> None: ...
 
 
-# (url, params, timeout seconds) -> response
+# (url, params, timeout [s]) -> response
 Transport = Callable[[str, dict[str, Any], float], Response]
 
 
@@ -57,8 +45,6 @@ def requests_transport(url: str, params: dict[str, Any], timeout_s: float) -> Re
 
 
 class _Budget:
-    """Network seconds left in a :func:`fetch_budget` block (``total`` for the message)."""
-
     __slots__ = ("remaining", "total")
 
     def __init__(self, seconds: float) -> None:
@@ -71,14 +57,7 @@ _budget: ContextVar[_Budget | None] = ContextVar("opendata_fetch_budget", defaul
 
 @contextmanager
 def fetch_budget(seconds: float) -> Iterator[None]:
-    """Cap the network time of all requests inside the block at ``seconds``.
-
-    Counted: each request (until its response or timeout) and each retry wait. Not counted:
-    computation between the requests — a page that renders slowly (year simulations, a
-    debugger) must not turn into a network error. Interactive pages use this so a slow or
-    rate-limited service ends in a visible error instead of minutes of retries. Cache hits
-    are unaffected.
-    """
+    """Cap the network time of all requests and retry waits inside the block at ``seconds`` [s]."""
     token = _budget.set(_Budget(seconds))
     try:
         yield
@@ -114,15 +93,11 @@ def _retry_after_s(response: Response | None) -> float | None:
     try:
         return max(0.0, float(raw)) if raw is not None else None
     except ValueError:
-        return None  # HTTP date form: fall back to the backoff
+        return None
 
 
 class Session:
-    """GET JSON with the shared retry policy.
-
-    ``pause_after_s`` maps a host name to a pause after each successful request (rate limits of
-    services that are asked many times in a row). Without ``cache_dir`` nothing is cached.
-    """
+    """GET JSON with retries; ``pause_after_s``: host name to pause [s] after each successful request."""
 
     def __init__(
         self,
@@ -169,11 +144,10 @@ class Session:
             if attempt + 1 < self.attempts:
                 wait = _retry_after_s(response)
                 self._sleep(self.base_wait_s * (2**attempt) if wait is None else wait, last_error)
-        assert last_error is not None  # every non-returning attempt sets it
+        assert last_error is not None
         raise last_error
 
     def _attempt_timeout(self, timeout_s: float | None, last_error: Exception | None) -> float:
-        """Request timeout of one attempt, capped by the :func:`fetch_budget` left."""
         timeout = self.timeout_s if timeout_s is None else float(timeout_s)
         remaining = _remaining_budget_s()
         if remaining is None:
@@ -185,11 +159,6 @@ class Session:
     def _attempt(
         self, url: str, params: dict[str, Any], timeout: float
     ) -> tuple[bool, Any, Response | None, Exception | None]:
-        """One request: ``(done, payload, response, error)``; raises what is not retried.
-
-        ``done`` True carries the payload; otherwise ``error`` is the retryable failure and
-        ``response`` the response whose ``Retry-After`` decides the wait (None if none).
-        """
         response: Response | None = None
         started = time.monotonic()
         try:
