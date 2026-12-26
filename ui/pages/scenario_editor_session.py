@@ -83,13 +83,11 @@ def _seed_user_tariff_cent_widgets(session_scope: str, settings: dict) -> None:
     exp_cent_key = scoped_widget_key(session_scope, "scenario_user_export_cent")
     saved_imp = settings.get(USER_IMPORT_CENT_KEY)
     saved_exp = settings.get(USER_EXPORT_CENT_KEY)
-    # Empty until the user enters a price: no invented default (no-implicit-fallbacks).
     st.session_state[imp_cent_key] = float(saved_imp) if saved_imp is not None else None
     st.session_state[exp_cent_key] = float(saved_exp) if saved_exp is not None else None
 
 
 def _entity_ref_empty(settings: dict, key: str) -> bool:
-    """True when a live entity ref key is missing or blank (lists need a non-blank id)."""
     value = settings.get(key)
     if key in ("battery_ids", "pv_system_ids"):
         return not (
@@ -99,7 +97,6 @@ def _entity_ref_empty(settings: dict, key: str) -> bool:
 
 
 def _settings_with_legacy_battery_ids(settings: dict) -> dict:
-    """Copy settings; promote legacy ``battery_id`` to ``battery_ids`` when needed."""
     out = dict(settings)
     if "battery_id" in out and "battery_ids" not in out:
         bid = str(out.pop("battery_id") or "").strip()
@@ -108,7 +105,6 @@ def _settings_with_legacy_battery_ids(settings: dict) -> dict:
 
 
 def _live_entity_refs_unconfigured(settings: dict) -> bool:
-    """True when Hausprofil, Batterien, and PV are all empty (not started)."""
     normalized = _settings_with_legacy_battery_ids(settings)
     return (
         _entity_ref_empty(normalized, "house_profile_id")
@@ -134,10 +130,6 @@ def _default_live_entity_refs(
     batteries: list[dict],
     pv_systems: list[dict],
 ) -> dict:
-    """Fill empty live entity refs from catalogs; no-op for non-live or partial config.
-
-    Pure helper: returns a new settings dict; never invents ids when catalogs are empty.
-    """
     out = dict(settings)
     live_id = str(live_scenario_id or "").strip()
     sid = str(scenario_id or "").strip()
@@ -233,10 +225,6 @@ def _seed_scenario_widget_state(
     seed_heating_picks(session_scope, settings, profiles)
 
 def _seed_import_cap_widgets(session_scope: str, settings: dict) -> None:
-    """An empty cap field means no cap; margin and mode hold the proposal until one is stored.
-
-    The mode's proposal is observe (max-power plan P6d, decision O1): a new cap is watched first.
-    """
     from house_config.import_cap import (
         IMPORT_CAP_KEY,
         IMPORT_CAP_MARGIN_KEY,
@@ -259,7 +247,6 @@ def _seed_import_cap_widgets(session_scope: str, settings: dict) -> None:
     )
 
 def _scenario_widget_state_missing(session_scope: str) -> bool:
-    """True when sync metadata exists but scoped widget keys were dropped (e.g. page navigation)."""
     return scoped_widget_key(session_scope, "scenario_label") not in st.session_state
 
 def _sync_scenario_session(
@@ -278,7 +265,6 @@ def _sync_scenario_session(
     widget_state_missing = _scenario_widget_state_missing(session_scope)
     if scope_changed or file_changed or widget_state_missing:
         preserve: set[str] = set()
-        # Own auto_persist / external reload must not wipe Land/Typ filters.
         if file_changed and not scope_changed and not widget_state_missing:
             preserve = {
                 scoped_widget_key(session_scope, base)
@@ -308,19 +294,16 @@ def _ensure_active_scenario_select(default_pick: str) -> None:
         st.session_state[_SESSION_ACTIVE_SELECT_KEY] = default_pick
 
 def _force_active_scenario(target: str) -> None:
-    """Open `target` and drop the sync stamp."""
     st.session_state[_SESSION_ACTIVE_SELECT_KEY] = target
     st.session_state[_SESSION_SYNC_KEY] = None
     st.rerun()
 
 def _apply_scenario_switch_guards(*, allow_new: bool, default_pick: str) -> None:
-    """Reset an impossible '— neu —' selection."""
     active_now = st.session_state.get(_SESSION_ACTIVE_SELECT_KEY)
     if not allow_new and active_now == NEW_SCENARIO_OPTION:
         _force_active_scenario(default_pick)
 
 def _render_dirty_switch_prompt(*, target: str) -> None:
-    """Ask whether to discard unsaved edits before opening `target`."""
     st.warning(
         "Es gibt ungespeicherte Änderungen am aktuellen Szenario. "
         "Wechseln und Änderungen verwerfen?"
@@ -362,11 +345,6 @@ def _resolve_scenario_selection(
     live_id: str,
     catalogs: dict,
 ) -> str:
-    """Open scenario of this run: the row the user clicked, unless unsaved edits hold it.
-
-    Renders the overview table (``scenario_editor_overview``) and, when the open form has
-    unsaved edits, the prompt that asks whether to discard them.
-    """
     from ui.pages.scenario_editor_overview import REQUEST_KEY, render_scenario_overview
 
     allow_new = _scenario_explorer_ui_enabled()
@@ -379,7 +357,6 @@ def _resolve_scenario_selection(
     _apply_scenario_switch_guards(allow_new=allow_new, default_pick=default_pick)
     active = st.session_state[_SESSION_ACTIVE_SELECT_KEY]
     if active != NEW_SCENARIO_OPTION and active not in scenario_ids:
-        # Deleted or renamed elsewhere: fall back like a fresh page.
         _force_active_scenario(default_pick)
 
     requested = st.session_state.pop(REQUEST_KEY, None)
@@ -401,7 +378,6 @@ def _resolve_scenario_selection(
             st.session_state[_SESSION_ACTIVE_SELECT_KEY] = requested
             active = requested
     elif requested == NEW_SCENARIO_OPTION and active == NEW_SCENARIO_OPTION:
-        # Another template for the open draft: reseed it.
         st.session_state[_SESSION_SYNC_KEY] = None
 
     render_scenario_overview(

@@ -37,9 +37,6 @@ _DEBUGPY_ENV_PREFIXES = (
 )
 _PROGRESS_POLL_SEC = 0.5
 
-# Memory planned per worker process: a one-day run peaked at 196 MB (2026-12-25); a year keeps
-# the rows of every window on top, so twice that. The reserve is for the parent process, the UI
-# and the running service.
 WORKER_MEMORY_MB = 400
 RESERVED_MEMORY_MB = 400
 
@@ -75,8 +72,7 @@ class BacktestingRunBusyError(RuntimeError):
 
 
 def backtesting_run_lock_path(output_dir: str) -> str:
-    """Machine-wide lock of SE runs into ``output_dir``: progress, cancel marker and logs
-    are shared by every run into that directory, so only one may run at a time."""
+    """Path of the lock file for SE runs into ``output_dir``."""
     return str(Path(output_dir) / _RUN_LOCK_NAME)
 
 
@@ -89,10 +85,6 @@ def _lock_holder_pid(lock_path: str) -> int | None:
 
 
 def _acquire_run_lock(lock_path: str) -> None:
-    """Create the lock with this process's PID; refuse while another live run holds it.
-
-    A lock whose process has ended (UI or run crashed) is stale and taken over.
-    """
     from runtime_store.single_instance import is_pid_alive
 
     Path(lock_path).parent.mkdir(parents=True, exist_ok=True)
@@ -115,7 +107,6 @@ def _acquire_run_lock(lock_path: str) -> None:
 
 
 def _write_run_lock_pid(lock_path: str, pid: int) -> None:
-    """Hand the lock to the started subprocess: it outlives a crashed UI process."""
     Path(lock_path).write_text(str(pid), encoding="utf-8")
 
 
@@ -133,7 +124,7 @@ def plan_run_references(
     references: tuple[str, ...],
     scenario_labels: dict[str, str] | None = None,
 ):
-    """The references a UI run computes: the boxes, plus L2 with ``rule_reference``."""
+    """Plan of the references a UI run computes: the boxes, plus Standard-Regeln with ``rule_reference``."""
     from house_config.entity_resolution import strip_assets_for_reference
     from simulation.backtesting_labels import HISTORICAL_REFERENCE_LABEL
     from simulation.reference_selection import plan_references
@@ -159,7 +150,7 @@ def count_backtesting_parallel_tasks(
     live_scenario_id: str,
     references: tuple[str, ...],
 ) -> int:
-    """Parallel tasks: computed references (shared flows count once) + optimized scenarios."""
+    """Number of parallel tasks: computed references plus optimized scenarios."""
     plan = plan_run_references(
         scenarios, live_scenario_id=live_scenario_id, references=references
     )
@@ -169,8 +160,7 @@ def count_backtesting_parallel_tasks(
 def available_memory_mb(
     *, meminfo: Path = Path("/proc/meminfo"), cgroup: Path = Path("/sys/fs/cgroup")
 ) -> int | None:
-    """Memory free for new processes, within the container's limit; ``None`` where the system
-    does not say (Windows, macOS)."""
+    """Memory free for new processes [MB], within the container limit; ``None`` without ``meminfo``."""
     if not meminfo.is_file():
         return None
     fields = dict(line.split(":", 1) for line in meminfo.read_text().splitlines() if ":" in line)
@@ -179,7 +169,6 @@ def available_memory_mb(
     limit = limit_file.read_text().strip() if limit_file.is_file() else "max"
     if limit != "max":
         stat = dict(line.split() for line in (cgroup / "memory.stat").read_text().splitlines())
-        # The file cache counts as used, but the kernel gives it back.
         used = int((cgroup / "memory.current").read_text()) - int(stat["inactive_file"])
         free_mb = min(free_mb, (int(limit) - used) // (1024 * 1024))
     return free_mb
@@ -194,8 +183,7 @@ def workers_by_memory() -> int | None:
 
 
 def auto_backtesting_workers(parallel_task_count: int) -> int:
-    """Parallele Worker für Referenz + Szenario-Simulationen (ein Kern reserviert), nur so
-    viele, wie in den freien Speicher passen: Der Dienst läuft auf demselben Gerät."""
+    """Anzahl paralleler Worker für die Simulationen, begrenzt durch CPU-Kerne und freien Speicher."""
     if parallel_task_count <= 1:
         return 1
     cpu_count = os.cpu_count() or 2
@@ -205,11 +193,7 @@ def auto_backtesting_workers(parallel_task_count: int) -> int:
 
 
 def suggest_test_month() -> pd.Period | None:
-    """Monat für Testlauf: März im SE-Fenster, sonst erster Monat im Fenster.
-
-    With its year: the window can span two calendar years, and the CLI would put a bare
-    month number into the year of the cons_data end.
-    """
+    """Monat für den Testlauf: März im SE-Fenster, sonst der erste; ``None`` ohne Fenster."""
     from data.data_loader import resolve_simulation_window
 
     try:
@@ -242,7 +226,6 @@ _CLOUD_SESSION_PATH_OVERRIDE_SUFFIXES = (
 
 
 def _apply_cloud_session_env(env: dict[str, str]) -> str | None:
-    """Point SE subprocess at the Streamlit cloud-demo session workspace."""
     from runtime_store.cloud_demo import get_session_env_root
 
     session = get_session_env_root()
@@ -255,7 +238,6 @@ def _apply_cloud_session_env(env: dict[str, str]) -> str | None:
 
 
 def _subprocess_env() -> dict[str, str]:
-    """Kindprozess-Env: PYTHONPATH + offline + ohne Debugpy-Hooks (VS-Code-Launcher)."""
     root = str(project_root())
     env = os.environ.copy()
     env["EARNIE_OFFLINE"] = "1"
@@ -277,7 +259,6 @@ def _normalize_exit_code(returncode: int, output: str) -> int:
 
 
 def _drain_subprocess_stdout(pipe: TextIO | None, chunks: list[str]) -> None:
-    """Liest stdout inkrementell, damit der Kindprozess nicht am Pipe-Puffer blockiert."""
     if pipe is None:
         return
     try:
@@ -327,8 +308,7 @@ def build_backtesting_command(
 
 @dataclass
 class BacktestingRun:
-    """A started SE subprocess. The UI keeps it in the session, so a rerun or a page change
-    does not lose the run: the page attaches to it again and can still cancel it."""
+    """A started SE subprocess, kept in the session by the UI."""
 
     proc: subprocess.Popen
     output_chunks: list[str]
@@ -351,11 +331,7 @@ def start_backtesting_subprocess(
     workers: int = 1,
     references: tuple[str, ...],
 ) -> BacktestingRun:
-    """Start the SE subprocess and return at once.
-
-    Raises ``FileNotFoundError`` without the script and ``BacktestingRunBusyError`` while
-    another run into the same log dir is going (its progress / cancel files are shared).
-    """
+    """Start the SE subprocess and return at once; raises without the script or while another run is going."""
     log_dir = default_backtesting_output_dir() if output_dir is None else output_dir
     script_path = backtesting_script_path()
     if not script_path.is_file():
@@ -390,7 +366,6 @@ def _start_locked_subprocess(
     workers: int,
     references: tuple[str, ...],
 ) -> BacktestingRun:
-    # A marker left by an earlier cancel must not stop the new run.
     clear_cancel_request(progress_file)
     cmd = build_backtesting_command(
         output_dir=log_dir,

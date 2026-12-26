@@ -1,16 +1,4 @@
-"""Card contents of the Cockpit prototype A „Auf einen Blick“ (epic Cockpit, phase P5).
-
-Pure functions, no Streamlit and no I/O, like ``ui.cockpit_status``: they read the plan
-slots of ``StatusFacts`` (from the current slot on) and live values the page passes in.
-
-- ``next_steps``: the next changes in the plan („17 Uhr 🔋 versorgt das Haus“).
-- ``price_view``: price now, cheapest two hours of the coming day, a strip in thirds.
-- ``pv_days``: planned sun energy for the rest of today and for tomorrow.
-- ``ev_reach_km``: estimated reach from SoC and capacity with a fixed consumption.
-
-Wording as in the status sentence: plain words, prices in ct, times of day. Only the PV
-energy shows kWh, as planned amounts.
-"""
+"""Card contents of the Cockpit „Auf einen Blick“ (pure, no Streamlit, no I/O)."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -18,12 +6,12 @@ from datetime import datetime, timedelta
 
 from ui.cockpit_status import PRICE_DIFF_CT, SLOT, PlanSlot, StatusFacts, _ct, _time
 
-# Placeholder until a house profile field per EV exists: kWh per 100 km (shown with „ca.“).
+# [kWh/100 km]
 EV_CONSUMPTION_KWH_PER_100KM = 18.0
 NEXT_STEPS_LOOKAHEAD = timedelta(hours=24)
 PRICE_DAY = timedelta(hours=24)
 CHEAP_WINDOW = timedelta(hours=2)
-_ACTIVE_KW = 0.1  # below this a device counts as idle (same order as the status rules)
+_ACTIVE_KW = 0.1
 
 BATTERY_CHARGE = "charge"
 BATTERY_DISCHARGE = "discharge"
@@ -31,7 +19,7 @@ BATTERY_IDLE = "idle"
 PRICE_LOW, PRICE_MID, PRICE_HIGH = "low", "mid", "high"
 
 
-# --- next steps -----------------------------------------------------------------------------
+# --- next steps
 
 
 def battery_mode(slot: PlanSlot) -> str:
@@ -64,7 +52,6 @@ def _slot_state(slot: PlanSlot) -> tuple[str, bool, bool]:
 
 
 def _changes(prev: PlanSlot, slot: PlanSlot) -> list[str]:
-    """What starts in ``slot`` compared with ``prev``; ends are not listed."""
     old_battery, old_ev, old_heat = _slot_state(prev)
     battery, ev, heat = _slot_state(slot)
     texts: list[str] = []
@@ -98,7 +85,7 @@ def step_label(step: NextStep, now: datetime) -> str:
     return f"{_time(step.start, now)} · {step.text}"
 
 
-# --- prices ---------------------------------------------------------------------------------
+# --- prices
 
 
 @dataclass(frozen=True)
@@ -115,12 +102,7 @@ def price_is_flat(prices: list[float]) -> bool:
 
 
 def price_bands(prices: list[float]) -> list[str]:
-    """Thirds of the prices: cheap / middle / expensive.
-
-    A flat price is all middle. The lowest price is always cheap and the highest always
-    expensive, so with a two-tier tariff the low tariff is green even when it fills more
-    than a third of the day.
-    """
+    """One band per price: cheap, middle or expensive; all middle for a flat price."""
     if price_is_flat(prices):
         return [PRICE_MID] * len(prices)
     ordered = sorted(prices)
@@ -171,9 +153,9 @@ def price_view(facts: StatusFacts) -> PriceView | None:
 class GridPrices:
     """Prices of the current slot in ct/kWh with their band; good for the user is ``PRICE_LOW``."""
 
-    buy_ct: float  # with grid fee and VAT, as in the plan
+    buy_ct: float  # [ct/kWh], with grid fee and VAT
     buy_band: str
-    sell_ct: float | None  # None: the plan carries no feed-in price
+    sell_ct: float | None  # [ct/kWh]; None: the plan has no feed-in price
     sell_band: str
 
 
@@ -186,10 +168,9 @@ def grid_prices(facts: StatusFacts) -> GridPrices | None:
     sell_ct = now_slot.feed_in_ct
     sell_band = PRICE_MID
     if sell_ct is not None:
-        # A high feed-in price is the good one, so rate the negated prices.
         sell_band = price_bands([-s.feed_in_ct for s in day if s.feed_in_ct is not None])[0]
         if sell_ct < 0:
-            sell_band = PRICE_HIGH  # selling costs money
+            sell_band = PRICE_HIGH
     return GridPrices(
         buy_ct=now_slot.price_ct,
         buy_band=price_bands([s.price_ct for s in day])[0],
@@ -209,7 +190,7 @@ def price_line(view: PriceView, now: datetime) -> str:
     return text
 
 
-# --- sun ------------------------------------------------------------------------------------
+# --- sun
 
 
 @dataclass(frozen=True)
@@ -226,20 +207,20 @@ def pv_days(facts: StatusFacts) -> PvDays | None:
     hours = SLOT.total_seconds() / 3600.0
     today_kwh = sum(s.pv_kw for s in facts.slots if s.start.date() == today) * hours
     tomorrow_slots = [s for s in facts.slots if s.start.date() == tomorrow]
-    full_day = len(tomorrow_slots) >= int(timedelta(days=1) / SLOT) - 4  # DST days: 92 slots
+    full_day = len(tomorrow_slots) >= int(timedelta(days=1) / SLOT) - 4
     tomorrow_kwh = sum(s.pv_kw for s in tomorrow_slots) * hours if full_day else None
     return PvDays(today_rest_kwh=today_kwh, tomorrow_kwh=tomorrow_kwh)
 
 
-# --- EV ------------------------------------------------------------------------------------
+# --- EV
 
 
 def ev_reach_km(soc_percent: float | None, capacity_kwh: float | None) -> int | None:
-    """Estimated reach, rounded to 10 km; ``None`` without SoC or capacity."""
+    """Estimated reach [km], rounded to 10 km; ``None`` without SoC or capacity."""
     if soc_percent is None or not capacity_kwh or capacity_kwh <= 0:
         return None
     energy = max(0.0, min(100.0, float(soc_percent))) / 100.0 * float(capacity_kwh)
     return int(round(energy / EV_CONSUMPTION_KWH_PER_100KM * 100.0 / 10.0)) * 10
 
 
-# --- live flow ------------------------------------------------------------------------------
+# --- live flow

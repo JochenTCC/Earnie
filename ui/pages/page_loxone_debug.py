@@ -38,7 +38,6 @@ _COCKPIT_LOCKED_NOTICE = (
 
 
 def _render_cockpit_locked_notice() -> None:
-    """Explain why Betrieb stays hidden after planning is ready."""
     if not needs_planning_onboarding():
         return
     if not is_planning_ready() or is_betrieb_unlocked():
@@ -47,7 +46,6 @@ def _render_cockpit_locked_notice() -> None:
 
 
 def _render_live_topology_status() -> None:
-    """Refuse-style error when Topology P1 live rules fail (not warn-only)."""
     from house_config.topology_live import validate_live_topology_from_config_dir
 
     try:

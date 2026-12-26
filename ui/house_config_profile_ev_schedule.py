@@ -14,9 +14,6 @@ from ui.form_layout import (
 from ui.house_config_profile_session import _scoped_key
 
 
-# A day type without a block (or without ``daily_rest_soc``) has no daily charging target:
-# the form shows it as "kein Laden an diesem Tagtyp" and never fills in DEFAULT_DAY_PLANS
-# (``house_config.ev_week_plan``, shared with the Cockpit) on its own.
 _DAY_PREFIX = {"weekday": "Werktag", "weekend": "Wochenende"}
 _DAY_FIELD_SUFFIX = {
     "car_available_from_hour": "from",
@@ -26,7 +23,6 @@ _DAY_FIELD_SUFFIX = {
 
 
 def _day_widget_suffixes(day_key: str, index: int) -> tuple[str, dict[str, str]]:
-    """(switch suffix, field -> widget suffix) of one day type's plan."""
     prefix = _DAY_PREFIX[day_key]
     return (
         f"hc_ev_{prefix}_on_{index}",
@@ -42,7 +38,6 @@ def _day_field_value(field: str, raw) -> int | float:
 
 
 def _day_widget_values(day_key: str, block: dict, index: int) -> dict:
-    """Widget values of one day type: switch on for a stored block, its fields as stored."""
     on_suffix, field_suffixes = _day_widget_suffixes(day_key, index)
     values: dict = {on_suffix: bool(block)}
     for field, suffix in field_suffixes.items():
@@ -52,7 +47,6 @@ def _day_widget_values(day_key: str, block: dict, index: int) -> dict:
 
 
 def _seed_switched_on_day_plan(day_key: str, on_key: str, field_keys: dict[str, str]) -> None:
-    """Switch turned on: empty fields get the default plan of this day type."""
     if not st.session_state.get(on_key):
         return
     for field, key in field_keys.items():
@@ -67,7 +61,6 @@ def _render_day_schedule(
     index: int,
     session_scope: str,
 ) -> dict | None:
-    """One day type's plan; ``None`` when the day type has no plan (no charging target)."""
     prefix = _DAY_PREFIX[day_key]
     on_suffix, field_suffixes = _day_widget_suffixes(day_key, index)
     on_key = _scoped_key(session_scope, on_suffix)
@@ -168,7 +161,6 @@ def _render_ev_charging_schedule(
 
 
 def _render_day_plans(sched: dict, index: int, *, session_scope: str) -> dict:
-    """``weekday`` / ``weekend`` blocks of the form; a day type without a plan is left out."""
     plans: dict = {}
     for day_key in DEFAULT_DAY_PLANS:
         block = _render_day_schedule(
@@ -204,7 +196,6 @@ def _suggested_ev_milp(min_power_kw: float) -> dict:
 def _render_ev_milp_fields(
     milp: dict, min_power_kw: float, index: int, *, session_scope: str
 ) -> dict:
-    """``charging_schedule.milp`` — required for live charging with a current setpoint."""
     suggested = _suggested_ev_milp(min_power_kw)
     st.markdown("**MILP-Feintuning**")
     st.caption(

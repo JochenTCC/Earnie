@@ -1,10 +1,4 @@
-"""„Jetzt rechnen“ from the setup assistant: one request, carried out by the Szenario-Explorer.
-
-The assistant page sets the request and switches to the Explorer. There, the cons data block
-generates the consumption data when they are missing or stale, and the run controls start the
-run with the page's defaults (period, horizon, references) — the same run as its own button.
-The request is consumed once; an error leaves it with the message on the Explorer page.
-"""
+"""„Jetzt rechnen“ from the setup assistant: one request, carried out by the Szenario-Explorer."""
 from __future__ import annotations
 
 import streamlit as st

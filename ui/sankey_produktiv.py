@@ -21,7 +21,7 @@ _SOLL_PLACEHOLDER_LINK_COLOR = SANKEY_SOLL_PLACEHOLDER_LINK_COLOR
 
 
 def soll_placeholder_flow_kw(sink_sum_kw: float) -> float | None:
-    """Placeholder link width: 5% of real sink sum; None if not drawable."""
+    """Placeholder link width [kW] from the real sink sum; None if too small to draw."""
     placeholder = float(sink_sum_kw) * SOLL_PLACEHOLDER_FRACTION
     if placeholder <= MIN_REAL_FLOW_KW:
         return None
@@ -42,7 +42,7 @@ def kw_match(a: float, b: float) -> bool:
 
 
 def has_produktiv_run(state: dict | None) -> bool:
-    """Letzter erfolgreicher main.py-Lauf — Soll-Werte im Sankey anzeigen."""
+    """True, wenn der Lauf-Status einen erfolgreichen main.py-Durchlauf meldet."""
     return bool(state and state.get("success"))
 
 
@@ -89,7 +89,6 @@ def produktiv_caption(state: dict | None) -> str:
         )
     completed = state.get("completed_at", "?")
     age_txt = _format_age_text(run_state.age_seconds(state))
-    # A value the run did not report shows as "—", not as 0 / Normal.
     caption = (
         f"Letzter Produktiv-Durchlauf: **{completed}** · vor **{age_txt}** · "
         f"Modus: **{_mode_text(state)}** · "
@@ -116,7 +115,6 @@ def battery_node_label(
     if mode is None:
         cmd = _MISSING
     else:
-        # A forced mode without reported power names it as "—", not as 0 kW.
         cmd = steuerbefehl_for_mode(
             int(mode), float(target_power) if target_power is not None else _MISSING
         )
@@ -164,13 +162,7 @@ def flex_sankey_link(
     state: dict | None,
     sink_sum_kw: float,
 ) -> tuple[float | None, bool]:
-    """
-    Sankey-Link für einen Flex-Verbraucher.
-
-    Gibt (link_kw, is_soll_placeholder) zurück. link_kw=None → kein sichtbarer Link.
-    Platzhalter-Band (5% der realen Sink-Summe) nur zur Knoten-Sichtbarkeit
-    wenn live≈0, Soll>0.
-    """
+    """Sankey-Link eines Flex-Verbrauchers: (link_kw, is_soll_placeholder); link_kw None = kein Link."""
     live = float(live_kw or 0.0)
     if live > MIN_REAL_FLOW_KW:
         return live, False

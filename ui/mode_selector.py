@@ -30,7 +30,6 @@ UI_MODE_LABELS = {
 
 def _mode_keys_from_env(raw: str) -> list[str]:
     requested = {part.strip().lower() for part in raw.split(",") if part.strip()}
-    # Hidden keys have no page of their own; alone they must not empty the menu.
     if not requested - HIDDEN_UI_MODE_KEYS:
         return ["sunset2sunset"] + [k for k in UI_MODE_KEYS if k in requested]
     enabled = [k for k in UI_MODE_KEYS if k in requested]
@@ -38,16 +37,7 @@ def _mode_keys_from_env(raw: str) -> list[str]:
 
 
 def get_enabled_ui_mode_keys() -> list[str]:
-    """
-    Aktivierte UI-Modus-Schlüssel aus EARNIE_UI_MODES
-    (kommagetrennt: sunset2sunset,scenario_explorer,live_environment,price_forecast).
-    ``device_detection`` (Dev) hat keine eigene Seite; es schaltet das Phasen-Log
-    der Geräteerkennung im Daemon frei (``runtime_store.env_vars``).
-
-    Ohne Env-Variable: Sunset-2-Sunset, Szenario-Explorer und Daemon Control;
-    Preis-Prognose nur wenn ui.price_forecast_page_enabled in config.json true ist
-    (Standard: false).
-    """
+    """Aktivierte UI-Modus-Schlüssel aus ``EARNIE_UI_MODES``, sonst die Standard-Schlüssel."""
     raw = read_env("UI_MODES")
     if raw:
         return _mode_keys_from_env(raw)

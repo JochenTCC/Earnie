@@ -1,12 +1,4 @@
-"""Battery CRUD (split from ``house_config_entities_io``).
-
-Powerstation <-> consumer attachment sync lives in ``ui.house_config_powerstation_links``
-and is re-exported here.
-
-Shared document helpers (``_load_components_document`` ...) are resolved through
-``ui.house_config_entities_io`` at call time so patches on that module stay effective.
-Names stay importable from ``ui.house_config_entities_io`` / ``ui.house_config_io``.
-"""
+"""Battery CRUD; re-exports the powerstation link sync. Patch points: see ``ui.house_config_entities_io``."""
 from __future__ import annotations
 
 from ui.house_config_powerstation_links import (  # noqa: F401 — re-exports
@@ -26,7 +18,6 @@ def _ent():
 
 
 def _scrub_battery_ids_from_scenarios(target: str) -> bool:
-    """Remove ``target`` from all scenario ``battery_ids``; return True if changed."""
     from ui import house_config_io as _io
 
     doc = _io.load_backtesting_scenarios_raw()
@@ -52,11 +43,6 @@ def _scrub_battery_ids_from_scenarios(target: str) -> bool:
 
 
 def _rewrite_shadow_battery_overlay(old_id: str, new_id: str) -> None:
-    """Move the shadow overlay bindings of a renamed battery to its new id.
-
-    A failed write is reported (``ValueError`` for the form), never swallowed: the
-    bindings would stay under the old id and the battery's signals would go unread.
-    """
     from runtime_store.shadow.hooks import read_overlay, write_overlay
     from runtime_store.shadow.mode import is_shadow_config_readonly
 
@@ -87,7 +73,6 @@ def _rewrite_shadow_battery_overlay(old_id: str, new_id: str) -> None:
 def _resolve_battery_bindings_src(
     raw_spec: dict, existing: dict | None, *, old_id: str, entity_id: str
 ) -> dict | None:
-    """ehal_bindings to persist: planning form often sends empty ones — keep disk bindings then."""
     from house_config.entity_id_lock import rewrite_ess_bindings_slug
 
     bindings_src = raw_spec.get("ehal_bindings")
@@ -126,7 +111,6 @@ _POWERSTATION_RAW_KEYS = ("backing", "role", "attached_consumer_id", "attached_c
 
 
 def _first_present(raw_spec: dict, sources: tuple[str, ...]):
-    """Value of the first key in ``sources`` that is not ``None`` in ``raw_spec``."""
     for src in sources:
         if raw_spec.get(src) is not None:
             return raw_spec.get(src)
@@ -140,7 +124,6 @@ def _copy_present_keys(spec: dict, raw_spec: dict, keys: tuple[str, ...]) -> Non
 
 
 def _battery_spec_from_raw(raw_spec: dict, *, entity_id: str, label: str) -> dict:
-    """Spec fields taken from the raw form payload (no disk merge yet)."""
     spec = {
         "id": entity_id,
         "label": label or entity_id,
@@ -151,7 +134,6 @@ def _battery_spec_from_raw(raw_spec: dict, *, entity_id: str, label: str) -> dic
     }
     if raw_spec.get("idle_drain_kw") is not None:
         spec["idle_drain_kw"] = float(raw_spec["idle_drain_kw"])
-    # Virtual PS may omit electrical fields; inheritance fills them before normalize.
     for key, sources in _BATTERY_FLOAT_SOURCES:
         raw_val = _first_present(raw_spec, sources)
         if raw_val is not None:
@@ -175,7 +157,6 @@ _EXISTING_TYPE_FIELD_KEYS = (
 
 
 def _stored_battery_by_id(batteries: list[dict], lookup_id: str) -> dict | None:
-    """First stored battery whose id is ``lookup_id``; ``None`` for an empty id."""
     if not lookup_id:
         return None
     for item in batteries:
@@ -196,14 +177,12 @@ def _merge_battery_wear(spec: dict, raw_spec: dict, existing_wear) -> None:
 def _merge_existing_battery_fields(
     spec: dict, raw_spec: dict, batteries: list[dict], lookup_id: str
 ) -> None:
-    """Fill control / regulates_on / type fields / wear from the stored battery."""
     existing = _stored_battery_by_id(batteries, lookup_id) or {}
     existing_control = existing.get("control")
     existing_regulates_on = existing.get("regulates_on")
     existing_idle_drain = existing.get("idle_drain_kw")
     if "control" not in spec and existing_control is not None:
         spec["control"] = existing_control
-    # regulates_on belongs to house batteries only: a switch to Powerstation drops it.
     target_type = str(spec.get("type") or "").strip().lower()
     if (
         "regulates_on" not in spec
@@ -214,7 +193,6 @@ def _merge_existing_battery_fields(
     for key in _EXISTING_TYPE_FIELD_KEYS:
         if key in existing:
             spec.setdefault(key, existing[key])
-    # A caller without the field (auto-persist of other fields) keeps the stored drain.
     if "idle_drain_kw" not in spec and existing_idle_drain is not None:
         spec["idle_drain_kw"] = float(existing_idle_drain)
     _merge_battery_wear(spec, raw_spec, existing.get("battery_wear"))
@@ -223,7 +201,6 @@ def _merge_existing_battery_fields(
 
 
 def _rewrite_pv_inverter_refs(data: dict, old_id: str, new_id: str) -> None:
-    """Point PV ``inverter_id`` from ``old_id`` to ``new_id`` in ``data``."""
     if "pv_systems" not in data:
         return
     rows = []
@@ -238,7 +215,6 @@ def _rewrite_pv_inverter_refs(data: dict, old_id: str, new_id: str) -> None:
 
 
 def _require_house_base_for_virtual(spec: dict, data: dict, *, entity_id: str, old_id: str) -> list[dict]:
-    """Sibling batteries plus ``spec``; ``ValueError`` for a virtual PS without house battery."""
     from house_config.powerstation import is_virtual_powerstation, primary_house_battery
 
     batteries = list(data.get("batteries") or [])
@@ -249,7 +225,6 @@ def _require_house_base_for_virtual(spec: dict, data: dict, *, entity_id: str, o
     ]
     siblings.append(spec)
     if is_virtual_powerstation(spec) and primary_house_battery(siblings) is None:
-        # Reinit rejects it after the write (η_inv not derivable): refuse before.
         raise ValueError(
             f"Batterie '{entity_id}': eine virtuelle Powerstation braucht eine "
             "Hausbatterie als Carve-out-Basis. Erst eine Hausbatterie anlegen oder "
@@ -286,7 +261,6 @@ def _physical_powerstation_inverters(
     )
 
     if renamed:
-        # Keep the built-in inverter (limits, bindings) under its new id.
         inverters, moved_from = rename_owned_island_inverter(
             inverters, old_battery_id=old_id, new_battery_id=entity_id
         )
@@ -327,7 +301,6 @@ def _referenced_inverters(
 def _apply_battery_inverter_ownership(
     spec: dict, data: dict, *, entity_id: str, old_id: str
 ) -> dict:
-    """Resolve the owned / referenced inverter of ``spec``; store the inverter list in ``data``."""
     from house_config.inverter_lifecycle import is_physical_powerstation, rebind_owned_by
     from house_config.powerstation import (
         apply_virtual_powerstation_inheritance,
@@ -358,7 +331,6 @@ def _apply_battery_inverter_ownership(
 def _battery_save_spec(
     normalized: dict, *, id_locked: bool, provisional: str
 ) -> dict:
-    """Persisted battery entry: split charge/discharge fields (legacy single max dropped)."""
     from house_config.entity_id_lock import ID_LOCKED_KEY, ID_PROVISIONAL_LABEL_KEY
 
     save_spec = {
@@ -382,7 +354,6 @@ def _battery_save_spec(
     }
     if normalized.get("regulates_on") is not None:
         save_spec["regulates_on"] = normalized["regulates_on"]
-    # Reserve P4: optional DC self-drain; absent and 0 mean the same, so 0 is not written.
     if float(normalized.get("idle_drain_kw") or 0.0) > 0.0:
         save_spec["idle_drain_kw"] = float(normalized["idle_drain_kw"])
     if not id_locked and provisional:
@@ -409,13 +380,10 @@ def _battery_save_spec(
 def _update_scenarios_for_battery_save(
     entity_id: str, old_id: str, *, is_powerstation: bool
 ) -> None:
-    """Rewrite scenario battery ids on rename; scrub Powerstations from battery_ids."""
     renamed = bool(old_id and old_id != entity_id)
     if renamed:
         _ent()._rewrite_id_list_in_scenarios("battery_ids", old_id, entity_id)
         _rewrite_shadow_battery_overlay(old_id, entity_id)
-    # Reinit rejects Powerstations in battery_ids: runs inside the caller's
-    # ``deferred_reinit`` together with the components save.
     if is_powerstation:
         _scrub_battery_ids_from_scenarios(entity_id)
         if renamed:
@@ -423,7 +391,6 @@ def _update_scenarios_for_battery_save(
 
 
 def _previous_attached_ids(batteries: list[dict], ids: set[str]) -> list[str]:
-    """Attached consumer ids of the stored battery matching one of ``ids``."""
     for item in batteries:
         if str(item.get("id", "")).strip() in ids:
             return _attached_ids_from_battery(item)
@@ -431,7 +398,6 @@ def _previous_attached_ids(batteries: list[dict], ids: set[str]) -> list[str]:
 
 
 def _existing_battery_entry(batteries: list, old_id: str) -> dict | None:
-    """Stored battery dict with id ``old_id`` (also for an empty id), else ``None``."""
     return next(
         (
             item
@@ -443,10 +409,6 @@ def _existing_battery_entry(batteries: list, old_id: str) -> dict | None:
 
 
 def _replaced_in_place(batteries: list[dict], spec: dict, ids: set[str]) -> list[dict]:
-    """``spec`` at the position of the first entry with one of ``ids``, else appended.
-
-    The order matters: the first house battery is the one the setpoints go to.
-    """
     result: list[dict] = []
     placed = False
     for item in batteries:
@@ -464,7 +426,7 @@ def upsert_battery(
     stable_id: str = "",
     force_id_from_label: bool = False,
 ) -> str:
-    """Upsert battery; return the persisted id (may rename when unlocking)."""
+    """Upsert a battery in components, scenarios and links; return the persisted id (may be renamed)."""
     from house_config.entity_id_lock import ID_PROVISIONAL_LABEL_KEY, resolve_id_on_save
     from house_config.entity_resolution import normalize_battery
     from house_config.label_uniqueness import assert_unique_label
@@ -516,16 +478,10 @@ def upsert_battery(
     data["batteries"] = batteries
     from ui import house_config_io as _io
 
-    # Components first (validated on save), then scenarios and consumers; one reinit
-    # at the end, so no reinit sees the new id in one file and the old in the other.
     new_attached = list(save_spec.get("attached_consumer_ids") or [])
-    # Push battery→consumer when the attached list changed or the id did
-    # (consumers carry the powerstation id); not otherwise, or auto-persist
-    # of inherited fields would detach consumers.
     links_changed = new_attached != prev_attached
     push_links = is_powerstation and (links_changed or renamed)
     if push_links and links_changed:
-        # Before any write: a link change needs the live profile.
         live_profile_id_for_powerstation_links()
     with _io.deferred_reinit():
         _ent()._save_components_document(data)
@@ -540,7 +496,7 @@ def upsert_battery(
 
 
 def delete_battery(entity_id: str) -> None:
-    """Remove a battery from components.json and scrub scenario references."""
+    """Remove a battery from components.json and scenarios; ValueError when unknown or still referenced."""
     from house_config.inverter_lifecycle import (
         drop_owned_inverters,
         inverter_refs_blocking_delete,
@@ -579,8 +535,6 @@ def delete_battery(entity_id: str) -> None:
     data["inverters"] = drop_owned_inverters(inverters, battery_id=target)
     from ui import house_config_io as _io
 
-    # Checks above run before anything is written; components first, then the
-    # scenarios, one reinit for both (none sees a dangling id).
     with _io.deferred_reinit():
         _ent()._save_components_document(data)
         _scrub_battery_ids_from_scenarios(target)

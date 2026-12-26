@@ -1,4 +1,4 @@
-"""Live heat-content chart (split from charts)."""
+"""Live heat-content chart."""
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -30,7 +30,6 @@ def _add_heat_content_forecast_fan(
     fig: go.Figure,
     forecast_fan: LiveHeatContentForecastFan,
 ) -> int:
-    """Overlay latest hourly Q-forecast lines; returns number of fan traces added."""
     added = 0
     for key, lines in forecast_fan.lines_by_key.items():
         if not lines:
@@ -71,7 +70,7 @@ def live_heat_content_chart(
     title: str = "Wärmeinhalt",
     forecast_fan: LiveHeatContentForecastFan | None = None,
 ) -> go.Figure | None:
-    """Live-log Q_sim (solid) vs Q_meas (dashed) in kWh. Returns None when empty."""
+    """Live-log Q_sim (solid) vs. Q_meas (dashed) [kWh]; None when there is nothing to plot."""
     if not timestamps or not q_sim_by_key:
         return None
     x_values = [parse_timestamp(ts) for ts in timestamps]

@@ -93,7 +93,6 @@ def read_earnie_log_tail(
             if size > max_bytes:
                 handle.seek(size - max_bytes)
                 chunk = handle.read(max_bytes)
-                # Drop partial first line after mid-file seek.
                 nl = chunk.find(b"\n")
                 if nl >= 0:
                     chunk = chunk[nl + 1 :]
@@ -150,8 +149,6 @@ def _render_silent_mode_toggle() -> None:
             "Silent-Modus: keine Sollwert-Schreibzugriffe. "
             "Loud-Modus: Schreiben nur, solange der Optimierer-Dienst läuft."
         )
-    # The file leads: only a click writes (callback), so a second tab with an old widget
-    # value cannot switch the mode back on its next rerun.
     st.session_state["daemon_silent_mode"] = current
     st.toggle(
         "Silent-Modus",
@@ -178,7 +175,6 @@ def _save_silent_mode() -> None:
 
 
 def _scroll_to_log_top() -> None:
-    """Scroll main pane to the log anchor (st.html is not iframed)."""
     st.html(
         f"""
         <script>
@@ -314,7 +310,6 @@ def _run_lifecycle_actions(*, do_start: bool, do_stop: bool, do_restart: bool) -
 
 
 def _render_recompute_button(*, running: bool) -> None:
-    """Ad-hoc run; enabled only when a plan input changed since the last run."""
     changed = running and plan_inputs_changed_since_last_run()
     if st.button(
         "Jetzt neu berechnen",

@@ -81,10 +81,7 @@ def window_usage_vs_price_pv_chart(
     labels: Mapping[str, str],
     window: TimeWindow,
 ) -> go.Figure:
-    """Stacked consumer kWh bars, export below zero, PV (kWh per slot) and price overlays.
-
-    Colors follow Monitor Chart 1 (history zone).
-    """
+    """Figure: stacked consumer energy [kWh per slot], export below zero, PV and price lines."""
     fig = go.Figure()
     if not slots:
         fig.update_layout(title="Keine Daten")
@@ -115,7 +112,6 @@ def window_usage_vs_price_pv_chart(
             yaxis="y",
         )
 
-    # Export below zero, styled like the muted Chart-1 export segments.
     for name, values, color in (
         ("Einspeisung (PV)", [slot.export_from_pv_kwh for slot in slots], MUTED_EXPORT_PV),
         (
@@ -135,7 +131,6 @@ def window_usage_vs_price_pv_chart(
             yaxis="y",
         )
 
-    # PV as kWh per slot: same unit as the consumer bars on the shared axis.
     fig.add_scatter(
         name="PV (kWh)",
         x=x_values,
@@ -221,7 +216,7 @@ def window_cost_chart(
     labels: Mapping[str, str],
     window: TimeWindow,
 ) -> go.Figure:
-    """Per-consumer grid-attributed € for the window (option I)."""
+    """Figure: grid-attributed cost per consumer for the window [€]."""
     totals = aggregate_slots(slots)
     fig = go.Figure()
     consumer_ids = list(totals.by_consumer.keys())
@@ -297,7 +292,7 @@ def battery_flow_chart(
 
 
 def battery_flow_balance_caption(metrics: BatteryPeriodMetrics) -> str:
-    """German note: measured balance, SoC correction, η vs nominal, standby A vs B."""
+    """German note on measured battery energies, SoC correction, efficiency and standby."""
     charge = float(metrics.charge_kwh)
     discharge = float(metrics.discharge_kwh)
     delta = charge - discharge
@@ -359,10 +354,7 @@ def battery_flow_balance_caption(metrics: BatteryPeriodMetrics) -> str:
 
 
 def several_batteries_caption(metrics: BatteryPeriodMetrics, battery_count: int) -> str:
-    """German note for several house batteries: measured sums, no value to enter.
-
-    Efficiency and standby are entered per battery; the energies are those of the plant.
-    """
+    """German note for several house batteries: measured sums, no recommended values."""
     delta = float(metrics.charge_kwh) - float(metrics.discharge_kwh)
     parts = [
         f"Batterien gemessen (Summe aus {battery_count}): "
@@ -449,7 +441,7 @@ def render_period_kpis(
     window: TimeWindow,
     now: datetime,
 ) -> None:
-    """Selected-window and trailing-365-day rough totals plus per-consumer table."""
+    """Draw cost totals of the window and the last 365 days plus a per-consumer table."""
     selected = aggregate_slots(window_slots)
     year_slots = filter_slots_trailing_days(series.slots, end=now, days=365)
     trailing_year = aggregate_slots(year_slots)
@@ -500,7 +492,7 @@ def render_window_analysis(
     window: TimeWindow,
     now: datetime,
 ) -> None:
-    """Window charts, KPIs, and battery panel for the selected rolling period."""
+    """Draw charts, KPIs and battery panel for the selected window."""
     window_slots = filter_slots_window(series.slots, window)
     if not window_slots:
         st.info(f"Keine Log-Slots für {format_window_label(window)}.")

@@ -1,4 +1,4 @@
-"""EHAL-Com download helper for the HA push carrier YAML package (Binding P5c)."""
+"""EHAL-Com download of the Home Assistant push YAML package."""
 from __future__ import annotations
 
 import os
@@ -34,11 +34,8 @@ def render_ha_carrier_yaml_download() -> None:
     )
     try:
         _render_fail_safe_values(*_load_docs())
-        # After the form: a save above belongs in the package below.
         house, components = _load_docs()
     except (ValueError, OSError) as exc:
-        # Fail loud: a package built without components.json would silently lack
-        # every battery / inverter / wallbox signal.
         st.error(
             "YAML-Paket nicht verfügbar: Konfiguration nicht lesbar — "
             f"{exc} Bitte die Datei im Konfigurationsverzeichnis prüfen."
@@ -96,7 +93,6 @@ def render_ha_carrier_yaml_download() -> None:
 
 
 def _render_fail_safe_values(house: dict, components: dict) -> None:
-    """One optional value per written number; saving replaces all of them."""
     st.markdown("##### Fail-safe-Werte")
     st.caption(
         f"Ist Earnie {DEFAULT_WATCHDOG_TIMEOUT_S / 60:g} Minuten nicht erreichbar, schreibt "
@@ -130,7 +126,6 @@ def _render_fail_safe_values(house: dict, components: dict) -> None:
 
 
 def _fail_safe_input(ehal_id: str, saved: float | None, *, readonly: bool) -> float | None:
-    """Number field for a value with a unit, selectbox for a mode or flag."""
     choices = fail_safe_choices(ehal_id)
     if choices is None:
         return st.number_input(
@@ -143,10 +138,7 @@ def _fail_safe_input(ehal_id: str, saved: float | None, *, readonly: bool) -> fl
             key=f"ha_fail_safe__{ehal_id}",
             disabled=readonly,
         )
-    # "kein Wert" is an option of its own: a selectbox with a value has no clear button, so
-    # without it a saved choice could not be removed again.
     options: list[int | None] = [None, *choices]
-    # ``saved`` is one of ``choices``: loading the house profile validates it.
     picked = st.selectbox(
         ehal_id,
         options,

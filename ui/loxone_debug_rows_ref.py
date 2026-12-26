@@ -1,8 +1,6 @@
 """Late-bound access to the ``ui.loxone_debug_rows`` facade.
 
-Write-row code split out of ``loxone_debug_rows`` resolves ``build_loxone_setpoint_io_index``
-and ``loxone_write_field_to_io`` through ``live`` at call time, so
-``patch("ui.loxone_debug_rows.<name>")`` stays effective exactly like before the split.
+Patch points there: ``build_loxone_setpoint_io_index``, ``loxone_write_field_to_io``.
 """
 from __future__ import annotations
 

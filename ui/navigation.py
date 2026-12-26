@@ -1,20 +1,4 @@
-"""Seiten-Registry für die native Menüstruktur (st.navigation / st.Page).
-
-Das Env-/Config-Gating (EARNIE_UI_MODES)
-steuert, welche Seiten registriert werden: Betrieb (Cockpit, Monitor, Manuelle Geräte)
-braucht ``sunset2sunset``; Daemon Control braucht ``live_environment``;
-Szenario-Explorer und Preis-Prognose (Dev) folgen ihren Keys.
-Konfigurations-Seiten bleiben über Setup-Readiness gesteuert.
-Das Ist-Szenario wird im Szenarienkonfigurator gepflegt (``live_scenario_id``).
-
-Nach Minimal-Bootstrap (Greenfield) sind bis zur vollständigen Planungs-
-Konfiguration nur Hauskonfigurator und ggf. Daemon Control sichtbar
-(Szenarienkonfigurator nach Hausprofil). Danach wird Szenario-Explorer freigeschaltet;
-Betrieb erst nach vollständiger Loxone-Merker-Konfiguration und wenn
-``sunset2sunset`` in EARNIE_UI_MODES steht. Startseite im Betrieb ist Cockpit oder
-Monitor (``config.get_ui_start_page``: ``ui.start_page``, sonst
-``EARNIE_DEFAULT_START_PAGE``, sonst Monitor).
-"""
+"""Seiten-Registry für die native Menüstruktur (st.navigation / st.Page)."""
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
@@ -192,13 +176,6 @@ def _append_konfiguration_and_echtzeit(
     if scenario_explorer is not None:
         specs.append(scenario_explorer)
     if show_daemon:
-        # Optimierer-Dienst/EHAL-Com stay hidden until a Smarthome-Backend is
-        # chosen — Smarthome-Backend now owns that step (used to be EHAL-Com's
-        # inline backend selector). Applied unconditionally, not just during
-        # onboarding: the blocking first-run gate (setup_dotenv.render_ehal_setup_page)
-        # intentionally stays deferred for a mature config that has never had a
-        # backend configured (see runtime_store/dotenv_io.py::loxone_setup_deferred),
-        # so it alone would leave these pages reachable without SB ever configured.
         from ui.setup_readiness import needs_sb_setup
 
         include_daemon_pages = not needs_sb_setup()
@@ -211,17 +188,8 @@ def _append_konfiguration_and_echtzeit(
 
 
 def _restricted_page_specs(enabled_mode_keys: list[str]) -> list[PageSpec]:
-    # Onboarding always needs daemon / EHAL-Com pages, even when EARNIE_UI_MODES
-    # is explorer-only (no live_environment key). Community Cloud demo stays
-    # config-only (no forced Daemon).
     from runtime_store.cloud_demo import is_cloud_demo
 
-    # live_environment: a real backend connection is the prerequisite for
-    # everything else (house-profile appliance wiring benefits from having
-    # entities available), so land on Smarthome-Backend first. Otherwise
-    # (e.g. scenario_explorer-only planning/demo setups, no real hardware
-    # expected) land on the setup assistant („Einrichtung“) while no house profile
-    # exists, then on the Hauskonfigurator (Cloud demo: „Start in der Einrichtung“).
     live_environment_active = "live_environment" in enabled_mode_keys
     planning_start = not live_environment_active
     profile_exists = has_house_profile()
@@ -238,13 +206,11 @@ def _restricted_page_specs(enabled_mode_keys: list[str]) -> list[PageSpec]:
 
 
 def _user_test_page_specs() -> list[PageSpec]:
-    """User test environment: only setting up the house; the costs are calculated later."""
     core = _konfiguration_core_specs(house_config_default=False, setup_default=True)
     return [spec for spec in core if spec.url_path in ("setup", "house-config")]
 
 
 def _ensure_one_default(specs: list[PageSpec]) -> list[PageSpec]:
-    """If no page is default, mark the first as default."""
     if not specs or any(s.default for s in specs):
         return specs
     first = specs[0]
@@ -362,8 +328,6 @@ def build_page_specs(enabled_mode_keys: list[str]) -> list[PageSpec]:
             is_default=not any(s.default for s in specs),
         )
 
-    # Without another start page the house configurator is it (not the first page of the
-    # section, which is the setup assistant).
     _append_konfiguration_and_echtzeit(
         specs,
         enabled_mode_keys,
@@ -373,26 +337,15 @@ def build_page_specs(enabled_mode_keys: list[str]) -> list[PageSpec]:
     return _ensure_one_default(specs)
 
 
-# Populated each script run by ``build_navigation`` (callable pages have no
-# file path, so ``st.switch_page`` must receive the ``st.Page`` object). Kept in the
-# session: sessions with other enabled pages must not see each other's map.
+# ``st.Page`` objects by url_path, kept in the session.
 _NAV_PAGES_SESSION_KEY = "_nav_pages_by_url"
 
-# ``url_path`` of the session's start page. Streamlit addresses the start page by the empty
-# URL path (and derives the page hash from it), so moving the start page to another page
-# would swap the page under every session that is on either of the two.
+# ``url_path`` of the session's start page.
 _NAV_SESSION_DEFAULT_KEY = "_nav_session_default_url"
 
 
 def keep_session_default(specs: list[PageSpec], session_default: str | None) -> list[PageSpec]:
-    """Keep the session's start page while it is still registered.
-
-    Readiness can change the start page between two runs (house configurator while setup is
-    incomplete, Szenario-Explorer once planning is ready). Without this the next rerun of a
-    user editing on ``/`` would show the new start page, and a user who then opened the new
-    start page from the sidebar would see its URL path change under them. A new session
-    (``session_default`` None) gets the start page of ``build_page_specs``.
-    """
+    """``specs`` with the session's start page as default while it is still registered."""
     if not session_default or session_default not in {s.url_path for s in specs}:
         return specs
     return [replace(s, default=s.url_path == session_default) for s in specs]
@@ -425,12 +378,6 @@ def switch_to_page(url_path: str) -> None:
 
 
 def _start_page_alias(spec: PageSpec, start_page):
-    """Hidden page at the start page's own ``url_path`` that switches to the start page.
-
-    Streamlit serves the start page only at ``/`` and ignores its ``url_path``; without the
-    alias a bookmark such as ``/monitor`` shows „Page not found“ while the Monitor is the
-    start page.
-    """
     import streamlit as st
 
     def _redirect() -> None:

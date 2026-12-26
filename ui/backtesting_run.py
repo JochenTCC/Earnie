@@ -95,11 +95,7 @@ _HORIZON_RESULTS_HIDDEN_INFO = (
     "wiederherstellen oder neu berechnen."
 )
 _BACKTESTING_LOG_ANCHOR_KEY = "_backtesting_log_anchor"
-# Running SE subprocess of this session: survives reruns and page changes, so the page
-# attaches to it again (progress, cancel) instead of losing it.
 _ACTIVE_RUN_KEY = "_backtesting_active_run"
-# Result of a run that failed or was cancelled, kept until the next run starts: a click at
-# the moment the run ends interrupts the script, and the result would be gone.
 _LAST_RESULT_KEY = "_backtesting_last_result"
 _CANCELLED_INFO = (
     "Szenario-Explorer abgebrochen. Es wurde kein neues Ergebnis gespeichert; "
@@ -249,7 +245,6 @@ def _execute_backtesting_run(
     ctx = _prepare_backtesting_run_context()
     if ctx is None:
         return
-    # "YYYY-MM": a bare month number would land in the year of the cons_data end.
     month_arg = None if test_month is None else f"{test_month.year}-{test_month.month:02d}"
     st.session_state.pop(_LAST_RESULT_KEY, None)
     try:
@@ -284,12 +279,7 @@ def _cancel_active_run() -> None:
 
 
 def follow_active_backtesting_run() -> bool:
-    """Show the session's running SE run (progress, cancel) until it ends. False without one.
-
-    A click elsewhere interrupts this script run (Streamlit rerun), not the subprocess: the
-    run stays in the session and the next page run attaches to it again. Without a run, the
-    result of the last failed or cancelled one is shown.
-    """
+    """Show the session's running SE run until it ends; False without one (then shows the last failed result)."""
     active = active_backtesting_run()
     if active is None:
         _render_last_run_result()
@@ -313,13 +303,10 @@ def follow_active_backtesting_run() -> bool:
 
         poll_backtesting_progress(run, _on_progress)
         exit_code, output = finish_backtesting_run(run)
-        # The result goes into the session before the run leaves it: an interrupted script
-        # run finds either the run (and finishes it again) or its result.
         _store_backtesting_run_result(exit_code, output, active)
         st.session_state.pop(_ACTIVE_RUN_KEY, None)
         if exit_code == 0:
             status.update(label="Szenario-Explorer abgeschlossen", state="complete")
-    # Rerun in every case: the page above was drawn while the run was still going.
     st.rerun()
     return True
 
@@ -375,8 +362,6 @@ def _render_season_mirror_toggle() -> None:
         cfg["scenario_explorer_conf"] = sim
         save_main_config(cfg)
 
-    # The file leads: only a click writes it (callback, before this script run), so a tab
-    # with an old widget value cannot write that value back.
     st.session_state[mirror_key] = is_season_mirror_enabled()
     mirror_checked = st.checkbox(
         "Verbrauchsdaten auf letzten Kalendermonat spiegeln (aktuelle Tarife)",
@@ -422,14 +407,13 @@ _REFERENCE_BOX_HELP = {
 
 
 def selected_run_references() -> tuple[str, ...]:
-    """The ticked reference boxes of the run page (without what L2 adds)."""
+    """The ticked reference boxes of the run page."""
     return tuple(
         ref for ref in SELECTABLE_REFERENCES if st.session_state.get(_REFERENCE_BOX_KEYS[ref])
     )
 
 
 def _render_reference_boxes(meta: dict | None) -> None:
-    """Three global boxes for the references of the next run, seeded from the last run."""
     if not all(key in st.session_state for key in _REFERENCE_BOX_KEYS.values()):
         last = (meta or {}).get("references")
         seed = tuple(last) if isinstance(last, list) else DEFAULT_REFERENCES
@@ -557,7 +541,6 @@ def _render_worker_and_pv_notice() -> None:
 
 
 def _render_dynamic_ev_notice(scenarios: dict[str, dict]) -> None:
-    """D9 (multi-EV M4): which car charges at which wallbox, per scenario."""
     from simulation.engine_scenario import scenario_ev_wallbox_lines
     from simulation.ev_wallbox_fcfs import RULE_TEXT
 
@@ -576,7 +559,6 @@ def _render_dynamic_ev_notice(scenarios: dict[str, dict]) -> None:
 
 
 def _start_requested_first_result(*, cons_data_ready: bool, horizon_mode: str) -> None:
-    """„Jetzt rechnen“ of the setup assistant: the run of the main button, started once."""
     from ui.setup_assistant_run import (
         FIRST_RESULT_STATUS,
         clear_first_result_request,
@@ -587,7 +569,6 @@ def _start_requested_first_result(*, cons_data_ready: bool, horizon_mode: str) -
         return
     clear_first_result_request()
     if active_backtesting_run() is not None:
-        # Dropped, not kept: a kept request would start a second run on its own later.
         st.info(
             "Es läuft bereits eine Berechnung. Das erste Ergebnis startet deshalb nicht; "
             "nach ihrem Ende mit dem Startknopf neu rechnen."
@@ -613,7 +594,6 @@ def render_backtesting_run_controls(
     """Rendert Start-Steuerung. True wenn Horizont-Auswahl vom Log abweicht."""
     del stale_reason
     label = "Szenario-Explorer neu berechnen" if log_exists else "Szenario-Explorer starten"
-    # A run of this session that is still going (e.g. after a page change) comes first.
     follow_active_backtesting_run()
     log_period = meta.get("period") if meta else None
     render_time_range_help(key="backtesting_time_ranges_run", log_period=log_period)
@@ -654,7 +634,6 @@ def _render_imported_pv_run_notice(scenarios: dict[str, dict]) -> None:
         )
 
 def _live_house_profile_for_se() -> dict | None:
-    """House profile of the Live scenario (inline or by id); ``None`` without scenarios."""
     from ui.house_config_io import load_house_profiles
 
     scenarios, error = try_get_backtesting_scenarios()
@@ -686,7 +665,6 @@ def _warn_if_import_span_short_for_se(v_path: str, p_path: str) -> None:
 
 
 def _warn_if_house_profile_imports_short_for_se() -> None:
-    """One-line reminder when live house-profile imports are too short for SE."""
     from house_config.consumption_csv import profile_csv_adequate_for_se
 
     profile = _live_house_profile_for_se()

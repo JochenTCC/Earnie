@@ -1,9 +1,4 @@
-"""Manuelle Geräte: Empfehlungsmodus (günstigste Startzeit im Empfehlungshorizont).
-
-Rein beratend: Nennleistung und Laufzeit kommen aus dem Hausprofil (Hauskonfigurator).
-Pro Gerät wird die günstigste Startstunde nach Opportunitätskosten (PV-Überschuss
-zu Einspeisetarif, Rest zu Bezugspreis) im konfigurierten Empfehlungshorizont ermittelt.
-"""
+"""Manuelle Geräte: Empfehlungsmodus (günstigste Startzeit im Empfehlungshorizont), rein beratend."""
 from __future__ import annotations
 
 from datetime import timedelta
@@ -65,7 +60,6 @@ def _appliance_loxone_power_name(appliance: dict) -> str:
 
 
 def _delta_to_best_eur(cost_eur: float, best_cost_eur: float) -> float:
-    """Mehrkosten gegenüber der günstigsten Startstunde (positiv = teurer)."""
     return cost_eur - best_cost_eur
 
 
@@ -123,7 +117,6 @@ def render() -> None:
 
 
 def _load_planning_matrix() -> list | None:
-    """Letzte Planungsmatrix aus main.py-Persistenz (kein Live-Matrix-Build)."""
     snapshot = load_live_display_snapshot()
     if snapshot is None:
         st.info("Warte auf ersten main.py-Durchlauf — keine Planungsdaten verfügbar.")
@@ -379,7 +372,7 @@ def _schedule_matches_option(schedule: dict, option_start) -> bool:
 
 _PLAN_CHECKBOX_PREFIX = "appliance_plan_"
 _REC_TABLE_COL_WIDTHS = [1, 1, 1, 1]
-# Spaltenbreiten (rem) — Plan | Start | Güte | Delta
+# Spaltenbreiten [rem]: Plan, Start, Güte, Delta
 _REC_TABLE_COL_REM = (1.55, 5.0, 6.0, 5.0)
 
 
@@ -438,7 +431,6 @@ _REC_TABLE_CELL_CSS = """[class*="st-key-appliance_rec_table_"] [data-testid="st
 
 
 def _rec_table_col_rules() -> str:
-    """Per-column width rules derived from _REC_TABLE_COL_REM."""
     return "\n".join(
         f"""[class*="st-key-appliance_rec_table_"] [data-testid="stColumn"]:nth-child({index}) {{
     width: {width_rem}rem !important;
@@ -469,12 +461,6 @@ def _sync_plan_checkbox_state(
     rec: ApplianceRecommendation,
     active: dict | None,
 ) -> None:
-    """Tick exactly the option that matches the stored schedule, on every run.
-
-    The options shift every 30 min while the page stays open; seeding only
-    missing keys left the tick on the old index (another start time), and
-    unticking it then removed nothing. The stored schedule is the truth.
-    """
     for index, option in enumerate(rec.options):
         st.session_state[_plan_checkbox_key(appliance_id, index)] = bool(
             active and _schedule_matches_option(active, option.start_datetime)
@@ -493,7 +479,6 @@ def _on_plan_checkbox_change(
         if st.session_state.get(key):
             run_end = rec.options[index].start_datetime + timedelta(hours=runtime_h)
             if run_end.timestamp() <= planning_now().timestamp():
-                # Page left open: the plan would expire at once and vanish without a word.
                 st.session_state[key] = False
                 st.warning("Diese Startzeit ist bereits vorbei. Bitte eine neue wählen.")
                 return

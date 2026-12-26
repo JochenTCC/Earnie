@@ -76,7 +76,6 @@ _EARNIE_ROLE_LABELS = {
     EARNIE_ROLE_MANUAL: "Manuelles Gerät",
 }
 
-# Form value of the role select only: saved as consumer ``pool_filter`` without a role.
 _POOL_FILTER_LABEL = "Pool-Filter (Laufzeit aus der Poolsteuerung)"
 
 _EARNIE_ROLE_OPTIONS = [EARNIE_ROLE_KNOWN, EARNIE_ROLE_FLEX, EARNIE_ROLE_MANUAL]
@@ -102,7 +101,6 @@ def _loxone_inputs_from_consumer(consumer: dict) -> dict:
     return {}
 
 def _preserved_appliance_power_source(consumer: dict) -> str:
-    """power_source from appliance_recommendation when Merker UI is hidden."""
     rec = consumer.get("appliance_recommendation") or {}
     source = str(rec.get("power_source", "") or "").strip().lower()
     if source in ("manual", "loxone"):
@@ -126,11 +124,9 @@ def _render_manual_power_source(
     *,
     session_scope: str,
 ) -> str:
-    """Leistungsquelle without Merker text fields (bindings only via EHAL-Com)."""
     from settings.appliances import has_power_binding
 
     default_source = _preserved_appliance_power_source(consumer)
-    # "loxone" saves only with a marker or a sens_power_act binding to read from.
     if not (
         _loxone_inputs_from_consumer(consumer).get("power_name")
         or has_power_binding(consumer)
@@ -163,10 +159,8 @@ def _render_manual_appliance_defaults(
     *,
     session_scope: str,
 ) -> dict:
-    """Standard power for manual appliances (runtime = schedule.duration_h)."""
     rec = consumer.get("appliance_recommendation") or {}
     stored_power = rec.get("default_power_kw")
-    # 0 kW is valid for power_source=manual; only a missing value falls back.
     default_power = float(nominal if stored_power is None else stored_power)
     return {
         "default_power_kw": float(
@@ -227,7 +221,6 @@ def _render_manual_assist_mode(
 
 
 def _render_powerstation_choice_hint(powerstations: list[dict], selected: object) -> None:
-    """Warning / error / virtual hint below the Powerstation select."""
     if not powerstations:
         st.warning(
             "Keine Powerstation in components.json — unter "
@@ -406,7 +399,6 @@ def _render_generic_role_schedule(
 
 
 def _pool_filter_offered(consumer: dict, index: int) -> bool:
-    """One pool filter per house profile: not offered while another row is the filter."""
     rows = st.session_state.get(_SESSION_CONSUMERS_KEY) or []
     return all(
         str(row.get("id") or "") != POOL_FILTER_ID
@@ -418,7 +410,6 @@ def _pool_filter_offered(consumer: dict, index: int) -> bool:
 def _render_pool_filter_fields(
     consumer: dict, index: int, nominal: float, *, session_scope: str
 ) -> dict:
-    """Window of the pool controller: ``filter_schedule.config_fallback``."""
     st.info(
         "Die Laufzeit pro Tag kommt aus der Poolsteuerung: Signal „Filter-Sollstunden“ "
         "(`get_filter_remaining_hours`) unter **EHAL-Com** zuordnen. Ohne dieses Signal "
@@ -494,11 +485,6 @@ def _render_pool_filter_counter(
     *,
     session_scope: str,
 ) -> dict | None:
-    """What the smarthome's remaining-hours counter holds; the ``filter_schedule`` to store.
-
-    ``None`` for other consumers and while the stored value is unchanged (opening the page
-    must not write the default into the file).
-    """
     from house_config.planning_flex_converters import is_milp_pool_filter
     from optimizer.filter_context import counter_includes_native
 
@@ -541,7 +527,6 @@ def _render_generic_fields(
 ) -> dict:
     sched = consumer.get("schedule") or {}
     defaults = _schedule_defaults(sched)
-    # The role decides which fields follow, so it comes first.
     earnie_role = _render_generic_role_select(
         consumer, index, session_scope=session_scope
     )
@@ -569,7 +554,6 @@ def _render_generic_fields(
         item.update(
             _render_pool_filter_fields(consumer, index, nominal, session_scope=session_scope)
         )
-    # On top of a window changed above, not of the stored one.
     filter_schedule = _render_pool_filter_counter(
         {**consumer, "filter_schedule": item.get("filter_schedule", consumer.get("filter_schedule"))},
         index,

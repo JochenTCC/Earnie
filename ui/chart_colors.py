@@ -1,17 +1,10 @@
-"""
-Zentrale Chart-Farben und HSL-Hilfsfunktionen.
-
-Manuell anpassen: ``_HSL_*``-Tripel und ``_ALPHA_*`` in den Farbdefinitionen;
-abgeleitete ``COLOR_*`` / ``MUTED_*`` / ``CHART_ZONE_*_FILL`` werden daraus berechnet.
-
-Aufbau: Hilfsfunktionen · Farbdefinitionen (Chart 1 → Chart 2 → Sankey).
-"""
+"""Zentrale Chart-Farben und HSL-Hilfsfunktionen."""
 from __future__ import annotations
 
 from collections.abc import Mapping
 from typing import Any
 
-# --- Hilfsfunktionen ----------------------------------------------------------
+# --- Hilfsfunktionen
 
 
 def hsl(h: float, s: float, l: float) -> str:
@@ -65,7 +58,6 @@ def color_from_hsl(h: float, s: float, l: float, alpha: float = 1.0) -> str:
 
 
 def _lerp_hue(h_a: float, h_b: float, weight: float) -> float:
-    """Farbton entlang des kürzesten Kreisbogens interpolieren."""
     delta = ((h_b - h_a + 180.0) % 360.0) - 180.0
     return (h_a + delta * weight) % 360.0
 
@@ -76,12 +68,7 @@ def blend_hsl(
     ratio_b: float,
     l_delta: float = 0.0,
 ) -> str:
-    """
-    Mischt zwei HSL-Tripel; ``ratio_b`` = Anteil von ``hsl_b`` (0…1).
-
-    ``l_delta`` verschiebt die Lightness nach der Mischung in Prozentpunkten
-    (positiv = heller, negativ = dunkler), begrenzt auf 0…100.
-    """
+    """Mischung zweier HSL-Tripel als Hex; ``ratio_b`` = Anteil ``hsl_b`` (0…1), ``l_delta`` in Lightness-Punkten."""
     weight = max(0.0, min(1.0, ratio_b))
     hue = _lerp_hue(hsl_a[0], hsl_b[0], weight)
     sat = hsl_a[1] * (1.0 - weight) + hsl_b[1] * weight
@@ -90,14 +77,12 @@ def blend_hsl(
     return hsl(hue, sat, lig)
 
 
-# --- Chart 1 — Hintergrundzonen (SA₀→SA₁ / SA₁→SA₂) --------------------------
+# --- Chart 1 — Hintergrundzonen (SA₀→SA₁ / SA₁→SA₂)
 
 
-# Vergangenheit (Produktiv-Log): kühles neutrales Grau — Kontrast zu Gelb/Blau/Magenta.
 _HSL_ZONE_HISTORY = (180.0, 10.0, 80.0)
 _ALPHA_ZONE_HISTORY = 0.15
 
-# Vorausschau (extrapolierte Preise): helles Gelb-Grün — bewusst nicht H=120 (Batterie).
 _HSL_ZONE_FORECAST = (88.0, 40.0, 80.0)
 _ALPHA_ZONE_FORECAST = 0.15
 
@@ -105,7 +90,7 @@ CHART_ZONE_HISTORY_FILL = color_from_hsl(*_HSL_ZONE_HISTORY, _ALPHA_ZONE_HISTORY
 CHART_ZONE_FORECAST_FILL = color_from_hsl(*_HSL_ZONE_FORECAST, _ALPHA_ZONE_FORECAST)
 
 
-# --- Chart 1 — Energiebilanz-Balken (Rauf/Runter) -----------------------------
+# --- Chart 1 — Energiebilanz-Balken (Rauf/Runter)
 
 
 _HSL_PV = (60.0, 90.0, 50.0)
@@ -122,23 +107,21 @@ _HSL_WHITE = (0.0, 0.0, 100.0)
 _ALPHA_WHITE = 1.0
 
 COLOR_PV = color_from_hsl(*_HSL_PV, _ALPHA_PV)
-# Verbrauchsdaten (SE): modeled PV overlays — yellowish only (no consumer hues).
 PV_YELLOW_PALETTE: tuple[str, ...] = (
-    "#f4c430",  # gold (legacy cons_data PV)
-    "#e6b800",  # amber
-    "#ffd966",  # light gold
-    "#c9a227",  # mustard
-    "#daa520",  # goldenrod
-    "#f0e68c",  # khaki
-    "#ffcc33",  # bright amber
-    "#b8860b",  # dark goldenrod
+    "#f4c430",
+    "#e6b800",
+    "#ffd966",
+    "#c9a227",
+    "#daa520",
+    "#f0e68c",
+    "#ffcc33",
+    "#b8860b",
 )
 COLOR_GRID = color_from_hsl(*_HSL_GRID, _ALPHA_GRID)
 COLOR_BASELOAD = color_from_hsl(*_HSL_BASELOAD, _ALPHA_BASELOAD)
 COLOR_BATTERY = color_from_hsl(*_HSL_BATTERY, _ALPHA_BATTERY)
 COLOR_GRID_IMPORT = color_from_hsl(*_HSL_GRID_IMPORT, _ALPHA_GRID_IMPORT)
 
-# Gedämpfte Bilanz-Segmente (Opacity in ``chart_flow_balance._MUTED_BAR_OPACITY``).
 MUTED_BATTERY_LOAD = blend_hsl(_HSL_BATTERY, _HSL_WHITE, 0.1, 25.0)
 MUTED_BATTERY_CHARGE_PV = blend_hsl(_HSL_PV, _HSL_BATTERY, 0.5, 25.0)
 MUTED_BATTERY_CHARGE_GRID = blend_hsl(_HSL_BATTERY, _HSL_GRID, 0.6, 35.0)
@@ -148,13 +131,12 @@ MUTED_EXPORT_PV = blend_hsl(_HSL_PV, _HSL_WHITE, 0.1, 25.0)
 MUTED_CURTAIL_PV = blend_hsl(_HSL_BASELOAD, _HSL_WHITE, 0.2, 45.0)
 
 
-# --- Chart 1 — Linien & Overlays ----------------------------------------------
+# --- Chart 1 — Linien & Overlays
 
 
 _HSL_SOC = (120.0, 90.0, 40.0)
 _ALPHA_SOC = 1.0
 COLOR_SOC = color_from_hsl(*_HSL_SOC, _ALPHA_SOC)
-# Hue offsets for additional ESS SoC lines (primary stays COLOR_SOC / index 0).
 _SOC_HUE_OFFSETS = (0.0, 40.0, -50.0, 80.0, -90.0)
 
 
@@ -182,19 +164,17 @@ _HSL_MISSING_SLOT = (33.0, 100.0, 85.0)
 _ALPHA_MISSING_SLOT = 0.55
 CHART_MISSING_SLOT_FILL = color_from_hsl(*_HSL_MISSING_SLOT, _ALPHA_MISSING_SLOT)
 
-# SoC ess-mode underlay (thicker translucent line behind SoC)
 _HSL_ESS_UNDERLAY_HOLD = (190.0, 80.0, 45.0)
 _HSL_ESS_UNDERLAY_CHARGE = (220.0, 85.0, 45.0)
 _HSL_ESS_UNDERLAY_DISCHARGE = (348.0, 83.0, 45.0)
 COLOR_ESS_UNDERLAY_HOLD = color_from_hsl(*_HSL_ESS_UNDERLAY_HOLD)
 COLOR_ESS_UNDERLAY_CHARGE = color_from_hsl(*_HSL_ESS_UNDERLAY_CHARGE)
 COLOR_ESS_UNDERLAY_DISCHARGE = color_from_hsl(*_HSL_ESS_UNDERLAY_DISCHARGE)
-# Raised SoC floor of the plan (virtual reserve): yellow-orange, narrower on top of the ESS underlay
 _HSL_SOC_RESERVE_FLOOR = (38.0, 95.0, 50.0)
 COLOR_SOC_RESERVE_FLOOR = color_from_hsl(*_HSL_SOC_RESERVE_FLOOR)
 
 
-# --- Chart 1 — Legacy-Batterie-Balken (Steuerbefehl) --------------------------
+# --- Chart 1 — Legacy-Batterie-Balken (Steuerbefehl)
 
 
 COLOR_STEER_FORCE_CHARGE = COLOR_BATTERY
@@ -216,7 +196,7 @@ COLOR_STEER_BASELINE = color_from_hsl(*_HSL_STEER_BASELINE, _ALPHA_STEER_BASELIN
 COLOR_STEER_DEFAULT = COLOR_GRID_IMPORT
 
 
-# --- Chart 1 — Flex-Verbraucher (``chart_color_index`` in config) -------------
+# --- Chart 1 — Flex-Verbraucher (``chart_color_index`` in config)
 
 
 CONSUMER_PALETTE_SIZE = 8
@@ -226,7 +206,6 @@ _ALPHA_CONSUMER = 1.0
 _CONSUMER_HUE_START = 260.0
 _CONSUMER_HUE_END = 40.0
 
-# Neutraler + Forecast-Bereich: gemeinsame Sättigungsreduktion (P2, nur Chart-1-Flex-Balken).
 CONSUMER_CHART_SATURATION_MUTED = 0.8
 CHART1_PV_SATURATION_MUTED = CONSUMER_CHART_SATURATION_MUTED
 CHART1_BASELOAD_SATURATION_MUTED = CONSUMER_CHART_SATURATION_MUTED
@@ -254,7 +233,7 @@ CONSUMER_PALETTE: tuple[str, ...] = tuple(
     consumer_palette_color(index) for index in range(CONSUMER_PALETTE_SIZE)
 )
 
-# --- Chart 1 — Manuelle Geräte (gemeinsame Farbe für alle Appliance-Spuren) ----
+# --- Chart 1 — Manuelle Geräte
 
 _HSL_MANUAL_APPLIANCE = (28.0, 72.0, 52.0)
 _ALPHA_MANUAL_APPLIANCE = 1.0
@@ -268,7 +247,7 @@ _MANUAL_APPLIANCE_PATTERNS: tuple[str, ...] = ("/", "\\", "x", "|", "-", ".")
 
 
 def manual_appliance_pattern_shape(appliance_id: str) -> str:
-    """Stabile Schraffur pro manuellem Gerät (ohne + wegen Sofort-Laden)."""
+    """Stabile Schraffur pro manuellem Gerät."""
     if not appliance_id:
         return _MANUAL_APPLIANCE_PATTERNS[0]
     index = sum(ord(char) for char in appliance_id) % len(_MANUAL_APPLIANCE_PATTERNS)
@@ -345,7 +324,7 @@ def chart1_baseload_color_for_zone(zone: str) -> str:
     return color_from_hsl(_HSL_BASELOAD[0], saturation, luminance, _ALPHA_BASELOAD)
 
 
-# --- Chart 2 — Kostenlinien & Summary -----------------------------------------
+# --- Chart 2 — Kostenlinien & Summary
 
 
 _HSL_COST_BASELINE = (210.0, 6.0, 52.5)
@@ -367,14 +346,13 @@ COLOR_COST_SAVINGS_NEGATIVE = color_from_hsl(
     *_HSL_COST_SAVINGS_NEGATIVE,
     _ALPHA_COST_SAVINGS_NEGATIVE,
 )
-# Chart 2 account view: area between the balance lines (saved / more spent).
 _ALPHA_COST_GAP_FILL = 0.22
 COLOR_COST_SAVINGS_FILL = color_from_hsl(*_HSL_COST_SAVINGS, _ALPHA_COST_GAP_FILL)
 COLOR_COST_SAVINGS_NEGATIVE_FILL = color_from_hsl(*_HSL_COST_SAVINGS_NEGATIVE, _ALPHA_COST_GAP_FILL)
 COLOR_GRID_POWER = COLOR_COST_BASELINE
 
 
-# --- Sankey Live --------------------------------------------------------------
+# --- Sankey Live
 
 
 SANKEY_NODE_PV = COLOR_PV
@@ -405,24 +383,23 @@ _ALPHA_SANKEY_DEFAULT_LINK = 0.25
 SANKEY_DEFAULT_LINK_COLOR = color_from_hsl(0.0, 0.0, 70.0, _ALPHA_SANKEY_DEFAULT_LINK)
 
 
-# --- Cockpit price strip (P5): thirds of the coming day's prices ---------------------------
+# --- Cockpit price strip
 
 _HSL_PRICE_LOW = (120.0, 45.0, 55.0)
 _HSL_PRICE_MID = (48.0, 85.0, 60.0)
-_HSL_PRICE_HIGH = (8.0, 60.0, 62.0)  # muted: red marks only the upper third
+_HSL_PRICE_HIGH = (8.0, 60.0, 62.0)
 COCKPIT_PRICE_LOW = color_from_hsl(*_HSL_PRICE_LOW)
 COCKPIT_PRICE_MID = color_from_hsl(*_HSL_PRICE_MID)
 COCKPIT_PRICE_HIGH = color_from_hsl(*_HSL_PRICE_HIGH)
 
-# --- Cockpit day axis (P6): bands of battery, EV and heat pump -----------------------------
+# --- Cockpit day axis
 
 COCKPIT_DAY_BATTERY_CHARGE = COLOR_ESS_UNDERLAY_CHARGE
 COCKPIT_DAY_BATTERY_DISCHARGE = COLOR_ESS_UNDERLAY_DISCHARGE
 COCKPIT_DAY_EV = color_from_hsl(270.0, 55.0, 60.0)
 COCKPIT_DAY_HEAT = color_from_hsl(25.0, 80.0, 55.0)
 
-# --- Earnie-Farben --------------------------------------------------------------
-# Wie auf earnie-hems.com: Kopfzeile (Goldverlauf), Titel, Linien, Überschriften.
+# --- Earnie-Farben
 
 BRAND_GOLD = "#FFD700"
 BRAND_GOLD_DARK = "#B8960C"

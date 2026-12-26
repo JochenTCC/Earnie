@@ -1,12 +1,4 @@
-"""Figures for the picture „Energie gerade“ (``ui/cockpit_hexfield.py``), read live.
-
-Which devices stand on the field comes from the house profile; a figure appears only when it is
-measured. The sums (PV, grid, battery, house) are those of ``ehal_live.read_live_power_kw``.
-Per PV field, figures are shown only when every field has a reading and they add up to the sum
-(within a tolerance); they then share out the sum, which is the figure of the power balance.
-An EV shows its charge level while plugged in; a wallbox without a car is shown as free, and
-only when the plug signal says so (unknown = the car stays, without a claim).
-"""
+"""Live figures for the picture „Energie gerade“ (``ui/cockpit_hexfield.py``)."""
 from __future__ import annotations
 
 import logging
@@ -18,7 +10,7 @@ from ui import cockpit_hexfield as field
 
 logger = logging.getLogger(__name__)
 
-EvLive = tuple[bool | None, float | None, float | None]  # plugged in, SoC %, capacity kWh
+EvLive = tuple[bool | None, float | None, float | None]  # (plugged in, SoC [%], capacity [kWh])
 _PV_SUM_TOLERANCE = 0.1
 _POOL_WORDS = ("pool", "swimspa", "whirlpool")
 
@@ -35,7 +27,7 @@ def _kind(consumer: dict) -> str:
         return field.KIND_EV
     text = f"{consumer['id']} {consumer_name(consumer)}".lower()
     if any(word in text for word in _POOL_WORDS):
-        return field.KIND_POOL  # before the heating: a heated pool is a thermal consumer too
+        return field.KIND_POOL
     return field.KIND_HEAT if _is_house_heat(consumer) else field.KIND_DEVICE
 
 
@@ -74,7 +66,6 @@ def _dynamic_ev_ids() -> set[str]:
 
 
 def _wallbox_rows() -> list[dict] | None:
-    """Rows of a current assignment file; ``None`` when it is missing or old."""
     from runtime_store import ev_assignments
     from runtime_store.live_display_loader import is_persisted_display_fresh
 
@@ -85,7 +76,6 @@ def _wallbox_rows() -> list[dict] | None:
 
 
 def _measured_kw() -> dict[str, float]:
-    """Measured power per consumer id; without the ones that have no reading."""
     from data.live_consumption import _ui_slot_datetime, filter_contexts_for_ui
     from integrations import ehal_live
     from runtime_store import run_state
@@ -98,7 +88,6 @@ def _measured_kw() -> dict[str, float]:
 
 
 def _safe(what: str, read, default):
-    """One failed read leaves its devices without a value and is logged."""
     try:
         return read()
     except Exception as exc:  # noqa: BLE001 - the picture stays usable without this read
@@ -126,7 +115,7 @@ def consumer_tiles(
     for consumer in consumers:
         cid, kind = str(consumer["id"]), _kind(consumer)
         if cid in by_wallbox:
-            continue  # stands at its wallbox, or is away
+            continue
         if kind == field.KIND_EV:
             tiles.append(ev_tile(names[cid], power.get(cid), lives.get(cid, (None, None, None))))
         else:
@@ -135,7 +124,6 @@ def consumer_tiles(
 
 
 def _pv_fields() -> list[tuple[str, float]] | None:
-    """Name and reading per PV field at a grid-tied inverter; ``None`` when a reading is missing."""
     from ehal.pv_fields import pv_field
     from integrations import ehal_live
     from integrations.pv_attribution import grid_tied_inverters_with_pv, load_components_for_attribution
@@ -225,7 +213,6 @@ def energy_now(power: dict[str, float], lives: dict[str, EvLive]) -> field.Energ
         pv_names=tuple(name for name, _kw in pv_fields) if len(pv_kw) > 1 else (),
         grid_kw=power["grid"],
         battery_kw=power["battery"],
-        # A battery that has power but is not planned with still gets its tile.
         battery_socs=_battery_socs() or ((None,) if abs(power["battery"]) >= field.ACTIVE_KW else ()),
         battery_names=_battery_names(),
         consumers=consumer_tiles(

@@ -1,4 +1,4 @@
-"""House configurator: note that Live takes the heat-store band from the backend (HeatControl P1)."""
+"""House configurator: note that Live takes the heat-store band from the backend."""
 from __future__ import annotations
 
 from typing import Literal
@@ -13,7 +13,7 @@ NoteLevel = Literal["info", "warning"]
 
 
 def live_band_override_note(consumer: dict) -> tuple[NoteLevel, str] | None:
-    """Note for the store band fields; ``None`` when the backend reports no band."""
+    """``(level, message)`` for the store band fields; ``None`` when no band is mapped."""
     from optimizer.thermal_live_band import heat_storage_band_state
     from ui.number_format import format_general
 

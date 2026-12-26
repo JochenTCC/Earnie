@@ -37,7 +37,6 @@ def labeled_text_input(
 
 
 def _float_number_input_needs_format(kwargs: dict[str, Any]) -> bool:
-    """True when Streamlit would treat the widget as float and no format is set."""
     if "format" in kwargs:
         return False
     for key in ("value", "step", "min_value", "max_value"):
@@ -54,7 +53,6 @@ def labeled_number_input(
 ) -> Any:
     col = form_row(label, ratios=ratios)
     opts = _with_collapsed_label(kwargs)
-    # HK/SE float fields: show 3 decimals (NNE Cent/kWh etc.); keep ints / explicit format.
     if _float_number_input_needs_format(opts):
         opts["format"] = "%.3f"
     return col.number_input(label, **opts)
@@ -78,11 +76,7 @@ def format_full_hour(hour: int) -> str:
 def hour_select(
     label: str, *, key: str, value: int | None, required: bool = False, container: Any = st, **kwargs: Any
 ) -> int | None:
-    """Time of day as HH:MM in full hours (the model plans these fields per hour).
-
-    Returns the hour 0–23. ``required``: the field cannot be cleared; otherwise an empty field
-    returns ``None``. ``value`` seeds the widget while the session has no value for ``key``.
-    """
+    """Hour 0–23 from a HH:MM select, ``None`` if empty; ``required`` without ``value`` raises."""
     if required and value is None:
         raise ValueError(f"{label}: Uhrzeit fehlt.")
     if key not in st.session_state:
@@ -121,13 +115,8 @@ def labeled_checkbox(
     ratios: Sequence[float] = DEFAULT_RATIOS,
     **kwargs: Any,
 ) -> Any:
-    """Native checkbox with visible label (not the label|input column split).
-
-    ``ratios`` is accepted for API compatibility with other ``labeled_*`` helpers
-    but unused — collapsing the checkbox label left only a tiny square and made
-    long labels (e.g. Gesamt-CSV) hard to see.
-    """
-    del ratios  # API compat only; native checkbox keeps label beside the box
+    """Checkbox with visible label; ``ratios`` is ignored."""
+    del ratios
     return st.checkbox(label, **kwargs)
 
 
@@ -149,13 +138,7 @@ def form_group(
     status: str = "",
     required: bool = False,
 ) -> Any:
-    """Collapsible group of a long editor form (house profile, scenario editor).
-
-    No ``on_change``: the content runs while the group is collapsed, so its widgets keep
-    their values (a widget that is not rendered drops its session value). The ``key`` gives
-    the group a stable identity, so a changing ``status`` in the title does not reset the
-    open state.
-    """
+    """Expander for one group of a long form; its widgets keep their values while collapsed."""
     return st.expander(
         form_group_label(title, status=status, required=required),
         expanded=expanded,

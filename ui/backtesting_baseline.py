@@ -1,10 +1,4 @@
-"""Baseline of the SE cost table, switchable after the run from the stored series.
-
-Live always runs, so it is always a baseline. Besides it, every reference the run computed
-(``references`` in the log): Historisch, Referenz ohne Speicher (L0) and L1. For L0 and L1 a
-scenario compares with its own series or with Live's. Nothing is recomputed: every series is
-in the log already.
-"""
+"""Baseline of the SE cost table, selectable after the run."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -62,7 +56,7 @@ class SeBaseline:
 
 
 def baseline_options(meta: dict, totals: dict, live_id: str | None) -> list[str] | None:
-    """Baselines this log offers; ``None`` for a log from before the reference selection."""
+    """Baselines this log offers; ``None`` for a log without references."""
     references = meta.get("references")
     if references is None:
         return None
@@ -71,11 +65,7 @@ def baseline_options(meta: dict, totals: dict, live_id: str | None) -> list[str]
 
 
 def default_baseline(options: list[str]) -> SeBaseline:
-    """Live's Referenz ohne Speicher when it ran (the comparison before 2.8), else the first.
-
-    The series defaults to Live's for every baseline, so switching to L0 or L1 later starts
-    on "Reihe von Live" as well.
-    """
+    """Live's Referenz ohne Speicher when offered, else the first option; series of Live."""
     if REF_L0 in options:
         return SeBaseline(REF_L0, SERIES_LIVE)
     return SeBaseline(options[0], SERIES_LIVE)

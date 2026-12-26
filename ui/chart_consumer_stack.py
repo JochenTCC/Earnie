@@ -61,13 +61,11 @@ def chart_flex_consumers_context(flex_consumers: list[dict] | None):
 
 
 def _recommendation_appliances(flex_consumers: list[dict]) -> list[dict]:
-    """Manual recommendation appliances not already shown as MILP-flex segments."""
     flex_ids = {consumer["id"] for consumer in flex_consumers}
     return [appliance for appliance in config.get_appliances() if appliance["id"] not in flex_ids]
 
 
 def _chart_known_generics(flex_consumers: list[dict] | None = None) -> list[dict]:
-    """House-profile known generics as Chart-1 stack entries (not MILP flex)."""
     from house_config.known_chart_display import chart_known_generics
     from house_config.planning_flex_bridge import _used_chart_color_indices
 
@@ -85,7 +83,6 @@ def _chart_known_generics(flex_consumers: list[dict] | None = None) -> list[dict
 
 
 def _chart_flex_consumers(*, optimizer_only: bool = True) -> list[dict]:
-    """Resolved flex list (config + house-profile planning merge)."""
     override = _CHART_FLEX_OVERRIDE.get()
     if override is not None:
         return list(override)
@@ -102,7 +99,6 @@ def _discovered_flex_columns(
     *,
     used_color_indices: set[int] | None = None,
 ) -> list[tuple[dict, str]]:
-    """Fallback: any ``{name} (kW)`` column with horizon sum > 0 not yet registered."""
     from house_config.planning_flex_bridge import (
         _allocate_chart_color_index,
         _used_chart_color_indices,
@@ -153,7 +149,6 @@ def _consumer_bar_pattern_shapes(
     pv_follow_col: str | None,
     immediate_col: str | None = None,
 ) -> list[str]:
-    """Muster je Stunde: Sofort-Laden → Karo (+), pv_follow → Schräg (/), sonst Vollfläche."""
     shapes: list[str] = []
     for _, row in segment.iterrows():
         power = _safe_float(row.get(power_col, 0.0))
@@ -179,7 +174,6 @@ def _consumer_bar_marker(
 ) -> dict:
     marker: dict = {"color": color, "opacity": opacity}
     if any(shape for shape in pattern_shapes):
-        # fgcolor muss sich von bgcolor unterscheiden — sonst ist die Schraffur unsichtbar.
         marker["pattern"] = {
             "shape": pattern_shapes,
             "fgcolor": "rgba(255, 255, 255, 0.8)",
@@ -243,7 +237,6 @@ def _column_has_plan(df: pd.DataFrame, col: str) -> bool:
 
 
 def _add_color_index(used_indices: set[int], raw) -> None:
-    """Add ``raw`` as int to ``used_indices``; ignore missing or non-numeric values."""
     if raw is None:
         return
     try:
@@ -253,7 +246,6 @@ def _add_color_index(used_indices: set[int], raw) -> None:
 
 
 def _active_consumer_bar_columns(df: pd.DataFrame) -> list[tuple[dict, str]]:
-    """Verbraucher-Spalten mit sichtbaren Planwerten (> 0 kWh über den Tag)."""
     from house_config.planning_flex_bridge import _used_chart_color_indices
 
     flex_consumers = _chart_flex_consumers()
@@ -304,7 +296,6 @@ def _add_scheduled_appliance_energy(
     matrix: list[dict],
     chart_window: UiChartWindow | None,
 ) -> None:
-    """Add scheduled appliance kW per MILP-matrix slot inside the horizon, in place."""
     from runtime_store.appliance_schedules import purge_expired
 
     schedules = purge_expired()
@@ -326,10 +317,6 @@ def _add_df_column_energy(
     *,
     in_horizon,
 ) -> None:
-    """Add ``column_name(entry)`` values of ``df`` rows that pass ``in_horizon``, in place.
-
-    Rows whose ``slot_datetime`` is not a datetime always count.
-    """
     for _, row in df.iterrows():
         slot = row.get("slot_datetime")
         if isinstance(slot, datetime) and not in_horizon(slot):
@@ -345,7 +332,6 @@ def _appliance_horizon_energy_kwh(
     chart_window: UiChartWindow | None,
     df: pd.DataFrame,
 ) -> dict[str, float]:
-    """Geplante Energie (kWh) manueller Geräte über SA₀…SA₂."""
     appliances = _recommendation_appliances(_chart_flex_consumers())
     energy = {appliance["id"]: 0.0 for appliance in appliances}
     if not appliances:
@@ -364,7 +350,7 @@ def _appliance_horizon_energy_kwh(
 
 
 def clear_consumer_stack_order_cache() -> None:
-    """Test-Hilfe: Stack-Reihenfolge-Cache leeren."""
+    """Stack-Reihenfolge-Cache leeren."""
     _STACK_ORDER_BY_SA0.clear()
 
 
@@ -373,7 +359,6 @@ def _known_energy_from_df(
     chart_window: UiChartWindow | None,
     known_consumers: list[dict],
 ) -> dict[str, float]:
-    """Sum known chart columns from the (already peeled) display DataFrame."""
     energy = {consumer["id"]: 0.0 for consumer in known_consumers}
     if not known_consumers or df is None or df.empty:
         return energy
@@ -393,7 +378,6 @@ def _sum_matrix_horizon_energy(
     consumers: list[dict],
     chart_window: UiChartWindow,
 ) -> None:
-    """Add MILP-matrix flex energy inside SA₀…SA₂ to ``energy`` in place."""
     horizon_start = normalize_hour_slot(chart_window.sa0)
     horizon_end = normalize_hour_slot(chart_window.sa2)
     for row in matrix:
@@ -414,7 +398,6 @@ def _sum_df_horizon_energy(
     consumers: list[dict],
     chart_window: UiChartWindow,
 ) -> None:
-    """Add display-DataFrame flex energy inside SA₀…SA₂ to ``energy`` in place."""
     horizon_start = normalize_hour_slot(chart_window.sa0)
     horizon_end = normalize_hour_slot(chart_window.sa2)
     for _, row in df.iterrows():
@@ -436,7 +419,6 @@ def _merge_appliance_and_known_energy(
     df: pd.DataFrame,
     known_consumers: list[dict],
 ) -> dict[str, float]:
-    """Add appliance energy and overwrite known-generic totals from the DataFrame."""
     for appliance_id, kwh in _appliance_horizon_energy_kwh(
         matrix, chart_window, df
     ).items():
@@ -453,7 +435,6 @@ def _consumer_horizon_energy_kwh(
     chart_window: UiChartWindow | None,
     df: pd.DataFrame,
 ) -> dict[str, float]:
-    """Geplante Flex-Energie (kWh) je Verbraucher über SA₀…SA₂."""
     consumers = _chart_flex_consumers()
     known_consumers = _chart_known_generics(consumers)
     energy = {consumer["id"]: 0.0 for consumer in consumers}

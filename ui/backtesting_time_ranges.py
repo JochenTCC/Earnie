@@ -45,7 +45,6 @@ def cons_data_section_caption() -> str:
 
 
 def _simulation_window_help_line(price_range: str) -> str:
-    """Help line for the SE window; safe when cons_data is missing/empty."""
     prefix = (
         f"**Backtesting-Simulation:** `price_range` = `{price_range}` "
         f"({describe_price_range(price_range)})"

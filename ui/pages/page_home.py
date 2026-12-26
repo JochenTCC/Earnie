@@ -1,21 +1,4 @@
-"""Cockpit page (``url_path`` ``cockpit``): everyday view for households.
-
-Epic Cockpit, the merge of prototype A „Auf einen Blick“ (P5) and B „Mein Tag“ (P6): the total
-saving in the title, then cards in one column, mobile first: status sentence (P2), power flow
-as a hexagon field (``ui/cockpit_hexfield.py``), each EV with its inputs (P3 / P4), absence, „So plant Earnie“ (next
-steps, price and sun, the time axis of ``ui/cockpit_day.py`` to open), savings with the chart
-of the Monitor to open. A part is missing when its device is missing (no battery, no EV).
-Plan data come from the last live snapshot of the daemon; the battery and EV states and the
-power flow are read live. A failed read is named on its card, never replaced.
-
-An open page follows the house without a click: the live part (status sentence, picture, plug
-and charge level of each EV) is one fragment on the interval of the Monitor's power flow, the
-plan card one on the interval of the charts. The inputs stand outside, a refresh leaves them alone.
-
-Demo mode (P7, ``EARNIE_COCKPIT_DEMO=1``, ``ui/cockpit_demo.py``): every figure comes from
-the example house at the clock of its time lapse instead; the page shows the banner „Beispielhaus“ and leaves out the links
-to the Monitor and the start page setting.
-"""
+"""Cockpit page (``url_path`` ``cockpit``): everyday view for households."""
 from __future__ import annotations
 
 import logging
@@ -62,7 +45,7 @@ def _now() -> datetime:
     return datetime.now(ZoneInfo(config.get_planning_timezone()))
 
 
-# --- data ----------------------------------------------------------------------------------
+# --- data
 
 
 def _read_live_power() -> dict[str, float] | None:
@@ -80,7 +63,6 @@ def _absent() -> bool:
 
 
 def _plan_facts(now: datetime, *, connected: bool) -> tuple[StatusFacts, datetime | None]:
-    """Facts from the last live snapshot and its completion time (``None`` without one)."""
     if demo.active():
         example = demo.day()
         return example.facts(absent=demo.absent(now)), example.planned_at
@@ -105,15 +87,13 @@ def _plan_facts(now: datetime, *, connected: bool) -> tuple[StatusFacts, datetim
 
 
 def _has_house_battery() -> bool:
-    """A battery the live scenario plans with (not every battery in the component list)."""
     if demo.active():
         return demo.day().battery_soc is not None
     return bool(config.get_resolved_runtime_settings().get("_planning_batteries"))
 
 
 def battery_soc() -> float | None:
-    """SoC % of the battery the live scenario plans with (the first one), read live;
-    ``None`` when it has no SoC reading. The example value in demo mode."""
+    """SoC [%] of the first planned battery, read live (demo mode: example value); None without a reading."""
     if demo.active():
         return demo.day().battery_soc
     from integrations import ehal_live
@@ -131,7 +111,6 @@ def battery_soc() -> float | None:
 
 
 def _safe_read(what: str, ev: dict, read):
-    """One live read for an EV card; a backend error shows as „unbekannt“ and is logged."""
     try:
         return read()
     except Exception as exc:  # noqa: BLE001 - one failed read must not break the page
@@ -149,7 +128,6 @@ def _plugged(ev: dict) -> bool | None:
 
 
 def _ev_live(ev: dict) -> tuple[bool | None, float | None, float | None]:
-    """(plugged in, SoC %, capacity kWh) read live; ``None`` without binding or on a failed read."""
     if demo.active():
         live = demo.ev_live(str(ev["id"]))
         return live.plugged, live.soc_percent, live.capacity_kwh
@@ -163,7 +141,7 @@ def _ev_live(ev: dict) -> tuple[bool | None, float | None, float | None]:
     )
 
 
-# --- cards ---------------------------------------------------------------------------------
+# --- cards
 
 
 def _card():
@@ -181,14 +159,12 @@ def _render_status_card(status: CockpitStatus, planned_at: datetime | None, conn
 
 
 def _plain_markdown(text: str) -> str:
-    """The user's names as they are, not read as Markdown."""
     return re.sub(r"([\\`*_\[\]$~<>|:#])", r"\\\1", text)
 
 
 def _render_flow_card(
     power: dict[str, float] | None, picture: hexfield.EnergyNow | None, facts: StatusFacts
 ) -> None:
-    """„Energie gerade“: the hexagon field with every device and its live power."""
     with _card():
         st.markdown("**Energie gerade**")
         if power is None:
@@ -229,7 +205,7 @@ def _render_battery_level() -> None:
 
 
 def ev_lives(evs: list[dict]) -> dict[str, tuple[bool | None, float | None, float | None]]:
-    """One live read per EV and refresh, shared by the status sentence and the cards."""
+    """EV id → (plugged in, SoC [%], capacity [kWh]); None per value without binding or on a failed read."""
     return {str(ev["id"]): _ev_live(ev) for ev in evs}
 
 
@@ -251,7 +227,6 @@ def _ev_line(live: tuple[bool | None, float | None, float | None]) -> str:
 
 
 def _render_ev_card(state: dict | None, ev: dict, now: datetime):
-    """The card with its inputs; returns the place of its live line (``_render_live``)."""
     with _card():
         line = st.empty()
         if state is not None:
@@ -268,9 +243,8 @@ def _has_heat() -> bool:
 
 
 def _ready_markers(state: dict | None, evs: list[dict], now: datetime) -> tuple[day.ReadyMarker, ...]:
-    """Active ready-by time and charge limit of each EV; none while the inputs file is broken."""
     if state is None:
-        return ()  # ``load_inputs_state`` has named the error
+        return ()
     markers = []
     for ev in evs:
         deadline, _origin = inputs.active_input(state, ev, store.KIND_READY_BY, now)
@@ -302,9 +276,8 @@ def _render_axis(facts: StatusFacts, state: dict | None, evs: list[dict], now: d
 
 
 def _render_plan_card(facts: StatusFacts, state: dict | None, evs: list[dict], now: datetime) -> None:
-    """„So plant Earnie“: next steps, price and sun, the time axis of the day to open."""
     if facts.no_plan:
-        return  # the status card says there is no plan
+        return
     steps = cards.next_steps(facts)
     view = cards.price_view(facts)
     sun = cards.pv_days(facts)
@@ -332,7 +305,6 @@ def _render_absence_card(state: dict | None, now: datetime) -> None:
 
 
 def _savings_title() -> tuple[str, str]:
-    """(page title with the total saving, line below it: since when, or why there is no figure)."""
     from ui.ledger_kpi import LedgerKpiNotice, load_ledger_kpi
     from ui.saving_text import saving_text
 
@@ -352,7 +324,6 @@ def _savings_title() -> tuple[str, str]:
 
 
 def _render_savings_card() -> None:
-    """The savings chart of the Monitor; built only while the card is open."""
     card = st.expander("**💶 Mit Earnie gespart**", key=SAVINGS_OPEN_KEY, on_change="rerun")
     if not card.open:
         return
@@ -384,7 +355,6 @@ def render() -> None:
 def _settled(
     power: dict[str, float], picture: hexfield.EnergyNow, now: datetime
 ) -> tuple[dict[str, float], hexfield.EnergyNow]:
-    """Power and picture with the grid estimated while its meter is late (``ui/cockpit_balance.py``)."""
     picture, st.session_state[_FITTING_KEY] = balance.settle(
         picture, st.session_state.get(_FITTING_KEY), now
     )
@@ -395,9 +365,7 @@ def _settled(
 
 
 def _render_live(evs: list[dict], ev_lines: dict) -> None:
-    """Status sentence, picture and the live line of each EV card, all from the same reads."""
     now = _now()
-    # The reads of one picture follow each other directly; loading the plan comes after them.
     power = _read_live_power()
     lives = ev_lives(evs)
     picture = energy.energy_now(power, lives) if power is not None and any(power.values()) else None
@@ -406,7 +374,7 @@ def _render_live(evs: list[dict], ev_lines: dict) -> None:
     if not demo.active():
         facts = replace(facts, silent=config.is_silent_mode())
     if picture is not None:
-        if not demo.active():  # its figures always fit, and its clock jumps
+        if not demo.active():
             power, picture = _settled(power, picture, now)
         facts = with_live_power(
             facts, power,
@@ -430,7 +398,7 @@ def _live_fragment(evs: list[dict], ev_lines: dict) -> None:
 
 def _render_plan(state: dict | None, evs: list[dict]) -> None:
     now = _now()
-    facts, _planned_at = _plan_facts(now, connected=True)  # the plan card does not use the link
+    facts, _planned_at = _plan_facts(now, connected=True)
     _render_plan_card(facts, state, evs, now)
 
 
@@ -442,7 +410,7 @@ def _plan_fragment(state: dict | None, evs: list[dict]) -> None:
 
 def _render_content() -> None:
     now = _now()
-    in_demo = demo.active()  # the time lapse draws the whole content again (``render_playing``)
+    in_demo = demo.active()
     if in_demo:
         demo.render_banner(now)
     evs = inputs.ev_consumers()

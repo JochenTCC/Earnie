@@ -49,9 +49,6 @@ def render_anbindung_section(
 
 
 def _activate_battery_signals(backend: str) -> None:
-    """The hub decides which battery signals are required (Loxone: ``set_ess_mode`` with
-    ``control: full``). Activated here, before the hub is stored: else the migration gate
-    would stop the optimizer at its next start."""
     from house_config.required_signal_activation import activate_batteries_required
     from ui.house_config_entities_io import (
         _load_components_document,
@@ -87,7 +84,6 @@ def _render_openems_form_inputs(
     ehal: dict,
     openems: dict,
 ) -> tuple[dict[str, str], bool]:
-    """OpenEMS credential inputs; returns (values, submitted)."""
     with st.form(form_key):
         base_url = st.text_input(
             "OpenEMS Base-URL",
@@ -173,7 +169,7 @@ def _persist_openems_connection(data: dict, values: dict[str, str]) -> None:
 
 
 def render_openems_connection_form(*, form_key: str = "ehal_openems_form") -> None:
-    """Persist ehal.openems + backend=openems into config.json."""
+    """OpenEMS form; saves ``ehal.openems`` and backend=openems to config.json."""
     data = load_main_config()
     ehal = _ehal_block(data)
     openems = ehal.get("openems") if isinstance(ehal.get("openems"), dict) else {}
@@ -213,10 +209,7 @@ def _persist_ha_connection(data: dict, ha: dict, *, adapter_id: str) -> None:
 
 
 def render_ha_connection_form(*, form_key: str = "ehal_ha_conn_form") -> None:
-    """Select Home Assistant (``ehal.backend=ha``); bindings via Signal list.
-
-    Push-only: Home Assistant calls Earnie, so no HA URL / token is asked for.
-    """
+    """Form that selects Home Assistant (``ehal.backend=ha``); no HA URL or token is asked."""
     data = load_main_config()
     ehal = _ehal_block(data)
     ha = ehal.get("ha") if isinstance(ehal.get("ha"), dict) else {}

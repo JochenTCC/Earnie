@@ -26,7 +26,7 @@ SLOT_DURATION_HOURS = QUARTER_HOUR_MINUTES / 60.0
 
 
 def cost_analysis_consumers() -> list[dict[str, Any]]:
-    """Optimizer flex plus earnie_role=manual appliances (Chart-1 colours and labels)."""
+    """Optimizer flex consumers plus the remaining appliances, as chart consumers."""
     from optimizer.appliance_schedule import appliance_as_chart_consumer
 
     flex = list(config.get_flexible_consumers(optimizer_only=True))
@@ -64,7 +64,7 @@ class CostAnalysisSlot:
     slot_start: datetime
     price_cent: float
     pv_kw: float
-    # PV energy of the slot (pv_kw × slot length): the unit of the consumer bars.
+    # [kWh] per slot
     pv_kwh: float
     load_kw: float
     shares: tuple[ConsumerSlotShare, ...]
@@ -76,8 +76,7 @@ class CostAnalysisSlot:
     export_from_battery_kwh: float
     export_from_pv_kwh: float
     house_grid_cost_euro: float
-    # Battery power of the slot before flow allocation: the allocation drops discharge
-    # the load does not need (e.g. PV metered at the inverter output), these keep it.
+    # [kWh], battery power of the slot before flow allocation
     battery_power_charge_kwh: float
     battery_power_discharge_kwh: float
     soc_start_percent: float | None
@@ -103,7 +102,7 @@ class PeriodTotals:
     slot_count: int
     battery_power_charge_kwh: float
     battery_power_discharge_kwh: float
-    # SoC at the start of the first and the end of the last slot that logged one.
+    # [%] at the start of the first and end of the last slot
     soc_start_percent: float | None
     soc_end_percent: float | None
 
@@ -116,8 +115,7 @@ class CostAnalysisSeries:
     consumer_labels: Mapping[str, str]
     data_start: datetime | None
     data_end: datetime | None
-    # Logged slots without any Ist measurement (no usable closed interval, no decision
-    # snapshot): left out of ``slots`` — their forecast / plan powers are no actual use.
+    # logged slots without measurement, not part of ``slots``
     slots_without_ist: tuple[datetime, ...] = ()
 
 
@@ -130,11 +128,7 @@ def attribute_load_shares(
     price_cent: float,
     dt_hours: float = SLOT_DURATION_HOURS,
 ) -> tuple[ConsumerSlotShare, ...]:
-    """
-    Pro-rata house load mix onto consumers (option I: only grid kWh costs €).
-
-    PV and battery discharge shares are attributed for visualization but cost 0 €.
-    """
+    """One share per consumer with load [kWh, €]; only grid energy costs, () without load."""
     positive = {
         cid: max(float(kw), 0.0)
         for cid, kw in load_by_id.items()
@@ -227,7 +221,6 @@ def _measured_flex_kw(
     *,
     ist_snapshot: dict[str, Any] | None = None,
 ) -> float | None:
-    """Return measured kW only when the consumer id is present in the log maps."""
     from runtime_store.history_timeline import _flex_dict_has_consumer
     from settings.flexible_consumers import flex_kw_lookup
 
@@ -251,15 +244,9 @@ def _unlisted_flex_kw(
     *,
     ist_snapshot: dict[str, Any] | None = None,
 ) -> float:
-    """Metered kW the snapshot took out of ``baseload_kw`` for consumers this page does not list.
-
-    ``baseload_kw`` is house minus every ``flex_kw`` entry, including metered known
-    house loads that are neither optimizer flex nor manual appliances. Without a
-    consumer of their own they belong back in the baseload, or the house load shrinks.
-    """
     snapshot = ist_snapshot if ist_snapshot else _chart_snapshot(entry)
     if snapshot.get("baseload_kw") is None:
-        return 0.0  # forecast baseload: nothing was subtracted
+        return 0.0
     listed = {str(consumer["id"]) for consumer in consumers}
     return sum(
         max(float(kw or 0.0), 0.0)
@@ -274,11 +261,6 @@ def _load_by_id_from_entry(
     *,
     ist_snapshot: dict[str, Any] | None = None,
 ) -> dict[str, float]:
-    """Baseload + measured flex + measured manual appliances.
-
-    An appliance without its own meter stays in the baseload: the log does not hold its
-    planned power, and today's start plans say nothing about past hours.
-    """
     _, baseload, _ = _power_kw_from_entry(entry, ist_snapshot=ist_snapshot)
     baseload_kw = max(float(baseload), 0.0) + _unlisted_flex_kw(
         entry, consumers, ist_snapshot=ist_snapshot
@@ -310,7 +292,6 @@ def _grid_import_export_kw(
     battery_discharge_kw: float,
     ist_snapshot: dict[str, Any] | None = None,
 ) -> tuple[float, float]:
-    """Measured grid, else the balance load − PV + charge − discharge."""
     snapshot = (
         ist_snapshot
         if ist_snapshot is not None
@@ -353,8 +334,6 @@ def slot_from_replay_entry(
     from runtime_store.slot_ist_powers import resolve_ist_snapshot
 
     flex = list(consumers) if consumers is not None else cost_analysis_consumers()
-    # An empty Ist snapshot is deliberate (e.g. dead all-zero telemetry); falling back
-    # to the raw log snapshot here would revive those zeros as a 0 kWh slot.
     snapshot, _source = resolve_ist_snapshot(slot_start, entry, closed_by_interval)
     pv_kw, _, _ = _power_kw_from_entry(entry, ist_snapshot=snapshot)
     if snapshot.get("pv_kw") is not None:
@@ -398,7 +377,6 @@ def _closed_interval_soc(
     slot_start: datetime,
     closed_by_interval: dict | None,
 ) -> tuple[float | None, float | None]:
-    """SoC at the slot's edges from its closed interval; None where it was not logged."""
     from runtime_store.slot_ist_powers import closed_interval_for_slot, closed_interval_usable
 
     closed = closed_interval_for_slot(closed_by_interval, slot_start)
@@ -439,18 +417,13 @@ def _consumer_labels(consumers: Sequence[Mapping[str, Any]]) -> dict[str, str]:
 
 @dataclass(frozen=True)
 class _DayPart:
-    """Attributed slots of one UTC day."""
-
     slots: tuple[CostAnalysisSlot, ...]
     without_ist: tuple[datetime, ...]
 
 
 @dataclass
 class CostDayCache:
-    """Attributed slots of finished days: the page rebuilds only the running day.
-
-    ``key`` names what the attribution depends on; another key drops all days.
-    """
+    """Cache of attributed finished days; another ``key`` drops all days."""
 
     key: object = None
     days: dict[datetime, _DayPart] = field(default_factory=dict)
@@ -462,7 +435,6 @@ class CostDayCache:
         return self.days
 
 
-# A slot's closed interval is logged by the next cycle; later ones never change the day.
 _DAY_CLOSED_AFTER = timedelta(hours=2)
 
 
@@ -472,7 +444,6 @@ def _day_part(
     *,
     consumers: Sequence[Mapping[str, Any]],
 ) -> _DayPart:
-    """Attribute the logged slots of ``[day, day + 1)`` that start before ``end``."""
     from runtime_store.slot_ist_powers import (
         IST_SOURCE_EMPTY,
         index_closed_intervals_by_start,
@@ -480,7 +451,6 @@ def _day_part(
     )
 
     day_end = day + timedelta(days=1)
-    # Extra QH so closed_interval for the last plan slot is available.
     load_end = min(day_end + _DAY_CLOSED_AFTER, end + timedelta(minutes=QUARTER_HOUR_MINUTES))
     entries = optimization_history.load_replay_entries_between(day, load_end)
     by_slot = _entries_by_slot(entries)
@@ -512,11 +482,7 @@ def build_cost_analysis_series(
     consumers: Sequence[Mapping[str, Any]] | None = None,
     day_cache: CostDayCache | None = None,
 ) -> CostAnalysisSeries | None:
-    """Attribute costs to all present history slots (live log only).
-
-    Works day by day: the log of a whole year does not fit into memory at once.
-    ``day_cache`` keeps the attributed finished days for the next call.
-    """
+    """Attributed history slots from the live log; ``None`` without data."""
     earliest = optimization_history.earliest_replay_completed_at()
     if earliest is None:
         return None
@@ -615,14 +581,12 @@ def iso_weeks_in_slots(slots: Sequence[CostAnalysisSlot]) -> list[tuple[int, int
 
 
 def aggregate_slots(slots: Sequence[CostAnalysisSlot]) -> PeriodTotals:
-    """Sum energy and costs over slots (rough trust totals)."""
+    """Energy [kWh] and cost [€] sums over the slots; SoC from the first and last slot."""
     by_id: dict[str, list[float]] = {}
     energy = pv = batt = grid = cost = 0.0
     charge = discharge = charge_pv = charge_grid = 0.0
     discharge_load = export_batt = 0.0
     power_charge = power_discharge = 0.0
-    # SoC only at the window edges: a later first SoC would cover a shorter span
-    # than the summed energies.
     soc_start = slots[0].soc_start_percent if slots else None
     soc_end = slots[-1].soc_end_percent if slots else None
     for slot in slots:

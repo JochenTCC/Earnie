@@ -14,11 +14,9 @@ from data.tariff_parameter_preview import (
 
 ALL_FILTER = "Alle"
 
-# Month-constant feed-in is catalog type monthly_table (owned monthly_rates).
 EXPORT_MONTHLY_UI_TYPES = frozenset({"monthly_table"})
 EXPORT_MONTHLY_UI_KEY = "monthly_table"
 
-# Re-export for existing imports.
 __all__ = [
     "ALL_FILTER",
     "EXPORT_MONTHLY_UI_KEY",
@@ -128,7 +126,6 @@ def with_current_tariff(
     if not cid:
         return list(filtered), False
     if is_user_fixed_tariff_id(cid):
-        # Always re-appended via ensure_user_fixed_option — not a filter miss.
         return list(filtered), False
     if any(str(item.get("id", "")).strip() == cid for item in filtered):
         return list(filtered), False

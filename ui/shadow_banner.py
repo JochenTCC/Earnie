@@ -1,4 +1,4 @@
-"""Shadow Mode UI banner and helpers (2.7.f S3)."""
+"""Shadow Mode UI banner and helpers."""
 from __future__ import annotations
 
 from datetime import datetime, timezone

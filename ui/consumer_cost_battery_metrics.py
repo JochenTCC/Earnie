@@ -10,7 +10,7 @@ from ui.consumer_cost_analysis_data import SLOT_DURATION_HOURS, PeriodTotals
 def measured_battery_efficiency(
     charge_kwh: float, discharge_kwh: float
 ) -> float | None:
-    """η = sqrt(E_discharge / E_charge); None if either energy is not positive."""
+    """One-way efficiency from the energies [kWh]; ``None`` unless both are positive."""
     charge = float(charge_kwh)
     discharge = float(discharge_kwh)
     if charge <= 0.0 or discharge <= 0.0:
@@ -19,7 +19,7 @@ def measured_battery_efficiency(
 
 
 def configured_standby_kwh(standby_power_kw: float, slot_count: int) -> float:
-    """HK standby energy for the window: standby_power_kw × hours."""
+    """Configured standby energy of the window [kWh] from the standby power [kW]."""
     power = max(0.0, float(standby_power_kw or 0.0))
     slots = max(0, int(slot_count))
     return round(power * slots * SLOT_DURATION_HOURS, 4)
@@ -30,10 +30,7 @@ def residual_standby_kwh(
     discharge_kwh: float,
     eta_nominal: float,
 ) -> float:
-    """Standby residual B after peeling roundtrip with nominal η.
-
-    B = max(0, E_charge × η_nom² − E_discharge). Invalid η → no peel (η² = 0).
-    """
+    """Energy left after nominal roundtrip losses [kWh, ≥ 0]."""
     charge = float(charge_kwh)
     discharge = float(discharge_kwh)
     eta = float(eta_nominal)
@@ -47,7 +44,7 @@ def standby_diff_significant(
     *,
     threshold: float = 0.20,
 ) -> bool:
-    """True when relative |A−B|/max(A,B) exceeds threshold (both sides matter)."""
+    """Whether the two standby values differ relatively by more than ``threshold``."""
     a = float(a_kwh)
     b = float(b_kwh)
     peak = max(a, b, 0.0)
@@ -57,7 +54,7 @@ def standby_diff_significant(
 
 
 def recommended_standby_power_kw(standby_b_kwh: float, slot_count: int) -> float | None:
-    """Implied HK standby_power_kw from residual B ÷ window hours."""
+    """Standby power implied by the residual energy [kW]; ``None`` without slots."""
     slots = max(0, int(slot_count))
     hours = slots * SLOT_DURATION_HOURS
     if hours <= 1e-12:
@@ -85,13 +82,7 @@ def cycled_energies_kwh(
     stored_delta_kwh: float | None,
     eta_nominal: float,
 ) -> tuple[float, float]:
-    """Charge and discharge that took part in roundtrips within the window.
-
-    A rising SoC keeps part of the charge in the battery: ``ΔE / η`` of the charge
-    (AC side) is no loss. A falling SoC fed part of the discharge from the stock at
-    the window start: ``|ΔE| · η`` of the discharge (AC side) was not charged here.
-    Both use the nominal path η. Without a stored delta the energies stay as measured.
-    """
+    """(charge, discharge) [kWh] corrected by the stored-energy change; as measured without it."""
     charge = max(0.0, float(charge_kwh))
     discharge = max(0.0, float(discharge_kwh))
     if stored_delta_kwh is None:
@@ -107,14 +98,7 @@ def cycled_energies_kwh(
 
 @dataclass(frozen=True)
 class BatteryPeriodMetrics:
-    """Measured η plus configured (A) and residual (B) standby for a window.
-
-    ``charge_kwh`` / ``discharge_kwh`` are the measured battery energies (before the flow
-    allocation of the chart); η and B use them minus ``stored_delta_kwh`` (None: no SoC
-    at both window edges or no battery capacity, so no SoC correction; the SoC fields
-    tell which). ``clipped_discharge_kwh`` is measured
-    discharge the chart flows leave out because PV and grid already cover the load.
-    """
+    """Measured efficiency and configured (A) and residual (B) standby of a window."""
 
     eta_measured: float | None
     eta_nominal: float

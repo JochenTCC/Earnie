@@ -1,11 +1,4 @@
-"""Scenario editor: heating-system variant per thermal_annual consumer (heating_system_ids).
-
-One select box per ``thermal_annual`` consumer of the selected house profile. Its choices are
-the house's own reference system (installed, used by Live and for the baseload; default, a pick
-equal to it is not stored) and the variants (entries that are no house's reference system).
-The Live scenario (Ist- / Referenz-Szenario) always uses the reference system: a text line,
-no select box.
-"""
+"""Scenario editor: heating-system variant per thermal_annual consumer (heating_system_ids)."""
 from __future__ import annotations
 
 import streamlit as st
@@ -53,7 +46,6 @@ def _house_raw() -> dict:
 def _choices(
     catalog: list[dict], house_raw: dict, profile_id: str, consumer: dict
 ) -> list[dict]:
-    """Own reference system (marked in its label) first, then the variants."""
     by_id = {entry["id"]: entry for entry in catalog}
     reference_id = consumer[HEATING_SYSTEM_ID_KEY]
     ids = scenario_heating_choices(
@@ -100,11 +92,7 @@ def seed_heating_picks(session_scope: str, settings: dict, profiles: dict[str, d
 
 
 def heating_picks_from_session(session_state, session_scope: str, profile: dict) -> dict[str, str]:
-    """The form's picks as stored in ``settings.heating_system_ids`` (unsaved-edit check).
-
-    Same rule as ``render_heating_picks``: only picks that differ from the reference system.
-    A select box not seeded yet shows the reference system, so it adds no pick.
-    """
+    """Consumer id → heating-system id of the form's picks that differ from the reference system."""
     consumers = thermal_consumers(profile)
     if not consumers:
         return {}

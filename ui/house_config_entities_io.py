@@ -1,7 +1,8 @@
-"""PV/inverter/scenario CRUD and live/runtime refs for Hauskonfigurator.
+"""PV, inverter and scenario CRUD; import facade of battery CRUD and live refs.
 
-Battery CRUD lives in ``ui.house_config_battery_io``, the live references in
-``house_config.live_profile``; both are re-exported here.
+Patch points here: ``_load_components_document``, ``_save_components_document``,
+``resolve_live_profile_id``, ``_rewrite_id_list_in_scenarios``,
+``sync_powerstation_attached_from_consumers``.
 """
 from __future__ import annotations
 
@@ -58,7 +59,6 @@ def _save_components_document(data: dict) -> None:
 def _pv_bindings_src(
     raw_spec: dict, existing: dict | None, *, old_id: str, entity_id: str
 ):
-    """ehal_bindings to persist for a PV system (disk bindings kept when the form sends none)."""
     from house_config.entity_id_lock import rewrite_pv_bindings_slug
 
     bindings_src = raw_spec.get("ehal_bindings")
@@ -80,11 +80,6 @@ def _pv_bindings_src(
 
 
 def _replace_entity_in_list(items: list, save_spec: dict, ids: set[str]) -> list:
-    """``items`` with ``save_spec`` in place of the first entry matching ``ids``.
-
-    The saved entity keeps its position (PV / inverter order must not jump on every
-    save); further matches are dropped; a new entity is appended.
-    """
     out: list = []
     placed = False
     for item in items:
@@ -100,7 +95,6 @@ def _replace_entity_in_list(items: list, save_spec: dict, ids: set[str]) -> list
 
 
 def _entity_by_id(items: list, entity_id: str) -> dict | None:
-    """First dict entry of ``items`` whose stripped id is ``entity_id``."""
     return next(
         (
             item
@@ -112,7 +106,6 @@ def _entity_by_id(items: list, entity_id: str) -> dict | None:
 
 
 def _pv_inverter_id(raw_spec: dict, existing: dict | None) -> str:
-    """Inverter of the PV system: form value, else the stored one; none raises."""
     inverter_id = str(raw_spec.get("inverter_id") or "").strip()
     if not inverter_id and isinstance(existing, dict):
         inverter_id = str(existing.get("inverter_id") or "").strip()
@@ -122,7 +115,6 @@ def _pv_inverter_id(raw_spec: dict, existing: dict | None) -> str:
 
 
 def _refresh_inverters_required(data: dict) -> None:
-    """Re-activate inverter required keys (sens_inv_power_pv) after PV attach/detach."""
     from house_config.required_signal_activation import activate_inverter_required
 
     invs = list(data.get("inverters") or [])
@@ -170,7 +162,6 @@ def upsert_pv_system(
     bindings_src = _pv_bindings_src(
         raw_spec, existing, old_id=old_id, entity_id=entity_id
     )
-    # Wire shape for components.json (kwp); normalize_pv_system uses pv_kwp at runtime.
     save_spec = {
         "id": entity_id,
         "label": label or entity_id,
@@ -185,7 +176,7 @@ def upsert_pv_system(
         save_spec["ehal_bindings"] = bindings_src
     if not id_locked and provisional:
         save_spec[ID_PROVISIONAL_LABEL_KEY] = provisional
-    normalize_pv_system(save_spec, 0)  # validate before persist
+    normalize_pv_system(save_spec, 0)
     from house_config.required_signal_activation import activate_pv_system_required
 
     save_spec = activate_pv_system_required(save_spec)
@@ -193,7 +184,6 @@ def upsert_pv_system(
     _refresh_inverters_required(data)
     from ui import house_config_io as _io
 
-    # Components first (validated on save), then the scenarios; one reinit for both.
     with _io.deferred_reinit():
         _save_components_document(data)
         if old_id and old_id != entity_id:
@@ -204,7 +194,6 @@ def upsert_pv_system(
 def _inverter_bindings_src(
     raw_spec: dict, existing: dict | None, *, old_id: str, entity_id: str
 ):
-    """ehal_bindings to persist for an inverter (disk bindings kept when the form sends none)."""
     from house_config.entity_id_lock import rewrite_inv_bindings_slug
 
     bindings_src = raw_spec.get("ehal_bindings")
@@ -227,7 +216,6 @@ def _inverter_bindings_src(
 
 
 def _raw_or_existing(raw_spec: dict, existing: dict | None, key: str):
-    """``raw_spec[key]``, or the stored value when the form sends none / ``""``."""
     value = raw_spec.get(key)
     if value in (None, "") and isinstance(existing, dict):
         value = existing.get(key)
@@ -235,12 +223,10 @@ def _raw_or_existing(raw_spec: dict, existing: dict | None, key: str):
 
 
 def _inverter_optional_fields(raw_spec: dict, existing: dict | None) -> dict:
-    """Optional inverter keys: power limits, ``regulates_on``, ``owned_by`` (in this order)."""
     fields: dict = {}
     for field in ("max_ac_power_kw", "max_pv_input_kw", "max_ac_charge_kw"):
         if field in raw_spec and raw_spec[field] not in (None, ""):
             fields[field] = float(raw_spec[field])
-    # No form edits regulates_on: keep what the payload or the stored entry carries.
     regulates_on = _raw_or_existing(raw_spec, existing, "regulates_on")
     if regulates_on not in (None, ""):
         fields["regulates_on"] = regulates_on
@@ -260,7 +246,6 @@ def _inverter_save_spec(
     label: str,
     id_locked: bool,
 ) -> dict:
-    """Wire shape of the inverter entry (without bindings / provisional label)."""
     from house_config.entity_id_lock import ID_LOCKED_KEY
     from house_config.inverter import DEFAULT_INVERTER_EFFICIENCY
 
@@ -328,8 +313,6 @@ def upsert_inverter(
     normalize_inverter(save_spec, 0)
     from house_config.required_signal_activation import activate_inverter_required
 
-    # Rewrite the PV / battery refs first: on an id change the PV systems still point at
-    # ``old_id`` and the attached-PV key of the new id would not be activated.
     if old_id and old_id != entity_id:
         _rewrite_inverter_refs_in_doc(data, old_id, entity_id)
     save_spec = activate_inverter_required(
@@ -338,7 +321,6 @@ def upsert_inverter(
     data["inverters"] = _replace_entity_in_list(
         inverters, save_spec, {entity_id, old_id}
     )
-    # ``ac_connection`` decides which batteries are grid-tied (→ sens_ess_power required).
     from house_config.required_signal_activation import activate_batteries_required
     from runtime_store.ehal_setup import active_ehal_backend
 
@@ -350,7 +332,6 @@ def upsert_inverter(
 
 
 def _rewrite_inverter_refs_in_doc(data: dict, old_id: str, new_id: str) -> None:
-    """Point batteries/PV inverter_id from old_id to new_id in-place."""
     for key in ("batteries", "pv_systems"):
         rows = list(data.get(key) or [])
         new_rows: list[dict] = []
@@ -394,7 +375,6 @@ def delete_inverter(entity_id: str) -> None:
 
 
 def _scenario_settings(doc: dict):
-    """Settings dicts of the scenario entries (entries without dict settings skipped)."""
     for scenario in doc.get("scenarios") or []:
         if not isinstance(scenario, dict):
             continue
@@ -404,7 +384,6 @@ def _scenario_settings(doc: dict):
 
 
 def _scrub_pv_id_from_scenarios(doc: dict, target: str) -> bool:
-    """Drop ``target`` from every scenario's PV list; ``True`` when one changed."""
     from house_config.entity_resolution import normalize_pv_system_ids
 
     changed = False
@@ -438,7 +417,6 @@ def delete_pv_system(entity_id: str) -> None:
 
     doc = _io.load_backtesting_scenarios_raw()
     changed = _scrub_pv_id_from_scenarios(doc, target)
-    # Components first (validated on save), then the scenarios; one reinit for both.
     with _io.deferred_reinit():
         _save_components_document(data)
         if changed:
@@ -446,10 +424,8 @@ def delete_pv_system(entity_id: str) -> None:
 
 
 def _renamed_id_list(raw_ids: list, old_id: str, new_id: str) -> tuple[list[str], list[str]]:
-    """``(before, cleaned)``: stripped non-empty ids, and those with ``old_id`` renamed, deduped."""
     before = [str(item or "").strip() for item in raw_ids if str(item or "").strip()]
     after = [new_id if item == old_id else item for item in before]
-    # Dedupe while preserving order.
     seen: set[str] = set()
     cleaned: list[str] = []
     for item in after:
@@ -461,7 +437,6 @@ def _renamed_id_list(raw_ids: list, old_id: str, new_id: str) -> tuple[list[str]
 
 
 def _rewrite_id_list_in_scenarios(key: str, old_id: str, new_id: str) -> bool:
-    """Replace ``old_id`` with ``new_id`` in scenario settings lists."""
     from ui import house_config_io as _io
 
     if not old_id or not new_id or old_id == new_id:
@@ -483,7 +458,6 @@ def _rewrite_id_list_in_scenarios(key: str, old_id: str, new_id: str) -> bool:
 
 
 def _live_scenario_settings() -> dict:
-    """Settings of the Ist-Szenario; ``{}`` (no references) when it does not exist."""
     settings = live_scenario_settings_or_none()
     return {} if settings is None else settings
 
@@ -503,11 +477,7 @@ def save_planning_tariff_selection(import_tariff_id: str, export_tariff_id: str)
     )
 
 def upsert_scenario(scenario: dict) -> str | None:
-    """Save ``scenario``; return a German warning for the UI or ``None``.
-
-    When the Ist-Szenario now points at another house profile, the Powerstation
-    links are rebuilt from that profile (they belong to the live profile).
-    """
+    """Save ``scenario``; return a German warning for the UI or ``None``."""
     from ui import house_config_io as _io
     from house_config.import_cap import parse_import_cap
     from house_config.label_uniqueness import assert_unique_label

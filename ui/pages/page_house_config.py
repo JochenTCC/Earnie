@@ -56,8 +56,6 @@ def render() -> None:
     except ClimateFetchBudgetExceeded as exc:
         st.error(str(exc))
     except (ApiUnreachableError, requests.RequestException) as exc:
-        # Timeout / no connection, or an HTTP error answer (also 429/5xx once the retries are
-        # used up). No retry here: reloading the page asks again.
         st.error(_OPEN_METEO_UNREACHABLE.format(reason=exc))
 
 
@@ -78,7 +76,6 @@ def _render_body() -> None:
             "(Prod-Config). EHAL-Mapping kann weiterhin ins Runtime-Overlay."
         )
 
-    # Reseed before widget when missing OR None/invalid (deselection leaves key present as None).
     if st.session_state.get(_HOUSE_CONFIG_TAB_KEY) not in _HOUSE_CONFIG_TABS:
         st.session_state[_HOUSE_CONFIG_TAB_KEY] = _HOUSE_CONFIG_TABS[0]
     active = st.segmented_control(
@@ -87,7 +84,6 @@ def _render_body() -> None:
         key=_HOUSE_CONFIG_TAB_KEY,
         label_visibility="collapsed",
     )
-    # Never write widget key after instantiate; next run reseeds before the widget.
     if active not in _HOUSE_CONFIG_TABS:
         active = _HOUSE_CONFIG_TABS[0]
 

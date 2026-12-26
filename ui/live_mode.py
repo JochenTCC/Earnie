@@ -51,7 +51,7 @@ from ui.simulation_results import (
 
 SESSION_OPT_IN_SIMULATION = "live_opt_in_simulation_confirmed"
 SESSION_SNAPSHOT_CACHE_KEY = "live_display_snapshot_cache_key"
-# Reason (``NO_PLAN_*``) while the last main.py cycle has no chart plan: Chart 1 says so.
+# Reason (``NO_PLAN_*``) while the last main.py cycle has no chart plan.
 SESSION_LIVE_NO_PLAN = "live_display_no_plan"
 NO_PLAN_NOTICE = (
     f"Chart 1: **{NO_PLAN_LABEL}** — der letzte main.py-Lauf fand keinen optimalen Plan "
@@ -72,7 +72,6 @@ def _no_plan_notice(reason: str) -> str:
         return NO_PLAN_FORECAST_FAILED_NOTICE
     if reason == NO_PLAN_AUTOMATIK:
         return NO_PLAN_NOTICE
-    # A reason this page does not know: name it instead of guessing a cause.
     return (
         f"Chart 1: **kein Plan** — der letzte main.py-Lauf meldet den unbekannten Grund "
         f"„{reason}“. Es gibt für diesen Lauf keinen Plan und keine Ersparnis-Prognose."
@@ -103,8 +102,6 @@ def _snapshot_cache_key(
     span: str,
 ) -> str:
     completed = snapshot_completed_at(snapshot) or ""
-    # main.py writes the display snapshot before it books the ledger slot; without the
-    # ledger's last booked slot in the key, Chart 2 lags one slot until the next run.
     ledger_state = savings_ledger_store.peek_state().state
     ledger_last = (
         ledger_state.last_slot_start.isoformat()
@@ -165,7 +162,6 @@ def _render_main_down_notice(snapshot: dict | None, *, persisted_fresh: bool) ->
 
 
 def _render_pv_source_notice(main_state: dict | None) -> None:
-    """Warn when the last main.py cycle planned a PV system with the substitute source."""
     from house_config.pv_forecast_source import (
         PV_FORECAST_SOURCE_LABELS,
         PV_SOURCE_FORECAST_SOLAR,
@@ -174,8 +170,6 @@ def _render_pv_source_notice(main_state: dict | None) -> None:
 
     state = main_state or {}
     sources = state.get("pv_forecast_sources") or {}
-    # Runs before plant.pv_forecast_source existed carry no primary: they planned with
-    # forecast.solar first, the only order there was.
     primary = state.get("pv_forecast_primary") or PV_SOURCE_FORECAST_SOLAR
     substitute = substitute_source(primary)
     substituted = sorted(sid for sid, src in sources.items() if src == substitute)
@@ -197,7 +191,6 @@ _ECHO_LIMIT_LABELS = {
 
 
 def _render_ess_limit_echo_notice(main_state: dict | None) -> None:
-    """Warn when the battery's live limit is Earnie's own setpoint read back."""
     found = (main_state or {}).get("ess_limit_echo") or []
     if not found:
         return
@@ -224,11 +217,7 @@ SAVINGS_SECTION_TITLE = "Earnie-Effekt"
 
 
 def render_optimization_savings_and_chart(current_soc: float) -> None:
-    """Cockpit-Charts aus main.py-Persistenz (opt-in UI-Simulation bei Ausfall).
-
-    The savings section (ledger tile + Chart 2) is followed by the capacity-charge block,
-    which belongs to the cost view.
-    """
+    """Rendert Cockpit-Charts, Einsparungen und Leistungspreis-Block aus der main.py-Persistenz."""
     from ui.capacity_charge_panel import render_capacity_charge_panel
 
     from ui.cons_data_refresh import render_baseload_floor_notice, render_stale_baseline_notice
@@ -300,7 +289,6 @@ def _restore_cached_opt_in_bundle() -> None:
 
 
 def _opt_in_planning_inputs() -> tuple[object, list] | None:
-    """Planungsfenster + Matrix; None ohne Börsenpreise, PV-Prognose oder Verbrauchsprofile."""
     planning_window = profile_manager.compute_live_planning_window()
     market_data = fetch_live_day_ahead_prices(planning_end=planning_window.end)
     if not market_data:
@@ -322,7 +310,6 @@ def _opt_in_planning_inputs() -> tuple[object, list] | None:
 
 
 def _opt_in_consumption_snapshot(main_state: dict | None):
-    """Frischen Snapshot des Haupt-Laufs weiterverwenden, sonst live lesen."""
     if main_state and main_state.get("consumption_snapshot"):
         age = run_state.age_seconds(main_state)
         if age is not None and age <= optimization_schedule.QUARTER_HOUR_SECONDS * 1.5:
@@ -331,7 +318,6 @@ def _opt_in_consumption_snapshot(main_state: dict | None):
 
 
 def _opt_in_initial_soc(main_state: dict | None, current_soc: float) -> float:
-    """SOC of the last main run; the live SOC when the run stored none (missing or null)."""
     stored = (main_state or {}).get("soc_percent")
     return float(stored) if stored is not None else float(current_soc)
 
@@ -357,11 +343,6 @@ def _run_opt_in_live_simulation(
     main_state: dict | None,
     current_slot: str,
 ) -> None:
-    """Einmalige UI-Simulation — nur nach expliziter Nutzerbestätigung.
-
-    Only for this session: the live snapshot stays the daemon's, else every page would show the
-    result as a plan of the running service.
-    """
     cache_key = _opt_in_cache_key(current_slot, main_state)
     if _opt_in_cache_valid(cache_key):
         _restore_cached_opt_in_bundle()
@@ -427,7 +408,6 @@ def _run_opt_in_live_simulation(
 
 @st.fragment(run_every=CHARTS_FRAGMENT_RUN_EVERY)
 def _live_optimization_prepare_fragment(current_soc: float) -> None:
-    """Cockpit-Daten aus Persistenz laden (ohne Standard-Live-MILP)."""
     reload_runtime_config()
     current_slot = optimization_schedule.quarter_hour_slot_key()
     main_state = run_state.load_run_state()
@@ -466,14 +446,12 @@ def _live_optimization_prepare_fragment(current_soc: float) -> None:
 
     if reason == "main_synced":
         if snapshot is None:
-            # Drops the bundle and a stale "kein Plan" of an earlier snapshot.
             _refresh_snapshot_bundle(None, cache_key)
             st.caption("Warte auf ersten main.py-Durchlauf für diesen Slot …")
             return
         _refresh_snapshot_bundle(snapshot, cache_key)
         return
 
-    # main_down
     if persisted_fresh and snapshot:
         _render_main_down_notice(snapshot, persisted_fresh=True)
         _refresh_snapshot_bundle(snapshot, cache_key)
@@ -483,8 +461,6 @@ def _live_optimization_prepare_fragment(current_soc: float) -> None:
     if st.session_state.get(SESSION_OPT_IN_SIMULATION):
         _run_opt_in_live_simulation(current_soc, main_state, current_slot)
         return
-    # The opt-in flag is popped after the run; keep showing its result on later
-    # fragment ticks for the same slot instead of dropping the charts again.
     if _opt_in_cache_valid(_opt_in_cache_key(current_slot, main_state)):
         _restore_cached_opt_in_bundle()
         st.caption(
@@ -496,7 +472,6 @@ def _live_optimization_prepare_fragment(current_soc: float) -> None:
     if snapshot:
         _refresh_snapshot_bundle(snapshot, cache_key)
     else:
-        # Drops the bundle and a stale "kein Plan" of an earlier snapshot.
         _refresh_snapshot_bundle(None, cache_key)
         st.warning("Warte auf ersten main.py-Durchlauf.")
     _render_opt_in_simulation_prompt()
@@ -516,7 +491,6 @@ def _live_optimization_chart1_fragment(current_soc: float) -> None:
 @st.fragment(run_every=CHARTS_FRAGMENT_RUN_EVERY)
 def _live_optimization_chart2_fragment() -> None:
     bundle = st.session_state.get(SESSION_LIVE_DISPLAY_BUNDLE)
-    # The running day's figures are the ones Chart 2 draws below.
     render_ledger_kpi(
         live_now(), bundle.savings_view.get("ledger_savings") if bundle is not None else None
     )
@@ -525,10 +499,7 @@ def _live_optimization_chart2_fragment() -> None:
 
 
 def render_savings_chart(*, chart_key: str) -> None:
-    """Savings tile and Chart 2 for the Cockpit: the current window of the last daemon run.
-
-    Independent of the Monitor's session state: that may show an earlier window.
-    """
+    """Savings tile and Chart 2 for the Cockpit: the current window of the last daemon run."""
     now = live_now()
     snapshot = load_live_display_snapshot()
     bundle = None

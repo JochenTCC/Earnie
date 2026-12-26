@@ -81,7 +81,6 @@ def _network_write_mapping() -> dict[str, str]:
 
 
 def _omitted_write_caption(raw_count: int, rows: list[dict[str, str]]) -> str | None:
-    """Caption when raw traces include Merker not shown in the Live-Schreiben table."""
     shown = sum(1 for row in rows if row.get("Erfolg") in ("Ja", "Nein"))
     omitted = raw_count - shown
     if omitted <= 0:
@@ -164,7 +163,6 @@ def _render_live_reads_fragment() -> None:
 
 
 def _local_receipt_time(raw: object) -> str:
-    """Inbox ``last_ts`` (UTC ISO) as naive local ISO seconds; empty when unknown."""
     try:
         stamp = datetime.fromisoformat(str(raw))
     except (TypeError, ValueError):
@@ -177,11 +175,6 @@ def _local_receipt_time(raw: object) -> str:
 def _ha_push_read_info(
     sign: dict[str, str],
 ) -> tuple[dict[str, tuple[str, str, float | None]], dict[str, str]]:
-    """Qualified id → (push state, last receipt, value) for every activated HA read signal.
-
-    The value carries ``ehal.ha.sign`` like the live read path, so Live-Lesen shows
-    what Earnie computes with. Second map: qualified id → Detail note for signed fields.
-    """
     from integrations.ha_push_read import (
         apply_push_sign,
         load_house_components_for_ha,
@@ -313,7 +306,6 @@ def _render_write_table(rows: list[dict[str, str]]) -> None:
 
 
 def _render_write_summary(rows: list[dict[str, str]], raw_count: int) -> None:
-    """Success/error summary plus the omitted-Merker caption."""
     failed = [row for row in rows if row.get("Erfolg") == "Nein"]
     summary = write_summary_from_rows(rows)
     if failed:
@@ -326,7 +318,6 @@ def _render_write_summary(rows: list[dict[str, str]], raw_count: int) -> None:
 
 
 def _render_hub_write_failure() -> None:
-    """Home Assistant reports (push ``hub_write_failed``) that a setpoint was not applied."""
     from runtime_store.ehal_push_inbox import hub_write_failure_age_s
 
     age = hub_write_failure_age_s()
@@ -414,7 +405,6 @@ def _render_loxone_writes(
 
 
 def _render_device_min_soc_status() -> None:
-    """Held device minimum SoC and today's writes (``set_ess_min_soc``, flash-limited)."""
     from integrations.ehal_live_ess_min_soc import status_text
 
     try:

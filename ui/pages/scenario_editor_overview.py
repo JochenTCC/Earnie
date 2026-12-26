@@ -1,10 +1,4 @@
-"""Scenario editor overview: one row per scenario (internal doc scenario-editor-usability).
-
-The row opens the scenario in the form below, carries its position and is the only writer of
-``enabled`` („Aktiv im Explorer“). Widgets only queue a request in their callback; the writes
-run at the top of the next script run (``apply_pending_overview_writes``), before the
-catalogs are loaded, so the page renders what the file holds.
-"""
+"""Scenario editor overview: one row per scenario. See internal doc scenario-editor-usability."""
 from __future__ import annotations
 
 import streamlit as st
@@ -24,15 +18,14 @@ ACTIVE_KEY_PREFIX = "scenario_active__"
 POSITION_KEY_PREFIX = "scenario_pos__"
 DUPLICATE_KEY = "scenario_duplicate"
 NEW_EMPTY_KEY = "scenario_new_empty"
-# Scenario id a row asked to open (or ``NEW_SCENARIO_OPTION``); read by the selection.
+# scenario id or NEW_SCENARIO_OPTION
 REQUEST_KEY = "scenario_editor_request"
-# Template of the next new scenario: a scenario id (duplicate) or ``TEMPLATE_EMPTY``.
+# scenario id or TEMPLATE_EMPTY
 TEMPLATE_SOURCE_KEY = "scenario_editor_template_source"
 TEMPLATE_EMPTY = "__empty__"
 _PENDING_ENABLED_KEY = "scenario_overview_pending_enabled"
 _PENDING_POSITION_KEY = "scenario_overview_pending_position"
 _ERROR_KEY = "scenario_overview_error"
-# Same key as the scenario editor's file stamp: a write here must not reseed the open form.
 _SESSION_FILE_STAMP_KEY = "scenario_editor_file_stamp"
 
 
@@ -133,11 +126,9 @@ _HEADERS = ["Pos.", "Bezeichnung", "Aktiv im Explorer", "Hausprofil", "Bezug", "
 def _render_position_cell(
     col, scenario: dict, sid: str, position: int, positions: list[int], *, is_live: bool
 ) -> None:
-    """Pos. column: fixed caption for Live (or a single movable row), else a selectbox."""
     if is_live or len(positions) < 2:
         col.caption(f"{position} · fest" if is_live else str(position))
         return
-    # Seeded from the file every run (allowed: the widget has not rendered yet).
     st.session_state[POSITION_KEY_PREFIX + sid] = position
     col.selectbox(
         f"Position {scenario.get('label') or sid}",
@@ -209,7 +200,7 @@ def render_scenario_overview(
     catalogs: dict,
     allow_new: bool,
 ) -> None:
-    """Overview table plus „Duplizieren“ / „Neu (leer)“; marks the open scenario."""
+    """Overview table of the scenarios; with ``allow_new`` also „Duplizieren“ and „Neu (leer)“."""
     by_id = {str(s.get("id", "")).strip(): s for s in catalogs["scenarios"]}
     rows = [by_id[sid] for sid in scenario_ids if sid in by_id]
     with st.container(key=OVERVIEW_KEY):

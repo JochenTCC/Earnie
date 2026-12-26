@@ -1,10 +1,4 @@
-"""Streamlit component: horizon as draggable bars, north to north (SUSI P3a editor).
-
-One bar per direction. Active bars are dragged with the mouse or stepped by 1° with the
-buttons under the axis; the state ``elevations`` goes back to Python when the mouse is
-released or shortly after the last button step. HTML, CSS and JS are inline strings, so
-no asset has to be packaged.
-"""
+"""Streamlit component: horizon as draggable bars, one per direction."""
 from __future__ import annotations
 
 import streamlit as st
@@ -209,7 +203,7 @@ def horizon_bars(
     paths: list[dict],
     max_elevation: float,
 ) -> list[float]:
-    """Mount the bar editor and return the elevations it holds (seed until the first change)."""
+    """Mount the bar editor and return its elevations [°]; ``seed`` until the first change."""
     state = st.session_state.get(key)
     current = state.get("elevations") if state is not None else None
     elevations = list(seed) if current is None else [float(v) for v in current]

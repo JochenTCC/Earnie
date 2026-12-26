@@ -9,7 +9,7 @@ from optimizer import solver_index
 from runtime_store import cycle_duration_stats
 from ui.number_format import format_decimal
 
-# Above this share of the cycles of a day the model or the device needs attention.
+# share of cycles, 0–1
 LIMIT_SHARE_WARN = 0.05
 
 

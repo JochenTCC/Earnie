@@ -1,11 +1,4 @@
-"""Heating-system variants editor (components.json ``heating_systems[]``), Hauskonfigurator area.
-
-Lists every catalog entry. A house's reference system is read-only here (it is edited in the
-house configurator, because it fixes that house's baseload). Every entry can be copied as the
-start of a new variant; that copy is the only way to create one. Further variants are edited
-(saved automatically on change) and deleted only here; an entry that a house profile or a
-scenario references cannot be deleted.
-"""
+"""Editor for heating-system variants (components.json ``heating_systems[]``)."""
 from __future__ import annotations
 
 import streamlit as st
@@ -51,7 +44,7 @@ def _load() -> tuple[dict, list[dict], dict, dict]:
 
 
 def reference_owners(house_raw: dict) -> dict[str, list[str]]:
-    """heating_system_id → house profile ids that use it as reference system."""
+    """Map heating_system_id → house profile ids that use it as reference system."""
     owners: dict[str, list[str]] = {}
     for profile_id, refs in reference_ids_by_profile(house_raw).items():
         for system_id in refs.values():
@@ -100,7 +93,6 @@ def _summary_lines(entry: dict) -> list[str]:
 
 
 def _render_variant_form(entry: dict, scope: str) -> dict:
-    """Form fields of a variant; returns the raw catalog entry (validated on save)."""
     from ui.form_layout import labeled_text_input
     from ui.house_config_profile_thermal_annual import (
         _render_heat_source_fields,
@@ -142,15 +134,12 @@ def _persist_key(system_id: str) -> str:
 
 
 def _reload_catalog() -> tuple[dict, list[dict]]:
-    """Components and catalog as on disk now (the auto-save may have written this run)."""
     components, catalog, _house_raw, _scenarios_raw = _load()
     return components, catalog
 
 
 def _render_copy_button(entry: dict) -> None:
     if st.button("Als neue Variante kopieren", key="hsv_copy"):
-        # Copy from the file, not from the run-start catalog: an edit made in the same
-        # run was saved above and must be neither lost nor left out of the copy.
         components, catalog = _reload_catalog()
         source = next((e for e in catalog if e["id"] == entry["id"]), None)
         if source is None:
@@ -166,11 +155,6 @@ def _render_copy_button(entry: dict) -> None:
 
 
 def _autosave_variant(raw: dict, entry: dict, components: dict, catalog: list[dict]) -> None:
-    """Write the edited variant when it is valid and differs from the saved one.
-
-    First render: the form was just seeded from disk, so its value is recorded as saved
-    (no write, no ``Gespeichert``) unless it already differs from the stored entry.
-    """
     from house_config.heating_systems import serialize_heating_system
 
     selected_id = entry["id"]
@@ -194,7 +178,6 @@ def _autosave_variant(raw: dict, entry: dict, components: dict, catalog: list[di
         rerun_follows=label_changed,
     )
     if wrote and label_changed:
-        # The select box shows the label: rerun so it names the saved entry.
         st.session_state[_PENDING_KEY] = selected_id
         st.rerun()
 

@@ -1,4 +1,4 @@
-"""ESS-mode SoC underlay traces for Chart 2."""
+"""ESS-mode SoC underlay traces."""
 from __future__ import annotations
 
 import math
@@ -97,7 +97,6 @@ ESS_UNDERLAY_CHARGE = "charge"
 
 ESS_UNDERLAY_DISCHARGE = "discharge"
 
-# Raised SoC floor (virtual reserve): its own band, drawn over the ESS-mode underlay.
 SOC_UNDERLAY_RESERVE_FLOOR = "reserve_floor"
 
 _ESS_UNDERLAY_NEAR_ZERO_FRACTION = 0.05
@@ -120,7 +119,6 @@ _ESS_UNDERLAY_COLORS = {
     SOC_UNDERLAY_RESERVE_FLOOR: COLOR_SOC_RESERVE_FLOOR,
 }
 
-# Narrower and stronger than the ESS underlay, so both stay visible where they overlap.
 _RESERVE_FLOOR_LINE_WIDTH = 8.0
 _RESERVE_FLOOR_OPACITY = 0.75
 _UNDERLAY_LINE_WIDTHS = {SOC_UNDERLAY_RESERVE_FLOOR: _RESERVE_FLOOR_LINE_WIDTH}
@@ -233,7 +231,6 @@ def _extend_underlay_xy_to_run_end(
     run_end: int,
     length: int,
 ) -> tuple[pd.Series, pd.Series]:
-    """Ensure underlay covers the full last slot (1-slot runs stay visible)."""
     if soc_x.empty or run_end >= length:
         return soc_x, soc_y
     end_x = axis.at(run_end, 0.0).iloc[0]
@@ -251,7 +248,6 @@ def _clip_line_xy_to_span(
     span_start: pd.Timestamp,
     span_end: pd.Timestamp,
 ) -> tuple[pd.Series, pd.Series]:
-    """Drop points forced outside the underlay run (e.g. hour-ramp endpoints)."""
     kept_x: list = []
     kept_y: list[float] = []
     for x_val, y_val in zip(soc_x, soc_y):
@@ -354,17 +350,12 @@ def _milp_part_soc_ramps(
     y_at_now: float | None = None
     if history_slot_count is not None and history_slot_count > 0:
         series_name = str(getattr(soc, "name", "") or "")
-        # Primary house column: existing Jetzt logic (log extrap / MILP polyline).
-        # Per-ESS/PS columns must anchor to *this* series — never to primary SoC
-        # (that forced a spike/drop at Jetzt on powerstation lines).
         if series_name in ("", "Simulierter SoC (%)"):
             y_at_now = _soc_at_chart_now(
                 axis, df, chart_now, history_slot_count,
                 battery_params=battery_params,
             )
         else:
-            # Series-local Jetzt: MILP polyline when available; otherwise interpolate
-            # on this series only (no house-battery kW warp of PS SoC).
             y_series = _soc_y_for_chart_now(
                 axis,
                 soc,
@@ -374,8 +365,6 @@ def _milp_part_soc_ramps(
                 battery_params=battery_params,
             )
             y_geom = _soc_y_at_moment(axis, soc, chart_now, len(soc))
-            # Held PS / virtual reserves: geometric keeps flat SoC through Jetzt.
-            # House multi-column values match primary; geom ≈ milp polyline mid-QH.
             y_at_now = y_geom if not math.isnan(y_geom) else y_series
     ramp_before = _current_hour_soc_ramp_before_now(
         axis,
@@ -473,13 +462,11 @@ def _column_for_battery_label(
     series: list[tuple[str, str]],
     battery_params: dict | None,
 ) -> str | None:
-    """Per-ESS column whose legend label matches the plant battery's label or id."""
     by_label = {
         legend.removeprefix("SoC · ").strip(): column
         for column, legend in series
         if column in df.columns
     }
-    # Backtesting logs carry a multi-ESS list; resolve it to the plant battery.
     params = (
         _resolve_battery_params(battery_params)
         if isinstance(battery_params, list)
@@ -493,7 +480,6 @@ def _column_for_battery_label(
 
 
 def _series_matches_aggregate(agg: pd.Series, other: pd.Series) -> bool:
-    """Same length, NaN at the same slots and values within 0.05 elsewhere."""
     if len(other) != len(agg):
         return False
     for left, right in zip(agg, other):
@@ -511,7 +497,6 @@ def _series_matches_aggregate(agg: pd.Series, other: pd.Series) -> bool:
 def _column_matching_aggregate(
     df: pd.DataFrame, series: list[tuple[str, str]], primary: str
 ) -> str | None:
-    """Per-ESS column that matches the aggregate (controlled plant SoC)."""
     if primary not in df.columns:
         return None
     agg = df[primary]
@@ -525,16 +510,7 @@ def _resolve_underlay_soc_column(
     df: pd.DataFrame,
     battery_params: dict | None = None,
 ) -> str | None:
-    """
-    SoC column for the ESS-mode underlay.
-
-    Steuerbefehl applies to the controlled plant battery (``battery_params``).
-    When Chart 1 has per-ESS lines, the underlay must follow that battery's
-    ``Simulierter SoC {label} (%)`` series — not aggregate ``Simulierter SoC (%)``
-    and not an arbitrary other ESS/PS line.
-    """
     primary = "Simulierter SoC (%)"
-    # Lazy import: chart_soc re-exports this module.
     from ui.chart_soc import discover_ess_soc_series
 
     series = discover_ess_soc_series(df)
@@ -543,7 +519,6 @@ def _resolve_underlay_soc_column(
     by_battery = _column_for_battery_label(df, series, battery_params)
     if by_battery is not None:
         return by_battery
-    # Fall back: per-ESS column that matches aggregate (controlled plant SoC).
     by_aggregate = _column_matching_aggregate(df, series, primary)
     if by_aggregate is not None:
         return by_aggregate
@@ -564,12 +539,7 @@ def add_ess_mode_soc_underlay_traces(
     chart_now: datetime | None = None,
     battery_params: dict | None = None,
 ) -> None:
-    """Thicker translucent SoC underlay by ESS mode (hold/charge/discharge).
-
-    Slots with a raised SoC floor (``Reserve-Boden SoC (%)``, virtual reserve) get a narrower
-    yellow-orange band on top, except while the plan force-charges: the battery is being
-    filled there and holds no floor.
-    """
+    """Add SoC underlays by ESS mode (hold/charge/discharge) and for a raised SoC floor to ``fig``."""
     has_command = "Steuerbefehl" in df.columns
     has_floor = COL_RESERVE_FLOOR_SOC in df.columns
     if not has_command and not has_floor:

@@ -97,7 +97,6 @@ def _render_imported_pv_results_notice(meta: dict) -> None:
         )
 
 def _render_heating_results_notice(meta: dict) -> None:
-    """Heating variants with measured data and possible heating-rod double counts."""
     labels = meta.get("labels") or scenario_labels_map()
     for sid, hints in (meta.get("heating_hints_by_scenario") or {}).items():
         for hint in hints:
@@ -144,7 +143,6 @@ def _optimized_scenario_ids(meta: dict, scenarios: dict[str, dict]) -> list[str]
     ]
 
 def _annual_cost_details_markdown() -> str:
-    """Clickable doc links for the Jahres Verbrauch caption."""
     parts: list[str] = []
     explorer_docs = get_page_docs("scenario-explorer")
     if explorer_docs is not None:

@@ -54,7 +54,6 @@ def _format_match_status(reason: str | None) -> tuple[str, str]:
 
 
 def _render_cons_data_status(path: str) -> bool:
-    """Zeitraum + Konfigurations-Abgleich; True wenn die CSV befüllt ist."""
     if not cons_data_store.is_cons_data_populated():
         st.warning(
             "Keine gültigen Verbrauchsdaten vorhanden. "
@@ -79,7 +78,6 @@ def _render_cons_data_status(path: str) -> bool:
 
 
 def _render_cons_data_balance(df) -> None:
-    """Warn when Σ cons_data in the SE window misses the profile's Jahresverbrauch."""
     from data.cons_data_balance import cons_data_window_balance
     from data.cons_data_house_profile import resolve_runtime_house_profile
 
@@ -102,7 +100,6 @@ def _render_cons_data_generate_button(*, run_active: bool) -> None:
         disabled=run_active,
     )
     if run_active:
-        # The running SE subprocess reads cons_data.csv; a new file would mix into its result.
         st.caption("Gesperrt, solange der Szenario-Explorer rechnet.")
         return
     if not clicked:
@@ -119,8 +116,7 @@ def _render_cons_data_generate_button(*, run_active: bool) -> None:
 
 
 def generate_for_first_result() -> bool:
-    """Generate the cons data for „Jetzt rechnen“ of the setup assistant; False on an error
-    (shown, and the request is dropped so the page does not try again on every rerun)."""
+    """Generate cons data for „Jetzt rechnen“; True when ready, False on an error (shown, request dropped)."""
     from ui.setup_assistant_run import clear_first_result_request
 
     with st.status("Verbrauchsdaten für das erste Ergebnis …", expanded=True) as status:
@@ -136,7 +132,6 @@ def generate_for_first_result() -> bool:
 
 
 def _pv_scenario_context() -> tuple[list | None, str | None]:
-    """Szenarien + Live-ID für die PV-Overlays; (None, None) mit Hinweis, wenn nicht auflösbar."""
     try:
         return (
             config.get_backtesting_scenarios(),
@@ -170,15 +165,11 @@ def _render_cons_data_charts(path: str) -> None:
     except ValueError as exc:
         st.error(f"Verbrauchsdaten konnten nicht visualisiert werden: {exc}")
     except (ApiUnreachableError, requests.RequestException) as exc:
-        # Scoped: only the chart needs the archive; status, scenarios and run buttons still render.
         st.error(_ARCHIVE_UNREACHABLE.format(reason=exc))
 
 
 def render_cons_data_section(*, run_active: bool = False) -> bool:
-    """Zeigt Verbrauchsdaten-Abschnitt; gibt True zurück wenn Backtesting starten kann.
-
-    ``run_active``: an SE run of this session is going, so generating is locked.
-    """
+    """Zeigt den Verbrauchsdaten-Abschnitt; True, wenn das Backtesting starten kann."""
     path = cons_data_store.get_output_path()
     st.subheader("Verbrauchsdaten (`cons_data.csv`)")
     st.caption(f"Pfad: `{path}`")

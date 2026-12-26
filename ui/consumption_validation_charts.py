@@ -154,7 +154,7 @@ def slice_series_for_iso_week(
     iso_year: int,
     iso_week: int,
 ) -> tuple[list[str], list[float], list[float]]:
-    """Schneidet Ist- und Modellwerte für eine ISO-Kalenderwoche (indexbasiert)."""
+    """(timestamps, actual [kW], modeled [kW]) of one ISO week; ``modeled`` is indexed like ``series``."""
     timestamps: list[str] = []
     actual: list[float] = []
     modeled_slice: list[float] = []

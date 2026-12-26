@@ -1,4 +1,4 @@
-"""EHAL-Com Signal list (2.7.q Q7 / Binding P5b) — contract UI for all backends."""
+"""EHAL-Com signal list: the signal contract table for all backends."""
 from __future__ import annotations
 
 from typing import Any
@@ -28,12 +28,10 @@ _DASH = "—"
 
 
 def render_ehal_signal_list_section() -> None:
-    """Contract table: qualified ID · meaning · Pflicht/aktiviert · match · export."""
+    """Draw the signal table, the optional-signal switches and the export."""
     try:
         house, components = _load_docs()
     except (ValueError, OSError) as exc:
-        # Fail loud: no table and no switches, so nothing can be saved over a file
-        # that could not be read.
         st.error(
             "Signalliste nicht verfügbar: Konfiguration nicht lesbar — "
             f"{exc} Bitte die Datei im Konfigurationsverzeichnis prüfen."
@@ -101,14 +99,11 @@ _TOGGLE_ERROR_KEY = "ehal_sig_opt_error"
 
 
 def _toggle_key(row: SignalRow) -> str:
-    # Consumer keys may be bare and repeat across consumers; the EHAL ID is unique
-    # (and equals the former qualified binding key, so widget keys stay stable).
     ident = row.ehal_id if row.component_kind == "consumer" else row.binding_key
     return f"ehal_sig_opt::{ident}"
 
 
 def _on_toggle(key: str, row: SignalRow) -> None:
-    """Apply one click to the files on disk (callback: runs only on a real change)."""
     activated = bool(st.session_state.get(key))
     try:
         house, components = _load_docs()
@@ -132,7 +127,7 @@ def _on_toggle(key: str, row: SignalRow) -> None:
 def _render_optional_toggles(
     house: dict, components: dict, rows: list[SignalRow]
 ) -> None:
-    del house, components  # the callback re-reads the files it changes
+    del house, components
     optional = [
         r
         for r in rows
@@ -154,9 +149,6 @@ def _render_optional_toggles(
             (st.caption if level == "caption" else st.error)(text)
         for row in optional:
             key = _toggle_key(row)
-            # The file is the truth: a switch state left from an earlier session (e.g. a
-            # browser tab kept open over a container restart) never changes the config.
-            # Only a click does, through ``on_change``.
             st.session_state[key] = bool(row.is_activated)
             st.checkbox(
                 f"{row.ehal_id} — {row.meaning}",
@@ -281,7 +273,6 @@ def _default_token() -> str:
 
 
 def _default_host() -> str:
-    """LAN IP for VI/VO Address: env override, else host/local IPv4."""
     import os
 
     from integrations.ha_supervisor import supervisor_host_lan_ipv4

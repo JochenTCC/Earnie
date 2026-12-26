@@ -1,8 +1,4 @@
-"""Hausprofil tab: the field groups beside the consumers (location, grid, sun, heating,
-cooling, absence) and the household size / reference lines.
-
-Split from ``ui.house_config_profile_form``, which re-exports every name here.
-"""
+"""Hausprofil tab: the field groups beside the consumers and the household size / reference lines."""
 from __future__ import annotations
 
 
@@ -18,11 +14,6 @@ from ui.house_config_profile_thermal import (
 
 
 def _render_household_size(existing: dict, *, session_scope: str) -> dict:
-    """Personen im Haushalt next to the Jahresverbrauch; the reference line follows later.
-
-    Returns ``persons`` and ``slot``, a container filled by ``_render_household_reference``
-    once the consumers (and their annual kWh) are known.
-    """
     from house_config.house_thermal import PERSONS_KEY
     from house_config.profile_schema_defaults import profile_default
 
@@ -48,7 +39,6 @@ def _render_household_reference(
     *,
     cooling_kwh: float = 0.0,
 ) -> None:
-    """SUSI P6: household electricity of the profile vs. the reference value per persons."""
     from house_config.household_reference import (
         DEVIATION_WARN_FRACTION,
         household_comparison,
@@ -91,8 +81,6 @@ def _render_household_reference(
             )
 
 
-# Groups of the Hausprofil tab (internal doc house-profile-layout, stage 1). The keys give
-# each group a stable identity, so a changing status in the title keeps it open or closed.
 GROUP_KEYS = {
     "consumption": "house_profile_group_consumption",
     "location": "house_profile_group_location",
@@ -103,11 +91,9 @@ GROUP_KEYS = {
     "consumers": "house_profile_group_consumers",
     "absence": "house_profile_group_absence",
 }
-# „Historische Messdaten (CSV)“: ``ui.house_config_historical_csv._HISTORY_GROUP_KEY``.
 
 
 def _session_value(session_scope: str, name: str, default=None):
-    """Value of a scoped form widget as of this run (before the widget renders)."""
     return st.session_state.get(_scoped_key(session_scope, name), default)
 
 
@@ -121,7 +107,6 @@ def _render_location_group(session_scope: str) -> dict:
 
 
 def _render_grid_group(session_scope: str, location: dict) -> None:
-    """Group „Netzanschluss & Netzentgelt“: Netzbereich, then the plant-wide settings."""
     from ui.house_config_plant import (
         render_plant_export_limit,
         render_plant_grid_meter_assertions,
@@ -140,10 +125,6 @@ def _render_grid_group(session_scope: str, location: dict) -> None:
 
 
 def _render_sun_group(ctx: dict, location: dict) -> None:
-    """Group „Sonne & Horizont“: horizon and the PV suggestion values.
-
-    Rendered before the consumers: their collector and preview read these fields.
-    """
     from data.solar_horizon import HORIZON_SOURCE_KEY, SOURCE_MANUAL
     from ui.house_config_profile_horizon import horizon_enabled_key, render_horizon_section
 
@@ -196,7 +177,7 @@ def cooling_enabled_now(ctx: dict) -> bool:
     from ui.house_config_profile_cooling import _heating_consumer
 
     if _heating_consumer(ctx["existing"]) is None:
-        return False  # the switch is disabled without the house model
+        return False
     return bool(
         _session_value(
             ctx["session_scope"],
@@ -214,7 +195,6 @@ def internal_gain_shown(ctx: dict) -> bool:
 def _render_heating_group(
     ctx: dict, *, persons: int, annual_kwh: float, location: dict
 ) -> tuple[dict, tuple[int | None, dict | None]]:
-    """Group „Heizung“; returns the heating state and the edited „Haus Wärme“ row."""
     from ui.house_config_profile_heating_system import render_heating_system
     from ui.house_config_profile_house_thermal import render_house_heating_section
     from ui.house_config_profile_session import _SESSION_CONSUMERS_KEY
@@ -255,7 +235,6 @@ def _render_cooling_group(ctx: dict, heating: dict) -> dict:
 
 
 def _render_absence_group(ctx: dict, heating: dict) -> None:
-    """Absence state (switched in the Cockpit or the smarthome) and the heating setback."""
     from optimizer.absent_mode import resolve_absent_status
     from ui.house_config_profile_house_thermal import render_absence_setback
 

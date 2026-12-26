@@ -16,7 +16,6 @@ from ui.simulation_results import render_live_display_data_basis_expander
 
 @st.fragment(run_every=STATUS_FRAGMENT_RUN_EVERY)
 def _render_countdown_captions() -> None:
-    """Countdown-Zeilen (Fragment-Refresh, Intervall konfigurierbar)."""
     reload_runtime_config()
 
     main_state = run_state.load_run_state()

@@ -1,8 +1,4 @@
-"""Monitor: dynamic EV ↔ wallbox assignment per wallbox and the user pick (multi-EV M3).
-
-Reads ``runtime/ev_assignments.json`` (written by the daemon, display only) and writes a pick
-request that the daemon applies on its next tick (D4 (d)).
-"""
+"""Monitor page: EV to wallbox assignment (``runtime/ev_assignments.json``) and the user's pick."""
 from __future__ import annotations
 
 from typing import Any
@@ -101,7 +97,7 @@ def _render_row(row: dict[str, Any], evs: list[dict], wallboxes: dict[str, dict]
 
 
 def render_ev_assignment_panel() -> None:
-    """Section „Wallboxen“ on the Monitor page; nothing when no EV is dynamic."""
+    """Draw the section „Wallboxen“; nothing when no EV is dynamic."""
     evs, wallboxes = _dynamic_setup()
     if not evs:
         return

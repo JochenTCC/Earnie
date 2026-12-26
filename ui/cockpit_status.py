@@ -1,42 +1,4 @@
-"""Status sentence of the Cockpit (epic Cockpit, phase P2): what Earnie does now and why.
-
-Pure functions, no Streamlit and no I/O. ``status_facts_from_snapshot`` turns the last live
-plan snapshot (``runtime/live_optimization_debug.json``, chart rows) into ``StatusFacts``;
-``with_live_power`` puts the measured power into the current slot, so the sentence agrees with the
-picture „Energie gerade“ (prices, battery command and later slots stay those of the plan);
-``cockpit_status`` picks one sentence with a reason from the plan. The caller (the Cockpit
-page) supplies the clock, the connection state and the absence state.
-
-Wording rules: plain words, prices in ct and times of day, never a sign, never kW / kWh,
-never „smart“ / „KI“ / „intelligent“. Every sentence carries a reason („weil …“ / „dann …“).
-
-Rule table, first match wins (``CockpitStatus.rule``):
-
-| #  | rule              | when                                                         | sentence (example)                                   |
-|----|-------------------|--------------------------------------------------------------|------------------------------------------------------|
-| 1  | connection_lost   | the caller reports no connection to the plant                | „Earnie erreicht deine Anlage gerade nicht.“          |
-| 2  | no_plan           | snapshot says ``NO_PLAN_AUTOMATIK``                           | „Earnie hat gerade keinen Plan.“                      |
-| 3  | plan_not_shown    | snapshot says ``NO_PLAN_FORECAST_FAILED``                     | „Earnie hat geplant, kann den Plan aber nicht zeigen.“|
-| 4  | plan_missing      | no snapshot, stale snapshot, or no slot for ``now``          | „Earnie hat noch keinen aktuellen Plan.“              |
-| 5  | silent            | Silent mode is on                                            | „Earnie beobachtet nur und steuert nichts (Silent).“  |
-| 6  | absent            | absence is active                                            | „Du bist abwesend, Earnie spart für dich.“            |
-| 7  | battery_grid      | battery charges as planned, at least half from the grid       | „Earnie lädt die Batterie mit günstigem Netzstrom.“   |
-| 8  | ev_charging       | an EV charges in the current slot                            | „Das Auto lädt gerade.“                               |
-| 9  | heat_pump         | the heat pump (house heat) runs in the current slot          | „Die Wärmepumpe heizt mit Sonnenstrom vor.“           |
-| 10 | battery_unplanned | battery charges like 7, but the plan has no grid charging     | „Die Batterie lädt gerade aus dem Netz.“              |
-| 11 | battery_pv        | battery charges otherwise                                    | „Die Sonne lädt gerade die Batterie.“                 |
-| 12 | battery_hold      | battery command is the discharge block and it gives no power  | „Earnie hält die Batterie für später voll.“           |
-| 13 | battery_supplies  | battery discharges                                           | „Die Batterie versorgt gerade das Haus.“              |
-| 14 | ev_waiting        | no EV charging now, but later in the plan                    | „Das Auto lädt ab 1 Uhr.“                             |
-| 15 | sun_covers        | PV covers the house                                          | „Alles ruhig: Die Sonne deckt den Hausverbrauch.“     |
-| 16 | grid_supplies     | anything else: the house buys from the grid                  | „Das Haus nimmt gerade Strom aus dem Netz.“           |
-
-Connection and plan state come first: a sentence about the plan would be wrong while the plan
-is not reaching the plant, does not exist, or is not sent at all (Silent). Absence comes before
-the device rules because it changes what Earnie does with every device. Among the device rules
-the grid purchase for the battery comes first (the action a household most wants explained),
-then the EV and the heat pump (large loads), then the battery's own state, then the quiet cases.
-"""
+"""Status sentence of the Cockpit: what Earnie does now and why; pure, no Streamlit, no I/O."""
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
@@ -53,15 +15,14 @@ from optimizer.sim_chart_rows import (
 from optimizer.targets import consumer_column_name
 from runtime_store.live_optimization_debug import NO_PLAN_AUTOMATIK, NO_PLAN_FORECAST_FAILED
 
-# Power below this is noise (rounding of the plan rows), not an action.
+# [kW]
 POWER_EPS_KW = 0.1
-# A later price is cited as a reason only if it differs by at least this much.
+# [ct/kWh]
 PRICE_DIFF_CT = 2.0
-# How far ahead a later price or EV slot may be to serve as a reason.
 LOOKAHEAD = timedelta(hours=24)
 SLOT = timedelta(minutes=15)
 
-# ``StatusFacts.no_plan`` when there is no usable snapshot (none, stale, or no slot for now).
+# value of ``StatusFacts.no_plan``: no usable snapshot
 NO_PLAN_MISSING = "missing"
 
 COL_PRICE = "Strompreis (Cent/kWh)"
@@ -77,8 +38,8 @@ class PlanSlot:
     feed_in_ct: float | None
     pv_kw: float
     load_kw: float
-    battery_kw: float  # > 0 charges, < 0 discharges
-    grid_kw: float  # > 0 buys, < 0 sells
+    battery_kw: float  # [kW], > 0 charges, < 0 discharges
+    grid_kw: float  # [kW], > 0 buys, < 0 sells
     battery_command: str
     ev_kw: float
     heat_kw: float
@@ -91,12 +52,11 @@ class StatusFacts:
     absent: bool
     no_plan: str | None  # NO_PLAN_* of the snapshot, NO_PLAN_MISSING, or None
     slots: tuple[PlanSlot, ...]  # from the slot that contains ``now`` on; empty with no_plan
-    # Every EV reads „not plugged in“ (the page sets it from its live reads): the plan's EV
-    # charging then rests on the arrival forecast.
+    # every EV reads „not plugged in“
     ev_unplugged: bool = False
-    cloud_pct: float | None = None  # forecast cloud cover now; None: not known
+    cloud_pct: float | None = None  # forecast cloud cover now [%]; None: not known
     silent: bool = False  # Silent mode: the plan is not sent to the plant
-    # False: the battery charges from the grid by the readings only, the plan does not want it.
+    # False: the battery charges from the grid although the plan does not want it
     grid_charge_planned: bool = True
 
 
@@ -108,7 +68,7 @@ class CockpitStatus:
     rule: str
 
 
-# --- snapshot → facts --------------------------------------------------------------------
+# --- snapshot → facts
 
 
 def _is_ev(consumer: dict) -> bool:
@@ -161,12 +121,7 @@ def status_facts_from_snapshot(
     absent: bool,
     fresh: bool,
 ) -> StatusFacts:
-    """Facts for ``cockpit_status`` from a live snapshot.
-
-    ``fresh`` is the caller's verdict on the snapshot age (``is_persisted_display_fresh``); a
-    stale snapshot counts as missing, it must not describe the current slot. ``now`` must be
-    timezone-aware like the snapshot's ``slot_datetime``.
-    """
+    """Facts for ``cockpit_status`` from a live snapshot; ``now`` must be timezone-aware."""
     if now.tzinfo is None:
         raise ValueError("now must be timezone-aware")
 
@@ -198,12 +153,7 @@ def status_facts_from_snapshot(
 def with_live_power(
     facts: StatusFacts, power: dict[str, float], *, ev_kw: float | None, heat_kw: float | None
 ) -> StatusFacts:
-    """The current slot with the measured power instead of the planned one.
-
-    ``power`` is the dict of ``ehal_live.read_live_power_kw`` (battery > 0 discharges).
-    ``ev_kw`` / ``heat_kw`` are ``None`` without a reading; then the plan's figure stays. It
-    also stays for an EV that is not plugged in: that sentence is about the planned charging.
-    """
+    """``facts`` with the measured power [kW] in the current slot; ``power["battery"]`` > 0 discharges."""
     if not facts.slots:
         return facts
     planned = facts.slots[0]
@@ -223,7 +173,7 @@ def with_live_power(
     )
 
 
-# --- wording helpers ---------------------------------------------------------------------
+# --- wording helpers
 
 
 def _ct(value: float) -> str:
@@ -241,13 +191,11 @@ def _time(when: datetime, now: datetime) -> str:
 
 
 def _ahead(facts: StatusFacts) -> list[PlanSlot]:
-    """Slots after the current one, within ``LOOKAHEAD``."""
     first = facts.slots[0].start
     return [s for s in facts.slots[1:] if s.start < first + LOOKAHEAD]
 
 
 def _later_peak(facts: StatusFacts) -> PlanSlot | None:
-    """First slot of the highest later price, if it is clearly above the current price."""
     later = _ahead(facts)
     if not later:
         return None
@@ -258,7 +206,6 @@ def _later_peak(facts: StatusFacts) -> PlanSlot | None:
 
 
 def _sun_surplus(slot: PlanSlot) -> bool:
-    """The sun alone covers the slot: no grid purchase and no battery discharge."""
     return (
         slot.grid_kw <= POWER_EPS_KW
         and slot.battery_kw >= -POWER_EPS_KW
@@ -277,7 +224,7 @@ def _peak_reason(facts: StatusFacts, fallback: str) -> str:
     )
 
 
-# --- rules -------------------------------------------------------------------------------
+# --- rules
 
 
 def _rule_state(facts: StatusFacts) -> CockpitStatus | None:
@@ -328,7 +275,6 @@ def _rule_state(facts: StatusFacts) -> CockpitStatus | None:
 
 
 def _charges_from_grid(slot: PlanSlot) -> bool:
-    """The battery charges, at least half of it from the grid (else the grid only fills up)."""
     return (
         slot.battery_kw > POWER_EPS_KW
         and slot.grid_kw > POWER_EPS_KW
@@ -352,7 +298,7 @@ def _rule_ev_charging(facts: StatusFacts) -> CockpitStatus | None:
     now_slot = facts.slots[0]
     if now_slot.ev_kw <= POWER_EPS_KW:
         return None
-    if facts.ev_unplugged:  # the plan charges from the arrival forecast
+    if facts.ev_unplugged:
         return CockpitStatus(
             "🚗",
             "Das Auto lädt, sobald es angesteckt ist.",
@@ -505,7 +451,7 @@ _DEVICE_RULES = (
 
 
 def cockpit_status(facts: StatusFacts) -> CockpitStatus:
-    """The status sentence for ``facts`` (rule table in the module docstring)."""
+    """The status sentence for ``facts``; ValueError without a current slot and without ``no_plan``."""
     state = _rule_state(facts)
     if state is not None:
         return state

@@ -1,9 +1,4 @@
-"""SE headline against the standard rules and the reference ladder L0–L3 (RuleRef P4).
-
-Spec: internal doc ``rule-based-reference`` § 7 O5. Amounts are those of the cost table: booked
-costs with fees and fuel, and the end-SoC term of § 3.3 on L1 and L2, so the headline equals
-the column ``Ersparnis vs. Standard-Regeln``.
-"""
+"""SE headline against the standard rules and the reference ladder. Spec: internal doc ``rule-based-reference``."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -60,7 +55,7 @@ _NO_SOC_CAPTION = "Der Ladestand am Periodenende ist in diesem älteren Lauf nic
 
 @dataclass(frozen=True)
 class LadderSummary:
-    """Ladder of one scenario. ``corrections`` holds the end-SoC term of L1 and L2, if valued."""
+    """Ladder of one scenario: costs [€] per step and the end-SoC corrections [€], if valued."""
 
     scenario_id: str
     label: str
@@ -124,7 +119,7 @@ def rule_share_text(share: float | None) -> str:
 
 
 def ladder_table_rows(summaries: list[LadderSummary]) -> list[dict]:
-    """Steps per scenario; the savings of a scenario's steps add up to L0 − L3."""
+    """Table rows, one per scenario and ladder step, with formatted amounts [€]."""
     rows: list[dict] = []
     for summary in summaries:
         previous: float | None = None
@@ -150,10 +145,7 @@ def ladder_table_rows(summaries: list[LadderSummary]) -> list[dict]:
 
 
 def render_ladder_headline(meta: dict) -> None:
-    """Saving L2 − L3 and rule share per scenario, the full ladder in an expander.
-
-    Only with the hidden switch ``rule_reference`` in ``EARNIE_UI_MODES``.
-    """
+    """Render saving and rule share per scenario and the full ladder; only with ``rule_reference``."""
     if not is_rule_reference_enabled():
         return
     st.subheader("Ersparnis gegen Standard-Regeln")

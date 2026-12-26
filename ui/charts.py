@@ -1,4 +1,4 @@
-"""Plotly-Charts für Optimierungsdarstellung (sunrise→sunrise Live, 24h Historie)."""
+"""Plotly-Charts der Optimierung (Live sunrise→sunrise, 24h Historie); Import-Fassade."""
 from __future__ import annotations
 
 import logging
@@ -90,8 +90,6 @@ def add_power_traces(
 
 @dataclass(frozen=True)
 class _Chart1Options:
-    """Gemeinsame Optionen der Chart-1-Trace-Layer (Leistung, SoC, Preis)."""
-
     chart_window: UiChartWindow | None
     chart_zones: object | None
     slot_qualities: tuple[str, ...] | None
@@ -152,7 +150,6 @@ def _add_soc_price_layer(
     try:
         chart_soc_entities = load_chart_soc_entities()
     except Exception:  # noqa: BLE001
-        # Chart 1 stays usable without the per-battery SoC lines, but say why.
         logger.exception("Chart 1: SoC-Entitäten nicht ladbar, Linien je Batterie fehlen.")
         chart_soc_entities = []
     add_optimized_soc_traces(
@@ -200,11 +197,6 @@ _SOC_AXIS_PRICE_PADDING = 2.0
 
 
 def _soc_price_axis_range(df: pd.DataFrame) -> tuple[float, float]:
-    """SoC/price axis: 0–100 % with margin, widened when a price lies outside.
-
-    Negative feed-in or import prices (and prices above 105 ct) would otherwise be
-    clipped at the fixed range.
-    """
     low, high = _SOC_AXIS_DEFAULT_RANGE
     for column in ("Strompreis (Cent/kWh)", "Einspeisevergütung (Cent/kWh)"):
         if column not in df.columns:
@@ -362,14 +354,12 @@ def render_power_soc_chart(
     if chart_key:
         plotly_kwargs["key"] = chart_key
     inject_mobile_legend_css()
-    # Width:height from ui.chart_aspect_ratios.chart1 (phones: Plotly default height).
     render_plotly_with_aspect(
         fig, chart_id="chart1", instance=chart_key or "", **plotly_kwargs
     )
     render_collapsible_legend_from_figure(fig)
 
 
-# Facade re-exports used by tests/scripts (not already imported above for Chart-1).
 from ui.chart_slot_axis import (
     _LINE_ANCHOR_SLOT_CENTER,
     _LINE_ANCHOR_SLOT_START,

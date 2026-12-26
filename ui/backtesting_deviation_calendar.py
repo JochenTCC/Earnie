@@ -82,11 +82,7 @@ def anchor_for_calendar_date(cell_date: date) -> datetime:
 
 
 def stored_window_anchors(meta: dict) -> dict[date, str] | None:
-    """Calendar date → anchor key as the run saved it; ``None`` for older logs.
-
-    The current charging plan can differ from the run's (``ready_by_hour``), so the run's
-    own mapping decides which window a calendar day opens.
-    """
+    """Calendar date → anchor key as the run saved it; ``None`` when the log has none."""
     raw = (meta.get("period") or {}).get("window_anchors")
     if not isinstance(raw, dict):
         return None
@@ -146,13 +142,6 @@ def _period_date_bounds(period: dict) -> tuple[date, date] | None:
 
 
 def _month_years_in_period(period: dict) -> dict[int, int]:
-    """Map calendar month 1–12 → year that overlaps the SE period.
-
-    Rolling last-12-month windows span two calendar years (e.g. Okt 2025–Sep 2026).
-    Each month number appears once; pick the year whose month interval overlaps
-    ``period.start``…``period.end``. Months with no overlap fall back to
-    ``backtesting_year`` (those buttons stay disabled).
-    """
     fallback = int(period.get("backtesting_year") or BACKTESTING_YEAR)
     bounds = _period_date_bounds(period)
     if bounds is None:
@@ -231,11 +220,7 @@ def build_deviation_calendar_index(
     *,
     run_anchors: list[datetime],
 ) -> dict[date, CalendarCellState]:
-    """Baut Zellzustände für die 12 Kalendermonate im SE-Zeitraum.
-
-    With the run's saved anchors, a day outside the period can be in the run too (the
-    sunrise chain books up to SA(end+1)); older logs map days with the current plan.
-    """
+    """Zellzustand je Kalendertag der Monate im SE-Zeitraum."""
     period = meta.get("period") or {}
     month_years = _month_years_in_period(period)
     period_bounds = _period_date_bounds(period)
@@ -345,7 +330,7 @@ def _default_visible_month(
     selected_date: date | None,
     period: dict | None = None,
 ) -> int:
-    del year  # resolved per month from period (rolling windows span two years)
+    del year
     period = period or {}
     month_years = _month_years_in_period(period)
     if is_single_month_test_run(period):
@@ -384,7 +369,6 @@ def _render_day_cell(
     index: dict[date, CalendarCellState],
     selected_date: date | None,
 ) -> bool:
-    """Draw one grid cell; ``True`` when its day button was clicked."""
     if day is None:
         st.write("")
         return False
@@ -473,7 +457,6 @@ def render_deviation_calendar(
     if clicked_date is not None:
         st.session_state[_SESSION_DATE_KEY] = clicked_date
         st.session_state[_SESSION_MONTH_KEY] = clicked_date.month
-        # The grid above was drawn with the old selection: draw it again with the new one.
         st.rerun()
     return selected_date
 

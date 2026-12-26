@@ -25,7 +25,6 @@ def bundle_from_modeled_profile(
     *,
     hours: int | None = None,
 ) -> ConsumptionSeriesBundle:
-    # UI "Leistungsprofil (Modell)": never use meter residual from total_profile_csv.
     model_profile = {**profile, "total_profile_csv": ""}
     resolved_hours = hours if hours is not None else 8760
     by_consumer = build_modeled_hourly_kw_by_consumer(model_profile, hours=resolved_hours)
@@ -54,7 +53,7 @@ def bundle_from_csv_validation(
     series: list[tuple[str, float]],
     profile: dict,
 ) -> ConsumptionSeriesBundle:
-    """Ist = CSV; Modell = independent profile (not meter residual)."""
+    """Consumption bundle with Ist total from the CSV series and modeled consumers and baseload [kW]."""
     from data.consumption_profiles import build_modeled_kw_for_timestamps
 
     timestamps = [ts for ts, _ in series]
@@ -295,11 +294,7 @@ def with_imported_pv_overlay(
     profile: dict | None = None,
     scenarios: dict[str, dict] | None = None,
 ) -> ConsumptionSeriesBundle:
-    """Attach house-profile ``pv_profile_csv`` as dotted overlay (plot only).
-
-    Hours the CSV does not cover are NaN, so the charts draw a gap there instead of
-    a zero line, and monthly sums can tell partial months apart.
-    """
+    """Bundle with the profile's PV CSV as ``pv_imported`` [kW], NaN where uncovered; missing file raises."""
     if not bundle.timestamps:
         return bundle
     path = _resolve_pv_profile_csv_path(profile, scenarios)
@@ -334,8 +329,6 @@ def _cons_data_consumer_ids(df: pd.DataFrame) -> list[str]:
     matched = [cid for cid in configured if f"{cid}_kw" in df.columns]
     if matched or not present:
         return matched
-    # No consumer of the house profile in the file: taking every ``*_kw`` column would show
-    # consumers the profile does not know (review ui 27; decision 2026-11-30: fail loud).
     raise ValueError(
         "cons_data.csv passt nicht zum Hausprofil: Spalten "
         + ", ".join(f"{cid}_kw" for cid in present)
@@ -367,7 +360,6 @@ def _hourly_timestamps(hours: int) -> list[str]:
 
 @functools.lru_cache(maxsize=4)
 def _hourly_timestamps_from(start, hours: int) -> tuple[str, ...]:
-    """Formatted once per (reference year, hours): every bundle build reuses it."""
     from datetime import timedelta
 
     return tuple(

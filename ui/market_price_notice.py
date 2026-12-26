@@ -11,7 +11,6 @@ from ui.chart_context import live_now
 
 
 def _uses_quarter_hour_prices() -> bool:
-    """Import or export tariff of the live scenario is settled per quarter-hour exchange price."""
     settings = config.get_resolved_runtime_settings() or {}
     specs = (settings.get("_import_tariff_spec"), settings.get("_export_tariff_spec"))
     return any(

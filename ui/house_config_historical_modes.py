@@ -48,13 +48,7 @@ _DIST_LABELS = {
 
 
 def session_keys(session_scope: str) -> dict[str, str]:
-    """Keys under the profile form's session scope (``<scope>__…``).
-
-    Like the other form widgets they are cleared and refilled from the file when the
-    profile, the file or the widget state changes (``_sync_profile_session``). Keyed by
-    the label slug they outlived a deleted profile, ignored outside changes and lost
-    their upload when a new profile was renamed.
-    """
+    """Session keys of the historical-CSV widgets under the profile form's session scope."""
     prefix = f"{session_scope}__house_hist_"
     return {
         "source": f"{prefix}source",
@@ -100,10 +94,8 @@ def _render_gesamtverbraeuche(
     balance_series: list[tuple[str, float]] | None,
     reset_extra: str,
 ) -> None:
-    """Monatsverbrauch + stündlicher Verlauf — always visible."""
     from runtime_store.persist_paths import resolve_config_prefixed_path
     from ui.consumption_display import ConsumptionDisplayMode, render_consumption_display
-    # Local: ui.house_config_historical_csv imports this module at its end.
     from ui.house_config_historical_csv import _render_ist_vs_modell
 
     st.subheader("Gesamt-Lastverhalten")
@@ -169,7 +161,6 @@ def _render_component_path_input(
     help_path: str,
     invert_key: str | None,
 ) -> str:
-    """CSV path text input, optionally preceded by a sign-invert checkbox."""
     path_label = f"CSV-Pfad {label}"
     if invert_key is None:
         return labeled_text_input(
@@ -182,7 +173,6 @@ def _render_component_path_input(
         [1.6, 1.4, 3.0],
         vertical_alignment="center",
     )
-    # Seeded from the profile (init_historical_csv_session), never a fixed False.
     st.session_state.setdefault(invert_key, False)
     with invert_col:
         st.checkbox(f"Vorzeichen {label} umkehren", key=invert_key)
@@ -247,7 +237,6 @@ def _render_component_upload(
     invert_key: str | None = None,
     balance_fp_key: str | None = None,
 ) -> None:
-    """``balance_fp_key``: Bilanz fingerprint, dropped on a new upload (same path, new data)."""
     ckeys = _component_upload_keys(path_key)
 
     apply_csv_path_pending(ckeys["pending"], path_key, ckeys["input"])
@@ -300,10 +289,6 @@ def _save_signed_component_csv(
     *,
     role: str,
 ) -> str:
-    """Normalize bipolar battery/grid series without majority-sign flip.
-
-    A stored file of the same name is replaced only by a valid upload.
-    """
     from house_config.consumption_csv import (
         MIN_HOURS_IMPORT,
         detect_and_load_grid_raw_series,
@@ -435,7 +420,6 @@ def _maybe_persist_balance_total(
     invert_battery: bool,
     invert_grid: bool,
 ) -> None:
-    """Write derived Gesamtverbrauch when PV + Netz are present (Batterie optional)."""
     if not (pv_path and grid_path):
         return
     fingerprint = balance_fingerprint(
@@ -445,7 +429,6 @@ def _maybe_persist_balance_total(
         invert_battery=invert_battery,
         invert_grid=invert_grid,
     )
-    # Seeded from the saved profile: an unchanged profile is not re-derived on open.
     fp_key = keys["balance_fp"]
     current = str(st.session_state.get(keys["verbrauch"], "") or "").strip()
     if st.session_state.get(fp_key) == fingerprint and current:
@@ -490,7 +473,6 @@ _EM_MISSING_HINTS = (
 )
 
 def _em_set_paths(keys: dict[str, str], values: dict[str, str]) -> None:
-    """Write both the store key and its `_input` widget twin per component."""
     for slot in _EM_SLOTS:
         st.session_state[keys[slot]] = values[slot]
         st.session_state[f"{keys[slot]}_input"] = values[slot]
@@ -602,7 +584,6 @@ def _hourly_consumer_sum(consumer_series: dict[str, list[float]]) -> list[float]
     return totals
 
 def _baseload_display_equal(probe, *, annual_kwh: float, resolved: list[dict]):
-    """Flat residual baseload for Ist-vs-Modell charts, over a year or the shorter CSV period."""
     from dataclasses import replace
 
     from data.consumption_profiles import MODELED_PROFILE_HOURS_PER_YEAR
@@ -613,7 +594,6 @@ def _baseload_display_equal(probe, *, annual_kwh: float, resolved: list[dict]):
         short_period_label,
     )
 
-    # A CSV shorter than a year: Ist, model and floor all count for its hours only.
     hours = min(probe.hour_count(), MODELED_PROFILE_HOURS_PER_YEAR) or MODELED_PROFILE_HOURS_PER_YEAR
     period = short_period_label(probe)
     unit = "kWh/a" if period is None else f"kWh im Zeitraum {period}"
@@ -637,7 +617,6 @@ def _baseload_display_equal(probe, *, annual_kwh: float, resolved: list[dict]):
     )
 
 def _baseload_display_monthly(probe, series: list[tuple[str, float]]):
-    """Per-month residual baseload for Ist-vs-Modell charts."""
     from dataclasses import replace
 
     from house_config.baseload import monthly_aligned_baseload_kw

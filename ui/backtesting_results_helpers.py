@@ -149,7 +149,6 @@ def _format_plausibility_cell(block: dict | None) -> str:
 
 
 def _series_slot_h(timestamps: list[str]) -> float:
-    """Slot length of a series in hours (smallest step; the clock change has other ones)."""
     if len(timestamps) < 2:
         return 1.0
     steps = pd.Series(pd.to_datetime(timestamps)).diff().dropna()
@@ -195,7 +194,7 @@ def exceeds_live_reference_rel(
     *,
     threshold: float = CONSUMPTION_TOLERANCE_REL,
 ) -> bool:
-    """True when |value − Live-Referenz| / |Live-Referenz| exceeds threshold."""
+    """True when the value differs from the Live reference by more than ``threshold`` (relative)."""
     if optimized_kwh is None or live_ref_kwh is None:
         return False
     base = abs(float(live_ref_kwh))
@@ -209,7 +208,6 @@ def _booked(meta: dict) -> dict:
 
 
 def _live_reference_id(meta: dict) -> str | None:
-    """Result id of the Live scenario's reference series."""
     live_id = _resolve_live_scenario_id(meta)
     if not live_id:
         return None
@@ -217,7 +215,6 @@ def _live_reference_id(meta: dict) -> str | None:
 
 
 def _live_reference_kwh(meta: dict) -> float | None:
-    """Booked consumption of the Live scenario's reference series."""
     ref_id = _live_reference_id(meta)
     if not ref_id:
         return None
@@ -229,13 +226,6 @@ def _consumption_vs_live_reference(
     scenario_id: str,
     kwh_value: float | None,
 ) -> float | None:
-    """Consumption of a scenario to compare with the Live reference; None = not comparable.
-
-    Another heating system than the Live reference (heat pump ↔ gas) changes the
-    electricity on purpose, so there is nothing to compare. The heating rod's electricity
-    replaces heat, so it comes off before the comparison. Both come from the ``heat_fuel``
-    block of each result; logs without it compare the plain consumption.
-    """
     if kwh_value is None:
         return None
     heat_fuel = meta.get("heat_fuel") or {}
@@ -253,12 +243,7 @@ def build_scenario_consumption_rows(
     scenarios: dict | None = None,
     timestamps: list[str] | None = None,
 ) -> list[dict]:
-    """Soll / MILP-Plan / gebuchte kWh je optimiertem Szenario (Debug).
-
-    ``Optimiert`` and both reference columns are booked series totals
-    (``booked_consumption``); ``Soll`` and ``Geplant`` come from the window
-    plausibility sums, so planned → booked losses are visible.
-    """
+    """Debug rows per optimized scenario: Soll, MILP plan and booked consumption [kWh]."""
     labels = meta.get("labels", {})
     ref_id = meta.get("reference_id", HISTORICAL_REFERENCE_ID)
     plausibility = meta.get("plausibility", {})
@@ -302,17 +287,11 @@ def build_scenario_consumption_rows(
 
 
 def _resolve_live_scenario_id(meta: dict) -> str | None:
-    """Live scenario id the SE run recorded; ``None`` for a log without one.
-
-    The current config's live id is not taken for an old log: it may name another
-    scenario than the one that was live when the run was made.
-    """
     live_id = meta.get("live_scenario_id")
     return str(live_id) if live_id else None
 
 
 def _annual_cost_row_order(meta: dict, totals: dict[str, float]) -> list[str]:
-    """Historical → Live ref → other refs → Live optimized → other optimized."""
     ref_id = meta.get("reference_id", HISTORICAL_REFERENCE_ID)
     scenario_ids = list(meta.get("scenario_ids", []))
     ordered_ids = list(
@@ -359,7 +338,6 @@ def ordered_monthly_chart_labels(meta: dict, present_labels: list[str]) -> list[
 
 
 def _scenario_display_names(meta: dict, scenario_ids: list[str]) -> dict[str, str]:
-    """Label per id; a label that several scenarios share gets the id in brackets."""
     labels = meta.get("labels", {})
     names = {sid: str(labels.get(sid, sid)) for sid in scenario_ids}
     counts = Counter(names.values())
@@ -371,7 +349,6 @@ def monthly_cost_chart_data(meta: dict) -> tuple[dict[str, dict[str, float]], li
     summary = meta.get("summary", {})
     by_id = summary.get(MONTHLY_BY_SCENARIO_KEY)
     if by_id is None:
-        # Older log: keyed by label, two scenarios with one label share a bar.
         by_label = {
             month: {k: round(float(v), 2) for k, v in values.items() if not k.startswith("Einsparung")}
             for month, values in (summary.get("monthly_eur") or {}).items()
@@ -400,7 +377,6 @@ def _slot_hours(slots: int) -> str:
 
 
 def _booked_series_hints(scenario_id: str, booked: dict) -> list[str]:
-    """Duplicate / missing slots in the series and slot-set differences to its reference."""
     block = booked.get(scenario_id) or {}
     hints: list[str] = []
     duplicates = int(block.get("duplicate_slots") or 0)
@@ -421,7 +397,6 @@ def _booked_series_hints(scenario_id: str, booked: dict) -> list[str]:
 
 
 def _ladder_report_hints(report: dict | None) -> list[str]:
-    """What an L1 / L2 run reports about its own quality."""
     if not report:
         return []
     hints: list[str] = []
@@ -450,7 +425,6 @@ _STANDARD_RULES_COLUMN = "Ersparnis vs. Standard-Regeln [€]"
 
 
 def _standard_rules_saving_cell(meta: dict, scenario_id: str, totals: dict) -> str:
-    """L2 − L3 of a scenario with the end-SoC term; logs without a ladder have no value."""
     steps = (meta.get("ladder_by_scenario") or {}).get(scenario_id)
     if not steps:
         return _DASH
@@ -462,7 +436,6 @@ def _standard_rules_saving_cell(meta: dict, scenario_id: str, totals: dict) -> s
 
 
 def _soc_correction_hint(meta: dict, scenario_id: str) -> list[str]:
-    """How the saving column values the SoC at the end of the period."""
     if scenario_id not in (meta.get("ladder_by_scenario") or {}):
         return []
     block = _soc_correction_block(meta, scenario_id)
@@ -493,8 +466,6 @@ def _annual_cost_hinweis(
         + _ladder_report_hints(ladder_report)
         + (soc_hint or [])
     )
-    # Live-Referenz and Historisch (Ist-Zähler) are baselines, not optimized runs.
-    # Historisch vs model Live-ref often differs when meter ≠ Hausprofil — not a sim bug.
     is_baseline = _is_live_reference_row(scenario_id, live_id) or scenario_id == ref_id
     if not is_baseline and exceeds_live_reference_rel(compare_kwh, live_ref_kwh):
         hints.append(_CONSUMPTION_DEVIATION_HINT)
@@ -502,7 +473,6 @@ def _annual_cost_hinweis(
 
 
 def _heat_fuel_cells(meta: dict, scenario_id: str, *, show_fuel: bool) -> dict:
-    """Brennstoff / CO2 cells (SUSI P1); empty when the log has no ``heat_fuel`` block."""
     block = (meta.get("heat_fuel") or {}).get(scenario_id)
     if not meta.get("heat_fuel"):
         return {}
@@ -518,7 +488,6 @@ def _heat_fuel_cells(meta: dict, scenario_id: str, *, show_fuel: bool) -> dict:
 
 
 def _totals_with_fuel(meta: dict, totals: dict) -> dict:
-    """Jahres Kosten = Strom (``summary.total_eur``) + Brennstoff (``heat_fuel``)."""
     fuel = meta.get("heat_fuel") or {}
     return {
         sid: float(total) + float((fuel.get(sid) or {}).get("fuel_eur") or 0.0)
@@ -563,7 +532,6 @@ def build_capacity_rows(meta: dict) -> list[dict]:
 
 
 def _over_cap_cells(months: list[dict]) -> dict[str, object]:
-    """Days and main causes over the cap; logs before P6c have neither and show a dash."""
     if any(int(month.get("slots_over_cap", 0)) and "days_over_cap" not in month for month in months):
         return {"Tage über der Grenze": _DASH, "Hauptursachen": _DASH}
     causes: dict[str, int] = {}
@@ -601,7 +569,6 @@ def _baseline_delta_cell(
     baseline: SeBaseline | None,
     live_id: str | None,
 ) -> str:
-    """Booked cost of the scenario minus its baseline's; dash without one or against itself."""
     if baseline is None:
         return _DASH
     base_id = baseline.result_id(meta, scenario_id, live_id)
@@ -611,7 +578,6 @@ def _baseline_delta_cell(
 
 
 def _annual_cost_context(meta: dict, baseline: SeBaseline | None) -> dict:
-    """Values every row of the Gesamtkosten table shares."""
     summary = meta.get("summary", {})
     totals = _totals_with_fuel(meta, summary.get("total_eur", {}))
     return {
@@ -629,13 +595,11 @@ def _annual_cost_context(meta: dict, baseline: SeBaseline | None) -> dict:
         "delta_column": (
             baseline.column if baseline is not None else _DELTA_COLUMN_WITHOUT_BASELINE
         ),
-        # Hidden switch: without ``rule_reference`` the table has no Standard-Regeln column.
         "rule_reference": is_rule_reference_enabled(),
     }
 
 
 def _annual_kwh_cells(scenario_id: str, booked) -> tuple[float | None, dict]:
-    """Jahres Verbrauch, Speicher-Standby and Gesamtverbrauch cells of one row."""
     kwh_value = jahres_verbrauch_kwh(scenario_id, booked_consumption=booked)
     standby = jahres_standby_kwh(scenario_id, booked_consumption=booked)
     total_cell = _format_kwh(kwh_value + (standby or 0.0)) if kwh_value is not None else _DASH
@@ -647,7 +611,6 @@ def _annual_kwh_cells(scenario_id: str, booked) -> tuple[float | None, dict]:
 
 
 def _annual_comparison_cells(meta: dict, scenario_id: str, total_eur: float, ctx: dict) -> dict:
-    """Standard-Regeln (when enabled) and Δ cells; dashes for a reference row."""
     totals = ctx["totals"]
     rule_reference = ctx["rule_reference"]
     if scenario_id == ctx["ref_id"] or is_scenario_reference_id(scenario_id):
@@ -669,7 +632,6 @@ def _annual_comparison_cells(meta: dict, scenario_id: str, total_eur: float, ctx
 
 
 def _annual_cost_row(meta: dict, scenario_id: str, ctx: dict) -> dict:
-    """One Gesamtkosten row (column order as shown in the table)."""
     total_eur = ctx["totals"][scenario_id]
     booked = ctx["booked"]
     kwh_value, kwh_cells = _annual_kwh_cells(scenario_id, booked)
@@ -695,11 +657,7 @@ def _annual_cost_row(meta: dict, scenario_id: str, ctx: dict) -> dict:
 
 
 def build_annual_cost_rows(meta: dict, baseline: SeBaseline | None) -> list[dict]:
-    """Gesamtkosten rows; Jahres Verbrauch / Standby from the booked series of every row.
-
-    ``baseline``: what the Δ column compares every optimized scenario with
-    (``ui.backtesting_baseline``); ``None`` leaves it empty.
-    """
+    """Gesamtkosten rows; ``baseline`` is what the Δ column compares with, ``None`` leaves it empty."""
     ctx = _annual_cost_context(meta, baseline)
     return [
         _annual_cost_row(meta, scenario_id, ctx)

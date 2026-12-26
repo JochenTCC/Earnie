@@ -1,10 +1,4 @@
-"""One-shot notices that survive ``st.rerun()``.
-
-``st.success(...)`` directly before ``st.rerun()`` is discarded with the run, so
-the user never sees the confirmation. ``flash(...)`` queues the message in the
-session instead; ``render_flash_notices()`` (called once per run by ``app.py``,
-before the page) shows and clears it.
-"""
+"""One-shot notices that survive ``st.rerun()``."""
 from __future__ import annotations
 
 import streamlit as st

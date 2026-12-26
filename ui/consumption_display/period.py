@@ -12,7 +12,6 @@ class PeriodKind(str, Enum):
     ROLLING_7 = "rolling_7"
     ROLLING_28 = "rolling_28"
     ISO_WEEK = "iso_week"
-    # Reserved for a later Analyse / SE chart mode — not wired in UI yet.
     ROLLING_365 = "rolling_365"
 
 
@@ -60,11 +59,7 @@ def _kind_for_days(days: int) -> PeriodKind:
 
 
 def resolve_rolling_window(anchor_end: datetime, *, days: int) -> TimeWindow:
-    """Half-open window ``(anchor_end - days, anchor_end]``.
-
-    Slots with ``start < ts <= end`` belong to the window, so consecutive windows
-    stepped by ``days`` never share their boundary slot. ``days`` must be > 0.
-    """
+    """Window ``(anchor_end - days, anchor_end]``; raises ``ValueError`` when ``days`` <= 0."""
     if days <= 0:
         raise ValueError(f"days must be > 0, got {days}.")
     start = anchor_end - timedelta(days=days)
@@ -79,8 +74,6 @@ def timestamp_in_window(ts: datetime, window: TimeWindow) -> bool:
 
 def indices_in_window(timestamps: list[str], window: TimeWindow) -> list[int]:
     if window.kind == PeriodKind.ISO_WEEK and window.iso_year is not None:
-        # Membership depends on the calendar day only: parse each day once, not
-        # each of its 24 hours (8760 → 365 parses per chart render).
         day_hits: dict[str, bool] = {}
         out: list[int] = []
         for index, ts_raw in enumerate(timestamps):
@@ -100,7 +93,6 @@ def indices_in_window(timestamps: list[str], window: TimeWindow) -> list[int]:
 
 
 def _day_prefix(ts_raw: str) -> str:
-    """Calendar-day part of an ISO timestamp; the whole string when not ISO-shaped."""
     if len(ts_raw) >= 10 and ts_raw[4] == "-" and ts_raw[7] == "-" and ts_raw[:4].isdigit():
         return ts_raw[:10]
     return ts_raw
@@ -150,7 +142,7 @@ def list_rolling_windows(
         window = resolve_rolling_window(anchor, days=days)
         if any(timestamp_in_window(ts, window) for ts in points):
             collected.append(window)
-        if window.start < data_min:  # the start itself is outside the window
+        if window.start < data_min:
             break
         next_anchor = anchor - timedelta(days=days)
         if next_anchor >= anchor:
@@ -215,11 +207,7 @@ def window_containing_date(
     windows: list[TimeWindow],
     day: date,
 ) -> TimeWindow | None:
-    """Window holding the largest part of ``day`` (first one on a tie); None outside all.
-
-    Rolling windows share their boundary day: the first match alone could be the window
-    that holds only the first hour of the day.
-    """
+    """Window holding the largest part of ``day`` (first one on a tie); None when none touches it."""
     day_start = datetime.combine(day, time.min)
     day_end = day_start + timedelta(days=1)
     best: TimeWindow | None = None

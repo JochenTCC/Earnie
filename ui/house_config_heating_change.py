@@ -1,16 +1,4 @@
-"""Hauskonfigurator: warning before a reference-system change is saved.
-
-Design internal doc ``heating-system-variants`` § Decision (changing the reference system). A
-change of ``heat_source.type`` of the referenced catalog entry, compared with the saved house
-file, holds the auto-save while the house has consumption data from the old system:
-
-- measured CSV data: remove the CSV data or keep the heating system;
-- only ``annual_kwh``: adjust the annual consumption (confirm the value in the form) or keep
-  the heating system.
-
-There is no third option. Heat-pump type, efficiency, power, storage and rod are calibration
-and save without a warning; a change reverted before saving is no change.
-"""
+"""Hauskonfigurator: warning before a reference-system change is saved. internal doc ``heating-system-variants``"""
 from __future__ import annotations
 
 import streamlit as st
@@ -19,10 +7,7 @@ from ui.house_config_historical_csv import session_keys
 from ui.house_config_profile_session import _SESSION_CONSUMERS_KEY, _scoped_key
 
 _ACCEPT_PREFIX = "house_heating_change_ok::"
-# Per-run container under the heat-source select box; the gate renders its warning there.
 _SLOT_PREFIX = "house_heating_change_slot::"
-# Heat-source widgets of the „Heizsystem“ section (ui/house_config_profile_thermal_annual.py).
-# The efficiency and fuel-price keys carry the source type: an own value belongs to one type.
 _HEAT_SOURCE_WIDGETS = (
     "hc_heat_source_{index}",
     "hc_wp_{index}",
@@ -70,16 +55,11 @@ def _pending_change(
 
 
 def reserve_gate_slot(session_scope: str, index: int) -> None:
-    """Reserve the place for the warning right under the heat-source select box.
-
-    The gate runs after the whole form (it needs the resolved consumers); without this slot
-    the warning would appear far below the changed field and be overlooked.
-    """
+    """Reserve the place for the warning under the heat-source select box of consumer ``index``."""
     st.session_state[f"{_SLOT_PREFIX}{session_scope}::{index}"] = st.container()
 
 
 def _take_slots(session_scope: str) -> dict[int, object]:
-    """This run's slots by consumer index; removed so no stale slot survives the run."""
     prefix = f"{_SLOT_PREFIX}{session_scope}::"
     keys = [key for key in st.session_state if str(key).startswith(prefix)]
     return {int(str(key)[len(prefix):]): st.session_state.pop(key) for key in keys}
@@ -92,30 +72,20 @@ def _accept(accept_key: str, token: str) -> None:
 def _remove_csv_data(
     accept_key: str, token: str, session_scope: str, index: int, use_key: str
 ) -> None:
-    """Drop the measured data of the old system: house load CSVs and the consumer's meter."""
     from ui.house_config_historical_modes import _component_upload_keys
 
     keys = session_keys(session_scope)
     for name in ("verbrauch", "battery", "grid"):
         st.session_state[keys[name]] = ""
-        # The path inputs re-sync from their pending key before they render.
         st.session_state[_component_upload_keys(keys[name])["pending"]] = ""
     consumers = st.session_state.get(_SESSION_CONSUMERS_KEY) or []
     if index < len(consumers):
         consumers[index]["use_profile_csv"] = False
-    # Set, not popped: a popped key re-creates the checkbox in Python only, while the
-    # browser keeps the tick and sends True again (like ``_keep_heating_system``).
     st.session_state[use_key] = False
     _accept(accept_key, token)
 
 
 def _keep_heating_system(session_scope: str, index: int, old_heat_source: dict) -> None:
-    """Restore the saved heat source in the form.
-
-    The widget values are set, not popped: a popped key makes the widget fall back to its
-    start index in Python, while the browser keeps showing the value it had (heat-source
-    select box on the new type, fields of the old one).
-    """
     consumers = st.session_state.get(_SESSION_CONSUMERS_KEY) or []
     if index < len(consumers):
         consumer = consumers[index]
@@ -173,7 +143,6 @@ def render_reference_change_gate(
     old_label = _type_label(str(change["old_heat_source"].get("type")))
     new_label = _type_label(change["new_type"])
     index = int(change["index"])
-    # The heat-source section of the changed consumer always renders before the gate.
     if index not in slots:
         raise RuntimeError(
             f"Heizsystem-Warnung: kein Platz unter der Wärmequelle von Verbraucher {index} "

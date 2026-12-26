@@ -83,13 +83,6 @@ def _stored_balance_signs(existing: dict) -> dict[str, bool] | None:
 
 
 def _init_balance_sign_session(keys: dict[str, str], existing: dict) -> None:
-    """Sign checkboxes and the Bilanz fingerprint from the saved profile.
-
-    With the fingerprint of the saved inputs an unchanged profile is not re-derived on
-    open; before, the checkboxes started unticked and the load was rewritten without them.
-    A profile saved before the flags existed keeps its load until the user changes a path
-    or a sign (the flags it was derived with are unknown).
-    """
     if keys["balance_fp"] in st.session_state:
         return
     signs = _stored_balance_signs(existing)
@@ -110,11 +103,7 @@ def _init_balance_sign_session(keys: dict[str, str], existing: dict) -> None:
 
 
 def historical_csv_save_fields(session_scope: str, existing: dict) -> dict:
-    """Fields to persist on house-profile save.
-
-    The Bilanz sign flags go with the Bilanz source only, so other profiles keep their
-    exact stored shape.
-    """
+    """Fields to persist on house-profile save; Bilanz sign flags only for the Bilanz source with known flags."""
     from house_config.baseload import normalize_baseload_distribution
 
     keys = session_keys(session_scope)
@@ -122,8 +111,6 @@ def historical_csv_save_fields(session_scope: str, existing: dict) -> dict:
         keys["source"], existing.get("historical_csv_source", _SOURCE_SEPARATE)
     )
     signs: dict[str, object] = {}
-    # An older profile's load was derived with unknown flags: write none until the load
-    # is derived again (then the flags in the form are the ones it was derived with).
     if source == _SOURCE_BALANCE and not st.session_state.get(keys["balance_flags_unknown"]):
         stored = _stored_balance_signs(existing) or {}
         signs[BALANCE_SIGN_INVERTS_KEY] = {
@@ -155,7 +142,6 @@ def historical_csv_save_fields(session_scope: str, existing: dict) -> dict:
 
 
 def _historical_csv_state(keys: dict[str, str]) -> dict:
-    """Current CSV paths and Bilanz sign flags from session state."""
     return {
         "verbrauch": str(st.session_state.get(keys["verbrauch"], "") or "").strip(),
         "pv": str(st.session_state.get(keys["pv"], "") or "").strip(),
@@ -166,7 +152,6 @@ def _historical_csv_state(keys: dict[str, str]) -> dict:
     }
 
 
-# Group key on the Hausprofil tab (the other groups: ``house_config_profile_form.GROUP_KEYS``).
 _HISTORY_GROUP_KEY = "house_profile_group_history"
 
 
@@ -176,11 +161,6 @@ def _history_status(keys: dict[str, str]) -> str:
 
 
 def _render_csv_import_expander(preview_id: str, keys: dict[str, str]):
-    """Group „Historische Messdaten (CSV)“: import mode, upload widgets and the QC block.
-
-    Returns a slot at the end of the group for the Basislast-Verteilung, which is shown only
-    once the import yields Ist data (``render_historical_csv_section``).
-    """
     from ui.form_layout import form_group
 
     with form_group(
@@ -237,7 +217,6 @@ def _render_csv_import_expander(preview_id: str, keys: dict[str, str]):
 
 
 def _has_ist_series(active_path: str, balance_series) -> bool:
-    """Measured load exists: a Bilanz series or a readable Verbrauch CSV."""
     from runtime_store.persist_paths import resolve_config_prefixed_path
 
     if balance_series is not None:
@@ -246,11 +225,6 @@ def _has_ist_series(active_path: str, balance_series) -> bool:
 
 
 def _load_balance_series(state: dict, source: str) -> list[tuple[str, float]] | None:
-    """Derived PV+Batterie+Netz load, only in Bilanz mode.
-
-    Energiemonitor and Getrennte CSVs also keep PV and Netz paths; there the measured
-    Verbrauch file is the Ist (it is what gets saved and planned with).
-    """
     if source != _SOURCE_BALANCE or not (state["pv"] and state["grid"]):
         return None
     from ui.house_config_import_qc import load_balance_gesamt_series
@@ -281,10 +255,7 @@ def render_historical_csv_section(
     resolved: list[dict],
     preview: dict,
 ) -> None:
-    """CSV imports (collapsible) + always-visible Gesamt-Lastverhalten charts.
-
-    ``preview_id`` names the uploaded files; the session keys follow ``session_scope``.
-    """
+    """Render the CSV imports (collapsible) and the total load charts."""
     init_historical_csv_session(session_scope, existing)
     keys = session_keys(session_scope)
 
@@ -427,7 +398,6 @@ def _render_ist_vs_modell(
             probe_key,
             lambda: bundle_from_csv_validation(series, probe_profile),
         )
-        # The radio sits in the group „Historische Messdaten (CSV)“ (rendered before).
         dist_mode = str(st.session_state[baseload_dist_key])
         display_bundle, display_bl_kwh, caption = _resolve_baseload_display(
             probe,

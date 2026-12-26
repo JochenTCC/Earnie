@@ -1,15 +1,4 @@
-"""
-Chart 1 — Rauf/Runter-Energiebilanz (Spezifikation + Berechnung).
-
-Sankey-analog: PV und Netzbezug kräftig nach oben, Verbrauch kräftig nach unten.
-Laden, Entladen und Einspeisung gedämpft nach Flusstyp (Batterie→Last grün,
-Netz→Batterie cyan, PV→Batterie gelb-grün, PV→Netz blassgelb). Up- und Down-Säule
-gleich hoch.
-Zeichenkonvention (Chart-/Simulationszeilen):
-
-- ``Geplante Batterie-Aktion (kW)``: positiv = laden, negativ = entladen
-- ``Netzbezug (kW)``: positiv = Bezug, negativ = Einspeisung
-"""
+"""Chart 1 — Rauf/Runter-Energiebilanz; Import-Fassade von ``chart_flow_segments`` und ``chart_flow_traces``."""
 from __future__ import annotations
 
 from ui.chart_consumer_stack import _chart_flex_consumers  # noqa: F401
@@ -56,7 +45,6 @@ from ui.chart_flow_traces import (  # noqa: F401
     flow_balance_plotly_traces,
 )
 
-# Rückwärtskompatibilität (Tests)
 FLOW_BALANCE_TRACE_ORDER: tuple[str, ...] = (
     KIND_EXPORT_PV,
     KIND_EXPORT_BATTERY,
@@ -70,7 +58,6 @@ FLOW_BALANCE_TRACE_ORDER: tuple[str, ...] = (
     KIND_GRID_IMPORT,
 )
 
-# Re-Exports für API-Stabilität (from ui.chart_flow_balance import ...)
 __all__ = [
     "COLOR_BASELOAD",
     "COLOR_BATTERY",

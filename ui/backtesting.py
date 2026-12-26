@@ -69,7 +69,7 @@ _BACKTESTING_LOG_ANCHOR_KEY = "_backtesting_log_anchor"
 
 @st.cache_data(ttl=60, show_spinner="Lade Szenario-Explorer-Log...")
 def load_backtesting_data(log_dir: str):
-    """``log_dir`` is part of the cache key: cloud-demo sessions each have their own log."""
+    """The backtesting log of ``log_dir`` (cached)."""
     return backtesting_log.load_backtesting_log(log_dir)
 
 
@@ -128,7 +128,6 @@ _HORIZON_MODE_LABELS = {
 def log_horizon_mode(meta: dict | None) -> str | None:
     if meta is None:
         return None
-    # Missing key = legacy runs before horizon_mode was persisted (were fixed_24h).
     return meta.get("period", {}).get("horizon_mode", FIXED_24H)
 
 

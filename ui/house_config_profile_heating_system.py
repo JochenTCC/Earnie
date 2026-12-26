@@ -1,11 +1,4 @@
-"""Hausprofil group „Heizung“, block „Heizsystem“: the „Haus Wärme“ row (layout doc, Variant 1).
-
-The heating system stays a ``thermal_annual`` row of the profile's consumers (data model
-unchanged), but it is not shown in the group „Verbraucher“: its fields render here, below the
-building fields. Switching „Heizung betrachten“ on creates the row when the profile has none;
-a profile that is opened with the switch on and no row shows a warning and a button instead
-(opening the page never writes the file).
-"""
+"""Hausprofil group „Heizung“, block „Heizsystem“: the „Haus Wärme“ row."""
 from __future__ import annotations
 
 import streamlit as st

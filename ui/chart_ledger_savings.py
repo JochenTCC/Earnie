@@ -1,14 +1,4 @@
-"""Chart 2 "Ersparnis bisher" from the savings ledger (spec internal doc ``savings-ledger`` § 5).
-
-Every display slot left of *Jetzt* gets the ledger's ``cost_with`` and ``cost_without``
-and a state (``ui.chart_account_view.SLOT_*``): the open SA-day from the ledger state,
-closed days from the slot file (``savings_ledger_slots.jsonl``). Chart 2 draws its
-account view from these (spec internal doc ``chart2-account-view`` § 4). Closed days
-also bring their ledger figure. The result is a plain dict of JSON types: it lives in
-``savings_view``, which debug dumps write out.
-
-Reads only: the daemon owns the ledger files (``savings_ledger_store.peek_state``).
-"""
+"""Chart 2 ledger savings. Spec: internal doc ``savings-ledger``, internal doc ``chart2-account-view``."""
 from __future__ import annotations
 
 import logging
@@ -58,12 +48,6 @@ def _no_ledger(slot_count: int, history_slot_count: int, hint: str) -> dict[str,
 
 
 def _utc_key(stamp: datetime) -> datetime:
-    """Lookup key of a slot start: the UTC instant.
-
-    Ledger slot starts carry fixed offsets, display slots ``ZoneInfo`` times. Python
-    never treats an aware time in a DST fold or gap as equal to one in another zone,
-    so a lookup by the raw value misses the slots around the clock change.
-    """
     if stamp.tzinfo is None:
         raise ValueError(f"savings ledger: slot start without timezone: {stamp!r}")
     return stamp.astimezone(timezone.utc)
@@ -75,12 +59,6 @@ def _slot_series(
     state: sl.LedgerState,
     closed_slots: dict[str, list[dict[str, Any]]],
 ) -> tuple[list[float], list[float], list[str]]:
-    """``cost_with``, ``cost_without`` and state per display slot.
-
-    A slot of the open day after its last booked slot is ``pending`` (the daemon books
-    it once it closes) and counts as zero without being marked. A slot the ledger
-    knows nothing else about is ``no_data``.
-    """
     booked: dict[datetime, dict[str, Any]] = {}
     for day in closed_slots.values():
         for slot in day:
@@ -113,11 +91,10 @@ def _slot_shadow_soc(
     history_slot_count: int,
     state: sl.LedgerState,
 ) -> list[float | None]:
-    """Shadow SoC at the end of each display slot left of *Jetzt*; the open day only (Chart 1)."""
     by_start = {
         _utc_key(datetime.fromisoformat(slot["slot_start"])): float(slot["shadow_soc_end"])
         for slot in state.slots
-        if slot["shadow_soc_end"] is not None  # no house battery: no shadow SoC
+        if slot["shadow_soc_end"] is not None
     }
     values: list[float | None] = [None] * len(slot_starts)
     for index in range(min(history_slot_count, len(slot_starts))):
@@ -126,7 +103,7 @@ def _slot_shadow_soc(
 
 
 def open_day_figures(state: sl.LedgerState, battery_params: dict | None) -> tuple[float, float]:
-    """Saving of the open SA-day so far and its SoC correction, as if the day closed now."""
+    """(Saving [€], SoC correction [€]) of the open SA-day, as if it closed now."""
     row = sl.close_day(state, battery_params, app_version="")
     saving = float(row["saving_eur"])
     return saving, float(row["saving_adjusted_eur"]) - saving
@@ -144,16 +121,7 @@ def build_ledger_chart_savings(
     closed_slots: dict[str, list[dict[str, Any]]] | None = None,
     hint: str | None = None,
 ) -> dict[str, Any]:
-    """Slot series and day figures of one chart window. Pure.
-
-    ``closed_slots`` are the slot series of the closed days in the window, by
-    ``day_start`` (``savings_ledger_store.closed_day_slots``); ``hint`` overrides the
-    note under the chart, e.g. when the slot file is unreadable.
-
-    The ``open_day_*``, ``saving_euro`` and ``soc_correction_euro`` fields depend on the
-    state alone, not on the window, so the Monitor tile can read them on every page.
-    Without a booked slot they are ``None``: there is nothing to report yet.
-    """
+    """Slot series and day figures [€] of one chart window as JSON dict; open-day values ``None`` if unbooked."""
     saving, soc_correction = (
         open_day_figures(state, battery_params) if state.slots else (None, None)
     )
@@ -233,11 +201,6 @@ def _closed_slots_in_window(
     window_start: datetime,
     window_end: datetime,
 ) -> tuple[dict[str, list[dict[str, Any]]], str | None]:
-    """Slot series of the closed days the window touches; a broken slot file is a hint, not a crash.
-
-    The open day and the closed days' figures stay usable, so the chart marks the
-    closed days' slots orange and the log names the repair command.
-    """
     in_window = [
         row
         for row in rows

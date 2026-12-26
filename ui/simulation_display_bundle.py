@@ -68,10 +68,10 @@ class OptimizationDisplayBundle:
     show_soc_plausibility: bool = False
     baseline_label: str | None = None
     show_baseline_soc: bool = True
-    # Monitor only: the ledger's shadow SoC per display slot; None draws the anchored line.
+    # [%] per display slot, Monitor only; None = not available
     slot_shadow_soc: tuple[float | None, ...] | None = None
     baseline_soc_hint: str | None = None
-    # Scenario Explorer: the window was computed after the run, not booked by it.
+    # Scenario Explorer: window computed after the run
     window_recalculated: bool = False
 
 
@@ -85,12 +85,7 @@ def chart1_baseline_soc(
     savings_info: dict,
     savings_view: dict,
 ) -> tuple[bool, tuple[float | None, ...] | None, str | None]:
-    """``show_baseline_soc``, ``slot_shadow_soc`` and a hint for Chart 1 (Ledger P11).
-
-    The Monitor is the only view with ``ledger_savings``. There the line needs the shadow
-    chain, in the plan and in the ledger; without it there is no line and no fallback to
-    the live SoC. A plant without a battery has no chain to wait for, so no hint either.
-    """
+    """(show_baseline_soc, slot_shadow_soc [%] or None, hint or None) for Chart 1."""
     ledger = savings_view.get("ledger_savings")
     if ledger is None:
         return True, None, None
@@ -155,7 +150,6 @@ def _live_display_matched(
     matched_baseline_df: pd.DataFrame | None,
     display_ctx,
 ) -> pd.DataFrame | None:
-    """Matched baseline auf die Display-Slots; None bei reiner Historie."""
     if display_ctx.history_only:
         return None
     if matched_baseline_df is None:

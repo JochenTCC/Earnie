@@ -1,7 +1,4 @@
-"""Battery tab field renderers (core, limits, wear, inverter, Powerstation meta).
-
-Split out of ``ui.planning_battery_form``.
-"""
+"""Battery tab field renderers (core, limits, wear, inverter, Powerstation meta)."""
 from __future__ import annotations
 
 import streamlit as st
@@ -42,8 +39,6 @@ from ui.planning_battery_state import (
 
 
 def _profiles_iterable(doc: dict):
-    """Profiles of a house-profile document (dict values or list; else none)."""
-    # load_house_profiles_document normalizes profiles to dict[id → profile].
     raw_profiles = doc.get("profiles") or {}
     if isinstance(raw_profiles, dict):
         return raw_profiles.values()
@@ -53,7 +48,6 @@ def _profiles_iterable(doc: dict):
 
 
 def _manual_consumer_id(consumer: object) -> str:
-    """Stripped id of a manual consumer; empty for other entries."""
     if not isinstance(consumer, dict):
         return ""
     if str(consumer.get("earnie_role") or "").strip().lower() != "manual":
@@ -74,10 +68,6 @@ def _add_manual_consumer_options(
 
 
 def _manual_consumer_options() -> tuple[list[str], dict[str, str]]:
-    """Manual consumer ids of the live house profile for Powerstation attachment.
-
-    The links belong to the live profile (``sync_consumers_from_powerstation_attached``).
-    """
     from ui.house_config_entities_io import resolve_live_profile_id
     from ui.house_config_io import load_house_profiles
 
@@ -113,9 +103,7 @@ def _ensure_attached_options(
 def _render_attached_consumers(
     session_scope: str, *, backing: str
 ) -> list[str]:
-    """Virtual: multi-select; physical: single consumer (one-way pack)."""
     attached_options, attached_labels = _manual_consumer_options()
-    # Drop empty placeholder for multiselect; keep for single select.
     multi_options = [cid for cid in attached_options if cid]
     if backing == BACKING_VIRTUAL:
         current_ids = [
@@ -130,7 +118,6 @@ def _render_attached_consumers(
             if str(cid or "").strip()
         ]
         _ensure_attached_options(multi_options, attached_labels, current_ids)
-        # Session key seeded in _seed_battery_widget_state (no default= with key).
         selected = labeled_multiselect(
             "Angeschlossene Verbraucher",
             options=multi_options,
@@ -176,7 +163,6 @@ def _render_attached_consumers(
 
 
 def _render_powerstation_meta(session_scope: str) -> tuple[str, str, list[str]]:
-    """Backing / role / attached consumers. Returns (backing, role, ids)."""
     backing_label = labeled_selectbox(
         "Backing",
         options=["Virtuell (Carve-out)", "Physisch"],
@@ -236,7 +222,6 @@ def _render_battery_power_efficiency(
     )
     efficiency = labeled_number_input(
         "Wirkungsgrad Chemie (η_batt)",
-        # Same range as the validation (0, 1]: a narrower bound clamps a stored value.
         min_value=0.0,
         max_value=1.0,
         step=0.01,
@@ -252,7 +237,6 @@ def _virtual_ps_inherited_ui_fields(
     capacity: float,
     exclude_id: str = "",
 ) -> tuple[dict, dict | None]:
-    """Map inherited JSON fields onto form keys; return (fields, primary_house)."""
     primary = primary_house_battery(list_batteries(), exclude_id=exclude_id)
     fill = virtual_powerstation_fill_fields(
         primary_house=primary,
@@ -332,7 +316,6 @@ def _render_battery_core_fields(session_scope: str) -> dict:
 
 
 def _render_idle_drain_suggestion() -> None:
-    """Caption with the live-learned idle drain (Reserve P4), when there is one."""
     from runtime_store.idle_drain_learner import learned_idle_drain
 
     learned = learned_idle_drain()
@@ -385,7 +368,6 @@ def _render_battery_limit_fields(
     )
     threshold_percent = labeled_number_input(
         "Leistungs-Schwelle (%)",
-        # Same range as the validation (0, 100] %: a narrower bound clamps a stored value.
         min_value=0.0,
         max_value=100.0,
         help="Anteil der größeren von Max. Lade-/Entladeleistung.",
@@ -474,7 +456,6 @@ def _render_battery_inverter_ui(
     *,
     battery_id: str,
 ) -> tuple[str, dict | None]:
-    """Return (inverter_id, optional builtin inverter payload)."""
     bat_type = str(fields.get("type") or "house").strip().lower()
     backing = str(fields.get("backing") or BACKING_VIRTUAL).strip().lower()
     if bat_type == "powerstation" and backing == BACKING_VIRTUAL:

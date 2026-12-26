@@ -24,7 +24,6 @@ from ui.pages.scenario_editor_tariffs import (
     _user_fixed_cents_from_session,
 )
 
-# Local copies avoid circular import with page_scenario_editor → form → sections.
 _SESSION_FILE_STAMP_KEY = "scenario_editor_file_stamp"
 _SESSION_SELECT_PENDING_KEY = "scenario_select_pending"
 _SESSION_SYNC_KEY = "scenario_editor_sync_id"
@@ -69,7 +68,6 @@ def _load_scenario_catalogs() -> dict:
         for s in scenarios
         if str(s.get("id", "")).strip()
     ]
-    # Powerstations attach via consumers — never offer them as scenario battery picks.
     batteries = scenario_selectable_batteries(list_batteries())
     pv_systems = list_pv_systems()
     import_tariffs = ensure_user_fixed_option(list_import_tariffs())
@@ -137,11 +135,6 @@ def _resolve_and_sync_scenario(live_id: str, catalogs: dict) -> dict:
 
 
 def _new_scenario_template(scenarios: list[dict], live_id: str) -> dict:
-    """Template of a new scenario as the overview buttons asked for it.
-
-    „Neu (leer)“ (``TEMPLATE_EMPTY``): no settings. „Duplizieren“: a copy of the named scenario
-    (Live when the session holds none, e.g. a page opened on „— neu —“ without a button).
-    """
     source_id = str(st.session_state.get(_SESSION_TEMPLATE_SOURCE_KEY) or live_id or "").strip()
     if source_id == TEMPLATE_EMPTY:
         return new_scenario_template(scenarios)
@@ -183,7 +176,6 @@ def _prepare_scenario_tab(live_id: str) -> dict:
     from ui.pages.scenario_editor_session import _apply_pending_scenario_select
 
     _apply_pending_scenario_select()
-    # Writes queued by the overview rows (enabled, position), before the file is read.
     apply_pending_overview_writes(live_id)
     catalogs = _load_scenario_catalogs()
     resolved = _resolve_and_sync_scenario(live_id, catalogs)
@@ -210,7 +202,6 @@ def _render_scenario_identity_fields(ctx: dict) -> str:
     )
     if is_live and existing:
         label = str(existing.get("label") or existing.get("id") or "").strip()
-    # „Aktiv im Explorer“ has one writer: the overview row (scenario_editor_overview).
     st.caption("Aktivierung für den Szenario-Explorer in der Übersicht oben.")
     return label
 
@@ -297,7 +288,6 @@ def _render_scenario_entity_picks(ctx: dict) -> dict:
 
 
 def _import_cap_grid_fee(picks: dict):
-    """Earnie-TarEd grid fee of the picked house profile; ``None`` without profile or area."""
     from house_config import tared_tariffs as eb
     from runtime_store.persist_paths import resolve_grid_fees_json_path
 
@@ -309,7 +299,6 @@ def _import_cap_grid_fee(picks: dict):
 
 
 def _render_scenario_import_cap(ctx: dict, picks: dict) -> tuple[str, ...]:
-    """Cap and margin for the capacity charge; returns the errors that stop saving."""
     from house_config.import_cap import (
         IMPORT_CAP_KEY,
         IMPORT_CAP_MARGIN_KEY,
@@ -381,7 +370,7 @@ def user_fixed_price_blockers(
     user_import_cent: float | None,
     user_export_cent: float | None,
 ) -> list[str]:
-    """Prices of *Eigener Festpreis* the user has not entered yet (the fields start empty)."""
+    """German messages for *Eigener Festpreis* prices not entered yet; empty list when complete."""
     from house_config.tariffs_store import is_user_fixed_tariff_id
 
     blockers: list[str] = []
@@ -459,8 +448,6 @@ def _scenario_persist_payload(
     )
     template = ctx["scenario_template"]
     stored_settings = dict(template.get("settings") or {})
-    # The form shows only part of a scenario: settings it does not show (flat overrides such as
-    # pv_kwp) and references it cannot offer (deleted entries) are written back unchanged.
     settings = {
         **hidden_scenario_settings(stored_settings),
         **carry_missing_refs(settings, _missing_refs(ctx, stored_settings)),
@@ -474,7 +461,6 @@ def _scenario_persist_payload(
         {
             "id": save_id,
             "label": str(label or "").strip() or save_id,
-            # Written by the overview row only; the form keeps what the file holds.
             "enabled": template.get("enabled", True) is not False,
             "settings": settings,
         }
@@ -494,7 +480,6 @@ def _missing_refs(ctx: dict, stored_settings: dict) -> dict[str, list[str]]:
 
 
 def _render_missing_refs_notice(ctx: dict) -> None:
-    """Name references to entries the form cannot offer; remove them only on request."""
     stored_settings = dict(ctx["scenario_template"].get("settings") or {})
     missing = _missing_refs(ctx, stored_settings)
     if not missing:
@@ -528,7 +513,6 @@ def _render_missing_refs_notice(ctx: dict) -> None:
 
 
 def _matches_stored_scenario(ctx: dict, payload: dict) -> bool:
-    """True when a save would write what the file already holds for this scenario."""
     existing = ctx["existing"]
     if ctx["is_new"] or not existing:
         return False
@@ -551,8 +535,6 @@ def _auto_persist_scenario(
 
     state_key = f"scenario::{save_id}"
     if _matches_stored_scenario(ctx, payload):
-        # Opening a scenario (or editing back to the file) writes nothing; auto_persist below
-        # still shows the "Gespeichert" flash of the write before.
         seed_persisted(state_key, payload)
         ready = False
 
@@ -578,7 +560,6 @@ def _auto_persist_scenario(
         ready=ready,
     )
     if wrote:
-        # Avoid treating our own write as file_changed (would clear Land/Typ filters).
         st.session_state[_SESSION_FILE_STAMP_KEY] = backtesting_scenarios_file_stamp()
         store_scenario_form_baseline(st.session_state, ctx["session_scope"], payload)
         st.rerun()
@@ -588,7 +569,6 @@ _DELETE_CONFIRM_KEY = "scenario_delete_confirm"
 
 
 def _confirm_scenario_delete(ctx: dict) -> bool:
-    """„Szenario entfernen …“ asks first; True once the user confirmed for this scenario."""
     scenario_id = ctx["stable_scenario_id"]
     if st.session_state.get(_DELETE_CONFIRM_KEY) != scenario_id:
         if st.button("Szenario entfernen …", key="scenario_delete"):
@@ -624,7 +604,6 @@ def _render_scenario_delete_button(ctx: dict) -> None:
     except ValueError as exc:
         st.error(str(exc))
         return
-    # A new scenario with the same id and content must be written again.
     forget_persisted(f"scenario::{ctx['stable_scenario_id']}")
     st.session_state[_SESSION_SELECT_PENDING_KEY] = ctx["live_id"]
     st.session_state[_SESSION_SYNC_KEY] = None

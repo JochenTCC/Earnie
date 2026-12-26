@@ -1,10 +1,6 @@
-"""Scenario references the form cannot offer (deleted entry, or not selectable here).
-
-Split from ``ui.scenario_form_helpers``, which re-exports every name here.
-"""
+"""Scenario references the form cannot offer (deleted entry, or not selectable here)."""
 from __future__ import annotations
 
-# Reference fields of a scenario: single selects and lists.
 _REF_SELECT_FIELDS = ("house_profile_id", "import_tariff_id", "export_tariff_id")
 _REF_LIST_FIELDS = ("battery_ids", "pv_system_ids")
 REF_FIELD_LABELS_DE = {
@@ -66,11 +62,7 @@ def missing_scenario_refs(
 
 
 def carry_missing_refs(settings: dict, missing: dict[str, list[str]]) -> dict:
-    """Keep references the form cannot show, so opening or saving does not drop them.
-
-    A select keeps its missing id while it shows no choice; picking another entry replaces it.
-    List fields keep their missing ids; ``drop_missing_refs`` removes them on request.
-    """
+    """Copy of ``settings`` with the missing references kept (a select only while it has no choice)."""
     out = dict(settings)
     for field, ids in missing.items():
         if field in _REF_SELECT_FIELDS:
@@ -94,7 +86,6 @@ def drop_missing_refs(stored_settings: dict, missing: dict[str, list[str]]) -> d
 
 
 def _drop_field_refs(out: dict, field: str, ids: list[str]) -> None:
-    """Remove the missing ``ids`` of one reference field from ``out`` (in place)."""
     if field in _REF_SELECT_FIELDS:
         if str(out.get(field) or "").strip() in ids:
             out.pop(field, None)

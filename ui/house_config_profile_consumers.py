@@ -48,10 +48,8 @@ def _render_consumer_form(
     expander_title, annual, c_type = _consumer_expander_title(
         consumer, index, session_scope=session_scope
     )
-    # Expand first consumer only when it has no saved id yet (new/empty form).
     has_saved_data = bool(str(consumer.get("id") or "").strip())
     default_expanded = index == 0 and not has_saved_data
-    # Stable open-state across label/annual/type remounts; suffix forces label refresh.
     open_key = _scoped_key(session_scope, f"hc_consumer_exp_open_{index}")
     exp_key = _scoped_key(
         session_scope,
@@ -90,7 +88,6 @@ def _render_consumer_form(
                 internal_gain_shown=internal_gain_shown,
                 horizon_fields=horizon_fields,
             )
-    # Unreachable when expander runs; keep type-checkers happy if body returns.
     return dict(consumer)
 
 def _render_consumer_identity_fields(
@@ -99,8 +96,6 @@ def _render_consumer_identity_fields(
     *,
     session_scope: str,
 ) -> tuple[str, str, float]:
-    """Typ, Bezeichnung, Nennleistung. „Haus Wärme“ (block „Heizsystem“ of the group
-    „Heizung“) has no type select: it is not one of the addable consumer types."""
     current_type = str(consumer.get("type", "generic"))
     if current_type == "thermal_annual":
         c_type = current_type
@@ -119,10 +114,8 @@ def _render_consumer_identity_fields(
         key=_scoped_key(session_scope, f"hc_label_{index}"),
     )
     if c_type == "thermal_annual":
-        # Generation field: rendered in the „Heizsystem“ section (same widget key).
         return c_type, c_label, float(consumer.get("nominal_power_kw", 0.0))
     if c_type == "ev":
-        # Data model 6: the EV's power follows from its charge currents (EV fields).
         return c_type, c_label, 0.0
     nominal = labeled_number_input(
         "Nennleistung (kW)",
@@ -161,7 +154,6 @@ def _dispatch_consumer_type_fields(
 def _render_internal_gain_factor(
     consumer: dict, c_type: str, index: int, *, session_scope: str
 ) -> float:
-    """Share of the consumer's electric energy that heats the house (SUSI P2)."""
     value = _internal_gain_start_value(consumer, c_type)
     return float(
         labeled_number_input(
@@ -170,7 +162,6 @@ def _render_internal_gain_factor(
             max_value=1.0,
             value=value,
             step=0.1,
-            # Type in the key: a type switch starts from the new type's default.
             key=_scoped_key(session_scope, f"hc_gain_{c_type}_{index}"),
             help=(
                 "Anteil (0–1) der elektrischen Energie, der als Wärme im beheizten Haus landet "
@@ -181,7 +172,6 @@ def _render_internal_gain_factor(
 
 
 def _internal_gain_start_value(consumer: dict, c_type: str) -> float:
-    """Stored share for the same type, else the new type's default (field start value)."""
     stored = consumer.get(INTERNAL_GAIN_FACTOR_KEY)
     same_type = str(consumer.get("type") or "generic") == c_type
     if same_type and stored not in (None, ""):
@@ -199,8 +189,6 @@ def _render_consumer_form_body(
     internal_gain_shown: bool,
     horizon_fields: dict | None = None,
 ) -> dict:
-    """Fields of one consumer. ``internal_gain_shown``: „Interner Gewinn“ is an input only
-    with heating or cooling on; otherwise the start value is passed through unchanged."""
     consumer = _seed_ev_defaults_on_type_switch(
         consumer, index, session_scope=session_scope
     )
@@ -214,12 +202,9 @@ def _render_consumer_form_body(
     }
     if c_type != "ev":
         item["nominal_power_kw"] = nominal
-        # Keeps an unchanged documented default out of the file (decision 2026-11-30).
         if consumer.get(NOMINAL_POWER_DEFAULT_KEY) is not None:
             item[NOMINAL_POWER_DEFAULT_KEY] = consumer[NOMINAL_POWER_DEFAULT_KEY]
-    # „Haus Wärme“: the absent-mode setback is a house setting (group „Heizung“).
     if c_type != "thermal_annual":
-        # Rendered in „Betrieb“ at the end of the form; the slot keeps the key order.
         item["absent_mode_enabled"] = None
     provisional = str(consumer.get(ID_PROVISIONAL_LABEL_KEY) or "").strip()
     has_id = bool(str(consumer.get("id") or "").strip())
@@ -261,7 +246,6 @@ def _render_consumer_form_body(
 
 
 def _seed_consumer_provisional_label(consumer: dict) -> None:
-    """Seed Bezeichnung for deferred id lock (new / unlocked entities)."""
     if str(consumer.get("id") or "").strip() and is_id_locked(consumer):
         return
     seed = str(
@@ -280,11 +264,6 @@ def _render_consumer_operation_fields(
     session_scope: str,
     internal_gain_shown: bool,
 ) -> None:
-    """Group „Betrieb“: absent-mode opt-in and internal gain (all types but „Haus Wärme“).
-
-    The internal gain only acts on the house model (heating or cooling on); without both it is
-    not shown and the stored value (or the type's default) is written unchanged.
-    """
     st.markdown("**Betrieb**")
     item["absent_mode_enabled"] = labeled_checkbox(
         "Inaktiv wenn abwesend",
@@ -296,7 +275,6 @@ def _render_consumer_operation_fields(
             "„Abwesenheit“."
         ),
     )
-    # Last field of every consumer form (all types except „Haus Wärme“).
     if not internal_gain_shown:
         item[INTERNAL_GAIN_FACTOR_KEY] = _internal_gain_start_value(consumer, c_type)
         return
@@ -306,7 +284,6 @@ def _render_consumer_operation_fields(
 
 
 def _form_power_kw(item: dict) -> float:
-    """kW of the form item; an EV's is its pair maximum, 0 without a usable wallbox."""
     if item.get("type") == "ev":
         from ui.house_config_profile_ev import ev_form_pair
 

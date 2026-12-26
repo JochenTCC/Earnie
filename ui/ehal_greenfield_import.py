@@ -1,4 +1,4 @@
-"""Smarthome-Backend: Loxone → Hausprofil import (2.4.n / 2.4.o)."""
+"""Smarthome backend page: import from Loxone into the house profile."""
 from __future__ import annotations
 
 import hashlib
@@ -77,7 +77,6 @@ def onboarding_dismissed() -> bool:
 
 
 def _show_onboarding_prompt() -> bool:
-    """True when Erstsetup hint + dismiss button should appear next to Import."""
     from ui.setup_readiness import needs_planning_onboarding
 
     if not needs_planning_onboarding() or onboarding_dismissed():
@@ -114,11 +113,6 @@ def resolve_loxone_import_access(
 def _cached_access(
     cached: object, fp: str, now: float
 ) -> tuple[bool, str | None] | None:
-    """Session cache hit: success until the credentials change, failure for a short TTL.
-
-    A failed probe must not stick for the whole session, otherwise the button stays
-    disabled after the Miniserver is back online.
-    """
     if not (isinstance(cached, tuple) and len(cached) == 3 and cached[0] == fp):
         return None
     enabled, checked_at = cached[1], cached[2]
@@ -132,7 +126,6 @@ def _cached_access(
 
 
 def _loxone_import_access() -> tuple[bool, str | None]:
-    """Cached Miniserver access check for the Import button."""
     host = str(config.get("LOXONE_IP") or "").strip()
     user = str(config.get("LOXONE_USER") or "").strip()
     password = str(config.get("LOXONE_PASS") or "")
@@ -212,7 +205,6 @@ def _render_last_import_result() -> None:
 
 
 def _render_new_profile_grid_area() -> tuple[str | None, bool]:
-    """No house profile yet: the import creates one and needs its grid area (no default)."""
     if (load_house_profiles().get("profiles") or {}):
         return None, True
     from house_config.tared_tariffs import grid_area_view
@@ -238,10 +230,6 @@ def _render_new_profile_grid_area() -> tuple[str | None, bool]:
 
 
 def _render_new_heat_pump_power() -> float | None:
-    """Heating power of the heat pump the last import attempt would have created (no default).
-
-    Shown only after such an attempt: whether a heat pump is new is known once LoxAPP3 is read.
-    """
     if not st.session_state.get(_SESSION_NEEDS_HEATING_POWER):
         return None
     power = st.number_input(
@@ -294,13 +282,11 @@ def _run_import(grid_area_id: str | None, heating_power_kw: float | None) -> Non
                 heating_power_kw=heating_power_kw,
             )
     except HeatingPowerRequiredError:
-        # The field for it sits above the button: shown on the next run.
         st.session_state[_SESSION_NEEDS_HEATING_POWER] = True
         st.rerun()
     except (ValueError, OSError) as exc:
         st.error(f"Loxone-Import fehlgeschlagen — nichts gespeichert: {exc}")
         return
-    # Only after a successful import: house document and backend are written together.
     try:
         save_house_profiles(result["house_doc"])
         persist_ehal_backend(BACKEND_LOXONE)

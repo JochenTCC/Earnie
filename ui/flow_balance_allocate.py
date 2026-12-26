@@ -1,4 +1,4 @@
-"""Zuordnung der Slot-Leistungen auf Rauf/Runter-Segmente (Herkunft/Ziel)."""
+"""Allocation of the slot powers to sources and sinks."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class FlowAllocation:
-    """kW-Zuordnung pro Slot (Summen müssen zur Energiebilanz passen)."""
+    """Zuordnung der Leistungen eines Slots [kW] nach Herkunft und Ziel."""
 
     pv_to_load: float
     grid_to_load: float
@@ -42,12 +42,7 @@ def allocate_slot_flows(
     grid_import: float,
     grid_export: float,
 ) -> FlowAllocation:
-    """
-    Priorität: PV → Last → PV-Rest (Laden/Einspeisung) → Netz → Last → Entladen → Last.
-
-    Einspeisung: zuerst PV-Rest, Rest aus Batterie-Entladung.
-    Laden: zuerst PV-Rest nach Last, Rest aus Netz.
-    """
+    """Verteilt die Leistungen eines Slots [kW] auf Last, Laden und Einspeisung nach Herkunft."""
     load = max(load_kw, 0.0)
     charge = max(battery_charge, 0.0)
     discharge = max(battery_discharge, 0.0)
@@ -72,8 +67,6 @@ def allocate_slot_flows(
 
     if export_from_battery > discharge_rem + 1e-6:
         export_from_battery = max(discharge_rem, 0.0)
-    # Discharge that neither the load nor the export accounts for (inconsistent
-    # row) is not drawn: the load bars never exceed the load.
     discharge_to_load = min(discharge - export_from_battery, load_rem)
 
     return FlowAllocation(

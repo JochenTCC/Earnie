@@ -1,12 +1,4 @@
-"""Monitor tile "Mit Earnie gespart" from the savings ledger (spec internal doc ``savings-ledger`` § 5).
-
-The main figure is the lifetime total of the closed SA-days of the chain, read from the
-ledger files. The running day stays apart ("Heute bisher"), because its SoC correction
-is provisional until the day closes. Its figures come from the dict Chart 2 draws
-(``savings_view["ledger_savings"]``), so both show the same values of the same moment.
-
-Reads only: the daemon owns the ledger files (``savings_ledger_store.peek_state``).
-"""
+"""Monitor tile "Mit Earnie gespart" from the savings ledger. internal doc ``savings-ledger``"""
 from __future__ import annotations
 
 import logging
@@ -26,7 +18,6 @@ logger = logging.getLogger(__name__)
 NOTICE_NOT_RUNNING = "Mit Earnie gespart: Das Ersparnis-Buch läuft noch nicht."
 NOTICE_UNREADABLE = "Mit Earnie gespart: Das Ersparnis-Buch ist nicht lesbar, Details stehen im Log."
 
-# Method note of savings_v 5 (spec internal doc savings-ledger § 3, § 7).
 _METHOD_HELP = (
     "**Vergleich „ohne Earnie“:** gleiche PV, gleiche Preise und je Gerät der gleiche "
     "Tagesverbrauch, aber zur gewohnten Zeit: Geräte laufen, wie das Hausprofil sie beschreibt "
@@ -46,7 +37,7 @@ _METHOD_HELP = (
 _OPENEMS_HELP = (
     "**OpenEMS:** Earnie liest hier keine Leistung je Gerät. Gezählt ist nur die Batterie."
 )
-# The chain-switch note stays this many closed days after a new chain for a new version.
+# [closed days]
 CHAIN_SWITCH_NOTE_DAYS = 7
 
 
@@ -59,7 +50,7 @@ class LedgerKpi:
     incomplete_days: int
     total_euro: float | None
     chain_start_reason: str
-    # Consumers of the newest closed day without their own meter (``flex_timing: logged_no_meter``).
+    # Consumers of the newest closed day without their own meter.
     no_meter_names: tuple[str, ...]
     openems: bool
 
@@ -79,11 +70,7 @@ def build_ledger_kpi(
     consumer_names: dict[str, str],
     openems: bool,
 ) -> LedgerKpi:
-    """Lifetime figures of the state's chain. Pure.
-
-    ``consumer_names`` maps consumer ids to the names the help shows; an id without a
-    name (a consumer no longer configured) is shown as its id.
-    """
+    """Lifetime figures of the state's chain as ``LedgerKpi``. Pure."""
     summary = sl.lifetime_summary(list(rows), state.chain_start)
     chain = [
         r
@@ -173,7 +160,7 @@ def tile_help(kpi: LedgerKpi) -> str:
 
 
 def chain_switch_text(kpi: LedgerKpi) -> str | None:
-    """One-time note after a new calculation version started a new count (first week)."""
+    """Note after a new calculation version started a new count, else ``None``."""
     if kpi.chain_start_reason != sl.CHAIN_SAVINGS_V_CHANGED or kpi.days >= CHAIN_SWITCH_NOTE_DAYS:
         return None
     return (
@@ -184,10 +171,7 @@ def chain_switch_text(kpi: LedgerKpi) -> str | None:
 
 
 def today_text(ledger: dict[str, Any] | None, now: datetime) -> str | None:
-    """Running day as Chart 2 shows it; ``None`` without figures or once the day has ended.
-
-    ``ledger`` is ``savings_view["ledger_savings"]``, ``None`` without a display bundle.
-    """
+    """Running day's saving and SoC correction as text; ``None`` without figures or outside that day."""
     if not ledger or ledger["saving_euro"] is None or ledger["soc_correction_euro"] is None:
         return None
     day_start = datetime.fromisoformat(ledger["open_day_start"])

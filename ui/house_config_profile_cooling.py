@@ -1,10 +1,4 @@
-"""House-profile group „Kühlung“ with the switch „Kühlung betrachten“.
-
-The air conditioning is the ``cooling`` block of the house's heating consumer
-(``house_config.house_cooling``); the switch is independent of „Heizung betrachten“. It needs the
-building block and the „Haus Wärme“ consumer (the house RC model), so a house that never had
-heating on cannot switch cooling on yet. Off: the stored device is kept.
-"""
+"""House-profile group „Kühlung“ with the switch „Kühlung betrachten“."""
 from __future__ import annotations
 
 import streamlit as st
@@ -79,7 +73,6 @@ def _render_device_fields(stored: dict, *, heat_pump: bool, session_scope: str) 
         value=seer_value,
         step=0.1,
         ratios=WIDE_LABEL_RATIOS,
-        # Per type: switching the device shows that type's default, not the other's value.
         key=_scoped_key(session_scope, f"house_cooling_seer_{cooling_type}"),
         help="Kälte je kWh Strom über die Saison (Datenblatt). Ohne Angabe gilt ein typischer Wert.",
     )
@@ -115,10 +108,7 @@ def _render_device_fields(stored: dict, *, heat_pump: bool, session_scope: str) 
 
 
 def render_house_cooling_section(*, session_scope: str, existing: dict, heating: dict) -> dict:
-    """Switch plus device fields; returns ``cooling_enabled`` and the ``cooling`` block.
-
-    The block is ``None`` for a house without a stored device and the switch off.
-    """
+    """Render switch and device fields; returns ``cooling_enabled`` and the ``cooling`` block (or ``None``)."""
     carrier = _heating_consumer(existing)
     stored = (carrier or {}).get(COOLING_KEY)
     ready = carrier is not None and heating.get(HOUSE_THERMAL_KEY) is not None
@@ -169,7 +159,7 @@ def with_cooling(consumers: list[dict], cooling: dict) -> list[dict]:
 def cooling_preview_kwh(
     resolved: list[dict], *, heating: dict, cooling: dict, preview_carrier
 ) -> float:
-    """Annual electricity of the air conditioning for the form's current values (0 when off)."""
+    """Annual electricity of the air conditioning [kWh/a] for the form's current values; 0.0 when off."""
     if not cooling.get(COOLING_ENABLED_KEY):
         return 0.0
     from optimizer.house_cooling import cooling_annual_electric_kwh
@@ -186,11 +176,7 @@ def cooling_preview_kwh(
 def cooling_profile_fields(
     session_consumers: list[dict], *, heating: dict, cooling: dict, preview_carrier
 ) -> dict:
-    """Profile keys the chart stubs (Gesamt-Lastverhalten) need to model the cooling.
-
-    With „Heizung betrachten“ off the „Haus Wärme“ row is not among the preview consumers; it
-    goes in as ``inactive_consumers`` (only the cooling reads it there).
-    """
+    """Profile keys the chart stubs need to model the cooling; empty dict when cooling is off."""
     if not cooling.get(COOLING_ENABLED_KEY):
         return {}
     out: dict = {

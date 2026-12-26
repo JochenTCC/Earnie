@@ -1,8 +1,6 @@
-"""Credit line for third-party data at the end of every page that shows them (CC BY 4.0).
+"""Credit line for third-party data on every page that shows them (CC BY 4.0: Open-Meteo, Energy-Charts).
 
-Open-Meteo and Energy-Charts require a visible credit with link, licence and a hint that the
-data were changed. ``ui/navigation.py`` appends the line, so it also shows when a page returns
-early (not after ``st.stop()``, which the pages use only for an error without a result). Values computed from the data count as well (PV forecast, heat demand, plan, costs).
+Licence requires a visible credit with link, licence and a hint that the data were changed.
 """
 from __future__ import annotations
 
@@ -10,14 +8,12 @@ import streamlit as st
 
 _CC_BY = "[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)"
 
-# ``best_match`` is DWD ICON in Central Europe, the archive is ERA5 (Copernicus) and ECMWF IFS;
-# the EU grid of the price forecast adds national models, hence "u. a.".
+# best_match: DWD ICON; archive: ERA5 (Copernicus), ECMWF IFS; price-forecast grid adds national models
 WEATHER_CREDIT = (
     f"Wetterdaten: [Open-Meteo.com](https://open-meteo.com/) ({_CC_BY}), u. a. aus Modellen von "
     "DWD (ICON), ECMWF und Copernicus, von Earnie weiterverarbeitet"
 )
-# "u. a.": live prices can also come from ENTSO-E or aWATTar and the cache mixes the sources;
-# the price forecast always uses the power generation data of Energy-Charts.
+# live prices: also ENTSO-E or aWATTar; price forecast: Energy-Charts generation data
 POWER_MARKET_CREDIT = (
     "Börsenpreise und EU-Stromerzeugung: u. a. [Energy-Charts](https://energy-charts.info) "
     f"(Fraunhofer ISE; Preise: Bundesnetzagentur | SMARD.de, {_CC_BY}), von Earnie weiterverarbeitet"
@@ -29,7 +25,7 @@ PLACE_SEARCH_CREDIT = (
 
 _WEATHER_AND_MARKET = (WEATHER_CREDIT, POWER_MARKET_CREDIT)
 
-# Keys = ``url_path`` values from ``ui/navigation.py``; every page needs an entry, ``()`` = no such data.
+# keys = ``url_path`` of ``ui/navigation.py``; every page needs an entry, ``()`` = no such data
 PAGE_CREDITS: dict[str, tuple[str, ...]] = {
     "cockpit": _WEATHER_AND_MARKET,
     "monitor": _WEATHER_AND_MARKET,
@@ -48,7 +44,7 @@ PAGE_CREDITS: dict[str, tuple[str, ...]] = {
 
 
 def render_data_credit(url_path: str) -> None:
-    """One small caption with the sources of the page; the Cockpit's demo house has invented data."""
+    """Caption with the data sources of the page; none for pages without or for the Cockpit demo."""
     credits = PAGE_CREDITS[url_path]
     if not credits:
         return

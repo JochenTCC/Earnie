@@ -141,11 +141,9 @@ def _geo_from_snapshot(snapshot: dict) -> tuple[float, float, str]:
     return float(lat), float(lon), str(tz_name)
 
 def _battery_params_from_snapshot(snapshot: dict) -> dict | list[dict]:
-    """Szenario-Batterie aus Snapshot; Fallback für ältere Logs ohne battery_params."""
     stored = snapshot.get("battery_params")
     if isinstance(stored, list) and stored:
         return [dict(item) for item in stored if isinstance(item, dict)]
-    # Also a stored capacity of 0: the scenario had no battery in this run.
     if isinstance(stored, dict) and "battery_capacity_kwh" in stored:
         return {
             "battery_capacity_kwh": float(stored["battery_capacity_kwh"]),
@@ -199,7 +197,6 @@ def _parse_window_anchor(window_anchor: str, tz_name: str) -> datetime:
     return align_to_planning_timezone(anchor.to_pydatetime(), tz_name)
 
 def _backtesting_24h_slots_from_anchor(window_anchor: str, tz_name: str) -> tuple[datetime, ...]:
-    """24 wall-clock hours [Anker−24h, Anker) as QH slots (same grid as window_slot_datetimes)."""
     from optimizer.slot_duration import normalize_quarter_hour_slot, slot_step, slots_for_wall_hours
 
     anchor_dt = _parse_window_anchor(window_anchor, tz_name)
@@ -232,12 +229,6 @@ def _backtesting_sunrise_segment_window(
     lon: float,
     tz_name: str,
 ) -> UiChartWindow:
-    """
-    SA segment of an SE window: the sunrises the run used for this anchor.
-
-    ``resolve_ready_by_sunrise_step`` sets SA₀→SA₂ by the anchor's calendar date, and the
-    slots are half open, so SA₁→SA₂ holds exactly the slots this window booked.
-    """
     if segment_index not in (0, 1):
         raise ValueError(
             f"segment_index muss 0 oder 1 sein, erhalten: {segment_index}."
@@ -295,7 +286,6 @@ def _build_backtesting_24h_chart_context(
     sim_rows: list[dict],
     geo: tuple[float, float, str],
 ) -> LiveChartContext:
-    """24h-Backtesting-Fenster [Anker−24h, Anker) — ohne S-2-SA-Segment."""
     lat, lon, tz_name = geo
     anchor_dt = _parse_window_anchor(window_anchor, tz_name)
     slots = _backtesting_24h_slots_from_anchor(window_anchor, tz_name)

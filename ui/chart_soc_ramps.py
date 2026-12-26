@@ -1,4 +1,4 @@
-"""SoC ramp / extrapolation helpers for Chart 2."""
+"""SoC ramp / extrapolation helpers for the SoC lines."""
 from __future__ import annotations
 
 import math
@@ -24,11 +24,6 @@ from ui.chart_slot_axis import (
 
 
 def _resolve_battery_params(battery_params: dict | list[dict] | None) -> dict:
-    """Singular or multi-ESS list → plant battery of the simulated SoC line.
-
-    Without explicit params (live) the configured battery list is used, so a
-    plant with several house batteries gets the plant capacity, not the first one's.
-    """
     if battery_params is None:
         battery_params = list(config.get_battery_params_list() or [])
     if isinstance(battery_params, list):
@@ -50,7 +45,6 @@ def _soc_tail_y_from_row(
     row: pd.Series,
     battery_params: dict | None = None,
 ) -> float | None:
-    """SoC am Ende der Stunde aus geplanter Batterieaktion (Optimierer/Huawei-Logik)."""
     if "Geplante Batterie-Aktion (kW)" not in row.index:
         return None
     soc = _optional_float(row.get("Simulierter SoC (%)"))
@@ -78,7 +72,6 @@ def _soc_y_at_moment(
     moment: datetime,
     max_index: int,
 ) -> float:
-    """Lineare SoC-Interpolation zwischen Slot-Anfangswerten bis ``max_index``."""
     moment_ts = pd.Timestamp(moment)
     last_idx: int | None = None
     limit = min(max_index, len(axis.starts))
@@ -103,7 +96,6 @@ def _soc_y_at_moment(
     return y0
 
 def _history_battery_kw_for_extrapolation(row: pd.Series) -> float | None:
-    """Ist-Leistung aus Log bevorzugen, sonst geplanter Batteriewert."""
     ist = _optional_float(row.get(CHART_IST_BATTERY_KW_COLUMN))
     if ist is not None:
         return ist
@@ -117,7 +109,6 @@ def _soc_from_history_extrapolation(
     history_slot_count: int,
     battery_params: dict | None = None,
 ) -> float:
-    """SoC aus Log-Slots; nach letztem Log-Eintrag per Batterieleistung hochgerechnet."""
     if history_slot_count <= 0:
         return float("nan")
     last_idx = history_slot_count - 1
@@ -156,13 +147,6 @@ def _soc_y_for_chart_now(
     history_slot_count: int,
     battery_params: dict | None = None,
 ) -> float:
-    """
-    SoC am Jetzt — gleiche Quelle wie die aktuelle Stunden-Rampe.
-
-    Sobald weitere MILP-Viertel in der laufenden Stunde folgen, entlang der
-    MILP-Polylinie (nicht Ist-Extrapolation aus dem letzten Log-Slot); sonst
-    Log-Extrapolation. So treffen SoC und SoC BL Ziel am Jetzt-Marker.
-    """
     seg_end = len(soc)
     quarter_start = normalize_quarter_hour_slot(chart_now)
     quarter_end = quarter_start + slot_step()
@@ -191,7 +175,6 @@ def _soc_at_chart_now(
     history_slot_count: int | None,
     battery_params: dict | None = None,
 ) -> float | None:
-    """SoC am Jetzt-Marker (Referenz für BL-Ziel-Anker und Opt-Rampe)."""
     if (
         chart_now is None
         or chart_now.tzinfo is None
@@ -245,11 +228,6 @@ def _has_milp_slots_between(
     seg_end: int,
     history_slot_count: int | None,
 ) -> bool:
-    """True if a MILP slot start lies in [start_inclusive, end_exclusive).
-
-    Callers pass the end of the current quarter hour: the slot starting exactly
-    there (e.g. :45 while *Jetzt* is :30–:44) is a later MILP slot of the hour.
-    """
     lo = pd.Timestamp(start_inclusive)
     hi = pd.Timestamp(end_exclusive)
     for index in range(seg_start, seg_end):
@@ -267,7 +245,6 @@ def _soc_on_milp_polyline(
     slot_idx: int,
     seg_end: int,
 ) -> float:
-    """SoC along planned slot polyline at ``moment`` (within/after ``slot_idx``)."""
     t0 = axis.starts.iloc[slot_idx].to_pydatetime()
     y0 = _line_plot_float(soc.iloc[slot_idx])
     if moment <= t0 or math.isnan(y0):
@@ -293,12 +270,6 @@ def _current_hour_soc_ramp_before_now(
     y_at_now: float | None = None,
     battery_params: dict | None = None,
 ) -> tuple[datetime, float, datetime, float] | None:
-    """
-    Rampe laufende MILP-Viertelstunde → Jetzt (keine konstante MILP-Soll-Treppe).
-
-    Nur innerhalb der aktuellen Viertelstunde — spätere MILP-Slots der Stunde
-    bleiben erhalten (sonst divergiert SoC vom ESS-Underlay).
-    """
     if now.tzinfo is None or history_slot_count is None or history_slot_count <= 0:
         return None
     hour_start = normalize_hour_slot(now)
@@ -390,13 +361,6 @@ def _current_hour_soc_ramp(
     y_at_now: float | None = None,
     battery_params: dict | None = None,
 ) -> tuple[datetime, float, datetime, float] | None:
-    """
-    Rampe Jetzt → Ende der aktuellen Viertelstunde (oder Stundenende).
-
-    Wenn weitere MILP-Viertel in derselben Stunde folgen, nur bis
-    Viertelstundenende rampen — sonst würde die geplante SoC-Kurve
-    (und der ESS-Underlay) zwischen Jetzt und Stundenende gelöscht.
-    """
     if now.tzinfo is None:
         return None
     hour_start = normalize_hour_slot(now)
@@ -445,7 +409,6 @@ def _current_hour_soc_ramp(
 
 
 def _is_primary_soc_series(soc: pd.Series) -> bool:
-    """True for the aggregate house SoC column (or unnamed legacy series)."""
     name = str(getattr(soc, "name", "") or "")
     return name in ("", "Simulierter SoC (%)")
 
@@ -460,8 +423,6 @@ def _ramp_end_point(window: dict) -> tuple[datetime, float] | None:
             return None
         return t_end, _line_plot_float(window["soc"].iloc[end_idx])
     t_end = window["hour_end"]
-    # Last QH of the hour: primary uses house battery tail; per-ESS/PS must
-    # stay on *this* series (otherwise EcoFlow/virtual snap to house SoC at :00).
     if not _is_primary_soc_series(window["soc"]):
         y_end = _soc_y_at_moment(
             window["axis"], window["soc"], t_end, window["seg_end"],
@@ -527,7 +488,6 @@ def _apply_soc_intra_hour_ramp(
     line_y: pd.Series,
     ramp: tuple[datetime, float, datetime, float],
 ) -> tuple[pd.Series, pd.Series]:
-    """Ersetzt konstante Viertelstunden-Punkte durch Rampe bis Stundenende."""
     t_start, y_start, t_end, y_end = ramp
     ts_start = pd.Timestamp(t_start)
     ts_end = pd.Timestamp(t_end)
@@ -579,7 +539,6 @@ def _anchor_baseline_soc_at_now(
     chart_now: datetime | None,
     soc_at_now: float | None,
 ) -> tuple[pd.Series, pd.Series]:
-    """BL-Ziel beginnt am Jetzt-Marker — keine Spur davor."""
     if chart_now is None or soc_at_now is None:
         return line_x, line_y
     ts_now = pd.Timestamp(chart_now)
@@ -605,7 +564,6 @@ def _soc_hover_labels_for_times(
     uhrzeit: pd.Series,
     slot_starts: pd.Series,
 ) -> list[str]:
-    """Hover-Labels für SoC-Punkte (inkl. Jetzt-/Stundenend-Interpolation)."""
     slot_labels = {
         pd.Timestamp(start): str(label)
         for start, label in zip(slot_starts, uhrzeit)

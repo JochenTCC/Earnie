@@ -1,8 +1,4 @@
-"""EHAL-Com display helpers: hub/EHAL units and raw↔converted value pairs.
-
-Units and factors come only from ``ehal.field_registry`` (role JSON) and
-``integrations.ha_units`` — never hard-coded per field in the UI.
-"""
+"""EHAL-Com display helpers: hub/EHAL units and raw and converted value pairs."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -54,7 +50,6 @@ def units_for_field(
         if spec is None:
             return FieldUnits(None, None)
         return FieldUnits(spec.unit, spec.ehal_unit)
-    # HA: EHAL base from quantity map; hub unit only when entity unit is known.
     qty = field_quantity(kind)
     ehal_u = QUANTITY_BASE_UNIT.get(qty) if qty else None
     hub = str(hub_unit_hint).strip() if hub_unit_hint else None
@@ -62,7 +57,6 @@ def units_for_field(
 
 
 def _number_text_with_viewer_separator(text: str) -> str:
-    """A raw value without a unit keeps all its digits; only the separator follows the viewer."""
     try:
         float(text)
     except ValueError:
@@ -79,7 +73,6 @@ def format_value_with_unit(value: Any, unit: str | None) -> str:
         return _DASH
     if unit is None or not str(unit).strip():
         return _number_text_with_viewer_separator(text)
-    # Already has the unit suffix (e.g. ready-by display strings).
     if text.endswith(str(unit).strip()):
         return text
     try:
@@ -96,7 +89,6 @@ def _parse_float(raw: Any) -> float | None:
     text = str(raw).strip()
     if not text or text == _DASH:
         return None
-    # Strip a trailing unit token if present (e.g. "2.5 kW").
     parts = text.split()
     candidate = parts[0].replace(",", ".") if parts else text
     try:
@@ -113,11 +105,7 @@ def live_read_pair(
     value_space: ValueSpace,
     hub_unit_hint: str | None = None,
 ) -> tuple[str, str]:
-    """Return ``(wert_hub_display, wert_ehal_display)`` for Live-Lesen.
-
-    Fill only when a registry / ``ha_units`` path exists; otherwise ``—``.
-    Non-numeric display strings stay on the side matching ``value_space``.
-    """
+    """(hub display, EHAL display) of a live read value; ``—`` for a missing side."""
     units = units_for_field(ehal_id, backend, hub_unit_hint=hub_unit_hint)
     kind = field_kind(ehal_id)
     num = _parse_float(value)
@@ -189,7 +177,6 @@ def _loxone_read_pair(
 def _loxone_write_pair(
     kind: str, num: float, value_space: ValueSpace, units: FieldUnits
 ) -> tuple[str, str]:
-    """``(ehal_display, hub_display)`` — Loxone loud traces store hub units."""
     spec = loxone_spec(kind)
     if spec is None:
         text = format_value_with_unit(num, None)

@@ -1,21 +1,4 @@
-"""Cockpit inputs E1–E4 (Cockpit P3): ready-by time, charge limit, charge now, absence.
-
-Design: internal doc ``cockpit-inputs``. The file ``runtime/cockpit_inputs.json`` is the truth:
-each run seeds the widgets from it before they render, writes run only in ``on_change`` /
-``on_click`` callbacks (rule ``streamlit-ui-state.md``). Every input shows where its active
-value comes from (Cockpit, smarthome, house profile). The page never reads the smarthome
-itself: the smarthome value shown is the one the daemon stored at its last tick.
-
-Exceptions expire: „Fertig um“ at the deadline, charge limit and „Jetzt laden“ at the
-ready-by time in force (also when it changes later), absence at the return date. Below each EV the
-permanent weekly plan (P4, ``ui/cockpit_week_plan_panel.py``, house profile).
-
-Switching „Jetzt laden“ off asks the daemon for a run at once, so that the car does not charge
-on until the next quarter hour. The other inputs take effect with the next regular run.
-
-Demo mode (P7, ``ui/cockpit_demo.py``): the same inputs act on a state in the browser
-session instead of the file, at the demo clock; no input is bound to a smarthome there.
-"""
+"""Cockpit inputs: ready-by time, charge limit, charge now, absence; see internal doc ``cockpit-inputs``."""
 from __future__ import annotations
 
 import logging
@@ -86,7 +69,6 @@ def _bound(ev: dict, kind: str) -> bool:
 
 
 def _default(ev: dict, kind: str, now: datetime):
-    """House profile default of an unbound input (§ 2 of the design note)."""
     if kind == store.KIND_READY_BY:
         return rule.default_ready_by(ev, now)
     if kind == store.KIND_LIMIT_SOC:
@@ -124,14 +106,8 @@ def origin_label(origin: rule.Origin, now: datetime) -> str:
 
 
 def next_deadline(clock: time, now: datetime) -> datetime:
-    """Next occurrence of ``clock`` after ``now``, by instant.
-
-    Times in one zone compare by wall clock, which is wrong in the repeated hour of the
-    autumn clock change: there ``clock`` occurs twice, and the first occurrence may have
-    passed although it reads later than ``now``. The second one (``fold=1``) is then next.
-    """
+    """Next occurrence of ``clock`` after ``now`` in the time zone of ``now``."""
     first = datetime.combine(now.date(), clock, tzinfo=now.tzinfo)
-    # The wall clock check keeps a time skipped in spring from counting as still to come.
     if first > now and first.timestamp() > now.timestamp():
         return first
     second = first.replace(fold=1)
@@ -141,7 +117,6 @@ def next_deadline(clock: time, now: datetime) -> datetime:
 
 
 def _write(change) -> bool:
-    """Load fresh, apply ``change(state, now)``, save; errors go to the panel. True when saved."""
     try:
         _save_state(change(read_state(), _now()))
         st.session_state.pop(_ERROR_KEY, None)
@@ -152,7 +127,6 @@ def _write(change) -> bool:
 
 
 def _run_after_charge_now_off(ev: dict) -> None:
-    """Ask the daemon for a run now; if it does not answer, the panel says when the change applies."""
     if demo.active():
         return
     from runtime_store.optimize_request import OptimizeRequestError, request_optimize
@@ -180,7 +154,6 @@ def _on_ready(ev: dict) -> None:
         deadline = next_deadline(clock, now)
         qid = store.ev_qid(str(ev["id"]), store.KIND_READY_BY)
         state = store.set_cockpit(state, qid, deadline, now=now, expires_at=deadline)
-        # The daemon does the same each cycle; here at once, so the captions show the new end.
         return rule.follow_ready_by(state, str(ev["id"]), now, default=None)[0]
 
     _write(change)
@@ -193,7 +166,6 @@ def _on_limit(ev: dict) -> None:
         deadline = _cycle_deadline(state, ev, now)
         floor, origin = active_input(state, ev, store.KIND_SOC_MIN_IMMEDIATE, now)
         if origin.origin == rule.ORIGIN_COCKPIT and floor:
-            # „Jetzt laden“ is on and means up to the charge limit, also the new one.
             floor_qid = store.ev_qid(str(ev["id"]), store.KIND_SOC_MIN_IMMEDIATE)
             state = store.set_cockpit(state, floor_qid, value, now=now, expires_at=deadline)
         qid = store.ev_qid(str(ev["id"]), store.KIND_LIMIT_SOC)
@@ -203,12 +175,6 @@ def _on_limit(ev: dict) -> None:
 
 
 def _charge_now_on(floor, origin: rule.Origin, limit) -> bool:
-    """Whether the immediate minimum (E3) means „Jetzt laden“, i.e. reaches the charge limit.
-
-    A smarthome can hold a permanent lower minimum (e.g. 15 %), which is not „Jetzt laden“.
-    A Cockpit floor above 0 was set by the switch itself. While the limit is not read yet,
-    any smarthome floor counts, so that the switch stays usable for switching off.
-    """
     if floor is None or float(floor) <= 0:
         return False
     if origin.origin == rule.ORIGIN_COCKPIT or limit is None:
@@ -225,7 +191,6 @@ def _on_charge_now(ev: dict) -> None:
             raise ValueError("„Jetzt laden“ braucht ein bekanntes Ladeziel.")
         qid = store.ev_qid(str(ev["id"]), store.KIND_SOC_MIN_IMMEDIATE)
         if not on:
-            # Back to the smarthome's own minimum; 0 only if that alone is „Jetzt laden“.
             cleared = store.clear_cockpit(state, qid)
             own, own_origin = active_input(cleared, ev, store.KIND_SOC_MIN_IMMEDIATE, now)
             if not _charge_now_on(own, own_origin, limit):
@@ -283,7 +248,6 @@ def _on_reset_file() -> None:
 
 
 def _render_ready(state: dict, ev: dict, now: datetime) -> rule.Origin:
-    """E1; an empty field when no ready-by time applies (no day plan for today)."""
     key = _key(str(ev["id"]), "ready")
     deadline, origin = active_input(state, ev, store.KIND_READY_BY, now)
     known = isinstance(deadline, datetime)
@@ -299,14 +263,11 @@ def _render_ready(state: dict, ev: dict, now: datetime) -> rule.Origin:
 
 
 def _limit_options(limit: int, origin: rule.Origin) -> list[int]:
-    """The steps plus the value in force and the smarthome's own, which can lie between them."""
     own = origin.smarthome_value
     return sorted({*_LIMIT_STEPS, limit, *(() if own is None else (int(own),))})
 
 
 def _render_limit(ev: dict, limit, origin: rule.Origin, now: datetime) -> None:
-    """E2; while its smarthome value is not read yet a line instead of the slider (a slider
-    without value would show its first option)."""
     if limit is None:
         st.markdown("Ladeziel: noch nicht gelesen")
         st.caption(origin_label(origin, now))
@@ -324,8 +285,6 @@ def _render_limit(ev: dict, limit, origin: rule.Origin, now: datetime) -> None:
 
 
 def _render_charge_now(state: dict, ev: dict, now: datetime, *, limit) -> rule.Origin:
-    """E3; switching on needs a known charge limit (it charges up to it), switching off not.
-    A smarthome minimum below the limit is shown as its own line, not as switched on."""
     key = _key(str(ev["id"]), "now")
     floor, origin = active_input(state, ev, store.KIND_SOC_MIN_IMMEDIATE, now)
     on = _charge_now_on(floor, origin, limit)
@@ -351,7 +310,7 @@ def _render_charge_now(state: dict, ev: dict, now: datetime, *, limit) -> rule.O
 
 
 def render_ev_inputs(state: dict, ev: dict, now: datetime, *, heading: bool = True) -> None:
-    """Inputs E1–E3 and the weekly plan of one EV (P5: inside its card, without heading)."""
+    """Draw the inputs and the weekly plan of one EV."""
     cid = str(ev["id"])
     if heading:
         st.subheader(f"🚗 {_ev_label(ev)}")
@@ -375,7 +334,7 @@ def render_ev_inputs(state: dict, ev: dict, now: datetime, *, heading: bool = Tr
 
 
 def render_absence_input(state: dict, now: datetime, *, heading: bool = True) -> None:
-    """Input E4 (P5: as its own card, without heading)."""
+    """Draw the absence input."""
     from optimizer.absent_mode import resolve_absent_status
 
     if heading:
@@ -387,7 +346,6 @@ def render_absence_input(state: dict, now: datetime, *, heading: bool = True) ->
     if until is not None:
         st.session_state[_key("absent_until")] = until.date()
     elif not isinstance(shown, date) or shown < earliest:
-        # Also a date left over from an absence that ended while the tab stayed open.
         st.session_state[_key("absent_until")] = now.date() + timedelta(days=7)
     st.toggle("Ich bin verreist", key=_key("absent"), on_change=_on_absence)
     st.date_input(
@@ -418,10 +376,7 @@ def ev_label(ev: dict) -> str:
 
 
 def load_inputs_state() -> dict | None:
-    """The inputs file for this run; ``None`` after showing its error and the reset button.
-
-    Also shows the error of the last write (callbacks put it in the session).
-    """
+    """The inputs for this run; ``None`` after showing the read error and the reset button."""
     error = st.session_state.get(_ERROR_KEY)
     try:
         state = read_state()
@@ -446,7 +401,7 @@ def inputs_now() -> datetime:
 
 
 def render_cockpit_inputs() -> None:
-    """All inputs as one block (P3/P4 layout; the P5 page places them in cards)."""
+    """Draw all inputs as one block."""
     now = _now()
     state = load_inputs_state()
     if state is None:

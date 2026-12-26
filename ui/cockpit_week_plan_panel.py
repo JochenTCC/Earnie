@@ -1,16 +1,4 @@
-"""Weekly charging plan of an EV in the Cockpit (Cockpit P4).
-
-Two rows, „Werktage (Mo–Fr)“ and „Wochenende (Sa–So)“, the house profile's
-``charging_schedule.weekday`` / ``weekend``: charging on / off and „Fertig um“ (full hour).
-The arrival hour and ``daily_rest_soc`` (the expected charge on arrival, an assumption and not
-a wish) are shown, and set in the house configurator only. A day type switched off and on
-again gets its last plan back; the browser session remembers it, a new session starts from
-the defaults. A change is permanent and goes to the house
-profile (``house_config.ev_week_plan``), unlike the inputs above it, which are exceptions until
-the next ready-by time (P3). The house file is the truth: each run seeds the widgets from it,
-writes run in ``on_change`` callbacks (rule ``streamlit-ui-state.md``). In demo mode (P7)
-the plan of the example EV lives in the browser session (``ui/cockpit_demo.py``).
-"""
+"""Weekly charging plan of an EV in the Cockpit, saved to the house profile."""
 from __future__ import annotations
 
 import streamlit as st
@@ -66,7 +54,6 @@ def _on_ready(ev_id: str, day_key: str) -> None:
 
 
 def _last_plan(ev_id: str, day_key: str, block: dict | None) -> dict | None:
-    """The plan last seen in this session, for switching the day type on again."""
     profile = "demo" if demo.active() else _active_profile_id()
     key = _key(f"{profile}::{ev_id}", day_key, "last")
     if block is not None:
@@ -75,7 +62,6 @@ def _last_plan(ev_id: str, day_key: str, block: dict | None) -> dict | None:
 
 
 def _assumptions(block: dict) -> str:
-    """Arrival hour and expected charge on arrival in force, e.g. „Ankunft 18:00 mit 40 %“."""
     hour = block.get("car_available_from_hour")
     arrival = "Ankunft" if hour is None else f"Ankunft ab {int(hour):02d}:00"
     soc = f"{round(float(block['daily_rest_soc']), 1):g}".replace(".", ",")
@@ -134,7 +120,7 @@ def _read_blocks(ev_id: str) -> dict[str, dict | None]:
 
 
 def render_week_plan(ev: dict) -> None:
-    """The weekly plan of one EV (house profile), below its exceptions."""
+    """Draw the weekly plan of one EV (house profile)."""
     ev_id = str(ev["id"])
     with st.expander("📅 Jede Woche (Hausprofil)"):
         st.caption(

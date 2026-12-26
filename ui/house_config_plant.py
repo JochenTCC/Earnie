@@ -21,15 +21,10 @@ def _plant_to_store(plant_out: dict) -> dict | None:
 
 
 def _plant_write_pending(plant_out: dict) -> bool:
-    """Would ``_save_plant`` change the house file? (dry run)"""
     return _plant_to_store(plant_out) != load_house_profiles().get("plant")
 
 
 def _seed_plant_persist(state_key: str, payload: dict, plant_out: dict) -> bool:
-    """First render: record the on-disk plant as saved instead of writing (or claiming to).
-
-    Returns True when seeded; the caller then skips ``auto_persist`` for this run.
-    """
     if persisted_state_known(state_key) or _plant_write_pending(plant_out):
         return False
     seed_persisted(state_key, payload)
@@ -37,11 +32,6 @@ def _seed_plant_persist(state_key: str, payload: dict, plant_out: dict) -> bool:
 
 
 def _save_plant(plant_out: dict) -> None:
-    """Write ``plant`` into the house file; no write when it equals the saved one.
-
-    Every write changes the file stamp and makes other open sessions re-seed their
-    house-profile form, so an unchanged plant is not written again.
-    """
     doc = dict(load_house_profiles())
     plant = _plant_to_store(plant_out)
     if plant == doc.get("plant"):
@@ -66,7 +56,7 @@ def _seed_plant_export_widgets(plant: dict) -> None:
 
 
 def render_plant_export_limit() -> None:
-    """Optional static max grid export (kW) on ``plant.max_export_power_kw``."""
+    """Optional static max grid export [kW] on ``plant.max_export_power_kw``."""
     house = load_house_profiles()
     plant = house.get("plant") if isinstance(house.get("plant"), dict) else {}
     _seed_plant_export_widgets(plant if isinstance(plant, dict) else {})
@@ -130,7 +120,7 @@ def _seed_plant_grid_meter_widgets(plant: dict) -> None:
 
 
 def render_plant_grid_meter_assertions() -> None:
-    """Topology P1: root meter assertions for the live path."""
+    """Root grid meter assertions on ``plant.grid_meter`` for the live path."""
     house = load_house_profiles()
     plant = house.get("plant") if isinstance(house.get("plant"), dict) else {}
     plant_map = plant if isinstance(plant, dict) else {}
@@ -216,7 +206,6 @@ def render_plant_pv_forecast_source() -> None:
             if isinstance(doc.get("plant"), dict)
             else {}
         )
-        # The default stays absent in the file: opening the page writes nothing.
         if source == DEFAULT_PV_FORECAST_SOURCE:
             plant_out.pop(PV_FORECAST_SOURCE_KEY, None)
         else:

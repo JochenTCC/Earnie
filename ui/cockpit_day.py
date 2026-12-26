@@ -1,14 +1,4 @@
-"""Day axis of the Cockpit card „So plant Earnie“ (epic Cockpit, phase P6).
-
-One time axis over the next ``DAY`` from the current slot: the planned sun power, the price
-strip in thirds (as on the Cockpit cards), and one band per device that shows when it runs:
-the battery (charges / gives power to the house), the EVs (charging, with the ready-by time
-as a marker) and the heat pump. The picture explains Earnie without text: expensive hours
-red, the battery gives power there, the car charges in the green.
-
-``day_axis`` is pure (plan slots of ``StatusFacts`` in, ``DayAxis`` out); ``day_figure``
-builds the Plotly figure from it, no Streamlit.
-"""
+"""Day axis of the Cockpit card „So plant Earnie“: plan data and Plotly figure."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -46,7 +36,7 @@ _PRICE_COLORS = {
 @dataclass(frozen=True)
 class ReadyMarker:
     when: datetime
-    label: str  # „⏰ 7:00 · 80 %“
+    label: str  # e.g. „⏰ 7:00 · 80 %“
 
 
 @dataclass(frozen=True)
@@ -67,7 +57,7 @@ def ready_marker(deadline: datetime, limit_percent: float | None, now: datetime)
     text = f"⏰ {clock.hour}:{clock.minute:02d}"
     if limit_percent is not None:
         text += f" · {limit_percent:.0f} %"
-    return ReadyMarker(when=clock, label=text)  # local offset: Plotly ignores offsets
+    return ReadyMarker(when=clock, label=text)
 
 
 def day_axis(
@@ -78,10 +68,7 @@ def day_axis(
     has_heat: bool,
     ready_markers: tuple[ReadyMarker, ...] = (),
 ) -> DayAxis | None:
-    """The next ``DAY`` of the plan; ``None`` without a plan.
-
-    A device row is drawn when the device exists (``has_*``) or the plan uses it anyway.
-    """
+    """The next ``DAY`` of the plan (device rows if present or used); ``None`` without a plan."""
     if facts.no_plan or not facts.slots:
         return None
     end = facts.slots[0].start + DAY
@@ -109,7 +96,7 @@ def day_axis(
     )
 
 
-# --- figure -----------------------------------------------------------------------------------
+# --- figure
 
 
 def _centers(axis: DayAxis) -> list[datetime]:
@@ -117,7 +104,6 @@ def _centers(axis: DayAxis) -> list[datetime]:
 
 
 def _band_trace(axis: DayAxis, colors: list[str | None], name: str, hover: list[str]) -> go.Bar:
-    """One bar per slot of height 1; ``None`` colour = nothing runs (transparent)."""
     return go.Bar(
         x=_centers(axis),
         y=[1.0] * len(axis.starts),
@@ -201,7 +187,6 @@ def day_figure(axis: DayAxis, now: datetime) -> go.Figure:
     )
     for index, row in enumerate(axis.rows, start=1):
         fig.add_trace(_row_trace(axis, row), row=index, col=1)
-        # The row label as the one tick in the middle of the row: horizontal, unlike a title.
         middle = max(axis.pv_kw, default=0.0) / 2 if row == ROW_SUN else 0.5
         fig.update_yaxes(
             tickvals=[middle or 0.5], ticktext=[_ROW_LABELS[row]], showgrid=False,

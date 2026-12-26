@@ -24,7 +24,6 @@ def _live_backend() -> str:
 
 
 def _network_display_backend(backend: str | None = None) -> str:
-    """HA/OpenEMS conversion rules for telemetry / ehal_writes tables."""
     hub = backend or _live_backend()
     return "ha" if hub == "loxone" else hub
 
@@ -36,7 +35,6 @@ def _enrich_write_row(
     value_space: str,
     hub_unit_hint: str | None = None,
 ) -> dict[str, str]:
-    """Normalize Wert to EHAL; add Wert (Hub)."""
     raw = row.get("Wert", "")
     if not str(raw).strip():
         return {

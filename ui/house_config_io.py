@@ -10,7 +10,7 @@ from pathlib import Path
 
 import config
 from house_config.id_slug import slug_id
-from house_config.live_profile import load_house_profiles  # re-exported
+from house_config.live_profile import load_house_profiles
 from house_config.profiles_store import save_house_profiles_document
 from house_config.tariffs_store import append_monthly_rate, load_tariffs_document
 from runtime_store.persist_paths import (
@@ -25,9 +25,6 @@ from settings.json_io import read_json_dict, write_json_dict
 
 _LOG = logging.getLogger(__name__)
 
-# Writers that touch components.json and backtesting_scenarios.json in one action
-# (rename / delete of a battery or PV system) must reinit once, after both files are
-# written: a reinit between the two resolves the Live scenario against the stale file.
 _reinit_deferral: ContextVar[list[bool] | None] = ContextVar(
     "house_config_reinit_deferral", default=None
 )
@@ -55,8 +52,6 @@ def deferred_reinit():
     except BaseException as exc:
         _reinit_deferral.reset(token)
         if pending[0]:
-            # A file was written before the failure: the runtime config must follow
-            # the disk. A reinit error is reported with the original one.
             try:
                 config.reinit_config()
             except Exception as reinit_exc:  # noqa: BLE001 — attached to ``exc``
@@ -207,7 +202,6 @@ def list_inverters() -> list[dict]:
     return config.get_inverters()
 
 def _selection_entries(tariffs: dict) -> list[dict]:
-    """Tariffs for the selects; user tariffs (Earnie-TarEd) carry a marker in the label."""
     from house_config.tariffs_store import tariff_display_label
 
     return [{**t, "label": tariff_display_label(t)} for t in tariffs.values()]
@@ -228,11 +222,6 @@ def load_tariffs_catalog_meta() -> dict:
     return meta
 
 def _house_profiles_payload(profile: dict) -> dict:
-    """Everything ``upsert_house_profile`` derives before it writes (no write, no side effect).
-
-    Keys: ``path``, ``payload`` (the document to save), ``components``, ``catalog``,
-    ``catalog_changed`` (components.json would be rewritten), ``consumers``.
-    """
     from house_config.components_store import load_components_document
     from house_config.heating_systems import (
         HEATING_SYSTEMS_KEY,
@@ -251,13 +240,11 @@ def _house_profiles_payload(profile: dict) -> dict:
         profiles = list(raw.get("profiles", []))
     else:
         profiles = []
-    # Optional holiday region: absent rather than "" when not chosen.
     profile = {k: v for k, v in profile.items() if not (k == "region" and not v)}
     profile_id = str(profile.get("id", "")).strip()
     assert_unique_label(profile.get("label"), profiles, exclude_id=profile_id)
     consumers = list(profile.get("consumers") or [])
     assert_unique_labels_in_list(consumers)
-    # The form edits the reference heating system in place (components.json catalog).
     components_path = resolve_components_json_path()
     components = load_components_document(components_path)
     profile, catalog = merge_inline_reference_systems(
@@ -274,7 +261,6 @@ def _house_profiles_payload(profile: dict) -> dict:
         wallboxes_by_id,
     )
 
-    # The EV form edits its fixed wallbox inline (components.json wallboxes[]).
     stored_wallboxes = list(components.get(WALLBOXES_KEY) or [])
     (profile,), wallboxes = route_evs_to_wallboxes([profile], stored_wallboxes)
     normalized = normalize_house_profiles_document(
@@ -283,8 +269,6 @@ def _house_profiles_payload(profile: dict) -> dict:
         wallboxes=wallboxes_by_id({WALLBOXES_KEY: wallboxes}),
     )
     ensure_baseload_not_over_allocated(normalized["profiles"][profile_id])
-    # Replace in place (order decides the default profile of a scenario without
-    # house_profile_id); only a new profile is appended.
     index = next(
         (i for i, p in enumerate(profiles) if p.get("id") == profile["id"]), None
     )
@@ -293,7 +277,6 @@ def _house_profiles_payload(profile: dict) -> dict:
         profiles.append(profile)
     else:
         profiles.insert(index, profile)
-    # Checked again on save; here before the catalog is written.
     assert_reference_systems_unshared({"profiles": profiles})
     payload: dict = {"profiles": profiles}
     plant = raw.get("plant")
@@ -306,8 +289,6 @@ def _house_profiles_payload(profile: dict) -> dict:
         "payload": payload,
         "components": components,
         "catalog": catalog,
-        # Compared in the normalised form the save writes: the form leaves out keys the
-        # save fills in (e.g. a rod part's internal_gain_factor), which is no change.
         "catalog_changed": normalize_heating_systems(catalog)
         != normalize_heating_systems(list(components.get(HEATING_SYSTEMS_KEY) or [])),
         "wallboxes": wallboxes,
@@ -323,12 +304,7 @@ def check_house_profile(profile: dict) -> None:
 
 
 def house_profile_write_pending(profile: dict) -> bool:
-    """Would ``upsert_house_profile(profile)`` change a file? (dry run, nothing written)
-
-    False when ``house_profiles.json`` already holds exactly what the save would
-    write (normalised form) and the heating catalog is unchanged. Used on the
-    first render of a profile so that opening the page does not rewrite the file.
-    """
+    """Would ``upsert_house_profile(profile)`` change a file? (dry run, nothing written)"""
     from house_config.profiles_store import serialize_house_profiles_document
 
     built = _house_profiles_payload(profile)
@@ -382,14 +358,6 @@ def _sync_powerstations_from_live_profile(
     batteries: list,
     profile_label: str = "",
 ) -> str | None:
-    """Rebuild the Powerstation links when ``profile_id`` is the live house profile.
-
-    The runtime reads ``attached_consumer_ids`` against the live profile's consumers
-    (``optimizer.powerstation_live.load_standby_packs``), so only a save of that
-    profile rebuilds them; saving another profile leaves them alone. Returns a German
-    warning for the UI when the saved profile has reserve links but no live profile
-    resolves (nothing synced), else ``None``.
-    """
     from house_config.powerstation import is_powerstation, reserve_links_from_consumers
     from ui.house_config_entities_io import (
         resolve_live_profile_id,
@@ -413,12 +381,7 @@ def _sync_powerstations_from_live_profile(
 
 
 def resync_powerstation_links_from_live_profile() -> str | None:
-    """Rebuild the Powerstation links from the current live house profile.
-
-    Called when the Ist-Szenario points at another house profile. Returns a German
-    warning for the UI when Powerstations exist but no live profile resolves (links
-    unchanged), else ``None``.
-    """
+    """Rebuild Powerstation links from the live house profile; German warning if none resolves, else ``None``."""
     from house_config.components_store import load_components_document
     from house_config.powerstation import is_powerstation
     from ui.house_config_entities_io import (
