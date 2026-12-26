@@ -1,4 +1,4 @@
-"""Config migration registry, planner, and runner (ConfigMigration P1–P2)."""
+"""Import facade of the config migration. Patch points here: ``plan_migration``, ``run_migration``."""
 from __future__ import annotations
 
 from runtime_store.migration.chain import apply_chain

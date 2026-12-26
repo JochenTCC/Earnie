@@ -37,11 +37,10 @@ def _is_placeholder_credential(key: str, value: str) -> bool:
 
 
 def read_loxone_credentials() -> tuple[str, str, str]:
-    """Return ``(ip, user, password)`` from the process environment (normalized)."""
+    """``(ip, user, password)`` from the environment; ip and user trimmed, password as stored."""
     return (
         _normalized_env_value("LOXONE_IP"),
         _normalized_env_value("LOXONE_USER"),
-        # The password as stored: edge spaces and quotes are part of it.
         str(os.getenv("LOXONE_PASS", "")),
     )
 
@@ -64,11 +63,7 @@ def loxone_credentials_configured() -> bool:
 
 
 def loxone_setup_deferred() -> bool:
-    """
-    True wenn Loxone-.env bewusst zurückgestellt ist (Greenfield-Planungsphase).
-
-    Zugangsdaten werden erst bei Live-/Silent-Betrieb oder Merker-Test benötigt.
-    """
+    """True, wenn die Loxone-Zugangsdaten noch nicht verlangt werden (z. B. Greenfield-Planung)."""
     if is_explicit_offline():
         return False
     if loxone_credentials_configured():
@@ -148,7 +143,6 @@ def validate_loxone_credentials(ip: str, user: str, password: str) -> str | None
 
 
 def _dotenv_values_safe(path: str) -> dict:
-    """Read dotenv key/values; empty dict if missing or unreadable (e.g. SMB ACL)."""
     from dotenv import dotenv_values
 
     try:
@@ -243,7 +237,6 @@ def format_loxone_dotenv(ip: str, user: str, password: str) -> str:
 
 
 def _merge_dotenv_content(existing: str | None, updates: dict[str, str]) -> str:
-    """Replace or append KEY=value lines; preserve other lines and comments."""
     pending = dict(updates)
     lines_out: list[str] = []
     source = existing or ""
@@ -313,7 +306,6 @@ def _cleanup_tmp_file(tmp_path: str) -> None:
 
 
 def _atomic_write_dotenv(content: str) -> str:
-    """Atomically write full .env content; returns path."""
     from runtime_store.shadow.mode import is_shadow_config_readonly
 
     if is_shadow_config_readonly():
@@ -349,7 +341,6 @@ def _atomic_write_dotenv(content: str) -> str:
 def _replace_dotenv_verified(
     path: str, tmp_path: str, content: str, backup: str | None
 ) -> None:
-    """Write via ``tmp_path`` and ``os.replace``; read back both, raise ``OSError`` on mismatch."""
     _write_tmp_file(tmp_path, content)
     if _read_text_file(tmp_path) != content:
         raise OSError(
@@ -369,7 +360,6 @@ def _replace_dotenv_verified(
 
 
 def _restore_dotenv_if_changed(path: str, backup: str | None) -> None:
-    """Best effort: put ``backup`` back when the file no longer holds it."""
     if backup is not None and _read_text_file(path) != backup:
         try:
             _restore_dotenv_content(path, backup)
@@ -396,12 +386,7 @@ def upsert_dotenv_keys(updates: dict[str, str]) -> str:
 
 
 def write_loxone_dotenv(ip: str, user: str, password: str) -> str:
-    """
-    Schreibt Loxone-Zugangsdaten atomar nach config/.env (merge-upsert).
-
-    Returns:
-        Pfad der geschriebenen Datei.
-    """
+    """Schreibt die Loxone-Zugangsdaten nach .env und liefert den Pfad; ``ValueError`` bei ungültigen Werten."""
     error = validate_loxone_credentials(ip, user, password)
     if error:
         raise ValueError(error)
@@ -415,12 +400,7 @@ def write_loxone_dotenv(ip: str, user: str, password: str) -> str:
 
 
 def write_ha_dotenv(base_url: str, token: str) -> str:
-    """
-    Schreibt HA base_url/token atomar nach config/.env (merge-upsert).
-
-    Empty token is allowed (Supervisor add-on resolves SUPERVISOR_TOKEN at runtime).
-    Never persist SUPERVISOR_TOKEN itself.
-    """
+    """Schreibt HA base_url/token nach .env (leerer Token erlaubt) und liefert den Pfad."""
     return upsert_dotenv_keys(
         {
             "EHAL_HA_BASE_URL": str(base_url or "").strip(),

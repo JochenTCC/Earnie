@@ -1,17 +1,4 @@
-"""Always-on cycle duration, event and punctuality log (EarlyStart P0).
-
-One JSON line per ``main()`` cycle in ``runtime/cycle_stats.jsonl`` (rolling,
-``RETENTION_DAYS``). Records when the daemon woke up, when the cycle started,
-when the plan was ready (``ready_at``, before holding for the tick), when
-setpoints were written (``writes_done_at``) and how late that was against the
-quarter-hour tick of the slot (``late_by_sec``). With early start (P1) the
-cycle starts ``lead_sec`` before its tick; wake/start delays are measured
-against that planned start. Data modules report network fetches via
-:func:`record_event`.
-
-Independent of the env-gated profiling in ``runtime_store.cycle_timing``.
-Spec: internal doc ``early-start-scheduling`` §5.1, §5.2, §5.6.
-"""
+"""Cycle duration, event and punctuality log. Details: internal doc ``early-start-scheduling``."""
 from __future__ import annotations
 
 import hashlib
@@ -35,7 +22,7 @@ logger = logging.getLogger("cycle_stats")
 
 STATS_FILENAME = "cycle_stats.jsonl"
 RETENTION_DAYS = 7
-# Setpoints written up to this many seconds after the tick still count as on time.
+# [s after the tick]
 ON_TIME_TOLERANCE_SEC = 2.0
 SUMMARY_WINDOWS = (("24 h", timedelta(hours=24)), ("7 d", timedelta(days=7)))
 
@@ -49,8 +36,6 @@ EVENT_WEATHER_FETCH = "weather_fetch"
 EVENT_PRICE_FEATURE_REFRESH = "price_feature_refresh"
 EVENT_DAY_AHEAD_FETCH = "day_ahead_fetch"
 
-# Same label as optimizer.run_trigger.TRIGGER_QUARTER_HOUR. Not imported: data modules
-# import this module at top level, and the optimizer package import is heavy.
 TRIGGER_QUARTER_HOUR = "quarter_hour"
 
 _active: ContextVar["CycleStats | None"] = ContextVar("earnie_cycle_stats", default=None)
@@ -78,7 +63,6 @@ def _cpu_model() -> str:
         for line in cpuinfo.read_text(encoding="utf-8", errors="replace").splitlines():
             if line.lower().startswith("model name"):
                 return line.split(":", 1)[1].strip()
-            # ARM has no model name: the core type tells a Raspberry Pi 4 from a Pi 5.
             if line.lower().startswith("cpu part"):
                 return f"{platform.machine()} {line.split(':', 1)[1].strip()}"
     return platform.processor() or platform.machine()
@@ -99,11 +83,7 @@ def _solver_label() -> str:
 
 @lru_cache(maxsize=1)
 def platform_info() -> dict:
-    """Hardware/runtime fingerprint; ``id`` changes when the compute platform does.
-
-    Hostname is left out on purpose: Docker gives every recreated container a new one.
-    The Earnie version is recorded per cycle, not in the fingerprint.
-    """
+    """Hardware/runtime info with a short ``id`` of the compute platform."""
     info = {
         "cpu": _cpu_model(),
         "cpus": os.cpu_count(),
@@ -130,20 +110,16 @@ class CycleStats:
     writes_done_at: datetime | None = None
     horizon_slots: int | None = None
     events: list[str] = field(default_factory=list)
-    # Solver time of the plan and whether a solve ended at its time limit (``None``: no solve).
+    # solver time [s] and time limit hit; None: no solve
     milp_sec: float | None = None
     milp_limit_hit: bool | None = None
-    # True only when the caller passed a tick this cycle was planned for.
     scheduled: bool = False
 
     def __post_init__(self) -> None:
-        # Captured before the slot fill-in below: an omitted tick is not a
-        # punctuality sample (first cycle after start, early start off, stale tick).
         self.scheduled = self.tick is not None
         if self.tick is None:
             from optimizer.schedule import quarter_hour_slot_start
 
-            # No early start: the cycle computes for the slot it runs in.
             self.tick = quarter_hour_slot_start(self.started_at)
 
     @property
@@ -196,8 +172,6 @@ class CycleStats:
 
 
 class _EventCollector:
-    """Collects ``record_event`` calls outside a cycle (prefetch)."""
-
     def __init__(self) -> None:
         self.events: list[str] = []
 
@@ -218,7 +192,6 @@ def collect_events() -> Iterator[list[str]]:
 
 
 def _clock_skew_sec() -> float | None:
-    """Host clock offset vs. HTTP Date headers (+ = local clock behind); warns if large."""
     from runtime_store import clock_skew
 
     estimate = clock_skew.current_estimate()
@@ -276,11 +249,7 @@ def cycle_stats_session(
     tick: datetime | None = None,
     lead_sec: float = 0.0,
 ) -> Iterator[CycleStats]:
-    """Track one ``main()`` cycle and append its record when it ends.
-
-    ``tick`` is the slot start an early-started cycle plans for (``None``: the
-    slot the cycle starts in); ``lead_sec`` is how early it was scheduled.
-    """
+    """Track one ``main()`` cycle and append its record at the end; ``lead_sec`` [s] before ``tick``."""
     stats = CycleStats(
         trigger=trigger,
         started_at=datetime.now(),
@@ -315,13 +284,7 @@ def append_record(record: dict, *, path: Path | None = None) -> None:
 
 
 def load_records(path: Path | None = None) -> list[dict]:
-    """Return the readable records; unreadable lines are skipped with a WARNING.
-
-    A line is unreadable when it is not JSON, not an object or has no parseable
-    ``tick`` (e.g. a write cut off by a power loss). Decided 2026-11-28: skip and
-    name count + line numbers, so one bad line can't stop every cycle; the next
-    prune rewrites the file without it.
-    """
+    """Readable records; unreadable lines are skipped with a WARNING, no file gives ``[]``."""
     source = path or stats_path()
     if not source.is_file():
         return []
@@ -349,7 +312,6 @@ def load_records(path: Path | None = None) -> list[dict]:
 
 def _parse_record(line: str) -> dict | None:
     try:
-        # NUL bytes of a write cut off by a power loss; the record behind them is whole.
         row = json.loads(line.lstrip("\0"))
     except ValueError:
         return None
@@ -363,10 +325,6 @@ def _parse_record(line: str) -> dict | None:
 
 
 def _prune_if_due(path: Path, *, now: datetime) -> None:
-    """Drop records older than ``RETENTION_DAYS``; rewrite at most once per day.
-
-    Unreadable lines are dropped by the rewrite (``load_records`` logs them).
-    """
     with path.open("r", encoding="utf-8") as fh:
         first = fh.readline().strip()
     if not first:

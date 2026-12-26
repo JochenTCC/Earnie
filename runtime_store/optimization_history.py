@@ -1,8 +1,4 @@
-"""
-optimization_history.py – Persistierte Produktiv-Optimierungen (main.py) für die App.
-
-Läufe: runtime/optimization_history.jsonl (JSONL; monthly rotation, max 12 archives).
-"""
+"""Persistierte Produktiv-Optimierungen (main.py) für die App: ``runtime/optimization_history.jsonl``."""
 from __future__ import annotations
 
 import json
@@ -39,22 +35,14 @@ logger = logging.getLogger(__name__)
 from runtime_store.env_vars import read_runtime_path
 
 HISTORY_FILENAME = "optimization_history.jsonl"
-# Module attrs are patchable in tests; init via persist_paths so EARNIE_ENV_PATH
-# alone resolves to {ENV_PATH}/runtime (not cwd-relative "runtime/").
+# Patch points: RUNTIME_DIR, HISTORY_FILE.
 RUNTIME_DIR = persist_runtime_dir()
 HISTORY_FILE = os.path.join(RUNTIME_DIR, HISTORY_FILENAME)
 
-# Parsed rows kept for the next page run: about four days. The whole history does not fit
-# into memory (over 1 GB a year per process), so never cache more than a few windows.
-# Callers get the nested objects of these rows and must not change them.
 ROW_CACHE_MAX = 400
 _ROW_CACHE: OrderedDict[tuple[str, tuple[int, int], int], dict[str, Any]] = OrderedDict()
-# Lines already reported as unreadable (file, position): every window read meets them again.
 _REPORTED_BROKEN: set[tuple[tuple[int, int], int]] = set()
-# The daemon's SoC check looks at the last 8 cycles; a few more keep it safe when the last
-# lines are out of order.
 RECENT_ROWS = 16
-# Metadata that ``stamp_payload`` writes first: the instant without parsing the whole line.
 _LINE_HEAD_RE = re.compile(
     rb'^\{"schema_version": \d+, "written_at": "[^"]*", "written_at_utc": "([^"]+)"'
 )
@@ -90,12 +78,12 @@ def _ensure_parent_dir(path: str) -> None:
 
 
 def resolved_runtime_dir() -> str:
-    """Active runtime dir (ENV_PATH / RUNTIME_PATH); honors test monkeypatch of RUNTIME_DIR."""
+    """Active runtime directory (module attribute ``RUNTIME_DIR``)."""
     return RUNTIME_DIR
 
 
 def history_file_path() -> str:
-    """Active history JSONL path; honors test monkeypatch of HISTORY_FILE."""
+    """Active history JSONL path (module attribute ``HISTORY_FILE``)."""
     return HISTORY_FILE
 
 
@@ -105,16 +93,12 @@ def history_archive_paths() -> list[str]:
 
 
 class HistoryReadError(OSError):
-    """``optimization_history.jsonl`` (or an archive) exists but cannot be read.
-
-    The pages show it with its cause (``ui.history_read_error``); the daemon logs it.
-    """
+    """``optimization_history.jsonl`` (or an archive) exists but cannot be read."""
 
 
 def _clear_jsonl_history_cache() -> None:
     global _LINE_INDEX, _ROW_CACHE_GENERATION
     with _HISTORY_LOCK:
-        # A new generation: caches built from the old index must not match the new one.
         _LINE_INDEX = HistoryLineIndex(_line_time, _LINE_INDEX.generation + 1)
         _ROW_CACHE_GENERATION = _LINE_INDEX.generation
         _ROW_CACHE.clear()
@@ -160,7 +144,6 @@ def _parse_timestamp(value: str | None) -> datetime | None:
 
 
 def _entry_completed_at(clean: dict[str, Any]) -> datetime | None:
-    """Zeitstempel eines JSONL-Eintrags (completed_at, sonst written_at)."""
     completed = _parse_timestamp(clean.get("completed_at"))
     if completed is not None:
         return completed
@@ -199,9 +182,6 @@ def _row_from_json_entry(entry: dict[str, Any]) -> dict[str, Any] | None:
     completed = _entry_completed_at(entry)
     if completed is None:
         return None
-    # The instant (``written_at_utc``, else the naive host clock): ``strip_metadata`` drops
-    # ``written_at_utc``, so the replay entry carries it as an aware ``completed_at``.
-    # ``None`` for an old naive time inside the repeated autumn hour (no slot).
     instant = log_entry_instant(entry)
     clean = strip_metadata(entry)
     mode = int(clean.get("mode", 0))
@@ -231,7 +211,6 @@ def _row_from_json_entry(entry: dict[str, Any]) -> dict[str, Any] | None:
 
 
 def _history_paths_to_load() -> list[str]:
-    """Active file (if present) plus archives, oldest archive first then active."""
     path = history_file_path()
     paths = list(list_rotated_siblings(path))
     if os.path.isfile(path):
@@ -240,12 +219,10 @@ def _history_paths_to_load() -> list[str]:
 
 
 def _parse_line(line: bytes, path: str, line_no: int) -> dict[str, Any] | None:
-    """The entry of one line; ``line_no`` 0: a broken line is not reported."""
     text = line.strip()
     if not text:
         return None
     try:
-        # NUL bytes of a write cut off by a power loss; the entry behind them is whole.
         entry = json.loads(text.lstrip(b"\0"))
     except ValueError as exc:
         if line_no:
@@ -257,7 +234,6 @@ def _parse_line(line: bytes, path: str, line_no: int) -> dict[str, Any] | None:
 
 
 def _line_time(line: bytes, path: str, line_no: int) -> tuple[float, bool] | None:
-    """Sort time of a line and whether it has a clear instant; ``None`` without an entry."""
     head = _LINE_HEAD_RE.match(line)
     if head is not None and line.endswith((b"}\n", b"}\r\n")):
         instant = parse_utc_instant(head.group(1).decode("utf-8"))
@@ -282,16 +258,13 @@ def _read_error(path: str, exc: OSError) -> HistoryReadError:
 
 
 def _refreshed_index() -> HistoryLineIndex:
-    """The line index, up to date with the files (call with ``_HISTORY_LOCK`` held)."""
     global _ROW_CACHE_GENERATION
     try:
         _LINE_INDEX.refresh(_history_paths_to_load())
     except OSError as exc:
-        # Fail loud: the pages show the cause instead of "no data" (review 2026-11-30).
         raise _read_error(exc.filename or history_file_path(), exc) from exc
     finally:
         if _LINE_INDEX.generation != _ROW_CACHE_GENERATION:
-            # Known lines may have changed: rows parsed before are no longer safe.
             _ROW_CACHE.clear()
             _ROW_CACHE_GENERATION = _LINE_INDEX.generation
     return _LINE_INDEX
@@ -304,7 +277,7 @@ def history_generation() -> int:
 
 
 class _HistoryFileMoved(Exception):
-    """A history file was rotated between indexing and reading."""
+    """A history file was replaced or removed while being read."""
 
 
 def _row_at(handle, ref: LineRef) -> dict[str, Any] | None:
@@ -344,7 +317,6 @@ def _read_missing_rows(refs: Iterable[LineRef]) -> dict[LineRef, dict[str, Any]]
 
 
 def _rows_for_refs(refs: list[LineRef]) -> list[dict[str, Any]]:
-    """Parsed rows of these lines; the newest ones stay in the small row cache."""
     cached = {ref: row for ref in refs if (row := _ROW_CACHE.get(_cache_key(ref))) is not None}
     fresh = _read_missing_rows(ref for ref in refs if ref not in cached)
     rows = {**cached, **fresh}
@@ -364,7 +336,6 @@ def _cache_key(ref: LineRef) -> tuple[str, tuple[int, int], int]:
 def _rows_between(
     start: float = float("-inf"), end: float = float("inf"), *, clear_only: bool = False
 ) -> list[dict[str, Any]]:
-    """Rows with ``start <= sort time < end`` (Unix time), oldest first."""
     with _HISTORY_LOCK:
         try:
             return _rows_for_refs(_refreshed_index().select(start, end, clear_only=clear_only))
@@ -379,7 +350,6 @@ def _rows_between(
 
 
 def _last_rows_of_file(path: str, limit: int) -> list[dict[str, Any]]:
-    """Up to ``limit`` rows from the end of one file, last one first."""
     rows: list[dict[str, Any]] = []
     try:
         for line in iter_lines_from_end(path):
@@ -390,7 +360,6 @@ def _last_rows_of_file(path: str, limit: int) -> list[dict[str, Any]]:
             if row is not None:
                 rows.append(row)
     except FileNotFoundError:
-        # Rotated away between listing and reading: the file is gone, not unreadable.
         logger.info("optimization_history: %s beim Lesen nicht mehr vorhanden.", path)
     except OSError as exc:
         raise _read_error(path, exc) from exc
@@ -398,10 +367,7 @@ def _last_rows_of_file(path: str, limit: int) -> list[dict[str, Any]]:
 
 
 def recent_history_rows(limit: int = RECENT_ROWS) -> list[dict[str, Any]]:
-    """The last ``limit`` logged rows, oldest first, read from the end of the files.
-
-    For the daemon: it needs the last cycles only and keeps no index of the history.
-    """
+    """The last ``limit`` logged rows, oldest first."""
     rows: list[dict[str, Any]] = []
     for path in reversed(_history_paths_to_load()):
         if len(rows) >= limit:
@@ -411,7 +377,6 @@ def recent_history_rows(limit: int = RECENT_ROWS) -> list[dict[str, Any]]:
 
 
 def _row_sort_instant(row: dict[str, Any]) -> datetime:
-    """The row's instant; an old naive time in the repeated hour sorts as its first pass."""
     instant = row.get("_instant")
     if instant is not None:
         return instant
@@ -426,7 +391,6 @@ def row_instant(row: dict[str, Any]) -> datetime:
 
 
 def _sorted_history_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Sort JSONL rows by their instant, ascending (both passes of the repeated hour in order)."""
     return sorted(rows, key=_row_sort_instant)
 
 
@@ -463,7 +427,6 @@ def _planning_zone() -> ZoneInfo:
 
 
 def _window_bound(moment: datetime) -> datetime:
-    """A window bound as aware time; a naive bound is a planning-local slot time."""
     return align_to_planning_timezone(moment, config.get_planning_timezone())
 
 
@@ -471,11 +434,7 @@ def load_replay_entries_between(
     window_start: datetime,
     window_end: datetime,
 ) -> list[dict[str, Any]]:
-    """Produktiv-Einträge mit completed_at in [window_start, window_end) (JSONL only).
-
-    Compared by instant (``_instant``); an old naive entry inside the repeated autumn hour has
-    none and is left out (it gets no slot either).
-    """
+    """Produktiv-Einträge mit completed_at in [window_start, window_end) (JSONL only)."""
     start = _window_bound(window_start).timestamp()
     end = _window_bound(window_end).timestamp()
     rows = _rows_between(start, end, clear_only=True)
@@ -485,11 +444,7 @@ def load_replay_entries_between(
 def iter_replay_entries_between(
     window_start: datetime, window_end: datetime
 ) -> Iterator[dict[str, Any]]:
-    """As :func:`load_replay_entries_between`, but a long window is read day by day.
-
-    For readers that keep only a small part of each entry: 28 days of full entries take
-    over 100 MB.
-    """
+    """Like :func:`load_replay_entries_between`, yielded one by one over a long window."""
     start = _window_bound(window_start).astimezone(timezone.utc)
     end = _window_bound(window_end).astimezone(timezone.utc)
     while start < end:
@@ -508,7 +463,7 @@ def earliest_replay_completed_at() -> datetime | None:
 
 
 def logged_soc_percent(row: dict[str, Any]) -> float | None:
-    """Geloggter ESS-SoC einer Historien-Zeile."""
+    """Geloggter ESS-SoC [%] einer Historien-Zeile; ``None`` ohne Wert."""
     soc = row["_raw"].get("soc_percent")
     return None if soc is None else float(soc)
 
@@ -526,13 +481,7 @@ class ProductionLogSourceInfo:
 
 
 def describe_production_log_source() -> ProductionLogSourceInfo:
-    """
-    Beschreibt, welche Datei die UI für den Produktiv-Log liest.
-
-    Nutzt die gleichen Modul-Pfade wie die Loader (``HISTORY_FILE`` / ``RUNTIME_DIR``),
-    die über ``persist_paths.runtime_dir()`` initialisiert werden (``EARNIE_ENV_PATH``
-    oder ``EARNIE_RUNTIME_PATH``).
-    """
+    """Beschreibt, welche Datei die UI für den Produktiv-Log liest."""
     runtime_dir = os.path.abspath(resolved_runtime_dir())
     history_file = os.path.abspath(history_file_path())
     history_exists = os.path.isfile(history_file)

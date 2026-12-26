@@ -1,12 +1,4 @@
-"""Anonymous session counter of the Streamlit Community Cloud demo.
-
-With ``EARNIE_CLOUD_DEMO=1`` every new browser session sends one POST
-``{"v": 1}`` to ``earnie-server`` (``/demo-session``). The request comes from the
-Streamlit server process, not from the visitor's browser: no install ID, no
-configuration, no visitor IP. No consent dialog (maintainer decision 2026-11-09:
-the count is anonymous); the demo's welcome note says so. ``EARNIE_USAGE_PING=off``
-stops it like the install ping. Contract: ``docs/workflow/usage-ping.md``.
-"""
+"""Anonymous session counter of the cloud demo. Contract: ``docs/workflow/usage-ping.md``."""
 from __future__ import annotations
 
 import logging

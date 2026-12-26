@@ -1,8 +1,4 @@
-"""Step dm4.ehal_http_port — rename system.ehal_loxone_http_port (Binding Lx3).
-
-Detect-based: packs that still store the Loxone-prefixed key get
-``system.ehal_http_port``. Loaders also alias-read the old key until migrated.
-"""
+"""Step dm4.ehal_http_port: rename ``system.ehal_loxone_http_port`` to ``system.ehal_http_port``."""
 from __future__ import annotations
 
 import copy

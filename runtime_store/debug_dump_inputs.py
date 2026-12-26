@@ -94,7 +94,6 @@ def write_inputs_to_zip(archive: zipfile.ZipFile) -> list[str]:
     written: list[str] = []
     for source_path, archive_name in iter_input_files():
         if archive_name.endswith(".json"):
-            # Support packages leave the machine: no passwords or tokens from config files.
             archive.writestr(archive_name, _redacted_json_text(source_path))
         else:
             archive.write(source_path, arcname=archive_name)

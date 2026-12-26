@@ -1,10 +1,4 @@
-"""Step dm5.vat_deductible — house-profile VAT flag (D3a), written explicitly as ``false``.
-
-Every profile without ``vat_deductible`` gets ``false`` ("the operator cannot deduct input
-VAT"), the documented schema default. The code does not read the flag until the VAT model
-lands; the step only makes the field visible in every pack of the 2.8 wizard run (SUSI P6
-step). Decision memo: internal doc ``data-model-stability-decisions`` § D3.
-"""
+"""Step dm5.vat_deductible: write the house-profile flag ``vat_deductible`` as ``false``."""
 from __future__ import annotations
 
 import copy

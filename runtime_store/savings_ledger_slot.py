@@ -1,8 +1,4 @@
-"""Savings ledger: slot engine (one closed slot vs. the shadow plant) and the day replay.
-
-Split from ``runtime_store.savings_ledger`` (KPI refactor); that module re-exports these
-names. Sign conventions and spec references: see ``runtime_store.savings_ledger``.
-"""
+"""Savings ledger: slot engine (closed slot vs. shadow plant) and day replay."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -19,22 +15,13 @@ from optimizer.slot_duration import DEFAULT_DT_H, validate_dt_h
 from runtime_store.power_interval_sampler import MIN_SAMPLE_COUNT_FOR_MEAN
 
 
-# 3 (decided 2026-11-19, maintainer): v2 with the plant battery over all house batteries in the
-# shadow plant (spec § 3, § 9 item 15). Houses with one battery book the same as v2, but every
-# chain restarts once.
-# 4 (decided 2026-11-24, maintainer): the shadow plant runs the plan battery's limits of each
-# slot's cycle (live charge/discharge limits, virtual reserve floor; spec § 3, § 9 item 16),
-# as the cycle's baselines do. Every chain restarts once.
-# 5 (decided 2026-12-23, maintainer): v4 without the virtual reserve floor: a plant without
-# Earnie has no virtual reserve (spec § 3, § 9 item 17). Every chain restarts once.
 SAVINGS_V = 5
 
 
-# First version with the day replay (flex re-timing, spec § 7); ``SAVINGS_V`` reaches it in Ledger P9d.
 SAVINGS_V_REPLAY = 2
 
 
-# Sources a slot may have per plant channel (spec § 4): energy counters exist for pv and grid only.
+# Sources a slot may have per plant channel.
 _SOURCE_MEAN = "mean"
 
 
@@ -71,7 +58,7 @@ SKIP_DEAD_TELEMETRY = "dead_telemetry"
 SKIP_ERROR = "error"
 
 
-# Slots of the day that were never booked (counted only at the day close, spec § 4).
+# Slots of the day that were never booked.
 SKIP_BEFORE_CHAIN = "before_chain"
 
 
@@ -113,28 +100,14 @@ def _sources_allowed(sources: Any) -> bool:
 
 
 def ledger_house_kw(closed: dict[str, Any]) -> float:
-    """House load the ledger books for a counted slot (spec § 4).
-
-    All means: the logged ``house_kw``. With an energy counter on pv or grid the logged
-    value is a sample mean that no longer fits the counter deltas, and the shadow
-    plant would see another load than the real one. The balance
-    ``pv + grid + battery`` keeps the load equal on both sides.
-    """
+    """House load [kW] the ledger books for a counted slot."""
     if _has_counter_source(closed):
         return float(closed["pv_kw"]) + float(closed["grid_kw"]) + float(closed["battery_kw"])
     return float(closed["house_kw"])
 
 
 def slot_skip_reason(closed: dict[str, Any] | None) -> str | None:
-    """Why a ``closed_interval`` does not count, or ``None`` when it does.
-
-    A slot counts when it is present, has at least ``MIN_SAMPLE_COUNT_FOR_MEAN``
-    samples (same bar as "Ist bisher"), pv and grid are slot means or energy
-    counters, battery and house are slot means, and the powers the slot needs are
-    present (``battery_kw`` too with a counter, see ``ledger_house_kw``). A slot whose
-    plant powers all read exactly zero is a meter outage (``is_dead_telemetry_snapshot``,
-    as the history chart treats it) and does not count either.
-    """
+    """Why a ``closed_interval`` does not count, or ``None`` when it does."""
     if not isinstance(closed, dict) or not closed:
         return SKIP_MISSING
     try:
@@ -162,13 +135,7 @@ def slot_skip_reason(closed: dict[str, Any] | None) -> str | None:
 
 
 def shadow_battery_params(battery_params: dict | list[dict] | None) -> dict:
-    """Battery the shadow plant runs: one ESS as is; several as the plant battery of the
-    optimized run and the baselines (``plant_battery_params``; spec § 3).
-
-    ``battery_params`` are the house-balance batteries
-    (``optimizer.sim_horizon_chart_soc.house_balance_batteries``); the caller filters them,
-    because this module reads no config.
-    """
+    """Battery of the shadow plant: one ESS as is, several combined; raises without battery."""
     batteries = coerce_battery_params_list(battery_params)
     if not batteries:
         raise ValueError("savings ledger: no house battery parameters for the shadow plant")
@@ -181,15 +148,7 @@ _SOC_EDGES = ("start", "end")
 
 
 def with_plant_soc(closed: dict[str, Any] | None, batteries: list[dict]) -> dict[str, Any] | None:
-    """``closed`` with ``soc_start_percent`` / ``soc_end_percent`` of the plant battery.
-
-    The sampler logs the SoC of the first house battery there. With one house battery that is
-    the plant's and ``closed`` is returned as is. With several (``batteries``: the
-    house-balance batteries) the plant SoC is the energy-weighted SoC of the battery maps
-    ``soc_<edge>_percent_by_ess``. When a map is missing or lacks a battery, the plant SoC of
-    that edge is unknown and the key is removed: the ledger treats the slot as one without
-    SoC (a chain start waits for the next slot, the day close carries the correction).
-    """
+    """``closed`` with plant SoC [%]; with several batteries a copy, unknown SoC keys removed."""
     if not isinstance(closed, dict) or len(batteries) < 2:
         return closed
     out = dict(closed)
@@ -221,15 +180,6 @@ def _shadow_step(
     dt: float,
     limits: dict[str, float] | None = None,
 ) -> tuple[float | None, float, float]:
-    """``(soc_next, battery_kw, grid_kwh)`` of the shadow plant in one slot.
-
-    With a battery: vendor mode on the load plus standby, under ``limits``: the plan
-    battery's limits of the slot's cycle (``shadow_battery_limits`` of its log entry; v4,
-    spec § 3). ``None``: a log entry from before v4, the configured battery's own limits.
-    Without a battery (v2, spec § 7): ``grid = load - pv`` and no SoC. The causal step and
-    the day replay share this function, so a replay on the logged timing gives the causal
-    slots to the bit.
-    """
     from optimizer.sim_baseline import limited_vendor_step
 
     if battery_params is None:
@@ -251,15 +201,7 @@ def advance_slot(
     dt_h: float = DEFAULT_DT_H,
     shadow_limits: dict[str, float] | None = None,
 ) -> LedgerSlot:
-    """Price one closed slot with and without Earnie and step the shadow battery.
-
-    ``battery_params`` is the shadow battery (``shadow_battery_params``); ``None`` (with
-    ``shadow_soc`` ``None``) is a house without battery, v2 only. ``shadow_limits``: the
-    plan battery's limits of the slot's cycle (``_shadow_step``).
-    ``k_act_cent`` / ``k_push_cent`` are the buy and sell prices of that slot's
-    cycle. A slot that does not count (``slot_skip_reason``) is skipped on both
-    sides: zero cost, shadow SoC unchanged, ``skip_reason`` set.
-    """
+    """``LedgerSlot`` of one slot with and without Earnie; a skipped slot is zero and keeps the SoC."""
     dt = validate_dt_h(dt_h)
     reason = slot_skip_reason(closed)
     if reason is not None:
@@ -312,16 +254,7 @@ def replay_day(
     dt_h: float,
     fuel_eur_per_slot: list[float] | None = None,
 ) -> tuple[tuple[dict[str, Any], ...], float | None]:
-    """Shadow plant over one day's slot rows from ``start_soc``; returns the replayed rows and the end SoC.
-
-    ``flex_retimed_kw`` (one dict per row, kW per consumer) replaces each consumer's delivered
-    power: ``house_without = house + sum(retimed - delivered)`` per counted slot (plan § 1).
-    ``None`` keeps the logged timing, which gives the causal slots to the bit.
-    ``fuel_eur_per_slot`` adds the fuel the shadow plant buys for a rod's heat to that slot's
-    ``cost_without_eur`` (plan § 4.4), so the slots still add up to the row. Skipped rows stay
-    zero and keep the SoC. A counted row without ``house_kwh``, ``pv_kwh`` or the prices raises
-    ``KeyError`` (a row from before Ledger P9b; v2 starts a new chain, so none reaches here).
-    """
+    """(replayed slot rows, end SoC [%]) of the shadow plant over one day from ``start_soc``."""
     if flex_retimed_kw is not None and len(flex_retimed_kw) != len(slots):
         raise ValueError(f"savings ledger replay: {len(flex_retimed_kw)} flex rows for {len(slots)} slots")
     if fuel_eur_per_slot is not None and len(fuel_eur_per_slot) != len(slots):

@@ -1,6 +1,4 @@
-"""
-chart_debug_capture.py – Chart-Payload und Kompatibilitaets-API fuer Debug-Dumps.
-"""
+"""chart_debug_capture.py – Chart-Payload und Kompatibilitaets-API fuer Debug-Dumps."""
 from __future__ import annotations
 
 import json
@@ -19,7 +17,6 @@ from runtime_store.debug_dump_inputs import collect_dump_context
 from runtime_store.live_optimization_debug import _json_safe
 from runtime_store import run_state
 
-# Legacy alias; new dumps use schema v3 via debug_dump_archive.
 CAPTURE_SCHEMA_VERSION = 1
 
 
@@ -152,11 +149,7 @@ def build_chart_section(
     chart1_plotly_json: str | None,
     live_power_capture: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Chart payload nested under manifest['chart'] (schema v3).
-
-    ``live_power_capture``: read source/backend/error and push state per power
-    signal (``integrations.live_power_capture``); ``None`` when not captured.
-    """
+    """Chart payload nested under manifest['chart'], JSON-safe."""
     return _json_safe(
         {
             "live_soc_percent": current_soc,
@@ -195,11 +188,7 @@ def build_capture_payload(
     session_meta: dict[str, Any] | None,
     chart1_plotly_json: str | None,
 ) -> dict[str, Any]:
-    """
-    Serialisiert Chart-Zustand.
-
-    Schema-v3-Form mit dump_type/chart; Tests und Replay nutzen normalize_manifest.
-    """
+    """Serialisiert den Chart-Zustand als Dump-Manifest; Chart-Schlüssel zusätzlich auf oberster Ebene."""
     dump_context = collect_dump_context()
     chart = build_chart_section(
         bundle,
@@ -218,7 +207,6 @@ def build_capture_payload(
             "resolved_paths": dump_context["resolved_paths"],
             "chart": chart,
             "meta": {"title": "", "symptom": "", "case_id": ""},
-            # Flat aliases for older test helpers still reading top-level keys.
             **chart,
         }
     )

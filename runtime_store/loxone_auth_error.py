@@ -1,4 +1,4 @@
-"""Persisted Loxone HTTP auth failure for main.py gate and Streamlit banner."""
+"""Persisted Loxone HTTP auth failure for the main.py gate and the Streamlit banner."""
 from __future__ import annotations
 
 import json

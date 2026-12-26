@@ -1,9 +1,4 @@
-"""
-file_metadata.py – Gemeinsame Metadaten für persistierte JSON-Dateien (Phase 1).
-
-schema_version: Dateiformat (nur bei Strukturänderungen erhöhen)
-written_by_app_version: App-Release, das die Datei geschrieben hat
-"""
+"""file_metadata.py – Gemeinsame Metadaten für persistierte JSON-Dateien."""
 from __future__ import annotations
 
 from datetime import datetime, timezone
@@ -38,8 +33,6 @@ def stamp_payload(payload: dict[str, Any], *, schema_version: int) -> dict[str, 
     return {
         "schema_version": schema_version,
         "written_at": datetime.now().isoformat(timespec="seconds"),
-        # The instant: ``written_at`` cannot tell the two passes of the repeated autumn hour
-        # apart (``runtime_store.log_slot_time``).
         "written_at_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "written_by_app_version": __version__,
         **clean,
@@ -52,10 +45,7 @@ def strip_metadata(raw: dict[str, Any]) -> dict[str, Any]:
 
 
 def read_schema_version(raw: dict[str, Any], *, default: int = 0) -> int:
-    """
-    Liest die Schema-Version; akzeptiert legacy-Feld 'version'.
-    Fehlt beides, wird default zurückgegeben (0 = unversioniert/legacy).
-    """
+    """Schema-Version (``schema_version`` oder ``version``); fehlt oder ungültig: ``default``."""
     for key in ("schema_version", "version"):
         if key not in raw:
             continue

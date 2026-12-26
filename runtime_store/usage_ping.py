@@ -1,11 +1,4 @@
-"""Opt-in anonymous usage ping client (UsagePing P1–P3).
-
-State lives in ``runtime/usage_ping.json``. Nothing is sent unless consent is
-``on`` and ``EARNIE_USAGE_PING`` is not ``off``, and never in the Streamlit
-Community Cloud demo (``EARNIE_CLOUD_DEMO=1``: each browser session has its own
-empty ``runtime/``, so an install ID would count every visit as a new install).
-See ``docs/workflow/usage-ping.md``.
-"""
+"""Opt-in anonymous usage ping client (``docs/workflow/usage-ping.md``)."""
 from __future__ import annotations
 
 import errno
@@ -40,7 +33,6 @@ TIMEOUT_SEC = 5.0
 RETRY_AFTER = timedelta(hours=1)
 _STATE_REPLACE_ATTEMPTS = 5
 _STATE_REPLACE_SLEEP_SEC = 0.02
-# Cross-process lock around read-modify-write of the state (daemon thread vs. UI process).
 _STATE_LOCK_TIMEOUT_SEC = 10.0
 _STATE_LOCK_POLL_SEC = 0.02
 
@@ -85,7 +77,7 @@ def _ensure_parent(path: str) -> None:
 def _atomic_replace_unavailable(exc: OSError) -> bool:
     if getattr(exc, "errno", None) in (13, 16):
         return True
-    # WinError 5 = access denied; 32 = sharing violation (AV / concurrent open).
+    # WinError 5 = access denied; 32 = sharing violation
     return getattr(exc, "winerror", None) in (5, 32)
 
 
@@ -122,7 +114,7 @@ def load_state() -> dict[str, Any]:
 
 
 def save_state(state: dict[str, Any]) -> None:
-    """Atomically write usage-ping state (SMB/Windows fallback)."""
+    """Write the usage-ping state by atomic replace; writes directly when the replace is refused."""
     path = usage_ping_state_file()
     tmp = f"{path}.tmp"
     with _state_lock:
@@ -153,8 +145,7 @@ def save_state(state: dict[str, Any]) -> None:
                     pass
 
 
-# errno of a lock another process holds (flock: EWOULDBLOCK / EAGAIN, msvcrt: EACCES /
-# EDEADLOCK); any other OSError (no lock support on the mount) is raised at once.
+# errno values of a lock held by another process
 _LOCK_BUSY_ERRNOS = frozenset(
     {errno.EAGAIN, errno.EWOULDBLOCK, errno.EACCES, getattr(errno, "EDEADLOCK", errno.EDEADLK)}
 )
@@ -162,12 +153,7 @@ _LOCK_BUSY_ERRNOS = frozenset(
 
 @contextmanager
 def state_update_lock() -> Iterator[None]:
-    """Hold the cross-process lock for one read-modify-write of the usage-ping state.
-
-    Every writer loads and saves inside this block, so a writer in another process (UI
-    opt-out vs. daemon ping) never restores fields from a stale copy. Not reentrant: do
-    not nest. Raises ``TimeoutError`` when the lock is not free within the timeout.
-    """
+    """Cross-process lock for one read-modify-write of the state; not reentrant, ``TimeoutError`` when busy."""
     path = f"{usage_ping_state_file()}.lock"
     _ensure_parent(path)
     deadline = time.monotonic() + _STATE_LOCK_TIMEOUT_SEC
@@ -178,7 +164,6 @@ def state_update_lock() -> Iterator[None]:
                 break
             except OSError as exc:
                 if exc.errno not in _LOCK_BUSY_ERRNOS:
-                    # Not "held by another process" (e.g. a mount without locks): say so.
                     raise
                 if time.monotonic() >= deadline:
                     raise TimeoutError(
@@ -197,11 +182,7 @@ def is_kill_switch_off() -> bool:
 
 
 def set_consent(value: Literal["on", "off"], *, now: datetime | None = None) -> dict[str, Any]:
-    """Opt in (mint install ID) or opt out (wipe install ID).
-
-    On opt-in, recomputes live-plant Earnie-Points immediately (config-based; no
-    optimisation cycle required). Wire schema stays v1 until ``stage`` is ``live``.
-    """
+    """Opt in (creates the install ID) or out (deletes it); returns the state."""
     stamp = _utc_now(now)
     with state_update_lock():
         state = load_state()
@@ -228,7 +209,7 @@ def set_consent(value: Literal["on", "off"], *, now: datetime | None = None) -> 
 
 
 def set_highest_stage(stage: Stage) -> dict[str, Any]:
-    """Raise stored stage monotonically (explorer → live). For UsagePing P2."""
+    """Raise the stored stage, never lower it (explorer → live); returns the state."""
     if stage not in VALID_STAGES:
         raise ValueError(f"invalid stage: {stage!r}")
     with state_update_lock():
@@ -261,7 +242,6 @@ def _is_plain_int(value: object) -> bool:
 
 
 def _points_fields(data: dict[str, Any], stage: str) -> dict[str, int]:
-    """``points`` / ``points_v`` for schema v2; empty (v1) unless live with points in state."""
     if stage != "live" or ("points" not in data and "points_v" not in data):
         return {}
     points = data.get("points")
@@ -331,13 +311,6 @@ def _should_attempt(state: dict[str, Any], now: datetime) -> bool:
 
 
 def _record_send_result(install_id: str, stamp: datetime, *, sent: bool) -> None:
-    """Merge the send markers into the *current* state after the POST.
-
-    The POST can take seconds; another process may have opted out (or out and in again,
-    minting a new ``install_id``) meanwhile. The markers belong to the id that was sent, so
-    they are written only while consent is still ``on`` with that id; every other field is
-    kept as currently stored.
-    """
     with state_update_lock():
         current = load_state()
         if str(current.get("consent") or "unset") != "on" or (
@@ -361,12 +334,7 @@ def maybe_send_ping(
     endpoint_url: str | None = None,
     force: bool = False,
 ) -> bool:
-    """Attempt one daily ping when gates allow. Returns True on HTTP 2xx.
-
-    ``force=True`` skips the once-per-day and 1 h retry gates (consent + kill-switch
-    still apply). Intended for debug / lab; production callers leave it false.
-    Never sends in the cloud demo (``EARNIE_CLOUD_DEMO=1``), not even with ``force``.
-    """
+    """Send the ping when allowed; True on HTTP 2xx. ``force`` skips the daily and retry limits only."""
     if is_cloud_demo():
         return False
     stamp = _utc_now(now)
@@ -411,18 +379,12 @@ def note_explorer_activated() -> None:
 
 
 def note_explorer_success() -> None:
-    """Alias for ``note_explorer_activated`` (legacy call sites)."""
+    """Alias of ``note_explorer_activated``."""
     note_explorer_activated()
 
 
 def note_scenarios_calculated(n: int) -> None:
-    """Bump local scenario-calc counter; force same-day ping when consent is on.
-
-    Requires ``n > 0``. Clears ``last_sent_date`` and ``last_attempt_at`` so a
-    successful calc can POST again the same UTC day (and bypass the 1 h retry
-    gate). Wire payload stays unchanged (counter is local only). Nothing is sent
-    under ``EARNIE_OFFLINE=1`` (the counter is still bumped).
-    """
+    """Add ``n > 0`` to the local scenario counter; with consent on, ping again today."""
     if int(n) <= 0:
         raise ValueError(f"usage_ping: scenarios calculated count must be > 0, got {n!r}")
     try:

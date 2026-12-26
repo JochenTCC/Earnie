@@ -1,4 +1,4 @@
-"""Step dm4.grid_fee_profile — legacy netznutzung scalar → object."""
+"""Step dm4.grid_fee_profile: legacy ``netznutzung`` scalar to object."""
 from __future__ import annotations
 
 import copy

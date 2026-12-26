@@ -1,4 +1,4 @@
-"""Laden persistierter Cockpit-Anzeigedaten aus live_optimization_debug.json."""
+"""Laden persistierter Cockpit-Anzeigedaten aus dem Live-Debug-Snapshot."""
 from __future__ import annotations
 
 from datetime import datetime
@@ -73,7 +73,6 @@ def _attach_hourly_series_from_rows(
     optimized_rows: list[dict],
     matched_rows: list[dict],
 ) -> None:
-    """Stunden-Inkremente aus persistierten Sim-Zeilen, falls nicht im Snapshot."""
     if not _simulation_rows_support_hourly_series(optimized_rows):
         return
     from optimizer.simulation import (

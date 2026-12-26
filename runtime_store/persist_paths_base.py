@@ -1,4 +1,4 @@
-"""Env root, config/runtime directories and runtime state file paths (split from persist_paths)."""
+"""Env root, config/runtime directories and runtime state file paths."""
 from __future__ import annotations
 
 import os
@@ -44,7 +44,6 @@ def _preferred_dotenv() -> str:
 
 
 def _env_path_explicit() -> bool:
-    """True when EARNIE_ENV_PATH is set in the process env."""
     raw = os.environ.get("EARNIE_ENV_PATH")
     if raw is not None and str(raw).strip():
         return True
@@ -61,15 +60,6 @@ def _path_is_under(path: str, root: str) -> bool:
 
 
 def _effective_config_path_env() -> str:
-    """
-    CONFIG_PATH from env, ignored when an explicit ENV_PATH scopes the tree
-    and CONFIG_PATH points outside that root (e.g. leftover NAS redirect in
-    legacy config/.env while launch sets EARNIE_ENV_PATH=earnie_env).
-
-    Exception: Home Assistant add-on keeps config on Supervisor ``addon_config``
-    (``EARNIE_CONFIG_PATH=/config``) and runtime under ``EARNIE_ENV_PATH`` —
-    that split is intentional; do not drop ``/config``.
-    """
     env = read_env("CONFIG_PATH")
     if not env:
         return ""
@@ -85,13 +75,11 @@ def _effective_config_path_env() -> str:
 
 
 def _is_legacy_config_file_path(raw: str) -> bool:
-    """True if CONFIG_PATH still points at a *.json file (pre-directory semantics)."""
     base = os.path.basename(raw.replace("\\", "/"))
     return base.endswith(".json")
 
 
 def _config_dir_from_config_path_env(raw: str) -> str:
-    """Interpret CONFIG_PATH as config directory; accept legacy …/config.json."""
     if _is_legacy_config_file_path(raw):
         parent = os.path.dirname(raw)
         return parent if parent else "."
@@ -126,7 +114,6 @@ def config_path(*parts: str) -> str:
 
 
 def _preferred_or_legacy_file(*relative_parts: str) -> str:
-    """Datei unter ENV_PATH/config, sonst legacy config/, sonst preferred Pfad."""
     preferred = os.path.join(_preferred_config_dir(), *relative_parts)
     if os.path.isfile(preferred):
         return preferred
@@ -163,12 +150,7 @@ def resolve_backtesting_log_dir() -> str:
 
 
 def resolve_runtime_prefixed_path(configured_path: str) -> str:
-    """
-    Relative Pfade mit ``runtime/``-Präfix gegen ``runtime_dir()`` auflösen.
-
-    So greift ``EARNIE_RUNTIME_PATH`` auch für ``path_cons_data`` in
-    config.json (z. B. Dev mit NAS-Config, Docker unverändert).
-    """
+    """Relative Pfade mit ``runtime/``-Präfix gegen ``runtime_dir()`` auflösen."""
     if os.path.isabs(configured_path):
         return configured_path
     norm = configured_path.replace("\\", "/")
@@ -183,11 +165,7 @@ def resolve_runtime_prefixed_path(configured_path: str) -> str:
 
 
 def resolve_config_prefixed_path(configured_path: str) -> str:
-    """
-    Relative Pfade mit ``config/``-Präfix gegen ``config_dir()`` auflösen.
-
-    Deckt auch ``{ENV_PATH}/config/…`` und hält gespeicherte ``config/uploads/…``-Pfade portabel.
-    """
+    """Relative Pfade mit ``config/``-Präfix gegen ``config_dir()`` auflösen."""
     if os.path.isabs(configured_path):
         return configured_path
     norm = configured_path.replace("\\", "/")
@@ -251,12 +229,12 @@ def import_cap_report_file() -> str:
 
 
 def capacity_observe_peak_file() -> str:
-    """Hypothetical month peak of the import cap's observe mode (max-power plan P6d)."""
+    """Path of the hypothetical month peak of the import cap's observe mode."""
     return runtime_path("capacity_peaks_observe.json")
 
 
 def capacity_observe_baseline_file() -> str:
-    """Measured month peak over the same quarter hours as the hypothetical one (P6d)."""
+    """Path of the measured month peak of the import cap's observe mode."""
     return runtime_path("capacity_peaks_observe_measured.json")
 
 
@@ -277,7 +255,7 @@ def cons_data_pending_file() -> str:
 
 
 def log_file() -> str:
-    """Absolute path so FileHandler does not depend on process cwd."""
+    """Absolute path of earnie.log."""
     return os.path.abspath(runtime_path("earnie.log"))
 
 
@@ -299,7 +277,6 @@ def flexible_consumer_profiles_file() -> str:
 
 
 def _config_directory_from_env() -> str | None:
-    """Config-Verzeichnis aus CONFIG_PATH-ENV, sonst None."""
     env = _effective_config_path_env()
     if not env:
         return None

@@ -1,17 +1,4 @@
-"""Step dm5.scenario_feed_in — flat feed-in settings → tariffs (Earnie-TarEd P3b, decision D2).
-
-Before Earnie-TarEd P3b a scenario could price feed-in without an export tariff (``k_push_cent`` with
-``feed_in_mode`` ``fixed`` / ``dynamic_epex``, optionally ``monthly_fixed_feed_in_rates``) and
-import without an import tariff (the live scenario's tariff was used). Since P3b only tariffs
-price slots, so these keys are rejected on load. This step removes them:
-
-* scenario with an export tariff already: the flat keys had no effect (the tariff overwrote
-  them) and are dropped without a question;
-* otherwise a required question per scenario for the export tariff — *Eigener Festpreis*
-  (``__user_fixed__``, cent value = the scenario's ``k_push_cent``) or a catalog / user tariff;
-* a scenario without import tariff gets a required question as well (suggestion: the live
-  scenario's import tariff, which priced it so far). Never a silent default.
-"""
+"""Step dm5.scenario_feed_in: flat feed-in settings of scenarios to tariffs."""
 from __future__ import annotations
 
 import copy
@@ -167,7 +154,6 @@ def _answer(answers: Answers, question_id: str, choices: tuple[str, ...]) -> tup
 def _migrate_settings(
     scenario_id: str, settings: dict[str, Any], answers: Answers, docs: Docs
 ) -> tuple[bool, Blocker | None]:
-    """Rewrite ``settings`` in place; ``False`` = an answer is missing (planner dry run)."""
     export_choices = (USER_FIXED, *_tariff_ids(docs, "export_tariffs"))
     import_choices = tuple(_tariff_ids(docs, "import_tariffs"))
     new: dict[str, Any] = {}

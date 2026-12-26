@@ -1,13 +1,4 @@
-"""Step dm4.ha_sign — keep or remove a leftover ``ehal.ha.sign`` (issue #56).
-
-Only offered when the chain starts at earnie_data_model 3 (``detect_on_start``), HA
-backend, non-empty ``ehal.ha.sign``. In 2.6.x Earnie read raw HA states and flipped them
-with ``sign``; in 2.7 HA pushes the values and ``sign`` is applied on top of the push
-(``integrations/ha_push_read.py``). Where the pushed values already carry the EHAL sign,
-the old entry flips them twice. ``sign`` stays a supported setting for hub-native signs,
-so the choice is the user's. After the run the pack is model 4 and the question never
-comes back, also when the user keeps the entry.
-"""
+"""Step dm4.ha_sign: keep or remove a leftover ``ehal.ha.sign`` (issue #56)."""
 from __future__ import annotations
 
 import copy
@@ -74,7 +65,6 @@ def detect(docs: Docs) -> bool:
 def apply(docs: Docs, answers: Answers) -> StepResult:
     choice = answers.get(Q_SIGN)
     if choice in (None, "", CHOICE_KEEP):
-        # No answer: planner dry run, the runner requires it. Keep: nothing to change.
         return StepResult(docs=docs, changed_files=())
     if choice != CHOICE_REMOVE:
         return StepResult(

@@ -1,4 +1,4 @@
-"""Step dm4.ehal_bindings — legacy Loxone nests → entity-scoped ehal_bindings."""
+"""Step dm4.ehal_bindings: legacy Loxone nests to entity-scoped ``ehal_bindings``."""
 from __future__ import annotations
 
 import copy
@@ -28,11 +28,6 @@ def detect(docs: Docs) -> bool:
 
 
 def _fold_loxone_blocks(house_doc: dict, config_doc: dict | None) -> dict | None:
-    """Legacy ``loxone_blocks`` of config.json → plant ``ehal_bindings`` of ``house_doc``.
-
-    A non-empty existing plant binding wins. Returns config.json without the blocks (a copy),
-    or ``config_doc`` itself when it has none.
-    """
     if not isinstance(config_doc, dict):
         return config_doc
     blocks = config_doc.get("loxone_blocks")
@@ -66,7 +61,6 @@ def _put_config_out(
     config_doc: dict | None,
     config_out: object,
 ) -> None:
-    """Write the migrated config.json into ``out`` and record it in ``changed_files``."""
     if not isinstance(config_out, dict):
         return
     stripped = strip_migrated_config_keys(config_out)

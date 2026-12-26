@@ -1,4 +1,4 @@
-"""Unified debug-dump ZIP (dump_type=debug), schema v3 only."""
+"""Unified debug-dump ZIP (dump_type=debug), schema v3."""
 from __future__ import annotations
 
 import gzip
@@ -52,11 +52,10 @@ ATTACHMENTS_DIR = "anhaenge"
 _RECORDER_CONFIGS_PREFIX = "recorder/configs/"
 HISTORY_MODE_WINDOW = "window"
 HISTORY_MODE_FULL = "full"
-# ``written_at`` is written near the start of every history line (optimization_history.append).
 _WRITTEN_AT_RE = re.compile(rb'"written_at":\s*"(\d{4}-\d{2}-\d{2})')
 _WRITTEN_AT_SCAN_BYTES = 1024
 
-# Arcnames relative to ZIP root (validate/replay profiles).
+# arcnames relative to the ZIP root
 PROFILE_REQUIRED: dict[str, tuple[str, ...]] = {
     DUMP_TYPE_DEBUG: ("runtime/optimization_history.jsonl",),
 }
@@ -66,14 +65,6 @@ PROFILE_OPTIONAL: dict[str, tuple[str, ...]] = {
 
 
 def _history_path_candidates() -> list[str]:
-    """
-    Candidate paths for optimization_history.jsonl.
-
-    Docker mounts host runtime at ``/app/runtime``, while ``runtime_dir()`` may
-    prefer a baked-in empty ``earnie_env/runtime``. Writers use HISTORY_FILE
-    (default ``runtime/…``). When RUNTIME_PATH is unset, fall back to writer
-    paths that actually exist.
-    """
     from runtime_store.env_vars import read_runtime_path
 
     primary = runtime_path(optimization_history.HISTORY_FILENAME)
@@ -108,7 +99,6 @@ def resolve_output_dir() -> str:
     configured = config.get_ui_chart_debug_capture_dir()
     if os.path.isabs(configured):
         return configured
-    # Prefer directory that holds the live history (volume mount in Docker).
     history_src = resolve_history_src()
     if os.path.isfile(history_src):
         return os.path.join(_dump_runtime_base(history_src), configured)
@@ -137,7 +127,6 @@ def _copy_runtime_file_if_present(
     path = os.path.join(runtime_base, filename)
     arcname = f"runtime/{filename}"
     if os.path.isfile(f"{path}.gz"):
-        # The package keeps the plain file: it is compressed itself and its readers stay as they are.
         with gzip.open(f"{path}.gz", "rb") as handle:
             archive.writestr(arcname, handle.read())
         return arcname
@@ -199,16 +188,7 @@ def write_debug_dump_zip(
     attachments: Sequence[tuple[str, bytes]] = (),
     full_history: bool = False,
 ) -> str:
-    """
-    Write a unified debug-dump ZIP (schema v3). Returns absolute path.
-
-    ``runtime/optimization_history.jsonl`` (plus monthly archive siblings
-    ``optimization_history.jsonl.*``) holds only the lines of the recorder
-    window by default (``history_window_start``); ``full_history=True`` copies
-    the files unchanged. ``manifest.history`` records mode and counts. Optional
-    ``chart_payload`` is stored under ``manifest.chart`` when provided;
-    ``attachments`` (file name, bytes) land under ``anhaenge/``.
-    """
+    """Write a debug-dump ZIP and return its path; history is windowed unless ``full_history``."""
     moment = captured_at or datetime.now()
     if moment.tzinfo is not None:
         moment = moment.replace(tzinfo=None)
@@ -288,12 +268,6 @@ def _copy_history_lines(
     since: date,
     keep_last_line: bool = False,
 ) -> dict[str, int]:
-    """Copy lines with ``written_at`` on/after ``since``; lines without it are kept and counted.
-
-    ``keep_last_line``: when no line falls into the window, the newest line is
-    written anyway (counted as ``last_line_outside_window``), so a dump of an
-    install that has not optimized for days still shows its last run.
-    """
     since_key = since.isoformat().encode("ascii")
     counts = {"kept": 0, "dropped": 0, "without_written_at": 0, "last_line_outside_window": 0}
     last_dropped: bytes | None = None
@@ -327,7 +301,6 @@ def _write_history(
     since: date | None,
     optional_present: list[str],
 ) -> dict[str, Any]:
-    """Write the live history and its rotated siblings; returns ``manifest.history``."""
     sources = [(history_src, "runtime/optimization_history.jsonl")] + [
         (path, f"runtime/{os.path.basename(path)}")
         for path in optimization_history.list_rotated_siblings(history_src)
@@ -343,7 +316,6 @@ def _write_history(
     files: list[str] = []
     for path, arcname in sources:
         if path != history_src and not _has_line_since(path, since):
-            # Rotated month file the window does not reach into.
             totals["dropped"] += _count_lines(path)
             continue
         counts = _copy_history_lines(
@@ -366,7 +338,6 @@ def _write_history(
 
 
 def _has_line_since(path: str, since: date) -> bool:
-    """True when a line is on/after ``since`` or carries no ``written_at`` (it would be kept)."""
     since_key = since.isoformat().encode("ascii")
     with open(path, "rb") as handle:
         for line in handle:
@@ -414,12 +385,6 @@ def _write_recorder_to_zip(
     *,
     runtime_base: str,
 ) -> list[str]:
-    """Optional recorder ring buffer; a missing or unreadable recorder never fails the dump.
-
-    Config snapshots go into one ``recorder/configs.pack.json`` and the cycle
-    segments into ``recorder/cycles_<date>.jsonl.xz``
-    (``runtime_store.recorder_config_pack``); a packing error fails the dump.
-    """
     try:
         from runtime_store.cycle_recorder import collect_recorder_dump_payload
 
@@ -439,10 +404,8 @@ def _write_recorder_to_zip(
             snapshot_paths.append(source_path)
             continue
         if arcname.endswith(SEGMENT_GZ_SUFFIX):
-            # A segment that cannot be re-compressed fails the dump, like the pack.
             xz_bytes, text_len = compress_segment_xz(source_path)
             xz_arcname = segment_xz_arcname(arcname)
-            # xz output does not shrink further; store it without deflate.
             archive.writestr(xz_arcname, xz_bytes, compress_type=zipfile.ZIP_STORED)
             written.append(xz_arcname)
             segments["count"] += 1
@@ -456,7 +419,6 @@ def _write_recorder_to_zip(
     if recorder_meta is not None and segments["count"]:
         recorder_meta["segments_xz"] = segments
     if snapshot_paths:
-        # Packing errors fail the dump: a dump without its snapshots cannot be replayed.
         pack_bytes, pack_summary = build_config_pack(snapshot_paths)
         archive.writestr(PACK_ARCNAME, pack_bytes)
         written.append(PACK_ARCNAME)
@@ -473,11 +435,7 @@ def read_zip_bytes(zip_path: str) -> bytes:
 
 
 def normalize_manifest(raw: dict[str, Any]) -> dict[str, Any]:
-    """
-    Accept schema v3 + dump_type ``debug`` only.
-
-    Older chart/prod manifests (schema v1/v2) raise ValueError.
-    """
+    """Return a ``debug`` manifest of schema v3 or newer unchanged; anything else raises ``ValueError``."""
     if not isinstance(raw, dict):
         raise ValueError("manifest.json is not a JSON object")
     version = int(raw.get("schema_version") or 0)
@@ -499,13 +457,7 @@ def load_manifest_from_dir(root: str | Path) -> dict[str, Any]:
 
 
 def extract_dump_to_dir(source: str | Path, target: str | Path | None = None) -> Path:
-    """Extract a dump ZIP to ``target`` (or a temp dir). Returns the root path.
-
-    ``recorder/configs.pack.json`` is expanded into ``recorder/configs/<hash>.json``
-    and ``recorder/cycles_*.jsonl.xz`` into ``recorder/cycles_*.jsonl.gz``.
-    A directory is returned unchanged (expand it with
-    ``python -m runtime_store.recorder_config_pack <dir>/recorder``).
-    """
+    """Extract a dump ZIP (recorder files expanded) and return the root; a directory is returned as is."""
     source_path = Path(source)
     if source_path.is_dir():
         return source_path.resolve()
@@ -523,11 +475,7 @@ def validate_dump_layout(
     root: str | Path,
     dump_type: str | None = None,
 ) -> dict[str, Any]:
-    """
-    Validate required files for a dump directory.
-
-    Returns the normalized manifest. Raises ValueError on missing required files.
-    """
+    """Return the manifest; ``ValueError`` on an unknown type or missing required files."""
     root_path = Path(root)
     manifest = load_manifest_from_dir(root_path)
     resolved_type = dump_type or manifest.get("dump_type")

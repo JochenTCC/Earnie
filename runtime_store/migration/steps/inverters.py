@@ -1,4 +1,4 @@
-"""Step dm4.inverters — batteries[].kind → inverters[]."""
+"""Step dm4.inverters: ``batteries[].kind`` to ``inverters[]``."""
 from __future__ import annotations
 
 import copy
@@ -45,10 +45,7 @@ def _pv_ids_without_inverter(docs: Docs) -> list[str]:
 
 
 def pv_on_main_inverter_todos(before: Docs, after: Docs, step_id: str) -> list[ManualTodo]:
-    """The migration cannot know which inverter a PV system feeds (issue #61).
-
-    Shared with ``dm4.v3_to_v4``: the 2.6 path assigns the PV systems inside that step.
-    """
+    """Manual todo (issue #61) naming the PV systems the migration assigned to the main inverter."""
     assigned = _pv_ids_without_inverter(before)
     if not assigned or _pv_ids_without_inverter(after):
         return []

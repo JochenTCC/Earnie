@@ -1,4 +1,4 @@
-"""Step dm4.consumer_flex_bindings — rekey flex.* → consumer|heatpump|pool.*."""
+"""Step dm4.consumer_flex_bindings: rekey ``flex.*`` to consumer, heatpump and pool keys."""
 from __future__ import annotations
 
 import copy

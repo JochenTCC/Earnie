@@ -1,17 +1,4 @@
-"""One-time move of the Home Assistant add-on ``.env`` from the data volume to ``/config``.
-
-Up to 2.7 the add-on read ``/data/earnie_env/config/.env`` although its config moved to
-``/config`` (``addon_config``): the config migration in ``run.sh`` copied the old ``.env``
-along, and bootstrap then created a fresh one from the template on the data volume. Values a
-user entered since then are in the data-volume file. From 2.8 the add-on reads ``/config/.env``
-(``persist_paths.addon_config_dotenv_path``); this module carries the data-volume values over
-once and renames the old file.
-
-Rule (maintainer, 2026-11-18): a value from the data volume wins, because Earnie ran with it.
-Empty values and values that equal the template (``.env.example``) are not taken over, so the
-template copy that bootstrap created never replaces real credentials. Every key whose value
-changes is logged by name only.
-"""
+"""One-time move of the Home Assistant add-on ``.env`` from the data volume to ``/config``."""
 from __future__ import annotations
 
 import logging
@@ -45,7 +32,6 @@ def _template_values() -> dict[str, str]:
 
 
 def _taken_over(legacy: dict[str, str], template: dict[str, str]) -> dict[str, str]:
-    """Data-volume values that count: not empty and not the template's own value."""
     from runtime_store.dotenv_io import _is_placeholder_credential
 
     return {
@@ -67,11 +53,7 @@ def _migrated_name(path: str) -> str:
 
 
 def migrate_addon_dotenv() -> str | None:
-    """Carry the data-volume ``.env`` over to ``/config/.env`` once; return the renamed file.
-
-    ``None`` outside the add-on, when no data-volume ``.env`` exists, or when both paths are
-    the same file.
-    """
+    """Move the data-volume ``.env`` values to ``/config/.env``; return the renamed old file, or ``None``."""
     target = addon_config_dotenv_path()
     if not target:
         return None
@@ -81,7 +63,6 @@ def migrate_addon_dotenv() -> str | None:
     if os.path.abspath(legacy) == os.path.abspath(target):
         return None
     if os.path.abspath(resolve_dotenv_path()) != os.path.abspath(target):
-        # EARNIE_DOTENV_PATH names another file: the user chose it, nothing to carry over.
         return None
 
     from runtime_store.dotenv_io import _atomic_write_dotenv, _merge_dotenv_content, _read_text_file

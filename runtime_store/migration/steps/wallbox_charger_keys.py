@@ -1,11 +1,4 @@
-"""Step dm6.wallbox_charger_keys — one key per charger kind on a wallbox.
-
-Detect-based in-model step: after ``dm6.wallboxes`` and ``dm4.required_signal_activation`` a
-migrated wallbox could hold ``set_evcs_max_current`` and ``evcs.<Wallbox>.set_evcs_max_current``.
-The step merges every charger key into the qualified spelling
-(``house_config.migrate_wallbox_charger_keys``); two different Merker names stop it with a
-blocker for the user.
-"""
+"""Step dm6.wallbox_charger_keys: one key per charger kind on a wallbox."""
 from __future__ import annotations
 
 import copy
@@ -60,7 +53,5 @@ STEP = MigrationStep(
     files=("components.json",),
     detect=detect,
     apply=apply,
-    # Merging is lossless (a conflict stops the replay loud); ``normalize_wallbox`` refuses
-    # two keys of one kind, so dm6 recorder snapshots with both spellings need it.
     replay_same_model=True,
 )

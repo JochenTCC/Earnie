@@ -21,7 +21,6 @@ LEGACY_RUN_STATE_PATH = RUN_STATE_FILENAME
 
 
 def _run_state_file() -> str:
-    """Call-time path so EARNIE_ENV_PATH alone resolves under env_root/runtime."""
     return runtime_path(RUN_STATE_FILENAME)
 
 
@@ -56,7 +55,6 @@ def _save_atomic(path: str, data: dict[str, Any]) -> None:
 
 
 def _save_to_path(path: str, data: dict[str, Any]) -> None:
-    """Atomar schreiben; bei EBUSY (Synology-Bind-Mount) direkt in die Zieldatei."""
     try:
         _save_atomic(path, data)
     except OSError as e:
@@ -75,7 +73,6 @@ def _is_unc_path(path: str) -> bool:
 
 
 def _load_json_from_path(path: str) -> dict[str, Any]:
-    """JSON lesen; bei UNC-Pfaden Kopie über SMB-Client-Cache."""
     if _is_unc_path(path):
         fd, tmp = tempfile.mkstemp(suffix=".json")
         os.close(fd)

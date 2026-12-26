@@ -1,17 +1,6 @@
-"""Device-detection push log (NILM stage 0, dev only).
+"""Device-detection push log of grid meter values: runtime/grid_phase_log/YYYY-MM-DD.jsonl (UTC date).
 
-Appends every push of a grid meter value (``ehal.grid_phase_fields``: per-phase U/I/P,
-total Q / PF and total grid power) to a daily JSONL file with the arrival timestamp:
-
-    runtime/grid_phase_log/YYYY-MM-DD.jsonl   (UTC date)
-    {"ts": "2026-10-29T08:15:03.412+00:00", "id": "grid.meter.sens_grid_voltage_l1", "v": 231.4}
-
-Values are stored as pushed (hub units, e.g. Loxone kW); conversion to EHAL units uses
-the ``loxone`` blocks in ``share/ehal/roles/grid_phases.json`` / ``grid.json`` at analysis
-time. A push that does not parse is logged with ``"v": null`` and its ``"raw"`` text.
-
-Active only when ``EARNIE_UI_MODES`` lists ``device_detection``. No retention: files stay
-until removed by hand (≈ 10–20 MB per day at a 5 s Loxone poll).
+``v`` is in the sender's units (e.g. Loxone kW), not converted.
 """
 from __future__ import annotations
 
@@ -47,11 +36,7 @@ def is_logged_id(ehal_id: str) -> bool:
 
 
 def record(ehal_id: str, value: float | None, raw: str, stamp: datetime) -> bool:
-    """Append one push when the feature is on and *ehal_id* is a grid meter value.
-
-    Returns True when a line was written. A write error is logged (first one with
-    traceback) and never propagates into the push listener.
-    """
+    """Append one grid meter push when the feature is on; True when a line was written."""
     global _failure_logged
     if ehal_id not in _LOG_IDS or not is_device_detection_enabled():
         return False

@@ -1,4 +1,4 @@
-"""Pure in-memory migration chain (ConfigMigration P1)."""
+"""In-memory migration chain."""
 from __future__ import annotations
 
 import copy

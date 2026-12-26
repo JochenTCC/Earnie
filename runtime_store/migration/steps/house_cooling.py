@@ -1,16 +1,4 @@
-"""Step dm5.house_cooling — the air conditioning moves into the house model.
-
-Until data model 5 an air conditioner was a flag on an ordinary consumer
-(``appliance_kind: "air_conditioner"`` on ``generic`` / ``thermal_rc``, for the Earnie-Points
-only). It is now the ``cooling`` block of the house's heating consumer, switched with the profile
-key ``cooling_enabled`` („Kühlung betrachten“, ``house_config.house_cooling``).
-
-- every consumer: ``appliance_kind`` removed; the consumer itself stays as it was;
-- every profile: ``cooling_enabled: false`` written explicitly.
-
-The device data (capacity, SEER) cannot be derived from the old flag: each removed flag becomes a
-manual to-do (enter the air conditioning under „Kühlung“ in the Hauskonfigurator).
-"""
+"""Step dm5.house_cooling: the air conditioning moves into the house model."""
 from __future__ import annotations
 
 import copy

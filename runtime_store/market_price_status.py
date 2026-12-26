@@ -1,8 +1,4 @@
-"""State of the day-ahead prices after the last fetch, for the cockpit warning.
-
-``data.tared_live_market`` writes ``runtime/market_price_status.json`` on every fetch, also when no
-source had a price: the cycle then aborts and leaves no run state the cockpit could read.
-"""
+"""Day-ahead price state of the last fetch (``runtime/market_price_status.json``), for the cockpit."""
 from __future__ import annotations
 
 import json
@@ -17,9 +13,7 @@ from settings.json_io import write_bytes_atomic
 logger = logging.getLogger(__name__)
 
 STATUS_FILENAME = "market_price_status.json"
-# Tomorrow's auction is usually on every source by 13:30; before this hour its absence is normal.
 TOMORROW_OVERDUE = time(14, 0)
-# An older status says nothing about now (the cockpit reports a stopped main.py itself).
 STATUS_MAX_AGE = timedelta(hours=2)
 
 PROBLEM_UNAVAILABLE = "unavailable"

@@ -1,4 +1,4 @@
-"""Post-migration validation with real loaders (ConfigMigration P1)."""
+"""Post-migration validation with the real loaders."""
 from __future__ import annotations
 
 from typing import Any
@@ -53,7 +53,6 @@ def validate_migrated_docs(docs: Docs) -> None:
 
 
 def _reject_invalid_wallboxes(components: dict[str, Any], house: Any) -> None:
-    """The wallboxes and their EVs must load: a 0-A wallbox stopped every start (CONF-8)."""
     from house_config.wallbox_catalog import normalize_wallboxes
     from house_config.wallboxes import WALLBOXES_KEY, check_wallbox_pairs
 
@@ -86,7 +85,6 @@ def _grid_area_ids(docs: Docs) -> set[str]:
 
 
 def _reject_unresolved_netznutzung(house: dict[str, Any], docs: Docs) -> None:
-    """Data model 5: every profile names a grid area that the pack (catalog or user) has."""
     from house_config.netznutzung import normalize_netznutzung_config
 
     profiles = house.get("profiles")
@@ -123,7 +121,6 @@ def _house_profile_ids(house: dict[str, Any]) -> set[str]:
 def _reject_unknown_house_profile_refs(
     scenarios_doc: dict[str, Any], house: dict[str, Any]
 ) -> None:
-    """Scenario resolution aborts on unknown profile ids — catch it before writing."""
     entries = scenarios_doc.get("scenarios")
     if not isinstance(entries, list):
         return

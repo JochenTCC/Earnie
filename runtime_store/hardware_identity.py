@@ -1,4 +1,4 @@
-"""Best-effort hardware identity for registry fingerprint (2.4.i spike)."""
+"""Best-effort hardware identity for the registry fingerprint."""
 from __future__ import annotations
 
 import hashlib
@@ -8,7 +8,6 @@ from typing import Mapping
 
 from runtime_store.env_vars import read_env
 
-# Canonical part keys (sorted order used in fingerprint).
 PART_KEYS = ("ha", "host", "loxone", "openems")
 
 DISPLAY_FINGERPRINT_CHARS = 16
@@ -57,12 +56,7 @@ def collect_hardware_identity(
     *,
     overrides: Mapping[str, str] | None = None,
 ) -> dict[str, str]:
-    """
-    Collect identity parts (empty strings omitted from fingerprint input).
-
-    Env (via ``read_env``): ``LOXONE_SERIAL``, ``HA_INSTANCE_ID``, ``OPENEMS_EDGE_ID``.
-    Host is always probed unless overridden.
-    """
+    """Identity parts per key in ``PART_KEYS`` (missing: empty string); ``overrides`` replace values."""
     parts: dict[str, str] = {
         "host": read_host_machine_id(),
         "loxone": read_env("LOXONE_SERIAL"),

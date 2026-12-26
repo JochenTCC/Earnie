@@ -1,17 +1,4 @@
-"""Step tf1.grid_area_levies — grid loss, levies and fixed amounts into a site's ``grid_fees.json``.
-
-A correction of data, not a format change: ``tariff_format`` stays 1 and Earnie-TarEd reads both
-states. ``runtime_store/bootstrap.py`` copies the catalog only when the site has none, so
-without this step existing installs would keep the bare work prices and price lower than new
-ones. It changes import prices, so it runs in the wizard only (``attended_only``): a recorder
-snapshot keeps the prices its plan was made with.
-
-An area counts as done once it has any of the three keys, so a later catalog correction does
-not bring the step back. The values are frozen here for that reason, as of the 2026 regulations.
-An area whose work price differs from the regulation may be kept by hand and may already hold
-these parts, so the user decides; "Nicht ergänzen" writes ``components: []`` to record that.
-User areas (``user_grid_fees.json``) are the user's own values and stay untouched.
-"""
+"""Step tf1.grid_area_levies: grid loss, levies and fixed amounts into a site's ``grid_fees.json``."""
 from __future__ import annotations
 
 import copy
@@ -92,7 +79,7 @@ class _Area(NamedTuple):
     letter: str  # of § 5 Abs. 1 Z 6
     unmetered: float
     metered: float
-    grid_loss: float  # § 6 lit. b, cent/kWh
+    grid_loss: float  # § 6 lit. b, [cent/kWh]
 
 
 AREAS: dict[str, _Area] = {
@@ -199,13 +186,12 @@ def _blocked(docs: Docs, message: str) -> StepResult:
 
 
 def _migrate_area(area: dict[str, Any], answers: Answers) -> tuple[bool, str | None]:
-    """Rewrite one open area in place; ``(levies needed, blocker text or None)``."""
     if _matches_regulation(area):
         _grid_parts(area)
         _stamp_source(area)
         return True, None
     choice = answers.get(_question_id(area))
-    if choice in (None, ""):  # planner dry run: the runner requires the answer
+    if choice in (None, ""):
         return False, None
     if choice == CHOICE_ADD:
         _grid_parts(area)

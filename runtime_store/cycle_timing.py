@@ -1,9 +1,4 @@
-"""Env-gated live-cycle phase timing and optional cProfile dumps.
-
-Enable with ``EARNIE_CYCLE_TIMING=1`` (JSONL under ``runtime/timing/``).
-Optional ``EARNIE_CYCLE_PROFILE=1`` writes ``runtime/profile/cycle_*.prof``
-(and a short top-30 pstats text). Keep profile on for only 1–2 cycles.
-"""
+"""Env-gated live-cycle phase timing (``EARNIE_CYCLE_TIMING=1``) and cProfile (``EARNIE_CYCLE_PROFILE=1``)."""
 from __future__ import annotations
 
 import cProfile

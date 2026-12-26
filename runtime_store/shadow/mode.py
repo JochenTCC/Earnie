@@ -12,14 +12,7 @@ def is_shadow_mode() -> bool:
 
 
 def is_shadow_config_readonly() -> bool:
-    """
-    True when Shadow must not mutate this process's ``config_dir()``.
-
-    Classic shared-config Shadow keeps the feed under ``{config}/shadow_feed``
-    → read-only. When ``EARNIE_SHADOW_FEED_PATH`` (or equivalent) points the
-    feed **outside** this config tree, the local env is a private Shadow
-    config and may be written.
-    """
+    """True when Shadow must not write ``config_dir()``: the feed lies inside it (or path error)."""
     if not is_shadow_mode():
         return False
     from runtime_store.persist_paths import config_dir

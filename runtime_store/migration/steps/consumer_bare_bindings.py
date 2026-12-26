@@ -1,9 +1,4 @@
-"""Step dm6.consumer_bare_bindings — one key per heat / pool read kind.
-
-Detect-based in-model step: the signal list activated qualified keys
-(``heatpump.<Kennung>.sens_temperature_heat_storage``) next to the bare keys the mapping
-UI stores. The step merges each pair into the bare key (``house_config.migrate_consumer_bare_bindings``).
-"""
+"""Step dm6.consumer_bare_bindings: one binding key per heat / pool read kind."""
 from __future__ import annotations
 
 import copy

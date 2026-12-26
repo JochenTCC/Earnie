@@ -1,4 +1,4 @@
-"""Step dm4.pool_filter — MILP pool_filter + deviation scope rewrite."""
+"""Step dm4.pool_filter: ``pool_filter`` consumer and deviation scope rewrite."""
 from __future__ import annotations
 
 import copy

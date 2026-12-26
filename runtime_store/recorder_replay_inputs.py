@@ -1,7 +1,4 @@
-"""Recorder replay: recorded live inputs (planning moment, EV/thermal reads, limits, battery params).
-
-Split from ``runtime_store.recorder_replay`` (KPI refactor); that module re-exports these names.
-"""
+"""Recorder replay: recorded live inputs (planning moment, EV/thermal reads, limits, battery params)."""
 from __future__ import annotations
 
 from contextlib import contextmanager
@@ -10,21 +7,11 @@ from typing import Any
 
 
 def _recorded_planning_moment(entry: dict[str, Any]) -> datetime:
-    """The instant ``planning_now()`` returned in the live cycle.
-
-    An early-start cycle begins a few seconds before its quarter-hour tick and
-    plans for it: ``planning_now() = max(real now, tick)``. The recorded
-    ``timestamp`` is the real clock, ``planning_window.start`` is that tick
-    (a late or out-of-band cycle has a start before its timestamp). Freezing at
-    the timestamp put 23:59:57 on the previous day and 08:59:53 in the hour
-    before the plan, so day/hour-bound consumer state differed from live.
-    """
     recorded = datetime.fromisoformat(str(entry.get("timestamp") or ""))
     window = entry.get("planning_window")
     if not isinstance(window, dict) or not window.get("start"):
         raise ValueError("entry missing planning_window.start")
     start = datetime.fromisoformat(str(window["start"]))
-    # Naive values are system-local, like the recorder's ``datetime.now()`` stamp.
     return max(_aware_local(recorded), _aware_local(start))
 
 
@@ -34,12 +21,6 @@ def _aware_local(moment: datetime) -> datetime:
 
 @contextmanager
 def _recorded_ev_limit_soc(entry: dict[str, Any], config_module: Any):
-    """Serve the recorded ``get_evcs_limit_soc`` for the EV markers during replay.
-
-    Fails loud when the marker is actually read but the entry has no recorded
-    value (cycles recorded before ``ev_limit_soc_percent`` existed). Cycles that
-    never read it replay as before.
-    """
     from integrations import ehal_live
     from settings.ehal_marker_resolve import marker_get_evcs_limit_soc
 
@@ -73,11 +54,6 @@ def _recorded_ev_limit_soc(entry: dict[str, Any], config_module: Any):
 
 @contextmanager
 def _recorded_thermal_readings(entry: dict[str, Any]):
-    """Serve the recorded ``fetch_thermal_readings`` per consumer during replay.
-
-    Fails loud when a consumer's readings are actually fetched but the entry has
-    none (cycles recorded before ``thermal_readings`` existed).
-    """
     from integrations import ehal_live
 
     recorded = (entry.get("start_state") or {}).get("thermal_readings") or {}
@@ -101,12 +77,6 @@ def _recorded_thermal_readings(entry: dict[str, Any]):
 
 
 def _recorded_sunrise_soc_min_index(entry: dict[str, Any]) -> int | None:
-    """Index of the live PV-only charge limit, or None when the cycle had none.
-
-    Seed / historical fixtures omit ``sunrise_anchor``; those replays keep the
-    previous unconstrained charge path. A live window that records the anchor
-    without ``slot_datetimes`` fails loud.
-    """
     window = entry.get("planning_window")
     if not isinstance(window, dict):
         raise ValueError("entry missing planning_window")
@@ -148,11 +118,6 @@ def _battery_params_with_recorded_reserves(
     battery_params: dict | list[dict],
     start_state: dict[str, Any],
 ) -> dict | list[dict]:
-    """Apply the reserves the live cycle planned with (virtual refill carve-out).
-
-    Cycles recorded before ``active_reserves`` existed keep plain config params. The SoC
-    reading tolerance at the floor follows from the replayed SoC inside the MILP (Reserve P3).
-    """
     if "active_reserves" not in start_state:
         return battery_params
     reserves = start_state["active_reserves"]
@@ -167,11 +132,6 @@ def _battery_params_with_recorded_ess_limits(
     battery_params: dict | list[dict],
     start_state: dict[str, Any],
 ) -> dict | list[dict]:
-    """Apply the effective SOC / power limits the live cycle planned with.
-
-    Live tightens the HK limits with ``get_ess_*`` telemetry. Cycles recorded
-    before ``ess_limits`` existed keep plain config params.
-    """
     if "ess_limits" not in start_state:
         return battery_params
     recorded = start_state["ess_limits"]
@@ -197,11 +157,6 @@ def _filter_batteries_with_soc(
     soc_by_id: dict[str, float] | None,
     start_state: dict[str, Any],
 ) -> dict | list[dict]:
-    """Drop multi-ESS batteries without an own SoC, as the live cycle does.
-
-    Only for cycles that recorded ``ess_limits`` (same version as the live
-    filter); older cycles replay as before.
-    """
     if "ess_limits" not in start_state:
         return battery_params
     from integrations.ehal_live_soc import filter_planning_batteries_with_soc
@@ -210,10 +165,6 @@ def _filter_batteries_with_soc(
 
 
 def _recorded_export_limits(start_state: dict[str, Any]) -> dict[str, float | None]:
-    """Export ceilings of the live cycle (HK + inbound telemetry limit).
-
-    Cycles recorded before ``export_limits`` existed replay without them, as before.
-    """
     if "export_limits" not in start_state:
         return {"hk_max_export_kw": None, "inbound_export_limit_kw": None}
     recorded = start_state["export_limits"]
@@ -233,10 +184,6 @@ def _recorded_export_limits(start_state: dict[str, Any]) -> dict[str, float | No
 
 
 def _recorded_import_caps(start_state: dict[str, Any]) -> Any:
-    """Import limits of the live cycle, exactly as planned (max-power tariff P5b).
-
-    Cycles recorded before ``import_caps`` existed replay without them, as before.
-    """
     from optimizer.import_power_limit import ImportCaps
 
     if "import_caps" not in start_state:
@@ -259,11 +206,6 @@ def _recorded_import_caps(start_state: dict[str, Any]) -> Any:
 
 
 def _recorded_import_cap_observe(start_state: dict[str, Any]) -> bool:
-    """Whether the live cycle ran the cap in observe mode (P6d).
-
-    ``mode`` is recorded since P6d; a cycle recorded before had only ``optimize``, so a record
-    with limits and no ``mode`` replays as planned under the cap.
-    """
     from house_config.import_cap import IMPORT_CAP_MODES, MODE_OBSERVE
 
     recorded = start_state.get("import_caps")

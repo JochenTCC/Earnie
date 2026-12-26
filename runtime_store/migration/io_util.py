@@ -1,4 +1,4 @@
-"""Load / write pack JSONs without stamping (ConfigMigration P1)."""
+"""Load and write the pack JSON files without stamping."""
 from __future__ import annotations
 
 import json
@@ -12,7 +12,7 @@ from runtime_store.migration.types import Docs
 
 PACK_FILENAMES: tuple[str, ...] = tuple(name for name, _ in PACK_JSON_FILES)
 
-# Earnie data-model track; tariff-track files (TARIFF_TRACK_FILES) carry tariff_format.
+# Earnie data-model track (tariff-track files carry ``tariff_format``).
 EARNIE_TRACK_FILES: frozenset[str] = frozenset(
     {
         "config.json",
@@ -32,12 +32,7 @@ def _same_dir(left: str | Path, right: str | Path) -> bool:
 
 
 def pack_file_paths(config_dir: str | Path) -> dict[str, Path]:
-    """Where each pack file of ``config_dir`` lives.
-
-    For the active config directory these are the paths the loaders use (the resolvers of
-    ``PACK_JSON_FILES``), so a sidecar behind ``EARNIE_*_PATH`` is migrated too. Any other
-    directory (pack import, recorder replay, ``--config-dir``) holds its files itself.
-    """
+    """``{file name: path}`` of the pack files; the loaders' paths for the active config directory."""
     from runtime_store.persist_paths import config_dir as active_config_dir
 
     root = Path(config_dir)
@@ -70,11 +65,7 @@ def write_json_atomic(path: Path, doc: dict[str, Any]) -> None:
 
 
 def replace_pack_docs(config_dir: str | Path, docs: Docs) -> tuple[str, ...]:
-    """Replace the pack files present in ``docs``, each atomically. Returns written names.
-
-    When a write fails, the files already replaced get their previous bytes back (a file
-    the call created is removed) and the error is raised: the set is old or new, not mixed.
-    """
+    """Write the pack files in ``docs``, all or old state restored; returns the written names."""
     from settings.json_io import write_bytes_atomic
 
     paths = pack_file_paths(config_dir)

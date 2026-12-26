@@ -1,4 +1,4 @@
-"""Shadow cycle timing vs Prod feed (§6.2)."""
+"""Shadow cycle timing against the Prod feed."""
 from __future__ import annotations
 
 import logging
@@ -95,12 +95,7 @@ def feed_health() -> dict[str, Any]:
 
 
 def wait_for_prod_cycle(*, timeout_sec: float = _CYCLE_WAIT_SEC) -> dict[str, Any]:
-    """
-    Wait up to *timeout_sec* for a newer ``cycle_seq``.
-
-    Sets ``feed_lag`` when timeout expires with no newer cycle.
-    Sets skip when heartbeat is stale (caller should skip the cycle).
-    """
+    """Wait for a newer Prod cycle; dict with ``skipped`` (stale feed) and ``feed_lag`` (timeout)."""
     global _last_consumed_cycle_seq, _feed_lag, _skip_reason
 
     _feed_lag = False
@@ -136,7 +131,6 @@ def wait_for_prod_cycle(*, timeout_sec: float = _CYCLE_WAIT_SEC) -> dict[str, An
             break
         time.sleep(0.5)
 
-    # No newer cycle within timeout — run with latest (may be stale values)
     _feed_lag = True
     latest = read_latest(force=True) or {}
     try:
@@ -159,11 +153,7 @@ def wait_for_prod_cycle(*, timeout_sec: float = _CYCLE_WAIT_SEC) -> dict[str, An
 
 
 def consume_optimize_trigger() -> bool:
-    """
-    True once when feed has a newer ``trigger:request_optimize`` event.
-
-    Mirrors Prod's out-of-band optimize request.
-    """
+    """True once per newer ``trigger:request_optimize`` event in the feed."""
     global _last_trigger_ts
     if not is_shadow_mode():
         return False

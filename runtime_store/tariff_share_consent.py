@@ -1,11 +1,4 @@
-"""Earnie's own consent for the Earnie-TarEd tariff database (Earnie-TarEd share consent).
-
-State lives in ``runtime/tariff_share.json`` (``consent``: ``unset`` / ``on`` / ``off``, plus the
-date of the last answer). Separate from the UsagePing consent: sharing a tariff carries no
-installation ID. Only with consent ``on`` does Earnie build the Earnie-TarEd exchange client and the
-contribution transport for the embedded editor; ``EARNIE_OFFLINE=1`` and Earnie-TarEd's own switch
-``TARED_EXCHANGE_OFF=1`` keep both off even then.
-"""
+"""Consent for the Earnie-TarEd tariff database; ``EARNIE_OFFLINE`` and ``TARED_EXCHANGE_OFF`` keep it off."""
 from __future__ import annotations
 
 import json
@@ -22,7 +15,6 @@ from runtime_store.persist_paths import tariff_share_state_file
 Consent = Literal["unset", "on", "off"]
 _CONSENTS = ("unset", "on", "off")
 
-# Why the exchange is off although the user agreed (shown on the Tarife page).
 OFF_NO_CONSENT = "no_consent"
 OFF_EARNIE_OFFLINE = "earnie_offline"
 OFF_TARED_SWITCH = "tared_exchange_off"

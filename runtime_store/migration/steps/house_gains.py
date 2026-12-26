@@ -1,19 +1,4 @@
-"""Step dm5.house_gains — SUSI P2: internal-gain factors and the solar-gains block, explicit.
-
-Writes what the loader would otherwise take from the documented schema defaults, so every
-pack of the 2.8 wizard run shows the new fields:
-
-- every consumer (also a heating consumer kept with „Heizung betrachten“ off): its type's
-  ``internal_gain_factor`` (generic 0.8; ev, thermal_annual, thermal_rc and the pool filter 0);
-- every heating-rod part in ``components.json`` ``heating_systems``: ``internal_gain_factor`` 0;
-- every profile: ``baseload_internal_gain_factor`` 0.8;
-- every house ``thermal`` block: ``solar_gains`` switched **off** (opt-in, the result change is
-  shown in the Hauskonfigurator) with the SUSI-cuboid window areas as a starting point.
-
-Stored values are kept. ``gross_floor_area_m2`` is not written: missing means living area ×
-1.25 (the HWB area basis, documented change). The internal gains and the H re-calibration apply
-from this version on for every house with heating; release note ``## Migration``.
-"""
+"""Step dm5.house_gains: write internal-gain factors and the solar-gains block."""
 from __future__ import annotations
 
 import copy

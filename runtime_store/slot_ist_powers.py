@@ -1,4 +1,4 @@
-"""Resolve Produktiv-Log Ist powers: prefer closed_interval mean, else snapshot."""
+"""Actual powers of a slot from the production log: interval mean or decision snapshot."""
 from __future__ import annotations
 
 from datetime import datetime
@@ -25,7 +25,7 @@ _MEAN_KEYS = (
 
 
 def slot_key(moment: datetime) -> datetime:
-    """Normalize to naive quarter-hour start for closed_interval lookup."""
+    """Naive quarter-hour start of ``moment`` (tzinfo dropped)."""
     naive = moment.replace(tzinfo=None) if moment.tzinfo is not None else moment
     return quarter_hour_slot_start(naive)
 
@@ -62,12 +62,7 @@ def snapshot_from_closed_interval(closed: dict[str, Any]) -> dict[str, Any]:
 def index_closed_intervals_by_start(
     entries: list[dict[str, Any]],
 ) -> dict[datetime, dict[str, Any]]:
-    """Map the interval's instant (aware UTC slot) → closed_interval (later entries overwrite).
-
-    ``interval_start_utc`` where the interval carries it; older intervals have only the naive
-    host clock ``interval_start`` (``log_slot_time.host_instant``), and one inside the host's
-    repeated autumn hour is left out (ambiguous). Look up with :func:`closed_interval_for_slot`.
-    """
+    """``{slot instant (aware UTC): closed_interval}``; later entries win, ambiguous starts are left out."""
     indexed: dict[datetime, dict[str, Any]] = {}
     for entry in entries:
         closed = entry.get("closed_interval")
@@ -120,12 +115,7 @@ def resolve_ist_snapshot(
     plan_entry: dict[str, Any] | None,
     closed_by_interval: dict[datetime, dict[str, Any]] | None,
 ) -> tuple[dict[str, Any], str]:
-    """
-    Ist powers for chart / Kosten / Soll–Ist.
-
-    Prefer usable ``closed_interval`` for ``slot_start``; else decision snapshot
-    on the plan entry (legacy / low sample_count).
-    """
+    """``(powers, source)``: usable interval mean, else decision snapshot, else empty."""
     closed = closed_interval_for_slot(closed_by_interval, slot_start)
     if closed_interval_usable(closed):
         return snapshot_from_closed_interval(closed or {}), IST_SOURCE_MEAN

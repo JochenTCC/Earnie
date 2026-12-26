@@ -33,7 +33,6 @@ from .soc_plausibility import (
     sanitize_soc_reading,
 )
 
-# Same values as history_timeline public constants (avoid circular import).
 CHART_IST_BATTERY_KW_COLUMN = "Ist Batterie-Leistung (kW)"
 PV_IST_COLUMN = "PV-Ist (kW)"
 SLOT_PRESENT = "present"
@@ -52,11 +51,6 @@ def _align_log_timestamp(moment: datetime) -> datetime:
 
 
 def _parse_completed_at(entry: dict[str, Any]) -> datetime | None:
-    """Time of a log entry in the planning zone (``log_slot_time.log_entry_instant``).
-
-    ``written_at_utc`` first; naive times are the host clock. A naive time inside the host's
-    repeated autumn hour is ambiguous: ``None`` (no slot).
-    """
     instant = log_entry_instant(entry)
     if instant is None:
         return None
@@ -76,7 +70,6 @@ def log_entry_slot(entry: dict[str, Any]) -> datetime | None:
 
 
 def _coerce_slot_start(slot_start: datetime) -> datetime:
-    """Slot-Schlüssel für Log-Lookup (aware, Planungs-TZ, fester Offset)."""
     if slot_start.tzinfo is None:
         slot_start = _align_log_timestamp(slot_start)
     return instant_slot_key(slot_start, _planning_zone())
@@ -106,7 +99,6 @@ def _pv_forecast_kw_from_entry(entry: dict[str, Any]) -> float:
 
 
 def _chart_snapshot(entry: dict[str, Any]) -> dict[str, Any]:
-    """Consumption snapshot for chart rows; dead all-zero telemetry is ignored."""
     snapshot = entry.get("consumption_snapshot") or {}
     if is_dead_telemetry_snapshot(snapshot):
         return {}
@@ -137,7 +129,6 @@ def _power_kw_from_entry(
 
 
 def _chart_battery_kw_from_snapshot(snapshot: dict[str, Any]) -> float | None:
-    """Loxone ``battery_kw`` (negativ = laden) → Chart-Vorzeichen (positiv = laden)."""
     raw = snapshot.get("battery_kw")
     if raw is None:
         return None
@@ -145,7 +136,6 @@ def _chart_battery_kw_from_snapshot(snapshot: dict[str, Any]) -> float | None:
 
 
 def _pv_kw_for_balance(row: dict[str, Any]) -> float:
-    """PV für Energiebilanz: Ist aus Log-Snapshot, sonst Prognose."""
     if PV_IST_COLUMN in row:
         raw = row.get(PV_IST_COLUMN)
         if raw is not None:
@@ -164,7 +154,6 @@ def _netzbezug_kw_from_entry(
     *,
     ist_snapshot: dict[str, Any] | None = None,
 ) -> float:
-    """Netzbezug: gemessenes grid_kw (Ist), sonst Bilanz aus der Zeile."""
     snapshot = ist_snapshot if ist_snapshot else _chart_snapshot(entry)
     grid = snapshot.get("grid_kw")
     if grid is not None:
@@ -185,7 +174,6 @@ def _flex_dict_has_consumer(flex: dict[str, Any] | None, consumer: dict[str, Any
 
 
 def _consumer_is_measured(measured_ids: Any, consumer: dict[str, Any]) -> bool:
-    """True if measured_ids lists the canonical consumer id."""
     if measured_ids is None:
         return True
     return str(consumer["id"]) in measured_ids
@@ -197,7 +185,6 @@ def _consumer_kw_from_entry(
     *,
     ist_snapshot: dict[str, Any] | None = None,
 ) -> float | None:
-    """Flex-Leistung für Chart/Tabelle im Produktiv-Log — Ist, nicht MILP-Soll."""
     measured_ids = entry.get("flex_measured_ids")
     if not _consumer_is_measured(measured_ids, consumer):
         return None
@@ -219,11 +206,6 @@ def _attach_known_meter_flex_columns(
     entry: dict[str, Any],
     snapshot: dict[str, Any] | None,
 ) -> None:
-    """Attach Ist kW for known house loads that have a live power meter.
-
-    Optimizer flex columns are written separately; known generics with
-    ``sens_power_act`` only appear in Chart 1 when logged in flex_kw / flex_live_kw.
-    """
     from house_config.known_chart_display import chart_known_generics
 
     seen = {
@@ -242,7 +224,6 @@ def _attach_known_meter_flex_columns(
 
 
 def _immediate_charge_flags_from_entry(entry: dict[str, Any] | None) -> dict[str, int]:
-    """Sofort-Laden-Flags aus dem gespeicherten charging_contexts (falls vorhanden)."""
     contexts = (entry or {}).get("charging_contexts") or {}
     flags: dict[str, int] = {}
     for consumer in config.get_flexible_consumers(optimizer_only=True):
@@ -254,7 +235,6 @@ def _immediate_charge_flags_from_entry(entry: dict[str, Any] | None) -> dict[str
 
 
 def _feed_in_price_cent_from_entry(entry: dict[str, Any] | None) -> float:
-    """Einspeisevergütung aus k_push_act im Log, sonst der feste Preis des Einspeisetarifs."""
     if entry is not None and entry.get("k_push_act") is not None:
         return round(float(entry["k_push_act"]), 4)
     fixed = config.get_push_price_cent()
@@ -271,12 +251,6 @@ def _import_price_cent_from_entry(
     *,
     slot_start: datetime | None = None,
 ) -> float:
-    """
-    Bezugspreis (Cent/kWh) für Chart/Tabelle aus dem Produktiv-Log.
-
-    Neu: market_price_cent ist Retail (k_act); optional epex_price_cent.
-    Legacy: market_price_cent war EPEX (price_buy) — dann auf Retail umrechnen.
-    """
     raw = float(entry.get("market_price_cent", 0.0) or 0.0)
     if entry.get("epex_price_cent") is not None:
         return round(raw, 4)
@@ -290,8 +264,6 @@ def _import_price_cent_from_entry(
 
     if slot_start is None:
         raise ValueError("Legacy-Logeintrag ohne epex_price_cent erfordert slot_start.")
-    # Legacy entries stored one EPEX value per slot: price that quarter-hour on its own,
-    # as the log did (no hourly mean, which would need the neighbouring slots).
     ref = require_pricing_reference(
         config.get_resolved_runtime_settings(), where="Verlauf (Legacy-Strompreis)"
     )
@@ -302,18 +274,11 @@ def _import_price_cent_from_entry(
 
 
 def _append_milp_table_columns(row: dict[str, Any], entry: dict[str, Any] | None) -> None:
-    """
-    Spalten, die nur in MILP-Chart-Zeilen vorkommen — für die Tabelle mit Defaults befüllen.
-
-    Einspeisevergütung: k_push_act aus dem Produktiv-Lauf, sonst Config-Fallback.
-    sofort_laden: aus charging_contexts des Produktiv-Laufs, sonst 0.
-    """
     row["Einspeisevergütung (Cent/kWh)"] = _feed_in_price_cent_from_entry(entry)
     row.update(_immediate_charge_flags_from_entry(entry))
 
 
 def _attach_history_ess_soc_columns(row: dict[str, Any], entry: dict[str, Any]) -> None:
-    """Map logged ``soc_percent_by_ess`` onto per-label Chart1 SoC columns."""
     by_ess = entry.get("soc_percent_by_ess")
     if not isinstance(by_ess, dict) or not by_ess:
         return
@@ -346,12 +311,7 @@ def history_soc_battery_params(house: list[dict]) -> dict:
 
 
 def history_soc_percent(entry: dict[str, Any], house: list[dict]) -> float:
-    """SoC of a log entry for the history line.
-
-    One house battery: the logged ``soc_percent``. Several: the plant SoC, energy-weighted from
-    ``soc_percent_by_ess``; an entry whose map misses a battery with capacity (logs from before
-    the map, a battery without reading) has none (NaN, a gap in the line).
-    """
+    """SoC [%] of a log entry, plant SoC with several batteries; NaN when a battery reading is missing."""
     if len(house) < 2:
         return round(float(entry.get("soc_percent", 0.0) or 0.0), 1)
     from optimizer.milp_horizon import plant_soc_percent
@@ -375,11 +335,7 @@ def entry_to_chart_row(
     ist_snapshot: dict[str, Any] | None = None,
     house_batteries: list[dict] | None = None,
 ) -> dict[str, Any]:
-    """Baut eine Chart-Zeile aus einem Produktiv-Durchlauf.
-
-    ``house_batteries``: the batteries of the SoC column (``history_house_batteries`` when
-    omitted); with several the column is the plant SoC (``history_soc_percent``).
-    """
+    """Baut eine Chart-Zeile aus einem Produktiv-Durchlauf."""
     house = history_house_batteries() if house_batteries is None else house_batteries
     mode = int(entry.get("mode", bat.MODE_AUTOMATIK))
     target_power = float(entry.get("target_power_kw", 0.0) or 0.0)
@@ -426,7 +382,6 @@ def entry_to_chart_row(
 
 
 def _zero_flex_power(row: dict[str, Any]) -> None:
-    """Hold-Forward gilt für SoC/Preis — flexible Verbraucher bleiben aus."""
     for consumer in config.get_flexible_consumers(optimizer_only=True):
         row[consumer_column_name(consumer)] = 0.0
         if uses_pv_follow(consumer):
@@ -444,7 +399,6 @@ def _missing_chart_row(
     *,
     include_date: bool = False,
 ) -> dict[str, Any]:
-    """Leere Zeile für fehlende Log-Slots (S-2, Spec v0.6.1 — kein Hold-Forward)."""
     row: dict[str, Any] = {
         "slot_datetime": slot_start,
         "Uhrzeit": _format_slot_time(slot_start, include_date=include_date),
@@ -513,11 +467,6 @@ def _sanitize_history_soc_rows(
     qualities: list[str],
     battery_params: dict,
 ) -> list[dict[str, Any]]:
-    """Replace implausible Produktiv-Log SoC spikes using battery power integration.
-
-    ``battery_params``: the battery of the SoC column (``history_soc_battery_params``). A row
-    without SoC (NaN plant SoC) is left as it is and does not break the chain.
-    """
     if not rows:
         return rows
     prev_soc: float | None = None
@@ -561,12 +510,6 @@ def _reconcile_history_battery_with_soc(
     mean_usable: list[bool] | tuple[bool, ...] | None = None,
     battery_params: dict,
 ) -> list[dict[str, Any]]:
-    """
-    Replace instantaneous Ist battery when it opposes the SoC step to the next slot.
-
-    Skip slots that already use a usable QH slot-mean (``mean_usable``). ``battery_params``:
-    the battery of the SoC column (``history_soc_battery_params``).
-    """
     if len(rows) < 2:
         return rows
     reconciled: list[dict[str, Any]] = []
@@ -592,7 +535,6 @@ def _soc_implied_battery_kw(
     next_row: dict[str, Any],
     battery_params: dict,
 ) -> float | None:
-    """Battery kW implied by the SoC step to ``next_row`` when the Ist value opposes it."""
     ist_raw = row.get(CHART_IST_BATTERY_KW_COLUMN)
     soc = row.get("Simulierter SoC (%)")
     next_soc = next_row.get("Simulierter SoC (%)")
@@ -626,7 +568,6 @@ def _hold_forward_dead_row(
     last_good: dict[str, Any],
     entry: dict[str, Any] | None,
 ) -> None:
-    """Fill zero load/flex of a dead-telemetry row from ``last_good`` (in place)."""
     if float(row.get("Verbrauch-Prognose (kW)") or 0) > 0:
         return
     row["Verbrauch-Prognose (kW)"] = last_good["Verbrauch-Prognose (kW)"]
@@ -642,7 +583,6 @@ def _sanitize_dead_telemetry_rows(
     qualities: tuple[str, ...] | list[str],
     by_slot: dict[datetime, dict[str, Any]],
 ) -> list[dict[str, Any]]:
-    """Hold-forward load/flex when log slot exists but live meters returned all zeros."""
     last_good: dict[str, Any] | None = None
     sanitized: list[dict[str, Any]] = []
     for index, row in enumerate(rows):
@@ -677,19 +617,16 @@ def _build_rows_for_slot_starts(
     starts = tuple(slot_starts)
     window_start = _coerce_slot_start(starts[0])
     window_end = _coerce_slot_start(starts[-1]) + timedelta(minutes=QUARTER_HOUR_MINUTES)
-    # One extra QH so closed_interval for the last visible slot is included.
     load_end = window_end + timedelta(minutes=QUARTER_HOUR_MINUTES)
     entries = optimization_history.load_replay_entries_between(window_start, load_end)
     by_slot = _index_entries_by_slot(entries)
-    # Index ALL entries (not by_slot winners): a later same-slot rewrite may omit
-    # closed_interval for the previous QH, which chart/deviation still need.
     closed_by = index_closed_intervals_by_start(entries)
     house = history_house_batteries()
     rows: list[dict[str, Any]] = []
     qualities: list[str] = []
     mean_usable_flags: list[bool] = []
     present = missing = 0
-    held = 0  # no hold-forward: a slot without a log entry stays empty
+    held = 0
     for slot_start in starts:
         slot = _coerce_slot_start(slot_start)
         entry = by_slot.get(slot)

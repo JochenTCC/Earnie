@@ -1,4 +1,4 @@
-"""Track last-run app version; warn on downgrade (2.6.k)."""
+"""Track the last-run app version and warn on downgrade."""
 from __future__ import annotations
 
 import logging
@@ -19,8 +19,6 @@ _SEMVER_RE = re.compile(
 
 @total_ordering
 class _SemVer:
-    """Minimal SemVer for downgrade detection (release > pre-release of same core)."""
-
     __slots__ = ("major", "minor", "patch", "pre")
 
     def __init__(self, text: str) -> None:
@@ -49,7 +47,6 @@ class _SemVer:
         core_other = (other.major, other.minor, other.patch)
         if core_self != core_other:
             return core_self < core_other
-        # Official (pre is None) is greater than any pre-release of same core.
         if self.pre is None and other.pre is None:
             return False
         if self.pre is None:
@@ -60,7 +57,6 @@ class _SemVer:
 
 
 def _pre_release_key(pre: str) -> list[tuple[int, int, str]]:
-    """SemVer precedence of a pre-release: numeric identifiers as numbers, below text ones."""
     return [
         (0, int(part), "") if part.isdigit() else (1, 0, part)
         for part in pre.split(".")
@@ -96,11 +92,7 @@ def is_downgrade(current: str, previous: str) -> bool:
 
 
 def check_and_record_version(current: str | None = None) -> str | None:
-    """Compare *current* to ``runtime/last_run_version``; update the file.
-
-    Returns a German warning string if this start is a downgrade, else None.
-    Also stashes the warning for :func:`consume_downgrade_warning` (UI).
-    """
+    """Store ``current`` as last-run version; returns a German warning on a downgrade, else ``None``."""
     global _PENDING_WARNING
     if current is None:
         from version import __version__

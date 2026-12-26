@@ -1,4 +1,4 @@
-"""Deprecated shim — use ``runtime_store.ehal_push_inbox`` (Binding Lx3)."""
+"""Deprecated shim — use ``runtime_store.ehal_push_inbox``."""
 from __future__ import annotations
 
 import sys

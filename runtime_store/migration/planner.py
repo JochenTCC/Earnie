@@ -1,4 +1,4 @@
-"""Read-only migration planner (ConfigMigration P1)."""
+"""Read-only migration planner."""
 from __future__ import annotations
 
 import copy
@@ -98,13 +98,11 @@ def _file_diffs(before: Docs, after: Docs) -> tuple[FileDiff, ...]:
 def _pending_and_questions(
     docs: Docs, registry: tuple[MigrationStep, ...]
 ) -> tuple[tuple[str, ...], tuple[Question, ...]]:
-    """List steps that detect true along a dry-run chain (stops at first blocker)."""
     start = copy.deepcopy(docs)
     current = copy.deepcopy(docs)
     pending: list[str] = []
     questions: list[Question] = []
     for step in registry:
-        # A step that raises is listed as pending; ``apply_chain`` turns the error into its blocker.
         try:
             if not step_is_pending(step, start, current):
                 continue

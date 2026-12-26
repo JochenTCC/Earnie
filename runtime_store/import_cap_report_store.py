@@ -1,19 +1,4 @@
-"""Live import cap report (max-power tariff P6a): the latest plan's report and measured overshoots.
-
-``plan`` is the report of the latest Live cycle (``optimizer.import_cap_report``). ``measured``
-lists, per month, closed quarter hours whose measured import lay above the cap or the month's
-peak before them, whichever is higher, with the cause: the plan's own cause when the plan already
-had that slot over its limit, ``forecast`` when the plan held, ``not_planned`` when no plan held
-the cap, ``none_detected`` when the plan of that slot is not known. Only the current and the
-previous month are kept.
-
-Observe mode (plan P6d, decision O3): ``record_observed`` turns each closed quarter hour into a
-hypothetical one, measured import plus ``delta_import_kw`` of the report whose slot 0 it was,
-records that in the hypothetical peak store (and the measured import of the same quarter hour in
-the baseline store, so the saving compares one period), keeps the quarter hours where the plan with the cap
-would have acted differently under ``interventions``, and checks the hypothetical import like a
-measured one (event with ``hypothetical: true`` and the measured value beside it).
-"""
+"""Live import cap report: latest plan report, measured overshoots and observe-mode interventions."""
 from __future__ import annotations
 
 import json
@@ -42,10 +27,7 @@ def _path(path: str | None) -> str:
 
 
 def load(path: str | None = None) -> dict[str, Any]:
-    """``{"plan": report | None, "measured": {month: [event, ...]}, "interventions": {...}}``.
-
-    Empty without a file. ``interventions`` (observe mode) has the same shape as ``measured``.
-    """
+    """``{plan, measured, interventions}`` of the report file, empty without a file."""
     target = _path(path)
     if not os.path.isfile(target) or os.path.getsize(target) == 0:
         return {"plan": None, "measured": {}, "interventions": {}}
@@ -87,7 +69,6 @@ def save_plan_report(report: dict[str, Any] | None, *, path: str | None = None) 
 
 
 def _slot(value: Any) -> datetime:
-    """A measured slot in planning-local time, like the plan's slots (see ``planning_slot``)."""
     from runtime_store.capacity_peak_store import planning_slot
 
     return planning_slot(value)
@@ -98,7 +79,6 @@ def _iso(moment: datetime) -> str:
 
 
 def _cause_from_plan(plan: dict[str, Any] | None, slot: str) -> tuple[str, bool]:
-    """Cause of a measured overshoot from the plan of that slot, and whether the plan had it."""
     if not plan or plan.get("first_slot") != slot:
         return CAUSE_NONE, False
     if not plan.get("planned"):
@@ -110,7 +90,6 @@ def _cause_from_plan(plan: dict[str, Any] | None, slot: str) -> tuple[str, bool]
 
 
 def _add_by_month(store: dict[str, list], month: str, entry: dict[str, Any]) -> None:
-    """Replace the entry of the same slot, keep slots sorted and only the latest months."""
     entries = [e for e in store.get(month, []) if e.get("slot") != entry["slot"]]
     store[month] = sorted([*entries, entry], key=lambda e: e["slot"])
     for old in sorted(store)[:-_KEEP_MONTHS]:
@@ -126,13 +105,7 @@ def record_measured(
     path: str | None = None,
     measured_kw: float | None = None,
 ) -> dict[str, Any] | None:
-    """Check one closed quarter hour against the cap; returns the event, ``None`` when within.
-
-    ``params``: the resolved Live scenario. ``peak_before_kw``: the month's stored peak before
-    this quarter hour, ``None`` when the month is unknown (then the cap alone is the threshold).
-    ``import_kw`` ``None`` (not measured well enough) is never an overshoot. ``measured_kw``:
-    observe mode only, ``import_kw`` is then the hypothetical import and this the metered one.
-    """
+    """Store and return an overshoot event of one quarter hour (``import_kw`` [kW]), ``None`` when none."""
     from house_config.import_cap import parse_import_cap
     from optimizer.import_power_limit import import_caps_from_params
 
@@ -172,7 +145,6 @@ def record_measured(
 
 
 def _observe_block_of(plan: dict[str, Any] | None, slot_iso: str) -> dict[str, Any] | None:
-    """The observe block of the report whose slot 0 was ``slot_iso``; ``None`` otherwise."""
     if not isinstance(plan, dict) or plan.get("mode") != MODE_OBSERVE:
         return None
     block = plan.get("observe")
@@ -190,15 +162,7 @@ def record_observed(
     peak_path: str | None = None,
     baseline_path: str | None = None,
 ) -> dict[str, Any] | None:
-    """Observe mode: one closed quarter hour in the world where Earnie had held the cap.
-
-    Hypothetical import = max(0, ``measured_kw`` + delta), delta = slot-0 import of the shadow
-    plan − that of the executed plan, from the latest report when its slot 0 was this quarter
-    hour. Without that report (mode just switched, Automatik, failed shadow solve) or without a
-    measurement the quarter hour counts as missing in the hypothetical store. The baseline store
-    gets the measured import of the same quarter hours, missing where the hypothetical one is.
-    Returns the overshoot event of the hypothetical import, ``None`` when within.
-    """
+    """Observe mode: record the hypothetical import of one quarter hour; overshoot event or ``None``."""
     from runtime_store import capacity_peak_store
 
     slot = _slot(interval_start)
@@ -214,7 +178,6 @@ def record_observed(
         None if measured_kw is None or delta is None else max(0.0, float(measured_kw) + float(delta))
     )
     before = capacity_peak_store.month_peak(month, path=peak_file)
-    # Pass the measured time on unconverted: both stores convert it to planning time themselves.
     capacity_peak_store.record_slot(
         interval_start, hypothetical, OBSERVE_PEAK_SOURCE, path=peak_file
     )

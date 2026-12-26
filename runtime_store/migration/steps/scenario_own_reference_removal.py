@@ -1,12 +1,4 @@
-"""Step dm6.scenario_own_reference_removal — SE references are chosen per run, not per scenario.
-
-Detect-based in-model step. Since the SE run page has three global reference boxes
-(Historisch, Referenz ohne Speicher, L1), a scenario no longer says whether it gets its own
-reference: ``own_reference`` is dropped from every scenario of ``backtesting_scenarios.json``.
-The Live scenario always runs in the SE, so a Live entry with ``"enabled": false`` is set to
-``true``. A leftover key fails loud in the loader (``settings.scenarios.normalize_scenario``,
-``settings.live_scenario.ensure_live_scenario_enabled``).
-"""
+"""Step dm6.scenario_own_reference_removal: drop ``own_reference``, enable the Live scenario."""
 from __future__ import annotations
 
 import copy

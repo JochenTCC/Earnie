@@ -1,4 +1,4 @@
-"""Step dm4.topology — regulates_on + plant.grid_meter seeds."""
+"""Step dm4.topology: ``regulates_on`` and ``plant.grid_meter`` seeds."""
 from __future__ import annotations
 
 import copy

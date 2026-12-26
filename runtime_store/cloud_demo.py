@@ -10,7 +10,6 @@ SESSION_ENV_KEY = "_earnie_cloud_env_root"
 SESSION_INTRO_DISMISSED_KEY = "_earnie_cloud_intro_dismissed"
 SESSION_COUNTED_KEY = "_earnie_cloud_session_counted"
 
-# Test hook when Streamlit session_state is unavailable.
 _test_session_env_root: str | None = None
 
 
@@ -29,7 +28,6 @@ def get_session_env_root() -> str | None:
     """Absolute per-session env root, or None when not in a cloud demo session."""
     if _test_session_env_root:
         return _test_session_env_root
-    # CLI / workers: never touch Streamlit session_state (avoids ScriptRunContext spam).
     if not is_cloud_demo():
         return None
     try:
@@ -50,13 +48,7 @@ def get_session_env_root() -> str | None:
 
 
 def ensure_cloud_session_env() -> str | None:
-    """
-    Create or reuse a temp env root for the current Streamlit session.
-
-    No-op when cloud demo is off. Does not set process-wide EARNIE_ENV_PATH.
-    Counts the browser session once on earnie-server (anonymous, see
-    ``runtime_store.cloud_demo_session_ping``).
-    """
+    """Env root of this session (created if needed) and session counted once; ``None`` outside the cloud demo."""
     if not is_cloud_demo():
         return None
     existing = get_session_env_root()

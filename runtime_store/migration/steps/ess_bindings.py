@@ -1,4 +1,4 @@
-"""Step dm4.ess_bindings — plant-flat ESS + Quellenwahl onto batteries."""
+"""Step dm4.ess_bindings: plant-wide ESS bindings and source selection onto the batteries."""
 from __future__ import annotations
 
 import copy

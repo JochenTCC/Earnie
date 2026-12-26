@@ -1,8 +1,4 @@
-"""JSON file of the hub push inbox (``runtime/ehal_push_inbox.json``): paths, load, write.
-
-Split out of ``runtime_store.ehal_push_inbox``, which re-exports every name here and owns
-the in-process cache and the flush timer.
-"""
+"""JSON file of the hub push inbox (``runtime/ehal_push_inbox.json``): paths, load, write."""
 from __future__ import annotations
 
 import json
@@ -43,10 +39,7 @@ def _load_inbox_from_path(path: str) -> dict[str, dict[str, Any]]:
 
 
 def load_inbox() -> dict[str, dict[str, Any]]:
-    """Return ``{ehal_id: row}``; empty dict if missing/invalid.
-
-    Prefers ``ehal_push_inbox.json``; falls back to legacy ``loxone_push_inbox.json``.
-    """
+    """``{ehal_id: row}`` from the inbox file or the legacy file; empty if missing or invalid."""
     rows = _load_inbox_from_path(_inbox_path())
     if rows:
         return rows

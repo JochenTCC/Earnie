@@ -1,10 +1,4 @@
-"""Offline MILP replay from cycle-recorder entries (Regression R0 / P1/L3).
-
-Replays from frozen pre-prepare inputs. The standby-backup load relief is
-recomputed from the snapshot (pack, SoC, matrix) and applied before the solve,
-as the live cycle does after the recorder snapshot. The sunrise PV-only charge
-limit uses the recorded planning window. EHAL telemetry is not read.
-"""
+"""Offline MILP replay of cycle-recorder entries. Import facade of ``recorder_replay_env`` and ``_inputs``."""
 from __future__ import annotations
 
 import logging
@@ -15,7 +9,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
 
-# Re-exported: callers and tests import these from ``runtime_store.recorder_replay``.
 from runtime_store.recorder_replay_env import (  # noqa: F401
     _ARCHIVE_TO_ENV,
     _ENV_CLEAR_SUFFIXES,
@@ -76,9 +69,9 @@ class ReplayResult:
     cbc_events: list[dict[str, Any]] = field(default_factory=list)
     timestamp: str | None = None
     config_hash: str | None = None
-    # One record per MILP solve of the replay (``optimizer.cbc_solver.take_solve_log``).
+    # One record per MILP solve of the replay.
     solver: list[dict[str, Any]] = field(default_factory=list)
-    # Import cap report of the replayed plan (``optimizer.import_cap_report``); None without a cap.
+    # Import cap report of the replayed plan; None without a cap.
     import_cap_report: dict[str, Any] | None = None
 
     @property
@@ -142,8 +135,6 @@ def replay_recorded_cycle(
     finally:
         _restore_env(previous_env)
         try:
-            # CONFIG and the consumer state path pointed into the replay env (deleted
-            # below): point them back at the caller's.
             import config
 
             config.reinit_config()
@@ -181,9 +172,6 @@ def _solve_prepared_entry(
     from runtime_store.push_read_replay import replay_push_reads
 
     start_state = entry.get("start_state") or {}
-    # Only enter fail-loud serve mode when the key was recorded. Older cycles
-    # omit it and still fetch (or use ambient fallback) as before. A recorded
-    # ``None`` means the live cycle read no forecast: any read now fails loud.
     has_outdoor_forecast = "outdoor_forecast" in start_state
     recorded_forecast = start_state.get("outdoor_forecast") if has_outdoor_forecast else None
     if recorded_forecast is not None and not isinstance(recorded_forecast, dict):
@@ -193,17 +181,11 @@ def _solve_prepared_entry(
     moment = _recorded_planning_moment(entry)
     _rebind_consumer_state_path()
     with ExitStack() as stack:
-        # Same cycle semantics as main: Live thermal planning also when the live snapshot was
-        # rejected and row 0 stayed ``forecast`` (``is_live_thermal_planning``). Without the
-        # scope such a cycle planned the heat pump with SE day targets (cycle 2026-11-01 16:44).
         stack.enter_context(live_cycle_scope())
         stack.enter_context(planning_freeze(moment))
         if has_outdoor_forecast:
             stack.enter_context(replay_outdoor_forecast(recorded_forecast))
-        # Tilted irradiance is never fetched live on replay: recorded series, or (older
-        # entries without the key) IrradianceNotRecorded, on which callers take the archive.
         stack.enter_context(replay_tilted_irradiance(start_state.get("tilted_irradiance")))
-        # Cycles recorded before push_reads existed read the local inbox as before.
         if "push_reads" in start_state:
             stack.enter_context(replay_push_reads(start_state["push_reads"]))
         stack.enter_context(_recorded_ev_limit_soc(entry, config))
@@ -243,7 +225,6 @@ class _PreparedReplay:
     hk_max_export_kw: float | None = None
     inbound_export_limit_kw: float | None = None
     import_caps: Any = None
-    # Observe mode of the cap (P6d): the executed plan had no cap, the report came from a second plan.
     import_cap_observe: bool = False
 
 
@@ -308,8 +289,6 @@ def _prepare_replay_inputs(entry: dict[str, Any], config_module: Any) -> _Prepar
         continue_on=get_generic_flex_continue_on(contexts, consumers),
         inverter_params=_inverter_params_from_config(config_module),
         pv_systems=_pv_systems_from_config(config_module),
-        # Like the live cycle: the fixed export price, ``None`` for other tariffs (rows
-        # carry k_push_act).
         k_push=config_module.get_push_price_cent(),
         **_recorded_export_limits(start_state),
         import_caps=_recorded_import_caps(start_state),
@@ -318,11 +297,6 @@ def _prepare_replay_inputs(entry: dict[str, Any], config_module: Any) -> _Prepar
 
 
 def _apply_recorded_standby_relief(ctx: _PreparedReplay) -> None:
-    """Relieve house load the way the live cycle does after ``begin_cycle``.
-
-    The recorder snapshots the matrix before this step. The pack, its SoC and
-    the matrix determine the island schedule, so replay can rebuild it.
-    """
     from optimizer.powerstation_live import load_standby_packs
     from optimizer.powerstation_standby import (
         apply_standby_load_relief,
@@ -417,7 +391,6 @@ def _milp_replay_result(
     *,
     import_cap_report: dict[str, Any] | None = None,
 ) -> ReplayResult:
-    """Replay result (plan hash, cost, controls) from the solved MILP model."""
     import pulp
     from optimizer import battery_plan_kw_from_control
     from runtime_store.cycle_recorder import compute_plan_hash
@@ -529,16 +502,12 @@ def solve_hit_time_limit(record: dict[str, Any]) -> bool:
     if record.get("stage") == "gap":
         return bool(record.get("gap_time_limit_hit"))
     if record.get("stage") == "single_run":
-        # Every stop but the proven optimum counts from a point in time on.
         return record.get("stop") != "optimal"
     return False
 
 
 def recorded_time_limit_hit(entry: dict[str, Any]) -> bool | None:
-    """Whether the live cycle's plan came from a solve stopped at a time limit.
-
-    ``None`` for cycles recorded before ``outputs.solver`` existed: unknown, not ``False``.
-    """
+    """Whether a solve of the live cycle stopped at a time limit; ``None`` when not recorded."""
     solver = (entry.get("outputs") or {}).get("solver")
     if solver is None:
         return None

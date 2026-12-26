@@ -1,18 +1,4 @@
-"""All-or-nothing replacement of several config files (migration, config-pack import).
-
-The pack files depend on each other, so a process killed between two of them leaves a set
-that does not load, or loads with a part missing. ``config_write`` therefore
-
-1. copies the files it will replace to a backup folder,
-2. writes the marker :data:`MARKER_NAME` that names this folder,
-3. lets the caller write, and
-4. removes the marker.
-
-A marker found at the next start means that step 3 was interrupted: the backup is put back
-(:func:`restore_interrupted_write`), before the migration gate and before any config load.
-A lock file separates an interrupted write from one that is still running in another process
-or browser session.
-"""
+"""All-or-nothing replacement of several config files (migration, config-pack import)."""
 from __future__ import annotations
 
 import json
@@ -65,11 +51,7 @@ def config_write(
     label_de: str,
     keep_backup_on_error: bool = True,
 ) -> Iterator[None]:
-    """Context in which the caller replaces the config files ``names`` of ``root``.
-
-    ``names``: pack file names and ``uploads/...``. ``label_de`` names the action in the
-    notice after an interruption. An error inside the context puts the old files back.
-    """
+    """Context for replacing the config files ``names`` of ``root``; an error inside restores the old files."""
     from settings.json_io import refuse_shadow_config_write, write_json_atomic
 
     root = Path(root)
@@ -104,12 +86,7 @@ def config_write(
 
 
 def restore_interrupted_write(root: str | Path | None = None) -> str | None:
-    """Put the previous files back when the last config write was interrupted.
-
-    Returns the German notice (also kept for the UI, :func:`consume_restore_notice`), or
-    ``None`` when nothing was interrupted. Raises ``ConfigWriteError`` when the backup is
-    incomplete: the set on disk is then unknown and must not be used.
-    """
+    """Restore an interrupted config write; German notice or ``None``; ``ConfigWriteError`` if not possible."""
     folder = Path(root) if root is not None else _active_config_dir()
     if not (folder / MARKER_NAME).is_file():
         return None
@@ -122,7 +99,6 @@ def restore_interrupted_write(root: str | Path | None = None) -> str | None:
             "Live-Instanz neu gestartet und die Konfiguration vollständig ist."
         )
     with _write_lock(folder):
-        # Another process (daemon, UI) may have finished or restored it meanwhile.
         if not (folder / MARKER_NAME).is_file():
             return None
         return _restore_from_marker(folder)
@@ -158,7 +134,6 @@ def _live_path(root: Path, name: str) -> Path:
 def _copy_to_backup(
     root: Path, names: Iterable[str], backup_dir: Path
 ) -> tuple[list[str], list[str]]:
-    """Copy the existing files, byte for byte; ``(saved, created)`` names."""
     saved: list[str] = []
     created: list[str] = []
     for name in dict.fromkeys(names):
@@ -216,27 +191,23 @@ def _remove_marker(root: Path) -> None:
 
 
 def _fsync_file(path: Path) -> None:
-    # Append mode: Windows refuses fsync on a read-only handle.
     with open(path, "ab") as handle:
         os.fsync(handle.fileno())
 
 
 def _fsync_dir(path: Path) -> None:
-    """Make the renames in ``path`` durable; Windows has no directory handle for it."""
     if os.name == "nt":
         return
     fd = os.open(path, os.O_RDONLY)
     try:
         os.fsync(fd)
     except OSError as exc:
-        # Some network file systems refuse fsync on a directory.
         logger.debug("fsync for %s refused: %s", path, exc)
     finally:
         os.close(fd)
 
 
 def _lock_path(root: Path) -> Path:
-    """Runtime folder for the active config (shared by daemon and UI), else ``backups/``."""
     from runtime_store.persist_paths import runtime_dir
 
     active = os.path.realpath(root) == os.path.realpath(_active_config_dir())
@@ -247,7 +218,6 @@ def _lock_path(root: Path) -> Path:
 
 @contextmanager
 def _write_lock(root: Path) -> Iterator[None]:
-    """Exclusive lock of the config folder; waits for a write that is still running."""
     from runtime_store.single_instance import release_file_lock
 
     with open(_lock_path(root), "a+", encoding="utf-8") as handle:
@@ -260,7 +230,6 @@ def _write_lock(root: Path) -> Iterator[None]:
 
 
 def _wait_for_lock(handle) -> bool:
-    """True with the lock held; False when the file system has no locks (logged)."""
     from runtime_store.single_instance import acquire_file_lock
 
     deadline = time.monotonic() + LOCK_TIMEOUT_SEC
@@ -276,7 +245,5 @@ def _wait_for_lock(handle) -> bool:
                 ) from None
             time.sleep(_LOCK_POLL_SEC)
         except OSError as exc:
-            # E.g. a network share without lock support. The marker still protects the
-            # files; only two writers at the same moment are not kept apart.
             logger.warning("Dateisperre für die Konfiguration nicht möglich: %s", exc)
             return False

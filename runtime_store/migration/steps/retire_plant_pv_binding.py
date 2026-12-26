@@ -1,11 +1,4 @@
-"""Step dm4.retire_plant_pv_binding — plant PV map → inv; strip empty pv.* keys.
-
-Bare ``plant.ehal_bindings.sens_pv_production_active`` is retired. A non-empty
-plant address copies onto the sole grid-tied inverter-with-PV when that inv PV
-key is missing/empty; otherwise a German blocker (no silent multi-inv split).
-Also activates ``inv.*.sens_inv_power_pv``. An empty per-PV-system
-``pv.{id}.sens_pv_production_active`` is a push-only activation and stays.
-"""
+"""Step dm4.retire_plant_pv_binding: plant PV binding to the inverter, drop empty ``pv.*`` keys."""
 from __future__ import annotations
 
 import copy
@@ -43,7 +36,6 @@ def _plant_pv_address(house: dict | None) -> str | None:
 
 
 def _inv_missing_pv_key(inv: Any, pv_systems: list[Any]) -> bool:
-    """True when ``inv`` has attached PV systems but no ``inv.{id}.sens_inv_power_pv`` key."""
     if not isinstance(inv, dict):
         return False
     iid = str(inv.get("id") or "").strip()
@@ -88,11 +80,8 @@ def _copy_plant_to_sole_inv(
     components: dict,
     address: str,
 ) -> tuple[dict, Blocker | None]:
-    """Copy plant PV address onto sole eligible inv PV key, or return blocker."""
     inverters = [i for i in (components.get("inverters") or []) if isinstance(i, dict)]
     pv_systems = [p for p in (components.get("pv_systems") or []) if isinstance(p, dict)]
-    # Lazy: integrations.pv_attribution pulls optimizer -> config, which loads the
-    # whole pack and must not run before the migration gate (legacy keys fail loud).
     from integrations.pv_attribution import grid_tied_inverters_with_pv
 
     eligible = grid_tied_inverters_with_pv(inverters, pv_systems)
@@ -126,7 +115,6 @@ def _copy_plant_to_sole_inv(
 
 
 def _with_inv_binding(items: Any, iid: str, key: str, address: str) -> list[Any]:
-    """Inverter list with ``key = address`` set on the inverter ``iid`` (copied row)."""
     new_invs: list[Any] = []
     for item in items:
         if not isinstance(item, dict):

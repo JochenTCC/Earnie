@@ -1,9 +1,4 @@
-"""State derivation for hub push signals (pure functions, no inbox state).
-
-Staleness, link detection and the zero / last-known rules that turn an inbox row into a
-``(state, value)`` pair. Split out of ``runtime_store.ehal_push_inbox``, which re-exports
-every name here and owns the in-process cache and the JSON file.
-"""
+"""State derivation for hub push signals (no inbox state)."""
 from __future__ import annotations
 
 import os
@@ -39,11 +34,10 @@ def age_seconds(row: dict[str, Any], *, now: datetime | None = None) -> float | 
 REPEAT_ENV = "EARNIE_PUSH_REPEAT_S"
 REPEAT_ENV_LEGACY = "EARNIE_PILOT_PUSH_REPEAT_S"
 DEFAULT_REPEAT_S = 10.0
-# Hold last known value this long after silence / link loss before a read error.
+# [s]
 LAST_KNOWN_MAX_S = 300.0
 STARTUP_WAIT_MAX_S = 40.0
 
-# Powers: silence while link alive → assume 0 (analog VO has no Off command).
 POWER_KINDS = frozenset(
     {
         "sens_power_act",
@@ -62,10 +56,7 @@ STATE_READ_ERROR = "Lesefehler"
 
 
 def expected_repeat_s() -> float:
-    """Configured push repeat interval in seconds (default 10).
-
-    Prefers ``EARNIE_PUSH_REPEAT_S``; falls back to ``EARNIE_PILOT_PUSH_REPEAT_S``.
-    """
+    """Configured push repeat interval [s] (``EARNIE_PUSH_REPEAT_S`` or legacy name), default 10."""
     raw = os.getenv(REPEAT_ENV) or os.getenv(REPEAT_ENV_LEGACY) or DEFAULT_REPEAT_S
     try:
         value = float(raw)
@@ -81,15 +72,7 @@ def is_stale(
     repeat_s: float | None = None,
     now: datetime | None = None,
 ) -> bool:
-    """True when the last push is older than ``factor`` × the configured repeat interval.
-
-    Not based on ``interval_ema_s``: changes arrive between repeats, so the smoothed
-    gap is shorter than the repeat interval and would flag quiet signals as stale.
-
-    Shadow-feed rows are never inbox-stale: ``lookup_record`` already gated them
-    against feed ``max_age`` / ``cycle_ts``. Re-applying the VO silence window
-    falsely marks slow-changing signals (e.g. SoC) as ``Lesefehler``.
-    """
+    """True when the last push of ``row`` is too old; never for shadow-feed rows or without ``last_ts``."""
     if str(row.get("source") or "") == SHADOW_FEED_SOURCE:
         return False
     age = age_seconds(row, now=now)
@@ -99,14 +82,7 @@ def is_stale(
     return age > factor * limit
 
 
-# --- Derived value state ---------------------------------------------------------------
-# A Loxone output reports "On" (value != 0) and "Off" (value == 0) separately. The Off
-# command is sent once on the edge, not repeated; an analog output from a template made
-# before the Off command was added sends nothing at 0. So a silent *power* means 0 if the
-# link is alive; the link is judged from repeating non-zero signals (the heartbeat, or any
-# fresh analog value). Without the Off command a drop to 0 is noticed only after the stale
-# limit (3 x repeat, default 30 s at 10 s repeat). Other kinds (SoC, limits, temperatures)
-# are never assumed 0: they need the explicit 0 from the Off command.
+# --- Derived value state
 
 STATE_OK = "OK"
 STATE_ZERO_HELD = "0 (gehalten)"
@@ -127,7 +103,7 @@ def link_alive(
     """True when a repeating non-zero signal arrived recently (heartbeat or analog value)."""
     for ehal_id, row in signals.items():
         if is_digital_id(ehal_id):
-            continue  # edge-based, its age says nothing about the link
+            continue
         value = row.get("value")
         if value is None or float(value) == 0.0:
             continue
@@ -137,25 +113,17 @@ def link_alive(
 
 
 def silent_power_is_zero() -> bool:
-    """Whether a silent power signal is taken as 0 W for the configured backend.
-
-    Loxone needs the rule: an analog output without the Off command sends nothing at 0.
-    The HA carrier pushes an explicit 0 and skips the push only for ``unavailable`` /
-    ``unknown``, so on HA a silent power is a missing value (last-known hold, then a
-    read error), never 0 W.
-    """
+    """True unless the backend is ``ha``: a silent power signal is then taken as 0 W."""
     import config
 
     return str(config.get("EHAL_BACKEND") or "").strip().lower() != "ha"
 
 
 def _is_energy_kind(kind: str) -> bool:
-    """Cumulative kWh counters — never invent 0 when silent (Q6)."""
     return "energy" in str(kind or "")
 
 
 def _derive_never_received(*, power: bool, digital: bool, link: bool) -> tuple[str, float | None]:
-    """``derive_state`` for a signal never received: 0 only for a power or digital with link."""
     if not (power or digital):
         return (STATE_UNKNOWN, None)
     return (STATE_ZERO_ASSUMED_NEVER, 0.0) if link else (STATE_UNKNOWN, None)
@@ -170,14 +138,7 @@ def derive_state(
     now: datetime | None = None,
     silent_zero: bool = True,
 ) -> tuple[str, float | None]:
-    """(state label, derived value) for one expected signal; ``row`` is ``None`` if never received.
-
-    Display counterpart of ``resolve_push_read`` with the same zero rule: only a power (and a
-    never-received digital signal) is taken as 0 when silent. Every other kind (SoC, limit,
-    temperature, energy) has no value then, as the optimizer read path sees it once its
-    last-known hold has run out. ``silent_zero=False`` (HA, see ``silent_power_is_zero``)
-    drops the rule for a power too.
-    """
+    """(state label, value) of an expected signal for display; ``row`` is ``None`` if never received."""
     kind = field_kind(ehal_id)
     digital = is_digital_id(ehal_id)
     power = _is_power_kind(kind) and not _is_energy_kind(kind) and silent_zero
@@ -187,12 +148,11 @@ def derive_state(
         return (STATE_UNREADABLE, None)
     value = float(row["value"])
     if value == 0.0:
-        # explicit Off message: held until the next message; the link cannot confirm it
         return (STATE_ZERO_HELD, 0.0) if link else (STATE_ZERO_HELD_NO_LINK, 0.0)
     if not is_stale(row, repeat_s=repeat_s, now=now):
         return (STATE_OK, value)
     if digital:
-        return (STATE_DIGITAL_HELD, value)  # edge-complete (On and Off commands)
+        return (STATE_DIGITAL_HELD, value)
     if not power:
         return (STATE_READ_ERROR, None)
     return (STATE_ZERO_ASSUMED_SILENT, 0.0) if link else (STATE_UNKNOWN, None)
@@ -228,7 +188,6 @@ def _resolve_received_value(
     energy: bool,
     hold: Callable[[], tuple[str, float | None]],
 ) -> tuple[str, float | None]:
-    """``resolve_push_read`` for a row with a parsed value."""
     value = float(row["value"])
     if value == 0.0:
         return (STATE_ZERO_HELD, 0.0) if link else (STATE_ZERO_HELD_NO_LINK, 0.0)
@@ -254,12 +213,7 @@ def resolve_push_read(
     last_known_max_s: float = LAST_KNOWN_MAX_S,
     silent_zero: bool = True,
 ) -> tuple[str, float | None]:
-    """Resolve a push signal for the optimizer read path (zero rule + 5 min last-known).
-
-    Returns ``(state, value)``. ``value is None`` means a read error for the caller.
-    ``silent_zero=False`` (HA, see ``silent_power_is_zero``): a silent power is held and
-    then a read error, never 0 W.
-    """
+    """(state, value) of a push signal for the optimizer read; value ``None`` means a read error."""
     ref = now if now is not None else datetime.now(timezone.utc)
     kind = field_kind(ehal_id)
     digital = kind in DIGITAL_KINDS

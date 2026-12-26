@@ -1,11 +1,4 @@
-"""Record and serve push-inbox reads for the cycle recorder and offline replay.
-
-A live cycle opens a capture after ``begin_cycle``. Every optimizer read from
-the push inbox (``read_push_value`` / ``read_push_counter`` /
-``read_push_ready_by_time``) between then and ``finish_cycle`` is stored with
-its first result. Replay serves those results instead of the inbox and fails
-loud on a read the live cycle did not make.
-"""
+"""Record and serve push-inbox reads for the cycle recorder and offline replay."""
 from __future__ import annotations
 
 from contextlib import contextmanager
@@ -43,7 +36,7 @@ def close_push_read_capture() -> dict | None:
 
 
 def note_push_read(kind: str, ehal_id: str, result: Any) -> None:
-    """Keep the first result per id: the cycle planned with that value."""
+    """Keep the first result per kind and id while a capture is open."""
     bucket = _capture.get()
     if bucket is None:
         return

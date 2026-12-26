@@ -1,21 +1,4 @@
-"""Persist the device minimum SoC Earnie wrote (``set_ess_min_soc``) and the daily write count.
-
-The value sits in the inverter's flash, so every write counts against a daily cap; this file
-keeps the last written value, the writes of the current local day and the per-reserve hold
-latch of the release sequence (``optimizer.ess_min_soc``). Runtime state, not a pack file.
-
-Layout (per battery id)::
-
-    {
-      "last_written_pct": 12.4,          # None before the first successful write
-      "last_written_at": "2026-11-29T10:15:00+00:00",
-      "day": "2026-11-29",               # local plant date of ``writes``
-      "writes": [{"at": "...", "pct": 8.4, "reason": "...", "success": true}],
-      "hold_kwh": {"<powerstation id>": 0.3},
-      "reserve_states": {"<powerstation id>": "standby"},
-      "cap_warned": false
-    }
-"""
+"""Persisted device minimum SoC written by Earnie (``set_ess_min_soc``) and the daily write count."""
 from __future__ import annotations
 
 import json
@@ -29,8 +12,6 @@ from runtime_store.persist_paths import runtime_path
 logger = logging.getLogger(__name__)
 
 FILENAME = "ess_min_soc_state.json"
-# The signal thread reads the held min SoC (idle-drain learner) while the cycle saves it. On
-# Windows ``os.replace`` fails while another handle has the file open: no read during a save.
 _lock = threading.RLock()
 
 

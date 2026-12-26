@@ -1,18 +1,4 @@
-"""User test environment (SetupAssistant P8, design internal doc setup-assistant-user-test).
-
-``scripts/run_user_test.py`` owns a test folder and starts the app with
-``EARNIE_USER_TEST_ROOT`` pointing to it::
-
-    <root>/.earnie-user-test      marker
-    <root>/workspace/             config/, runtime/, cache/ of the current person
-    <root>/results/<id>/lauf-NN/  stored results
-    <root>/counter.json           last number per date
-
-The app writes the consent, stores the house after „Übernehmen“ and asks for a reset; only the
-launcher deletes the workspace (it restarts the app, so no cached value of a person survives).
-``scripts/user_test_calculate.py`` adds the costs after the appointment. Every failure raises
-``UserTestError`` with a German message; nothing is stored half.
-"""
+"""User test environment and its stored results (internal doc ``setup-assistant-user-test``)."""
 from __future__ import annotations
 
 import csv
@@ -43,11 +29,10 @@ STATE_FILE = "user_test_state.json"
 RESULT_FILE = "result.json"
 ID_PREFIX = "Testkandidat"
 RETENTION_DAYS = 90
-# 2: stored without a simulation; ``calculation`` is added later.
+# Format 2: ``calculation`` is null until it is added.
 RESULT_FORMAT_VERSION = 2
-# Changes with every edit of the consent page, so a result says which text was agreed to.
 CONSENT_TEXT_VERSION = 2
-# About 10 km: enough for sun and weather, not enough to find a house.
+# decimal places of latitude / longitude, about 10 km
 COORDINATE_DECIMALS = 1
 PLACE_REPLACEMENT = "Ort"
 COST_NOTE = (
@@ -55,10 +40,8 @@ COST_NOTE = (
     "abzüglich Einspeiseerlös; ohne Brennstoffe wie Gas oder Pellets"
 )
 _CONFIG_FILES = ("house_profiles.json", "components.json", "backtesting_scenarios.json")
-# Only there with an own grid fee („Eigener Arbeitspreis“).
+# only present with an own grid fee
 _OPTIONAL_CONFIG_FILES = ("user_grid_fees.json",)
-# References to the shipped catalogs and the time zone: a place name in them stays, else the
-# calculation would not find the tariff. They say no more than tariff and grid area do.
 _CATALOG_KEYS = frozenset(
     {"import_tariff_id", "export_tariff_id", "grid_area_id", "area_id", "timezone_name"}
 )
@@ -78,11 +61,7 @@ class UserTestError(RuntimeError):
 
 
 def check_root(root: Path) -> Path:
-    """The resolved test folder, or ``UserTestError`` when it must not be used.
-
-    Refused: a folder inside a git repository (results must never reach one; this also covers
-    ``earnie_env``) and a folder with foreign content.
-    """
+    """The resolved test folder; ``UserTestError`` inside a git repository or with foreign content."""
     resolved = root.resolve()
     for parent in (resolved, *resolved.parents):
         if (parent / ".git").exists():
@@ -113,7 +92,6 @@ def prepare_root(root: Path) -> Path:
 
 
 def _checked_workspace(root: Path) -> Path:
-    """``<root>/workspace`` of a marked test folder; never a link to somewhere else."""
     if not (root / MARKER_NAME).is_file():
         raise UserTestError(f"{root} ist kein Testordner ({MARKER_NAME} fehlt).")
     workspace = root / WORKSPACE_NAME
@@ -125,11 +103,7 @@ def _checked_workspace(root: Path) -> Path:
 
 
 def reset_workspace(root: Path, *, attempts: int = 20, wait_s: float = 0.5) -> None:
-    """Delete the person's workspace and create an empty one; ``results`` stay untouched.
-
-    Windows releases the files of an ended process with a delay, so a refused delete is tried
-    again before it is an error.
-    """
+    """Delete the person's workspace and create an empty one; ``results`` stay."""
     workspace = _checked_workspace(root)
     for attempt in range(attempts):
         try:
@@ -182,7 +156,6 @@ def _read_json(path: Path) -> dict[str, Any]:
 
 
 def _write_json(path: Path, doc: dict[str, Any]) -> None:
-    """Replace ``path`` in one step, so a crash leaves the old file, never half of a new one."""
     handle, tmp = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
     try:
         with os.fdopen(handle, "w", encoding="utf-8", newline="\n") as stream:
@@ -198,10 +171,7 @@ def has_consent(root: Path) -> bool:
 
 
 def record_consent(root: Path, *, now: datetime, result_mail: str | None = None) -> None:
-    """Store the consent; with ``result_mail`` also the address the person wants the result at.
-
-    The address stays in a file of its own, so it reaches neither ``result.json`` nor the CSV.
-    """
+    """Store the consent; with ``result_mail`` also the mail address, in a file of its own."""
     contact = _runtime_file(root, CONTACT_FILE)
     if result_mail is None:
         contact.unlink(missing_ok=True)
@@ -249,7 +219,6 @@ def current_id(root: Path) -> str | None:
 
 
 def _assign_id(root: Path, day: date) -> str:
-    """The person's id; numbers count per day and are never given twice, even after a deletion."""
     known = current_id(root)
     if known is not None:
         return known
@@ -278,11 +247,7 @@ def is_applied(root: Path) -> bool:
 
 
 def store_house(root: Path, *, now: datetime) -> Path:
-    """Store answers and configuration of the current person; returns the folder of the run.
-
-    Without a change since the last run nothing is written and that run is returned. After a
-    change the person gets the next ``lauf-NN`` under the same id; no run is ever overwritten.
-    """
+    """Store the current person's house; returns the run folder (the last one when nothing changed)."""
     with _store_lock:
         if not has_consent(root):
             raise UserTestError("Ohne Einwilligung wird nichts gespeichert.")
@@ -295,12 +260,11 @@ def store_house(root: Path, *, now: datetime) -> Path:
 
 
 def has_unstored_changes(root: Path) -> bool:
-    """The configuration differs from the last stored run (e.g. edited in the Hauskonfigurator)."""
+    """True when the suggestion is applied and no last run matches the configuration."""
     return is_applied(root) and _last_unchanged_run(root) is None
 
 
 def _scrubbed_house(root: Path) -> tuple[dict[str, Any], dict[str, dict[str, Any]], Any]:
-    """(answers, configuration documents, place label): the first two without the place."""
     config = root / WORKSPACE_NAME / "config"
     answers = _read_json(config / _ANSWERS_FILE)["answers"]
     documents = _read_house_documents(config)
@@ -347,8 +311,6 @@ def _store_run(root: Path, *, now: datetime) -> Path:
             _write_json(staging / name, doc)
         contact = _runtime_file(root, CONTACT_FILE)
         if contact.is_file():
-            # Agreed to on the consent page: address and place, but not the searched text (it may
-            # be a street) and no exact coordinates.
             _write_json(staging / CONTACT_FILE, {**_read_json(contact), "place": place})
         os.replace(staging, target)
     except BaseException:
@@ -358,24 +320,20 @@ def _store_run(root: Path, *, now: datetime) -> Path:
 
 
 def _place_pattern(haus: dict[str, Any]) -> re.Pattern[str] | None:
-    """Matches the place names of the answers as whole words; ``None`` without a name."""
     from house_config.id_slug import slug_id
 
     label = str(haus.get("place_label") or "")
     query = str(haus.get("place_query") or "")
-    # Region and country in the label („…, Vorarlberg“) say no more than the grid area does.
     names = {label.split(",")[0].strip(), *(part.strip() for part in query.split(","))}
     names = {n for n in names if re.search(r"[^\W\d_]", n)}
     if not names:
         return None
-    # Ids carry the name as a slug („batterie_haus_bad_neudorf“).
     names |= {slug_id(n) for n in names}
     words = "|".join(re.escape(w) for w in sorted(names, key=len, reverse=True))
     return re.compile(rf"(?<![^\W_])(?:{words})(?![^\W_])", re.IGNORECASE)
 
 
 def _own_id_map(profiles_doc: dict[str, Any]) -> dict[str, str]:
-    """Ids built from the place („haus_bad_neudorf“ and its own grid area) -> neutral ones."""
     from house_config.own_grid_fee import own_area_id
 
     own_ids: dict[str, str] = {}
@@ -400,7 +358,6 @@ def _clean_leaf(value: Any, key: str, own_ids: dict[str, str], pattern: re.Patte
 
 
 def _place_scrubber(haus: dict[str, Any], profiles_doc: dict[str, Any]):
-    """A function that removes the place from a document: names, search text, exact coordinates."""
     pattern = _place_pattern(haus)
     own_ids = _own_id_map(profiles_doc)
 
@@ -457,10 +414,7 @@ def _result_document(
 def add_calculation(
     run_folder: Path, runtime: Path, *, now: datetime, commit: str, seconds: int
 ) -> None:
-    """Add the finished simulation in ``runtime`` to a stored run; ``result.json`` comes last.
-
-    So a run counts as calculated only when every file is there.
-    """
+    """Add the finished simulation in ``runtime`` to a stored run; ``result.json`` is written last."""
     from version import __version__
 
     result = read_result(run_folder)
@@ -485,7 +439,6 @@ def add_calculation(
 def _costs(
     log: dict[str, Any], scenarios_doc: dict[str, Any], result: dict[str, Any]
 ) -> dict[str, Any]:
-    """Period and yearly costs per stored scenario; a missing scenario is an error."""
     if log["live_scenario_id"] != result["present_scenario_id"]:
         raise ValueError(f"Ist-Szenario ist {log['live_scenario_id']!r}")
     start, end = (date.fromisoformat(log["period"][key][:10]) for key in ("start", "end"))
@@ -507,7 +460,6 @@ def _costs(
 
 
 def _live_profile(live_id: str, documents: dict[str, dict[str, Any]]) -> dict[str, Any]:
-    """The house profile of the present scenario; ``LookupError`` without one."""
     scenarios = {s["id"]: s for s in documents["backtesting_scenarios.json"]["scenarios"]}
     profiles = {p["id"]: p for p in _profiles(documents["house_profiles.json"])}
     return profiles[scenarios[live_id]["settings"]["house_profile_id"]]
@@ -527,7 +479,7 @@ def read_result(run_folder: Path) -> dict[str, Any]:
 
 
 def latest_runs(root: Path) -> list[Path]:
-    """The last run of every person: an earlier one is the state before a correction."""
+    """The last run folder of every person."""
     return [runs[-1] for result_id in result_ids(root) if (runs := run_folders(root, result_id))]
 
 
@@ -556,10 +508,7 @@ CSV_COLUMNS = (
 
 
 def result_rows(results: list[dict[str, Any]], today: date) -> list[dict[str, Any]]:
-    """One row per scenario, or a single one without costs while a house is not calculated.
-
-    The difference is scenario minus present tariff (negative: cheaper).
-    """
+    """One row per scenario, or one without costs per uncalculated house; difference < 0 = cheaper."""
     rows = []
     for result in results:
         house = {
@@ -604,7 +553,7 @@ def write_csv(rows: list[dict[str, Any]], path: Path) -> None:
     for parent in path.resolve().parents:
         if (parent / ".git").exists():
             raise UserTestError(f"{path} liegt im Git-Repository {parent}; bitte anderswo ablegen.")
-    # utf-8-sig, semicolon and decimal comma: opens correctly in a German Excel.
+    # utf-8-sig, semicolon, decimal comma
     with path.open("w", encoding="utf-8-sig", newline="") as handle:
         writer = csv.DictWriter(handle, CSV_COLUMNS, delimiter=";")
         writer.writeheader()

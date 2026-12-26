@@ -1,17 +1,4 @@
-"""Step dm4.forced_charge_hint — grade Zwangs-Laden by delivered slot energy.
-
-Detect-based (no data-model bump). Both forced-charge rules use
-``battery_charge_energy_below_ratio`` from the bundled example: red below 60 %,
-yellow below 80 % of the target energy. The step
-
-- inserts ``battery_forced_charge_target_missed`` when that id is absent,
-- rewrites any rule still using the removed 2.7.0-beta.2 predicate
-  ``battery_charge_target_missed``,
-- rewrites ``battery_forced_charge_missing`` while it has the shipped
-  ``battery_power_below_tolerance`` form.
-
-Shipped messages are replaced; custom messages stay.
-"""
+"""Step dm4.forced_charge_hint: deviation rules for forced charging by slot energy."""
 from __future__ import annotations
 
 import copy
@@ -90,7 +77,6 @@ def _error_rule_is_shipped_power_form(rules: list[Any]) -> bool:
 
 def detect(docs: Docs) -> bool:
     doc = docs.get("deviation_rules.json")
-    # Only after structural dm4 migration; dm5 packs still get the rule.
     version = read_data_model(doc if isinstance(doc, dict) else None)
     if version is None or version < 4:
         return False
@@ -115,7 +101,6 @@ def _insert_rule(rules: list[Any], rule: dict[str, Any]) -> list[Any]:
 
 
 def _adopt_energy_form(rule: dict[str, Any], example: dict[str, Any]) -> None:
-    """Take ``when`` / ``params`` from the example; keep a custom message."""
     rule["when"] = list(example["when"])
     params = dict(rule.get("params") or {})
     params.update(example["params"])

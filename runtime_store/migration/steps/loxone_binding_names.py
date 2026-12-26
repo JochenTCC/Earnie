@@ -1,11 +1,4 @@
-"""Step dm4.loxone_binding_names — keep or clear old Loxone Merker names (2.7.q Q8).
-
-Only offered when the chain starts at earnie_data_model 3 (``detect_on_start``):
-after the run the pack is model 4 and the question never comes back, also when
-the user keeps the names. Runs after the ESS move so the names travel to the
-batteries first. Keys always stay as activation flags; HA / OpenEMS entity ids are
-never touched.
-"""
+"""Step dm4.loxone_binding_names: keep or clear old Loxone Merker names."""
 from __future__ import annotations
 
 import copy
@@ -66,7 +59,6 @@ def _has_names(bindings: Any) -> bool:
 
 
 def _profile_items(profiles: Any) -> Any:
-    """Profiles of a house doc as an iterable (dict values or a list), else None."""
     if isinstance(profiles, dict):
         return profiles.values()
     if isinstance(profiles, list):
@@ -106,7 +98,7 @@ def _components_have_names(components: Any) -> bool:
 
 
 def detect_on_start(docs: Docs) -> bool:
-    """The chain starts at model 3 (official 2.6 installs)."""
+    """True when an Earnie-track file of the chain input has data model 3."""
     return any(
         read_data_model(doc) == LEGACY_DATA_MODEL
         for name, doc in docs.items()
@@ -124,7 +116,6 @@ def detect(docs: Docs) -> bool:
 def apply(docs: Docs, answers: Answers) -> StepResult:
     choice = answers.get(Q_NAMES)
     if choice in (None, ""):
-        # Planner dry run without answers: no change; the runner requires the answer.
         return StepResult(docs=docs, changed_files=())
     if choice == CHOICE_KEEP:
         return StepResult(docs=docs, changed_files=())

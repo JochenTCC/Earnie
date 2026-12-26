@@ -1,11 +1,4 @@
-"""Step dm6.heating_surface — heating-surface power of heat pump systems (SUSI P7).
-
-Detect-based in-model step: the COP curve of 2.9 needs the flow temperature of space
-heating, which follows the heating-surface power (``heating_surface_w_per_m2``, W/m² / 3 +
-31.7 °C). Every heat pump entry of ``components.json heating_systems[]`` without the field gets
-a suggested value by the building class of its house (``house_config.heating_surface``),
-written explicitly and named in a manual todo.
-"""
+"""Step dm6.heating_surface: heating-surface power [W/m²] of heat pump systems."""
 from __future__ import annotations
 
 import copy
@@ -92,7 +85,5 @@ STEP = MigrationStep(
     detect=detect,
     apply=apply,
     manual_todos=manual_todos,
-    # A dm6 recorder snapshot lacks the field and the loader refuses it; the replay gets the
-    # same suggestion as the wizard (the building class is in the snapshot).
     replay_same_model=True,
 )

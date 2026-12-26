@@ -1,18 +1,4 @@
-"""Step tf1.grid_fees_2027 — a site's ``grid_fees.json`` from the 2026 to the 2027 regulations.
-
-**Not registered yet:** the renewables contribution for 2027 is set by an ordinance that is not
-published (``CONTRIBUTION_2027 is None``). Everything else is final; passages and tables:
-internal docs ``AT-levies-2027-research`` and ``SNE-G-V-2027-Research``. How to switch it
-on: ``backlog/Backlog.md``, **Grid catalog upkeep**.
-
-Like ``tf1.grid_area_levies`` a correction of data without a format change, in the wizard only
-(``attended_only``): a recorder snapshot keeps the prices its plan was made with. It follows that
-step in the chain. An area is open while it names the levy set of 2026, so every answer closes it.
-Grid prices that differ from the 2026 regulation, and changed levies, may be kept by hand: the user
-decides. The dry run of the wizard has no answers, so an area ``tf1.grid_area_levies`` asks about is
-still without levies there; it counts as undecided and its question is part of the plan. In the run
-with answers that step has settled it. Areas without the levy set (``components: []``) and ``user_grid_fees.json`` stay untouched.
-"""
+"""Step tf1.grid_fees_2027 (not registered yet): ``grid_fees.json`` from the 2026 to the 2027 regulations."""
 from __future__ import annotations
 
 import copy
@@ -50,7 +36,7 @@ _FLAT_EUR = 82.8  # 690 cent per month
 
 
 class Contribution(NamedTuple):
-    """Erneuerbaren-Förderbeitrag, Netzebene 7: cent/kWh on work price and grid loss, EUR/year on the flat fee."""
+    """Erneuerbaren-Förderbeitrag, level 7: work price and grid loss [cent/kWh], flat fee [EUR/year]."""
 
     unmetered: float
     metered: float
@@ -59,7 +45,7 @@ class Contribution(NamedTuple):
     source: str
 
 
-# Set from the Erneuerbaren-Förderbeitragsverordnung 2027 (EAG § 75 Abs. 2) once it is in BGBl. II.
+# Erneuerbaren-Förderbeitragsverordnung 2027 (EAG § 75 Abs. 2)
 CONTRIBUTION_2027: Contribution | None = None
 
 
@@ -69,7 +55,7 @@ class _Area(NamedTuple):
     unmetered: float
     metered: float
     grid_loss: float
-    tiered_from: str | None = None  # § 5 Abs. 2: capacity price for every house within 2027
+    tiered_from: str | None = None  # § 5 Abs. 2: capacity price within 2027
 
 
 _AREAS: dict[str, _Area] = {
@@ -160,13 +146,11 @@ def _open_areas(docs: Docs) -> list[dict[str, Any]]:
 
 
 def _undecided_areas(docs: Docs) -> list[dict[str, Any]]:
-    """Dry run only: areas whose question of ``tf1.grid_area_levies`` has no answer yet."""
     areas = _doc_part(docs, "areas", list)
     return [area for area in areas if isinstance(area, dict) and levies_2026.is_open(area)]
 
 
 def _values(parts: Any, key: str) -> dict[str, Any]:
-    """Only the amounts: a site may have older labels, sources or notes."""
     return {str(part.get("id")): part.get(key) for part in parts or () if isinstance(part, dict)}
 
 
@@ -181,7 +165,6 @@ def _own_levies(docs: Docs) -> bool:
 
 
 def _own_prices(area: dict[str, Any]) -> bool:
-    """A catalog area whose grid prices are not those of the 2026 regulation."""
     old = levies_2026.AREAS.get(str(area.get("id")))
     return old is not None and (
         area.get("base_cent_kwh") != {"unmetered_power": old.unmetered, "metered_power": old.metered}
@@ -280,7 +263,6 @@ def _is_draft_winap(rule: Any) -> bool:
 
 
 def _update_rules(doc: dict[str, Any]) -> None:
-    """The catalog's draft WiNAP becomes the decided one; a rule the user gave a value stays."""
     rules = (doc.get("rule_sets") or {}).get(RULE_SET_ID) or []
     for index, rule in enumerate(rules):
         if _is_draft_winap(rule):
@@ -303,7 +285,7 @@ def apply(docs: Docs, answers: Answers) -> StepResult:
     message = _unknown_answer(docs, answers)
     if message is not None:
         return _blocked(docs, message)
-    if not _open_areas(docs):  # dry run with undecided areas only
+    if not _open_areas(docs):
         return StepResult(docs=docs, changed_files=())
     levies = _new_levies(docs, CONTRIBUTION_2027, answers)
     out = {key: copy.deepcopy(value) for key, value in docs.items()}
@@ -317,7 +299,6 @@ def apply(docs: Docs, answers: Answers) -> StepResult:
         )
     for area in _open_areas(out):
         known = str(area.get("id")) in _AREAS
-        # A planner dry run has no answers yet; the runner requires them.
         if known and (not _own_prices(area) or answers.get(f"{Q_AREA_PREFIX}{area['id']}") == CHOICE_UPDATE):
             _write_area_prices(area)
         area["levy_set"] = LEVY_SET_ID
