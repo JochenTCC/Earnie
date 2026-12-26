@@ -38,8 +38,9 @@ The first build loads all Python packages and writes several hundred MB to the c
 | 6 | EHAL-Com: values match the plant | only read; use the write test only if the plant may be controlled |
 | 7 | Only with a new, empty configuration folder: start page, setup assistant up to „Übernehmen“ | place search and map work; the pages Cockpit and devices appear after the smart home is set up |
 | 8 | House configurator: open it, change one value and set it back, while a planning run starts (minute 14, 29, 44 or 59) | time until the page answers; highest `earnie_mb` (an extra process); it falls again 15 minutes after the last input |
-| 9 | Leave it running for 24 hours | lowest `available_mb`, `swap_used_mb`, `throttled` other than `0x0` |
-| 10 | For comparison: the same with `EARNIE_UI=streamlit` in front of the command, `memory-streamlit.csv` | difference |
+| 9 | Analysis: open it with the longest log you have, switch to 28 days, then open the house configurator | time of the first visit; highest `earnie_mb` of the whole test |
+| 10 | Leave it running for 24 hours | lowest `available_mb`, `swap_used_mb`, `throttled` other than `0x0` |
+| 11 | For comparison: the same with `EARNIE_UI=streamlit` in front of the command, `memory-streamlit.csv` | difference |
 
 Passed: no process ended for lack of memory (`dmesg | grep -i oom` is empty), no missed quarter hour, and `available_mb` stays above 100 all the time.
 

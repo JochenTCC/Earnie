@@ -6,11 +6,14 @@ replaces ``streamlit`` before the first page module is imported, so it needs a p
 from __future__ import annotations
 
 import inspect
+import json
 import sys
 import textwrap
 from collections.abc import Callable, Iterator
 from types import ModuleType, SimpleNamespace
 from typing import Any
+
+import pandas as pd
 
 from ui import frontend
 from ui.web.editor import altair, runtime
@@ -55,7 +58,7 @@ def _remember_frames() -> None:
 
     def recorded(self, data=None, **kwargs):
         value = dataframe(self, data, **kwargs)
-        _frames[self._children()[-1]["id"]] = data
+        _frames[self._children()[-1]["id"]] = pd.DataFrame(data) if isinstance(data, list) else data
         return value
 
     runtime.Elements.dataframe = recorded
@@ -67,6 +70,7 @@ class Element:
         self.proto = SimpleNamespace(
             type=node.get("look"), expanded=node.get("open"), label=node.get("label"), body=node.get("text"),
             set_value=True,  # the browser always gets the current value
+            spec=json.dumps(node.get("chart"), ensure_ascii=False),
         )
 
     @property

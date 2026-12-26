@@ -211,7 +211,7 @@ def test_heat_content_measured_only_hints_missing_sim(page):
 
 
 def test_heat_content_forecast_fan_caption(page):
-    import plotly.graph_objects as go
+    from ui.frontend import go
 
     def _fan_chart(*_args, **_kwargs):
         fig = go.Figure(go.Scatter(x=[1, 2], y=[1, 2]))

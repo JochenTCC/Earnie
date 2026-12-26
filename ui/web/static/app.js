@@ -38,11 +38,14 @@ async function api(path, options) {
 }
 
 let plotlyLoading = null;
+const dayNames = (weekday) => Array.from({ length: 7 }, (_, day) => new Date(2026, 1, 1 + day).toLocaleDateString('de-DE', { weekday }).replace('.', '')); // from Sunday
+const monthNames = (month) => Array.from({ length: 12 }, (_, index) => new Date(2026, index, 1).toLocaleDateString('de-DE', { month }).replace('.', ''));
+const GERMAN = { moduleType: 'locale', name: 'de', dictionary: {}, format: { days: dayNames('long'), shortDays: dayNames('short'), months: monthNames('long'), shortMonths: monthNames('short'), date: '%d.%m.%Y' } };
 function plotly() {
   plotlyLoading ??= new Promise((resolve, reject) => {
     const script = document.createElement('script');
     script.src = 'plotly.min.js';
-    script.onload = () => resolve(window.Plotly);
+    script.onload = () => { window.Plotly.register(GERMAN); resolve(window.Plotly); };
     script.onerror = () => { plotlyLoading = null; reject(new Error('Chart-Bibliothek nicht geladen.')); };
     document.head.append(script);
   });
@@ -64,7 +67,7 @@ async function draw(box, chart) {
     box.style.minHeight = `${chart.min_height}px`;
   }
   const layout = { template: TEMPLATE, ...chart.layout, uirevision: 'keep', paper_bgcolor: 'rgba(0,0,0,0)', autosize: true };
-  await lib.react(box, chart.data, layout, { responsive: true, displaylogo: false, displayModeBar: box.id === 'axis' || TOUCH ? false : 'hover' });
+  await lib.react(box, chart.data, layout, { locale: 'de', responsive: true, displaylogo: false, displayModeBar: box.id === 'axis' || TOUCH ? false : 'hover' });
 }
 
 function drawLegend(box, entries) {
@@ -1115,7 +1118,7 @@ async function loadNotices() {
   if (changed) { showFrame(); markPage(); }
 }
 
-const TITLES = { cockpit: '🏡 Cockpit', monitor: '🔋 Monitor', devices: '🔌 Manuelle Geräte', setup: '🧭 Einrichtung', house_config: '🏠 Hauskonfigurator', scenario_editor: '🧪 Szenarienkonfigurator', tariffs: '💶 Tarife', service: '🛠️ Optimierer-Dienst', backend: '📡 Smarthome-Backend', ehal: '🔗 EHAL-Com', backup: '💾 Sichern', migration: 'Konfigurations-Migration', config_error: 'Konfigurationsfehler' };
+const TITLES = { cockpit: '🏡 Cockpit', monitor: '🔋 Monitor', devices: '🔌 Manuelle Geräte', setup: '🧭 Einrichtung', house_config: '🏠 Hauskonfigurator', analysis: '📈 Analyse Verbrauch & Kosten', scenario_editor: '🧪 Szenarienkonfigurator', tariffs: '💶 Tarife', service: '🛠️ Optimierer-Dienst', backend: '📡 Smarthome-Backend', ehal: '🔗 EHAL-Com', backup: '💾 Sichern', migration: 'Konfigurations-Migration', config_error: 'Konfigurationsfehler' };
 function showFrame() {
   const { pages, attribution, links, sponsor } = state.meta;
   $('pages').innerHTML = pages.map((page) => `<a href="#${page}">${TITLES[page]}</a>`).join('');
@@ -1129,6 +1132,7 @@ const PAGES = {
   devices: { status: [], charts: [loadDevices, loadNotices] },
   setup: { status: [], charts: [() => openEditor('setup'), loadNotices] },
   house_config: { status: [], charts: [() => openEditor('house_config'), loadNotices] },
+  analysis: { status: [], charts: [() => openEditor('analysis'), loadNotices] },
   scenario_editor: { status: [], charts: [() => openEditor('scenario_editor'), loadNotices] },
   tariffs: { status: [], charts: [() => openEditor('tariffs'), loadNotices] },
   service: { status: [loadServiceLog], charts: [loadService, loadNotices] },

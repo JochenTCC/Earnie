@@ -194,12 +194,17 @@ def test_the_grid_is_estimated_across_requests_while_its_meter_is_late(monkeypat
 def test_monitor_only_in_the_expert_version(monkeypatch):
     monkeypatch.setattr(shell.config, "get_ui_start_page", lambda: "monitor")
     monkeypatch.delenv(server.EXPERT_ENV, raising=False)
-    assert (shell.pages(), shell.meta()["start_page"]) == (["cockpit", "devices", "setup", "house_config", "scenario_editor", "tariffs", "service", "backend", "ehal", "backup"], "cockpit")
+    assert (shell.pages(), shell.meta()["start_page"]) == (["cockpit", "devices", "analysis", "setup", "house_config", "scenario_editor", "tariffs", "service", "backend", "ehal", "backup"], "cockpit")
     monkeypatch.setenv(server.EXPERT_ENV, "1")
-    assert (shell.pages(), shell.meta()["start_page"]) == (["cockpit", "monitor", "devices", "setup", "house_config", "scenario_editor", "tariffs", "service", "backend", "ehal", "backup"], "monitor")
+    assert (shell.pages(), shell.meta()["start_page"]) == (["cockpit", "monitor", "devices", "analysis", "setup", "house_config", "scenario_editor", "tariffs", "service", "backend", "ehal", "backup"], "monitor")
     monkeypatch.setenv(server.EXPERT_ENV, "ja")
     with pytest.raises(ValueError, match=server.EXPERT_ENV):
         server.is_expert()
+
+
+def test_analysis_needs_the_live_mode(monkeypatch):
+    monkeypatch.setattr(shell, "get_enabled_ui_mode_keys", lambda: ["sunset2sunset"])
+    assert "cockpit" in shell.pages() and "analysis" not in shell.pages()
 
 
 def test_scenario_and_tariffs_need_the_house_configuration(monkeypatch):

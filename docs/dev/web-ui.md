@@ -39,14 +39,14 @@ The web UI listens before the daemon waits for the first values of the smart hom
 | 8 | Setup assistant (`page_setup_assistant`, runs unchanged on `ui/web/editor/`), first start without a configuration | done 2026-12-26 |
 | 9 | Tariffs (`page_tariffs`) with the embedded Earnie-TarEd editor, both run unchanged on `ui/web/editor/` | done 2026-12-26 |
 | 10 | Scenario configurator (`page_scenario_editor`), runs on `ui/web/editor/` in its form without the Scenario Explorer | done 2026-12-26 |
-| 11 | Analysis of consumption and costs (`page_consumer_analysis`) | open |
+| 11 | Analysis of consumption and costs (`page_consumer_analysis`), runs unchanged on `ui/web/editor/` | done 2026-12-26 |
 | 12 | Packaging: image without Streamlit, Altair, Plotly and `pyarrow` (Earnie pins `earnie-tared[ui]`, which brings the first two); Home Assistant ingress | open |
 
 Memory after page 1 (PC lab, started with `EARNIE_UI=web`, right after a browser pass): 180 MB PSS for all of Earnie, 359 MB with Streamlit in the POC comparison.
 
 ## Editor pages
 
-The house configurator is 18,000 lines with about 800 Streamlit calls. Its page modules are not rebuilt, they run unchanged on a small replacement for Streamlit; pages 8 to 10 use it too, 11 can.
+The house configurator is 18,000 lines with about 800 Streamlit calls. Its page modules are not rebuilt, they run unchanged on a small replacement for Streamlit; pages 8 to 11 use it too.
 
 | Part | Task |
 | --- | --- |
@@ -66,8 +66,26 @@ The house configurator is 18,000 lines with about 800 Streamlit calls. Its page 
 - **Tables** are sorted in the browser only. A table to edit sends all its rows; its value in `st.session_state` is these rows, not Streamlit's list of changes.
 - **Earnie-TarEd** is pinned by tag. After raising the tag, run its UI tests (`tests/test_ui_embed.py` there) with `-p tests.web_editor_apptest`; Earnie's own group `tariffs` covers the embedded page.
 - **Scenario configurator:** the web UI never offers the Scenario Explorer (`mode_selector.set_missing_modes` in the worker), whatever `EARNIE_UI_MODES` says. As in Streamlit with that mode off, no scenario can be added. The page then shows a short list instead of the overview table, only when there is more than the current scenario ("Ist-Szenario"): open and remove.
+- **Analysis:** reads the whole log day by day and keeps the finished days in the process, so only the first visit takes long (PC lab, one year of log, 280 MB: 9 s). Titles and legends of its charts are drawn above the chart, not in it.
 - **From page to page:** `st.switch_page` ends the run and the browser opens the page named in `worker.LINKED_PAGES`; the session goes along. `st.dialog` is drawn as a card on the page.
 - **Tests:** `tests/test_web_editor_parity.py` runs the existing AppTests of the page on the replacement, `tests/test_web_editor.py` covers rules and process, `tests/test_web_editor_tables.py` tables and curves. A new editor page adds its AppTests to the groups there.
+
+## What has to run on the box
+
+Decided 2026-12-26: a page that needs too much memory and is not tied to the running operation gets a solution that does not run on the box. Review of the pages (PC lab, one year of log; PSS):
+
+| Page | Needed while Earnie runs | Memory |
+| --- | --- | --- |
+| Cockpit, manual devices | yes: daily use, inputs for the planning | in the daemon, a few MB together |
+| Optimizer service, smarthome backend, EHAL-Com | yes: state, connection, faults of this plant | in the daemon, a few MB together; search and import run in a short extra process |
+| Backup, configuration migration, configuration error | yes: the files are on the box, the last two are the only way out | in the daemon |
+| Tariffs | partly: a tariff with monthly prices needs a new price every month | editor process |
+| Scenario configurator, house configurator | no: only when the house or the tariff changes | editor process |
+| Setup assistant | no: once | editor process |
+| Analysis | no: only looks back, but reads the log on the box | editor process, the most of all |
+| Monitor (expert version only) | no | in the daemon, about 25 MB more, stay until the restart |
+
+All editor pages share one process: 85 to 105 MB with one of the configuration pages, 145 to 170 MB with the analysis, up to 225 MB for a moment. It ends 15 minutes after the last input and is the first to go when memory runs out. Nothing is moved before the test on the Pi has shown what is free. If it is too much, the analysis goes first, then the house configurator and the setup assistant; the configuration pack already carries a configuration prepared elsewhere to the box. The monthly price and the choice of tariff then still need a small form in the daemon.
 
 ## Rules for a page
 

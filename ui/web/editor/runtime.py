@@ -252,6 +252,10 @@ class Elements(Tables):
             raise NotImplementedError(f"st.plotly_chart: width={width!r}")
         self._add("chart", chart={"data": figure.data, "layout": figure.layout})
 
+    def chart_legend(self, entries: list[tuple[str, str]]) -> None:
+        """Not in Streamlit: ``ui/chart_legend_mobile.py`` draws HTML there, which is not accepted here."""
+        self._add("legend", entries=[list(entry) for entry in entries])
+
     def altair_chart(self, chart: Any, *, width: Any = None) -> None:
         from ui.number_format import localized_figure  # takes `st`: only after the worker has put it in place
 

@@ -23,6 +23,7 @@ PAGES = {
     "setup": "ui.pages.page_setup_assistant", "house_config": "ui.pages.page_house_config",
     "scenario_editor": "ui.pages.page_scenario_editor",
     "tariffs": "ui.pages.page_tariffs",
+    "analysis": "ui.web.editor.analysis_page",
 }
 # `url_path` in ui/navigation.py, where one page sends the user to another -> page here.
 LINKED_PAGES = {"tariffs": "tariffs"}

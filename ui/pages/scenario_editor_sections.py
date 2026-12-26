@@ -203,8 +203,11 @@ def _render_scenario_identity_fields(ctx: dict) -> str:
     session_scope = ctx["session_scope"]
     with_explorer = _with_explorer()
     if existing and str(existing.get("id", "")).strip() == live_id:
-        role = " (im Szenario-Explorer das Referenz-Szenario)" if with_explorer else ""
-        st.info(f"Dies ist das Ist-Szenario{role}. Die Bezeichnung kann nicht geändert werden.")
+        st.info(
+            "Dies ist das Ist-Szenario (im Szenario-Explorer das Referenz-Szenario). Die Bezeichnung kann nicht geändert werden."
+            if with_explorer
+            else "Dies ist das Ist-Szenario. Die Bezeichnung kann nicht geändert werden."
+        )
 
     is_live = bool(existing) and str(existing.get("id", "")).strip() == live_id
     label_key = scoped_widget_key(session_scope, "scenario_label")

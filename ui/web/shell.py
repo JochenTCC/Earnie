@@ -30,7 +30,8 @@ def pages() -> list[str]:
     """As in ``ui/navigation.py``: nothing to operate before the house and the smart home are set up."""
     if setup_readiness.is_setup_navigation_restricted() or not setup_readiness.is_betrieb_unlocked():
         return _setup_pages()
-    return ["cockpit", *(["monitor"] if is_expert() else []), "devices", *_setup_pages()]
+    analysis = ["analysis"] if "live_environment" in get_enabled_ui_mode_keys() else []
+    return ["cockpit", *(["monitor"] if is_expert() else []), "devices", *analysis, *_setup_pages()]
 
 
 def _start_page(shown: list[str]) -> str:

@@ -341,3 +341,8 @@ def test_the_server_refuses_a_run_without_the_header_and_serves_components(monke
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_the_legend_below_a_chart_is_its_own_element():
+    form = Page(lambda: st.chart_legend([("Mit Earnie", "#e47e25")]))
+    assert form.tree[0]["entries"] == [["Mit Earnie", "#e47e25"]]

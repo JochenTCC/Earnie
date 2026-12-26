@@ -2,7 +2,7 @@
 // Editor pages: draws the tree of ui/web/editor/runtime.py and sends back what was changed.
 // Uses the helpers of app.js ($, api, draw, markdown, escapeHtml, show, upload).
 
-const EDITOR_PAGES = ['setup', 'house_config', 'scenario_editor', 'tariffs'];
+const EDITOR_PAGES = ['setup', 'house_config', 'scenario_editor', 'tariffs', 'analysis'];
 const editor = {
   page: null, // shown and up to date; app.js clears it when the page is left
   window: Array.from(crypto.getRandomValues(new Uint32Array(4)), (n) => n.toString(36).padStart(7, '0')).join(''),
@@ -72,7 +72,9 @@ async function editorRun() {
 async function openEditor(page) {
   if (editor.page === page) return; // the periodic refresh of the other pages
   editor.page = page;
-  if (!editorPart('tree').childElementCount) show(editorPart('busy'), 'Seite wird vorbereitet, beim ersten Mal bis zu 30 Sekunden …');
+  if (!editorPart('tree').childElementCount) show(editorPart('busy'), page === 'analysis'
+    ? 'Das Protokoll wird ausgewertet. Nach Monaten Laufzeit kann das beim ersten Mal über eine Minute dauern …'
+    : 'Seite wird vorbereitet, beim ersten Mal bis zu 30 Sekunden …');
   await editorRun();
 }
 
@@ -171,6 +173,18 @@ function showTab(element, shown) {
 /** A chart drawn while it was hidden has no width yet. */
 function fitCharts(element) {
   for (const chart of element.querySelectorAll('.js-plotly-plot')) if (chart.offsetParent) window.Plotly.Plots.resize(chart);
+}
+
+/** Name and colour of the traces Plotly would list. */
+function legendOf({ data, layout }) {
+  const listed = data.filter((trace) => trace.name && trace.showlegend !== false);
+  if (layout.showlegend === false || (listed.length < 2 && !layout.showlegend)) return [];
+  const names = new Map();
+  for (const trace of listed) {
+    const color = [trace.marker?.color, trace.line?.color, trace.fillcolor].flat().find((value) => typeof value === 'string');
+    if (!names.has(trace.legendgroup || trace.name)) names.set(trace.legendgroup || trace.name, [trace.name, color ?? '#999999']);
+  }
+  return [...names.values()];
 }
 
 function drawContainer(element, node, before) {
@@ -406,9 +420,15 @@ const DRAW = {
     if (node.help) element.firstChild.title = node.help;
   },
   chart(element, node) {
-    element.innerHTML = '<div class="chart"></div>';
-    draw(element.firstChild, node.chart).catch((error) => show(editorPart('error'), error.message));
+    const title = node.chart.layout.title?.text ?? node.chart.layout.title;
+    element.innerHTML = '<p class="chart-title"></p><div class="legend"></div><div class="chart"></div>';
+    show(element.firstChild, typeof title === 'string' ? title : null);
+    // A title inside the plot is cut off on a phone and lies on the legend: both go above it.
+    const chart = typeof title === 'string' ? { ...node.chart, layout: { ...node.chart.layout, title: undefined, showlegend: false } } : node.chart;
+    if (chart !== node.chart) drawLegend(element.querySelector('.legend'), legendOf(node.chart));
+    draw(element.lastChild, chart).catch((error) => show(editorPart('error'), error.message));
   },
+  legend(element, node) { element.className = 'legend'; drawLegend(element, node.entries); },
   button(element, node) {
     element.innerHTML = `<button type="button" data-control="input" class="${node.look}${node.wide ? ' stretched' : ''}">${ICONS[node.icon] ?? ''} ${markdown(node.label)}</button>${hint(node)}${hintText(node)}`;
     wireHint(element);

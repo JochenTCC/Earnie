@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import html
 from typing import Any
-from ui.frontend import st
+from ui.frontend import is_web_editor, st
 
 
 _COLLAPSIBLE_LEGEND_CSS = """
@@ -44,6 +44,8 @@ _FALLBACK_LEGEND_COLOR = "#999999"
 
 
 def inject_mobile_legend_css() -> None:
+    if is_web_editor():
+        return  # style.css has it
     st.markdown(_COLLAPSIBLE_LEGEND_CSS, unsafe_allow_html=True)
 
 
@@ -132,5 +134,8 @@ def _legend_html(entries: list[tuple[str, str]]) -> str:
 def render_collapsible_legend_from_figure(fig) -> None:
     entries = legend_entries_from_figure(fig)
     if not entries:
+        return
+    if is_web_editor():
+        st.chart_legend(entries)
         return
     st.markdown(_legend_html(entries), unsafe_allow_html=True)

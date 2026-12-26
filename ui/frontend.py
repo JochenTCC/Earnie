@@ -26,6 +26,11 @@ def select_web(*, editor_st=None) -> None:
     _web, _editor_st = True, editor_st
 
 
+def is_web_editor() -> bool:
+    """This process runs whole pages for the web UI (``ui/web/editor/worker.py``)."""
+    return _editor_st is not None
+
+
 def _web_object(name: str):
     if name == "st" and _editor_st is not None:
         return _editor_st

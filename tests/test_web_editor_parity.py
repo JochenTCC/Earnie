@@ -22,6 +22,7 @@ GROUPS = {
     "heating": ["test_heating_*", "test_heat_source_*", "test_page_house_config_*", "test_review_2026_11_28_*"],
     "tariffs": ["test_page_tariffs_*"],
     "scenario": ["test_scenario_*", "test_page_scenario_editor_*", "test_persist_scenarios_*", "test_live_scenario_*"],
+    "analysis": ["test_page_consumer_analysis_*", "test_consumer_analysis_*", "test_period_*"],
     "components": ["test_persist_components_*", "test_planning_*", "test_inverter_*", "test_pv_*"],
 }
 # Not about the runtime: another page (Scenario Explorer), or a change of the Streamlit
