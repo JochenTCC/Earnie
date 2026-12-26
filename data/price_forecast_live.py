@@ -1,4 +1,4 @@
-"""Live-Vorbereitung: Preisprognose für fehlende Day-Ahead-Slots (Phase 3)."""
+"""Live-Vorbereitung: Preisprognose für fehlende Day-Ahead-Slots."""
 from __future__ import annotations
 
 import logging
@@ -32,44 +32,34 @@ MISSING_PRICE_STRATEGY_FORECAST = "forecast"
 DEFAULT_LIVE_BIAS_LOOKBACK_HOURS = 48
 DEFAULT_LIVE_BIAS_CAP_CENT = 12.0
 MIN_LIVE_BIAS_SAMPLES = 6
-# Seam: the first predicted slot starts at the residual of the last known hours, which decays
-# linearly into the rolling bias (backtest 2026-03..11 in internal doc price-forecast-seam).
 DEFAULT_LIVE_BIAS_SEAM_HOURS = 2
 DEFAULT_LIVE_BIAS_SEAM_DECAY_HOURS = 8.0
 DEFAULT_MODEL_PATH = Path("share/data/price_model_coefficients.json")
 LEGACY_MODEL_PATH = Path("data/cache/price_model_coefficients.json")
 LIVE_FEATURE_CACHE_TTL_SEC = 45 * 60
-# After a failed EU feature load the network is not asked again for this long, so an
-# unreachable Energy-Charts costs one timeout per hour instead of one per cycle. The prefetch
-# retries up to one cycle earlier, so the retry does not fall into a cycle.
 LIVE_FEATURE_FAILURE_BACKOFF_SEC = 60 * 60
 
 logger = logging.getLogger(__name__)
 
 _model_fallback_warned = False
-# Network inputs of the EU features, keyed by (kind, start date, end date): the
-# planning window moves every hour, its calendar days do not.
+# (kind, start date, end date) -> (fetch time, frame)
 _feature_input_cache: dict[tuple[str, date, date], tuple[float, pd.DataFrame]] = {}
-# Reference day -> (EU power, stood-in countries, epoch fetch time).
+# reference day -> (EU power, stood-in countries, epoch fetch time)
 _power_day_cache: dict[date, tuple[pd.DataFrame, tuple[str, ...], float]] = {}
-# Feature frame attribute: countries whose power was stood in by their share.
+# frame attribute: stood-in countries
 EU_POWER_STAND_IN_ATTR = "eu_power_stand_in"
-# Feature mode ("archive" / "live_forecast") -> monotonic time until which a failed
-# load is not retried.
+# mode (archive / live_forecast) -> monotonic time [s] until which no retry
 _feature_failure_until: dict[str, float] = {}
 _feature_failure_clock = time.monotonic
 
 
 def _feature_load_error_summary(exc: BaseException) -> str:
-    """Kurzbeschreibung für Logs (ohne volle Request-URL)."""
     if isinstance(exc, requests.HTTPError) and exc.response is not None:
-        # Status only — request exception strings often embed the full URL.
         return f"HTTP {exc.response.status_code}"
     detail = type(exc).__name__
     msg = str(exc).strip()
     if not msg:
         return detail
-    # Drop query strings that may appear in request-related messages.
     compact = msg.split("?")[0]
     if len(compact) > 180:
         compact = compact[:177] + "..."
@@ -77,10 +67,7 @@ def _feature_load_error_summary(exc: BaseException) -> str:
 
 
 def get_missing_price_strategy() -> str:
-    """
-    Liest market_prices.missing_price_strategy aus config.json.
-    Standard: forecast (OLS); ohne Block ebenfalls forecast.
-    """
+    """``market_prices.missing_price_strategy``: mirror oder forecast (Standard); sonst ValueError."""
     import config
 
     block = config.Config._read_json_dict(str(config.CONFIG_JSON_PATH)).get("market_prices")
@@ -95,7 +82,7 @@ def get_missing_price_strategy() -> str:
 
 
 def get_live_bias_enabled() -> bool:
-    """Rolling EPEX residual on predicted slots (default on)."""
+    """``market_prices.live_bias_enabled`` (default True)."""
     import config
 
     block = config.Config._read_json_dict(str(config.CONFIG_JSON_PATH)).get(
@@ -152,7 +139,7 @@ def _market_prices_block() -> dict:
 
 
 def get_live_bias_seam_hours() -> int:
-    """Known hours before the first predicted slot whose residual starts the forecast."""
+    """``market_prices.live_bias_seam_hours`` [h], integer ≥ 1; invalid raises."""
     raw = _market_prices_block().get("live_bias_seam_hours", DEFAULT_LIVE_BIAS_SEAM_HOURS)
     if isinstance(raw, bool) or not isinstance(raw, int) or raw < 1:
         raise ValueError("market_prices.live_bias_seam_hours muss eine ganze Zahl >= 1 sein.")
@@ -160,7 +147,7 @@ def get_live_bias_seam_hours() -> int:
 
 
 def get_live_bias_seam_decay_hours() -> float:
-    """Hours over which the seam residual decays into the rolling bias; 0 = no seam."""
+    """``market_prices.live_bias_seam_decay_hours`` [h], ≥ 0 (0 = no seam); invalid raises."""
     import math
 
     raw = _market_prices_block().get(
@@ -204,7 +191,6 @@ def load_configured_model() -> PriceForecastModel | None:
 
 
 def _align_live_feature_index(frame: pd.DataFrame) -> pd.DataFrame:
-    """Index auf naive Planungszeitzone (passend zu Live-Slots)."""
     import config
 
     tz_name = config.get_planning_timezone()
@@ -218,12 +204,6 @@ def _align_live_feature_index(frame: pd.DataFrame) -> pd.DataFrame:
 
 
 def _archive_latest_complete_day() -> date:
-    """Letzter Kalendertag mit vollständigen Open-Meteo/Energy-Charts-Archivdaten.
-
-    Uses the wall clock (and a frozen test clock), not :func:`planning_now`.
-    Offline replay freezes the planning clock to the cycle timestamp; the archive
-    cut-off is a property of available data at run time, not of that cycle.
-    """
     from datetime import datetime
     from zoneinfo import ZoneInfo
 
@@ -232,7 +212,6 @@ def _archive_latest_complete_day() -> date:
 
 
 def _archive_timezone_name() -> str:
-    """Planning timezone of the archive cut-off (UTC before the config is built)."""
     import sys
 
     tz_name = "UTC"
@@ -262,12 +241,6 @@ def _day_length_hours(day: date, tz_name: str) -> float:
 
 
 def _power_reference_day() -> date:
-    """Archive day whose EU power stands in for the live hours (hour-of-day remap).
-
-    The most recent complete archive day that has all 24 clock hours: the day of the spring
-    clock change (23 h, no 02:00) is skipped for the day before (maintainer decision
-    2026-11-29); the 25 h autumn day has every clock hour.
-    """
     tz_name = _archive_timezone_name()
     latest = _archive_latest_complete_day()
     day = latest
@@ -285,7 +258,6 @@ def _power_reference_day() -> date:
 
 
 def _archive_covers_slot_range(slot_datetimes: list) -> bool:
-    """True, wenn alle Slots durch Archive-APIs abgedeckt werden können."""
     from data.market_prices import normalize_price_slot
 
     if not slot_datetimes:
@@ -304,16 +276,6 @@ def _enrich_merged_features(merged: pd.DataFrame) -> pd.DataFrame | None:
 
 
 def _cached_eu_power_day(ref_day: date) -> tuple[pd.DataFrame, tuple[str, ...]]:
-    """Archive EU power for one calendar day and its stood-in countries (process-local cache).
-
-    A country Energy-Charts has no data for is stood in by its share
-    (``fetch_eu_power_hourly_with_stand_in``). A complete day is cached for good; a day
-    with a stand-in only for ``LIVE_FEATURE_FAILURE_BACKOFF_SEC``, so data published later
-    (a country that only lags) replaces the estimate without asking in every cycle. That
-    hour is refresh-ahead aware (``runtime_store.planning_clock.cache_valid_until``): the
-    prefetch renews an entry that would expire before the next cycle reads it. Only a real
-    download is reported as ``price_feature_refresh``.
-    """
     from data.eu_market_features import fetch_eu_power_hourly_with_stand_in, load_country_shares
     from runtime_store.planning_clock import cache_entry_fresh
 
@@ -335,12 +297,6 @@ def _cached_eu_power_day(ref_day: date) -> tuple[pd.DataFrame, tuple[str, ...]]:
 
 
 def _cached_feature_input(kind: str, start: date, end: date, fetch) -> pd.DataFrame:
-    """Network input for ``[start, end)`` from the process cache, else ``fetch()``.
-
-    Fresh for ``LIVE_FEATURE_CACHE_TTL_SEC`` (refresh-ahead aware, see
-    ``runtime_store.planning_clock.cache_valid_until``). Only a real fetch is
-    reported as ``price_feature_refresh``.
-    """
     import time
 
     from runtime_store.planning_clock import cache_entry_fresh
@@ -373,7 +329,6 @@ def _build_archive_feature_frame(slots: list[datetime]) -> pd.DataFrame | None:
 
 
 def _build_forecast_feature_frame(slots: list[datetime]) -> pd.DataFrame | None:
-    """Live green-zone features: Open-Meteo forecast weather + hour-of-day archive power."""
     import time
 
     from data.eu_market_features import (
@@ -402,7 +357,6 @@ def _build_forecast_feature_frame(slots: list[datetime]) -> pd.DataFrame | None:
     if frame is not None and stand_in:
         frame.attrs[EU_POWER_STAND_IN_ATTR] = stand_in
     elapsed = time.perf_counter() - t0
-    # INFO only when it took noticeable time (network); cached builds are routine.
     logger.log(
         logging.INFO if elapsed >= 1.0 else logging.DEBUG,
         "Preisprognose: Live-Features %s..%s fertig in %.1fs (Wetter %.1fs, rows=%s).",
@@ -423,7 +377,6 @@ def build_live_feature_frame_for_slots(slot_datetimes: list) -> pd.DataFrame | N
         return None
 
     slots = [normalize_price_slot(dt) for dt in slot_datetimes]
-    # Unique hour parents for cache/remap (QH slots share parent-hour features).
     hour_slots = sorted({s.replace(minute=0, second=0, microsecond=0) for s in slots})
     use_archive = _archive_covers_slot_range(slot_datetimes)
     mode = "archive" if use_archive else "live_forecast"
@@ -469,16 +422,7 @@ def compute_rolling_epex_bias_cent(
     min_samples: int = MIN_LIVE_BIAS_SAMPLES,
     feature_frame: pd.DataFrame | None = None,
 ) -> tuple[float | None, int]:
-    """Mean (actual − model) over recent Day-Ahead hours; capped.
-
-    ``feature_frame`` holds the lookback features (SE: training CSV); without it they are
-    fetched live (``build_live_feature_frame_for_slots``).
-
-    The window is the ``lookback_hours`` clock hours before ``reference_slot``; an hour's actual
-    price is the mean of its known quarter-hours.
-
-    Returns (bias_cent_or_None, sample_count).
-    """
+    """(Capped bias [ct/kWh], positive = above model, or None; sample count) before ``reference_slot``."""
     lookback_slots = lookback_hour_slots(reference_slot, lookback_hours)
     if feature_frame is None:
         feature_frame = build_live_feature_frame_for_slots(lookback_slots)
@@ -523,7 +467,6 @@ def lookback_hour_slots(reference_slot: datetime, hours: int) -> list[datetime]:
 
 
 def _hour_actual_cent(day_ahead_by_slot: dict[datetime, float], hour_slot: datetime) -> float | None:
-    """Mean of the known quarter-hours of ``hour_slot`` (an hourly price counts as its hour)."""
     prices = [
         day_ahead_by_slot[slot]
         for slot in (hour_slot + timedelta(minutes=minutes) for minutes in (0, 15, 30, 45))
@@ -539,7 +482,7 @@ def hourly_residuals_cent(
     hour_slots: list[datetime],
     feature_frame: pd.DataFrame,
 ) -> list[float]:
-    """Actual − OLS per hour of ``hour_slots`` that has a known price and a feature row."""
+    """Price residuals [ct/kWh], positive = above model, of the hours with price and features."""
     from optimizer.slot_duration import floor_to_hour_slot
 
     residuals: list[float] = []
@@ -567,11 +510,7 @@ def compute_seam_anchor_cent(
     cap_cent_kwh: float,
     feature_frame: pd.DataFrame,
 ) -> float | None:
-    """Mean residual of the ``seam_hours`` known hours right before the first predicted slot.
-
-    None (logged) when one of these hours has no price or no feature row: the forecast then
-    uses the rolling bias alone.
-    """
+    """Capped mean residual [ct/kWh] of the ``seam_hours`` before ``seam_slot``; None if one is missing."""
     residuals = hourly_residuals_cent(
         day_ahead_by_slot,
         forecast_model=forecast_model,
@@ -596,14 +535,7 @@ def live_lookback_feature_frame(
     planning_start: datetime,
     forecast_feature_frame: pd.DataFrame | None,
 ) -> pd.DataFrame | None:
-    """Features for a bias window that may reach past the planning start.
-
-    Hours before ``planning_start`` come from the live fetch (archive or forecast, as before);
-    hours from ``planning_start`` on are rows of the horizon's own ``forecast_feature_frame``,
-    which wins on overlap. A naive and an aware index are aligned on naive planning time; two
-    aware indexes stay aware (the repeated autumn hour keeps both rows). A failed fetch
-    of the past hours gives None (no bias, logged), never a window shrunk to the horizon.
-    """
+    """Feature frame for the bias window; None when past hours fail to load or there is nothing."""
     from optimizer.slot_duration import floor_to_hour_slot
 
     start_hour = floor_to_hour_slot(planning_start)
@@ -624,14 +556,12 @@ def live_lookback_feature_frame(
     if not frames:
         return None
     if len({frame.index.tz is None for frame in frames}) > 1:
-        # Mixed naive / aware: align on naive planning time (the live fetch is naive).
         frames = [_naive_planning_index(frame) for frame in frames]
     merged = pd.concat(frames)
     return merged[~merged.index.duplicated(keep="first")].sort_index()
 
 
 def _naive_planning_index(frame: pd.DataFrame) -> pd.DataFrame:
-    """``frame`` with a naive planning-timezone index (an aware index is converted)."""
     if frame.index.tz is None:
         return frame
     import config

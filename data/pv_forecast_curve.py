@@ -1,8 +1,4 @@
-"""PV forecast helpers: forecast.solar curve mapping, rate-limit header parsing, coverage check.
-
-Split from ``data.pv_forecast`` (KPI refactor); that module re-exports these names. Pure helpers:
-no module state, no network calls (those stay in ``data.pv_forecast``, where tests patch them).
-"""
+"""PV forecast helpers: forecast.solar curve mapping, rate-limit header parsing, coverage check."""
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
@@ -12,14 +8,12 @@ import config
 
 
 def _as_naive_local(value: datetime) -> datetime:
-    """Normalize aware API timestamps for comparison with ``datetime.now()``."""
     if value.tzinfo is None:
         return value
     return value.astimezone().replace(tzinfo=None)
 
 
 def _parse_retry_at(response: requests.Response) -> Optional[datetime]:
-    """Liest Retry-At aus Header oder JSON-Body einer 429-Antwort."""
     header_value = response.headers.get("X-Ratelimit-Retry-At")
     if header_value:
         try:
@@ -53,7 +47,6 @@ def _safe_body(response) -> object:
 
 
 def _forecast_solar_curve(hourly_watts: dict) -> list[tuple[datetime, float]]:
-    """forecast.solar ``watts`` as (local time, W) points, sorted by time."""
     return sorted(
         (datetime.strptime(key, "%Y-%m-%d %H:%M:%S"), float(watts))
         for key, watts in hourly_watts.items()
@@ -63,7 +56,6 @@ def _forecast_solar_curve(hourly_watts: dict) -> list[tuple[datetime, float]]:
 def _curve_mean_kw(
     curve: list[tuple[datetime, float]], start: datetime, end: datetime
 ) -> float:
-    """Mean kW over [start, end) of the piecewise linear curve (0 outside its points)."""
     area_wh = 0.0
     for (t0, w0), (t1, w1) in zip(curve, curve[1:]):
         lo, hi = max(t0, start), min(t1, end)
@@ -77,26 +69,16 @@ def _curve_mean_kw(
 
 
 def _real_time_span(start: datetime, end: datetime) -> timedelta:
-    """Elapsed time between two slot starts (aware: in UTC, so the repeated hour counts)."""
     if start.tzinfo is None or end.tzinfo is None:
         return end - start
     return end.astimezone(timezone.utc) - start.astimezone(timezone.utc)
 
 
 def _map_hourly_data_to_vector(hourly_watts: dict, target_hours: list) -> tuple[list, bool]:
-    """Mean kW per target slot from forecast.solar ``watts``.
-
-    ``watts`` is the power **at** each timestamp (hours plus sunrise / sunset points);
-    forecast.solar's ``watt_hours_period`` is the trapezoid of these points. A slot gets
-    the trapezoid mean over its own interval, so hourly slots match the period energy
-    and QH slots follow the curve. Slots outside the points (night, beyond the data) get 0.
-    """
     from optimizer.slot_duration import slot_step
 
     curve = _forecast_solar_curve(hourly_watts)
     first, last = curve[0][0], curve[-1][0]
-    # The curve is local wall clock; the slot length comes from the (aware) instants, so the
-    # two passes of the repeated autumn hour are two full slots, not a zero-length one.
     starts = [dt.replace(tzinfo=None) for dt in target_hours]
     pv_vector = [0.0] * len(starts)
     success_count = 0
@@ -136,10 +118,6 @@ def _uncovered_daylight_days(
     lat: float,
     lon: float,
 ) -> list:
-    """Days with daylight slots in *target_hours* that the forecast.solar data has no point on.
-
-    Such slots would map to 0 kW like the night; the system then takes Open-Meteo instead.
-    """
     from data.planning_window import official_sun_times
 
     tz_name = config.get_planning_timezone()

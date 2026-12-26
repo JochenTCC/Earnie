@@ -1,17 +1,4 @@
-"""Takes the loads the live plan adds again out of the measured base load.
-
-Measured rows of cons_data meter only the controllable consumers. Every other load of the
-house stays inside ``baseload_kw``, also the ones the live plan models from the house profile
-and adds on top (``profile_manager._apply_house_profile_baseload_overlay``): known fixed
-consumers, the air conditioning and a heat pump that the optimizer does not plan
-(``optimizer_flex: false``). They must count once:
-
-    base load = (measured base load + own columns of these consumers) - modeled kW
-
-The own column is filled only in hours from a time when the consumer was controllable and had
-its own meter. There its load has already left the base load: putting it back first keeps it
-from being taken out twice.
-"""
+"""Takes the loads the live plan adds again out of the measured base load."""
 from __future__ import annotations
 
 import logging
@@ -26,17 +13,11 @@ from opendata.http import ApiUnreachableError
 
 logger = logging.getLogger(__name__)
 
-# Network time for the archive weather of the measured years; the daemon cycle waits for it.
 _CLIMATE_FETCH_BUDGET_S = 60.0
 
 
 def peel_loads_added_by_plan(df: pd.DataFrame) -> pd.DataFrame:
-    """Measured ``BaseLoad`` without the loads the live plan adds from the house profile.
-
-    ``df`` is the profile frame of ``profile_manager``. Single hours may turn negative, because
-    a device runs at other hours than its model; the caller cuts off at 0 after averaging.
-    Synthetic rows hold none of these loads and stay as they are.
-    """
+    """``df`` with measured ``BaseLoad`` [kW] minus the loads the live plan adds; may be negative."""
     measured = df["Measured"].astype(bool)
     profile = config.get_resolved_runtime_settings().get("_house_profile")
     if not profile or not measured.any():
@@ -65,8 +46,6 @@ def peel_loads_added_by_plan(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def _profile_csv_ids(profile: dict) -> set[str]:
-    """Consumers modeled from a recorded CSV: it ends in the past, so the live plan adds
-    nothing for them and their load has to stay in the base load."""
     from house_config.consumption_csv import consumer_uses_profile_csv
 
     return {
@@ -77,7 +56,6 @@ def _profile_csv_ids(profile: dict) -> set[str]:
 
 
 def _plan_added_ids(profile: dict, milp_ids: set[str]) -> list[str]:
-    """cons_data ids of the consumers in the live plan's fixed and thermal overlay."""
     from house_config.consumption_csv import consumer_uses_profile_csv
     from house_config.house_cooling import cooling_consumer, cooling_id
     from house_config.planning_flex_converters import split_planning_generic_consumers
@@ -97,7 +75,6 @@ def _plan_added_ids(profile: dict, milp_ids: set[str]) -> list[str]:
 
 
 def _own_columns(df: pd.DataFrame, consumer_ids: list[str]) -> list[str]:
-    """Columns of the profile frame that hold the own meter of ``consumer_ids``."""
     from data.cons_data_house_profile import (
         consumer_labels_for_ids,
         expected_cons_data_consumer_ids,
@@ -111,12 +88,6 @@ def _own_columns(df: pd.DataFrame, consumer_ids: list[str]) -> list[str]:
 def _thermal_kw(
     profile: dict, slots: list[datetime], *, csv_ids: set[str], milp_ids: set[str]
 ) -> list[float]:
-    """Modeled kW of air conditioning and unplanned heat pump with the weather of ``slots``.
-
-    The measurement holds the weather that really was, so the model runs with the archive
-    weather of the measured hours. When the archive cannot be reached, the reference year that
-    the live plan uses anyway takes its place, with a warning (maintainer decision 2026-12-26).
-    """
     from data.modeled_climate import ModeledClimateContext
     from house_config.house_cooling import cooling_consumer
     from house_config.planning_flex_bridge import thermal_hourly_overlay

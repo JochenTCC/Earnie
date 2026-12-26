@@ -1,8 +1,4 @@
-"""
-consumer_targets.py – Tagesziele (kWh) je flexiblem Verbraucher.
-
-Kann Live-Loxone-IO lesen (daily_target_source=loxone); profile_manager bleibt datenneutral.
-"""
+"""Tagesziele [kWh] je flexiblem Verbraucher."""
 from __future__ import annotations
 
 import logging
@@ -50,7 +46,6 @@ def _loxone_remaining_hours_target_kwh(consumer: dict, hours: float | None) -> f
 
 
 def _historical_totals_for_date(target_date: date, cache: dict) -> dict[str, float]:
-    """Logged day totals; empty for a day without cons_data rows (caller: configured target)."""
     if target_date not in cache:
         _, totals, _ = profile_manager.get_historical_day_data(target_date)
         if not totals:
@@ -69,7 +64,6 @@ def _historical_target_kwh(
     matrix: list | None,
     historical_cache: dict,
 ) -> float:
-    """Historisches Tagesziel unabhängig von daily_target_source."""
     probe = dict(consumer)
     probe["daily_target_source"] = "historical"
     return _resolve_single_consumer_daily_target_kwh(
@@ -121,7 +115,6 @@ def _target_from_historical(
     if matrix:
         day_rows = [row for row in matrix if row.get("date") == target_date]
         if day_rows and any(row.get("expected_flex_kw") for row in day_rows):
-            # Matrix rows are QH slots of mean kW: energy = sum(kW) * slot length.
             return energy_kwh_from_kw(
                 (flex_kw_lookup(row.get("expected_flex_kw"), consumer) for row in day_rows),
                 DEFAULT_DT_H,
@@ -145,7 +138,6 @@ def _target_from_loxone(
         value = ehal_live.read_generic_value(loxone_name) if loxone_name else None
         if value is not None and value >= 0:
             return float(value)
-        # Today's logged total is a partial day (future hours 0 kW): never a daily target.
         logger.warning(
             "Verbraucher '%s': Tagesziel aus Loxone-Merker '%s' nicht lesbar (Wert %r) — "
             "konfiguriertes Tagesziel %.3f kWh (daily_target_kwh).",
@@ -189,10 +181,6 @@ def _resolve_single_consumer_daily_target_kwh(
     matrix: list | None = None,
     historical_cache: dict | None = None,
 ) -> float:
-    """
-    Tagesziel (kWh) gemäß daily_target_source:
-    config | historical | loxone | loxone_remaining_hours | thermal.
-    """
     source = consumer.get("daily_target_source", "config")
     fallback = float(consumer.get("daily_target_kwh", 0.0) or 0.0)
     cache = historical_cache if historical_cache is not None else {}
@@ -213,11 +201,7 @@ def _resolve_single_consumer_daily_target_kwh(
 
 
 def resolve_historical_consumer_daily_targets(target_date: date) -> dict[str, float]:
-    """Geloggte Tagesenergie je Verbraucher aus cons_data (Szenario-Explorer / Backtesting).
-
-    Raises :class:`data.profile_manager.MissingConsumptionDataError` when the day has no rows
-    or misses hours in cons_data.csv: a logged day is not planned with invented zeros.
-    """
+    """``{id: kWh}`` aus cons_data; fehlende Stunden: ``MissingConsumptionDataError``."""
     if isinstance(target_date, str):
         target_date = pd.to_datetime(target_date).date()
     elif isinstance(target_date, datetime):
@@ -231,10 +215,7 @@ def resolve_historical_consumer_daily_targets(target_date: date) -> dict[str, fl
 def resolve_horizon_flex_targets_kwh(
     matrix: list, *, consumers: list | None = None
 ) -> dict[str, float]:
-    """Summiert expected_flex_kw über den gesamten Planungshorizont.
-
-    ``consumers``: flex consumers of the window (default: the live scenario's).
-    """
+    """``{id: kWh}``: ``expected_flex_kw`` über den ganzen Planungshorizont summiert."""
     from optimizer.slot_duration import DEFAULT_DT_H
 
     if consumers is None:
@@ -249,7 +230,6 @@ def resolve_horizon_flex_targets_kwh(
 
 
 def _logged_totals_day(matrix: list | None, target_date: date | None) -> date:
-    """Day of the logged totals: *target_date*, else the matrix's only date."""
     day = target_date
     if matrix and not day:
         dates = {row["date"] for row in matrix if row.get("date") is not None}
@@ -265,10 +245,7 @@ def resolve_consumer_daily_targets(
     target_date: date | None = None,
     prefer_logged_totals: bool = False,
 ) -> dict:
-    """
-    Tagesziele pro Verbraucher gemäß config.json.
-    prefer_logged_totals=True: nur geloggte Tages-Summen (historischer Tag).
-    """
+    """Tagesziele ``{id: kWh}``; Matrix über mehrere Tage ohne ``prefer_logged_totals``: je Datum."""
     if prefer_logged_totals:
         return resolve_historical_consumer_daily_targets(_logged_totals_day(matrix, target_date))
 

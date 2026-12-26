@@ -1,4 +1,4 @@
-"""OLS-Preisprognosemodell (EU-Wetter & Erzeugung) — Spec: price-forecast-renewables."""
+"""OLS-Preisprognosemodell (EU-Wetter & Erzeugung), internal doc ``price-forecast-renewables``."""
 from __future__ import annotations
 
 import json
@@ -33,7 +33,6 @@ DERIVED_FEATURE_COLUMNS: tuple[str, ...] = (
     "month",
 )
 
-# Default für neue Modelle
 FEATURE_COLUMNS: tuple[str, ...] = (
     RAW_RENEWABLE_WEATHER_COLUMNS + RAW_LOAD_COLUMNS + DERIVED_FEATURE_COLUMNS
 )
@@ -69,7 +68,7 @@ def resolve_feature_variant(frame: pd.DataFrame) -> str:
 
 @dataclass(frozen=True)
 class PriceForecastModel:
-    """Trainiertes lineares Preismodell (EPEX Cent/kWh)."""
+    """Trainiertes lineares Preismodell (EPEX [ct/kWh])."""
 
     version: int
     feature_names: tuple[str, ...]
@@ -155,8 +154,6 @@ def load_training_dataset(
         frame.index = pd.to_datetime(frame.index, utc=True)
     elif frame.index.tz is None:
         frame.index = frame.index.tz_localize("UTC")
-    # Planning-local index: hour-of-day views (MAE per hour, mirror baseline) use the local
-    # clock like the live forecast; the stored offsets keep every instant unambiguous.
     import config
 
     frame.index = frame.index.tz_convert(config.get_planning_timezone())
@@ -203,12 +200,7 @@ def compute_bias_correction(
     *,
     peak_percentile: float = DEFAULT_BIAS_PEAK_PERCENTILE,
 ) -> dict[str, float | int]:
-    """
-    Additive Bias-Korrektur aus Nicht-Peak-Stunden (Ist-Preis unter Perzentil).
-
-    Peaks (obere Preis-Quantile) werden ausgeschlossen, damit extreme Stunden
-    den Mittelwert nicht dominieren.
-    """
+    """Dict der additiven Bias-Korrektur [ct/kWh, Ist minus Prognose] ohne Peak-Stunden."""
     if len(actual) != len(predicted):
         raise ValueError("actual und predicted müssen gleiche Länge haben.")
     if len(actual) == 0:
@@ -317,7 +309,7 @@ def load_price_model(path: Path) -> PriceForecastModel:
 
 
 def bias_metrics(actual: np.ndarray, predicted: np.ndarray) -> dict[str, float]:
-    """Mittlerer und medianer Fehler (predicted - actual)."""
+    """Mittlerer und medianer Fehler [ct/kWh]; positiv = Prognose zu hoch."""
     if len(actual) != len(predicted):
         raise ValueError("actual und predicted müssen gleiche Länge haben.")
     if len(actual) == 0:
@@ -330,7 +322,7 @@ def bias_metrics(actual: np.ndarray, predicted: np.ndarray) -> dict[str, float]:
 
 
 def regression_metrics(actual: np.ndarray, predicted: np.ndarray) -> dict[str, float]:
-    """MAE, RMSE und MAPE (nur wo |actual| > 0.5 Cent/kWh)."""
+    """Dict mit MAE und RMSE [ct/kWh] und MAPE [%] (NaN ohne auswertbare Werte)."""
     if len(actual) != len(predicted):
         raise ValueError("actual und predicted müssen gleiche Länge haben.")
     if len(actual) == 0:

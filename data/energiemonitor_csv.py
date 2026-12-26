@@ -14,7 +14,6 @@ from data.loxone_csv_timeseries import (
     _series_to_hourly,
 )
 
-# Headers after lowercasing and collapsing whitespace / bracket units.
 _VERBRAUCH_ALIASES = frozenset(
     {
         "leistung verbrauch",
@@ -78,18 +77,7 @@ def load_energiemonitor_hourly(
     timezone_name: str,
     source_label: str | None = None,
 ) -> dict[str, pd.Series]:
-    """Load Energiemonitor CSV; return hourly series by role key.
-
-    ``timezone_name``: zone of the export's wall clock (hourly ZOH drops the spring gap).
-    ``source_label``: name of the file in error messages (default: ``filepath``), e.g. the
-    upload's name when ``filepath`` is a staging copy.
-
-    Keys: ``verbrauch`` (required unless ``require_verbrauch=False``),
-    optional ``produktion``, ``batterie``, ``energieversorger``.
-
-    Expected columns (among others):
-    Datum;Zeit;Leistung Produktion [kW];Leistung Verbrauch [kW];…
-    """
+    """``{verbrauch, produktion, batterie, energieversorger: hourly series [kW]}``, as far as present."""
     path = Path(filepath)
     if not path.is_file():
         raise FileNotFoundError(f"Energiemonitor-CSV nicht gefunden: {filepath}")

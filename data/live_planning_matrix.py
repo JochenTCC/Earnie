@@ -1,4 +1,4 @@
-"""Live planning matrix assembly helpers (extracted from profile_manager)."""
+"""Live planning matrix assembly helpers."""
 from __future__ import annotations
 
 import logging
@@ -15,7 +15,7 @@ def assemble_live_planning_rows(
     market_data: list,
     target_hours: list,
 ) -> tuple[list, dict[str, list[float]]]:
-    """Load forecast vectors and build the optimization matrix with flex columns."""
+    """(optimization matrix with flex columns, ``{consumer id: [kW]}``) for ``target_hours``."""
     from data.profile_manager import (
         _build_optimization_matrix,
         _load_consumption_profile,
@@ -41,7 +41,6 @@ def assemble_live_planning_rows(
         forecast_pv_by_system = apply_snow_factors(
             forecast_pv_by_system, snow_factors, slot_starts=list(target_hours)
         )
-        # Series are kW per quarter-hour slot.
         reduced_kwh = 0.25 * sum(
             sum(forecast_pv_raw_by_system[sid]) - sum(forecast_pv_by_system[sid])
             for sid in snow_factors
@@ -76,7 +75,6 @@ def assemble_live_planning_rows(
                 for sid, series in forecast_pv_by_system.items()
             }
     if snow_factors and optimization_matrix:
-        # Raw weather forecast of the current slot: basis of the release check (main.py).
         optimization_matrix[0]["expected_p_pv_by_system_raw"] = {
             sid: float(series[0]) for sid, series in forecast_pv_raw_by_system.items()
         }
@@ -86,17 +84,6 @@ def assemble_live_planning_rows(
 def _snow_factors_for_planning(
     by_system: dict[str, list[float]],
 ) -> dict[str, tuple[float, datetime]]:
-    """Active snow factor and planned end per configured plane (``data.pv_snow``).
-
-    The planned end is the end of the first frost-free day after the activation day in
-    the Open-Meteo forecast, else the safety limit (``pv_snow.planned_ends``).
-
-    Entries for planes without a forecast series (plane removed from the configuration)
-    are left out with a warning; the daemon's release check ends them in the same cycle.
-    An unreadable state file is logged as ERROR and the forecast stays unscaled; the
-    daemon check reports the same error in the run log (``pv_snow.error``) and the
-    Monitor panel shows it.
-    """
     from zoneinfo import ZoneInfo
 
     import config

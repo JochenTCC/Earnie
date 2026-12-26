@@ -1,4 +1,4 @@
-"""Vergleichsdaten für Preisprognose-Visualisierung (Phase 3)."""
+"""Vergleichsdaten für die Preisprognose-Visualisierung."""
 from __future__ import annotations
 
 import logging
@@ -126,11 +126,7 @@ def hourly_error_summary(test: pd.DataFrame) -> pd.DataFrame:
 
 
 def load_model_or_fit(train: pd.DataFrame, model_path: Path | None) -> PriceForecastModel:
-    """Cached model when it fits the train part, else a model fitted on ``train``.
-
-    A cached model trained past the end of ``train`` has seen the holdout: evaluating it there
-    would be in-sample, so it is refitted on ``train`` (logged).
-    """
+    """Saved model if it fits variant and range of ``train``, else a model fitted on ``train``."""
     variant = feature_variant_for_frame(train)
     if model_path is not None and model_path.exists():
         loaded = load_price_model(model_path)

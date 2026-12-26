@@ -11,7 +11,6 @@ import pandas as pd
 _TIME_HEADER_NAMES = frozenset({"zeit", "uhrzeit"})
 _DATE_HEADER_NAMES = frozenset({"datum"})
 _COMBINED_TS_HINTS = ("datum/uhrzeit", "datum_uhrzeit", "timestamp")
-# Excel/DE export: field sep `,` and decimal `,` → values quoted as "0,03".
 _QUOTED_DECIMAL_COMMA = re.compile(r'"-?\d+,\d+"')
 _GERMAN_DECIMAL_TOKEN = re.compile(r"^-?\d+,\d+$")
 _SEP_SNIFF_LINES = 500
@@ -24,10 +23,7 @@ def load_hourly_series(
     encoding: str = "latin-1",
     timezone_name: str,
 ) -> pd.Series:
-    """Lädt eine Loxone-CSV (Datum;Zeit;…) und liefert eine stündliche Float-Serie.
-
-    ``timezone_name``: zone of the naive wall clock (see :func:`resample_to_hourly_zoh`).
-    """
+    """Lädt eine Loxone-CSV (Datum;Zeit;…) und liefert eine stündliche Float-Serie."""
     path = Path(filepath)
     if not path.is_file():
         raise FileNotFoundError(f"Loxone-CSV nicht gefunden: {filepath}")
@@ -64,12 +60,7 @@ def load_loxone_raw_value_series(
     value_column: int | None = None,
     file_order: bool = False,
 ) -> pd.Series:
-    """Loxone-CSV → Rohserie (Sample-Zeitstempel, ohne stündliches ZOH).
-
-    ``value_column`` selects a specific column index; default resolves
-    ``leistung`` or the last column. ``file_order``: rows as written (unsorted, duplicates
-    kept), for readers that tell the two passes of the repeated autumn hour apart.
-    """
+    """Loxone-CSV als Rohserie ohne Stundenmittel; ``file_order``: unsortiert, Duplikate bleiben."""
     path = Path(filepath)
     if not path.is_file():
         raise FileNotFoundError(f"Loxone-CSV nicht gefunden: {filepath}")
@@ -95,8 +86,6 @@ def load_loxone_raw_value_series(
         index=timestamps,
         name=str(df.columns[resolved]),
     )
-    # Stable: equal stamps (the repeated autumn hour) keep file order, so ``keep="last"`` is
-    # the later pass; the default sort picked either pass (review of e2668b12).
     series = series[~series.index.isna()]
     if file_order:
         return series
@@ -118,13 +107,6 @@ def loxone_value_column_headers(
 
 
 def _detect_loxone_csv_sep(path: Path, *, encoding: str) -> tuple[str, str]:
-    """Return (sep, decimal) for Loxone/Excel exports.
-
-    Variants:
-    - ``;`` + decimal ``,`` (classic Loxone)
-    - ``,`` + decimal ``.`` (Excel EN)
-    - ``,`` + decimal ``,`` with quoted values (``"0,03"``, Excel DE)
-    """
     try:
         with path.open("r", encoding=encoding, errors="replace") as handle:
             header = handle.readline()
@@ -141,7 +123,6 @@ def _detect_loxone_csv_sep(path: Path, *, encoding: str) -> tuple[str, str]:
 
 
 def _to_numeric_power(values: pd.Series | object) -> pd.Series:
-    """Parse power cells; recover German decimal commas left as strings."""
     series = values if isinstance(values, pd.Series) else pd.Series(values)
     numeric = pd.to_numeric(series, errors="coerce")
     if not numeric.isna().any():
@@ -160,7 +141,6 @@ def _read_loxone_frame(path: Path, *, encoding: str) -> pd.DataFrame:
 
 
 def _resolve_timestamp_width(df: pd.DataFrame, filepath: str) -> int:
-    """Return 2 for Datum+Zeit, 1 for combined timestamp in column 0."""
     if df.shape[1] < 2:
         raise ValueError(
             f"Loxone-CSV '{filepath}' hat zu wenige Spalten (erwartet mindestens 2)."
@@ -216,7 +196,6 @@ def _parse_combined_timestamps(df: pd.DataFrame) -> pd.DatetimeIndex:
     iso = raw.str.strip().str.match(_ISO_DATE_PREFIX) & df.iloc[:, 0].notna()
     other = ~iso & df.iloc[:, 0].notna()
     if iso.any() and not other.any():
-        # Never ``dayfirst`` on ISO strings: 2024-01-02 became 1 Feb (review 2026-11-28 C1).
         return pd.to_datetime(raw.str.strip(), format="ISO8601", errors="coerce")
     if iso.any():
         raise ValueError(
@@ -235,18 +214,7 @@ _ISO_DATE_PREFIX = re.compile(r"^\d{4}-\d{2}-\d{2}")
 
 
 def resample_to_hourly_zoh(series: pd.Series, *, timezone_name: str) -> pd.Series:
-    """Zero-order hold to 1 min, then hourly mean (= ∫P dt / 1h).
-
-    Each sample holds until the next one; the last sample holds to the end of its hour (as
-    every other value holds until the next change). The hour of the first sample is dropped
-    unless the sample is on the full hour: the value before it is unknown, so its mean would
-    be no hourly value.
-
-    The index is a naive wall clock in ``timezone_name``; the output stays naive local time.
-    Hours that do not exist in that zone (spring DST gap, e.g. 02:00 in Europe/Vienna on the
-    last Sunday of March) are dropped, so that day has 23 hours. The repeated autumn hour is
-    one naive row fed by both passes (the loaders sort and merge the samples).
-    """
+    """Hourly means (zero-order hold) on naive local time; non-existent DST hours are dropped."""
     zone = require_timezone(timezone_name)
     cleaned = series.dropna().sort_index(kind="stable")
     cleaned = cleaned[~cleaned.index.duplicated(keep="last")]
@@ -276,7 +244,6 @@ def require_timezone(timezone_name: str) -> ZoneInfo:
 
 
 def _nonexistent_local_hours(index: pd.DatetimeIndex, zone: ZoneInfo) -> np.ndarray:
-    """True where the naive wall-clock time does not exist in ``zone`` (spring gap)."""
     if len(index) == 0:
         return np.zeros(0, dtype=bool)
     localized = index.tz_localize(

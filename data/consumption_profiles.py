@@ -24,8 +24,7 @@ MODELED_PROFILE_HOURS_PER_YEAR = 8760
 
 
 def modeled_profile_ref_start() -> datetime:
-    """Jan 1 of the reference archive year — per call, so a long-running daemon
-    (and an early-started cycle before New Year) follows the planning year."""
+    """1. Januar des letzten vollständigen Archivjahrs."""
     return datetime(last_full_archive_year(), 1, 1)
 
 if TYPE_CHECKING:
@@ -33,10 +32,7 @@ if TYPE_CHECKING:
 
 
 def build_hourly_kw_profile(profile: dict, *, hours: int = 8760) -> list[float]:
-    """
-    Erzeugt stündliches kW-Profil: Grundlast + Verbraucher-Anteile gleichmäßig verteilt.
-    Bei total_profile_csv wird diese Datei bevorzugt.
-    """
+    """``hours`` Stundenwerte [kW] aus ``total_profile_csv``, sonst modelliert aus dem Hausprofil."""
     csv_path = profile.get("total_profile_csv", "")
     if csv_path:
         series = load_hourly_profile_csv(csv_path)
@@ -57,13 +53,6 @@ def _consumer_id(consumer: dict, fallback_index: int) -> str:
 
 
 def _modeled_hour_index(slot_dt: datetime) -> int:
-    """Hour of the modeled reference year for the slot's calendar day and hour.
-
-    By calendar date, not hours modulo 8760: a leap reference year would otherwise shift
-    every slot of the following year by one day. 29 Feb maps to 28 Feb when the
-    reference year has none; the last day of a leap reference year (beyond 8760 h)
-    maps to the day before.
-    """
     naive = slot_dt.replace(tzinfo=None) if slot_dt.tzinfo else slot_dt
     ref_year = modeled_profile_ref_start().year
     day = naive.day
@@ -90,28 +79,22 @@ def _csv_kw_lookup_cached(path: str, _mtime_ns: int, _size: int) -> dict[str, fl
 
 
 def _csv_kw_lookup(path: str) -> dict[str, float]:
-    """Hour → kW of a profile CSV; re-read when the file changes.
-
-    Imports overwrite fixed paths, so the path alone is no cache key: mtime and size
-    are part of it. The path is resolved like ``load_hourly_profile_csv`` does
-    (``config/…`` prefixes); a missing file raises there with its own message.
-    """
     from runtime_store.persist_paths import resolve_config_prefixed_path
 
     resolved = resolve_config_prefixed_path(path)
     if not os.path.isfile(resolved):
-        return _csv_kw_lookup_cached(path, -1, -1)  # raises FileNotFoundError
+        return _csv_kw_lookup_cached(path, -1, -1)
     stat = os.stat(resolved)
     return _csv_kw_lookup_cached(path, stat.st_mtime_ns, stat.st_size)
 
 
 def csv_kw_at_datetime(path: str, slot_dt: datetime) -> float:
-    """kW from a historical CSV at the calendar hour (0 if missing)."""
+    """kW from a historical CSV at the calendar hour [kW]; 0 if missing."""
     return float(_csv_kw_lookup(path).get(_timestamp_hour_key(slot_dt), 0.0))
 
 
 def csv_kw_at_datetime_or_none(path: str, slot_dt: datetime) -> float | None:
-    """kW from a historical CSV at the calendar hour; None for hours the CSV lacks."""
+    """kW from a historical CSV at the calendar hour [kW]; None for hours the CSV lacks."""
     value = _csv_kw_lookup(path).get(_timestamp_hour_key(slot_dt))
     return None if value is None else float(value)
 
@@ -121,7 +104,6 @@ def _day_schedule_kw(
     consumer: dict,
     slot_dt: datetime,
 ) -> float:
-    """kW at the local wall-clock hour of *slot_dt* from a per-day hourly profile."""
     naive = slot_dt.replace(tzinfo=None) if slot_dt.tzinfo else slot_dt
     day_hourly = day_hourly_kw(consumer, naive.date())
     return float(day_hourly[naive.hour])
@@ -133,8 +115,7 @@ def modeled_consumer_kw_at_datetime(
     *,
     climate: ModeledClimateContext | None = None,
 ) -> float:
-    """kW für einen Verbraucher zum Kalenderzeitpunkt (wie Backtesting-Overlay)."""
-    # CSV wins over climate/synthetic models when use_profile_csv is set.
+    """kW für einen Verbraucher zum Kalenderzeitpunkt [kW]."""
     if consumer_uses_profile_csv(consumer):
         return csv_kw_at_datetime(consumer["profile_csv"], slot_dt)
     if climate is not None and consumer.get("type") == "thermal_annual":
@@ -170,9 +151,7 @@ def modeled_consumer_kw_for_slots(
     *,
     climate: ModeledClimateContext | None = None,
 ) -> list[float]:
-    """kW per slot like ``modeled_consumer_kw_at_datetime``; year models built once."""
-    # thermal_* without climate: modeled_consumer_kw_at_datetime rebuilds the
-    # full 8760 h year model per slot (~0.1 s each → seconds per MILP solve).
+    """Power [kW] per slot like ``modeled_consumer_kw_at_datetime``."""
     if (
         climate is None
         and not consumer_uses_profile_csv(consumer)
@@ -199,12 +178,7 @@ def modeled_heat_pump_cop_for_slots(
     *,
     climate: ModeledClimateContext | None = None,
 ) -> list[float] | None:
-    """The year model's heat pump COP per slot (SUSI P7), aligned like ``modeled_consumer_kw_for_slots``.
-
-    None where the modeled electricity has no COP by the hour: a measured profile CSV, a
-    ``thermal_rc`` consumer, every heat source but a heat pump, the HDD path without living
-    area. The caller then converts with the constant efficiency (JAZ).
-    """
+    """Heat pump COP per slot from the year model; None where it has no COP by the hour."""
     if consumer_uses_profile_csv(consumer) or consumer.get("type") != "thermal_annual":
         return None
     if climate is not None:
@@ -237,7 +211,6 @@ def _modeled_ev_hourly_kw(consumer: dict, *, hours: int) -> list[float]:
 
 
 def _tile_daily_profiles(day_profile, *, hours: int) -> list[float]:
-    """Hour-of-year series from a per-day 24 h profile (each day computed once)."""
     hourly: list[float] = []
     start_day = modeled_profile_ref_start().date()
     days = (hours + 23) // 24
@@ -263,13 +236,11 @@ def _pwm_or_weekly_thermal_profile(
 
 
 def _thermal_annual_daily_from_archive(consumer: dict) -> list[float] | None:
-    """Open-Meteo daily WP kWh when lat/lon + Config available; else None."""
     kwargs = _thermal_annual_archive_kwargs(consumer)
     return None if kwargs is None else daily_electric_kwh(**kwargs)
 
 
 def _thermal_annual_year_kwargs(consumer: dict) -> dict:
-    """Year-model keywords of the modeled profile: Open-Meteo archive, else the climate fixture."""
     kwargs = _thermal_annual_archive_kwargs(consumer)
     if kwargs is not None:
         return kwargs
@@ -282,7 +253,6 @@ def _thermal_annual_year_kwargs(consumer: dict) -> dict:
 
 
 def _thermal_annual_archive_kwargs(consumer: dict) -> dict | None:
-    """Year-model keywords with the Open-Meteo archive when lat/lon are set; else None."""
     thermal = consumer.get("thermal") or consumer
     lat = thermal.get("latitude")
     lon = thermal.get("longitude")
@@ -326,7 +296,6 @@ def _thermal_annual_archive_kwargs(consumer: dict) -> dict | None:
 
 
 def _modeled_thermal_annual_hourly_kw(consumer: dict, *, hours: int) -> list[float]:
-    """Hourly WP profile; prefer Open-Meteo + collector irradiance over fixture."""
     daily = daily_electric_kwh(**_thermal_annual_year_kwargs(consumer))
     profile = _pwm_or_weekly_thermal_profile(consumer, daily, hours=hours)
     if len(profile) >= hours:
@@ -401,7 +370,7 @@ def build_modeled_hourly_kw_by_consumer(
     *,
     hours: int = 8760,
 ) -> dict[str, list[float]]:
-    """Stündliche kW je Verbraucher; Key ``baseload`` für Grundlast."""
+    """Stündliche [kW] je Verbraucher; Key ``baseload`` für Grundlast."""
     csv_path = str(profile.get("total_profile_csv", "") or "").strip()
     if csv_path:
         return _by_consumer_aligned_to_total_csv(profile, csv_path, hours=hours)
@@ -413,7 +382,6 @@ def build_modeled_hourly_kw_by_consumer(
         )
     from optimizer.house_cooling import cooling_modeled_hourly_kw
 
-    # Air conditioning: own series ``<heating id>_cooling`` (never in the heating's kW).
     result.update(cooling_modeled_hourly_kw(profile, hours=hours))
     baseload_kwh = profile_baseload_kwh(profile)
     baseload_kw = baseload_kwh / max(1, hours)
@@ -425,7 +393,6 @@ def _modeled_kw_series_for_timestamps(
     consumer: dict,
     timestamps: list[str],
 ) -> list[float]:
-    """Series aligned to ``timestamps``; expensive year models built once."""
     if consumer_uses_profile_csv(consumer):
         lookup = _csv_kw_lookup(str(consumer["profile_csv"]))
         return [
@@ -447,10 +414,7 @@ def build_modeled_kw_for_timestamps(
     profile: dict,
     timestamps: list[str],
 ) -> dict[str, list[float]]:
-    """Independent model on calendar hours — ignores ``total_profile_csv``.
-
-    Uses metric ``baseload_kwh`` as constant kW (÷ 8760), not meter residual.
-    """
+    """``{id: [kW]}`` plus constant ``baseload`` per timestamp; ignores ``total_profile_csv``."""
     baseload_kwh = profile_baseload_kwh(profile)
     baseload_kw = baseload_kwh / MODELED_PROFILE_HOURS_PER_YEAR
     result: dict[str, list[float]] = {}
@@ -475,7 +439,6 @@ def _by_consumer_aligned_to_total_csv(
     *,
     hours: int,
 ) -> dict[str, list[float]]:
-    """Consumer + residual baseload on the total_profile_csv timeline."""
     series = load_hourly_profile_csv(csv_path)
     rows = list(series[:hours])
     if len(rows) < hours:
@@ -519,11 +482,6 @@ def _by_consumer_aligned_to_total_csv(
 def _reference_series_for_residual(
     profile: dict, series: dict[str, list[float]], timestamps: list[str]
 ) -> dict[str, list[float]]:
-    """Consumer series the residual subtracts: those of the reference heating systems.
-
-    A scenario heating variant (``baseload_reference_consumers``) swaps only the heat load;
-    the baseload stays the residual of the installed system.
-    """
     from house_config.heating_systems import BASELOAD_REFERENCE_CONSUMERS_KEY
 
     out = dict(series)
@@ -550,12 +508,6 @@ def _residual_baseload_from_aligned(
     *,
     total: list[float],
 ) -> list[float]:
-    """total − Σ(all stacked consumers); clip at 0 with warning count.
-
-    Subtract every consumer series shown alongside baseload (CSV-instrumented
-    and synthetic). Otherwise residual still contains non-CSV loads that are
-    also stacked separately → double-counted energy / inflated Basislast.
-    """
     import logging
 
     hours = len(total)
@@ -588,7 +540,7 @@ def _residual_baseload_from_aligned(
 
 
 def build_modeled_hourly_kw_profile(profile: dict, *, hours: int = 8760) -> list[float]:
-    """Modelliertes Profil aus Verbrauchern — ignoriert total_profile_csv."""
+    """Modellierte Stundenwerte [kW]: Summe aus Verbrauchern, Kühlung und Grundlast."""
     by_consumer = build_modeled_hourly_kw_by_consumer(profile, hours=hours)
     hourly = [0.0] * hours
     for series in by_consumer.values():

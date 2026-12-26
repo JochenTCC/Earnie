@@ -1,11 +1,4 @@
-"""Earnie's OLS price model as an Earnie-TarEd forecaster (Earnie-TarEd P5).
-
-``OlsForecaster`` implements :class:`tared.api.Forecaster`: Earnie hands the object in directly,
-no key involved (the key only guards Earnie-TarEd plug-ins loaded through entry points). It is pure: the
-feature frame and the live bias are computed by the caller (``data.price_forecast_live``,
-``data.backtesting_prices``) and passed in. Slots without a feature row are left out, never
-guessed; the caller fills them with Earnie-TarEd's mirror.
-"""
+"""Earnie OLS price model as an Earnie-TarEd ``Forecaster``."""
 from __future__ import annotations
 
 from collections.abc import Mapping
@@ -24,13 +17,7 @@ SLOT = timedelta(minutes=15)
 
 @dataclass(frozen=True)
 class SeamAnchor:
-    """Offset at the first predicted slot that decays into the rolling bias in hourly steps.
-
-    In the clock hour of ``start`` the offset is ``anchor_cent``; each following clock hour it
-    steps linearly towards the bias and reaches it ``decay_hours`` after the start hour (a decay
-    under one hour holds the anchor for the start hour, then the bias). All
-    quarter-hours of a clock hour share one offset, like the hourly OLS value they are added to.
-    """
+    """Offset [ct/kWh] at the first predicted slot that decays into the rolling bias."""
 
     start: datetime
     anchor_cent: float
@@ -43,11 +30,7 @@ class SeamAnchor:
             raise ValueError("SeamAnchor.decay_hours muss > 0 sein.")
 
     def weight(self, slot: datetime) -> float:
-        """Share of the anchor in the offset of ``slot`` (1 in the start hour, 0 after the decay).
-
-        Clock hours are counted in UTC, which matches local clock hours for whole-hour UTC
-        offsets (all EPEX bidding zones Earnie uses); a half-hour zone would step mid-hour.
-        """
+        """Share of the anchor in the offset of ``slot``, 0…1."""
         slot_hour = slot.astimezone(UTC).replace(minute=0, second=0, microsecond=0)
         start_hour = self.start.astimezone(UTC).replace(minute=0, second=0, microsecond=0)
         hours = (slot_hour - start_hour).total_seconds() / 3600.0
@@ -57,12 +40,7 @@ class SeamAnchor:
 
 
 class OlsForecaster:
-    """EPEX cent/kWh per 15-minute slot from the OLS model, plus an optional live bias.
-
-    ``feature_frame`` is indexed by planning time (naive or aware), hourly or per quarter-hour; a
-    quarter-hour without its own row takes the row of its clock hour. With a ``seam`` the offset
-    starts at the seam anchor and decays into ``bias_cent`` (``offset_cent``).
-    """
+    """EPEX [ct/kWh] per 15-minute slot from the OLS model, plus an optional live bias."""
 
     def __init__(
         self,
@@ -82,7 +60,7 @@ class OlsForecaster:
         self.seam = seam
 
     def offset_cent(self, slot: datetime) -> float | None:
-        """Correction added to the model price of ``slot`` (None without a live bias)."""
+        """Correction [ct/kWh] added to the model price of ``slot``; None without a live bias."""
         if self.bias_cent is None:
             return None
         bias = float(self.bias_cent)
@@ -91,7 +69,7 @@ class OlsForecaster:
         return bias + (self.seam.anchor_cent - bias) * self.seam.weight(slot)
 
     def forecast(self, known: Mapping[datetime, float], start: datetime, end: datetime) -> dict[datetime, float]:
-        """Prices for the UTC slots of ``[start, end)``; ``known`` is not used (the bias comes from the caller)."""
+        """``{UTC slot: price [ct/kWh]}`` for ``[start, end)``; slots without features are left out."""
         result: dict[datetime, float] = {}
         slot = start.astimezone(UTC)
         end_utc = end.astimezone(UTC)

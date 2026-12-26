@@ -1,11 +1,4 @@
-"""Live Day-Ahead prices through Earnie-TarEd's market chain (Earnie-TarEd P4a).
-
-Earnie-TarEd asks its cache, then ENTSO-E (with ``ENTSOE_API_TOKEN``), Energy-Charts and
-aWATTar (AT / DE-LU only; CH has no third source). Every HTTP request goes through
-:func:`_shadow_get`, so Prod records each answer under its ``ext:prices:*`` feed key
-and Shadow replays it. Seven days before today are part of the window: they are the
-mirror sources of ``data.market_prices.resolve_market_slots``.
-"""
+"""Live Day-Ahead prices through Earnie-TarEd's market chain (ENTSO-E, Energy-Charts, aWATTar)."""
 from __future__ import annotations
 
 import json
@@ -48,12 +41,7 @@ def _normalize_token(raw: str | None) -> str:
 
 
 def read_entsoe_api_token() -> str:
-    """
-    Return ``ENTSOE_API_TOKEN`` from the process env, else from ``config/.env``.
-
-    File fallback covers cases where ``load_dotenv`` did not populate the
-    process environment (wrong cwd at import, stale process, etc.).
-    """
+    """``ENTSOE_API_TOKEN`` from the environment, else ``config/.env`` (then set in os.environ), or empty."""
     from_env = _normalize_token(os.getenv("ENTSOE_API_TOKEN"))
     if from_env:
         return from_env
@@ -82,12 +70,10 @@ def feed_key_for_url(url: str) -> str:
 
 
 def _redact(text: str) -> str:
-    """Remove the ENTSO-E token from a message that may contain the request URL."""
     return re.sub(r"securityToken=[^&\s'\"]*", "securityToken=REDACTED", text)
 
 
 def _replay_text(feed_key: str) -> str | None:
-    """Recorded payload as text; records before P4a stored Energy-Charts / aWATTar as JSON objects."""
     from runtime_store.shadow.hooks import replay_ext_payload
 
     payload = replay_ext_payload(feed_key)
@@ -99,14 +85,12 @@ def _replay_text(feed_key: str) -> str | None:
 
 
 def _shadow_get(url: str, params: Any, timeout: float) -> str:
-    """Earnie-TarEd ``HttpGet``: shadow-aware request; failures raise ``api.MarketSourceError``."""
     from runtime_store.shadow.mode import is_shadow_mode
     from runtime_store.shadow.transport import ext_get, safe_record
 
     feed_key = feed_key_for_url(url)
 
     def _live() -> str:
-        # Family B: Shadow fallback must not record; Prod records.
         record = not is_shadow_mode()
         try:
             response = requests.get(
@@ -163,7 +147,6 @@ def _to_live_rows(prices: dict[datetime, float]) -> list[dict[str, Any]]:
 
 
 def _save_price_status(now: datetime, data: Any) -> None:
-    """Problems of this fetch for the cockpit warning."""
     params = {note.code: note.params for note in data.notes}
     save_status(
         checked_at=now,
@@ -181,14 +164,7 @@ def _save_price_status(now: datetime, data: Any) -> None:
 def fetch_live_day_ahead_prices(
     planning_end: datetime | None = None,
 ) -> list[dict[str, Any]] | None:
-    """
-    Day-Ahead prices for live planning: seven days back up to today, or tomorrow
-    from the 12:00 publish on (Earnie-TarEd ``market_live``).
-
-    ``planning_end`` only sets the time zone of the planning clock; slots beyond the
-    last published day are filled by ``resolve_market_slots`` (mirror / forecast).
-    Returns ``None`` when no source and no cache has any price.
-    """
+    """Rows (timestamp, hour, price_buy [ct/kWh]) from seven days back; None without any price."""
     tz = (
         planning_end.tzinfo
         if planning_end is not None and planning_end.tzinfo is not None

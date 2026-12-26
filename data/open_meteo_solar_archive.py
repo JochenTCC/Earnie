@@ -1,4 +1,4 @@
-"""Open-Meteo archive irradiance and temperature for PV / solar-thermal synthesis."""
+"""Open-Meteo archive irradiance and temperature. Import facade of ``open_meteo_climate_series``."""
 from __future__ import annotations
 
 from collections import OrderedDict
@@ -18,8 +18,6 @@ from data.solar_horizon import DNI_VAR, HorizonProfile
 from opendata import FetchBudgetExceeded, fetch_budget, open_meteo
 from runtime_store.env_vars import climate_year_is_settled, natural_climate_reference_year, read_env
 
-# Parsing, conversion and the bundle type live in ``data.open_meteo_climate_series``; re-exported
-# here (callers and tests use ``data.open_meteo_solar_archive.<name>``).
 from data.open_meteo_climate_series import (  # noqa: F401
     DEFAULT_THERMAL_EFFICIENCY,
     HOURLY_TEMP_VAR,
@@ -49,31 +47,24 @@ from data.open_meteo_climate_series import (  # noqa: F401
 )
 
 OPEN_METEO_ARCHIVE = open_meteo.ARCHIVE_URL
-# "_utc": files written before the UTC-request fix hold timestamps shifted by the UTC offset
-# of the fetch day (Open-Meteo applies one fixed offset per response), so they are not reused.
 OPEN_METEO_CACHE_DIR = Path("data/cache/open_meteo_utc")
 HOURLY_VAR_DAY1_FORECAST = f"{HOURLY_VAR}_previous_day1"
 DNI_VAR_DAY1_FORECAST = f"{DNI_VAR}_previous_day1"
-# The download budget is the shared one of ``opendata`` (all requests inside the block).
 ClimateFetchBudgetExceeded = FetchBudgetExceeded
 climate_fetch_budget = fetch_budget
 
 
 logger = logging.getLogger(__name__)
 
-# Process-wide mem-cache: disk JSON → bundle; invalidate on file mtime change.
 _BUNDLE_MEM_MAX = 16
 _bundle_mem_cache: dict[str, tuple[int, "OpenMeteoClimateBundle"]] = {}
 _bundle_mem_lock = threading.Lock()
-# Shaded bundles (SUSI P3a) are not written to disk:
-# (raw file, horizon token) -> (mtime of the raw file, bundle).
 _shaded_mem_cache: "OrderedDict[tuple[str, str], tuple[int, OpenMeteoClimateBundle]]" = OrderedDict()
 _SHADED_MEM_MAX = 8
 RAW_CACHE_VERSION = 1
 
 
 def _remember_bundle(key: str, mtime_ns: int, bundle: "OpenMeteoClimateBundle") -> None:
-    """Call with ``_bundle_mem_lock`` held. The current year gets a new file name every day."""
     _bundle_mem_cache.pop(key, None)
     _bundle_mem_cache[key] = (mtime_ns, bundle)
     while len(_bundle_mem_cache) > _BUNDLE_MEM_MAX:
@@ -88,14 +79,7 @@ def clear_open_meteo_bundle_mem_cache() -> None:
 
 
 def last_full_archive_year(*, reference: date | None = None) -> int:
-    """Letztes vollständiges Archiv-Kalenderjahr (z. B. 2025 bei Referenz 2026-07-13).
-
-    Das neue Jahr gilt ab dem 8. Januar: Bis dahin sind seine letzten Tage vorläufige Werte.
-
-    Ohne ``reference`` gilt ``EARNIE_CLIMATE_REFERENCE_YEAR``, wenn gesetzt: Ein eingefrorener
-    Lauf (Studie mit anderem Preisjahr) rechnet Wärmemodell, Grundlast und Profile mit diesem
-    Archivjahr. Ein Jahr nach dem letzten vollen Archivjahr ist ein Fehler.
-    """
+    """Letztes volles Archivjahr; ohne ``reference`` gilt EARNIE_CLIMATE_REFERENCE_YEAR, falls gesetzt."""
     if reference is not None:
         return natural_climate_reference_year(reference)
     from runtime_store.env_vars import read_climate_reference_year
@@ -114,12 +98,7 @@ def last_full_archive_year(*, reference: date | None = None) -> int:
 
 
 def archive_latest_complete_date() -> date:
-    """Letzter Kalendertag mit vollständigen Open-Meteo-Archivdaten.
-
-    ``EARNIE_OPEN_METEO_AS_OF`` (ISO-Datum) pinnt den Tag: Der Cache-Schlüssel des
-    laufenden Jahres bleibt dann stabil (eingefrorene Offline-Läufe). Ein Datum nach
-    dem tatsächlich letzten Archivtag ist ein Fehler.
-    """
+    """Letzter Archivtag (gestern) oder EARNIE_OPEN_METEO_AS_OF; ungültig oder später: ValueError."""
     from data.price_forecast_live import _archive_latest_complete_day
 
     latest = _archive_latest_complete_day()
@@ -146,12 +125,6 @@ def _cap_inclusive_end(end: date) -> date:
 
 
 def _request_ranges(start: date, end: date) -> list[tuple[date, date]]:
-    """Calendar-year pieces of ``[start, end)``: one archive request per year and series.
-
-    Open-Meteo answers a year in about the time of one month, so a year bundle with a
-    collector and four window surfaces takes 6 requests instead of 72 (sequential month
-    requests ran past the 30 s budget of the house configurator on Streamlit Cloud).
-    """
     if end <= start:
         raise ValueError("end muss nach start liegen.")
     ranges: list[tuple[date, date]] = []
@@ -175,7 +148,6 @@ def _fetch_hourly_archive_chunk(
     fetch=open_meteo.archive,
     payload_transform=None,
 ) -> dict[str, pd.Series]:
-    # One UTC day earlier: the first local hours of ``start`` belong to the previous UTC day.
     payload = fetch(
         opendata_session.session(),
         latitude=lat,
@@ -203,7 +175,7 @@ def fetch_hourly_temperature_c_series(
     lon: float,
     timezone: str,
 ) -> pd.Series:
-    """Stündliche Lufttemperatur (°C) aus Open-Meteo archive."""
+    """Stündliche Lufttemperatur [°C] aus dem Open-Meteo-Archiv, ``start`` bis ``end`` inklusive."""
     if end < start:
         raise ValueError("Open-Meteo Temperatur: end muss nicht vor start liegen.")
     chunks: list[pd.Series] = []
@@ -231,11 +203,7 @@ def fetch_hourly_tilted_irradiance_wm2_series(
     timezone: str,
     horizon: HorizonProfile | None = None,
 ) -> pd.Series:
-    """Stündliche geneigte Einstrahlung (W/m²) für eine Oberfläche.
-
-    With ``horizon`` the direct beam is removed while the sun is behind it (SUSI P3a); only
-    then the request also asks for ``direct_normal_irradiance``.
-    """
+    """Hourly tilted irradiance [W/m²] of one surface from the archive; shaded with ``horizon``."""
     if end < start:
         raise ValueError("Open-Meteo Irradianz: end muss nicht vor start liegen.")
     hourly_vars, transform = _tilted_request(
@@ -271,10 +239,7 @@ def fetch_hourly_tilted_irradiance_day1_forecast_wm2_series(
     timezone: str,
     horizon: HorizonProfile | None = None,
 ) -> pd.Series:
-    """Tilted irradiance as forecast 24 h earlier, local wall clock; NaN where no run is archived.
-
-    With ``horizon`` shaded like the archive series, with the DNI of the same forecast run.
-    """
+    """Tilted irradiance [W/m²] as forecast 24 h earlier, local wall clock; NaN where no run is archived."""
     if end < start:
         raise ValueError("Open-Meteo Prognosearchiv: end muss nicht vor start liegen.")
     hourly_vars, transform = _tilted_request(
@@ -307,7 +272,6 @@ def fetch_hourly_tilted_irradiance_day1_forecast_wm2_series(
 
 
 def _default_cache_dir() -> Path:
-    """``EARNIE_OPEN_METEO_CACHE_PATH`` if set, else ``OPEN_METEO_CACHE_DIR``."""
     override = read_env("OPEN_METEO_CACHE_PATH")
     return Path(override) if override else OPEN_METEO_CACHE_DIR
 
@@ -325,12 +289,8 @@ def open_meteo_cache_path(
 ) -> Path:
     token = _surface_cache_token(_unique_surfaces(surfaces))
     if horizon is not None:
-        # Unshaded UTC payloads with DNI, the same file for every horizon; the mask is
-        # applied on reading. Without a horizon the name is unchanged.
         token = f"{token}_hzraw"
     if end == date(end.year, 12, 31) and not climate_year_is_settled(end.year, date.today()):
-        # The name of a full year never changes: without a mark, the provisional values of its
-        # last days would stay for good.
         token = f"{token}_provisional"
     tz_token = timezone.replace("/", "-")
     name = (
@@ -395,7 +355,6 @@ def _load_bundle_from_cache(
 
 
 def _write_cache_file(path: Path, text: str) -> None:
-    """Replace the file as a whole: a cut one makes every later read raise."""
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
     try:
@@ -413,7 +372,6 @@ _PINNED_SUFFIX = ".pinned"
 
 
 def _mark_pinned(path: Path) -> None:
-    """Keep the file of a run with ``EARNIE_OPEN_METEO_AS_OF`` from the cleanup of other runs."""
     marker = path.with_name(path.name + _PINNED_SUFFIX)
     if marker.exists():
         return
@@ -425,7 +383,6 @@ def _mark_pinned(path: Path) -> None:
 
 
 def _cache_name_parts(name: str) -> tuple[str, str, str] | None:
-    """(site and start day, end day, zone and surfaces) of a cache file name, else None."""
     parts = name.split("_", 4)
     if len(parts) != 5 or not name.endswith(".json"):
         return None
@@ -436,13 +393,6 @@ def _cache_name_parts(name: str) -> tuple[str, str, str] | None:
 
 
 def _remove_superseded_year_files(path: Path) -> None:
-    """Delete the older files of the calendar year that ``path`` holds now.
-
-    The file of the running year has its last day in the name, so every day adds one. Only
-    files of the same site, start day, zone and surfaces that end earlier (or hold the
-    provisional full year) go; files a pinned run uses stay (:func:`_mark_pinned`). Call after
-    ``path`` is written.
-    """
     new = _cache_name_parts(path.name)
     if new is None:
         raise ValueError(f"Open-Meteo cache: unerwarteter Dateiname {path.name}.")
@@ -451,7 +401,6 @@ def _remove_superseded_year_files(path: Path) -> None:
         parts = _cache_name_parts(old.name)
         if old.name == path.name or parts is None or parts[0] != site or parts[2] != rest:
             continue
-        # ISO days compare as text; an equal end is the other of the two full-year names.
         if parts[1][:4] != new_end[:4] or parts[1] > new_end:
             continue
         if old.with_name(old.name + _PINNED_SUFFIX).exists():
@@ -498,7 +447,6 @@ def _fetch_archive_payload(
     hourly_vars: str,
     extra_params: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Raw UTC archive payload of the chunk ``[start, end)`` (one UTC day earlier, as above)."""
     return open_meteo.archive(
         opendata_session.session(),
         latitude=lat,
@@ -511,11 +459,6 @@ def _fetch_archive_payload(
 
 
 def _split_raw_payload(payload: dict[str, Any], first: date, stop: date) -> dict[str, Any]:
-    """The part of a UTC archive payload a request for the chunk ``[first, stop)`` returns.
-
-    Such a request asks for the UTC days ``first - 1`` … ``stop - 1`` (see
-    :func:`_fetch_archive_payload`); the cache keeps one entry per month chunk.
-    """
     hourly = payload.get("hourly") or {}
     times = hourly.get("time") or []
     low = (first - timedelta(days=1)).isoformat()
@@ -527,7 +470,6 @@ def _split_raw_payload(payload: dict[str, Any], first: date, stop: date) -> dict
 def _fetch_raw_payloads(
     start: date, end: date, *, lat: float, lon: float, surfaces: list[TiltedSurface]
 ) -> dict[str, dict]:
-    """Unshaded payloads per month chunk, fetched with one request per year and series."""
     by_request: dict[tuple[str, TiltedSurface | None, int], list[tuple[date, date]]] = {}
     for hourly_vars, first, stop, surface in _raw_requests(start, end, surfaces):
         by_request.setdefault((hourly_vars, surface, first.year), []).append((first, stop))
@@ -587,10 +529,6 @@ def _build_shaded_bundle(
     horizon: HorizonProfile,
     whole_year: bool,
 ) -> OpenMeteoClimateBundle:
-    """Bundle with a horizon: the weather is fetched once per site, the mask per horizon.
-
-    The file holds the unshaded payloads with DNI, so a changed horizon needs no request.
-    """
     path = open_meteo_cache_path(
         lat, lon, timezone, start, end, surfaces, cache_dir=cache_dir, horizon=horizon
     )
@@ -645,13 +583,7 @@ def build_open_meteo_climate_bundle(
     cache_dir: Path | None = None,
     horizon: HorizonProfile | None = None,
 ) -> OpenMeteoClimateBundle:
-    """
-    Lädt Temperatur und geneigte Einstrahlung für alle Oberflächen.
-    API-Fehler werden durchgereicht (kein Fallback).
-
-    With ``horizon`` every surface series is shaded (SUSI P3a). The cache file then holds the
-    unshaded data with DNI and is the same for every horizon.
-    """
+    """Temperatur [°C], Einstrahlung [W/m²] je Fläche; ``end`` höchstens letzter Archivtag, Fehler gehen durch."""
     whole_year = (start, end) == (date(end.year, 1, 1), date(end.year, 12, 31))
     end = _cap_inclusive_end(end)
     if end < start:
@@ -739,7 +671,7 @@ def build_open_meteo_climate_bundle_for_year(
     cache_dir: Path | None = None,
     horizon: HorizonProfile | None = None,
 ) -> OpenMeteoClimateBundle:
-    """Volles Kalenderjahr (01-01 .. 12-31)."""
+    """Klimabündel eines Kalenderjahrs, höchstens bis zum letzten Archivtag."""
     return build_open_meteo_climate_bundle(
         date(year, 1, 1),
         date(year, 12, 31),

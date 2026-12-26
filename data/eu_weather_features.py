@@ -46,7 +46,6 @@ def _fetch_open_meteo_archive_month(
     start: date,
     end: date,
 ) -> pd.DataFrame:
-    # One UTC day earlier: the first local hours of ``start`` belong to the previous UTC day.
     payload = open_meteo.archive(
         opendata_session.session(),
         latitude=point.latitude,
@@ -84,10 +83,6 @@ def _fetch_open_meteo_archive_month(
 def _weighted_eu_weather_from_points(
     point_frames: dict[str, pd.DataFrame],
 ) -> pd.DataFrame:
-    """Capacity-weighted EU mean of the grid points, per hour over the points with a value.
-
-    An hour without any value for a column is left out: the caller treats it as missing.
-    """
     columns = (
         ("wind_speed_kmh", "wind_weight", "eu_wind_speed_kmh"),
         ("shortwave_radiation_wm2", "solar_weight", "eu_shortwave_radiation_wm2"),
@@ -164,7 +159,6 @@ def _fetch_open_meteo_forecast_point(
 
 
 def _fetch_open_meteo_forecast_grid(*, forecast_days: int) -> dict[str, pd.DataFrame]:
-    """One multi-location Open-Meteo call for the full EU weather grid."""
     payload = open_meteo.forecast(
         opendata_session.session(),
         latitude=[p.latitude for p in WEATHER_GRID],

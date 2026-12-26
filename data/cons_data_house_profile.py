@@ -24,7 +24,7 @@ if TYPE_CHECKING:
     from data.modeled_climate import ModeledClimateContext
 
 
-# (done share 0…1, slot being computed): progress of the hourly synthesis.
+# (done share 0…1, slot being computed)
 SynthesisProgress = Callable[[float, datetime], None]
 
 def _parse_hourly_timestamp(ts_raw: str) -> datetime:
@@ -32,7 +32,7 @@ def _parse_hourly_timestamp(ts_raw: str) -> datetime:
 
 
 def total_kw_at_datetime(profile: dict, slot_dt: datetime) -> float:
-    """Gesamtverbrauch (kW) zum Kalenderzeitpunkt aus Hausprofil."""
+    """Gesamtverbrauch [kW] zum Kalenderzeitpunkt aus dem Hausprofil bzw. ``total_profile_csv``."""
     csv_path = profile.get("total_profile_csv", "")
     if csv_path:
         return csv_kw_at_datetime(csv_path, slot_dt)
@@ -54,11 +54,7 @@ def hourly_kw_by_consumer_for_timestamps(
     *,
     climate: ModeledClimateContext | None = None,
 ) -> dict[str, list[float]]:
-    """Stündlicher kW je Verbraucher + Basislast (metric flat, wie HK Modell / MILP).
-
-    With „Kühlung betrachten“ the air conditioning is its own series ``<heating id>_cooling``
-    as in the cons_data synthesis (the Grundlast has it taken out).
-    """
+    """``{id: [kW]}`` je Timestamp: Verbraucher, ggf. ``<heating id>_cooling``, und ``baseload``."""
     consumers = list(profile.get("consumers", []))
     consumer_ids = [_consumer_id(consumer, index) for index, consumer in enumerate(consumers)]
     series: dict[str, list[float]] = {cid: [] for cid in consumer_ids}
@@ -85,7 +81,7 @@ def hourly_total_kw_for_timestamps(
     profile: dict,
     timestamps: list[str],
 ) -> list[float]:
-    """Gesamtverbrauch (kW) je Timestamp-String, kalenderbasiert wie cons_data-Synthese."""
+    """Gesamtverbrauch [kW] je Timestamp-String."""
     return [
         total_kw_at_datetime(profile, _parse_hourly_timestamp(ts_raw))
         for ts_raw in timestamps
@@ -108,11 +104,7 @@ def resolve_runtime_house_profile() -> dict | None:
 
 
 def require_runtime_house_profile() -> dict:
-    """Active house profile of the live scenario; raises a clear error when there is none.
-
-    The cons_data synthesis needs it: consumers, PV orientation and climate all come from
-    the house profile, so there is nothing to generate without one.
-    """
+    """Active house profile of the live scenario; raises ``ValueError`` when there is none."""
     from house_config.live_profile import get_live_scenario_refs
 
     profile = resolve_runtime_house_profile()
@@ -132,7 +124,6 @@ def require_runtime_house_profile() -> dict:
 
 
 def _house_profile_consumer_ids(profile: dict) -> list[str]:
-    """Alle modellierten Verbraucher-IDs des Hausprofils (ohne Klimaanlage)."""
     from data.consumption_profiles import _consumer_id as cid_fn
 
     return [
@@ -142,7 +133,6 @@ def _house_profile_consumer_ids(profile: dict) -> list[str]:
 
 
 def _cooling_column_id(profile: dict) -> str | None:
-    """cons_data column id of the air conditioning (``<heating id>_cooling``), None when off."""
     from house_config.house_cooling import cooling_consumer, cooling_id
 
     carrier = cooling_consumer(profile)
@@ -150,25 +140,15 @@ def _cooling_column_id(profile: dict) -> str | None:
 
 
 def cons_data_consumer_ids(profile: dict) -> list[str]:
-    """Verbraucher-Spalten der cons_data-Synthese: Hausprofil-Verbraucher plus Klimaanlage.
-
-    The air conditioning is no consumer of the profile (``cooling`` on the heating consumer)
-    but a fixed load of its own; its column keeps the synthetic total consistent with the
-    Grundlast, which already has it taken out.
-    """
+    """Consumer column ids of cons_data: house profile consumers plus the air conditioning, if any."""
     ids = _house_profile_consumer_ids(profile)
     cooling = _cooling_column_id(profile)
     return ids if cooling is None else [*ids, cooling]
 
 
-# Bump when the synthesis algorithm changes the generated series for unchanged inputs,
-# so existing cons_data files are reported as stale.
-# 2: WP envelope H fixed from the reference year (no per-bundle recalibration).
-# 3: PV per PV system on its own surface (before: the whole kWp on the profile's roof).
 CONS_DATA_SYNTHESIS_VERSION = 3
 
 
-# What the synthesis reads of a PV system (``modeled_climate.ModeledPvSystem``).
 _PV_SYNTHESIS_KEYS = ("pv_kwp", "pv_tilt", "pv_azimuth", "dc_loss_fraction")
 
 
@@ -178,14 +158,7 @@ def house_profile_cons_data_fingerprint(
     pv_kwp: float | None = None,
     pv_systems: list[dict] | None = None,
 ) -> str:
-    """Stabiler Hash über alle für cons_data-Synthese relevanten Eingaben.
-
-    Nur Eingaben, keine abgeleiteten Felder (``baseload_kwh``, ``consumer_kwh``,
-    ``baseload_min_kwh``): Die Grundlast folgt deterministisch aus ``annual_kwh``,
-    den Verbrauchern und dem Klima-Referenzjahr. Das Referenzjahr ist Teil des Hashs,
-    damit ein Jahreswechsel die Daten als veraltet markiert (wird durch das
-    Referenzfenster ersetzt, siehe internal doc reference-climate-window-plan).
-    """
+    """SHA-256 hex hash of the inputs of the cons_data synthesis."""
     from data.open_meteo_solar_archive import last_full_archive_year
     from data.solar_horizon import horizon_from_profile, horizon_token
 
@@ -204,7 +177,6 @@ def house_profile_cons_data_fingerprint(
         "total_profile_csv": profile.get("total_profile_csv"),
         "consumers": profile.get("consumers", []),
     }
-    # Only with the switch on, so the fingerprint of houses without cooling is unchanged.
     if profile.get("cooling_enabled"):
         payload["cooling"] = {
             "heating_enabled": profile.get("heating_enabled"),
@@ -242,17 +214,11 @@ def expected_cons_data_consumer_ids() -> list[str]:
     return cons_data_consumer_ids(profile)
 
 
-# Column names of the profile frame (``data.profile_manager``) next to the consumer labels.
 _RESERVED_PROFILE_COLUMNS = frozenset({"Total", "BaseLoad", "Month", "Weekday", "Hour"})
 
 
 def consumer_labels_for_ids(consumer_ids: list[str]) -> dict[str, str]:
-    """Display label per consumer id; unique over all cons_data consumers.
-
-    The labels name the columns of the profile frame, so two consumers with the same
-    name (or a name equal to a frame column) get their id appended instead of sharing
-    one column.
-    """
+    """``{id: label}``; a label used twice or equal to a frame column gets the id appended."""
     all_ids = list(dict.fromkeys([*expected_cons_data_consumer_ids(), *consumer_ids]))
     raw = _raw_consumer_labels(all_ids)
     counts: dict[str, int] = {}
@@ -302,7 +268,6 @@ def _cooling_kw_for_timestamps(
     timestamps: pd.DatetimeIndex,
     climate: ModeledClimateContext | None,
 ) -> list[float]:
-    """Air conditioning kW per hour; empty without air conditioning."""
     if cooling_id is None:
         return []
     from optimizer.house_cooling import cooling_kw_for_slots
@@ -319,7 +284,6 @@ def _report_progress(
     slot_dt: datetime,
     reported_percent: int,
 ) -> int:
-    """Call *progress* when the done share passes a whole percent; returns the last percent."""
     if progress is None:
         return reported_percent
     percent = hour_index * 100 // hours
@@ -339,12 +303,7 @@ def build_synthetic_dataframe_from_house_profile(
     pv_kw_at_datetime: Callable[[datetime], float] | None = None,
     progress: SynthesisProgress | None = None,
 ) -> pd.DataFrame:
-    """Stündliche cons_data aus modelliertem Hausprofil (Verbraucher + Basislast).
-
-    ``progress(fraction, month)`` is called whenever the done share of the hours passes a
-    whole percent (about 100 calls, ``month`` = the slot being computed). The first hour of
-    each calendar year may load that year's climate data, so a step can take a while.
-    """
+    """Hourly cons_data frame [kW] modeled from the house profile for ``start``..``end`` inclusive."""
     if climate is None and pv_kw_at_datetime is None:
         from data.modeled_climate import ModeledClimateContext
 
@@ -359,11 +318,8 @@ def build_synthetic_dataframe_from_house_profile(
     consumers = list(profile.get("consumers", []))
     consumer_ids = [_consumer_id(consumer, index) for index, consumer in enumerate(consumers)]
     timestamps = pd.date_range(start_dt, periods=hours, freq="h")
-    # Air conditioning: a column of its own (the Grundlast above has it taken out).
     cooling_id = _cooling_column_id(profile)
     cooling_kw = _cooling_kw_for_timestamps(profile, cooling_id, timestamps, climate)
-    # total_profile_csv is for HK Ist-vs-Modell only; SE/cons_data Basislast
-    # matches HK Modell + MILP profile_spec (metric flat), not meter residual.
 
     rows: list[dict] = []
     reported_percent = -1

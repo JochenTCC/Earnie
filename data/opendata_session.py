@@ -1,8 +1,4 @@
-"""Earnie's sessions for the ``opendata`` package (Earnie-TarEd P6).
-
-The package has no Earnie imports; this module hands it the global timeout, the pause between
-Energy-Charts requests and the disk cache for settled archive days.
-"""
+"""Earnie's sessions for the ``opendata`` package."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -13,9 +9,7 @@ from opendata.energy_charts import HOST as ENERGY_CHARTS_HOST
 from opendata.http import Transport, requests_transport
 from runtime_store.env_vars import read_env
 
-# Energy-Charts answers HTTP 429 when asked many times in a row.
 ENERGY_CHARTS_PAUSE_S = 0.75
-# Energy-Charts power and price, and the Open-Meteo archive of the EU weather grid.
 OPENDATA_CACHE_DIR = Path("data/cache/energy_charts")
 
 

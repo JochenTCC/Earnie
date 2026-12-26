@@ -1,4 +1,4 @@
-"""Day-Ahead-Preise für das rollierende 24h-Fenster inkl. Spiegel-Extrapolation."""
+"""Börsenpreis-Slots (Day-Ahead) inkl. Spiegelung und Prognose fehlender Preise."""
 from __future__ import annotations
 
 import logging
@@ -20,12 +20,10 @@ from data.price_sources import (
 
 logger = logging.getLogger(__name__)
 
-MAX_MIRROR_LOOKBACK_DAYS = 7  # as far back as Earnie-TarEd's MirrorForecaster looks
-# Longest hole inside the price data that epex_prices_for_slots fills with the previous price
-# (spring DST hour, a single missing archive value); a longer one raises.
+MAX_MIRROR_LOOKBACK_DAYS = 7
 MAX_PRICE_GAP = timedelta(minutes=60)
 _HOUR = pd.Timedelta(hours=1)
-MAX_FORECAST_HOURS = 72  # as Earnie-TarEd's publisher; tared.api does not export it
+MAX_FORECAST_HOURS = 72
 _SLOT = timedelta(minutes=15)
 MISSING_PRICE_STRATEGY_MIRROR = "mirror"
 MISSING_PRICE_STRATEGY_FORECAST = "forecast"
@@ -37,12 +35,7 @@ _PRICE_SOURCE_BY_METHOD = {
 
 
 def normalize_price_slot(dt: datetime) -> datetime:
-    """Quarter-hour slot in planning timezone (config: runtime_settings.timezone_name).
-
-    Returned with the fixed local offset of its instant (``fixed_offset_local``): the two
-    occurrences of the repeated autumn hour are different keys, a ``ZoneInfo`` key would
-    merge them. A naive ``dt`` is local wall clock (first occurrence when ambiguous).
-    """
+    """Quarter-hour slot in the planning timezone with fixed UTC offset; naive ``dt`` is local time."""
     from zoneinfo import ZoneInfo
 
     from optimizer.slot_duration import fixed_offset_local, normalize_quarter_hour_slot
@@ -88,7 +81,6 @@ def price_source_for_method(method: str) -> str:
 def _known_quarter_hours(
     by_slot: dict[datetime, dict[str, Any]],
 ) -> dict[datetime, float]:
-    """Known prices per quarter-hour (UTC keys); an hourly sample fills its missing quarter-hours."""
     from optimizer.slot_duration import floor_to_hour_slot
 
     known = {slot: float(row["price_buy"]) for slot, row in by_slot.items()}
@@ -149,7 +141,6 @@ def _day_ahead_epex_by_slot(
 
 
 def _missing_blocks(missing: list[datetime]) -> list[list[datetime]]:
-    """Contiguous runs of missing UTC quarter-hours (sorted input)."""
     blocks: list[list[datetime]] = []
     for slot in missing:
         if blocks and slot - blocks[-1][-1] == _SLOT:
@@ -173,12 +164,6 @@ def _resolve_live_corrections(
     live_bias_seam_decay_hours: float,
     live_bias_feature_frame: pd.DataFrame | None,
 ) -> list[tuple[float | None, SeamAnchor | None]]:
-    """Bias and seam anchor per contiguous block of missing slots.
-
-    Each block gets its own window ending at its first slot, so a gap earlier in the horizon
-    (one missing hour today) does not move the seam of tomorrow's block. The features of all
-    windows are fetched once.
-    """
     if not live_bias_enabled or forecast_model is None or not blocks:
         return [(None, None)] * len(blocks)
     from data.price_forecast_live import live_lookback_feature_frame, lookback_hour_slots
@@ -224,11 +209,6 @@ def _resolve_block_correction(
     live_bias_seam_hours: int,
     live_bias_seam_decay_hours: float,
 ) -> tuple[float | None, SeamAnchor | None]:
-    """Rolling bias over the hours before ``seam_slot``, and the seam anchor there.
-
-    The window ends at the block's first predicted slot, so it includes the known prices of the
-    horizon itself (e.g. the rest of today before tomorrow's Day-Ahead is published).
-    """
     from data.price_forecast_live import compute_rolling_epex_bias_cent, compute_seam_anchor_cent
 
     bias, _n = compute_rolling_epex_bias_cent(
@@ -280,11 +260,6 @@ def _forecast_missing_slots(
     *,
     ols_blocks: list[tuple[list[datetime], OlsForecaster]],
 ) -> dict[datetime, tuple[float, str]]:
-    """Price and method per missing UTC slot: OLS where it has features, else Earnie-TarEd's mirror.
-
-    ``ols_blocks`` pairs each contiguous block of missing slots with its forecaster (own bias
-    and seam); empty without OLS.
-    """
     if not missing:
         return {}
     start, end = min(missing), max(missing) + _SLOT
@@ -327,26 +302,7 @@ def resolve_market_slots(
     live_bias_seam_decay_hours: float = 8.0,
     live_bias_feature_frame: pd.DataFrame | None = None,
 ) -> list[dict[str, Any]]:
-    """
-    Liefert Börsenpreis-Slots (``price_buy``) für target_hours (beliebige Länge >= 1).
-
-    Endkundenpreise (``k_act``) kommen danach für die ganze Liste aus dem Tarif
-    (``data.backtesting_prices.enrich_slots_import_prices``, Earnie-TarEd).
-
-    Fehlende Day-Ahead-Stunden: Spiegelung (Standard, Earnie-TarEd ``MirrorForecaster``) oder
-    OLS-Prognose bei missing_price_strategy='forecast' (``OlsForecaster``, ein Earnie-TarEd-Forecaster;
-    Slots ohne Features: Spiegelung). Stündliche Werte gelten für alle vier Viertelstunden ihrer
-    Stunde. Der Prognosezeitraum (erster bis letzter fehlender Slot) ist höchstens
-    ``MAX_FORECAST_HOURS`` lang, sonst ``ValueError``.
-
-    Live bias (only with ``live_bias_enabled``), per contiguous block of missing slots: rolling
-    Day-Ahead−OLS residual over the ``live_bias_lookback_hours`` before the block, capped by
-    ``live_bias_cap_cent_kwh`` (default ±12 Cent/kWh). Seam: the first predicted slot starts at
-    the residual of the last ``live_bias_seam_hours`` known hours, which decays linearly into the
-    bias over ``live_bias_seam_decay_hours`` (0 = no seam). The lookback features come from
-    ``live_bias_feature_frame`` (SE: the training CSV), else from the live Energy-Charts /
-    Open-Meteo fetch (hours before the planning start) and ``forecast_feature_frame``.
-    """
+    """Börsenpreis-Slots je Zielstunde: Day-Ahead, sonst Spiegelung oder OLS-Prognose (``ValueError``)."""
     if not target_hours:
         raise ValueError("resolve_market_slots erfordert mindestens eine Zielstunde.")
     if missing_price_strategy not in (
@@ -441,19 +397,12 @@ def epex_prices_for_slots(
     prices_df: pd.DataFrame,
     slot_datetimes: list[datetime],
 ) -> list[float]:
-    """EPEX Cent/kWh je Planungs-Slot; native QH kept, hourly series expanded.
-
-    A slot takes its own price, or the price of its hour when the series is hourly. A hole
-    inside the data of at most ``MAX_PRICE_GAP`` (spring DST hour, a single missing archive
-    value) takes the previous price and logs a warning. Every other missing slot raises:
-    before the first price, after the last one, or inside a longer hole.
-    """
+    """EPEX [ct/kWh] per slot; short gaps take the previous price, other missing slots raise ``ValueError``."""
     from optimizer.slot_duration import floor_to_hour_slot
 
     series = prices_df["price_cent_kwh"]
     if not isinstance(series.index, pd.DatetimeIndex):
         raise ValueError("prices_df index must be DatetimeIndex for epex_prices_for_slots.")
-    # Drop tz for naive slot_datetimes used in SE; keep aligned lookup keys.
     idx = series.index
     if getattr(idx, "tz", None) is not None:
         series = series.copy()
@@ -486,7 +435,6 @@ def epex_prices_for_slots(
 
 
 def _bounded_gap_price(series: pd.Series, key: datetime) -> float:
-    """Previous price for a slot inside a hole of at most ``MAX_PRICE_GAP``; else raise."""
     loaded = f"geladen: {series.index.min():%Y-%m-%d %H:%M} – {series.index.max():%Y-%m-%d %H:%M}"
     prior = series.loc[:key]
     later = series.loc[key:]
@@ -504,8 +452,6 @@ def _bounded_gap_price(series: pd.Series, key: datetime) -> float:
 
 
 def _sample_step(series: pd.Series, stamp: pd.Timestamp) -> pd.Timedelta:
-    """Duration the sample at ``stamp`` covers: the shorter distance to a neighbouring sample
-    (a hole next to it is longer than the series' cadence); one hour for a single sample."""
     pos = series.index.get_loc(stamp)
     index = series.index
     steps = [index[pos + 1] - stamp] if pos + 1 < len(index) else []

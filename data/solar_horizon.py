@@ -1,19 +1,4 @@
-"""SUSI P3a — horizon shading: the direct beam is removed while the sun is behind the horizon.
-
-A horizon is a list of (azimuth, elevation) points around the house (terrain, buildings,
-trees). Azimuth as for the PV fields and Open-Meteo: 0° = south, -90° = east, 90° = west,
-±180° = north. Between the points the elevation is interpolated linearly, also across ±180°.
-
-Open-Meteo's hourly irradiance is the mean of the hour **before** its stamp. For every hour
-the sun position is sampled ``SUB_SAMPLES`` times inside that hour, so the mask does not jump
-at sunrise, sunset or where the sun crosses the horizon line:
-
-    GTI_shaded = GTI − DNI × Σ(blocked_i × max(0, cos AOI_i)) / n_up
-
-``n_up`` counts the samples with the sun above 0°: the hourly DNI is a mean over the whole
-hour, the beam only exists while the sun is up. Diffuse and ground-reflected irradiance stay
-(no sky model of our own; Open-Meteo's transposition is kept).
-"""
+"""Horizon shading of the direct beam. Azimuth: 0° = south, -90° = east, 90° = west, ±180° = north."""
 from __future__ import annotations
 
 import hashlib
@@ -40,7 +25,7 @@ class HorizonProfile:
     points: tuple[tuple[float, float], ...]
 
     def elevation_at(self, azimuth_deg: float) -> float:
-        """Horizon elevation (°) at ``azimuth_deg``, linear between neighbours across ±180°."""
+        """Horizon elevation [°] at ``azimuth_deg``."""
         azimuth = wrap_azimuth(azimuth_deg)
         points = self.points
         if len(points) == 1:
@@ -48,7 +33,6 @@ class HorizonProfile:
         for (az0, el0), (az1, el1) in zip(points, points[1:]):
             if az0 <= azimuth <= az1:
                 return el0 + (el1 - el0) * (azimuth - az0) / (az1 - az0)
-        # Between the last point and the first one, across ±180°.
         az0, el0 = points[-1]
         az1, el1 = points[0]
         span = az1 + 360.0 - az0
@@ -112,12 +96,7 @@ def normalize_horizon_points(raw: Any, *, label: str) -> list[dict[str, float]]:
 
 
 def normalize_horizon_fields(raw: dict, *, label: str) -> dict[str, Any]:
-    """``horizon_source`` and ``horizon`` of a raw house profile.
-
-    Missing fields mean no horizon. ``manual`` needs the list. A list with an explicit
-    ``none`` is kept but not applied (the configurator's switch is off); a list without
-    ``horizon_source`` is an error, because it would be ignored silently.
-    """
+    """Validated ``horizon_source`` and ``horizon`` of a raw house profile; inconsistent input raises."""
     source_raw = raw.get(HORIZON_SOURCE_KEY)
     points_raw = raw.get(HORIZON_KEY)
     source_given = source_raw not in (None, "")
@@ -183,14 +162,7 @@ FORECAST_SOLAR_HORIZON_STEPS = 36
 
 
 def forecast_solar_horizon_param(horizon: HorizonProfile) -> str:
-    """forecast.solar ``horizon`` query value for a manual horizon (SUSI P3a-2).
-
-    forecast.solar wants the elevations at equal steps, clockwise from north (north, east,
-    south, west). Our azimuth is 0° = south, -90° = east, so compass bearing ``b`` is our
-    azimuth ``b - 180``. 36 values (10° steps) sampled with :meth:`HorizonProfile.elevation_at`;
-    whole degrees, as in forecast.solar's docs. The line **replaces** forecast.solar's own
-    PVGIS terrain horizon.
-    """
+    """forecast.solar ``horizon`` query value: whole-degree elevations [°], clockwise from north."""
     step = 360.0 / FORECAST_SOLAR_HORIZON_STEPS
     values = (
         round(horizon.elevation_at(index * step - 180.0))
@@ -200,7 +172,7 @@ def forecast_solar_horizon_param(horizon: HorizonProfile) -> str:
 
 
 def copy_horizon_fields(source: dict | None, target: dict) -> None:
-    """Carry the profile's horizon into ``target`` (as latitude / longitude travel)."""
+    """Set the manual horizon of ``source`` in ``target`` (in place), else remove it; no-op without source."""
     if not isinstance(source, dict):
         return
     if source.get(HORIZON_SOURCE_KEY, SOURCE_NONE) == SOURCE_MANUAL and source.get(HORIZON_KEY):
@@ -212,7 +184,7 @@ def copy_horizon_fields(source: dict | None, target: dict) -> None:
 
 
 def sun_position(lat: float, lon: float, moment_utc: datetime) -> tuple[float, float]:
-    """(elevation °, azimuth ° with 0 = south, west positive) at a UTC moment, via astral."""
+    """(elevation [°], azimuth [°], 0 = south, west positive) at a UTC moment, via astral."""
     from astral import Observer
     from astral.sun import zenith_and_azimuth
 
@@ -226,7 +198,6 @@ def sun_position(lat: float, lon: float, moment_utc: datetime) -> tuple[float, f
 
 @lru_cache(maxsize=60000)
 def _hour_samples(lat: float, lon: float, stamp_utc: datetime) -> tuple[tuple[float, float], ...]:
-    """Sun positions at the sub-sample moments of the hour that ends at ``stamp_utc``."""
     step = 60.0 / SUB_SAMPLES
     return tuple(
         sun_position(lat, lon, stamp_utc - timedelta(minutes=step * (index + 0.5)))
@@ -254,7 +225,7 @@ def beam_blocked_factor(
     azimuth_deg: float,
     horizon: HorizonProfile,
 ) -> float:
-    """Σ(blocked × max(0, cos AOI)) / n_up for the hour ending at ``stamp_utc`` (0 at night)."""
+    """Blocked share of the DNI on the surface in the hour ending at ``stamp_utc`` (0 at night)."""
     if stamp_utc.tzinfo is not None:
         stamp_utc = stamp_utc.astimezone(timezone.utc).replace(tzinfo=None)
     samples = _hour_samples(round(float(lat), 4), round(float(lon), 4), stamp_utc)
@@ -282,11 +253,7 @@ def shade_tilted_wm2(
     azimuth_deg: float,
     horizon: HorizonProfile,
 ) -> list[float | None]:
-    """Tilted irradiance with the beam removed while the sun is behind the horizon.
-
-    A missing tilted value stays missing. A missing DNI makes the hour missing when the mask
-    would need it (no guess about the beam); it does not matter while nothing is blocked.
-    """
+    """Tilted irradiance [W/m²] with the beam behind the horizon removed; missing needed values give None."""
     if not (len(stamps_utc) == len(tilted_wm2) == len(dni_wm2)):
         raise ValueError(
             "Horizontmaske: Zeitstempel, Einstrahlung und DNI sind unterschiedlich lang "
@@ -345,7 +312,7 @@ def shade_hourly_payload(
 
 
 def sun_path(lat: float, lon: float, day, *, step_minutes: int = 10) -> list[tuple[float, float]]:
-    """(azimuth, elevation) of the sun above 0° on a UTC day, sorted by azimuth (for the chart)."""
+    """(azimuth, elevation) [°] of the sun above 0° on a UTC day, sorted by azimuth."""
     start = datetime(day.year, day.month, day.day, tzinfo=timezone.utc)
     path = []
     for minute in range(0, 24 * 60, step_minutes):

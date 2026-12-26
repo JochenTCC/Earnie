@@ -1,9 +1,4 @@
-"""Plausibility: Σ cons_data in the SE window vs. Jahresverbrauch of the house profile.
-
-Fail-loud counterpart to the staleness fingerprint: even when the fingerprint matches,
-the synthetic series must add up to the Jahresverbrauch the user entered, otherwise
-SE scenarios start from different total loads.
-"""
+"""Plausibility check: cons_data total in the SE window vs. annual consumption of the house profile."""
 from __future__ import annotations
 
 import pandas as pd
@@ -11,7 +6,6 @@ import pandas as pd
 from house_config.baseload import consumer_annual_kwh, profile_baseload_kwh
 
 BALANCE_TOLERANCE_REL = 0.03
-# Per-consumer deviations below both thresholds are not worth a line in the message.
 _CONSUMER_MIN_ABS_KWH = 50.0
 _CONSUMER_MIN_REL = 0.10
 
@@ -29,7 +23,6 @@ def _window_bounds(window: tuple[pd.Timestamp, pd.Timestamp] | None):
 def _consumer_rows(
     sliced: pd.DataFrame, profile: dict, scale: float
 ) -> list[tuple[str, float, float]]:
-    """(id, cons_data kWh in window, profile kWh scaled to the window)."""
     rows: list[tuple[str, float, float]] = []
     for index, consumer in enumerate(profile.get("consumers", [])):
         cid = str(consumer.get("id") or consumer.get("label") or f"consumer_{index}")
@@ -50,14 +43,7 @@ def cons_data_window_balance(
     tolerance: float = BALANCE_TOLERANCE_REL,
     mirror: bool | None = None,
 ) -> dict:
-    """Compare Σ ``total_kw`` (hourly rows, kW == kWh) in the window with ``annual_kwh``.
-
-    ``mirror`` (default: ``season_mirror_to_last_month`` from the config) maps cons_data
-    onto the window by calendar month, exactly like the SE does.
-
-    Returns ``{"status": "ok" | "deviation" | "incomplete", "message": str | None, ...}``.
-    ``incomplete``: the window is not fully covered by cons_data (no silent partial sum).
-    """
+    """Status dict ok / deviation / incomplete: cons_data energy [kWh] in the window vs. ``annual_kwh``."""
     start, end = _window_bounds(window)
     days = (end - start).days + 1
     if cons_df is None or cons_df.empty:

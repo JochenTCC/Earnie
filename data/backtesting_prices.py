@@ -1,4 +1,4 @@
-"""Backtesting: Day-Ahead-Cutoff und Spiegel/Prognose in der grünen Zone."""
+"""Backtesting: Day-Ahead-Cutoff und Preise je Slot, fehlende per Spiegelung oder Prognose."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -50,7 +50,7 @@ def parse_price_strategy(raw: str | None) -> str:
 
 
 def last_day_ahead_calendar_date(planning_moment: datetime) -> date:
-    """EPEX Day-Ahead für D+1 typisch ab 12:00 am Vortag verfügbar."""
+    """Letzter Kalendertag mit veröffentlichtem Day-Ahead-Preis zum Planungszeitpunkt."""
     slot = normalize_price_slot(planning_moment)
     if slot.hour >= EPEX_DAY_AHEAD_PUBLISH_HOUR:
         return slot.date() + timedelta(days=1)
@@ -84,11 +84,7 @@ def build_market_data_as_of(
     *,
     not_before: datetime | None = None,
 ) -> list[dict[str, Any]]:
-    """Marktdaten wie zum Planungszeitpunkt (ohne noch unveröffentlichte Day-Ahead-Stunden).
-
-    ``not_before`` (naive Planungszeit) lässt ältere Zeilen weg; die Reihe wird vor der
-    Schleife per Index zugeschnitten, damit nicht jeder Anker das ganze Jahr durchläuft.
-    """
+    """Marktdaten-Einträge (``price_buy`` [ct/kWh]), die zum Planungszeitpunkt bekannt sind."""
     cutoff = last_day_ahead_calendar_date(planning_moment)
     index = prices_df.index
 
@@ -98,7 +94,6 @@ def build_market_data_as_of(
             return bound
         return bound.tz_localize(config.get_planning_timezone(), ambiguous=True, nonexistent="shift_forward")
 
-    # Grob vorfiltern (eine Stunde Spielraum je Seite); die genaue Prüfung macht die Schleife.
     mask = index < _bound(datetime.combine(cutoff, datetime.min.time()) + timedelta(days=1, hours=1))
     if not_before is not None:
         mask &= index >= _bound(not_before - timedelta(hours=1))
@@ -119,7 +114,6 @@ def build_market_data_as_of(
 
 
 def _align_feature_index(frame: pd.DataFrame) -> pd.DataFrame:
-    """Index auf naive Planungszeitzone (passend zu Backtesting-Slots)."""
     tz_name = config.get_planning_timezone()
     idx = frame.index
     if idx.tz is None:
@@ -231,9 +225,8 @@ def resolve_backtesting_slot_prices(
     slot_datetimes: list[datetime],
     ctx: BacktestingPriceContext,
 ) -> list[dict[str, Any]]:
-    """Preis-Slots mit Day-Ahead-Cutoff; fehlende Stunden per Spiegelung oder Prognose."""
+    """Preis-Slots je ``slot_datetimes`` mit Day-Ahead-Cutoff; fehlende gespiegelt oder prognostiziert."""
     target_hours = [_target_hour(slot) for slot in slot_datetimes]
-    # Mirror (7 Tage) und Live-Bias (48 h) lesen nie weiter zurück als 8 Tage vor dem ersten Slot.
     not_before = min(target_hours) - timedelta(days=MAX_MIRROR_LOOKBACK_DAYS + 1)
     market_data = build_market_data_as_of(
         prices_df, ctx.planning_moment, not_before=not_before
@@ -245,8 +238,6 @@ def resolve_backtesting_slot_prices(
         forecast_model=ctx.forecast_model,
         forecast_feature_frame=ctx.feature_frame,
         forecast_model_path=ctx.forecast_model_path,
-        # As live (default 48 h, ±12 ct), but the lookback features come from the training
-        # CSV: the SE must not fetch EU power from Energy-Charts per window.
         live_bias_enabled=ctx.strategy == MISSING_PRICE_STRATEGY_FORECAST,
         live_bias_feature_frame=ctx.feature_frame,
     )
@@ -271,11 +262,7 @@ def import_brutto_cent_for_slots(
     tared_pricing: dict | None = None,
     market_for: MarketFor | None = None,
 ) -> list[float]:
-    """EPEX Cent/kWh → Bezugspreis je Slot aus dem Bezugstarif (Earnie-TarEd).
-
-    ``market_for`` liefert Börsenpreise für Viertelstunden außerhalb der Liste, die ein
-    stündlich abgerechneter Tarif für das Stundenmittel braucht (Earnie-TarEd P3b, D1).
-    """
+    """Bezugspreis [ct/kWh] je Slot aus EPEX-Preisen und Bezugstarif (Earnie-TarEd)."""
     from data.tared_slot_prices import TARED_PRICING_KEY, import_cents, require_pricing_reference
 
     ref = require_pricing_reference(
@@ -309,7 +296,7 @@ def market_for_prices(
     *,
     planning_moment: datetime | None = None,
 ) -> MarketFor:
-    """Börsenpreise für zusätzliche Viertelstunden, genauso beschafft wie die des Horizonts."""
+    """``MarketFor``-Funktion: Börsenpreise [ct/kWh] für zusätzliche Viertelstunden."""
 
     def _market(slots: list[datetime]) -> list[float | None]:
         naive = [slot.replace(tzinfo=None) for slot in slots]
@@ -338,7 +325,7 @@ def matrix_prices_from_context(
     planning_moment: datetime | None = None,
     tared_pricing: dict | None = None,
 ) -> tuple[list[float], list[float], list[str]]:
-    """EPEX- und Brutto-Preise je Slot; bei ctx=None Perfect-Foresight aus CSV."""
+    """(EPEX [ct/kWh], Bezugspreis [ct/kWh], Preisquelle) je Slot; ``ctx=None``: Preise aus CSV."""
     market_for = market_for_prices(prices_df, ctx, planning_moment=planning_moment)
 
     def _brutto_list(epex_values: list[float]) -> list[float]:
