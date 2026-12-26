@@ -22,6 +22,10 @@ Fix is **implemented** (code + tests + optional PATCH in `version.py`), but **pr
 
 ## Bugfix Verifications Pending (Do not remove this chapter — even if empty) + Testing Todos
 
+- [ ] **Bugfix — Cockpit picture shows a held battery as discharging** *(found 2026-12-26 in the Cockpit; fixed 2026-12-26, live check open)*: the status said „Earnie hält die Batterie für später voll“, the battery tile said „gibt 15%“ with 0,1 kW and a moving line. The status ignores battery power up to 0.1 kW, the picture only below 0.05 kW, so the battery's own consumption counted as a discharge.
+  - **Fixed:** `ui/cockpit_hexfield.py` uses the threshold of the status sentence (`POWER_EPS_KW`) for the battery, in both directions: up to 0.1 kW the tile says „wartet“, 0,0 kW, without a moving line. The house is still the remainder of the figures shown.
+  - **Tests:** `tests/test_cockpit_battery_idle_regression.py`.
+  - **Live check:** Cockpit during a discharge block: status „hält die Batterie …“ and tile „wartet“.
 - [ ] **Bugfix — the tariff page saves a monthly feed-in rate that Earnie rejects** *(found 2026-12-25 in the code review, reproduced; fixed 2026-12-26, waits for the Earnie-TarEd release, live check open)*: a monthly table with 0.0 (the default of the first row) or a negative rate is saved. The page names the error right after that, but Szenarienkonfigurator and Scenario Explorer do not load until it is corrected (`validate_fixed_monthly_feed_in_rates`). The daemon's configuration still loads.
   - **Decided (maintainer, 2026-12-26):** refuse in the form; the rule "rates > 0" stays.
   - **Fixed:** the page passes `save_guard` to the editor (`house_config/tariffs_store.py::user_tariff_refusal`, the same check as the load, for import and export tariffs and also for a missing `land`); a refused tariff has no save button. **Takes effect with the next Earnie-TarEd release:** the pinned v0.1.20 has no `save_guard` either, until then the page behaves as before and logs a warning. At the pin raise remove `_save_guard_option` in `ui/pages/page_tariffs.py`.
