@@ -29,3 +29,4 @@ Valid names of epics and their phases (rule `.claude/rules/roadmap-nomenclature.
 * **MQTT backend (`MQTT`, 2.9):** P0 (decisions), P1 (southbound read), P2 (southbound write), P3 (Signal list + topic export), P4 (northbound state + plan), P5 (northbound tariff prices), P6 (docs + lab)
 * **Setup assistant (`SetupAssistant`, 2.9):** P0 (concept); build phases follow from P0
 * **End-user cockpit (`Cockpit`, 2.9):** P1 (URL move + start page), P2 (status sentence), P3 (inputs E1–E4 + smarthome reconciliation), P4 (weekly calendar), P5 (prototype A), P6 (prototype B), P7 (demo mode), P8 (local usage log)
+* **Dated grid prices (`DatedGrid`, 2.9):** P1 (Earnie-TarEd: format, engine, editor), P2 (earnie-server: package build), P3 (Earnie reads versions), P4 (catalog + migration)
