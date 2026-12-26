@@ -257,7 +257,7 @@ Sind PV, Netz, Batterie und Haus alle exakt 0 kW, zeichnet Earnie keinen Sankey,
 
 Die übrige Auswertung nutzt dieselbe Slot-Zuordnung wie Chart 1 (`allocate_slot_flows`, siehe [Rauf/Runter-Algorithmus](#raufrunter-algorithmus-wasserfall)).
 
-- **Verteilung:** Die Zuordnung wird anteilig (pro rata) auf Grundlast und gemessene Flex-Verbraucher verteilt.
+- **Verteilung:** Die Zuordnung wird anteilig (pro rata) auf Grundlast und gemessene Flex-Verbraucher verteilt. Manuelle Geräte mit eigener Leistungsmessung erscheinen einzeln; ohne eigene Messung steckt ihr Verbrauch in der Grundlast, auch wenn ein Start geplant war.
 - **Kosten am Verbrauchsort:** Kosten entstehen nur für den **Netzanteil** (Netzanteil × Importpreis); PV und Batterie-Entladung zählen mit 0 €.
 - **Quelle und Zeitraum:** Grundlage ist das Produktiv-Log. Die Charts zeigen rollierende **7-** bzw. **28-Tage**-Fenster (mit Navigation: **←** / **→** blättern, **Gehe zu** springt zu einem Datum, und zwar in das Fenster, das den größten Teil dieses Tages enthält). Kommen neue Daten hinzu, bleibt die Ansicht beim neuesten Fenster bzw. gleich viele Fenster davor. Die Kennzahlen umfassen zusätzlich die letzten **365 Tage** vorhandener Log-Daten. Viertelstunden im Log ohne jeden Ist-Messwert lässt die Auswertung weg, denn ihre Prognose- und Planwerte sind kein Ist-Verbrauch; eine Warnung auf der Seite nennt ihre Anzahl.
 - **Verbrauch vs. Preis & PV:** Gestapelte Verbrauchsbalken je Verbraucher, darunter (negativ) die **Einspeisung** aus PV und Batterie. Dazu kommen die PV-Erzeugung als Fläche und der Importpreis als Stufenlinie. Balken und PV-Fläche teilen sich eine Achse in kWh je Viertelstunde und sind direkt vergleichbar. Die Farben entsprechen Chart 1 im Monitor.

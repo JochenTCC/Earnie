@@ -367,45 +367,6 @@ def test_filter_slots_window_and_trailing_days() -> None:
     assert yearish == (s1, s2, s3)
 
 
-def test_manual_schedule_peels_from_baseload() -> None:
-    import config
-    from data.planning_window import align_to_planning_timezone
-    from optimizer.appliance_schedule import CHART_KIND_MANUAL_APPLIANCE
-    from ui.consumer_cost_analysis_data import _load_by_id_from_entry
-
-    manual = {
-        "id": "waschmaschine",
-        "name": "Waschmaschine",
-        "chart_kind": CHART_KIND_MANUAL_APPLIANCE,
-        "default_power_kw": 2.0,
-    }
-    entry = {
-        "consumption_snapshot": {"baseload_kw": 3.0, "pv_kw": 0.0, "flex_kw": {}},
-        "forecast_pv_kw": 0.0,
-        "forecast_consumption_kw": 3.0,
-        "flex_measured_ids": [],
-    }
-    slot_start = align_to_planning_timezone(
-        datetime(2026, 7, 20, 10, 0),
-        config.get_planning_timezone(),
-    )
-    schedules = {
-        "waschmaschine": {
-            "start_at": slot_start.isoformat(timespec="seconds"),
-            "power_kw": 2.0,
-            "runtime_h": 1.0,
-        }
-    }
-    loads = _load_by_id_from_entry(
-        entry,
-        [manual],
-        slot_start=slot_start,
-        schedules=schedules,
-    )
-    assert loads["waschmaschine"] == pytest.approx(2.0)
-    assert loads["baseload"] == pytest.approx(1.0)
-
-
 def test_metered_consumer_not_on_the_page_stays_in_baseload() -> None:
     """baseload_kw already lacks every flex_kw entry; unlisted meters go back into it."""
     from ui.consumer_cost_analysis_data import _load_by_id_from_entry
@@ -422,7 +383,6 @@ def test_metered_consumer_not_on_the_page_stays_in_baseload() -> None:
     loads = _load_by_id_from_entry(
         entry,
         [{"id": "wp", "name": "Wärmepumpe"}],
-        slot_start=datetime(2026, 7, 20, 10, 0),
     )
     assert loads["wp"] == pytest.approx(1.0)
     assert loads["baseload"] == pytest.approx(2.0)
@@ -661,7 +621,6 @@ def test_slot_from_replay_entry_takes_the_soc_of_the_closed_interval() -> None:
         {"completed_at": "2026-11-24T17:45:05"},
         start,
         consumers=[],
-        schedules={},
         closed_by_interval={closed_interval_key(start): closed},
     )
     assert slot.soc_start_percent == pytest.approx(16.0)

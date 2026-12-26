@@ -26,7 +26,7 @@ SLOT_DURATION_HOURS = QUARTER_HOUR_MINUTES / 60.0
 
 
 def cost_analysis_consumers() -> list[dict[str, Any]]:
-    """Optimizer flex plus earnie_role=manual appliances (Chart-1 stack parity)."""
+    """Optimizer flex plus earnie_role=manual appliances (Chart-1 colours and labels)."""
     from optimizer.appliance_schedule import appliance_as_chart_consumer
 
     flex = list(config.get_flexible_consumers(optimizer_only=True))
@@ -221,27 +221,6 @@ def build_slot_from_powers(
     )
 
 
-def _manual_kw_from_schedules(
-    slot_start: datetime,
-    consumer: Mapping[str, Any],
-    schedules: Mapping[str, Mapping[str, Any]] | None,
-) -> float | None:
-    """Planned manual appliance kW for slot (Chart-1 peel); None if not scheduled."""
-    if not schedules:
-        return None
-    from optimizer.appliance_schedule import appliance_kw_for_slot
-
-    by_id = appliance_kw_for_slot(
-        slot_start,
-        dict(schedules),
-        appliances_by_id={str(consumer["id"]): dict(consumer)},
-    )
-    kw = by_id.get(str(consumer["id"]))
-    if kw is None or float(kw) <= 1e-12:
-        return None
-    return max(float(kw), 0.0)
-
-
 def _measured_flex_kw(
     entry: dict[str, Any],
     consumer: Mapping[str, Any],
@@ -293,11 +272,13 @@ def _load_by_id_from_entry(
     entry: dict[str, Any],
     consumers: Sequence[Mapping[str, Any]],
     *,
-    slot_start: datetime,
-    schedules: Mapping[str, Mapping[str, Any]] | None = None,
     ist_snapshot: dict[str, Any] | None = None,
 ) -> dict[str, float]:
-    """Baseload + measured flex + manuals (measured or schedule peel from baseload)."""
+    """Baseload + measured flex + measured manual appliances.
+
+    An appliance without its own meter stays in the baseload: the log does not hold its
+    planned power, and today's start plans say nothing about past hours.
+    """
     _, baseload, _ = _power_kw_from_entry(entry, ist_snapshot=ist_snapshot)
     baseload_kw = max(float(baseload), 0.0) + _unlisted_flex_kw(
         entry, consumers, ist_snapshot=ist_snapshot
@@ -307,15 +288,8 @@ def _load_by_id_from_entry(
         cid = str(consumer["id"])
         if _is_manual_chart_consumer(consumer):
             measured = _measured_flex_kw(entry, consumer, ist_snapshot=ist_snapshot)
-            if measured is not None:
-                if measured > 1e-12:
-                    loads[cid] = measured
-                continue
-            scheduled = _manual_kw_from_schedules(slot_start, consumer, schedules)
-            if scheduled is None:
-                continue
-            loads[cid] = scheduled
-            baseload_kw = max(0.0, baseload_kw - scheduled)
+            if measured is not None and measured > 1e-12:
+                loads[cid] = measured
             continue
         flex_kw = _consumer_kw_from_entry(
             entry, dict(consumer), ist_snapshot=ist_snapshot
@@ -373,7 +347,6 @@ def slot_from_replay_entry(
     slot_start: datetime,
     *,
     consumers: Sequence[Mapping[str, Any]] | None = None,
-    schedules: Mapping[str, Mapping[str, Any]] | None = None,
     closed_by_interval: dict | None = None,
 ) -> CostAnalysisSlot:
     """Build one attributed slot from a productivity-log entry."""
@@ -389,8 +362,6 @@ def slot_from_replay_entry(
     load_by_id = _load_by_id_from_entry(
         entry,
         flex,
-        slot_start=slot_start,
-        schedules=schedules,
         ist_snapshot=snapshot,
     )
     load_kw = sum(load_by_id.values())
@@ -500,7 +471,6 @@ def _day_part(
     end: datetime,
     *,
     consumers: Sequence[Mapping[str, Any]],
-    schedules: Mapping[str, Mapping[str, Any]],
 ) -> _DayPart:
     """Attribute the logged slots of ``[day, day + 1)`` that start before ``end``."""
     from runtime_store.slot_ist_powers import (
@@ -528,7 +498,6 @@ def _day_part(
             by_slot[slot_start],
             slot_start,
             consumers=consumers,
-            schedules=schedules,
             closed_by_interval=closed_by,
         )
         for slot_start in plan_slots
@@ -553,15 +522,12 @@ def build_cost_analysis_series(
         return None
     end = quarter_hour_slot_start(now)
     flex = list(consumers) if consumers is not None else cost_analysis_consumers()
-    from runtime_store.appliance_schedules import load_schedules
-
-    schedules = load_schedules()
     cached: dict[datetime, _DayPart] = {}
     if day_cache is not None:
         generation = optimization_history.history_generation()
         source = optimization_history.history_file_path()
         timezone_name = config.get_planning_timezone()
-        cached = day_cache.for_key(repr((source, generation, timezone_name, flex, schedules)))
+        cached = day_cache.for_key(repr((source, generation, timezone_name, flex)))
     parts: list[_DayPart] = []
     end_utc = align_to_planning_timezone(end, config.get_planning_timezone()).astimezone(
         timezone.utc
@@ -570,7 +536,7 @@ def build_cost_analysis_series(
     while day < end_utc:
         part = cached.get(day)
         if part is None:
-            part = _day_part(day, end_utc, consumers=flex, schedules=schedules)
+            part = _day_part(day, end_utc, consumers=flex)
             if day + timedelta(days=1) + _DAY_CLOSED_AFTER <= end_utc:
                 cached[day] = part
         parts.append(part)
