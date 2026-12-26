@@ -25,7 +25,7 @@ dependencies = [
     "zeroconf>=0.130.0",
     # Tariff library (separate repo, PolyForm Noncommercial); pinned git tag, decision: docs/dev/tared-integration.md.
     # Source archive, so wheel-only installs need --no-binary=earnie-tared.
-    "earnie-tared[ui] @ https://github.com/JochenTCC/Earnie-TarEd/archive/refs/tags/v0.1.21.zip",
+    "earnie-tared[ui] @ https://github.com/JochenTCC/Earnie-TarEd/archive/refs/tags/v0.1.22.zip",
     # Holiday regions for the house profile (same calendar Earnie-TarEd prices with; Earnie-TarEd P1).
     "holidays>=0.90",
 ]
