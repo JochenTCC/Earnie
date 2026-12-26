@@ -170,3 +170,28 @@ def test_usage_ping_option_absent_leaves_consent(tmp_path, monkeypatch):
     state = up.load_state()
     assert state["consent"] == "on"
     assert state["install_id"] == install_id
+
+
+def test_a_failing_write_keeps_the_old_config(tmp_path, monkeypatch, caplog):
+    """A power cut while the add-on writes the options must not leave half a config.json."""
+    import os
+
+    monkeypatch.setenv("EARNIE_INSTALL_CONTEXT", "homeassistant_addon")
+    config_path = tmp_path / "config.json"
+    options_path = tmp_path / "options.json"
+    _write_json(config_path, {"ehal": {"backend": "ha"}, "ui": {"streamlit_port": 8501}, "system": {}})
+    _write_json(options_path, {"streamlit_port": 8600})
+    before = config_path.read_bytes()
+    monkeypatch.setattr(addon_options, "resolve_config_json_path", lambda: str(config_path))
+    monkeypatch.setattr(addon_options, "options_path", lambda: str(options_path))
+
+    def _power_cut(*_args, **_kwargs):
+        raise OSError("power cut")
+
+    monkeypatch.setattr(os, "fsync", _power_cut)
+    # The old code wrote in place: stop it after the first part.
+    monkeypatch.setattr(addon_options.json, "dump", lambda _d, handle, **_k: (handle.write("{"), _power_cut()))
+    assert addon_options.apply_addon_options(config_just_created=False) is False
+    assert config_path.read_bytes() == before
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["config.json", "options.json"]
+    assert "cannot write" in caplog.text

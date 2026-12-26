@@ -23,6 +23,10 @@ Fix is **implemented** (code + tests + optional PATCH in `version.py`), but **pr
 
 ## Bugfix Verifications Pending (Do not remove this chapter — even if empty) + Testing Todos
 
+- [ ] **Bugfix — add-on options: a power cut can leave a truncated `config.json`** *(found 2026-12-25 in the code review, from reading; small time window; fixed 2026-12-26, live check open)*: `runtime_store/addon_options.py::_write_config` writes the file in place, only when an option changed.
+  - **Fixed:** the file is written through `settings/json_io.py::write_bytes_atomic` (temp file, `fsync`, rename).
+  - **Tests:** `tests/test_addon_options.py`.
+  - **Live check:** in the add-on, change `streamlit_port` in the options and restart: Earnie starts and `config.json` holds the new port.
 - [ ] **Bugfix — LoxBerry never removes old Earnie images** *(found 2026-12-25 in the code review, from reading; fixed 2026-12-26, live check open)*: `do_pull` in `packaging/loxberry/bin/earnie_ctl.sh` pulls and recreates, the replaced image stays, so the SD card fills with every update.
   - **Decided (maintainer, 2026-12-26):** delete only the replaced Earnie image after a successful update, never another image of the LoxBerry.
   - **Fixed:** `earnie_ctl.sh` removes the image the Earnie container ran before (stopped service: the image recorded in `/var/lib/earnie/last_image`; without a record nothing is removed), only after `compose pull` and `compose up` succeeded and only from the Earnie repository, without `--force`. The plugin installer updates through the same script. Images left by earlier updates stay. The plugin compose file also restarts with `unless-stopped` now, like the other productive compose files.
@@ -156,10 +160,8 @@ Fix is **implemented** (code + tests + optional PATCH in `version.py`), but **pr
 - **Note (2026-11-30) — bug groups G1–G8 done** (one session per group, each in its own worktree and branch, merged into `main` 2026-11-30; see `Backlog-Erledigt.md`). The four open maintainer decisions were made on 2026-12-23 (see Verifications Pending).
 
 
-- **Note (2026-12-25) — rest of the December code review:** four small findings are left of twelve (eight fixed on 2026-12-26, see Verifications Pending), none of them in the live control. "Reproduced" or "from reading" says how sure each one is. "Decision" marks what the maintainer decides before the fix. Each fix needs a regression test.
+- **Note (2026-12-25) — rest of the December code review:** three small findings are left of twelve (nine fixed on 2026-12-26, see Verifications Pending), none of them in the live control. "Reproduced" or "from reading" says how sure each one is. "Decision" marks what the maintainer decides before the fix. Each fix needs a regression test.
 
-- [ ] **Bugfix — add-on options: a power cut can leave a truncated `config.json`** *(found 2026-12-25 in the code review, from reading; small time window)*: `runtime_store/addon_options.py::_write_config` writes the file in place, only when an option changed.
-  - **Fix:** temp file and `os.replace`. **Test:** a failing write keeps the old file.
 - [ ] **Bugfix — invoices of the Scenario Explorer overwrite each other or stay from old runs** *(found 2026-12-25 in the code review; name collision reproduced, missing cleanup from reading)*: the labels "PV 10/5 kWh" and "PV 10 5 kWh" give the same file name (`_safe_filename`, `simulation/se_invoice_markdown.py::write_se_invoices`), so the second invoice replaces the first. Invoices of renamed or deleted scenarios stay in `invoices/`. Two scenarios with the same label also share one bar in the monthly cost chart (`_build_summary` keys `monthly_eur` by label).
   - **Fix:** scenario id in the file name, remove old `*_jahresrechnung.md`, key the monthly data by id. **Decision:** file names and log format change. **Test:** two colliding labels give two files; a run without a scenario removes its file.
   - **Decided (maintainer, 2026-12-26):** scenario name plus id in the file name, old invoices removed on every run, monthly data keyed by id; older logs stay readable.
