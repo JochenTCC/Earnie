@@ -158,6 +158,23 @@ def test_an_uploaded_file_reaches_the_page_and_a_wrong_type_does_not():
     assert "Nur Dateien vom Typ csv" in form.run(csv="a.exe").texts()[0]
 
 
+def test_a_component_calls_back_for_the_value_that_was_sent():
+    """The map of the setup assistant: no default, the value arrives with the first click."""
+    seen = []
+    mount = st.components.v2.component("test_map", html="", js="")
+
+    def page():
+        value = mount(key="map", data=1, on_position_change=lambda: seen.append(st.session_state["map"]["position"]),
+                      on_zoom_change=lambda: seen.append("zoom"))
+        st.caption(str(value.position))
+
+    form = Page(page)
+    assert form.texts() == ["None"]
+    assert form.run(map={"position": {"lat": 47}}).texts() == ["{'lat': 47}"]
+    assert seen == [{"lat": 47}]
+    assert "ungültige Eingabe" in form.run(map={"other": 1}).texts()[0]
+
+
 # --- what is not covered fails loudly --------------------------------------------------------
 
 

@@ -36,13 +36,11 @@ The web UI listens before the daemon waits for the first values of the smart hom
 | 6 | Configuration migration (`page_config_migration`, web: `ui/web/migration.py`) and the page for a configuration that does not load (`ui/web/config_error.py`); moved forward, because without Streamlit neither has a way out on the box | done 2026-12-25 |
 | – | Early test on a Raspberry Pi with 1 GB, before the largest page ([plan](web-ui-pi-test.md)) | prepared, not run |
 | 7 | House configurator (`page_house_config`), runs unchanged on `ui/web/editor/` | done 2026-12-26 |
-| 8 | Setup assistant (`page_setup_assistant`), first start without a configuration | open |
+| 8 | Setup assistant (`page_setup_assistant`, runs unchanged on `ui/web/editor/`), first start without a configuration | done 2026-12-26 |
 | 9 | Tariffs (`page_tariffs`) and the Earnie-TarEd editor | open |
 | 10 | Scenario configurator (`page_scenario_editor`): what the box needs of it | open |
 | 11 | Analysis of consumption and costs (`page_consumer_analysis`) | open |
 | 12 | Packaging: image without Streamlit, Plotly and `pyarrow`; Home Assistant ingress | open |
-
-Until 8 is done, a new installation needs Streamlit once.
 
 Memory after page 1 (PC lab, started with `EARNIE_UI=web`, right after a browser pass): 180 MB PSS for all of Earnie, 359 MB with Streamlit in the POC comparison.
 
@@ -113,6 +111,16 @@ The house configurator is 18,000 lines with about 800 Streamlit calls. Its page 
 - **Only a plan someone has seen is carried out:** the browser sends back an id of the plan. A second window, or files changed in the meantime, are refused.
 - **Answers** are checked for their type; whether one is missing is decided by the run, because an earlier answer can settle a later question.
 - **Configuration error:** as in `app.py`, the page says why and takes a config pack; new are the download of the present files and the restart button for files corrected by hand.
+
+## First start
+
+- Without a configuration the daemon creates the minimal files and waits at its setup gate (`main._closed_setup_gate`), the web UI already answers. It checks again every 60 s, so no restart is needed after the assistant.
+- **Pages** (`shell.pages`): Cockpit, Monitor and manual devices appear once planning and the smart home are set up, as in Streamlit. The browser asks for them again after each step while `meta.incomplete` is set.
+- **Start page** meanwhile: Smarthome backend, once that is configured the setup assistant, then EHAL-Com. Streamlit always starts with the backend when live operation is enabled.
+- **What is still open** stands above every page (Streamlit: side bar), from `ui/setup_progress.py`.
+- **"Jetzt rechnen"** is missing, because the Scenario Explorer does not run on the box.
+- **Map:** the browser loads the tiles from OpenStreetMap; the content security policy allows only that host.
+- A planned PV system or battery ends up in a comparison scenario, which only the Scenario Explorer calculates.
 
 ## Left out of the Cockpit
 

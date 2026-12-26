@@ -6,11 +6,12 @@ from typing import Any
 
 import config
 from runtime_store import config_drift, config_write, run_state, sponsoring, version_track
-from ui import live_mode, sponsor_button, truth_banner
+from ui import live_mode, setup_progress, setup_readiness, sponsor_button, truth_banner
 from ui.doc_links import MANUAL_URL
 from ui.fragment_refresh import charts_fragment_interval_sec, status_fragment_interval_sec
 from ui.info_sidebar import missing_next_month_tariff_text
 from ui.loxone_auth_banner import loxone_auth_notices
+from ui.mode_selector import get_enabled_ui_mode_keys
 from ui.web.server import is_expert
 
 _downgrade: str | None = None
@@ -19,8 +20,23 @@ _restored: str | None = None
 _BOOT = f"{time.time_ns()}"
 
 
+_SETUP_PAGES = ("setup", "house_config", "service", "backend", "ehal", "backup")
+
+
 def pages() -> list[str]:
-    return ["cockpit", *(["monitor"] if is_expert() else []), "devices", "house_config", "service", "backend", "ehal", "backup"]
+    """As in ``ui/navigation.py``: nothing to operate before the house and the smart home are set up."""
+    if setup_readiness.is_setup_navigation_restricted() or not setup_readiness.is_betrieb_unlocked():
+        return list(_SETUP_PAGES)
+    return ["cockpit", *(["monitor"] if is_expert() else []), "devices", *_SETUP_PAGES]
+
+
+def _start_page(shown: list[str]) -> str:
+    if "cockpit" in shown:
+        start = config.get_ui_start_page()
+        return start if start in shown else "cockpit"
+    if "live_environment" in get_enabled_ui_mode_keys() and not setup_readiness.is_sb_configured():
+        return "backend"
+    return "setup" if setup_readiness.is_setup_navigation_restricted() else "ehal"
 
 
 def _attribution() -> dict[str, Any]:
@@ -37,11 +53,12 @@ def _attribution() -> dict[str, Any]:
 
 
 def meta() -> dict[str, Any]:
-    start = config.get_ui_start_page()
+    shown = pages()
     return {
         "boot": _BOOT,
-        "pages": pages(),
-        "start_page": start if start in pages() else "cockpit",
+        "pages": shown,
+        "start_page": _start_page(shown),
+        "incomplete": "cockpit" not in shown,
         "status_sec": status_fragment_interval_sec(),
         "charts_sec": charts_fragment_interval_sec(),
         "attribution": _attribution(),
@@ -84,7 +101,9 @@ def notices() -> list[dict[str, str]]:
     _downgrade = version_track.consume_downgrade_warning() or _downgrade  # for every window
     _restored = config_write.consume_restore_notice() or _restored
     shadow, state = _shadow(), run_state.load_run_state()
+    progress = setup_progress.setup_progress_notice()
     found: list[tuple[str, str | None]] = [
+        *([progress] if progress else []),
         *([(shadow[0], f"{shadow[1]}  \n{shadow[2]}")] if shadow else []),
         ("warning", _restored),
         *loxone_auth_notices(),

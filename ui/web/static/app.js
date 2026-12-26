@@ -12,6 +12,7 @@ const markdown = (text) => escapeHtml(text ?? '')
   .replace(/`(.+?)`/g, '<code>$1</code>')
   .replace(/\[([^\]]+)\]\((https:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')
   .replace(/ {2}\n/g, '<br>')
+  .replace(/\n+(?=- )/g, '\n').replace(/\n- /g, '<br>• ')
   .replace(/\n\n/g, '<br>');
 const paragraphs = (lines) => (lines ?? []).map((line) => `<p>${markdown(line)}</p>`).join('');
 
@@ -1078,9 +1079,14 @@ async function run(load, ...args) {
 async function loadNotices() {
   const list = await api('api/notices');
   $('shell-notices').innerHTML = list.map((n) => `<p class="notice ${escapeHtml(n.kind)}">${markdown(n.text)}</p>`).join('');
+  if (!state.meta.incomplete) return;
+  const meta = await api('api/meta'); // a step of the first setup may have opened more pages
+  const changed = String(meta.pages) !== String(state.meta.pages);
+  state.meta = meta;
+  if (changed) { showFrame(); markPage(); }
 }
 
-const TITLES = { cockpit: '🏡 Cockpit', monitor: '🔋 Monitor', devices: '🔌 Manuelle Geräte', house_config: '🏠 Hauskonfigurator', service: '🛠️ Optimierer-Dienst', backend: '📡 Smarthome-Backend', ehal: '🔗 EHAL-Com', backup: '💾 Sichern', migration: 'Konfigurations-Migration', config_error: 'Konfigurationsfehler' };
+const TITLES = { cockpit: '🏡 Cockpit', monitor: '🔋 Monitor', devices: '🔌 Manuelle Geräte', setup: '🧭 Einrichtung', house_config: '🏠 Hauskonfigurator', service: '🛠️ Optimierer-Dienst', backend: '📡 Smarthome-Backend', ehal: '🔗 EHAL-Com', backup: '💾 Sichern', migration: 'Konfigurations-Migration', config_error: 'Konfigurationsfehler' };
 function showFrame() {
   const { pages, attribution, links, sponsor } = state.meta;
   $('pages').innerHTML = pages.map((page) => `<a href="#${page}">${TITLES[page]}</a>`).join('');
@@ -1092,6 +1098,7 @@ function showFrame() {
 const PAGES = {
   cockpit: { status: [loadCockpitLive], charts: [loadCockpitPage, loadCockpitSavings, loadNotices] },
   devices: { status: [], charts: [loadDevices, loadNotices] },
+  setup: { status: [], charts: [() => openEditor('setup'), loadNotices] },
   house_config: { status: [], charts: [() => openEditor('house_config'), loadNotices] },
   service: { status: [loadServiceLog], charts: [loadService, loadNotices] },
   backend: { status: [], charts: [loadBackend, loadNotices] },

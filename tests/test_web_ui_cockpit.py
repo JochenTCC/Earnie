@@ -194,12 +194,36 @@ def test_the_grid_is_estimated_across_requests_while_its_meter_is_late(monkeypat
 def test_monitor_only_in_the_expert_version(monkeypatch):
     monkeypatch.setattr(shell.config, "get_ui_start_page", lambda: "monitor")
     monkeypatch.delenv(server.EXPERT_ENV, raising=False)
-    assert (shell.pages(), shell.meta()["start_page"]) == (["cockpit", "devices", "house_config", "service", "backend", "ehal", "backup"], "cockpit")
+    assert (shell.pages(), shell.meta()["start_page"]) == (["cockpit", "devices", "setup", "house_config", "service", "backend", "ehal", "backup"], "cockpit")
     monkeypatch.setenv(server.EXPERT_ENV, "1")
-    assert (shell.pages(), shell.meta()["start_page"]) == (["cockpit", "monitor", "devices", "house_config", "service", "backend", "ehal", "backup"], "monitor")
+    assert (shell.pages(), shell.meta()["start_page"]) == (["cockpit", "monitor", "devices", "setup", "house_config", "service", "backend", "ehal", "backup"], "monitor")
     monkeypatch.setenv(server.EXPERT_ENV, "ja")
     with pytest.raises(ValueError, match=server.EXPERT_ENV):
         server.is_expert()
+
+
+@pytest.mark.parametrize(("planned", "connected", "unlocked", "live", "start"), [
+    (False, False, False, True, "backend"),
+    (False, False, False, False, "setup"),
+    (False, True, False, True, "setup"),
+    (True, True, False, True, "ehal"),
+    (True, True, True, True, "cockpit"),
+])
+def test_a_new_installation_shows_only_the_setup_pages(monkeypatch, planned, connected, unlocked, live, start):
+    monkeypatch.delenv(server.EXPERT_ENV, raising=False)
+    monkeypatch.setattr(shell.config, "get_ui_start_page", lambda: "cockpit")
+    monkeypatch.setattr(shell.setup_readiness, "is_setup_navigation_restricted", lambda: not planned)
+    monkeypatch.setattr(shell.setup_readiness, "is_sb_configured", lambda: connected)
+    monkeypatch.setattr(shell.setup_readiness, "is_betrieb_unlocked", lambda: unlocked)
+    monkeypatch.setattr(shell, "get_enabled_ui_mode_keys", lambda: ["live_environment"] if live else [])
+    meta = shell.meta()
+    assert (meta["start_page"], meta["incomplete"]) == (start, not unlocked)
+    assert ("cockpit" in meta["pages"], "setup" in meta["pages"]) == (unlocked, True)
+
+
+def test_what_is_missing_stands_above_every_page(monkeypatch):
+    monkeypatch.setattr(shell.setup_progress, "setup_progress_notice", lambda: ("info", "noch offen"))
+    assert {"kind": "info", "text": "noch offen"} in shell.notices()
 
 
 def test_downgrade_warning_stays_for_every_window(monkeypatch):

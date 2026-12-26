@@ -2,11 +2,12 @@
 // Editor pages: draws the tree of ui/web/editor/runtime.py and sends back what was changed.
 // Uses the helpers of app.js ($, api, draw, markdown, escapeHtml, show, upload).
 
-const EDITOR_PAGES = ['house_config'];
+const EDITOR_PAGES = ['setup', 'house_config'];
 const editor = {
   page: null, // shown and up to date; app.js clears it when the page is left
   window: Array.from(crypto.getRandomValues(new Uint32Array(4)), (n) => n.toString(36).padStart(7, '0')).join(''),
   pending: {}, // widget id -> value not yet sent
+  pendingPage: null, // the page these widgets are on
   running: false,
 };
 const ICONS = { ':material/help_outline:': '❔', ':material/menu_book:': '📖' };
@@ -24,6 +25,8 @@ const editorPart = (part, page = editor.page) => $(page).querySelector(`:scope >
 
 function changed(id, value) {
   for (const text of $(editor.page).querySelectorAll('.wrong')) text.hidden = true;
+  if (editor.pendingPage !== editor.page) editor.pending = {};
+  editor.pendingPage = editor.page;
   editor.pending[id] = value;
   editorRun();
 }
@@ -31,7 +34,8 @@ function changed(id, value) {
 async function editorRun() {
   if (editor.running || !editor.page) return;
   editor.running = true;
-  const page = editor.page;
+  // Input made just before the page was left is still saved.
+  const page = Object.keys(editor.pending).length ? editor.pendingPage : editor.page;
   const waits = setTimeout(() => show(editorPart('busy', page), 'Wird berechnet …'), 400);
   let sent = {};
   try {
@@ -40,16 +44,17 @@ async function editorRun() {
       editor.pending = {};
       const answer = await api('api/editor/run', upload(JSON.stringify({ page, window: editor.window, changes: sent })));
       sent = {};
-      if (editor.page !== page) break;
       show(editorPart('error', page), answer.lost ? 'Die Sitzung war abgelaufen. Die letzte Eingabe wurde nicht übernommen, bitte wiederholen.' : null);
       patch(editorPart('tree', page), answer.tree);
-    } while (Object.keys(editor.pending).length);
+    } while (Object.keys(editor.pending).length && editor.pendingPage === page);
+    if (state.meta.incomplete) run(loadNotices); // the last step may be done
   } catch (error) {
     // Without a connection the values stay for the next try; a button is not pressed twice.
     if (error.message === 'offline') {
       editor.pending = { ...Object.fromEntries(Object.entries(sent).filter(([id]) => !id.includes(':button:'))), ...editor.pending };
     }
     const text = error.message === 'offline' ? 'Keine Verbindung zu Earnie. Die Eingabe wird mit der nächsten Änderung noch einmal gesendet.' : error.message;
+    if (editor.page !== page) editor.pending = {}; // nobody sees that page any more
     show(editorPart('error', page), text);
     editorPart('error', page).scrollIntoView({ block: 'center' });
   } finally {
@@ -149,23 +154,38 @@ function drawContainer(element, node, before) {
   } else {
     element.classList.toggle('row', Boolean(node.horizontal));
     element.classList.toggle('card', Boolean(node.border));
-    if (node.align) element.style.alignItems = { top: 'flex-start', center: 'center', bottom: 'flex-end' }[node.align];
+    element.style.alignItems = { top: 'flex-start', center: 'center', bottom: 'flex-end' }[node.align] ?? '';
     element.style.justifyContent = { center: 'center', right: 'flex-end', distribute: 'space-between' }[node.justify] ?? '';
   }
 }
 
-/** Paragraphs, headings and lists; everything else in `markdown` of app.js. */
+function markdownTable(lines) {
+  const cells = (line, tag) => `<tr>${line.replace(/^\||\|\s*$/g, '').split('|').map((cell) => `<${tag}>${markdown(cell.trim())}</${tag}>`).join('')}</tr>`;
+  return `<table><thead>${cells(lines[0], 'th')}</thead><tbody>${lines.slice(2).map((line) => cells(line, 'td')).join('')}</tbody></table>`;
+}
+
+/** List items; what is indented below an item is a list inside it. */
+function markdownList(lines) {
+  const items = [];
+  for (const line of lines) {
+    if (/^[-*] /.test(line)) items.push({ text: line.slice(2), inner: [] });
+    else if (/^\s+[-*] /.test(line) && items.length) items[items.length - 1].inner.push(line.trim());
+    else items[items.length - 1].text += `\n${line}`;
+  }
+  return `<ul>${items.map((item) => `<li>${markdown(item.text)}${item.inner.length ? markdownList(item.inner) : ''}</li>`).join('')}</ul>`;
+}
+
+/** Paragraphs, headings, lists and tables; everything else in `markdown` of app.js. */
 function markdownBlocks(text) {
   return text.trim().split(/\n{2,}/).map((block) => {
     const heading = /^(#{1,6}) (.*)$/.exec(block);
     if (heading) return `<h${Math.max(2, heading[1].length)}>${markdown(heading[2])}</h${Math.max(2, heading[1].length)}>`;
-    const lines = block.split('\n'), first = lines.findIndex((line) => /^\s*[-*] /.test(line));
+    const lines = block.split('\n');
+    if (lines.length > 1 && /^\|[\s:|-]+\|$/.test(lines[1])) return markdownTable(lines);
+    const first = lines.findIndex((line) => /^\s*[-*] /.test(line));
     if (first < 0) return `<p>${markdown(block)}</p>`;
-    const items = [];
-    for (const line of lines.slice(first)) {
-      if (/^\s*[-*] /.test(line)) items.push(line.replace(/^\s*[-*] /, '')); else items[items.length - 1] += `\n${line}`;
-    }
-    return (first ? `<p>${markdown(lines.slice(0, first).join('\n'))}</p>` : '') + `<ul>${items.map((item) => `<li>${markdown(item)}</li>`).join('')}</ul>`;
+    const indent = lines[first].search(/\S/);
+    return (first ? `<p>${markdown(lines.slice(0, first).join('\n'))}</p>` : '') + markdownList(lines.slice(first).map((line) => line.replace(new RegExp(`^ {0,${indent}}`), '')));
   }).join('');
 }
 

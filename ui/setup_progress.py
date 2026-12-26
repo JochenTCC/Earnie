@@ -1,7 +1,7 @@
 """Hinweis zur Greenfield-Einrichtung in der Sidebar."""
 from __future__ import annotations
 
-import streamlit as st
+from ui.frontend import st
 
 from ui.setup_readiness import (
     is_betrieb_unlocked,
@@ -15,21 +15,27 @@ from ui.setup_readiness import (
 )
 
 
-def render_setup_progress_notice() -> None:
-    """Zeigt fehlende Einrichtungsschritte, solange Navigation eingeschränkt ist."""
+def setup_progress_notice() -> tuple[str, str] | None:
+    """(kind, text) while the navigation is restricted or operation is still locked."""
     if not needs_planning_onboarding():
-        return
+        return None
     if is_planning_ready():
         if is_betrieb_unlocked():
-            return
-        st.sidebar.success(
+            return None
+        return "success", (
             "Planungs-Konfiguration vollständig — Analyse ist freigeschaltet. "
             "Betrieb folgt nach korrekter Smarthome-Anbindung "
             "(**Daemon Control → EHAL-Com**)."
         )
-        return
     if not is_setup_navigation_restricted():
-        return
+        return None
+    lines = _missing_lines()
+    if not lines:
+        return None
+    return "info", "Einrichtung unvollständig — noch offen:\n\n" + "\n".join(lines)
+
+
+def _missing_lines() -> list[str]:
     house_missing = missing_house_config_items()
     runtime_missing = missing_runtime_scenario_items()
     lines: list[str] = []
@@ -39,9 +45,12 @@ def render_setup_progress_notice() -> None:
     if is_house_config_ready() and runtime_missing:
         lines.append("**Szenarienkonfigurator (Ist-Szenario):**")
         lines.extend(f"- {item}" for item in runtime_missing)
-    if not lines:
-        missing = missing_planning_setup_items()
-        if not missing:
-            return
-        lines = [f"- {item}" for item in missing]
-    st.sidebar.info("Einrichtung unvollständig — noch offen:\n\n" + "\n".join(lines))
+    return lines or [f"- {item}" for item in missing_planning_setup_items()]
+
+
+def render_setup_progress_notice() -> None:
+    """Zeigt fehlende Einrichtungsschritte, solange Navigation eingeschränkt ist."""
+    notice = setup_progress_notice()
+    if notice is not None:
+        kind, text = notice
+        getattr(st.sidebar, kind)(text)

@@ -315,14 +315,14 @@ def _closed_setup_gate() -> tuple[str, str] | None:
         return (
             "loxone_setup",
             "Loxone-Zugangsdaten fehlen oder sind noch Platzhalter. "
-            "Bitte in der Streamlit-UI (Port %s) die Ersteinrichtung abschließen. "
+            "Bitte in der Weboberfläche (Port %s) die Ersteinrichtung abschließen. "
             "Erneuter Versuch in %s Sekunden.",
         )
     if is_planning_offline_gated():
         return (
             "planning_offline",
             "Ist-Szenario unvollständig (Planung offline). "
-            "Bitte in der Streamlit-UI (Port %s) das Ist-Szenario im "
+            "Bitte in der Weboberfläche (Port %s) das Ist-Szenario im "
             "Szenarienkonfigurator vervollständigen (Entitäts-Referenzen speichern). "
             "Erneuter Versuch in %s Sekunden.",
         )
@@ -330,7 +330,7 @@ def _closed_setup_gate() -> tuple[str, str] | None:
         return (
             "planning_onboarding",
             "Planungs-Konfiguration unvollständig. "
-            "Bitte in der Streamlit-UI (Port %s) Hauskonfigurator und Runtime-Szenario abschließen. "
+            "Bitte in der Weboberfläche (Port %s) Hauskonfigurator und Runtime-Szenario abschließen. "
             "Erneuter Versuch in %s Sekunden.",
         )
     return None

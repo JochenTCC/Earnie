@@ -76,6 +76,8 @@ main.editor { max-width: 960px; }
 .tree, .tree .inner, .e-box, .e-column { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .tree > *, .tree .inner > *, .e-box > *, .e-column > * { min-width: 0; margin: 0; }
 .e-box.row { flex-direction: row; flex-wrap: wrap; gap: 10px 16px; }
+.e-markdown table { width: 100%; border-collapse: collapse; }
+.e-markdown th, .e-markdown td { padding: 5px 8px 5px 0; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); overflow-wrap: break-word; hyphens: auto; }
 .e-box.card { padding: 14px 16px; }
 .e-columns { display: flex; gap: 10px 16px; }
 .tree h1, .tree h2, .tree h3, .tree h4, .tree h5, .tree h6 { margin: 6px 0 2px; }

@@ -240,17 +240,18 @@ def _render_applied_result() -> None:
 
         render_applied()
         return
-    st.success(
-        "Übernommen: Hausprofil, Komponenten, Ist-Szenario und Vergleichsszenarien sind "
-        "gespeichert. **Jetzt rechnen** erzeugt die Verbrauchsdaten und rechnet alle Szenarien "
-        "im Szenario-Explorer; das dauert je nach Rechner einige Minuten."
-    )
     from ui.navigation import _NAV_PAGES_SESSION_KEY, switch_to_page
 
+    saved = "Übernommen: Hausprofil, Komponenten, Ist-Szenario und Vergleichsszenarien sind gespeichert."
     if "scenario-explorer" in st.session_state.get(_NAV_PAGES_SESSION_KEY, {}):
+        st.success(
+            f"{saved} **Jetzt rechnen** erzeugt die Verbrauchsdaten und rechnet alle Szenarien "
+            "im Szenario-Explorer; das dauert je nach Rechner einige Minuten."
+        )
         if st.button("Jetzt rechnen", key="sa_compute", type="primary", on_click=_start_first_result):
             switch_to_page("scenario-explorer")
     else:
+        st.success(saved)
         st.info(
             "Der Szenario-Explorer ist in dieser Installation nicht freigeschaltet; das Ergebnis "
             "rechnen Sie dort, sobald er verfügbar ist."

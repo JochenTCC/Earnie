@@ -583,20 +583,34 @@ def _component(name: str, *, html: str = "", css: str = "", js: str = "", **unkn
     _components[name] = {"html": html, "css": css, "js": js}
 
     def mount(*, key: str, data: Any = None, default: dict[str, Any] | None = None, **callbacks: Any) -> Any:
-        start = dict(default or {})
+        on_change = {_state_name(name): call for name, call in callbacks.items()}
+        start = {**dict.fromkeys(on_change), **(default or {})}
         stored = _active().session.state.get(key) or {}
+        sent: list[str] = []
 
         def read(raw: Any) -> dict[str, Any]:
             if not isinstance(raw, dict) or not set(raw) <= set(start):
                 raise ValueError(f"{name}: ungültige Eingabe.")
+            sent.extend(raw)
             return {**start, **stored, **raw}
 
-        _refuse("components.v2", **{k: v for k, v in callbacks.items() if not k.startswith("on_")})
-        wid, current = Elements._widget("component", key, [], start, Widget(read=read))
+        def changed() -> None:
+            for state_name in sent:
+                if state_name in on_change:
+                    on_change[state_name]()
+
+        wid, current = Elements._widget("component", key, [], start, Widget(read=read, on_change=changed))
         main._add("component", id=wid, name=name, data=data)
         return SimpleNamespace(**{**start, **(current or {})})
 
     return mount
+
+
+def _state_name(callback: str) -> str:
+    """``on_<name>_change`` -> ``<name>``, the value of the component it belongs to."""
+    if not (callback.startswith("on_") and callback.endswith("_change")):
+        raise NotImplementedError(f"st.components.v2: {callback} is not covered by the web UI.")
+    return callback[len("on_"):-len("_change")]
 
 
 def component_file(name: str, part: str) -> str:

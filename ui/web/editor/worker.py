@@ -19,7 +19,7 @@ import sys
 from collections import OrderedDict
 from typing import Any, BinaryIO
 
-PAGES = {"house_config": "ui.pages.page_house_config"}
+PAGES = {"setup": "ui.pages.page_setup_assistant", "house_config": "ui.pages.page_house_config"}
 MAX_WINDOWS = 6
 _LENGTH = struct.Struct(">Q")
 

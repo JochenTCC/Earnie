@@ -1,4 +1,4 @@
-"""The AppTests of the house configurator, run against the web UI's own runtime.
+"""The AppTests of the editor pages, run against the web UI's own runtime.
 
 The same tests run with Streamlit in ``tests/apptest/``. Here ``tests/web_editor_apptest.py`` takes
 its place, in a process of its own per group. A group that fails here and passes there shows where
@@ -16,13 +16,18 @@ ROOT = Path(__file__).resolve().parents[1]
 APPTESTS = ROOT / "tests" / "apptest"
 
 GROUPS = {
+    "setup": ["test_page_setup_assistant_*"],
     "house": ["test_house_*", "test_household_reference_*", "test_consumer_gain_*"],
     "profile": ["test_persist_house_profile_*", "test_persist_consumers_*", "test_pool_filter_*", "test_id_from_*"],
     "heating": ["test_heating_*", "test_heat_source_*", "test_page_house_config_*", "test_review_2026_11_28_*"],
     "components": ["test_persist_components_*", "test_planning_*", "test_inverter_*", "test_pv_*"],
 }
-# Not about the runtime: another page (scenario configurator), or a change of the Streamlit module itself.
-LEFT_OUT = ("test_scenario_", "test_live_scenario_", "test_variant_edit_and_delete_guard", "test_queue_csv_path_update_")
+# Not about the runtime: another page (scenario configurator, Scenario Explorer), or a change of the Streamlit
+# module itself (the click on the map: test_web_editor.py).
+LEFT_OUT = (
+    "test_scenario_", "test_live_scenario_", "test_variant_edit_and_delete_guard", "test_queue_csv_path_update_",
+    "test_first_result_request_", "test_map_click_callback_",
+)
 
 
 @pytest.mark.parametrize("group", GROUPS)
