@@ -92,6 +92,8 @@ Fix is **implemented** (code + tests + optional PATCH in `version.py`), but **pr
 
 ## New Bugs (Do not remove this chapter — even if empty)
 
+- [ ] **Bug — with the comfort band active the plan still expects the heat store to cool too slowly** *(found 2026-12-26 on the production install, first day with the comfort band)*: the heat pump can still start on its own then. Until this is fixed, switch the comfort band off if that happens.
+  - **Acceptance:** with the comfort band active, over three days, the planned and measured temperature of the lowest sensor differ by less than 2 K two hours ahead.
 - [ ] **Bug — a house heated well above its target is still planned with its full heat demand** *(found 2026-12-26 in the code review, from reading; size not measured)*: Live with a heat store. After a sunny day the store can be recharged earlier than needed.
 
 - **Note (2026-11-30) — bug groups G1–G8 done** (one session per group, each in its own worktree and branch, merged into `main` 2026-11-30; see `Backlog-Erledigt.md`). The four open maintainer decisions were made on 2026-12-23 (see Verifications Pending).
@@ -100,6 +102,7 @@ Fix is **implemented** (code + tests + optional PATCH in `version.py`), but **pr
 
 ## Minor changes (no bugs but still not worth to put it in backlog.md - do not remove this chapter - even if empty)
 
+- [ ] **One heating test fails on a busy machine** *(seen 2026-12-26 in full test runs; passes alone)*: it stops at a time limit, the product is not affected.
 - [ ] **Scenario Explorer: two scenarios with the same name look the same in the detail selection** *(found 2026-12-26 in a lab test)*: the monthly chart adds the ID, the selection above the detail view does not.
 - [ ] **Follow-up — repair the base load of hours recorded on Home Assistant before the double-count fix**: hours recorded before the fix (2026-12-25) keep the controlled consumer in the base load; repair them once before they are a year old. The fix itself is archived.
 
