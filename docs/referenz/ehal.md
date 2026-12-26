@@ -145,7 +145,7 @@ Every adapter, derived value (`sens_power_consumers` when not mapped), and Live 
 | `ev.{id}.sens_ev_charge_power` | no      | W      | ≥ 0; charge power reported by the car; test charge of the dynamic wallbox assignment. Binding / push key only |
 | `get_evcs_nominal_current`    | no       | A      | Nominal / max current                                                                                      |
 | `sens_evcs_bat_capacity`      | no       | kWh    | EV battery capacity                                                                                        |
-| `get_evcs_ready_by_time`      | no       | string | Ready-by deadline (Loxone: AlarmClock SpecialState10 via `/all`, Tna text backup) |
+| `get_evcs_ready_by_time`      | no       | string | Ready-by deadline (Loxone: text of the AlarmClock output (Tna) through the push inbox, or a number) |
 | `get_evcs_limit_soc`          | no       | %      | Charge limit SoC                                                                                           |
 | `get_evcs_soc_min_immediate`  | no       | %      | ASAP min SoC floor; ≤0 or absent = inactive; clamped to limit SoC                                          |
 | `get_grid_export_power_limit` | no       | W      | Optional inbound max export from grid/HEMS (magnitude; negative or ≥ 1 000 000 = no cap)           |
