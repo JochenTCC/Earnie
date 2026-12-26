@@ -170,3 +170,5 @@ def test_recalculated_window_shows_a_note(monkeypatch, kind):
     assert bool(notes) is (kind == "on_demand")
     if notes:
         assert notes[0].startswith("Nachrechnung:")
+        # Also shown when the run stored a plan without the SoC per battery (replace_stale).
+        assert "keinen Plan gespeichert" not in notes[0]

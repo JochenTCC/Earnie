@@ -46,8 +46,8 @@ from ui.simulation_results import (
 
 _DASH = "—"
 RECALCULATED_WINDOW_NOTE = (
-    "Nachrechnung: Für dieses Fenster hat der Lauf keinen Plan gespeichert, Earnie hat es "
-    "einzeln neu gerechnet. Übernommen wird nur der Ladestand der Batterie, nicht der "
+    "Nachrechnung: Dieser Plan stammt nicht aus dem Lauf, Earnie hat das Fenster einzeln neu "
+    "gerechnet. Übernommen wird nur der Ladestand der Batterie, nicht der "
     "Wärmespeicherstand und nicht die Bezugsspitze des Monats. Das Chart kann deshalb von "
     "den gebuchten Kosten des Laufs abweichen."
 )
