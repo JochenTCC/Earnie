@@ -447,6 +447,23 @@ def tariff_by_id(tariff_set: api.TariffSet, direction: str, tariff_id: str) -> a
         raise TaredLoadError(f"Tarif '{tariff_id}' ({direction})", exc) from exc
 
 
+def needs_exchange_rate(tariff: api.Tariff) -> bool:
+    """A franc tariff on market prices, in any of its versions: every market source delivers EUR."""
+    return tariff.any_version_uses_market_price and tariff.price_currency == "CHF"
+
+
+def exchange_rates(
+    tariff: api.Tariff, ctx: api.PricingContext, start: datetime, end: datetime, cache_dir: Path
+) -> Mapping[tuple[int, int], float] | None:
+    """CHF per EUR by month for ``[start, end)``; ``None`` for a tariff that needs no rate."""
+    if not needs_exchange_rate(tariff):
+        return None
+    try:
+        return api.exchange_rates(start, end, cache_dir, ctx.tz).rates
+    except api.TaredError as exc:
+        raise TaredLoadError(f"Wechselkurs EUR/CHF für Tarif '{tariff.id}'", exc) from exc
+
+
 def price_series(
     tariff: api.Tariff,
     ctx: api.PricingContext,
@@ -455,11 +472,13 @@ def price_series(
     *,
     market: Mapping[datetime, float] | None,
     grid_fee: api.GridFee | None,
+    rates: Mapping[tuple[int, int], float] | None = None,
 ) -> api.PriceSeries:
     """15-min prices for ``[start, end)``; a missing market or month price is an error."""
     try:
         return api.tariff_price_series(
-            tariff, ctx, start, end, resolution_min=15, market=market, grid_fee=grid_fee
+            tariff, ctx, start, end, resolution_min=15, market=market, grid_fee=grid_fee,
+            exchange_rates=rates,
         )
     except api.TaredError as exc:
         raise TaredLoadError(f"Preisreihe Tarif '{tariff.id}'", exc) from exc
@@ -472,10 +491,11 @@ def evaluate_slot(
     *,
     epex_cent: float | None,
     grid_fee: api.GridFee | None,
+    rates: Mapping[tuple[int, int], float] | None = None,
 ) -> api.PriceResult:
     """One slot with the intermediate steps (no hourly averaging; used for diff reports)."""
     try:
-        return api.evaluate(tariff, slot, ctx, epex_cent, grid_fee)
+        return api.evaluate(tariff, slot, ctx, epex_cent, grid_fee, exchange_rates=rates)
     except api.TaredError as exc:
         raise TaredLoadError(f"Preis Tarif '{tariff.id}'", exc) from exc
 

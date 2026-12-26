@@ -289,7 +289,7 @@ def _editor_has_save_guard() -> bool:
 
 @pytest.mark.skipif(
     not _editor_has_save_guard(),
-    reason="Earnie-TarEd v0.1.19 has no save_guard; runs from the next pin raise on",
+    reason="Earnie-TarEd v0.1.20 has no save_guard; runs once the pinned release has it",
 )
 def test_a_monthly_feed_in_rate_of_zero_is_refused_before_saving():
     """It was saved, and then no page that reads the tariffs loaded any more."""
