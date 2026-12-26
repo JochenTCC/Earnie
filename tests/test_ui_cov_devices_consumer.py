@@ -283,6 +283,7 @@ def test_render_window_analysis_draws_four_charts_and_battery_caption(monkeypatc
     monkeypatch.setattr(
         charts.config, "get_battery_params", lambda: {"efficiency": 0.9, "standby_power_kw": 0.0, "battery_capacity_kwh": 10.0},
     )
+    monkeypatch.setattr(charts.config, "get_battery_params_list", lambda: [{"id": "b1"}])
     series = CostAnalysisSeries(
         slots=(_slot(10), _slot(11)),
         consumer_labels=_LABELS,

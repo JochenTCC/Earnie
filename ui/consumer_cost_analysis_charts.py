@@ -354,13 +354,38 @@ def battery_flow_balance_caption(metrics: BatteryPeriodMetrics) -> str:
                 "Standby-Leistung im Hauskonfigurator prüfen "
                 f"(nominal {format_decimal(metrics.standby_nominal_kw, 3)} kW)."
             )
-    if _clipped_discharge_significant(metrics):
-        parts.append(
-            f"Hinweis: {format_decimal(metrics.clipped_discharge_kwh)} kWh gemessene Entladung "
-            "fehlen in den Balken, weil PV und Netz die Last laut Messung schon decken — "
-            "PV-Messung prüfen (zählt sie die Batterieentladung mit?)."
-        )
+    parts.extend(_clipped_discharge_hint(metrics))
     return " ".join(parts)
+
+
+def several_batteries_caption(metrics: BatteryPeriodMetrics, battery_count: int) -> str:
+    """German note for several house batteries: measured sums, no value to enter.
+
+    Efficiency and standby are entered per battery; the energies are those of the plant.
+    """
+    delta = float(metrics.charge_kwh) - float(metrics.discharge_kwh)
+    parts = [
+        f"Batterien gemessen (Summe aus {battery_count}): "
+        f"Laden {format_decimal(metrics.charge_kwh)} kWh · "
+        f"Entladen {format_decimal(metrics.discharge_kwh)} kWh · "
+        f"Δ {format_decimal(delta, signed=True)} kWh.",
+        f"Standby HK {format_decimal(metrics.standby_a_kwh)} kWh "
+        f"(Summe {format_decimal(metrics.standby_nominal_kw, 3)} kW × Fenster).",
+        "Keine Empfehlung für Wirkungsgrad und Standby: Die Messung gilt für alle Batterien "
+        "zusammen, eingetragen werden die Werte je Batterie.",
+        *_clipped_discharge_hint(metrics),
+    ]
+    return " ".join(parts)
+
+
+def _clipped_discharge_hint(metrics: BatteryPeriodMetrics) -> list[str]:
+    if not _clipped_discharge_significant(metrics):
+        return []
+    return [
+        f"Hinweis: {format_decimal(metrics.clipped_discharge_kwh)} kWh gemessene Entladung "
+        "fehlen in den Balken, weil PV und Netz die Last laut Messung schon decken — "
+        "PV-Messung prüfen (zählt sie die Batterieentladung mit?)."
+    ]
 
 
 _CLIPPED_DISCHARGE_MIN_KWH = 0.1
@@ -507,11 +532,20 @@ def render_window_analysis(
         now=now,
     )
     window_totals = aggregate_slots(window_slots)
+    from optimizer.sim_horizon_chart_soc import house_balance_batteries
+
     battery_params = config.get_battery_params()
+    batteries = house_balance_batteries(config.get_battery_params_list())
+    several = len(batteries) > 1
+    standby_kw = (
+        sum(float(b.get("standby_power_kw") or 0.0) for b in batteries)
+        if several
+        else float(battery_params.get("standby_power_kw") or 0.0)
+    )
     metrics = build_battery_period_metrics(
         window_totals,
         eta_nominal=float(battery_params.get("efficiency") or 0.0),
-        standby_power_kw=float(battery_params.get("standby_power_kw") or 0.0),
+        standby_power_kw=standby_kw,
         capacity_kwh=battery_params.get("battery_capacity_kwh"),
     )
     st.plotly_chart(
@@ -522,7 +556,11 @@ def render_window_analysis(
         )),
         width="stretch",
     )
-    st.caption(battery_flow_balance_caption(metrics))
+    st.caption(
+        several_batteries_caption(metrics, len(batteries))
+        if several
+        else battery_flow_balance_caption(metrics)
+    )
     from optimizer.battery import idle_drain_kw
     from runtime_store.idle_drain_learner import learned_idle_drain
 
