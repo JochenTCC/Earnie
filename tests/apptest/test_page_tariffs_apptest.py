@@ -3,8 +3,10 @@ from __future__ import annotations
 
 import json
 import os
+from dataclasses import fields
 from pathlib import Path
 
+import pytest
 from streamlit.testing.v1 import AppTest
 
 from tests.apptest.helpers import select_table_rows
@@ -252,3 +254,51 @@ def test_save_runs_the_plausibility_check_once_without_findings():
     assert not at.exception
     assert page_tariffs._CHECK_KEY not in at.session_state
     assert not at.error, [e.value for e in at.error]
+
+
+def _write_monthly_export(cent: float) -> bytes:
+    path = _config_dir() / "user_tariffs.json"
+    rates = [{"year": 2026, "month": 12, "tariff_cent_kwh": cent}]
+    tariff = {
+        "id": "user_monat", "label": "Monatstarif", "type": "monthly_table", "land": "AT",
+        "supplier_id": "user_me", "monthly_rates": rates, "vat_percent": 0,
+    }  # fmt: skip
+    document = {"tariff_format": 1, "import_tariffs": [], "export_tariffs": [tariff]}
+    path.write_text(json.dumps(document), encoding="utf-8")
+    return path.read_bytes()
+
+
+def _open_monthly_export(cent: float) -> tuple[AppTest, bytes]:
+    from ui.pages.page_tariffs import REQUEST_KEY
+
+    before = _write_monthly_export(cent)
+    at = AppTest.from_file(str(_SCRIPT), default_timeout=60)
+    at.session_state[REQUEST_KEY] = {"profile_id": None, "open": ("export", "user_monat")}
+    at.run()
+    assert not at.exception
+    return at, before
+
+
+def _editor_has_save_guard() -> bool:
+    from tared.ui.config import UiConfig
+
+    return "save_guard" in {field.name for field in fields(UiConfig)}
+
+
+@pytest.mark.skipif(
+    not _editor_has_save_guard(),
+    reason="Earnie-TarEd v0.1.20 has no save_guard; runs once the pinned release has it",
+)
+def test_a_monthly_feed_in_rate_of_zero_is_refused_before_saving():
+    """It was saved, and then no page that reads the tariffs loaded any more."""
+    at, before = _open_monthly_export(0.0)
+    assert any("Monatspreis für 12/2026 muss über 0 ct/kWh liegen" in e.value for e in at.error)
+    assert not [b for b in at.button if b.key == _PREFIX + "ui.save"]
+    assert (_config_dir() / "user_tariffs.json").read_bytes() == before
+
+
+def test_a_positive_monthly_feed_in_rate_can_be_saved():
+    at, _before = _open_monthly_export(7.5)
+    assert not at.error
+    at.button(key=_PREFIX + "ui.save").click().run()
+    assert not at.exception and not at.error

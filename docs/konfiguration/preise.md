@@ -206,7 +206,7 @@ Eigene Tarife entstehen auf der Seite **Konfiguration → Tarife** (Tarif-Editor
 
 - Im Szenarienkonfigurator erscheinen Benutzertarife mit dem Zusatz **· Benutzertarif** in den Dropdowns Bezug und Einspeise.
 - Benutzertarife mit Zeitregeln (`rules`), Preisunter- oder -obergrenze (`price_floor_cent_kwh` / `price_cap_cent_kwh`) berechnet Earnie über Earnie-TarEd wie jeden anderen Tarif.
-- Earnie-TarEd prüft die Datei streng: ein falsches ID-Präfix, ein unbekanntes Feld oder eine doppelte ID ist ein Ladefehler mit Hinweis auf `user_tariffs.json`. Jeder Benutzertarif braucht wie Katalog-Tarife ein `land` und einen `vat_percent` (`0` erlaubt).
+- Earnie-TarEd prüft die Datei streng: ein falsches ID-Präfix, ein unbekanntes Feld oder eine doppelte ID ist ein Ladefehler mit Hinweis auf `user_tariffs.json`. Jeder Benutzertarif braucht wie Katalog-Tarife ein `land` und einen `vat_percent` (`0` erlaubt). Monatspreise (`monthly_rates`) müssen über 0 ct/kWh liegen.
 - **Migration (Tarifformat 1):** Für Benutzertarife ohne `vat_percent` fragt der Migrations-Wizard den USt-Satz ab. Er schlägt den Standardsatz des Landes vor (AT 20 %, DE 19 %, CH 8,1 %), übernimmt ihn aber nur nach Bestätigung (Schaltfläche **Vorschlag übernehmen** oder eigener Wert).
 - **Netz-Grundgebühr (`grid_monthly_fee_eur`):** Seit Earnie-TarEd 0.1.12 gehört die monatliche Netz-Grundgebühr zum Netzbereich, nicht mehr zum Tarif. Ein Benutzertarif mit `grid_monthly_fee_eur` ist ein Ladefehler mit Hinweis auf die Migration. Der Migrations-Wizard verschiebt den Betrag als feste Jahresgebühr (`grid_base_fee`) in den eigenen Netzbereich, wenn alle Hausprofile denselben Benutzer-Netzbereich verwenden. Nutzen die Hausprofile verschiedene Netzbereiche oder einen Katalog-Netzbereich, oder haben mehrere Tarife verschiedene Werte, blockiert der Wizard und nennt die Tarife; das Feld ist dann von Hand zu entfernen. Im Szenario-Explorer zählt sie dann wie die übrigen festen Beträge des Netzbereichs (siehe [Netznutzungsentgelte](#netznutzungsentgelte-arbeitspreis)).
 - **Teilen mit der Tarifdatenbank:** nur mit eigener Zustimmung auf der Seite *Tarife* (siehe [Benutzer-Handbuch](../user-manual/Benutzer-Handbuch-Earnie.md#tarife-benutzertarife)). Die Antwort steht in `runtime/tariff_share.json`; ohne Zustimmung bekommt der Editor weder Sendeweg noch Serververbindung.
@@ -238,6 +238,12 @@ Beispiel mit Prozentabschlag: Katalog-id `dynamic_epex` (aWATTar SUNNY SPOT) als
 Die Berechnung macht Earnie-TarEd (Anbindung in [`data/tared_slot_prices.py`](../../data/tared_slot_prices.py)). Die MILP-Matrix nutzt `k_act` (Bezug) und `k_push_act` (Einspeisung) je **15-Min-Slot** (`dt_h = 0.25`).
 
 **Abrechnung vs. Plan:** Earnie plant alle Lieferanten auf derselben QH-Matrix, sowohl solche mit Viertelstunden-EPEX (z. B. VKW, Tibber) als auch solche mit Stundenprodukt (z. B. aWATTar HOURLY). Stündliche Marktdaten (CH auf Energy-Charts, aWATTar-Fallback, Historie vor ~2025-10) expandiert Earnie auf vier gleiche QH-Preise. Tarife mit `settlement_mtu: 60min` rechnen mit dem Mittel der vier Viertelstunden **der echten Stunde**. Beginnt oder endet der Planungshorizont mitten in einer Stunde, holt Earnie die fehlenden Viertelstunden-Börsenpreise dieser Stunde dazu (Day-Ahead, sonst Spiegelung bzw. Prognose wie im Horizont), statt nur die vorhandenen zu mitteln. In der Herbst-Zeitumstellung zählen die beiden 02:00-Stunden getrennt.
+
+**Ausfall der Preisquellen:** Fallen ENTSO-E und Energy-Charts aus, rechnet Earnie ersatzweise mit den Stundenpreisen von aWATTar und fragt stündlich weiter nach den Viertelstundenpreisen. Das Cockpit zeigt eine Warnung,
+
+- solange für kommende Viertelstunden nur Stundenpreise vorliegen (nur bei Tarifen mit Viertelstundenabrechnung),
+- wenn Preise für heute fehlen oder die Preise für morgen um 14:00 Uhr noch nicht da sind,
+- wenn keine Quelle Preise liefert; Earnie kann dann nicht neu planen.
 
 **Fehlender Folgemonat:** Fehlt in `monthly_rates` der Monat eines Planungsslots (typisch der **nächste Kalendermonat**), nutzt Earnie vorübergehend denselben Monat im Vorjahr, sonst den Vormonat, und schreibt eine Warnung ins Log.
 

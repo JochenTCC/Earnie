@@ -205,7 +205,28 @@ def test_evsim4_the_own_soc_of_the_pack_decides(pack):
         values["sens_ess_soc"] = soc
         assert cycle()[1] == expected, f"SoC {soc}"
     values["sens_ess_soc"] = None
-    assert cycle()[1] == 1.2, "no value: the last known energy stays"
+    assert cycle()[1] == 1.2, "no value: starts from the last known energy"
+
+
+def test_a_mapped_soc_without_a_value_does_not_charge_without_end(pack, caplog):
+    """Found in the lab test of 2026-12-26: the level stood still, the pack was never full."""
+    values, cycle, _store = pack
+    values["sens_ess_soc"] = None
+    seen = [cycle() for _ in range(5)]
+    assert seen == [("empty", 1.2), ("charging", 1.2), ("charging", 1.2), ("charging", 1.2), ("standby", 0.0)]
+    assert "ess.ps.sens_ess_soc) ohne Wert" in caplog.text
+
+
+def test_a_soc_that_arrives_again_replaces_the_calculated_level(pack):
+    values, cycle, _store = pack
+    values["sens_ess_soc"] = 40.0
+    cycle()
+    values["sens_ess_soc"] = None
+    assert cycle() == ("charging", 1.2)  # 0.6 kWh + 0.3 kWh sent
+    values["sens_ess_soc"] = 40.0
+    assert cycle() == ("charging", 1.2)
+    values["sens_ess_soc"] = None
+    assert [cycle()[1] for _ in range(3)] == [1.2, 1.2, 0.0], "0.6 kWh again, not 0.9"
 
 
 def test_evsim4_the_run_ends_and_the_pack_is_refilled(pack):

@@ -136,6 +136,15 @@ def _runs(utc_slots: Sequence[datetime]) -> list[tuple[int, int]]:
     return runs
 
 
+def _exchange_rates(tariff_obj: Any, ctx: Any, start: datetime, end: datetime) -> Any:
+    """Rates for a franc tariff on market prices (cached next to the market prices), else ``None``."""
+    if not eb.needs_exchange_rate(tariff_obj):
+        return None
+    from data.tared_market_range import market_cache_dir
+
+    return eb.exchange_rates(tariff_obj, ctx, start, end, market_cache_dir())
+
+
 def _log_warnings(tariff_id: str, warnings: Sequence[Any]) -> None:
     for warning in warnings:
         text = eb.warning_text(warning)
@@ -204,6 +213,7 @@ def price_points(
         if value is not None
     }
     _fill_partial_hours(tariff_obj, ctx, utc_slots, market, market_for)
+    rates = _exchange_rates(tariff_obj, ctx, min(utc_slots), max(utc_slots) + _SLOT)
     points: list[Any] = []
     for start, end in _runs(utc_slots):
         series = eb.price_series(
@@ -213,6 +223,7 @@ def price_points(
             utc_slots[end - 1] + _SLOT,
             market=market,
             grid_fee=fee,
+            rates=rates,
         )
         _log_warnings(tariff_obj.id, series.warnings)
         if warnings_out is not None:
@@ -260,12 +271,14 @@ def single_slot_cent(
     ctx = pricing_context(ref)
     tariff_obj = tariff(ref, direction)
     fee = grid_fee(ref) if direction == eb.IMPORT else None
+    slot_utc = ctx.to_local(slot).astimezone(UTC)
     result = eb.evaluate_slot(
         tariff_obj,
-        ctx.to_local(slot).astimezone(UTC),
+        slot_utc,
         ctx,
         epex_cent=None if epex_cent is None else float(epex_cent),
         grid_fee=fee,
+        rates=_exchange_rates(tariff_obj, ctx, slot_utc, slot_utc + _SLOT),
     )
     return float(result.cent)
 
@@ -312,6 +325,9 @@ def pricing_digest(ref: dict[str, Any]) -> str:
         tariff_id = ref.get(key)
         if tariff_id and tariff_id != eb.USER_FIXED_ID:
             payload[key] = [_entry_by_id(doc.get(section), tariff_id) for doc in tariff_docs]
+            direction = eb.IMPORT if key == "import_tariff_id" else eb.EXPORT
+            if any(payload[key]) and eb.needs_exchange_rate(tariff(ref, direction)):
+                payload[f"{key}_market"] = "EUR converted to CHF"  # results from before are one to one
     area_id = (ref.get("netznutzung") or {}).get("area_id")
     if area_id and ref.get("grid_fees_path"):
         grid_docs = [
