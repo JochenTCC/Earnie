@@ -76,7 +76,11 @@ do_pull() {
     if [ -z "$old_image" ]; then
       old_image="$(last_image)"
     fi
-    /usr/bin/docker compose pull
+    if ! /usr/bin/docker compose pull; then
+      # "up" may then start an older local image of the tag: keep the one Earnie ran.
+      echo "Image pull failed, no image is removed" >&2
+      old_image=""
+    fi
     # Replaces the container only when the image or the compose file changed.
     if /usr/bin/docker compose up -d --remove-orphans; then
       remove_replaced_image "$old_image"

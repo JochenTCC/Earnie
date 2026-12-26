@@ -95,6 +95,7 @@ case "$1 $2" in
   "inspect -f") [ -f "$S/container" ] && cat "$S/container" || exit 1 ;;
   "image inspect") [ -f "$S/local" ] && [ "$5" = "$REPO:latest" ] && cat "$S/local" || exit 1 ;;
   "image rm") [ ! -f "$S/rm_fails" ] ;;
+  "compose pull") [ ! -f "$S/pull_fails" ] ;;
   "compose up") [ -f "$S/up_fails" ] && exit 1; echo "$REPO:latest $NEW" > "$S/container" ;;
 esac
 """
@@ -167,6 +168,13 @@ def test_update_keeps_every_image_without_a_replacement(tmp_path, case) -> None:
         (tmp_path / "up_fails").touch()
     new = "sha256:old" if case == "unchanged" else "sha256:new"
     assert _run_ctl(tmp_path, "auto-pull", new=new) == _UPDATE
+
+
+def test_a_failed_pull_removes_nothing(tmp_path) -> None:
+    """Channel changed, download failed: Earnie starts on an older local image of the new tag."""
+    (tmp_path / "container").write_text(f"{_REPO}:latest sha256:newer\n", encoding="utf-8")
+    (tmp_path / "pull_fails").touch()
+    assert _run_ctl(tmp_path, "auto-pull", new="sha256:stale-next") == _UPDATE
 
 
 def test_a_refused_removal_does_not_stop_the_update(tmp_path) -> None:
