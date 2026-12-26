@@ -1,10 +1,4 @@
-"""Fixed comparison tariffs of the user test environment (design internal doc setup-assistant-user-test § 5).
-
-The assistant normally compares a fixed price with the country's dynamic tariff from the type
-defaults. The test environment compares the present tariffs with the dynamic tariffs of vkw
-instead. They hold in one grid area only; elsewhere the proposal names that as a conflict, no
-other tariff takes their place.
-"""
+"""Fixed comparison tariffs of the user test environment; internal doc ``setup-assistant-user-test``."""
 from __future__ import annotations
 
 from dataclasses import dataclass

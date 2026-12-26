@@ -1,10 +1,4 @@
-"""Answers of the interview: ``setup_assistant.json`` in the config folder (design § 8).
-
-The file holds what the user answered, not model values, plus the ids of the objects the
-assistant created (``created``), so that a later apply replaces only its own objects. Answers
-may be incomplete while the interview runs; ``missing_answers`` says what a step still needs.
-An unknown key or a value of the wrong kind is an error, not dropped.
-"""
+"""Answers of the interview (``setup_assistant.json`` in the config folder) and the ids it created."""
 from __future__ import annotations
 
 import json
@@ -50,8 +44,6 @@ _NUMBER = "number"
 _INTEGER = "integer"
 _PV_FIELDS = "pv_fields"
 
-# One PV field. The first field lies flat in the section ``pv_batterie``, the further ones are
-# the list ``more_pv_fields`` (files with one field stay valid); read both with ``pv_fields``.
 _PV_FIELD: dict[str, tuple[str, Any]] = {
     "kwp": (_NUMBER, None),
     "direction": (_TEXT, tuple(DIRECTION_CHOICES)),
@@ -383,7 +375,6 @@ def _missing_heizung(values: dict[str, Any]) -> list[str]:
 
 
 def _missing_pv_power(has_pv: str, kwp: Any, *, only_field: bool) -> list[str]:
-    # The rule of thumb sizes the whole planned system; with several fields each needs its power.
     if has_pv == PLAN and only_field:
         if kwp is not None and float(kwp) <= 0.0:
             return ["Geplante PV-Leistung muss größer als 0 sein oder leer bleiben"]
@@ -481,7 +472,6 @@ def _missing_strom(values: dict[str, Any], *, has_pv: bool) -> list[str]:
 
 def missing_answers(answers: dict[str, dict[str, Any]]) -> dict[str, list[str]]:
     """Per step the German list of what is still to answer (steps without gaps are left out)."""
-    # A planned PV system feeds in in its comparison scenario: the export tariff is needed too.
     has_pv = answers.get(STEP_PV_BATTERIE, {}).get("has_pv") in ("yes", PLAN)
     gaps = {
         STEP_HAUS: _missing_haus(answers.get(STEP_HAUS, {})),

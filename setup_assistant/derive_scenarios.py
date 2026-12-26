@@ -1,13 +1,4 @@
-"""Comparison scenarios next to the Ist-Szenario (design § 5.5, decision D7).
-
-- „planen“ PV: the reference plus the planned PV system.
-- „planen“ battery: the reference plus the planned battery (and the planned PV, if planned too).
-- With a ``TariffComparisonSet`` (user test environment): its tariffs instead of the next rule.
-- A fixed import price (own price or a catalog tariff that is not dynamic): the reference with
-  the country's dynamic tariff (type defaults ``planning.dynamic_import_tariff_by_land``).
-
-Ids and labels are the assistant's own; ``apply`` replaces only those (``created.scenario_ids``).
-"""
+"""Comparison scenarios next to the Ist-Szenario."""
 from __future__ import annotations
 
 from typing import Any
@@ -16,7 +7,6 @@ from house_config.tariffs_store import USER_EXPORT_CENT_KEY, USER_IMPORT_CENT_KE
 from setup_assistant.comparisons import TariffComparison, TariffComparisonSet
 from setup_assistant.proposal import ORIGIN_ANSWER, ORIGIN_TYPE_DEFAULT, Card, Item, fmt_number
 
-# The card sums up steps PV und Batterie and Strom; it has no single step to go back to.
 STEP_SCENARIOS = "vorschlag"
 REFERENCE_TEXT = "Ihr Haus heute: Hausprofil, vorhandene Anlagen, Ihre Tarife"
 
@@ -24,7 +14,6 @@ REFERENCE_TEXT = "Ihr Haus heute: Hausprofil, vorhandene Anlagen, Ihre Tarife"
 def _settings(reference: dict[str, Any], **changes: Any) -> dict[str, Any]:
     settings = {key: (list(value) if isinstance(value, list) else value) for key, value in reference.items()}
     if "export_tariff_id" in changes:
-        # The reference without PV exports at a fixed 0 Cent; the planned PV brings its tariff.
         settings.pop(USER_EXPORT_CENT_KEY, None)
     settings.update(changes)
     return settings
@@ -59,12 +48,11 @@ def _derive_comparisons(
     comparison: TariffComparisonSet,
     tariff_labels: dict[tuple[str, str], str],
 ) -> tuple[list[dict[str, Any]], list[Item]]:
-    """The present house with each comparison tariff; one that changes nothing is named as such."""
     scenarios: list[dict[str, Any]] = []
     items: list[Item] = []
     for entry in comparison.comparisons:
         if entry.export_tariff_id is not None and not reference.get("pv_system_ids"):
-            continue  # nothing is fed in, so a feed-in tariff changes nothing
+            continue
         used = [tariff_labels.get(("import", entry.import_tariff_id))]
         if entry.export_tariff_id is not None:
             used.append(tariff_labels.get(("export", entry.export_tariff_id)))

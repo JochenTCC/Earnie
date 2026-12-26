@@ -1,9 +1,4 @@
-"""What a re-apply would change against the current configuration (design § 6).
-
-The user may have edited the assistant's objects in the forms since the last „Übernehmen“. Before
-writing again, the page lists per object what would be new, changed or removed; objects the
-assistant did not create never appear, because ``apply`` does not touch them.
-"""
+"""What a re-apply would change against the current configuration."""
 from __future__ import annotations
 
 import json

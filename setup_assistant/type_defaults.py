@@ -1,8 +1,4 @@
-"""Type defaults of the setup assistant (``share/config/setup_type_defaults.json``).
-
-The file is checked against its schema on load: a missing key or a wrong type is an error,
-never a fallback to a value in code.
-"""
+"""Type defaults of the setup assistant (``share/config/setup_type_defaults.json``)."""
 from __future__ import annotations
 
 import json

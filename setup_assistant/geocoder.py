@@ -1,9 +1,6 @@
-"""Place search for the step Haus (design § 5.1, decision D6): Open-Meteo geocoding.
+"""Place search for the step Haus: Open-Meteo geocoding.
 
-Only the typed search text and the country leave the machine. The service finds places and
-many postcodes, not street addresses; the user then corrects the coordinates. No answer from
-the service is a ``GeocoderError`` (the page shows it with the manual coordinate fields), never
-a default position.
+Only the typed search text and the country are sent.
 """
 from __future__ import annotations
 
@@ -94,11 +91,7 @@ class Place:
 
 
 def region_code(land: str, admin1: str | None) -> str | None:
-    """Holiday region code for the geocoder's ``admin1`` name; ``None`` when it is not known.
-
-    Swiss names come as „Kanton Zürich“. The region is optional in the house profile; without
-    it the grid area is chosen by hand.
-    """
+    """Holiday region code for the geocoder's ``admin1`` name; ``None`` when it is not known."""
     if not admin1:
         return None
     name = admin1.strip()
@@ -141,10 +134,7 @@ def _place(item: dict[str, Any], land: str) -> Place | None:
 def search_places(
     query: str, land: str, *, transport: Transport = requests_transport
 ) -> list[Place]:
-    """Places in ``land`` matching ``query``; an empty list when the service knows none.
-
-    Raises ``GeocoderError`` when the service does not answer or answers with an error.
-    """
+    """Places in ``land`` matching ``query``, or an empty list; ``GeocoderError`` when the search fails."""
     text = str(query or "").strip()
     if len(text) < 2:
         raise GeocoderError("Bitte mindestens zwei Zeichen für die Ortssuche eingeben.")
