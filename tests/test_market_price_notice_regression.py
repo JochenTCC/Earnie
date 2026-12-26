@@ -20,7 +20,7 @@ from tests.test_tared_live_market import (  # noqa: F401 — ``live`` is a fixtu
     _Response,
     live,
 )
-from ui import live_mode
+from ui import market_price_notice
 
 AFTERNOON = datetime(2026, 12, 15, 13, 30, tzinfo=TZ)
 QUARTER_HOURLY = {"type": "spot_hourly", "settlement_mtu": "15min"}
@@ -48,13 +48,13 @@ def notices(monkeypatch):
 
     def _render(now: datetime, spec: dict = QUARTER_HOURLY) -> list[tuple[str, str]]:
         shown: list[tuple[str, str]] = []
-        monkeypatch.setattr(live_mode, "live_now", lambda: now)
+        monkeypatch.setattr(market_price_notice, "live_now", lambda: now)
         monkeypatch.setattr(
-            live_mode.config, "get_resolved_runtime_settings", lambda: {"_import_tariff_spec": spec}
+            market_price_notice.config, "get_resolved_runtime_settings", lambda: {"_import_tariff_spec": spec}
         )
-        monkeypatch.setattr(live_mode.st, "warning", lambda text: shown.append(("warning", text)))
-        monkeypatch.setattr(live_mode.st, "error", lambda text: shown.append(("error", text)))
-        live_mode._render_market_price_notice()
+        monkeypatch.setattr(market_price_notice.st, "warning", lambda text: shown.append(("warning", text)))
+        monkeypatch.setattr(market_price_notice.st, "error", lambda text: shown.append(("error", text)))
+        market_price_notice.render_market_price_notice()
         return shown
 
     return _render

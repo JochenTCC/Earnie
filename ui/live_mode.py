@@ -1,8 +1,6 @@
 """Live-Modus: Sunset-Horizont-Anzeige aus main.py-Persistenz (opt-in UI-Simulation)."""
 from __future__ import annotations
 
-from datetime import datetime, timedelta
-
 import streamlit as st
 import pandas as pd
 
@@ -39,6 +37,7 @@ from ui.history_navigation import (
 from ui.help_hint import render_status_with_help
 from ui.ledger_kpi import render_ledger_kpi
 from ui.main_py_sync import MAIN_PY_SYNC_HELP, main_py_sync_status_message
+from ui.market_price_notice import render_market_price_notice
 from ui.runtime_config import reload_runtime_config, simulation_settings_fingerprint
 from ui.sankey import render_live_power_flow
 from ui.support_package import remember_live_soc
@@ -189,42 +188,6 @@ def _render_pv_source_notice(main_state: dict | None) -> None:
         + f"** hat main.py mit {PV_FORECAST_SOURCE_LABELS[substitute]} geplant "
         f"({primary_label} lieferte keine Daten)."
     )
-
-
-def _uses_quarter_hour_prices() -> bool:
-    """Import or export tariff of the live scenario is settled per quarter-hour exchange price."""
-    settings = config.get_resolved_runtime_settings() or {}
-    specs = (settings.get("_import_tariff_spec"), settings.get("_export_tariff_spec"))
-    return any(
-        spec and spec.get("type") == "spot_hourly" and spec.get("settlement_mtu") != "60min"
-        for spec in specs
-    )
-
-
-def _render_market_price_notice() -> None:
-    """Warn when the exchange prices are missing or only hourly (source outage)."""
-    from runtime_store import market_price_status as mps
-
-    status = mps.load_status()
-    problem = mps.current_problem(status, live_now())
-    if problem == mps.PROBLEM_UNAVAILABLE:
-        st.error(
-            "**Keine Börsenstrompreise:** ENTSO-E, Energy-Charts und aWATTar liefern keine Preise. "
-            "Earnie kann gerade nicht neu planen."
-        )
-    elif problem == mps.PROBLEM_MISSING:
-        since = datetime.fromisoformat(status["missing_from"])
-        st.warning(
-            f"**Börsenstrompreise unvollständig:** Ab {since:%d.%m. %H:%M} Uhr fehlen die Preise. "
-            "Earnie plant dort mit geschätzten Preisen und fragt weiter nach."
-        )
-    elif problem == mps.PROBLEM_HOURLY and _uses_quarter_hour_prices():
-        until = datetime.fromisoformat(status["hourly_last"]) + timedelta(minutes=15)
-        st.warning(
-            f"**Nur Stundenpreise bis {until:%d.%m. %H:%M} Uhr:** ENTSO-E und Energy-Charts liefern "
-            "nicht alle Viertelstundenpreise. Earnie rechnet ersatzweise mit den Stundenpreisen von "
-            "aWATTar und fragt weiter nach."
-        )
 
 
 _ECHO_LIMIT_LABELS = {
@@ -468,7 +431,7 @@ def _live_optimization_prepare_fragment(current_soc: float) -> None:
     reload_runtime_config()
     current_slot = optimization_schedule.quarter_hour_slot_key()
     main_state = run_state.load_run_state()
-    _render_market_price_notice()
+    render_market_price_notice()
     _render_pv_source_notice(main_state)
     _render_ess_limit_echo_notice(main_state)
     snapshot = load_live_display_snapshot()
