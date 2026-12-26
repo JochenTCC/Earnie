@@ -191,6 +191,13 @@ def test_curves_have_the_data_of_the_real_altair_chart():
     assert len({trace.line.color for trace in figure.data}) == 2
 
 
+def test_the_page_gets_the_curves_with_the_separators_of_the_viewer():
+    form = Page(lambda: st.altair_chart(_curves(web_altair), width="stretch"))
+    chart = _node(form, "chart")["chart"]
+    assert [trace["name"] for trace in chart["data"]] == ["Fix", "Spot"]
+    assert len(chart["layout"]["separators"]) == 2
+
+
 def test_chart_forms_that_are_not_covered_are_refused():
     with pytest.raises(NotImplementedError, match="interpolate"):
         web_altair.Chart(FRAME).mark_line(interpolate="basis")

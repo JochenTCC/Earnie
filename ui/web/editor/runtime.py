@@ -244,9 +244,11 @@ class Elements(Tables):
         self._add("chart", chart={"data": figure.data, "layout": figure.layout})
 
     def altair_chart(self, chart: Any, *, width: Any = None) -> None:
+        from ui.number_format import localized_figure  # takes `st`: only after the worker has put it in place
+
         if not isinstance(chart, altair.Chart):
             raise NotImplementedError(f"st.altair_chart: {type(chart).__name__}")
-        self.plotly_chart(chart.figure(), width=width)
+        self.plotly_chart(localized_figure(chart.figure()), width=width)
 
     # --- containers -------------------------------------------------------------------------
 

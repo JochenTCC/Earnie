@@ -73,8 +73,6 @@ class Chart:
         return self
 
     def figure(self) -> Figure:
-        from ui.number_format import plotly_separators  # takes `st`: only after the worker has put it in place
-
         if self._shape is None or self._channels is None:
             raise NotImplementedError("altair: a chart without mark_line() and encode()")
         x, y, color = self._channels
@@ -94,7 +92,7 @@ class Chart:
                 line={"shape": self._shape, "color": colors[number % len(colors)], "width": 2},
             ))
         figure.update_layout(
-            height=340, margin={"l": 10, "r": 10, "t": 10, "b": 10}, hovermode="x unified", separators=plotly_separators(),
+            height=340, margin={"l": 10, "r": 10, "t": 10, "b": 10}, hovermode="x unified",
             showlegend=True, legend={"orientation": "h", "y": 1.02, "yanchor": "bottom", "x": 0},
         )
         figure.update_xaxes(title=x.title, range=x.scale.domain)
