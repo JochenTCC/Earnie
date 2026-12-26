@@ -16,12 +16,7 @@ def clip_results_to_period(
     start: pd.Timestamp | str,
     end: pd.Timestamp | str,
 ) -> pd.DataFrame:
-    """
-    Keep slots in ``[start 00:00, end+1 00:00)`` — every QH slot of the end day.
-
-    Sunrise / fixed_24h book windows may spill before ``start`` or after ``end``;
-    those stub months must not receive monthly fees.
-    """
+    """Slots in ``[start 00:00, end+1 00:00)``; an empty frame is returned as is."""
     if df.empty:
         return df
     start_ts = _naive_ts(start).normalize()

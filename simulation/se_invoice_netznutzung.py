@@ -1,4 +1,4 @@
-"""Netznutzung section of the SE invoice markdown (split from se_invoice_markdown)."""
+"""Netznutzung section of the SE invoice markdown."""
 from __future__ import annotations
 
 from collections.abc import Callable
@@ -17,14 +17,14 @@ from simulation.se_invoice_format import (
 
 @dataclass(frozen=True)
 class InvoiceGridFee:
-    """Grid fee of a scenario as the invoice needs it, resolved by Earnie-TarEd (since P3b)."""
+    """Grid fee of a scenario as the invoice needs it, resolved by Earnie-TarEd."""
 
     base_cent_kwh: float
     rule_labels: dict[str, str]  # rule ID → label, in catalog order
-    skipped: list[dict[str, str]]  # {"id", "reason"} of rules not applied
-    work: Callable[[datetime], tuple[float, str | None]]  # net cent and rule ID per slot
-    parts: tuple[tuple[str, float], ...] = ()  # label and net cent of the per-kWh components, in k_act too
-    fixed: tuple[GridFixedPart, ...] = ()  # fixed yearly amounts, never in k_act
+    skipped: list[dict[str, str]]  # {id, reason} of rules not applied
+    work: Callable[[datetime], tuple[float, str | None]]  # slot → (net [ct/kWh], rule ID)
+    parts: tuple[tuple[str, float], ...] = ()  # (label, net [ct/kWh]) of the per-kWh components
+    fixed: tuple[GridFixedPart, ...] = ()  # fixed yearly amounts
 
 
 def _skipped_reason(skipped) -> str:
@@ -34,7 +34,6 @@ def _skipped_reason(skipped) -> str:
 
 
 def _grid_fee_from_params(params: dict | None) -> InvoiceGridFee | None:
-    """Grid fee of the scenario's Earnie-TarEd pricing reference (``None`` without ``netznutzung``)."""
     from data.tared_slot_prices import TARED_PRICING_KEY, grid_fee, pricing_context
 
     if not isinstance(params, dict):
@@ -64,11 +63,6 @@ def _netznutzung_ap_gross_cent(
     ap_net_cent: float,
     import_spec: dict | None,
 ) -> float:
-    """Arbeitspreis Cent/kWh wie in k_act: netto plus USt laut Bezugstarif.
-
-    The grid fee is always net, so VAT applies whether the supplier price is
-    quoted gross (``prices_include_vat``) or net.
-    """
     if ap_net_cent <= 0.0:
         return 0.0
     spec = import_spec if isinstance(import_spec, dict) else {}
@@ -78,8 +72,6 @@ def _netznutzung_ap_gross_cent(
 
 @dataclass(frozen=True)
 class _NetznutzungComponent:
-    """Ein Preisbestandteil (Basis oder Zeitregel) des Netz-Arbeitspreises."""
-
     label: str
     ap_net_cent: float
     import_kwh: float
@@ -92,7 +84,6 @@ def _netznutzung_components(
     grid_fee: InvoiceGridFee | None,
     import_spec: dict | None,
 ) -> list[_NetznutzungComponent]:
-    """Netzbezug je Slot × (zeitabhängiger) brutto-Arbeitspreis, gruppiert je Regel."""
     if grid_fee is None or df.empty or "import_kwh" not in df.columns:
         return []
     kwh_by_key: dict[str, float] = {}
@@ -127,7 +118,6 @@ def _netz_part_lines(
     grid_fee: InvoiceGridFee | None,
     import_spec: dict | None,
 ) -> list[_NetznutzungComponent]:
-    """Netzbezug × brutto je kWh-Bestandteil neben dem Arbeitspreis (Netzverlust, Abgaben)."""
     if grid_fee is None or df.empty or "import_kwh" not in df.columns:
         return []
     import_kwh = float(df["import_kwh"].fillna(0.0).clip(lower=0.0).sum())
@@ -155,7 +145,6 @@ def _netznutzung_section_lines(
     month_count: int,
     capacity: CapacityResult | None = None,
 ) -> list[str]:
-    """Separate Netznutzung block (Arbeitspreis breakout, per-kWh parts, fixed amounts, capacity)."""
     capacity = capacity or CapacityResult()
     lines = [
         "## Netznutzung",
@@ -232,7 +221,6 @@ def _netznutzung_section_lines(
 
 
 def _capacity_lines(capacity: CapacityResult) -> list[str]:
-    """Month table of the capacity charge, plus entries left out or not convex."""
     lines: list[str] = []
     if capacity.months:
         lines.extend(

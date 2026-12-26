@@ -1,4 +1,3 @@
-# simulation_engine.py
 from __future__ import annotations
 
 import logging
@@ -104,7 +103,7 @@ from simulation.engine_scenario import (  # noqa: F401  (re-exported)
 
 logger = logging.getLogger(__name__)
 
-# SE result attribute: D9 lines "car → wallbox" of the run (multi-EV M4).
+# SE result attribute: car → wallbox lines of the run
 EV_WALLBOX_ATTR = "ev_wallbox_assignment"
 
 
@@ -118,7 +117,6 @@ EV_WALLBOX_ATTR = "ev_wallbox_assignment"
 
 
 def _ready_hour_for_date(target_date: date) -> int:
-    """ready_by_hour am Fenster-Ende (Wochentag/Wochenende des Abfahrtstags)."""
     consumer = _charging_schedule_consumer()
     if not consumer:
         return 0
@@ -129,11 +127,7 @@ def _ready_hour_for_date(target_date: date) -> int:
 
 
 def window_anchor_for_date(target_date: date) -> datetime:
-    """
-    Endzeitpunkt des 24h-Optimierungsfensters.
-    Mit E-Auto-Ladeplan: ready_by_hour am Abfahrtstag (z. B. 07:00).
-    Ohne Ladeplan: Mitternacht des Folgetags (= Kalendertag 00–23 Uhr).
-    """
+    """Ende des 24h-Fensters: ready_by-Stunde am Tag mit E-Auto-Ladeplan, sonst Mitternacht des Folgetags."""
     if _charging_schedule_consumer():
         ready_h = _ready_hour_for_date(target_date)
         return datetime.combine(target_date, time(hour=ready_h))
@@ -178,15 +172,7 @@ def list_sunrise_step_anchors(
     cache: HistoricalDataCache,
     scenario_params: dict,
 ) -> list[datetime]:
-    """
-    ready_by anchors whose sunrise books chain over ``[start 00:00, end+1 00:00)``.
-
-    A sunrise book ends at the sunrise of its anchor's calendar date
-    (``resolve_ready_by_sunrise_step``), so the chain needs the anchors dated
-    ``start`` … ``end+1``: the first book starts at SA(start−1), the last ends at
-    SA(end+1); the spill outside the period is clipped when the log is written.
-    Books without logged load are skipped, as in ``list_simulation_anchors``.
-    """
+    """ready_by anchors dated ``start`` to ``end+1``; books without logged load are left out."""
     from simulation.backtesting_horizon import naive_backtesting_slot
 
     cache.load()
@@ -207,7 +193,6 @@ def list_sunrise_step_anchors(
 
 
 def _assert_unique_book_slots(timestamps: list[datetime]) -> None:
-    """Sunrise books chain without overlap; a repeated slot means double booking."""
     from simulation.backtesting_horizon import naive_backtesting_slot
 
     seen: set[datetime] = set()
@@ -230,8 +215,6 @@ def _assert_unique_book_slots(timestamps: list[datetime]) -> None:
 
 @dataclass(frozen=True)
 class _SimulationRunInit:
-    """Szenario-abgeleitete Laufparameter und die aktiven Solver-Overrides."""
-
     battery_params: dict | list[dict]
     flexible_consumers: list
     feed_in_settings: feed_in_prices.FeedInSettings
@@ -241,8 +224,6 @@ class _SimulationRunInit:
 
 @dataclass(frozen=True)
 class _AnchorRunConfig:
-    """Über alle Fenster konstante Eingaben eines ``run_simulation``-Laufs."""
-
     horizon_mode: str
     cache: HistoricalDataCache
     prices_df: pd.DataFrame
@@ -257,8 +238,6 @@ class _AnchorRunConfig:
 
 
 class _AnchorStepResult(NamedTuple):
-    """Ergebnis eines Anker-Fensters aus ``_simulate_anchor_step``."""
-
     chart_rows: list[dict]
     matrix: list[dict]
     meta: dict
@@ -273,7 +252,6 @@ def _total_simulation_hours(
     scenario_params: dict,
     horizon_mode: str,
 ) -> float:
-    """Fortschritts-Gesamtstunden: Sunrise-Buchungsschritte bzw. 24h je Anker."""
     if horizon_mode != SUNRISE_WINDOW:
         return len(anchors) * BACKTESTING_STEP_HOURS
     return wall_hours_from_slots(
@@ -289,7 +267,6 @@ def _init_simulation_run(
     scenario_params: dict,
     horizon_mode: str,
 ) -> _SimulationRunInit:
-    """Batterie-/Flex-Parameter, CBC-Overrides und Fortschrittsbasis des Laufs."""
     battery_params = _scenario_to_battery_params(scenario_params)
     flexible_consumers = _flexible_consumers_from_scenario(scenario_params)
     feed_in_settings = config.get_backtesting_feed_in_settings(
@@ -310,7 +287,6 @@ def _init_simulation_run(
 
 
 def _reset_simulation_run(solver_tokens: tuple) -> None:
-    """Setzt die für den Lauf gesetzten CBC-/Solver-Overrides zurück."""
     gap_token, limit_token, solver_token = solver_tokens
     reset_cbc_gap_rel_override(gap_token)
     reset_cbc_strict_time_limit_override(limit_token)
@@ -326,7 +302,6 @@ def _collect_critical_snapshot(
     plausibility_ok: bool,
     window_initial_soc: float,
 ) -> None:
-    """Hängt bei Toleranzverletzung oder neuem CBC-Event einen Fenster-Snapshot an."""
     events_after = count_cbc_events() if cfg.collect_cbc else 0
     new_cbc_events = (
         list_cbc_events()[events_before:events_after]
@@ -364,7 +339,6 @@ def _process_anchor_window(
     import_peak_by_month: dict[str, float],
     hp_store_kwh: dict[str, float],
 ) -> _AnchorStepResult:
-    """Simuliert ein Anker-Fenster inkl. Plausibilitätsprüfung und Snapshot-Sammlung."""
     if cfg.collect_cbc:
         set_cbc_milp_context(window_anchor=pd.Timestamp(anchor).isoformat())
     window_initial_soc = sim_soc
@@ -423,7 +397,6 @@ def _finalize_simulation_result(
     all_timestamps: list[datetime],
     flexible_consumers: list,
 ) -> pd.DataFrame:
-    """Baut das Ergebnis-DataFrame (Verbrauch, Kosten, SoC, Steuerbefehl) des Laufs."""
     consumption_columns = _consumption_kw_columns_from_chart_rows(
         all_chart_rows,
         flexible_consumers,
@@ -457,7 +430,6 @@ def _finalize_simulation_result(
     )
     df_res.index.name = "ts"
     if any(SLOT_LIMIT_KEY in row for row in all_chart_rows):
-        # Planned with an import cap: the plan's limit and cause per booked slot (P6c).
         df_res[SLOT_LIMIT_KEY] = [row.get(SLOT_LIMIT_KEY, float("nan")) for row in all_chart_rows]
         df_res[SLOT_CAUSE_KEY] = [row.get(SLOT_CAUSE_KEY) for row in all_chart_rows]
     return df_res
@@ -477,18 +449,7 @@ def run_simulation(
     snapshot_collector: list[dict] | None = None,
     plan_forecast: tuple[str, ...] | None = None,
 ) -> tuple[pd.DataFrame, PlausibilityReport, list[dict]]:
-    """
-    Simuliert historische Verbrauchsdaten mit Flex-Optimierung.
-
-    horizon_mode:
-      - fixed_24h: [Anker−24h, Anker), SOC frei am Fensterende (E-Auto-Anker)
-      - sunrise_window: lückenlose Sonnenaufgang-Kette, je Tag start…end+1 Book
-        [SA₁, SA₂) aus MILP SA₀→SA₂; SoC-Kette an den Sonnenaufgängen
-
-    plan_forecast: Forecast-Modus (internal doc ``se-forecast-mode``), die genannten Eingaben
-    plant der MILP auf Prognosen, gebucht wird immer auf Ist-Werten. ``price_resources`` wirken
-    dann nur auf den Plan. ``None`` = Plan und Buchung auf derselben Matrix.
-    """
+    """Simulate the period; returns (slot DataFrame, plausibility report, CBC events)."""
     horizon_mode = parse_horizon_mode(horizon_mode)
     if horizon_mode == SUNRISE_WINDOW:
         geo_params_from_scenario(scenario_params)
@@ -556,7 +517,6 @@ def _simulation_run_anchors(
     scenario_params: dict,
     horizon_mode: str,
 ) -> list:
-    """Anker des Laufs je Horizont-Modus; ohne Verbrauchsfenster ein ValueError."""
     if horizon_mode == SUNRISE_WINDOW:
         anchors = list_sunrise_step_anchors(start, end, cache, scenario_params)
     else:
@@ -578,7 +538,6 @@ def _build_forecast_planner(
     feed_in_settings,
     price_resources: BacktestingPriceResources | None,
 ):
-    """Forecast-Planer (nur im Sonnenaufgang-Modus)."""
     if horizon_mode != SUNRISE_WINDOW:
         raise ValueError(f"Forecast-Modus erfordert horizon_mode={SUNRISE_WINDOW}.")
     from simulation.forecast_mode import ForecastPlanner
@@ -601,7 +560,6 @@ def _run_anchor_loop(
     plausibility: PlausibilityReport,
     on_progress,
 ) -> tuple[list[dict], list[datetime], float]:
-    """Simuliert alle Anker-Fenster nacheinander; SoC und Speicherstände laufen mit."""
     scenario_params = cfg.scenario_params
     hours_done = 0
     sim_soc = initial_soc
@@ -635,16 +593,13 @@ def _run_anchor_loop(
 
 
 def _attach_run_attrs(df_res: pd.DataFrame, sim_soc: float, scenario_params: dict) -> None:
-    """End-SoC und Wallbox-Zuordnung als DataFrame-Attribute des Laufs."""
     df_res.attrs[RUN_END_SOC_ATTR] = float(sim_soc)
     ev_lines = scenario_ev_wallbox_lines(scenario_params)
     if ev_lines:
-        # D9: which car charged where (multi-EV M4); the same for the whole run.
         df_res.attrs[EV_WALLBOX_ATTR] = ev_lines
         logger.info("Simulation: Wallbox-Zuordnung (D9): %s", "; ".join(ev_lines))
 
 
-# Re-Exports für API-Stabilität (from simulation.engine import ...)
 __all__ = [
     "CONSUMPTION_TOLERANCE_KWH",
     "CONSUMPTION_TOLERANCE_REL",

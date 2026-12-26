@@ -15,14 +15,7 @@ def resolve_hourly_baseload_kw(
     total_load: list[float],
     hourly_flex_kw: list[float],
 ) -> tuple[list[float], float]:
-    """
-    Slotweise Grundlast (kW), sodass Summe Grundlast + Summe Flex == Summe Total.
-
-    Pro Slot: max(0, Total − Flex). Liegt Flex in einem Slot über Total,
-    wird die Differenz über die übrigen Slots verteilt (Skalierung).
-
-    Returns ``(baseload_kw_list, baseload_kwh)`` with energy scaled by ``DEFAULT_DT_H``.
-    """
+    """(Grundlast [kW] je Slot, Summe [kWh]); Summe = Total − Flex. Ungleiche Längen werfen."""
     from optimizer.slot_duration import DEFAULT_DT_H, energy_kwh_from_kw
 
     if len(total_load) != len(hourly_flex_kw):
@@ -80,12 +73,7 @@ def baseload_kwh_from_chart_rows(
     *,
     flexible_consumers: list | None = None,
 ) -> float:
-    """
-    Summiert Grundlast über Simulationszeilen.
-
-    Mit ``flexible_consumers`` werden known-Generic-Spalten nach Chart-1-Peel
-    mitgezählt (alles außer reservierten und Flex-Spalten).
-    """
+    """Grundlast [kWh] über die Zeilen; mit ``flexible_consumers`` inkl. Spalten ohne Flex-Bezug."""
     from optimizer.slot_duration import DEFAULT_DT_H, energy_kwh_from_kw
 
     if not rows:

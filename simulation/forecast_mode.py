@@ -22,7 +22,7 @@ PLAN_ALL = (PLAN_PRICE, PLAN_PV, PLAN_LOAD)
 
 
 def parse_plan_forecast(raw: str | None) -> tuple[str, ...] | None:
-    """``None``: no forecast mode. ``""``: the mode without forecasts, plan equals actuals."""
+    """``None`` → no forecast mode; else the named inputs as tuple, empty for none; unknown raises."""
     if raw is None:
         return None
     names = [name.strip().lower() for name in str(raw).split(",") if name.strip()]
@@ -35,7 +35,6 @@ def parse_plan_forecast(raw: str | None) -> tuple[str, ...] | None:
 
 
 def _temperature_at(temperature: pd.Series, stamp: pd.Timestamp) -> float | None:
-    """Archive air temperature at ``stamp`` (first of a repeated autumn hour); None if absent."""
     if stamp not in temperature.index:
         return None
     value = temperature.loc[stamp]
@@ -45,11 +44,7 @@ def _temperature_at(temperature: pd.Series, stamp: pd.Timestamp) -> float | None
 
 
 class PvForecastSource:
-    """PV as forecast 24 h earlier, scaled per calendar month to the booked PV's total.
-
-    The archived forecasts sit about 10 % below the archive that gets booked, even without
-    lead time, so a raw series would mostly measure that bias (spec § 3.3).
-    """
+    """PV as forecast 24 h earlier, scaled per calendar month to the booked PV's total."""
 
     def __init__(self, scenario_params: dict, cache: HistoricalDataCache) -> None:
         from data.modeled_climate import ModeledClimateContext
@@ -61,15 +56,10 @@ class PvForecastSource:
 
     @staticmethod
     def _slot_kw(wm2: pd.Series, hour: pd.Timestamp, temperature: pd.Series, system) -> float:
-        """PV kW of slot hour ``h`` as the booked PV (``OpenMeteoClimateBundle.pv_kw_at``):
-        GTI stamped ``h + 1`` (mean of the preceding hour) with the air temperature stamped
-        ``h``. NaN where the run is not archived."""
         from data.open_meteo_solar_archive import irradiance_wm2_to_pv_kw
 
         following = hour + pd.Timedelta(hours=1)
         if following not in wm2.index:
-            # Last hour of the window or the hour before the skipped spring hour: night,
-            # as in the archive; a missing run stays NaN.
             return float("nan") if pd.isna(wm2.loc[hour]) else 0.0
         value = wm2.loc[following]
         if pd.isna(value):
@@ -86,7 +76,6 @@ class PvForecastSource:
             fetch_hourly_tilted_irradiance_day1_forecast_wm2_series,
         )
 
-        # Same PV model and stamps as the booked PV (SUSI P3b): air temperature from the archive.
         temperature = self._climate.archive_temperature_c(first.year)
         total: pd.Series | None = None
         for system in self._climate.pv_systems:
@@ -100,7 +89,6 @@ class PvForecastSource:
                 timezone=self._climate.timezone,
                 horizon=self._climate.horizon,
             )
-            # The hour repeated in autumn shows up twice on the wall clock; the slots know one.
             wm2 = wm2[~wm2.index.duplicated(keep="first")]
             kw = pd.Series(
                 [
@@ -122,7 +110,6 @@ class PvForecastSource:
             first = date(year, month, 1)
             last = (first + timedelta(days=32)).replace(day=1) - timedelta(days=1)
             raw = self._raw_month_kw(first, last)
-            # The hour repeated in autumn shows up twice on the wall clock; the slots know one.
             raw = raw[~raw.index.duplicated(keep="first")]
             archived = raw.dropna()
             actual_kwh = sum(
@@ -148,7 +135,6 @@ class PvForecastSource:
         for slot in slot_datetimes:
             hour = pd.Timestamp(slot).floor("h")
             if hour.tz_localize(self._climate.timezone, ambiguous=True, nonexistent="NaT") is pd.NaT:
-                # The spring gap has no forecast hour: hold the last hour before the clock jumps.
                 hour -= pd.Timedelta(hours=1)
             value = self._month_kw(slot.year, slot.month).get(hour)
             if value is None or pd.isna(value):
@@ -165,11 +151,7 @@ def load_deviation_kw(
     scenario_params: dict,
     cache: HistoricalDataCache,
 ) -> list[float]:
-    """Baseload from the profile minus the booked baseload; overlays and fixed load stay.
-
-    Zero for a house whose baseload is the profile already (flat or monthly): it has no
-    deviation to plan on (spec § 3.2).
-    """
+    """Forecast baseload minus booked baseload [kW] per slot."""
     from data.modeled_climate import ModeledClimateContext
     from house_config.planning_flex_bridge import (
         PROFILE_SPEC,

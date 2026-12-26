@@ -73,7 +73,6 @@ def _tariff_line(spec: dict | None, *, kind: str) -> str:
 
 
 def _mean_tariff_cent(price: pd.Series, month_key: str | None = None) -> float | None:
-    """Arithmetic mean of hourly tariff prices over all hours (month or full period)."""
     if price.empty:
         return None
     subset = price if month_key is None else price.loc[_month_mask(price, month_key)]
@@ -279,8 +278,6 @@ def _hinweise_lines(*, has_netznutzung_ap: bool) -> list[str]:
 
 @dataclass(frozen=True)
 class _InvoiceYearContext:
-    """Monatsreihen und Jahreswerte einer Fake-Jahresrechnung."""
-
     months: list[str]
     import_cost: pd.Series
     export_earn: pd.Series
@@ -318,7 +315,6 @@ def _build_invoice_year_context(
     grid_fee: InvoiceGridFee | None,
     capacity: CapacityResult,
 ) -> _InvoiceYearContext:
-    """Monatsreihen plus Jahressummen, Netznutzungs-AP und Gesamtbetrag."""
     (
         import_cost,
         export_earn,
@@ -376,7 +372,6 @@ def _invoice_summary_lines(
     ctx: _InvoiceYearContext,
     fees: ScenarioFeeBreakdown,
 ) -> list[str]:
-    """Jahresübersicht plus Netznutzungs-Abschnitt, sofern ein AP gesetzt ist."""
     lines: list[str] = []
     lines.extend(
         _year_summary_lines(
@@ -413,7 +408,6 @@ def _invoice_summary_lines(
 
 
 def _invoice_month_table_lines(ctx: _InvoiceYearContext) -> list[str]:
-    """Monatstabellen für Bezug und Einspeisung."""
     lines: list[str] = []
     lines.extend(
         _energy_table_lines(
@@ -444,7 +438,6 @@ def _invoice_catalog_lines(
     import_spec: dict | None,
     export_spec: dict | None,
 ) -> list[str]:
-    """Katalogparameter-Tabellen für Bezug und Einspeisung."""
     lines: list[str] = []
     lines.extend(
         _catalog_table_lines(
@@ -475,14 +468,7 @@ def render_scenario_invoice_markdown(
     grid_fee: InvoiceGridFee | None = None,
     capacity: CapacityResult | None = None,
 ) -> str:
-    """Build one German fake-Jahresrechnung markdown body.
-
-    ``booked_consumption`` is this result's ``booked_consumption_totals`` entry —
-    the same source as SE Gesamtkosten Jahres Verbrauch / Speicher-Standby.
-
-    ``grid_fee`` is the house-profile grid fee resolved by Earnie-TarEd (``InvoiceGridFee``).
-    When set, Jahr splits Lieferant vs Netznutzung (same Gesamt; AP already in k_act).
-    """
+    """Build one German fake-Jahresrechnung markdown body."""
     ctx = _build_invoice_year_context(
         df,
         fees=fees,
@@ -531,7 +517,6 @@ _MAX_LABEL_CHARS = 80
 
 
 def _invoice_filename(label: str, scenario_id: str, used: set[str]) -> str:
-    """Label plus id, unique in the run also where the file system ignores the case."""
     stem = f"{_safe_filename(label)[:_MAX_LABEL_CHARS]}__{_safe_filename(scenario_id)}"
     name = f"{stem}{INVOICE_SUFFIX}"
     number = 2
@@ -543,11 +528,6 @@ def _invoice_filename(label: str, scenario_id: str, used: set[str]) -> str:
 
 
 def _remove_old_invoices(invoice_dir: str, written: list[str]) -> None:
-    """Delete the invoices earlier runs left; ``written`` holds the paths of this run.
-
-    Compares files, not names: where the file system ignores the case, a file written as
-    ``Haus…`` keeps its old name ``haus…``; elsewhere ``haus…`` is an old invoice.
-    """
     for name in os.listdir(invoice_dir):
         if not name.endswith(INVOICE_SUFFIX):
             continue
@@ -575,14 +555,7 @@ def write_se_invoices(
     booked_consumption_by_scenario: dict[str, dict],
     capacity_by_scenario: dict[str, CapacityResult],
 ) -> list[str]:
-    """Write one markdown invoice per result scenario under ``log_dir/invoices/``.
-
-    The folder then holds the invoices of this run only.
-
-    ``booked_consumption_by_scenario`` (``booked_consumption_by_result``) feeds
-    Verbrauch (Info) / Speicher-Standby — same values as SE Gesamtkosten.
-    ``capacity_by_scenario`` (``capacity_by_result``) is the same source as the SE summary.
-    """
+    """Write one markdown invoice per result under ``log_dir/invoices/``, removing old ones; returns paths."""
     missing = [sid for sid in results if sid not in booked_consumption_by_scenario]
     if missing:
         raise ValueError(

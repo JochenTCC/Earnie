@@ -1,10 +1,4 @@
-"""Which SE references a run computes: the three boxes on the run page plus the hidden L2.
-
-Boxes (``--references``): ``historical`` (Live without PV and storage, one series),
-``l0`` (Referenz ohne Speicher, per scenario), ``l1`` (vendor-mode battery, per scenario).
-L2 (Standard-Regeln) only with ``rule_reference``; it always runs with L0 and L1, since the
-ladder headline needs L0, L2 and L3. The optimized scenarios, Live among them, always run.
-"""
+"""Which SE references a run computes."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -21,9 +15,9 @@ REF_HISTORICAL = "historical"
 REF_L0 = "l0"
 REF_L1 = LADDER_L1
 SELECTABLE_REFERENCES = (REF_HISTORICAL, REF_L0, REF_L1)
-# Value of ``--references`` for no box ticked.
+# --references value for no selection
 NO_REFERENCES = "none"
-# ``--references`` when the flag is left out: Historisch and Referenz ohne Speicher, as before.
+# default of --references
 DEFAULT_REFERENCES = (REF_HISTORICAL, REF_L0)
 REFERENCE_LABELS = {
     REF_HISTORICAL: "Historisch",
@@ -61,7 +55,7 @@ def format_references(references: tuple[str, ...] | list[str]) -> str:
 def effective_references(
     references: tuple[str, ...] | list[str], *, rule_reference: bool
 ) -> tuple[str, ...]:
-    """The boxes plus what L2 needs: with ``rule_reference`` L0 and L1 always run."""
+    """The selected references in canonical order; with ``rule_reference`` also L0 and L1."""
     chosen = set(references)
     if rule_reference:
         chosen |= {REF_L0, REF_L1}
@@ -70,15 +64,7 @@ def effective_references(
 
 @dataclass(frozen=True)
 class ReferencePlan:
-    """Everything a run computes besides the optimized scenarios.
-
-    ``reference_by_scenario``: scenario → its L0 result id (empty without L0).
-    ``l0_specs``: L0 series to produce, Historisch included when it runs, as
-    ``(ref_id, params, label)``. ``l1_by_scenario``: scenario → its L1 result id.
-    ``ladder_by_scenario``: L1 and L2 per scenario, only with ``rule_reference``.
-    ``l0_sharing`` / ``l1_sharing``: which of those series are computed and which are booked
-    from another tariff's flows (``simulation.reference_dedup``).
-    """
+    """Everything a run computes besides the optimized scenarios."""
 
     references: tuple[str, ...]
     rule_reference: bool
@@ -127,11 +113,7 @@ def plan_references(
     historical_label: str,
     scenario_labels: dict[str, str] | None = None,
 ) -> ReferencePlan:
-    """Plan the references of a run.
-
-    ``all_scenarios``: what the L0 plan sees (Live and every active scenario, so a narrowed
-    run keeps its L0); ``scenarios``: the ones that run.
-    """
+    """Plan the references of a run; returns the ``ReferencePlan``."""
     from simulation.reference_ladder import plan_ladder_reference_tasks
 
     refs = effective_references(references, rule_reference=rule_reference)

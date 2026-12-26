@@ -1,4 +1,4 @@
-"""Formatting and monthly series helpers of the SE invoice markdown (split from se_invoice_markdown)."""
+"""Formatting and monthly series helpers of the SE invoice markdown."""
 from __future__ import annotations
 
 import re

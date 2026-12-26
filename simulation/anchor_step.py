@@ -1,4 +1,7 @@
-"""Per-anchor backtesting simulation step helpers."""
+"""Per-anchor backtesting simulation step helpers.
+
+Patch point: ``simulation.engine.simulate_horizon``, looked up at call time.
+"""
 from __future__ import annotations
 
 from collections.abc import Mapping
@@ -45,7 +48,6 @@ def _flexible_consumers_from_scenario(scenario_params: dict | None) -> list:
 
 
 def _simulate_horizon(*args, **kwargs):
-    """Resolve via engine facade so tests can patch ``simulation.engine.simulate_horizon``."""
     from simulation import engine as eng
 
     return eng.simulate_horizon(*args, **kwargs)
@@ -58,7 +60,6 @@ def _apply_backtesting_step(
     *,
     horizon_mode: str,
 ) -> tuple[list[dict], list[dict]]:
-    """Schneidet Chart-Zeilen auf den gebuchten Sunrise-/fixed-Schritt zu."""
     if horizon_mode == FIXED_24H:
         return chart_rows, matrix
     raw_slots = meta.get("step_slot_datetimes", [])
@@ -86,17 +87,9 @@ def _stash_sunrise_full_horizon_flex(
     full_chart_rows: list[dict],
     flexible_consumers: list,
 ) -> None:
-    """
-    Stash full-horizon flex for plausibility; fail loud on flex outside the book.
-
-    The MILP binds every flex consumer to the book [SA₁, SA₂) (explicit
-    ``flex_indices``), so the SA₀→SA₁ part and the trailing SA₂ slot carry no
-    flex. Energy there would never reach the booked series.
-    """
     from simulation.plausibility import PLAUSIBILITY_HP_COP_KEY, plausibility_flex_kwh
 
     book = {naive_backtesting_slot(slot) for slot in meta["step_slot_datetimes"]}
-    # The heat pump's window COP is the year model's over the book, like the book reference.
     book_rows = [row for row in full_chart_rows if naive_backtesting_slot(row["slot_datetime"]) in book]
     delivered = plausibility_flex_kwh(
         _delivered_flex_kwh_from_rows(full_chart_rows, flexible_consumers=flexible_consumers),
@@ -129,11 +122,6 @@ def _stash_sunrise_full_horizon_flex(
 def _stash_heat_pump_cop(
     meta: dict, matrix: list[dict], flexible_consumers: list, scenario_params: dict
 ) -> None:
-    """Slot COP and model electricity of each SE heat pump store for the plausibility check.
-
-    The MILP books a heat pump's heat with the slot's COP (SUSI P7); the check converts the
-    delivered heat back to book electricity with the year model's COP (``plausibility_flex_kwh``).
-    """
     from simulation.plausibility import PLAUSIBILITY_HP_COP_KEY
 
     pumps = [consumer for consumer in flexible_consumers if is_thermal_flex_consumer(consumer)]
@@ -160,8 +148,6 @@ def _stash_heat_pump_cop(
 
 @dataclass
 class _AnchorWindowPlan:
-    """Fenster-Matrix plus MILP-Anker- und Book-Parameter eines Backtesting-Schritts."""
-
     matrix: list[dict]
     meta: dict
     matrix_full: list[dict] | None
@@ -185,7 +171,6 @@ def _build_anchor_window_plan(
     feed_in_settings: feed_in_prices.FeedInSettings,
     price_resources: BacktestingPriceResources | None,
 ) -> _AnchorWindowPlan:
-    """Fenstermatrix und Ankerparameter für fixed_24h bzw. sunrise_window."""
     disable_soc_anchor = config.get_backtesting_disable_horizon_soc_anchor()
     commit_hours = config.get_backtesting_commit_hours()
     if horizon_mode != SUNRISE_WINDOW:
@@ -217,8 +202,6 @@ def _build_anchor_window_plan(
         price_resources=price_resources,
     )
     matrix = list(matrix_full)
-    # Product path: full SA₀→SA₂ MILP, book [SA₁, SA₂), SoC hold at SA₁ start.
-    # Initial SoC at SA₀: use carry-in (equality at SA₁ keeps night net-neutral).
     soc_hold_index = int(sa1_index) - 1 if sa1_index > 0 else None
     return _AnchorWindowPlan(
         matrix=matrix,
@@ -235,11 +218,6 @@ def _build_anchor_window_plan(
 
 
 def _sunrise_book_end_soc(full_chart_rows: list[dict], meta: dict) -> float:
-    """SoC at SA₂: start SoC of the MILP slot right after the book.
-
-    Chart rows carry their start-of-slot SoC; chaining the last book row would
-    drop the battery action of the last book slot in every window.
-    """
     from optimizer.slot_duration import slot_step
 
     book_end = naive_backtesting_slot(meta["step_slot_datetimes"][-1]) + slot_step()
@@ -257,7 +235,6 @@ def _anchor_step_end_soc(
     step_start_soc: float,
     battery_params: dict | list[dict],
 ) -> float:
-    """End-SoC eines fixed_24h-Schritts (Horizontende); Sunrise: ``_sunrise_book_end_soc``."""
     end_soc = horizon_end_soc_from_chart_rows(chart_rows)
     if end_soc is None:
         end_soc = horizon_end_soc_percent(
@@ -275,11 +252,6 @@ def _window_import_caps(
     scenario_params: dict,
     peak_by_month: Mapping[str, float],
 ) -> ImportCaps | None:
-    """Limits of the booked slots only.
-
-    The SA₀→SA₁ part was booked by the previous window and is never billed from this plan. A limit
-    there would only make its overshoot variable free for the slots that do count.
-    """
     if parse_import_cap(scenario_params) is None:
         return None
     caps = import_caps_from_params(
@@ -296,7 +268,7 @@ def import_peaks_after_window(
     book_rows: list[dict],
     peak_by_month: Mapping[str, float],
 ) -> dict[str, float]:
-    """Month peaks after a booked window, like the bill from what was booked; the next window plans with them."""
+    """Month (YYYY-MM) → grid peak [kW] after a booked window, as a new dict."""
     peaks = dict(peak_by_month)
     for row in book_rows:
         month = f"{naive_backtesting_slot(row['slot_datetime']):%Y-%m}"
@@ -318,7 +290,6 @@ def _simulate_plan_horizon(
     matrix = plan.matrix
     extra_kwargs: dict = {}
     if forecast_planner is not None:
-        # Forecast mode: the MILP sees the plan matrix, the window's own matrix books.
         matrix = forecast_planner.plan_matrix(plan.matrix, plan.meta["sa1"])
         extra_kwargs["booking_matrix"] = plan.matrix
     import_caps = _window_import_caps(plan, scenario_params, import_peak_by_month or {})
@@ -361,7 +332,7 @@ def rod_store_levels_after_window(
     scenario_params: dict,
     levels_kwh: dict[str, float],
 ) -> dict[str, float]:
-    """Store level per heating rod after a booked window: the next window starts from it, like the SoC."""
+    """Store level [kWh] per heating rod id after a booked window; ``{}`` without rods."""
     rods = [consumer for consumer in consumers if is_heating_rod_consumer(consumer)]
     if not rods:
         return {}
@@ -387,11 +358,7 @@ def hp_store_levels_after_window(
     scenario_params: dict,
     levels_kwh: dict[str, float],
 ) -> dict[str, float]:
-    """Band level per heat pump after a booked window (``optimizer.hp_store``), like the SoC.
-
-    The booked heat (pump × the slot's COP plus its rods) fills the level, the year model's heat
-    empties it.
-    """
+    """Store level [kWh] per heat pump id (plus building store key) after a booked window; ``{}`` without pumps."""
     pumps = [consumer for consumer in consumers if is_thermal_flex_consumer(consumer)]
     if not pumps:
         return {}
@@ -414,7 +381,6 @@ def hp_store_levels_after_window(
             pump_kwh = sum(float(row.get(column, 0.0) or 0.0) for column in columns) * dt_h
             heat_kwh = pump_kwh * balance.cop[slot]
             heat_kwh += sum(float(row.get(column, 0.0) or 0.0) for column in rod_columns) * dt_h
-            # HeatControl P6: the building beside the store by the rule of the L2 reference.
             level, house = next_hp_levels_kwh(balance, level, house, heat_kwh, slot)
         after[str(pump["id"])] = level
         if balance.house is not None:
@@ -449,9 +415,7 @@ def _simulate_anchor_step(
     list[dict] | None,
     int | None,
 ]:
-    """Ein Backtesting-Schritt für fixed_24h oder sunrise_window (Book [SA₁, SA₂) je ready_by-Tag)."""
     step_start_soc = float(sim_soc)
-    # Rod bound and thermal contexts read this scenario's house profile, not the Live one.
     with planning_scenario_scope(
         {**scenario_params, ROD_STORE_START_KEY: rod_store_kwh, HP_STORE_START_KEY: hp_store_kwh}
     ):
@@ -505,11 +469,6 @@ def _hour_cost_parts_without_optimization(
     price_cent: float,
     k_push_cent: float,
 ) -> tuple[float, float, float, float, float]:
-    """Import/export split without optimization (no battery, no flex).
-
-    Returns ``(import_cost_eur, export_earn_eur, net_eur, import_kwh, export_kwh)``.
-    Energy is ``kW * dt_h`` (QH slots after 2.5).
-    """
     dt_h = validate_dt_h(DEFAULT_DT_H)
     p_grid = float(load_kw) - float(pv_kw)
     if p_grid >= 0:
@@ -527,10 +486,6 @@ def _hour_cost_without_optimization(
     price_cent: float,
     k_push_cent: float,
 ) -> float:
-    """
-    Stromkosten eines Slots ohne Optimierung:
-    historischer Verbrauch minus PV, keine Batterie, kein Flex-Scheduling.
-    """
     return _hour_cost_parts_without_optimization(
         load_kw, pv_kw, price_cent, k_push_cent
     )[2]

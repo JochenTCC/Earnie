@@ -1,8 +1,8 @@
-"""SE reference ladder on one SoC chain: L1 = vendor-mode battery, flex at real timing;
-L2 = L1 plus the standard rules moving the flex energy.
-
-Spec: internal doc ``rule-based-reference`` §§ 2, 3, 4. Both run on the windows, targets
-and flex windows of the optimized run and always book actual prices.
+"""SE reference ladder L1 / L2. Spec internal doc ``rule-based-reference``.
+Import facade of ``reference_ladder_prices`` and ``reference_ladder_soc``.
+Patch points here: ``_shape_source``, ``_window_rows``, ``_eligible_slots``,
+``reference_flex_shapes_kw``, ``build_shaped_flex_kw_per_slot``;
+calls within a sibling: patch the sibling.
 """
 from __future__ import annotations
 
@@ -70,7 +70,7 @@ from simulation.reference_ladder_soc import (  # noqa: F401  re-exported (import
 
 L1_STEUERBEFEHL = "Referenz L1"
 L2_STEUERBEFEHL = "Referenz L2"
-# ``run_simulation``'s default start SoC: every SE run starts there.
+# [%], start SoC of every SE run
 SE_START_SOC_PERCENT = 50.0
 _LADDER_LABELS = {
     LADDER_L1: "Wechselrichter-Eigenverbrauch",
@@ -80,12 +80,7 @@ _LADDER_LABELS = {
 
 @dataclass(frozen=True)
 class LadderReferenceResult:
-    """One ladder step over the period.
-
-    ``frame``: ``_REFERENCE_COST_COLUMNS`` plus ``sim_soc`` (start of slot). ``end_soc``: SoC
-    after the last slot. ``no_shape_windows``: per consumer, the windows without a shape.
-    ``no_published_block_windows``, ``truncated_lock_slots``: L2 only, see ``RuleBasedFlex``.
-    """
+    """One ladder step over the period."""
 
     frame: pd.DataFrame
     plausibility: PlausibilityReport
@@ -126,8 +121,6 @@ class LadderReferenceSpec(NamedTuple):
 
 @dataclass(frozen=True)
 class _ShapeSource:
-    """Where a run reads consumer shapes from, resolved once per run."""
-
     cache: HistoricalDataCache
     profile_consumers: dict[str, dict]
     climate: object | None
@@ -152,7 +145,7 @@ def reference_flex_shapes_kw(
     consumers: list[dict],
     source: _ShapeSource,
 ) -> dict[str, list[float]]:
-    """Real timing per consumer: the profile model (source of the L0 load), else cons_data."""
+    """Consumer id → real timing [kW] per slot; consumers without data are left out."""
     from data.consumption_profiles import modeled_consumer_kw_for_slots
 
     shapes: dict[str, list[float]] = {}
@@ -172,7 +165,6 @@ def reference_flex_shapes_kw(
 
 
 def _eligible_slots(setup, consumer: dict, book_indices: list[int]) -> list[int]:
-    """The consumer's flex slots inside the book: the same windows as the MILP."""
     matrix = setup.matrix
     contexts = contexts_within_book(setup.charging_contexts or {}, book_indices)
     cid = consumer["id"]
@@ -190,10 +182,6 @@ def _eligible_slots(setup, consumer: dict, book_indices: list[int]) -> list[int]
 
 
 def _surplus_rods(setup, consumers: list[dict], book_indices: list[int]) -> list[SurplusRod]:
-    """L2's heating rods with the MILP's window and store: only beside a fuel source.
-
-    A rod beside an electric heat source stays at 0 kWh (spec § 3.1).
-    """
     rods = [c for c in consumers if is_heating_rod_consumer(c) and not c["parent_heat_electric"]]
     if not rods:
         return []
@@ -211,7 +199,6 @@ def _surplus_rods(setup, consumers: list[dict], book_indices: list[int]) -> list
 
 
 def _rule_hp_carry(hp_stores: dict[str, RuleHpStore]) -> dict[str, float]:
-    """Levels for the next window: the store per heat pump, the building under its own key."""
     carry: dict[str, float] = {}
     for cid, store in hp_stores.items():
         carry[cid] = store.next_window_level_kwh
@@ -222,14 +209,6 @@ def _rule_hp_carry(hp_stores: dict[str, RuleHpStore]) -> dict[str, float]:
 
 
 def _rule_hp_stores(setup, planned: list[dict], book: list[int]) -> dict[str, RuleHpStore]:
-    """L2's store per heat pump: the balance the MILP plans L3 with (spec § 4.8).
-
-    As in L3, the window's bound takes the year model's heat of each book day scaled to the day's
-    target (``_hp_drain_scaled_to_days``), and the level for the next window follows the unscaled
-    balance. Its start is the level carried from the last window (``HP_STORE_START_KEY`` in the
-    planning scope), else the store's reference level. A heat source without the SE's store
-    balance (fuel) gets none.
-    """
     pumps = [c for c in planned if is_thermal_flex_consumer(c)]
     if not pumps or not book:
         return {}
@@ -356,7 +335,6 @@ def _window_rows(
 
 
 def _milp_window_setup(plan, sim_soc: float, battery_params, consumers: list[dict]):
-    """The MILP's own preparation: its targets (fixed load credited) and flex windows."""
     from optimizer.simulation import _prepare_horizon_state
 
     return _prepare_horizon_state(
@@ -397,7 +375,6 @@ def _rule_based_window_flex(
     surplus_rods: list[SurplusRod],
     hp_stores: dict[str, RuleHpStore],
 ):
-    """L2: the standard rules move the flex energy inside the book."""
     return build_rule_based_flex_kw_per_hour(
         setup.matrix,
         setup.horizon_limits,
@@ -430,7 +407,6 @@ def _book_window_slots(
     consumers: list[dict],
     curtail: bool,
 ) -> tuple[float, list[dict]]:
-    """Books the window's slots on the SoC chain; returns the end SoC and the chart rows."""
     rows: list[dict] = []
     soc = float(sim_soc)
     for t in book:
@@ -460,7 +436,7 @@ def compute_l1_reference_costs(
     horizon_mode: str,
     on_progress=None,
 ) -> LadderReferenceResult:
-    """L1 over the period, same anchors and same start SoC as the optimized run."""
+    """L1 (vendor-mode battery, flex at real timing) over the period."""
     return _compute_ladder_step(
         start,
         end,
@@ -486,7 +462,7 @@ def compute_l2_reference_costs(
     rule_params: dict = DEFAULT_RULE_PARAMS,
     on_progress=None,
 ) -> LadderReferenceResult:
-    """L2 over the period: L1 with the standard rules moving the flex energy (spec § 4)."""
+    """L2 over the period: L1 with the standard rules moving the flex energy."""
     return _compute_ladder_step(
         start,
         end,
@@ -533,13 +509,7 @@ def plan_ladder_reference_tasks(
     steps: tuple[str, ...],
     scenario_labels: dict[str, str] | None = None,
 ) -> tuple[dict[str, dict[str, str]], list[LadderReferenceSpec]]:
-    """L1 (and L2) runs per scenario; identical setups share them (``ladder_reference_fingerprint``).
-
-    ``steps``: ``(l1,)`` for the SE box L1, ``(l1, l2)`` with the hidden switch ``rule_reference``.
-    Returns ``ladder_by_scenario`` (scenario id → step → result id) and the runs to compute.
-    L1 runs that differ only in the tariff are computed once more by the runner
-    (``simulation.reference_dedup``); the plan keeps one result id per tariff.
-    """
+    """(scenario id → step → result id, runs to compute); identical setups share runs."""
     unknown = [step for step in steps if step not in LADDER_STEPS]
     if unknown or not steps:
         raise ValueError(f"Unbekannte Referenz-Stufen {steps!r}.")
@@ -632,7 +602,6 @@ def _ladder_anchors(
     scenario_params: dict,
     horizon_mode: str,
 ) -> list:
-    """The run's anchors, the same as ``run_simulation``; no window raises."""
     from simulation.engine import (
         list_simulation_anchors,
         list_sunrise_step_anchors,
@@ -651,8 +620,6 @@ def _ladder_anchors(
 
 
 class _LadderAccumulator:
-    """Collects the booked windows of one ladder step into series and counters."""
-
     def __init__(self, consumers: list[dict]) -> None:
         self.consumers = consumers
         self.series = _empty_reference_series()
@@ -680,7 +647,6 @@ class _LadderAccumulator:
         for row in window.rows:
             _append_ladder_slot(self.series, row)
             self.timestamps.append(row["slot_datetime"])
-        # Same per-consumer columns as an optimized run, for the SE window view.
         columns = _consumption_kw_columns_from_chart_rows(window.rows, self.consumers)
         for name, values in columns.items():
             if name != "consumption_kw":

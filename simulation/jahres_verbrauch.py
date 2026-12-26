@@ -1,9 +1,4 @@
-"""Jahres Verbrauch [kWh] — shared SE Gesamtkosten / Fake-Jahresrechnung source.
-
-All rows (Historisch, ``ref:*``, optimized) read the booked series totals from
-``simulation.booked_consumption`` (``backtesting_log.json`` → ``booked_consumption``):
-each slot once, battery standby reported separately.
-"""
+"""Jahres Verbrauch [kWh], shared by SE Gesamtkosten and Fake-Jahresrechnung."""
 from __future__ import annotations
 
 

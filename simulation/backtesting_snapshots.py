@@ -1,4 +1,4 @@
-"""Persistenz und Laden von Fenster-Snapshots für Backtesting-Chart1/2 (1.25.f)."""
+"""Persistenz und Laden von Fenster-Snapshots für Backtesting-Chart1/2."""
 from __future__ import annotations
 
 import json
@@ -16,7 +16,6 @@ from simulation.horizon_mode import FIXED_24H, SUNRISE_WINDOW
 BACKTESTING_WINDOW_SNAPSHOTS_JSONL = "backtesting_window_snapshots.jsonl"
 WINDOW_SNAPSHOT_SCHEMA = 1
 
-# mtime-keyed index: avoid re-parsing multi-MB JSONL on every day click in SE.
 _snapshot_index_cache: dict[str, tuple[float, dict[tuple[str, str], dict]]] = {}
 
 
@@ -155,16 +154,12 @@ def load_window_snapshot(
     window_anchor: str,
     scenario_id: str,
 ) -> dict | None:
-    """Lädt einen Snapshot für Fenster + Szenario (mtime-indexed cache)."""
+    """Snapshot für Fenster + Szenario oder ``None``."""
     return _snapshot_index(log_dir).get(_snapshot_lookup_key(window_anchor, scenario_id))
 
 
 def append_window_snapshot(log_dir: str, snapshot: dict) -> bool:
-    """
-    Hängt einen Snapshot an die JSONL an, wenn (Anker, Szenario) noch fehlt.
-
-    Returns True wenn geschrieben, False wenn bereits vorhanden.
-    """
+    """Hängt den Snapshot an; ``False``, wenn vorhanden oder Anker / Szenario fehlen."""
     window_anchor = str(snapshot.get("window_anchor", ""))
     scenario_id = str(snapshot.get("scenario_id", ""))
     if not window_anchor or not scenario_id:

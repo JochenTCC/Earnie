@@ -15,7 +15,6 @@ _SPOT_EXPORT_FEE_KEYS = (
 )
 
 
-# What the simulation computes with, only kept under private keys after the resolution.
 _FINGERPRINT_PLANT_KEYS = (
     "_house_profile",
     "_planning_flex_consumers",
@@ -26,7 +25,6 @@ _FINGERPRINT_PLANT_KEYS = (
     "_battery_wear",
     "_battery_max_discharge_power_kw_sum",
 )
-# Names, UI state and smarthome connections: they change no result.
 _NO_RESULT_KEYS = frozenset({
     "label",
     "id_locked",
@@ -39,7 +37,6 @@ _NO_RESULT_KEYS = frozenset({
 
 
 def _is_no_result_key(key: object) -> bool:
-    """Also the base load, derived from the profile and written into it at the first use."""
     from house_config.baseload import DERIVED_BASELOAD_KEYS
 
     name = str(key)
@@ -47,8 +44,6 @@ def _is_no_result_key(key: object) -> bool:
 
 
 def _calculation_inputs(value: Any) -> Any:
-    """``value`` without the fields that change no result. An unknown field counts: a result shown
-    as outdated once too often is better than an old one shown as current."""
     if isinstance(value, dict):
         return {k: _calculation_inputs(v) for k, v in value.items() if not _is_no_result_key(k)}
     if isinstance(value, (list, tuple)):
@@ -79,7 +74,6 @@ def _canonical_scenario_settings(settings: dict) -> dict:
             canonical[key] = _calculation_inputs(settings[key])
     ref = settings.get(TARED_PRICING_KEY)
     if isinstance(ref, dict):
-        # Tariff and grid-fee file content (Earnie-TarEd P3b, D4): a catalog edit changes prices.
         canonical["_pricing_digest"] = pricing_digest(ref)
     return _json_safe(canonical)
 
@@ -139,7 +133,6 @@ def compute_backtesting_fingerprint(
             if sid in resolved_settings_by_id
         },
     }
-    # Keep payload key name for cache compatibility with older fingerprints.
     if awattar_pricing:
         payload["awattar_pricing"] = awattar_pricing
     if period:

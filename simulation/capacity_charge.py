@@ -1,13 +1,4 @@
-"""Capacity charge (Leistungspreis) of Scenario Explorer results, post-aggregation only.
-
-The charge bills the highest quarter hour of each calendar month, so it differs per month and per
-result. It never enters ``sim_cost``: like the fixed fees it is added to the summary and the invoice.
-Prices, minimum and start date come from the grid area through Earnie-TarEd.
-
-For a result planned with a cap, each booked slot over the cap gets a cause (P6c): the plan's own
-(``optimizer.import_cap_report``) when the plan went over its limit there, ``not_planned`` for a
-trivial window or Automatik, else one of the two SE causes below.
-"""
+"""Capacity charge (Leistungspreis) of Scenario Explorer results."""
 from __future__ import annotations
 
 from collections.abc import Mapping
@@ -23,9 +14,7 @@ from simulation.booked_consumption import _unique_slots
 CAPACITY_KEY = "capacity_by_scenario"
 _OVER_CAP_TOLERANCE_KW = 1e-6
 
-# The plan held its limit, but an earlier peak of the month had lifted that limit above the cap.
 CAUSE_MONTH_PEAK = "month_peak"
-# The plan held its limit, the booked slot did not (forecast mode, or the control mapping).
 CAUSE_BOOKED_ABOVE_PLAN = "booked_above_plan"
 
 SE_CAUSE_LABELS_DE = {
@@ -45,8 +34,8 @@ class CapacityMonth:
     peak_slot: str
     billed_kw: float
     net_eur: float
-    gross_eur: float  # with the import tariff's VAT, as the fixed grid amounts
-    # Only for a result planned with a cap. The booked rows can differ from the plan.
+    gross_eur: float  # [EUR], with the import tariff's VAT
+    # [kW], None without a cap
     import_cap_kw: float | None = None
     slots_over_cap: int = 0
     days_over_cap: int = 0
@@ -86,14 +75,12 @@ def _pricing_reference(params: dict | None) -> dict | None:
 
 
 def _booked_import_kw(unique: pd.DataFrame) -> pd.Series:
-    """Booked import power per slot of rows that hold every slot once."""
     if "import_kwh" not in unique.columns:
         raise ValueError("Leistungsabhängiges Netzentgelt: Ergebnisreihe ohne Spalte import_kwh.")
     return unique["import_kwh"].fillna(0.0).clip(lower=0.0) / validate_dt_h(DEFAULT_DT_H)
 
 
 def _month_peaks(power_kw: pd.Series) -> dict[str, tuple[float, pd.Timestamp]]:
-    """Highest booked import power per calendar month."""
     peaks: dict[str, tuple[float, pd.Timestamp]] = {}
     for month, part in power_kw.groupby(power_kw.index.strftime("%Y-%m")):
         slot = part.idxmax()
@@ -117,7 +104,6 @@ def _slot_cause(power_kw: float, limit_kw: float, plan_cause: object) -> str:
 
 
 def _over_cap(unique: pd.DataFrame, power_kw: pd.Series, month: str, cap_kw: float | None) -> _OverCap:
-    """Booked slots over the cap in ``month``: count, days touched and main causes."""
     if cap_kw is None:
         return _OverCap()
     in_month = power_kw.index.strftime("%Y-%m") == month
@@ -150,11 +136,7 @@ def capacity_for_result(
     *,
     planned_cap_kw: float | None = None,
 ) -> CapacityResult:
-    """Capacity charge per calendar month touched by ``df``; a partial month counts in full.
-
-    ``planned_cap_kw``: the cap this result was planned with. L0 to L2 carry the scenario's params
-    but plan without it, so the params alone cannot tell.
-    """
+    """Capacity charge per calendar month of ``df``; empty result when the grid area has none."""
     from data.tared_slot_prices import grid_fee, tariff
     from house_config.tared_tariffs import (
         IMPORT,
@@ -221,7 +203,7 @@ def capacity_by_result(
 
 
 def check_capacity_coverage(params: dict | None, start: pd.Timestamp, end: pd.Timestamp) -> None:
-    """Fail before a long run when the grid area has a gap in the period (``CAPACITY_CHARGE_MISSING``)."""
+    """Raise when the grid area's capacity charge has a gap in a month of the period."""
     from data.tared_slot_prices import grid_fee
     from house_config.tared_tariffs import capacity_charge_for_month
 

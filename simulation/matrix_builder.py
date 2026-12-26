@@ -24,11 +24,7 @@ from simulation.historical_cache import HistoricalDataCache
 
 
 def scenario_uses_imported_pv(scenario_params: dict | None) -> bool:
-    """True when scenario requests house-profile PV CSV and a path is configured.
-
-    Short PV CSVs (< ``MIN_HOURS_FULL_YEAR`` span) do not qualify — SE stays
-    on synthetic Open-Meteo PV.
-    """
+    """True when the scenario requests house-profile PV CSV and the file is adequate for the SE."""
     if not isinstance(scenario_params, dict):
         return False
     if not scenario_params.get("use_imported_pv"):
@@ -48,7 +44,6 @@ def _imported_pv_kw_for_slots(
     slot_datetimes: list[datetime],
     scenario_params: dict,
 ) -> list[float] | None:
-    """Return imported PV kW series, or None to fall back to weather PV."""
     if not scenario_uses_imported_pv(scenario_params):
         return None
     profile = scenario_params.get("_house_profile")
@@ -81,7 +76,6 @@ def collect_imported_pv_scenario_meta(
 def _pricing_kwargs_from_scenario(scenario_params: dict | None) -> dict:
     from data.backtesting_prices import pricing_kwargs_from_resolved
 
-    # No scenario = the live scenario (as for the feed-in settings below).
     if not scenario_params:
         return pricing_kwargs_from_resolved(config.get_resolved_runtime_settings())
     return pricing_kwargs_from_resolved(scenario_params)
@@ -93,7 +87,6 @@ def _profile_spec_baseload_kw(
     climate,
     flexible_consumers: list | None,
 ) -> tuple[list[float], int]:
-    """Baseload kW series plus residual_clipped_hours for PROFILE_SPEC."""
     from house_config.planning_flex_bridge import (
         house_profile_baseload_overlay,
         meter_residual_baseload_kw,
@@ -145,11 +138,6 @@ def _profile_spec_baseload_and_targets(
     historical_totals: dict,
     window_end: datetime,
 ) -> tuple[list[float], float, list[float], dict, float, float, int]:
-    """PROFILE_SPEC consumption source: baseload/targets tuple used by ``build_historical_matrix_for_slots``.
-
-    Returns ``(baseload_kw, historical_baseload_kwh, matrix_total_kw,
-    consumer_daily_targets_kwh, spec_flex_kwh, spec_total_kwh, residual_clipped_hours)``.
-    """
     from house_config.planning_flex_bridge import resolve_profile_spec_flex_targets
     from data.modeled_climate import ModeledClimateContext
 
@@ -194,11 +182,6 @@ def _historical_baseload_and_targets(
     historical_totals: dict,
     all_consumer_totals: dict,
 ) -> tuple[list[float], float, list[float], dict, float, float]:
-    """Non-PROFILE_SPEC consumption source: baseload/targets tuple (no residual_clipped_hours).
-
-    Returns ``(baseload_kw, historical_baseload_kwh, matrix_total_kw,
-    consumer_daily_targets_kwh, spec_flex_kwh, spec_total_kwh)``.
-    """
     from house_config.planning_flex_bridge import house_profile_baseload_overlay
     from data.modeled_climate import ModeledClimateContext
 
@@ -234,8 +217,6 @@ def _historical_baseload_and_targets(
 
 
 class _MatrixConsumption(NamedTuple):
-    """Basislast, Flex-Ziele und Summen der gewählten Verbrauchsquelle."""
-
     baseload_kw: list[float]
     historical_baseload_kwh: float
     matrix_total_kw: list[float]
@@ -248,7 +229,6 @@ class _MatrixConsumption(NamedTuple):
 def _flex_consumers_for_matrix(
     scenario_params: dict | None,
 ) -> tuple[list | None, list[str] | None]:
-    """Aufgelöste Flex-Verbraucher des Szenarios und deren IDs (je ``None`` ohne Szenario)."""
     if not scenario_params:
         return None, None
     from simulation.engine import _flexible_consumers_from_scenario
@@ -273,7 +253,6 @@ def _resolve_matrix_consumption(
     total_load: list[float],
     hourly_flex,
 ) -> _MatrixConsumption:
-    """Wählt die PROFILE_SPEC- oder die Historien-Auflösung für Basislast und Ziele."""
     from house_config.planning_flex_bridge import PROFILE_SPEC
 
     if consumption_source == PROFILE_SPEC:
@@ -311,8 +290,6 @@ def _matrix_price_inputs(
     price_resources: BacktestingPriceResources | None,
     planning_moment: datetime | None,
 ) -> tuple[list[float], list[float], list[float], list[str], Any]:
-    """PV-Profil, EPEX-/Brutto-Preise, Preisquellen und die Börsenpreis-Quelle für Teilstunden
-    (``market_for``, auch für den Einspeisetarif)."""
     pv_profile = cache.get_pv_for_slots(
         slot_datetimes,
         scenario_params=scenario_params,
@@ -337,13 +314,7 @@ def fixed_load_kw_by_slot(
     slot_datetimes: list[datetime],
     flexible_consumers: list | None,
 ) -> list[dict[str, float]]:
-    """Fixed load (kW per consumer) per slot — booked in SE, not planned by the MILP.
-
-    Native filter duty cycle: the MILP blocks these slots and credits their energy
-    against the filter target (``adjust_targets_for_native_filter``). Continuous
-    loads (``continuous_load``): their target is credited by
-    ``adjust_targets_for_continuous_load``. Without booking, the energy is lost.
-    """
+    """Fixed load [kW] per consumer and slot, booked in the SE, not planned by the MILP."""
     from optimizer.fixed_load import fixed_load_kw_at, resolve_fixed_load_windows
 
     consumers = (
@@ -375,11 +346,6 @@ def _matrix_rows_from_slots(
     anchor: datetime,
     native_filter_kw: list[dict[str, float]],
 ) -> list[dict]:
-    """Baut die Matrix-Zeilen aus Slots, Preisen, PV-Profil und Verbrauchsreihen.
-
-    ``expected_p_act`` includes the fixed load (native filter run, continuous
-    loads); the series split re-derives it per slot from the same windows.
-    """
     epex_prices, brutto_prices, price_sources = prices
     matrix = []
     for slot_dt, price, epex, pv, base, total, price_source, native in zip(
@@ -420,7 +386,6 @@ def _matrix_meta_block(
     reference_total_kwh: float,
     baseload_stored: list[float],
 ) -> dict:
-    """Meta-Block der Matrix: Verbrauchsquelle, Ziele und Basislast-Abgleich."""
     from house_config.planning_flex_bridge import PROFILE_SPEC
 
     stored_baseload_kwh = round(sum(baseload_stored) * float(DEFAULT_DT_H), 3)
@@ -463,14 +428,7 @@ def build_historical_matrix_for_slots(
     scenario_params: dict | None = None,
     target_window_end: datetime | None = None,
 ) -> tuple[list[dict], dict]:
-    """Baut eine Optimierungsmatrix für beliebige stündliche Slots aus historischen Logs.
-
-    ``window_end`` bleibt Anker/Label (meta, Ladefenster). ``target_window_end`` ist der
-    Zeitpunkt, bis zu dem ein Referenzlauf der Generic-Flex-Verbraucher enden muss, um
-    dem Fenster zugerechnet zu werden (Default: ``window_end``). Bei Sunrise-Fenstern
-    liegen die Buchungs-Slots *nach* dem Anker, dort muss es das Fensterende sein —
-    sonst verfällt die Energie aller Zeitplan-Verbraucher.
-    """
+    """(Optimierungsmatrix, Meta) für beliebige Slots aus historischen Logs."""
     from house_config.planning_flex_bridge import resolve_consumption_source
 
     consumption_source = resolve_consumption_source(scenario_params)
@@ -560,7 +518,6 @@ def _add_flex_shape_past_book(
     cache: HistoricalDataCache,
     scenario_params: dict,
 ) -> None:
-    """Prototype look-ahead: flex runs only in the book, so past it its real timing is plain load."""
     from simulation.reference_ladder import _shape_source, reference_flex_shapes_kw
 
     consumers, _ = _flex_consumers_for_matrix(scenario_params)
@@ -583,11 +540,7 @@ def build_sunrise_window_matrix(
     feed_in_settings: feed_in_prices.FeedInSettings | None = None,
     price_resources: BacktestingPriceResources | None = None,
 ) -> tuple[list[dict], dict, int | None, list[dict]]:
-    """
-    Sunrise-MILP-Matrix SA₀→SA₂ for ready_by ``anchor``; book meta = [SA₁, SA₂).
-
-    Returns: (book-slice matrix, meta, sa1_index in full matrix, full MILP matrix)
-    """
+    """(Buch-Matrix [SA₁, SA₂), Meta, SA₁-Index, volle MILP-Matrix SA₀→SA₂) für ``anchor``."""
     step = resolve_sunrise_book_step_for_scenario(anchor, scenario_params)
     book_slots = [naive_backtesting_slot(dt) for dt in step.book_slots]
     milp_slots = [naive_backtesting_slot(dt) for dt in step.milp_slots]
