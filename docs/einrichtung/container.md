@@ -302,7 +302,7 @@ Anders als Synology DSM bringt LoxBerry keinen eingebauten Reverse Proxy mit. Ex
 | Rechenzeit       | langsamer als NAS akzeptabel, Log prüfen | Erwartung identischer Laufzeit wie x86-NAS |
 
 
-Vor dem Produktivbetrieb das Daemon-Log (`runtime/earnie.log`) auf Laufzeiten und Startfehler prüfen (siehe [Zyklus-Pünktlichkeit](betrieb.md#zyklus-pünktlichkeit-und-vorlauf-immer-aktiv)).
+Vor dem Produktivbetrieb das Daemon-Log (`runtime/earnie.log`) auf Laufzeiten und Startfehler prüfen (siehe [Zyklus-Pünktlichkeit](betrieb.md#zyklus-pünktlichkeit-und-vorlauf-immer-aktiv)). Läuft der Standard-Solver HiGHS auf dem Gerät nicht, lässt sich mit der Umgebungsvariable `EARNIE_MILP_SOLVER=cbc` auf CBC umschalten.
 
 ## Proxmox LXC (amd64)
 

@@ -8,7 +8,10 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-FORWARDING_PAGES = {"docs/dev/done/price-forecast-renewables.md"}
+FORWARDING_PAGES = {
+    "docs/dev/done/price-forecast-renewables.md",
+    "docs/dev/done/quarter-hour-slots.md",
+}
 OLD_FOLDER = "docs/" + "dev/"
 HISTORY = (
     ".github/release-notes/",

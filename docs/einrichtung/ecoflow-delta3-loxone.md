@@ -69,7 +69,10 @@ Zwei neue, rein HTTP-basierte Bridge-Strecken kommen hinzu (kein zusätzlicher M
 Earnies eigene Anbindung bleibt unverändert auf `ehal.backend=loxone`.
 
 > **Neu (POC):** Der Bridge-Generator erzeugt Schritt 2 bis 6 aus einer
-> Mapping-Datei. Die Richtung Loxone → HA läuft dabei per Webhook statt über PyLoxone und selbst
+> Mapping-Datei. Aufruf im Projektordner:
+> `python -m tools.ha_loxone_bridge --mapping <Mapping-Datei> --out-dir <Zielordner>`; eine Vorlage für die
+> Mapping-Datei ist [`delta3.mapping.json`](../../tools/ha_loxone_bridge/examples/delta3.mapping.json).
+> Im Zielordner liegen danach das HA-Paket, die Loxone-Vorlage und eine Checkliste. Die Richtung Loxone → HA läuft dabei per Webhook statt über PyLoxone und selbst
 > beschriebene Virtuelle Eingänge (dort wurden Werte zwischendurch überschrieben). Die
 > Webhook-Variante B in Schritt 5 und 6 entspricht dem, was der Generator erzeugt. Schritt 8
 > (Logik im Miniserver) bleibt gültig.

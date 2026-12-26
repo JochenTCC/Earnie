@@ -48,10 +48,12 @@ def _rel_files(root: Path) -> list[Path]:
     return files
 
 
+def _lf_bytes(path: Path) -> bytes:
+    return path.read_bytes().replace(b"\r\n", b"\n")
+
+
 def _sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    digest.update(path.read_bytes())
-    return digest.hexdigest()
+    return hashlib.sha256(_lf_bytes(path)).hexdigest()
 
 
 def _copy_tree(src: Path, dest: Path, *, prepend_py_header: bool) -> dict[str, str]:
@@ -63,10 +65,9 @@ def _copy_tree(src: Path, dest: Path, *, prepend_py_header: bool) -> dict[str, s
         rel = src_file.relative_to(src).as_posix()
         dest_file = dest / rel
         dest_file.parent.mkdir(parents=True, exist_ok=True)
-        raw = src_file.read_bytes()
+        raw = _lf_bytes(src_file)
         if prepend_py_header and src_file.suffix == ".py":
-            # Windows checkouts (autocrlf) have CRLF sources; the index is LF.
-            text = raw.decode("utf-8").replace("\r\n", "\n")
+            text = raw.decode("utf-8")
             if not text.startswith("# GENERATED"):
                 text = GENERATED_HEADER + text
             dest_file.write_text(text, encoding="utf-8", newline="\n")

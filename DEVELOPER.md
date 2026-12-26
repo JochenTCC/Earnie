@@ -106,7 +106,12 @@ Local test before a NAS deploy: `docker/compose/dev.yml` (local build, same moun
 
 ### Cycle profiling on the NAS (one-off)
 
-Phase timing and optional `cProfile` are switched on by environment variables (`EARNIE_CYCLE_TIMING` / `EARNIE_CYCLE_PROFILE`, see [betrieb.md](docs/einrichtung/betrieb.md) § Live-Zyklus-Profiling). Keep the repo compose files unchanged; set the variables on the NAS for the test window only.
+Phase timing and optional `cProfile` are switched on by environment variables (default: off):
+
+- `EARNIE_CYCLE_TIMING=1`: one line per cycle in `runtime/timing/cycles.jsonl` and an INFO line in `earnie.log`, with the seconds per phase (`prices_matrix`, `ehal_read`, `prepare`, `milp_live`, `writes`, `savings`, `persist`, `total`).
+- `EARNIE_CYCLE_PROFILE=1`: additionally `runtime/profile/cycle_<slot>.prof` and a text with the top 30 calls. Run it for 1–2 cycles only, then remove the variable.
+
+Keep the repo compose files unchanged; set the variables on the NAS for the test window only.
 
 1. Build and load the image on the NAS (*Dev build and transfer to the NAS* below), point `image:` of `earnie-productive` at that tag.
 2. Add under `environment:` for the test window:

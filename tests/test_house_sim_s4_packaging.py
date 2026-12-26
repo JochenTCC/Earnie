@@ -151,3 +151,29 @@ def test_sync_writes_checksums_with_lf(tmp_path, monkeypatch):
     raw = (dest / sync_mod.CHECKSUM_NAME).read_bytes()
     assert b"\r\n" not in raw
     assert raw.endswith(b"}\n")
+
+
+def test_sync_result_does_not_depend_on_the_line_endings_of_the_checkout(tmp_path, monkeypatch):
+    from scripts import sync_house_sim_integration as sync_mod
+
+    results = []
+    for name, eol in (("lf", b"\n"), ("crlf", b"\r\n")):
+        src_core, src_fixtures, dest = (tmp_path / name / part for part in ("core", "fixtures", "dest"))
+        src_core.mkdir(parents=True)
+        src_fixtures.mkdir()
+        (src_core / "mod.py").write_bytes(b"x = 1" + eol)
+        (src_fixtures / "a.json").write_bytes(b"{}" + eol)
+        monkeypatch.setattr(sync_mod, "SRC_CORE", src_core)
+        monkeypatch.setattr(sync_mod, "SRC_FIXTURES", src_fixtures)
+        monkeypatch.setattr(sync_mod, "DEST_ROOT", dest)
+        monkeypatch.setattr(sync_mod, "DEST_CORE", dest / "_core")
+        monkeypatch.setattr(sync_mod, "DEST_FIXTURES", dest / "fixtures")
+        payload = sync_mod.sync()
+        results.append((payload, (dest / "fixtures" / "a.json").read_bytes()))
+    assert results[0] == results[1]
+
+
+def test_recorded_checksums_match_the_sources():
+    recorded = json.loads((DEST_ROOT / CHECKSUM_NAME).read_text(encoding="utf-8"))
+    for key, root in (("core", SRC_CORE), ("fixtures", SRC_FIXTURES)):
+        assert recorded[key] == {p.relative_to(root).as_posix(): _sha256(p) for p in _rel_files(root)}, SYNC_HINT
