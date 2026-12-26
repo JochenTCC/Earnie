@@ -35,7 +35,7 @@ The web UI listens before the daemon waits for the first values of the smart hom
 | 5 | EHAL-Com (`page_loxone_debug`, web: `ui/web/ehal_com.py`, `write_test.py`) | done 2026-12-25 |
 | 6 | Configuration migration (`page_config_migration`, web: `ui/web/migration.py`) and the page for a configuration that does not load (`ui/web/config_error.py`); moved forward, because without Streamlit neither has a way out on the box | done 2026-12-25 |
 | – | Early test on a Raspberry Pi with 1 GB, before the largest page ([plan](web-ui-pi-test.md)) | prepared, not run |
-| 7 | House configurator (`page_house_config`) | open |
+| 7 | House configurator (`page_house_config`), runs unchanged on `ui/web/editor/` | done 2026-12-26 |
 | 8 | Setup assistant (`page_setup_assistant`), first start without a configuration | open |
 | 9 | Tariffs (`page_tariffs`) and the Earnie-TarEd editor | open |
 | 10 | Scenario configurator (`page_scenario_editor`): what the box needs of it | open |
@@ -45,6 +45,25 @@ The web UI listens before the daemon waits for the first values of the smart hom
 Until 8 is done, a new installation needs Streamlit once.
 
 Memory after page 1 (PC lab, started with `EARNIE_UI=web`, right after a browser pass): 180 MB PSS for all of Earnie, 359 MB with Streamlit in the POC comparison.
+
+## Editor pages
+
+The house configurator is 18,000 lines with about 800 Streamlit calls. Its page modules are not rebuilt, they run unchanged on a small replacement for Streamlit; pages 8 to 11 can use it too.
+
+| Part | Task |
+| --- | --- |
+| `ui/web/editor/state.py` | `st.session_state` with Streamlit's rules for widget values |
+| `ui/web/editor/runtime.py` | the calls the pages use; each adds a node to a tree |
+| `ui/web/editor/worker.py` | the process that runs the pages |
+| `ui/web/editor/client.py` | the daemon's side: starts, asks and ends that process |
+| `ui/web/static/editor.js` | draws the tree, changes only what is different, sends back changed values |
+
+- **Own process:** an editor saves files and reloads `config`, which must not happen in the daemon during a cycle. The process starts with the first editor page and ends 15 minutes after the last input. It needs about 130 to 145 MB (PC lab) while it runs. On Linux it is the first to go when memory runs out, not the daemon.
+- **In the worker**, `import streamlit` gives the replacement and `import plotly` fails; charts take `go` from `ui.frontend`. A call or parameter that is not covered raises and is shown on the page. A new page usually needs a few more calls in `runtime.py`.
+- **Input:** one session per browser window, as in Streamlit; a reload starts anew. When the process ended in the meantime, the last input is not saved and the page says so. A saved change is used by the next planning run (no extra run is requested), as in Streamlit.
+- **Fragments** run as a whole page, `run_every` is refused.
+- **Differences to the Streamlit page:** a number outside its limits is refused with the limits named; the help texts open on a click, so they work on a phone.
+- **Tests:** `tests/test_web_editor_parity.py` runs the existing AppTests of the page on the replacement, `tests/test_web_editor.py` covers rules and process. A new editor page adds its AppTests to the groups there.
 
 ## Rules for a page
 

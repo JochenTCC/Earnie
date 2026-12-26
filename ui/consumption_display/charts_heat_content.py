@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import plotly.graph_objects as go
+from ui.frontend import go
 
 from ui.consumption_display.aggregation import (
     parse_timestamp,

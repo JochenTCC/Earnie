@@ -3,7 +3,8 @@
 Streamlit process: the real packages. Web UI in the daemon (``ui/web``, POC): neither
 Streamlit nor Plotly may be loaded there, that is the memory the web UI saves. ``go`` is then
 the recorder ``ui/web/figure.py`` and ``st`` the request view ``ui/web/request.py``, which
-raises on every call that would render.
+raises on every call that would render. The editor worker (``ui/web/editor/worker.py``) is the
+exception: it runs whole pages and names its own ``st``.
 
 ``select_web()`` has to run before the first module that imports from here; a later call
 raises, because those modules already hold the real packages.
@@ -11,20 +12,23 @@ raises, because those modules already hold the real packages.
 from __future__ import annotations
 
 _web = False
+_editor_st = None
 _handed_out: set[str] = set()
 
 
-def select_web() -> None:
+def select_web(*, editor_st=None) -> None:
     """Use the web replacements in this process (daemon with ``EARNIE_WEB_UI_PORT``)."""
-    global _web
+    global _web, _editor_st
     if _web:
         return
     if _handed_out:
         raise RuntimeError(f"ui.frontend already handed out {sorted(_handed_out)}: select_web() came too late.")
-    _web = True
+    _web, _editor_st = True, editor_st
 
 
 def _web_object(name: str):
+    if name == "st" and _editor_st is not None:
+        return _editor_st
     if name == "st":
         from ui.web.request import streamlit_view
 

@@ -1,0 +1,39 @@
+"""The AppTests of the house configurator, run against the web UI's own runtime.
+
+The same tests run with Streamlit in ``tests/apptest/``. Here ``tests/web_editor_apptest.py`` takes
+its place, in a process of its own per group. A group that fails here and passes there shows where
+``ui/web/editor/runtime.py`` behaves differently.
+"""
+from __future__ import annotations
+
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+APPTESTS = ROOT / "tests" / "apptest"
+
+GROUPS = {
+    "house": ["test_house_*", "test_household_reference_*", "test_consumer_gain_*"],
+    "profile": ["test_persist_house_profile_*", "test_persist_consumers_*", "test_pool_filter_*", "test_id_from_*"],
+    "heating": ["test_heating_*", "test_heat_source_*", "test_page_house_config_*", "test_review_2026_11_28_*"],
+    "components": ["test_persist_components_*", "test_planning_*", "test_inverter_*", "test_pv_*"],
+}
+# Not about the runtime: another page (scenario configurator), or a change of the Streamlit module itself.
+LEFT_OUT = ("test_scenario_", "test_live_scenario_", "test_variant_edit_and_delete_guard", "test_queue_csv_path_update_")
+
+
+@pytest.mark.parametrize("group", GROUPS)
+def test_apptests_pass_on_the_web_runtime(group):
+    files = sorted({str(path) for pattern in GROUPS[group] for path in APPTESTS.glob(f"{pattern}.py")})
+    assert files
+    done = subprocess.run(
+        [
+            sys.executable, "-m", "pytest", "-p", "tests.web_editor_apptest", "-p", "no:cacheprovider",
+            "-n", "0", "-q", "--tb=short", "-k", " and ".join(f"not {name}" for name in LEFT_OUT), *files,
+        ],
+        cwd=ROOT, capture_output=True, text=True, encoding="utf-8", check=False,
+    )
+    assert done.returncode == 0, done.stdout[-6000:] + done.stderr[-2000:]

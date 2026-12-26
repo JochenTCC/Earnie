@@ -1,7 +1,7 @@
 """Plotly-Charts für die gemeinsame Verbrauchs-UI."""
 from __future__ import annotations
 
-import plotly.graph_objects as go
+from ui.frontend import go
 
 from ui.chart_colors import COLOR_BASELOAD, CONSUMER_PALETTE, PV_YELLOW_PALETTE
 from ui.consumption_display.aggregation import (

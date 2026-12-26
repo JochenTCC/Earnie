@@ -5,7 +5,7 @@ from collections import defaultdict
 from datetime import date, datetime
 
 import pandas as pd
-import plotly.graph_objects as go
+from ui.frontend import go
 
 from data.consumption_profiles import build_modeled_hourly_kw_profile
 from house_config.consumption_csv import load_hourly_profile_csv

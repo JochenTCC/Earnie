@@ -40,6 +40,7 @@ STATIC_DIR = Path(__file__).parent / "static"
 _STATIC = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
+    "/editor.js": ("editor.js", "text/javascript; charset=utf-8"),
     "/style.css": ("style.css", "text/css; charset=utf-8"),
 }
 _LOCAL_SUFFIXES = (".local", ".lan", ".home", ".home.arpa", ".fritz.box")
@@ -189,19 +190,24 @@ class Handler(BaseHTTPRequestHandler):
 
     def _write(self, path: str) -> None:
         from ui.web import backend, backup, ehal_com, pack
+        from ui.web.editor import client as editor
 
-        jobs = {"/api/backend/job": backend.run_job}
+        jobs = {"/api/backend/job": backend.run_job, "/api/editor/file": editor.store_file}
         uploads = {"/api/backup/import": pack.import_config, "/api/support/full": backup.full_package}
         files = {
             "/api/support/config": backup.config_only_zip,
             "/api/ehal/export": ehal_com.export_zip,
             "/api/ehal/carrier": ehal_com.carrier_package,
         }
-        if path != "/api/input" and path not in {**jobs, **uploads, **files}:
+        large = {"/api/editor/run", "/api/editor/file", *uploads, *files}
+        if path not in {"/api/input", *large, *jobs}:
             self._error(404, "Unbekannte Adresse.")
             return
-        raw = self._read_body(MAX_UPLOAD_BYTES if path in {**uploads, **files} else MAX_BODY_BYTES)
+        raw = self._read_body(MAX_UPLOAD_BYTES if path in large else MAX_BODY_BYTES)
         if raw is None:
+            return
+        if path == "/api/editor/run":
+            self._guarded(lambda: editor.run(raw, self._request({}).headers))
             return
         if path in jobs:
             # Not in the builder thread: other pages go on while a search runs for minutes.
@@ -243,6 +249,9 @@ class Handler(BaseHTTPRequestHandler):
 
         if path.startswith("/api/monitor/") and not is_expert():
             self._error(404, f"Den Monitor gibt es nur in der Expertenversion ({EXPERT_ENV}=1).")
+            return
+        if path == "/api/editor/component":
+            self._send_component(params)
             return
         if path == "/api/backup/config.zip":
             self._send_built_file(pack.config_zip)
@@ -296,6 +305,19 @@ class Handler(BaseHTTPRequestHandler):
             self._error(500, "Interner Fehler, Details stehen im Log.")
         else:
             (send or self._send_json)(body)
+
+    def _send_component(self, params: dict[str, str]) -> None:
+        """A part of an editor component as a file: the page may not run scripts from anywhere else."""
+        from ui.web.editor import client as editor
+
+        mime = {"js": "text/javascript", "css": "text/css", "html": "text/plain"}.get(params.get("part", ""))
+        if mime is None:
+            self._error(404, "Unbekannte Adresse.")
+            return
+        self._guarded(
+            lambda: gzip.compress(editor.component(params.get("name", ""), params["part"]).encode("utf-8"), mtime=0),
+            lambda body: self._send(200, body, f"{mime}; charset=utf-8"),
+        )
 
     def _send_json(self, body: bytes) -> None:
         self._send(200, body, "application/json; charset=utf-8")
@@ -372,6 +394,9 @@ class WebServer(ThreadingHTTPServer):
     def server_close(self) -> None:
         super().server_close()
         self.builder.close()
+        from ui.web.editor.client import editor
+
+        editor.stop()
 
 
 def start_web_ui(port: int, *, host: str = "0.0.0.0") -> WebServer:

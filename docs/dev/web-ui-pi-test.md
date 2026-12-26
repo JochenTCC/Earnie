@@ -36,8 +36,9 @@ The first build loads all Python packages and writes several hundred MB to the c
 | 4 | „Optimierer-Dienst“ → restart | the page comes back by itself; the container keeps running (`docker ps`, uptime) |
 | 5 | Smarthome backend: search and test the connection | memory of the extra process |
 | 6 | EHAL-Com: values match the plant | only read; use the write test only if the plant may be controlled |
-| 7 | Leave it running for 24 hours | lowest `available_mb`, `swap_used_mb`, `throttled` other than `0x0` |
-| 8 | For comparison: the same with `EARNIE_UI=streamlit` in front of the command, `memory-streamlit.csv` | difference |
+| 7 | House configurator: open it, change one value and set it back, while a planning run starts (minute 14, 29, 44 or 59) | time until the page answers; highest `earnie_mb` (an extra process); it falls again 15 minutes after the last input |
+| 8 | Leave it running for 24 hours | lowest `available_mb`, `swap_used_mb`, `throttled` other than `0x0` |
+| 9 | For comparison: the same with `EARNIE_UI=streamlit` in front of the command, `memory-streamlit.csv` | difference |
 
 Passed: no process ended for lack of memory (`dmesg | grep -i oom` is empty), no missed quarter hour, and `available_mb` stays above 100 all the time.
 

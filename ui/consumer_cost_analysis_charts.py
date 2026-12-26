@@ -5,7 +5,7 @@ from collections.abc import Mapping, Sequence
 from datetime import datetime
 from typing import Any
 
-import plotly.graph_objects as go
+from ui.frontend import go
 import streamlit as st
 from tared.ui.number_columns import localized_number_column
 

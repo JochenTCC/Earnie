@@ -1080,7 +1080,7 @@ async function loadNotices() {
   $('shell-notices').innerHTML = list.map((n) => `<p class="notice ${escapeHtml(n.kind)}">${markdown(n.text)}</p>`).join('');
 }
 
-const TITLES = { cockpit: '🏡 Cockpit', monitor: '🔋 Monitor', devices: '🔌 Manuelle Geräte', service: '🛠️ Optimierer-Dienst', backend: '📡 Smarthome-Backend', ehal: '🔗 EHAL-Com', backup: '💾 Sichern', migration: 'Konfigurations-Migration', config_error: 'Konfigurationsfehler' };
+const TITLES = { cockpit: '🏡 Cockpit', monitor: '🔋 Monitor', devices: '🔌 Manuelle Geräte', house_config: '🏠 Hauskonfigurator', service: '🛠️ Optimierer-Dienst', backend: '📡 Smarthome-Backend', ehal: '🔗 EHAL-Com', backup: '💾 Sichern', migration: 'Konfigurations-Migration', config_error: 'Konfigurationsfehler' };
 function showFrame() {
   const { pages, attribution, links, sponsor } = state.meta;
   $('pages').innerHTML = pages.map((page) => `<a href="#${page}">${TITLES[page]}</a>`).join('');
@@ -1092,6 +1092,7 @@ function showFrame() {
 const PAGES = {
   cockpit: { status: [loadCockpitLive], charts: [loadCockpitPage, loadCockpitSavings, loadNotices] },
   devices: { status: [], charts: [loadDevices, loadNotices] },
+  house_config: { status: [], charts: [() => openEditor('house_config'), loadNotices] },
   service: { status: [loadServiceLog], charts: [loadService, loadNotices] },
   backend: { status: [], charts: [loadBackend, loadNotices] },
   ehal: { status: [loadEhalLive], charts: [loadEhal, loadNotices] },
@@ -1120,6 +1121,7 @@ async function openPage() {
   const wanted = location.hash.slice(1);
   state.page = state.meta.pages.includes(wanted) ? wanted : state.meta.start_page;
   for (const page of Object.keys(PAGES)) $(page).hidden = page !== state.page;
+  editor.page = null;
   markPage();
   // The live line of an EV needs its card.
   await run(PAGES[state.page].charts[0]);
