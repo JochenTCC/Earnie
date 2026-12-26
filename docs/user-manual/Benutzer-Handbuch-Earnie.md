@@ -290,7 +290,7 @@ Welche Referenzen der Szenario-Explorer rechnet, wird dort für den ganzen Lauf 
 - Kurz vor Monatsende warnt der Editor, wenn einem Monatstarif (`monthly_table`) der Preis des nächsten Monats fehlt. Bei Katalogtarifen wird er direkt dort eingetragen; bei einem Benutzertarif führt **Im Tarif-Editor öffnen** auf die Seite Tarife.
 - **Monatliche Fixkosten** (Grundpreis des Lieferanten, feste Beträge des Netzbereichs, optional Messstellen- und sonstige Kosten) fließen als Näherung in die Gesamt- und Monatskosten des Szenario-Explorers ein, nicht in die Live-Optimierung.
 - Der volumetrische **Netznutzung-Arbeitspreis** wird im Hausprofil in der Gruppe **Netzanschluss & Netzentgelt** gepflegt (Netzbereich oder eigener Arbeitspreis). Er fließt in Live-Betrieb und Szenario-Explorer ein und steht in den Fake-Jahresrechnungen getrennt vom Lieferantenanteil.
-- Nach jedem Lauf des Szenario-Explorers liegen **Fake-Jahresrechnungen** (Markdown) im Log-Ordner unter `invoices/`: Bezug und Einspeisung mit Ø Tarif- und Ø Ist-Preis, die Katalogparameter stehen am Ende.
+- Nach jedem Lauf des Szenario-Explorers liegen **Fake-Jahresrechnungen** (Markdown) im Log-Ordner unter `invoices/` (Dateiname aus Szenarioname und ID): Bezug und Einspeisung mit Ø Tarif- und Ø Ist-Preis, die Katalogparameter stehen am Ende. Der nächste Lauf löscht die Rechnungen des vorigen; wer eine behalten möchte, kopiert sie vorher in einen anderen Ordner.
 
 Nachrechnen: [Tarife und Preise nachrechnen](../referenz/tarife-quellen.md) (auf Englisch) · Technik: [Preise und Marktdaten](../konfiguration/preise.md)
 

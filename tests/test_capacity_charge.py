@@ -205,25 +205,25 @@ def test_without_pricing_reference_there_is_no_charge():
 def test_summary_adds_the_month_amount_outside_sim_cost(params):
     frame = _frame({JAN: 5.0, datetime(2027, 2, 3, 18): 3.0})
     capacity = capacity_by_result({"s": frame}, {"s": params})
-    without = _build_summary({"s": frame}, {"s": "S"})
-    summary = _build_summary({"s": frame}, {"s": "S"}, capacity_by_scenario=capacity)
+    without = _build_summary({"s": frame})
+    summary = _build_summary({"s": frame}, capacity_by_scenario=capacity)
     assert summary["total_eur"]["s"] == pytest.approx(
         without["total_eur"]["s"] + (7.50 + 4.50) * VAT_FACTOR, abs=1e-3
     )
-    assert summary["monthly_eur"]["2027-01"]["S"] == pytest.approx(
-        without["monthly_eur"]["2027-01"]["S"] + 7.50 * VAT_FACTOR, abs=1e-3
+    assert summary["monthly_eur_by_scenario"]["2027-01"]["s"] == pytest.approx(
+        without["monthly_eur_by_scenario"]["2027-01"]["s"] + 7.50 * VAT_FACTOR, abs=1e-3
     )
-    assert summary["monthly_eur"]["2027-02"]["S"] == pytest.approx(
-        without["monthly_eur"]["2027-02"]["S"] + 4.50 * VAT_FACTOR, abs=1e-3
+    assert summary["monthly_eur_by_scenario"]["2027-02"]["s"] == pytest.approx(
+        without["monthly_eur_by_scenario"]["2027-02"]["s"] + 4.50 * VAT_FACTOR, abs=1e-3
     )
 
 
 def test_log_payload_is_json_and_absent_without_charge(params):
     frame = _frame({JAN: 5.0})
     capacity = capacity_by_result({"s": frame}, {"s": params})
-    parts = _fee_and_summary_parts({"s": frame}, {"s": "S"}, None, None, capacity)
+    parts = _fee_and_summary_parts({"s": frame}, None, None, capacity)
     assert json.loads(json.dumps(parts))[CAPACITY_KEY]["s"]["months"][0]["month"] == "2027-01"
-    assert CAPACITY_KEY not in _fee_and_summary_parts({"s": frame}, {"s": "S"}, None, None, {})
+    assert CAPACITY_KEY not in _fee_and_summary_parts({"s": frame}, None, None, {})
 
 
 def _invoice(frame: pd.DataFrame, capacity: CapacityResult | None) -> str:
@@ -277,7 +277,7 @@ def test_write_invoices_uses_the_given_capacity(tmp_path, params):
         booked_consumption_by_scenario={"s": {"consumption_kwh": 1.0, "standby_kwh": 0.0}},
         capacity_by_scenario=capacity,
     )
-    text = (tmp_path / "invoices" / "S_jahresrechnung.md").read_text(encoding="utf-8")
+    text = (tmp_path / "invoices" / "S__s_jahresrechnung.md").read_text(encoding="utf-8")
     assert "| Leistungsabhängiges Netzentgelt | 9.00 € |" in text
 
 

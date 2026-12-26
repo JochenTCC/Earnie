@@ -26,7 +26,7 @@ Earnie delivers **sufficiently accurate euro amounts** for comparisons and demos
 
 ### Fake annual invoice
 
-After every SE run, Earnie also writes **fake annual invoices** as a Markdown file at `{log folder}/invoices/{szenario_label}_jahresrechnung.md`. The file name comes from the scenario label. The invoice contains:
+After every SE run, Earnie also writes **fake annual invoices** as a Markdown file at `{log folder}/invoices/{scenario label}__{scenario id}_jahresrechnung.md`. The folder holds the invoices of the last run only: each run deletes the `*_jahresrechnung.md` files of earlier runs. The invoice contains:
 
 - **Header:** the tariff names.
 - **Import and feed-in:** listed separately, each with the Ø tariff price and the Ø actual price.

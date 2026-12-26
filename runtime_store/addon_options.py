@@ -19,6 +19,7 @@ from typing import Any
 
 from runtime_store.install_context import detect_install_context
 from runtime_store.persist_paths import resolve_config_json_path
+from settings.json_io import write_bytes_atomic
 
 logger = logging.getLogger(__name__)
 
@@ -184,6 +185,6 @@ def _write_config(path: str, payload: dict[str, Any]) -> None:
     parent = os.path.dirname(path)
     if parent:
         os.makedirs(parent, exist_ok=True)
-    with open(path, "w", encoding="utf-8") as handle:
-        json.dump(payload, handle, indent=2, ensure_ascii=False)
-        handle.write("\n")
+    text = json.dumps(payload, indent=2, ensure_ascii=False) + "\n"
+    # Temp file and rename: a power cut during the add-on start leaves the old file or the new one.
+    write_bytes_atomic(path, text.encode("utf-8"))

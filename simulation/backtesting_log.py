@@ -37,6 +37,7 @@ logger = logging.getLogger(__name__)
 
 BACKTESTING_LOG_JSON = "backtesting_log.json"
 BACKTESTING_CSV = "backtesting.csv"
+MONTHLY_BY_SCENARIO_KEY = "monthly_eur_by_scenario"
 BACKTESTING_CSV_LEGACY = "backtesting_hourly.csv"
 BACKTESTING_CBC_EVENTS_JSONL = "backtesting_cbc_events.jsonl"
 BACKTESTING_PRICE_SERIES_CSV = "backtesting_prices.csv"
@@ -128,16 +129,15 @@ def _serialize_plausibility(report: PlausibilityReport, booked: dict | None) -> 
 
 def _build_summary(
     results: dict[str, pd.DataFrame],
-    labels: dict[str, str],
     monthly_fee_by_scenario: dict[str, float] | None = None,
     capacity_by_scenario: dict[str, CapacityResult] | None = None,
 ) -> dict:
+    """Costs per result id. Logs before 2026-12-26 hold ``monthly_eur`` keyed by label instead."""
     fees = monthly_fee_by_scenario or {}
     capacity = capacity_by_scenario or {}
     total_eur: dict[str, float] = {}
-    monthly_eur: dict[str, dict[str, float]] = {}
+    monthly_by_id: dict[str, dict[str, float]] = {}
     for scenario_id, df in results.items():
-        label = labels.get(scenario_id, scenario_id)
         fee = float(fees.get(scenario_id, 0.0) or 0.0)
         capacity_result = capacity.get(scenario_id) or CapacityResult()
         capacity_by_month = capacity_result.gross_by_month
@@ -146,13 +146,13 @@ def _build_summary(
         for period, value in df["sim_cost"].resample("ME").sum().items():
             month_key = pd.Timestamp(period).strftime("%Y-%m")
             month_count += 1
-            monthly_eur.setdefault(month_key, {})[label] = round(
+            monthly_by_id.setdefault(month_key, {})[scenario_id] = round(
                 float(value) + fee + capacity_by_month.get(month_key, 0.0), 4
             )
         total_eur[scenario_id] = round(
             volumetric_total + fee * month_count + capacity_result.gross_eur, 4
         )
-    return {"total_eur": total_eur, "monthly_eur": monthly_eur}
+    return {"total_eur": total_eur, MONTHLY_BY_SCENARIO_KEY: monthly_by_id}
 
 
 def _hourly_to_csv(results: dict[str, pd.DataFrame], labels: dict[str, str]) -> pd.DataFrame:
@@ -453,7 +453,6 @@ def _fee_breakdown_payload(
 
 def _fee_and_summary_parts(
     results: dict[str, pd.DataFrame],
-    labels: dict[str, str],
     monthly_fee_by_scenario: dict[str, float] | None,
     fee_breakdown_by_scenario: dict[str, dict[str, float]] | None,
     capacity_by_scenario: dict[str, CapacityResult] | None = None,
@@ -467,7 +466,6 @@ def _fee_and_summary_parts(
     return {
         "summary": _build_summary(
             results,
-            labels,
             monthly_fee_by_scenario=monthly_fee_by_scenario,
             capacity_by_scenario=capacity_by_scenario,
         ),
@@ -648,7 +646,6 @@ def save_backtesting_log(
         period,
         _fee_and_summary_parts(
             results,
-            labels,
             monthly_fee_by_scenario,
             fee_breakdown_by_scenario,
             capacity_by_scenario,

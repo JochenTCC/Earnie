@@ -1,12 +1,14 @@
 """Hilfsfunktionen für Backtesting-Ergebnisanzeige (Perioden, Kostentabelle)."""
 from __future__ import annotations
 
+from collections import Counter
 from datetime import date, datetime, time
 
 import pandas as pd
 
 import config  # noqa: F401 — tests patch config.* through this module
 from simulation.backtesting_labels import BACKTESTING_YEAR
+from simulation.backtesting_log import MONTHLY_BY_SCENARIO_KEY
 from simulation.engine import (
     CONSUMPTION_TOLERANCE_REL,
     HISTORICAL_REFERENCE_ID,
@@ -354,6 +356,37 @@ def ordered_monthly_chart_labels(meta: dict, present_labels: list[str]) -> list[
         if label not in ordered:
             ordered.append(label)
     return ordered
+
+
+def _scenario_display_names(meta: dict, scenario_ids: list[str]) -> dict[str, str]:
+    """Label per id; a label that several scenarios share gets the id in brackets."""
+    labels = meta.get("labels", {})
+    names = {sid: str(labels.get(sid, sid)) for sid in scenario_ids}
+    counts = Counter(names.values())
+    return {sid: f"{name} ({sid})" if counts[name] > 1 else name for sid, name in names.items()}
+
+
+def monthly_cost_chart_data(meta: dict) -> tuple[dict[str, dict[str, float]], list[str]]:
+    """Monthly costs per bar name and the bar order (as in Gesamtkosten)."""
+    summary = meta.get("summary", {})
+    by_id = summary.get(MONTHLY_BY_SCENARIO_KEY)
+    if by_id is None:
+        # Older log: keyed by label, two scenarios with one label share a bar.
+        by_label = {
+            month: {k: round(float(v), 2) for k, v in values.items() if not k.startswith("Einsparung")}
+            for month, values in (summary.get("monthly_eur") or {}).items()
+        }
+        present = list(dict.fromkeys(name for values in by_label.values() for name in values))
+        return by_label, ordered_monthly_chart_labels(meta, present)
+    present_ids = list(dict.fromkeys(sid for values in by_id.values() for sid in values))
+    ordered = [sid for sid in _annual_cost_row_order(meta, summary.get("total_eur", {})) if sid in present_ids]
+    ordered += [sid for sid in present_ids if sid not in ordered]
+    names = _scenario_display_names(meta, ordered)
+    monthly = {
+        month: {names[sid]: round(float(value), 2) for sid, value in values.items()}
+        for month, values in by_id.items()
+    }
+    return monthly, [names[sid] for sid in ordered]
 
 
 def _is_live_reference_row(scenario_id: str, live_id: str | None) -> bool:
