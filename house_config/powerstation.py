@@ -1,4 +1,4 @@
-"""Powerstation entity helpers (2.7.g / 2.7.h shared model)."""
+"""Powerstation entity helpers."""
 from __future__ import annotations
 
 from typing import Any
@@ -15,7 +15,6 @@ ROLE_STANDBY_BACKUP = "standby_backup"
 MODE_ADVICE = "advice"
 MODE_RESERVE = "reserve"
 
-# Virtual carve-out: not a setpoint-capable ESS unit (UI-hidden).
 VIRTUAL_PS_CONTROL = "limits_only"
 
 _VALID_TYPES = frozenset({BATTERY_TYPE_HOUSE, BATTERY_TYPE_POWERSTATION})
@@ -47,7 +46,7 @@ def is_house_battery(battery: dict) -> bool:
 
 
 def scenario_selectable_batteries(batteries: list[dict] | None) -> list[dict]:
-    """House batteries only — powerstations are not scenario ``battery_ids`` picks."""
+    """House batteries only."""
     out: list[dict] = []
     for item in batteries or []:
         if not isinstance(item, dict) or not is_house_battery(item):
@@ -66,11 +65,7 @@ def is_virtual_powerstation(battery: dict) -> bool:
 
 
 def ehal_mappable_batteries(batteries: list[dict] | None) -> list[dict]:
-    """Batteries that participate in EHAL binding (2.7.m).
-
-    House batteries and physical powerstations only. Virtual powerstations
-    inherit from the house ESS and must not appear in EHAL-Com / Live-Lesen.
-    """
+    """House batteries and physical powerstations."""
     out: list[dict] = []
     for item in batteries or []:
         if not isinstance(item, dict):
@@ -88,7 +83,7 @@ def primary_house_battery(
     *,
     exclude_id: str = "",
 ) -> dict | None:
-    """First ``type=house`` battery (primary ESS for virtual carve-out)."""
+    """First ``type=house`` battery, or ``None``."""
     skip = str(exclude_id or "").strip()
     for item in batteries or []:
         if not isinstance(item, dict):
@@ -127,7 +122,7 @@ def virtual_powerstation_fill_fields(
     primary_house: dict | None,
     capacity_kwh: float,
 ) -> dict[str, Any]:
-    """Hidden electrical fields for a virtual powerstation (inherit or defaults)."""
+    """Hidden electrical fields of a virtual powerstation."""
     fixed = {
         "battery_max_discharge_power_kw": 0.0,
         "standby_power_kw": 0.0,
@@ -160,7 +155,7 @@ def apply_virtual_powerstation_inheritance(
     raw: dict,
     batteries: list[dict] | None,
 ) -> dict:
-    """Overwrite UI-hidden fields on virtual powerstations; pass-through otherwise."""
+    """Copy with the hidden electrical fields filled; other batteries unchanged."""
     if not isinstance(raw, dict) or not is_virtual_powerstation(raw):
         return raw
     out = dict(raw)
@@ -179,7 +174,7 @@ def apply_virtual_powerstation_inheritance(
 
 
 def normalize_attached_consumer_ids(raw: dict) -> list[str]:
-    """Merge ``attached_consumer_ids`` + legacy singular ``attached_consumer_id``."""
+    """Unique attached consumer ids."""
     ids: list[str] = []
     seen: set[str] = set()
     raw_list = raw.get("attached_consumer_ids")
@@ -214,10 +209,7 @@ def normalize_powerstation_fields(
             f"batteries[{index}] ('{battery_id}'): role muss "
             f"'single_use' oder 'standby_backup' sein (erhalten: {raw.get('role')!r})."
         )
-    # Optional at create time — link may be completed later via Verbraucher
-    # Unterstützung „Energiereserve“ (powerstation_id → attached_consumer_ids sync).
     attached_ids = normalize_attached_consumer_ids(raw)
-    # Physical one-way packs stay 1:1; keep first id if several were stored.
     if backing == BACKING_PHYSICAL and len(attached_ids) > 1:
         attached_ids = attached_ids[:1]
     return {

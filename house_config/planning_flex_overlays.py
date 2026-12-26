@@ -1,4 +1,4 @@
-"""Baseload / thermal overlays and daily flex targets for profile_spec planning."""
+"""Baseload, fixed loads and flex targets of a house profile."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta
@@ -22,7 +22,7 @@ if TYPE_CHECKING:
 
 
 def profile_flat_baseload_kw(house_profile: dict) -> float:
-    """Konstante Grundlast (kW) aus profile.baseload_kwh."""
+    """Konstante Grundlast [kW] des Hausprofils."""
     return profile_baseload_kwh(house_profile) / 8760.0
 
 
@@ -32,10 +32,7 @@ def monthly_residual_baseload_kw(
     *,
     climate: ModeledClimateContext | None = None,
 ) -> list[float]:
-    """Path A monthly: per-month Ist − Σ model consumers, mapped onto slots.
-
-    Months missing from Gesamt-CSV fall back to flat ``baseload_kwh/8760``.
-    """
+    """Residual baseload per slot [kW], constant within a month."""
     from house_config.baseload import (
         baseload_month_key,
         monthly_baseload_kw_by_month,
@@ -54,7 +51,6 @@ def monthly_residual_baseload_kw(
     ist_kw = [float(kw) for _, kw in rows]
     from house_config.heating_systems import baseload_reference_profile
 
-    # Residual of the installed system: a scenario heating variant swaps only the heat load.
     consumers = list(baseload_reference_profile(house_profile).get("consumers", []))
     consumer_kw = []
     for ts in timestamps:
@@ -80,12 +76,7 @@ def planning_ev_daily_targets(
     *,
     window_end: datetime | None = None,
 ) -> dict[str, float]:
-    """Window kWh for EV flex — same power-capped schedule as cons_data / Historisch.
-
-    SOC-only ``ev_daily_kwh`` can exceed what ``nominal_power_kw`` delivers in the
-    charging window; using slot-modeled energy keeps profile_spec Jahres Verbrauch
-    aligned with synthetic Historisch (same pattern as thermal_annual).
-    """
+    """EV energy in the window [kWh] by consumer id."""
     ev_by_id = {
         consumer["id"]: consumer
         for consumer in _house_ev_consumers(house_profile)
@@ -108,12 +99,7 @@ def planning_thermal_daily_targets(
     *,
     climate: ModeledClimateContext | None = None,
 ) -> dict[str, float]:
-    """Window kWh for thermal_annual flex (slot-aligned, not full calendar days).
-
-    Sunset/24h windows often span two calendar dates. Summing
-    ``thermal_daily_kwh_for_date`` per touched date roughly doubles WP energy
-    vs cons_data / hourly synthesis. Always use slot-hour energy instead.
-    """
+    """thermal_annual energy in the window [kWh] by consumer id."""
     by_id = {
         str(consumer["id"]): consumer
         for consumer in _house_thermal_consumers(house_profile)
@@ -138,7 +124,7 @@ def planning_thermal_rc_daily_targets(
     *,
     climate: ModeledClimateContext | None = None,
 ) -> dict[str, float]:
-    """Window kWh for non-CSV thermal_rc MILP-flex (CSV thermal_rc uses overlay)."""
+    """thermal_rc energy (without CSV) in the window [kWh] by consumer id."""
     by_id = {
         str(consumer["id"]): consumer
         for consumer in _house_thermal_rc_consumers(house_profile)
@@ -162,7 +148,6 @@ def _consumer_ids_with_cons_data(
     *,
     cons_data_consumer_ids: set[str] | None = None,
 ) -> set[str]:
-    """Verbraucher-IDs, deren kWh bereits aus cons_data-Spalten stammen (inkl. Klimaanlage)."""
     from house_config.house_cooling import cooling_consumer, cooling_id
 
     house_ids = set(_house_profile_consumer_ids(house_profile))
@@ -188,11 +173,7 @@ def thermal_hourly_overlay(
     milp_flex_thermal_ids: set[str] | None = None,
     climate: ModeledClimateContext | None = None,
 ) -> list[float]:
-    """Summiert kW thermischer Verbraucher je Slot (annual + CSV thermal_rc + Klimaanlage).
-
-    The air conditioning (``optimizer.house_cooling``) is a fixed load: it is added even when
-    the heating consumer itself is MILP flex or its switch is off.
-    """
+    """Leistung der fixen thermischen Verbraucher je Slot [kW], inkl. Klimaanlage."""
     from house_config.house_cooling import cooling_consumer, cooling_id
     from optimizer.house_cooling import cooling_kw_for_slots
 
@@ -239,11 +220,7 @@ def fixed_generic_hourly_overlay(
     skip_ids: set[str] | None = None,
     meter_residual_mode: bool | None = None,
 ) -> list[float]:
-    """Summiert kW fixer generic-Verbraucher je Slot (CSV wins over schedule).
-
-    In meter-residual mode (path B), known without CSV stay inside residual —
-    do not also overlay their weekly schedule.
-    """
+    """Leistung der fixen generic-Verbraucher je Slot [kW]."""
     fixed, _flex = split_planning_generic_consumers(house_profile)
     if not fixed:
         return [0.0] * len(slot_datetimes)
@@ -278,7 +255,7 @@ def house_profile_baseload_overlay(
     milp_flex_thermal_ids: set[str] | None = None,
     climate: ModeledClimateContext | None = None,
 ) -> list[float]:
-    """Fixe generic- und thermische Verbraucher aus Hausprofil je Slot."""
+    """Leistung der fixen generic- und thermischen Verbraucher je Slot [kW]."""
     skip_ids = _consumer_ids_with_cons_data(
         house_profile,
         historical_totals,
@@ -304,12 +281,7 @@ def meter_residual_peel_consumers(
     reference_profile: dict,
     milp_flex_ids: set[str] | None = None,
 ) -> list[dict]:
-    """Consumers path B stacks on top of the residual, so the residual must not hold them.
-
-    Every CSV series (fixed overlay or MILP), every thermal_annual (thermal overlay or MILP
-    target, modeled when without CSV) and MILP-flex ev / thermal_rc without CSV (MILP target).
-    Fixed generics without CSV stay inside the residual (no overlay in path B).
-    """
+    """Consumers that the meter residual does not hold."""
     flex = milp_flex_ids or set()
     return [
         consumer
@@ -330,12 +302,7 @@ def meter_residual_baseload_kw(
     climate: ModeledClimateContext | None = None,
     milp_flex_ids: set[str] | None = None,
 ) -> tuple[list[float], int]:
-    """Path B: hourly residual = total_profile_csv − Σ(re-added consumers of the reference system).
-
-    See ``meter_residual_peel_consumers``: CSV series as measured, consumers without CSV as
-    modeled. ``milp_flex_ids`` are the MILP flex consumer ids of the run.
-    Returns (residual_kw, clipped_hours).
-    """
+    """(Residual load per slot [kW, ≥ 0], number of clipped slots)."""
     from data.consumption_profiles import (
         csv_kw_at_datetime,
         modeled_consumer_kw_at_datetime,
@@ -344,21 +311,17 @@ def meter_residual_baseload_kw(
     csv_path = str(house_profile.get("total_profile_csv", "") or "").strip()
     if not csv_path:
         raise ValueError("meter residual requires total_profile_csv")
-    # Hour-floor ZOH via csv_kw_at_datetime (QH slots hold parent clock-hour).
     from house_config.heating_systems import baseload_reference_profile
 
-    # Residual of the installed system: a scenario heating variant swaps only the heat load.
     from optimizer.house_cooling import cooling_kw_for_slots
 
     reference = baseload_reference_profile(house_profile)
     peeled = meter_residual_peel_consumers(reference, milp_flex_ids)
-    # The air conditioning is re-added by the thermal overlay: the residual must not hold it.
     cooling = cooling_kw_for_slots(reference, slot_datetimes, climate=climate)
     residual: list[float] = []
     clipped = 0
     for slot_dt, cooling_kw in zip(slot_datetimes, cooling):
         total = float(csv_kw_at_datetime(csv_path, slot_dt) or 0.0)
-        # modeled_consumer_kw_at_datetime returns the CSV series when use_profile_csv is set.
         peel = cooling_kw + sum(
             float(modeled_consumer_kw_at_datetime(consumer, slot_dt, climate=climate) or 0.0)
             for consumer in peeled
@@ -378,14 +341,10 @@ def planning_flex_daily_targets(
     *,
     window_end: datetime | None = None,
 ) -> dict[str, float]:
-    """Tagesziele (kWh) für Planungs-Flex-Verbraucher im Fenster.
-
-    With ``use_profile_csv``, use CSV window energy; otherwise schedule energy.
-    """
+    """Zielenergie [kWh] im Fenster je generic-Flex-Verbraucher."""
     if not flex_consumers:
         return {}
     by_id = {consumer["id"]: consumer for consumer in _house_generic_consumers(house_profile)}
-    # Also map flex/manual that only have schedule via full consumer list
     for consumer in house_profile.get("consumers", []):
         if consumer.get("type") == "generic" and consumer.get("id"):
             by_id.setdefault(consumer["id"], consumer)
@@ -407,7 +366,6 @@ def _flex_target_kwh(
     dates: set,
     anchor: datetime | None,
 ) -> float:
-    """Window target (kWh) of one planning flex consumer."""
     from house_config.generic_schedule import (
         continuous_window_kwh,
         generic_daily_target_kwh_for_day,
@@ -418,7 +376,6 @@ def _flex_target_kwh(
     if consumer_uses_profile_csv(source):
         return _consumer_window_kwh(source, slot_datetimes)
     if is_continuous_schedule(source):
-        # Fixed load in every slot (see optimizer.fixed_load), not per calendar day.
         return continuous_window_kwh(source, slot_datetimes)
     if anchor is not None:
         total = generic_flex_target_kwh_for_window(source, slot_datetimes, anchor)
@@ -433,7 +390,7 @@ def profile_reference_hourly_load(
     *,
     climate: ModeledClimateContext | None = None,
 ) -> list[float]:
-    """Stündlicher Referenz-Gesamtlast (kW) aus Hausprofil-Default-Schedules."""
+    """Referenz-Gesamtlast je Slot [kW]."""
     from data.consumption_profiles import modeled_consumer_kw_at_datetime
     from house_config.profile_csv_policy import se_uses_monthly_baseload
 

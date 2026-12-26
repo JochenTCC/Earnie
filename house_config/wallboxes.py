@@ -1,20 +1,9 @@
-"""Wallboxes ``components.wallboxes[]`` and the EV ↔ wallbox pair (multi-EV M1, D1–D3).
+"""Wallboxes ``components.wallboxes[]`` and the EV ↔ wallbox pair.
 
-A wallbox is plant hardware next to the batteries: Kennung, voltage, phases, current range and
-the charger bindings (``EVCS_KINDS``). The EV stays a consumer in the house profile with its own
-phases and current range and ``wallbox_assignment``.
-
-:func:`resolve_ev_pair` builds the view the runtime code reads from the EV and its fixed
-wallbox: ``nominal_power_kw`` / ``min_power_kw`` of the pair, voltage and phases in
-``charging_schedule``, ``charger_id`` = the wallbox and the wallbox's charger bindings under its
-own Kennung (``evcs.<Wallbox>.*``, M4) merged into the EV's ``ehal_bindings``. Only the
-new shape is stored; the view is never written back (:func:`split_ev_view`).
-
-A ``dynamic`` EV (multi-EV M3) has no wallbox of its own: the loader gives it the limits of
-the pair with the smallest maximum power among the wallboxes it may use (D8) and no charger
-bindings (:func:`resolve_dynamic_ev_view`). The live daemon replaces that view per cycle by the
-pair with the wallbox it was assigned to, or by the pool view of the free wallboxes while it is
-not assigned (:func:`pool_dynamic_ev_view`, ``runtime_store.ev_assignments``, M4).
+Import facade of ``wallbox_catalog``. Patch points here inside the package: ``is_dynamic_ev``,
+``resolve_ev_pair``, ``dynamic_charger_consumers``, ``normalize_ev_current_fields``,
+``reject_legacy_ev_fields``, ``split_ev_view``, ``load_wallboxes_for_house``, and ``require_plug_signals``
+(``integrations``); calls within a sibling: patch the sibling.
 """
 from __future__ import annotations
 
@@ -54,13 +43,10 @@ from house_config.wallbox_catalog import (  # noqa: F401 (re-exported: public im
     wallboxes_by_id,
 )
 
-# kW of a pair = A × V × phases / 1000; the round trip kW → A → kW of a migrated pack must
-# give back the stored kW, so float noise below this precision is cut (not a unit rounding).
 _KW_DIGITS = 9
 
 
 def _dynamic_wallbox_first_ev(consumers: list[dict[str, Any]]) -> dict[str, str]:
-    """Wallbox id -> id of the first dynamic EV that may use it."""
     dynamic: dict[str, str] = {}
     for consumer in consumers:
         if str(consumer.get("type") or "") != "ev":
@@ -71,13 +57,7 @@ def _dynamic_wallbox_first_ev(consumers: list[dict[str, Any]]) -> dict[str, str]
 
 
 def reject_shared_fixed_wallboxes(consumers: list[dict[str, Any]], *, profile_id: str) -> None:
-    """Two EVs of one house profile at the same fixed wallbox raise (D3).
-
-    A fixed pair is planned on its own: two cars on one wallbox would be planned as charging
-    at the same time. Sharing a wallbox is ``mode: dynamic``. A wallbox is either fixed to one
-    EV or open to dynamic EVs within one profile (M3). The same EV in several profiles
-    (copied profiles) is no conflict.
-    """
+    """Raise when a fixed wallbox belongs to two EVs or is also open to a dynamic EV."""
     by_wallbox: dict[str, str] = {}
     dynamic = _dynamic_wallbox_first_ev(consumers)
     for consumer in consumers:
@@ -105,7 +85,7 @@ def reject_shared_fixed_wallboxes(consumers: list[dict[str, Any]], *, profile_id
 
 
 def pair_limits(ev: dict[str, Any], wallbox: dict[str, Any], *, label: str) -> dict[str, Any]:
-    """Current range, phases and voltage of an (EV, wallbox) pair (D2); never clamped."""
+    """Current range [A], phases, voltage [V] and power range [kW] of an (EV, wallbox) pair; no overlap raises."""
     low = max(float(ev[EV_MIN_CURRENT_KEY]), float(wallbox[EV_MIN_CURRENT_KEY]))
     high = min(float(ev[EV_MAX_CURRENT_KEY]), float(wallbox[EV_MAX_CURRENT_KEY]))
     if low > high:
@@ -126,11 +106,6 @@ def pair_limits(ev: dict[str, Any], wallbox: dict[str, Any], *, label: str) -> d
 
 
 def _charger_bindings_of(wallbox: dict[str, Any]) -> dict[str, str]:
-    """Charger bindings of a wallbox under its own Kennung (``evcs.<Wallbox>.<kind>``, M4).
-
-    A bare key (``set_evcs_max_current``) is qualified with the wallbox: on an EV's view it
-    would otherwise read as the EV's own (``evcs.<EV>.*``).
-    """
     return {
         f"{NS_EVCS}.{wallbox['id']}.{field_kind(key)}": value
         for key, value in (wallbox.get("ehal_bindings") or {}).items()
@@ -143,10 +118,7 @@ def resolve_ev_pair(
     *,
     label: str,
 ) -> None:
-    """Fill the runtime view of the fixed pair into the normalized EV ``spec`` (in place).
-
-    A dynamic EV gets the view of :func:`resolve_dynamic_ev_view` instead.
-    """
+    """Fill the runtime view of the pair into the EV ``spec`` (in place)."""
     if is_dynamic_ev(spec):
         resolve_dynamic_ev_view(spec, wallboxes, label=label)
         return
@@ -179,14 +151,7 @@ def resolve_dynamic_ev_view(
     *,
     label: str,
 ) -> None:
-    """Loader view of a dynamic EV (in place): no wallbox of its own, no charger bindings.
-
-    Every wallbox it may use must exist, share a current range with the car and carry an
-    ``unknown_vehicle`` policy (D6). The plug signal is checked by the live daemon only
-    (:func:`require_plug_signals`). The limits are those of the pair with the smallest
-    maximum power (D8: a car that is not plugged in; ties by wallbox Kennung). The live
-    daemon replaces this view by :func:`assigned_dynamic_ev_view` or :func:`pool_dynamic_ev_view`.
-    """
+    """Fill the view of a dynamic EV into ``spec`` (in place)."""
     bindings = spec.get("ehal_bindings") or {}
     charger = sorted(k for k in bindings if is_charger_binding_key(k))
     if charger:
@@ -217,12 +182,7 @@ def resolve_dynamic_ev_view(
 
 
 def require_plug_signals(wallboxes: dict[str, dict[str, Any]]) -> None:
-    """Live only: every wallbox open to dynamic EVs needs ``sens_evcs_connected``.
-
-    Without the plug signal the live assignment never sees a car plug in. The config loader
-    does not check it: the Scenario Explorer and backtesting assign by arrival (D9) and use no
-    plug signals, so a planned wallbox in a study needs no binding.
-    """
+    """Raise when a wallbox has no ``sens_evcs_connected`` binding."""
     missing = sorted(
         wallbox_id
         for wallbox_id, wallbox in wallboxes.items()
@@ -238,12 +198,7 @@ def require_plug_signals(wallboxes: dict[str, dict[str, Any]]) -> None:
 
 
 def assigned_dynamic_ev_view(consumer: dict[str, Any], wallbox_id: str) -> dict[str, Any]:
-    """Live view of a dynamic EV assigned to ``wallbox_id`` (a copy; M3).
-
-    Limits of that pair (D2), the wallbox's charger bindings under their own Kennung
-    (``evcs.<Wallbox>.*``: the binding stays with the box while the car moves) and
-    ``charger_id`` = the wallbox.
-    """
+    """Copy of the EV at ``wallbox_id``."""
     by_id = {w["id"]: w for w in consumer.get(VIEW_DYNAMIC_KEY) or []}
     wallbox = by_id.get(wallbox_id)
     if wallbox is None:
@@ -255,7 +210,7 @@ def assigned_dynamic_ev_view(consumer: dict[str, Any], wallbox_id: str) -> dict[
     out["charging_schedule"] = dict(consumer["charging_schedule"])
     _apply_pair_limits(out, pair_limits(out, wallbox, label=f"E-Auto '{consumer['id']}'"))
     if not out["min_power_kw"]:
-        out["min_power_kw"] = None  # MILP shape: no minimum (planning_ev_to_milp)
+        out["min_power_kw"] = None
     out[VIEW_CHARGER_ID_KEY] = wallbox_id
     merged = _charger_bindings_of(wallbox)
     merged.update(consumer.get("ehal_bindings") or {})
@@ -264,19 +219,13 @@ def assigned_dynamic_ev_view(consumer: dict[str, Any], wallbox_id: str) -> dict[
 
 
 def wallbox_max_power_kw(wallbox: dict[str, Any]) -> float:
-    """Maximum power of a wallbox on its own (max current × voltage × phases)."""
+    """Maximum power [kW] of a wallbox on its own."""
     kw = float(wallbox[EV_MAX_CURRENT_KEY]) * float(wallbox["voltage_v"]) * int(wallbox["phases"])
     return round(kw / 1000.0, _KW_DIGITS)
 
 
 def pool_dynamic_ev_view(consumer: dict[str, Any], free_wallbox_ids) -> dict[str, Any]:
-    """Live view of a dynamic EV that is not assigned (a copy; M4, D8).
-
-    :data:`VIEW_POOL_KEY` lists the wallboxes it may use that are free; the limits are those
-    of the pair with the smallest maximum power among them (ties by wallbox Kennung). With no
-    free wallbox the list is empty and the loader limits stay: the charging context makes the
-    EV inactive (``optimizer.charging_resolve``). No charger: the EV is never written.
-    """
+    """Copy of a dynamic EV without a wallbox; ``VIEW_POOL_KEY`` lists the free ones."""
     free = {str(w) for w in free_wallbox_ids}
     usable = [dict(w) for w in consumer.get(VIEW_DYNAMIC_KEY) or [] if w["id"] in free]
     out = dict(consumer)
@@ -288,21 +237,17 @@ def pool_dynamic_ev_view(consumer: dict[str, Any], free_wallbox_ids) -> dict[str
     smallest = min(usable, key=lambda w: (pair_limits(out, w, label=label)["max_power_kw"], w["id"]))
     _apply_pair_limits(out, pair_limits(out, smallest, label=label))
     if not out["min_power_kw"]:
-        out["min_power_kw"] = None  # MILP shape: no minimum (planning_ev_to_milp)
+        out["min_power_kw"] = None
     return out
 
 
 def is_pool_ev(consumer: dict[str, Any]) -> bool:
-    """True for the live view of a dynamic EV that is not assigned (:func:`pool_dynamic_ev_view`)."""
+    """True for the view of a dynamic EV without a wallbox."""
     return VIEW_POOL_KEY in consumer
 
 
 def split_ev_view(consumer: dict[str, Any], out: dict[str, Any]) -> None:
-    """Stored EV fields from a resolved consumer; the pair view is dropped, never written.
-
-    A charger binding on the EV that differs from its wallbox's was edited on the view:
-    that edit belongs to the wallbox (Komponenten), so it fails loud instead of being lost.
-    """
+    """Write the stored EV fields into ``out``; a changed charger binding raises."""
     out.pop("nominal_power_kw", None)
     out.pop("min_power_kw", None)
     out.pop(VIEW_DYNAMIC_KEY, None)
@@ -336,10 +281,6 @@ def split_ev_view(consumer: dict[str, Any], out: dict[str, Any]) -> None:
         out.pop("ehal_bindings", None)
 
 
-# Import key: the voltage of a wallbox an importer creates together with its EV (one set of
-# limits for car and wallbox). The save writes it to ``components.json``
-# (:func:`route_evs_to_wallboxes`) and drops the key from the EV. The Hauskonfigurator edits
-# wallboxes on their own tab and never sends it.
 WALLBOX_VOLTAGE_FORM_KEY = "wallbox_voltage_v"
 
 
@@ -396,13 +337,7 @@ def evs_at_wallbox(house: Any, wallbox_id: str) -> list[tuple[str, dict[str, Any
 def dynamic_charger_consumers(
     house: Any, components: dict | None = None
 ) -> list[dict[str, Any]]:
-    """One charger entry per wallbox open to dynamic EVs (multi-EV M3), file or view shape.
-
-    ``{"id": <Wallbox>, "type": "ev", "ehal_bindings": <wallbox bindings>}``: binding and
-    push code treats it like an EV consumer, so its IDs are ``evcs.<Wallbox>.*``. The
-    wallboxes come from ``components["wallboxes"]`` when given, else from the dynamic EVs'
-    view (:data:`VIEW_DYNAMIC_KEY`). A wallbox named by a dynamic EV but missing raises.
-    """
+    """One charger entry per wallbox open to dynamic EVs; a missing wallbox raises."""
     catalog: dict[str, dict[str, Any]] = {}
     if isinstance(components, dict) and components.get(WALLBOXES_KEY) is not None:
         catalog = wallboxes_by_id(components)
@@ -439,13 +374,6 @@ def check_wallbox_pairs(house: Any, wallbox: dict[str, Any]) -> None:
 def _charger_bindings_for_wallbox(
     bindings: dict[str, Any], *, wallbox_id: str
 ) -> dict[str, str]:
-    """Charger bindings an EV brings, under the stored spelling ``evcs.<Wallbox>.<kind>``.
-
-    An import (or a pre-M4 editor) names them ``<kind>`` or ``evcs.<EV>.<kind>``, also next to
-    the view's qualified key; any other spelling would leave ``dm6.wallbox_charger_keys``
-    pending. The last address wins (an edit follows the view), an empty activation flag never
-    replaces one.
-    """
     from house_config.migrate_wallbox_charger_keys import canonical_charger_key
 
     out: dict[str, str] = {}
@@ -464,7 +392,6 @@ def _drop_kind(bindings: dict[str, str], kind: str) -> None:
 
 
 def _strip_pair_view_keys(item: dict[str, Any]) -> None:
-    """Pair view keys (resolve_ev_pair) dropped in place; the stored EV has currents only."""
     for key in LEGACY_EV_POWER_KEYS:
         item.pop(key, None)
     sched = item.get("charging_schedule")
@@ -484,7 +411,6 @@ def _resolve_wallbox_entry(
     voltage: Any,
     charger: dict[str, str],
 ) -> dict[str, Any] | None:
-    """The EV's wallbox entry; a new one (added to ``order``) when the EV brings its side."""
     entry = by_id.get(wallbox_id)
     if entry is not None or (voltage is None and not charger):
         return entry
@@ -506,16 +432,12 @@ def _merge_view_charger_bindings(
     ev_id: str,
     wallbox_id: str,
 ) -> None:
-    """Only what the editor changed against the view is written: several EVs at one
-    wallbox each show its bindings, an unchanged view must not undo another's edit."""
     if view_wallbox.get("id") != wallbox_id:
         raise ValueError(
             f"E-Auto '{ev_id}': die Lade-Bindings stammen von Wallbox "
             f"'{view_wallbox.get('id')}', das E-Auto ist aber Wallbox '{wallbox_id}' "
             "zugeordnet."
         )
-    # The view shows them qualified (``evcs.<Wallbox>.*``); a stored bare key of the
-    # same kind stays as it is unless its value changed.
     shown = _charger_bindings_of(view_wallbox)
     for key, value in charger.items():
         if shown.get(key) != value:
@@ -527,7 +449,6 @@ def _merge_view_charger_bindings(
 
 
 def _merge_import_charger_bindings(stored: dict[str, str], charger: dict[str, str]) -> None:
-    # A bare stored key and the qualified incoming one are the same field.
     for key, value in charger.items():
         _drop_kind(stored, field_kind(key))
         stored[key] = value
@@ -545,7 +466,6 @@ def _write_wallbox_side(
     voltage: Any,
     charger: dict[str, str],
 ) -> None:
-    """Pair limits (an import's) and charger bindings of the EV onto its wallbox in ``by_id``."""
     from house_config.required_signal_activation import activate_wallbox_required
 
     entry = dict(entry)
@@ -577,8 +497,6 @@ def _route_one_ev(
     if is_dynamic_ev(item):
         return _route_dynamic_ev(item)
     is_view = VIEW_WALLBOX_KEY in item
-    # The view's wallbox limits are edited on the wallbox, never written back from here;
-    # its bindings are what the view showed (the base of the binding diff below).
     view_wallbox = item.pop(VIEW_WALLBOX_KEY, None) or {}
     item.pop(VIEW_CHARGER_ID_KEY, None)
     voltage = item.pop(WALLBOX_VOLTAGE_FORM_KEY, None)
@@ -613,7 +531,6 @@ def _route_one_ev(
 
 
 def _route_dynamic_ev(item: dict[str, Any]) -> dict[str, Any]:
-    """Stored shape of a dynamic EV: view keys dropped; it has no wallbox side to write."""
     ev_id = str(item.get("id") or "").strip()
     is_view = VIEW_DYNAMIC_KEY in item
     item.pop(VIEW_DYNAMIC_KEY, None)
@@ -637,19 +554,7 @@ def _route_dynamic_ev(item: dict[str, Any]) -> dict[str, Any]:
 def route_evs_to_wallboxes(
     profiles: list[dict[str, Any]], wallboxes: list[dict[str, Any]]
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """(profiles in file shape, wallboxes) for a house save.
-
-    Editors hand back EVs as the loader showed them (pair view: kW limits, voltage / phases,
-    the wallbox's charger bindings merged in) or as the form / an import built them. The save
-    writes the wallbox side to ``components.json``:
-
-    - an import's pair limits (``wallbox_voltage_v`` + the EV's phases and currents) to the
-      EV's wallbox; without an assignment the EV gets its own fixed wallbox with its Kennung.
-      The view's wallbox limits are never written back (the car limits are the EV's own, D2);
-    - charger bindings on the EV to the wallbox (a view's changes against what it showed, an
-      import's keys are added);
-    - the view keys are dropped from the EV.
-    """
+    """(profiles in file shape, wallboxes) for a house save."""
     by_id = {str(w.get("id")): dict(w) for w in wallboxes if isinstance(w, dict)}
     order = [str(w.get("id")) for w in wallboxes if isinstance(w, dict)]
     out_profiles: list[dict[str, Any]] = []

@@ -1,4 +1,4 @@
-"""Hausprofil consumers → MILP flex shapes (generic / EV / thermal / pool)."""
+"""Hausprofil-Verbraucher als Flex-Einträge der Planung."""
 from __future__ import annotations
 
 import math
@@ -19,7 +19,6 @@ POOL_FILTER_ID = "pool_filter"
 
 
 def _copied_dict_field(source: dict, key: str) -> dict | None:
-    """Return a shallow copy of ``source[key]`` when it is a non-empty dict."""
     value = source.get(key)
     if isinstance(value, dict) and value:
         return dict(value)
@@ -27,18 +26,12 @@ def _copied_dict_field(source: dict, key: str) -> dict | None:
 
 
 def _attach_ehal_bindings(result: dict, consumer: dict) -> None:
-    """Copy house-profile ``ehal_bindings`` onto MILP flex shape (Live write markers)."""
     bindings = consumer.get("ehal_bindings")
     if isinstance(bindings, dict) and bindings:
         result["ehal_bindings"] = dict(bindings)
 
 
 def _generic_live_signal_type(consumer: dict, result: dict) -> str:
-    """Live meter type for generic MILP flex (manual/flex).
-
-    MILP itself stays on/off. Live/Chart must use kW when a Zähler is bound;
-    otherwise 0/1 × Nennleistung.
-    """
     explicit = str(
         ((consumer.get("loxone_inputs") or {}).get("signal_type"))
         or consumer.get("signal_type")
@@ -70,15 +63,11 @@ def _apply_live_signal_type(consumer: dict, result: dict) -> None:
 
 
 def is_milp_pool_filter(consumer: dict) -> bool:
-    """True for the house-profile Pool/SwimSpa filter row (MILP Sollstunden path)."""
+    """True for the ``pool_filter`` consumer."""
     return str(consumer.get("id") or "").strip() == POOL_FILTER_ID
 
 
 def _house_generic_consumers(house_profile: dict) -> list[dict]:
-    """Generic consumers with a schedule, or known+CSV (schedule optional).
-
-    ``pool_filter`` is excluded — it is MILP-only via ``planning_pool_filter_to_milp``.
-    """
     out: list[dict] = []
     for consumer in house_profile.get("consumers", []):
         if consumer.get("type") != "generic":
@@ -95,12 +84,7 @@ def _house_generic_consumers(house_profile: dict) -> list[dict]:
 def split_planning_generic_consumers(
     house_profile: dict,
 ) -> tuple[list[dict], list[dict]]:
-    """Split generic consumers into fixed overlay vs MILP flex.
-
-    ``known`` feeds the fixed baseload overlay. ``flex`` and ``manual`` are
-    MILP-flex (manual timing optimized in SE; Live uses user day-plans only).
-    ``pool_filter`` is excluded here — it uses ``planning_pool_filter_to_milp``.
-    """
+    """(known consumers as in the profile, flex entries of flex / manual ones with a schedule)."""
     fixed: list[dict] = []
     flex: list[dict] = []
     for consumer in _house_generic_consumers(house_profile):
@@ -139,7 +123,6 @@ def planning_consumer_to_milp(consumer: dict) -> dict:
         "loxone_inputs": {},
     }
     if is_continuous_schedule(consumer):
-        # SE books the run as fixed load (optimizer.fixed_load); Live ignores the flag.
         result["continuous_load"] = True
     loxone_inputs = consumer.get("loxone_inputs")
     if isinstance(loxone_inputs, dict) and loxone_inputs:
@@ -161,7 +144,7 @@ def _house_ev_consumers(house_profile: dict) -> list[dict]:
 
 
 def planning_ev_to_milp(consumer: dict) -> dict:
-    """Hausprofil-EV → flexible_consumers-Shape für MILP; Live-Loxone aus Profil."""
+    """Flex-Eintrag eines Hausprofil-EV."""
     sched = consumer["charging_schedule"]
     min_on_default = int(consumer_default("min_on_quarterhours", consumer_type="ev"))
     min_on = max(1, int(consumer.get("min_on_quarterhours", min_on_default) or min_on_default))
@@ -231,13 +214,6 @@ def planning_ev_to_milp(consumer: dict) -> dict:
 
 
 def _attach_wallbox_fields(result: dict, consumer: dict) -> None:
-    """Charger of a fixed pair; car currents, assignment and wallboxes of a dynamic EV.
-
-    A fixed pair carries its wallbox as ``charger_id`` (multi-EV M4): the live adapters
-    address ``evcs.<Wallbox>.*`` through it (``ehal.qualified_ids.charger_id_of_ev``).
-    The daemon's live assignment builds the pair of a dynamic EV from the dynamic fields
-    (``runtime_store.ev_assignments``, multi-EV M3).
-    """
     from house_config.wallboxes import (
         ASSIGNMENT_FIXED,
         EV_MAX_CURRENT_KEY,
@@ -252,7 +228,6 @@ def _attach_wallbox_fields(result: dict, consumer: dict) -> None:
     if not is_dynamic_ev(consumer):
         assignment = consumer.get(WALLBOX_ASSIGNMENT_KEY)
         if isinstance(assignment, dict) and assignment.get("mode") == ASSIGNMENT_FIXED:
-            # The loader's pair view (resolve_ev_pair) always sets it; missing fails loud.
             result[VIEW_CHARGER_ID_KEY] = consumer[VIEW_CHARGER_ID_KEY]
         return
     for key in (EV_PHASES_KEY, EV_MIN_CURRENT_KEY, EV_MAX_CURRENT_KEY):
@@ -262,7 +237,7 @@ def _attach_wallbox_fields(result: dict, consumer: dict) -> None:
 
 
 def planning_ev_consumers(house_profile: dict) -> list[dict]:
-    """EV-Verbraucher aus Hausprofil als MILP-flexible Verbraucher."""
+    """Flex-Einträge aller EV des Hausprofils."""
     return [planning_ev_to_milp(consumer) for consumer in _house_ev_consumers(house_profile)]
 
 
@@ -282,12 +257,6 @@ def _thermal_rc_params(consumer: dict) -> dict:
 
 
 def _flex_nominal_power_kw(consumer: dict, *, default: float) -> float:
-    """MILP power of a flex consumer: missing → documented default, an explicit value must be > 0.
-
-    A normalized profile already carries the documented default for a missing value
-    (``profiles_consumers._normalized_nominal_power_kw``); the default here covers raw dicts.
-    A stored 0 raises instead of turning into the default.
-    """
     raw = consumer.get("nominal_power_kw")
     if raw is None:
         return float(default)
@@ -316,7 +285,7 @@ def _optional_number(
 
 
 def planning_thermal_rc_to_milp(consumer: dict) -> dict:
-    """Hausprofil thermal_rc → MILP-flex mit thermal_control (Loxone via legacy overlay)."""
+    """Flex-Eintrag eines thermal_rc-Verbrauchers."""
     rc = _thermal_rc_params(consumer)
     min_on_default = int(consumer_default("min_on_quarterhours", consumer_type="thermal_rc"))
     min_on = max(4, int(consumer.get("min_on_quarterhours", min_on_default) or min_on_default))
@@ -385,7 +354,6 @@ def _pool_filter_schedule_from_stored(consumer: dict, stored: dict) -> dict:
 
 def _pool_filter_schedule_default(consumer: dict) -> dict:
     sched = consumer.get("schedule") if isinstance(consumer.get("schedule"), dict) else {}
-    # Defaults only for missing values: start 0 (midnight) is a valid start hour.
     start_raw = sched.get("start_hour")
     duration_raw = sched.get("duration_h")
     start = (10 if start_raw is None else int(start_raw)) % 24
@@ -400,7 +368,6 @@ def _pool_filter_schedule_default(consumer: dict) -> dict:
 
 
 def _pool_filter_schedule(consumer: dict) -> dict:
-    """Build ``filter_schedule`` from profile row or weekly schedule fallback."""
     stored = consumer.get("filter_schedule")
     if isinstance(stored, dict) and stored:
         return _pool_filter_schedule_from_stored(consumer, stored)
@@ -425,7 +392,7 @@ def _pool_filter_daily_target_kwh(consumer: dict, nominal: float) -> float:
 
 
 def planning_pool_filter_to_milp(consumer: dict) -> dict:
-    """House-profile ``pool_filter`` → MILP flex (Sollstunden / native window)."""
+    """Flex entry of the ``pool_filter`` consumer."""
     from settings.ehal_marker_resolve import marker_get_filter_remaining_hours
 
     nominal = _flex_nominal_power_kw(consumer, default=0.18)
@@ -465,7 +432,6 @@ def planning_thermal_rc_consumers(house_profile: dict) -> list[dict]:
 
 
 def _ensure_shared_meter_filter_subtract(heat: dict, filter_id: str) -> None:
-    """Fall B: shared SwimSpa meter includes filter — subtract filter from heating Ist."""
     fid = str(filter_id or "").strip()
     if not fid:
         return
@@ -490,10 +456,7 @@ def _house_thermal_consumers(house_profile: dict) -> list[dict]:
 
 
 def thermal_optimizer_flex_enabled(consumer: dict) -> bool:
-    """True wenn thermal_annual über MILP statt PWM-Overlay laufen soll.
-
-    A fuel heat source (gas, oil, …) draws no power, so it is never an electric flex.
-    """
+    """True wenn der thermal_annual-Verbraucher als Flex geplant wird."""
     from house_config.heat_source import consumer_heat_source, heat_source_is_electric
 
     if consumer.get("type") != "thermal_annual":
@@ -509,7 +472,7 @@ def thermal_optimizer_flex_enabled(consumer: dict) -> bool:
 
 
 def planning_thermal_to_milp(consumer: dict) -> dict:
-    """Hausprofil thermal_annual → MILP-binary mit HDD-Tagesziel (Thermals P1a)."""
+    """Flex-Eintrag eines thermal_annual-Verbrauchers."""
     from house_config.thermal_labels import CONSUMER_TYPE_LABELS
 
     min_on = max(1, int(consumer.get("min_on_quarterhours", 1) or 1))
@@ -556,14 +519,7 @@ def planning_thermal_consumers(house_profile: dict) -> list[dict]:
 
 
 def planning_heating_rod_to_milp(consumer: dict, part: dict) -> dict:
-    """Heating rod part (D1) → flat binary MILP entry with ``parent_id`` (SUSI P1).
-
-    The rod has no target of its own: with an electric parent it shares the parent's day
-    heat target (rod kWh count as heat, the heat pump's as kWh × JAZ); with a fuel parent
-    it earns the avoided fuel cost per kWh, capped at the day's heat demand
-    (``optimizer.thermal_flex_context``). Live plans it only with its EHAL signals
-    (``house_config.heating_rod_bindings.missing_live_signals``).
-    """
+    """Flex entry of a heating rod with ``parent_id``."""
     from house_config.heat_source import (
         consumer_heat_source,
         heat_source_efficiency,
@@ -624,12 +580,7 @@ def planning_heating_rod_consumers(house_profile: dict) -> list[dict]:
 
 
 def collect_planning_flex_consumers(house_profile: dict) -> list[dict]:
-    """Generic MILP-flex + EV + thermal_annual + thermal_rc + optional pool_filter.
-
-    thermal_rc with use_profile_csv is not MILP-flex: CSV load goes into the
-    baseload overlay instead (historical replay, no double-counting).
-    Filter is included only when an explicit ``pool_filter`` consumer exists.
-    """
+    """All flex consumers of the house profile."""
     _fixed, flex_generic = split_planning_generic_consumers(house_profile)
     thermal_rc_rows = _house_thermal_rc_consumers(house_profile)
     thermal_rc_flex = [
@@ -658,7 +609,6 @@ def _consumer_window_kwh(
     *,
     climate: ModeledClimateContext | None = None,
 ) -> float:
-    """Sum modeled/CSV power over planning slots as energy (kWh)."""
     from data.consumption_profiles import modeled_consumer_kw_at_datetime
     from optimizer.slot_duration import energy_kwh_from_kw
 

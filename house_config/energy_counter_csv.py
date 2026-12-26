@@ -1,4 +1,4 @@
-"""Cumulative energy-counter CSV (kWh) → interval-average power (kW)."""
+"""Cumulative energy-counter CSV [kWh] → interval-average power [kW]."""
 from __future__ import annotations
 
 import logging
@@ -16,7 +16,6 @@ from data.loxone_csv_timeseries import (
 
 logger = logging.getLogger(__name__)
 
-# Same magnitude as consumption_csv Watt heuristic — here means "too large for kW".
 _COUNTER_MEDIAN_THRESHOLD = 50.0
 _NEAR_ZERO_ABS = 1e-6
 _NEAR_ZERO_MAX_SHARE = 0.01
@@ -45,11 +44,10 @@ def looks_like_energy_counter(path: str | Path) -> bool:
 
 
 def _refuse_energy_per_interval(path: Path) -> None:
-    """A meter reading only rises; kWh per interval would be read as many counter resets."""
     try:
         values = load_loxone_raw_value_series(str(path), file_order=True).dropna()
     except (OSError, ValueError):
-        return  # The import itself reports an unreadable file.
+        return
     steps = values.astype(float).diff().iloc[1:]
     if steps.empty or float((steps < 0.0).mean()) <= _NEGATIVE_DIFF_MAX_SHARE:
         return
@@ -63,19 +61,7 @@ def _refuse_energy_per_interval(path: Path) -> None:
 def counter_kwh_to_power_kw(
     energy: pd.Series, *, source: str = "", timezone_name: str
 ) -> pd.Series:
-    """Convert cumulative kWh samples to interval-average kW at left endpoints.
-
-    P(t_i) = (E(t_{i+1}) - E(t_i)) / Δt_i [h]. Negative ΔE → warn and P=0.
-    The last sample has no forward interval and is dropped.
-
-    The index is a naive wall clock in ``timezone_name``, in the order the logger wrote it;
-    Δt is the elapsed real time, so 01:00 → 03:00 on the spring DST day is one hour (the
-    wall-clock difference of two hours halved the power of that hour). In the repeated autumn
-    hour the file order tells the passes apart (see :func:`_real_instants`); sorting by the
-    naive clock interleaved them and the counter jumped back and forth. A sample at a
-    nonexistent time raises. The output index stays the naive left endpoint, so both passes
-    of the autumn hour carry the stamp 02:00 (the hourly resampler merges them).
-    """
+    """Interval-average power [kW] at the left end of each interval, from cumulative kWh."""
     frame = _counter_power_frame(energy, source=source, timezone_name=timezone_name)
     return pd.Series(
         frame["power_kw"].values, index=pd.DatetimeIndex(frame["naive"]), dtype=float
@@ -85,8 +71,6 @@ def counter_kwh_to_power_kw(
 def _counter_power_frame(
     energy: pd.Series, *, source: str, timezone_name: str
 ) -> pd.DataFrame:
-    """Interval powers keyed by the real instant of the left endpoint (unique, sorted),
-    with the naive left endpoint in column ``naive``."""
     zone = require_timezone(timezone_name)
     raw = energy.dropna().astype(float)
     instants = _real_instants(raw.index, zone, source=source)
@@ -145,14 +129,6 @@ def _counter_power_frame(
 
 
 def _real_instants(times: pd.DatetimeIndex, zone, *, source: str) -> pd.DatetimeIndex:
-    """Naive wall-clock stamps in file order → aware instants.
-
-    A logger writes the repeated autumn hour twice in a row: within one run of ambiguous
-    stamps, the first step back on the clock (or a repeated stamp) starts the second pass.
-    A run without such a step cannot be split; it counts as the later pass, as an exact
-    duplicate keeps its last sample. A stamp in the spring gap raises (detected here, not
-    from the exception type, which differs between pandas versions).
-    """
     if times.tz is not None:
         raise ValueError(
             f"Energiezähler-CSV '{source}': Zeitstempel mit Zeitzonen-Angabe werden nicht "
@@ -179,7 +155,6 @@ def _real_instants(times: pd.DatetimeIndex, zone, *, source: str) -> pd.Datetime
 def _first_pass_flags(
     times: pd.DatetimeIndex, ambiguous: np.ndarray, *, source: str
 ) -> np.ndarray:
-    """True for ambiguous stamps of the first (summer-time) pass, per run in file order."""
     flags = np.zeros(len(times), dtype=bool)
     i = 0
     while i < len(times):
@@ -211,7 +186,7 @@ def _first_pass_flags(
 def load_energy_counter_as_power_kw(
     path: str, *, encoding: str = "latin-1", timezone_name: str
 ) -> pd.Series:
-    """Load Loxone-style counter CSV and return interval-average power (kW)."""
+    """Interval-average power [kW] of a counter CSV."""
     energy = load_loxone_raw_value_series(path, encoding=encoding, file_order=True)
     if energy.empty:
         raise ValueError(f"Energiezähler-CSV '{path}' enthält keine Datenzeilen.")
@@ -221,7 +196,6 @@ def load_energy_counter_as_power_kw(
 def column_header_unit_kind(header: str) -> str | None:
     """Return 'energy', 'power', or None from a single column header cell."""
     lower = str(header).strip().lower()
-    # [kWh] before [kW] — "[kwh]" contains the letters of "[kw]".
     if "[kwh]" in lower:
         return "energy"
     if re.search(r"\[kw\]", lower):
@@ -240,11 +214,7 @@ def first_value_column_unit_kind(path: str | Path, *, encoding: str = "latin-1")
 def load_grid_dual_energy_as_power_kw(
     path: str, *, encoding: str = "latin-1", timezone_name: str
 ) -> pd.Series:
-    """Netz: two cumulative kWh columns → bipolar power (Bezug − Einspeisung).
-
-    First value column = import (positive), second = export (subtracted).
-    Both must be labeled ``[kWh]``.
-    """
+    """Grid power [kW], positive = import, from two cumulative ``[kWh]`` columns (import, export)."""
     file_path = Path(path)
     ts_width, headers = loxone_value_column_headers(str(file_path), encoding=encoding)
     if len(headers) < 1 or column_header_unit_kind(headers[0]) != "energy":
@@ -271,8 +241,6 @@ def load_grid_dual_energy_as_power_kw(
     p_export = _counter_power_frame(
         e_export, source=f"{path}#einspeisung", timezone_name=timezone_name
     )
-    # Join on the real instant: both passes of the autumn hour share the naive stamp, and a
-    # join on it failed with duplicate labels (review of 087c7add).
     aligned = pd.concat(
         [
             p_import["naive"],
@@ -294,14 +262,11 @@ def load_grid_dual_energy_as_power_kw(
 
 
 def _header_series_kind(path: Path) -> str | None:
-    """Return 'energy', 'power', or None if header is inconclusive."""
     first = _read_header_line(path)
     if not first:
         return None
-    # Only the column that is read decides: another column's unit says nothing about it.
     value_header = _value_header_from_line(first.lower())
 
-    # [kWh] before [kW] — "[kwh]" contains the letters of "[kw]".
     if "[kwh]" in value_header:
         return "energy"
     if re.search(r"\[kw\]", value_header):
@@ -316,7 +281,6 @@ def _header_series_kind(path: Path) -> str | None:
 
 
 def _read_header_line(path: Path) -> str:
-    """Read first CSV line; Loxone exports are typically latin-1."""
     for encoding in ("utf-8-sig", "latin-1"):
         try:
             text = path.read_text(encoding=encoding)
@@ -328,7 +292,6 @@ def _read_header_line(path: Path) -> str:
 
 
 def _value_header_from_line(lower_header: str) -> str:
-    """Header of the column ``_resolve_value_column`` reads: „leistung“, else the last one."""
     parts = [p.strip().strip('"') for p in lower_header.split(";")]
     if "leistung" in parts:
         return "leistung"

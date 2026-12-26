@@ -1,4 +1,9 @@
-"""Brücke Hausprofil-generic → Backtesting (fixe Blöcke + MILP-Flex)."""
+"""Brücke Hausprofil → Backtesting.
+
+Import facade of ``planning_flex_converters`` and ``planning_flex_overlays``. Patch points here:
+``POOL_FILTER_ID`` (``profiles_consumers``), ``_house_thermal_consumers`` (``data``, ``optimizer``);
+calls within a sibling: patch the sibling.
+"""
 from __future__ import annotations
 
 from datetime import datetime
@@ -60,7 +65,7 @@ CONSUMPTION_SOURCES = frozenset({PROFILE_SPEC, LOGGED_DAY})
 
 
 def resolve_consumption_source(scenario_params: dict | None) -> str:
-    """profile_spec = Hausprofil-Spec für Optimierung; logged_day = cons_data-Replay."""
+    """``profile_spec`` or ``logged_day``."""
     if not scenario_params:
         return LOGGED_DAY
     explicit = str(scenario_params.get("consumption_source", "") or "").strip()
@@ -72,7 +77,7 @@ def resolve_consumption_source(scenario_params: dict | None) -> str:
 
 
 def tariff_reference_fingerprint(scenario_params: dict | None) -> tuple:
-    """Vergleichsschlüssel für Referenz-Tarife (Import/Export)."""
+    """Vergleichsschlüssel der Tarife."""
     if not scenario_params:
         return ()
     from data.tared_slot_prices import TARED_PRICING_KEY
@@ -84,19 +89,12 @@ def tariff_reference_fingerprint(scenario_params: dict | None) -> tuple:
     return (
         import_spec.get("id") if isinstance(import_spec, dict) else None,
         export_spec.get("id") if isinstance(export_spec, dict) else None,
-        # Eigener Festpreis: same ID, different cent values → different references.
         tuple(sorted((side, values["cent"]) for side, values in user_fixed.items())),
     )
 
 
 def hardware_reference_fingerprint(scenario_params: dict | None) -> tuple:
-    """Vergleichsschlüssel für Referenz-PV: kWp und Anlagenlayout (Batterie spielt in Referenz-€ keine Rolle).
-
-    Gleiche kWp mit anderer Ausrichtung/Neigung (z. B. Ost/West statt Süd) oder anderer
-    Importquelle liefert ein anderes PV-Profil und braucht eine eigene Referenz.
-
-    Always a 3-tuple; scenario params without PV give ``(0.0, (), "")``.
-    """
+    """Vergleichsschlüssel der PV: (kWp, Anlagenlayout, Import-CSV)."""
     from data.modeled_climate import _planning_systems_from_scenario
 
     scenario_params = scenario_params or {}
@@ -116,7 +114,7 @@ def hardware_reference_fingerprint(scenario_params: dict | None) -> tuple:
 
 
 def reference_fingerprint(scenario_params: dict | None) -> tuple:
-    """Tarif + PV + Hausprofil für Zuordnung der Referenz-Spalte je Szenario."""
+    """Vergleichsschlüssel der Referenz eines Szenarios."""
     return (
         tariff_reference_fingerprint(scenario_params),
         hardware_reference_fingerprint(scenario_params),
@@ -126,13 +124,7 @@ def reference_fingerprint(scenario_params: dict | None) -> tuple:
 
 
 def profile_reference_fingerprint(scenario_params: dict | None) -> tuple:
-    """House profile of the scenario: load profile, grid area, country / VAT.
-
-    Two scenarios on different house profiles (another load, grid fee or VAT) price a
-    different reference even with the same tariff and PV.
-
-    Always a 5-tuple; scenario params without profile or pricing give empty fields.
-    """
+    """Vergleichsschlüssel des Hausprofils: (id, land, region, Netzbereich, USt)."""
     from data.tared_slot_prices import TARED_PRICING_KEY
 
     scenario_params = scenario_params or {}
@@ -155,7 +147,7 @@ def profile_reference_fingerprint(scenario_params: dict | None) -> tuple:
 
 
 def heating_reference_fingerprint(scenario_params: dict | None) -> tuple:
-    """Heating variants of the scenario: another system means another reference load."""
+    """Vergleichsschlüssel der Heizsystem-Varianten."""
     profile = (scenario_params or {}).get("_house_profile")
     if not isinstance(profile, dict):
         return ()
@@ -177,9 +169,7 @@ def resolve_profile_spec_flex_targets(
     window_end: datetime | None = None,
     climate: ModeledClimateContext | None = None,
 ) -> dict[str, float]:
-    """
-    Flex-Zielenergie für profile_spec: Hausprofil-Generic + cons_data für reine Config-Verbraucher.
-    """
+    """Zielenergie [kWh] im Fenster je Flex-Verbraucher."""
     if not flex_consumers:
         return {}
     profile_ids = _house_profile_consumer_ids(house_profile)
@@ -239,8 +229,6 @@ def _used_chart_color_indices(consumers: list[dict]) -> set[int]:
     return used
 
 
-# Historical Chart-1 / Sankey indices (Consumer colors P1): violet→…→orange palette.
-# Used to assign a chart color when the profile consumer carries none.
 _DEFAULT_CHART_COLOR_INDEX_BY_ID: dict[str, int] = {
     "swimspa": 0,
     "pool_filter": 1,
@@ -248,7 +236,6 @@ _DEFAULT_CHART_COLOR_INDEX_BY_ID: dict[str, int] = {
     "wp_heating": 7,
 }
 
-# Prefer violet/blue/cyan/orange over mid-palette greens (indices 3–6) for auto-assign.
 _CHART_COLOR_ALLOCATION_ORDER: tuple[int, ...] = (0, 1, 2, 7, 6, 3, 5, 4)
 
 
@@ -266,7 +253,7 @@ def merge_flexible_consumers(
     base_consumers: list[dict],
     planning_consumers: list[dict],
 ) -> list[dict]:
-    """Basis- + Planungs-Verbraucher über die kanonische id; bei gleicher id gewinnt die Basis."""
+    """Basis- und Planungs-Verbraucher; bei gleicher id gilt die Basis."""
     merged_map: dict[str, dict] = {c["id"]: dict(c) for c in base_consumers}
     used_indices = _used_chart_color_indices(list(merged_map.values()))
     for consumer in planning_consumers:
@@ -282,7 +269,6 @@ def merge_flexible_consumers(
     return list(merged_map.values())
 
 
-# Re-Exports für API-Stabilität (from house_config.planning_flex_bridge import ...)
 __all__ = [
     "CONSUMPTION_SOURCES",
     "LOGGED_DAY",

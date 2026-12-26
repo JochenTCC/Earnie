@@ -1,4 +1,4 @@
-"""One-shot Topology P1: house batteries[].regulates_on + plant.grid_meter seed."""
+"""Migration: house batteries[].regulates_on and plant.grid_meter."""
 from __future__ import annotations
 
 from house_config.powerstation import BATTERY_TYPE_HOUSE
@@ -86,7 +86,7 @@ def needs_topology_pack_migration(
     components_doc: dict | None,
     house_doc: dict | None,
 ) -> bool:
-    """True when components or house_profiles still need Topology P1 seeds."""
+    """True when components or house_profiles still lack ``regulates_on`` or ``grid_meter``."""
     if isinstance(components_doc, dict) and needs_topology_migration(components_doc):
         return True
     return needs_grid_meter_migration(house_doc)

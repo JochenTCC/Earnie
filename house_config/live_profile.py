@@ -1,12 +1,7 @@
-"""House profiles and the references of the Ist-Szenario, read side, without any UI.
+"""House profile of the Ist-Szenario.
 
-The daemon reads these in every cycle, so nothing here may import ``ui`` or Streamlit
-(guard: ``tests/test_daemon_ui_free.py``). ``ui.house_config_io`` and
-``ui.house_config_entities_io`` re-export the functions for the pages.
-
-Patch points: code outside ``ui/`` looks the names up in this module, so a test of such a
-caller patches ``house_config.live_profile.<name>``; a patch on the re-export only reaches
-callers that import it from there.
+Patch points for callers outside ``ui/``: ``house_config.live_profile.load_house_profiles``,
+``get_live_scenario_refs``, ``resolve_live_profile_id``.
 """
 from __future__ import annotations
 
@@ -23,12 +18,7 @@ def load_house_profiles() -> dict:
 
 
 def live_scenario_settings_or_none() -> dict | None:
-    """Settings of the Ist-Szenario; ``None`` when it does not exist (yet).
-
-    A missing live scenario is a real state (onboarding: no scenario file or no
-    ``live`` entry yet; the setup checklist names it). Callers that need a scenario
-    reference must treat ``None`` as "missing", not as an empty scenario.
-    """
+    """Settings of the Ist-Szenario; ``None`` when it does not exist."""
     from house_config.scenario_resolution import (
         find_scenario_settings,
         get_live_scenario_id,
@@ -60,27 +50,17 @@ def get_live_scenario_refs() -> dict:
     battery_ids = normalize_battery_ids(settings)
     return {
         "battery_ids": battery_ids,
-        # Compatibility for call sites still reading the primary battery.
         "battery_id": battery_ids[0] if battery_ids else "",
         "pv_system_ids": normalize_pv_system_ids(settings),
         "import_tariff_id": str(settings.get("import_tariff_id", "") or "").strip(),
         "export_tariff_id": str(settings.get("export_tariff_id", "") or "").strip(),
         "house_profile_id": str(settings.get("house_profile_id", "") or "").strip(),
-        # True: there is no Ist-Szenario; the empty references above mean "missing".
         "live_scenario_missing": found is None,
     }
 
 
 def resolve_live_profile_id(house_doc: dict) -> str:
-    """House profile id of the Ist-Szenario.
-
-    An empty ``house_profile_id`` means the first profile, the same default the
-    daemon uses (``house_config.scenario_resolution._prepare_live_scenario_settings``).
-    A ``house_profile_id`` that names no profile in ``house_doc`` returns ``""``:
-    the optimizer rejects such a scenario, so callers must report it instead of
-    working on another profile. A missing Ist-Szenario returns ``""`` as well
-    (there is no reference to default from).
-    """
+    """House profile id of the Ist-Szenario, else the first; ``""`` without scenario or for an unknown id."""
     refs = get_live_scenario_refs()
     if refs.get("live_scenario_missing"):
         return ""

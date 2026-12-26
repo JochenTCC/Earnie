@@ -1,11 +1,4 @@
-"""Earnie-TarEd library access (epic Earnie-TarEd: P1 load and check, P2 user grid areas and migration,
-P3a/P3b slot prices — since P3b the only pricing engine).
-
-The only module that calls ``tared.api``. Tariff files, grid-fee files and the pricing
-context of each house profile are loaded here; slot prices are computed through
-``data/tared_slot_prices.py``. Every ``TaredError`` becomes an :class:`TaredLoadError`
-with a German message; nothing is skipped silently.
-"""
+"""Earnie-TarEd library access."""
 from __future__ import annotations
 
 import os
@@ -15,7 +8,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-import holidays as holidays_lib  # Earnie-TarEd dependency; same calendar Earnie-TarEd uses
+import holidays as holidays_lib
 from tared import api
 
 from house_config.geo_timezone import timezone_for_land
@@ -94,8 +87,6 @@ class TaredLoadError(ValueError):
         super().__init__(f"{source}: {detail} (Earnie-TarEd {self.code}).")
 
     def __reduce__(self):
-        # Worker processes hand the error back through pickle; the default would replay __init__ with the
-        # finished message alone and fail, hiding the real cause behind a BrokenProcessPool.
         return (_restore_load_error, (self.args[0], self.code, self.params))
 
 
@@ -119,7 +110,7 @@ def load_tariff_set(tariffs_path: str, user_path: str | None = None) -> api.Tari
 
 
 def load_user_tariff_set(user_path: str) -> api.TariffSet:
-    """Only the user file, strictly checked by Earnie-TarEd (prefix, unknown fields, duplicates)."""
+    """Only the user file, strictly checked by Earnie-TarEd."""
     try:
         return api.load_tariffs(None, Path(user_path))
     except api.TaredError as exc:
@@ -138,7 +129,7 @@ def load_grid_fees(grid_fees_path: str, user_path: str | None = None) -> api.Gri
 def flat_user_grid_area(
     area_id: str, base_cent_kwh: float, *, label: str, land: str | None
 ) -> dict:
-    """One own work price for both metering types, no rules (Earnie-TarEd shape)."""
+    """One own work price for both metering types (Earnie-TarEd shape)."""
     return api.flat_user_grid_area(area_id, float(base_cent_kwh), label=label, land=land or None)
 
 
@@ -155,7 +146,7 @@ def user_grid_area_id(profile_id: str) -> str:
     return f"{api.USER_PREFIX}{profile_id}"
 
 
-# --- Tariff-track migration (Earnie-TarEd P2, wrapped by tf1.tariff_format) -------------
+# --- Tariff-track migration
 
 TARED_TARIFF_FORMAT = api.TARIFF_FORMAT
 TARED_TARIFF_TRACK_FILES = tuple(api.TARIFF_TRACK_FILES)
@@ -168,7 +159,7 @@ def plan_tariff_migration(
     user_grid_areas: tuple[dict, ...] = (),
     grid_fee_area: str | None = None,
 ) -> api.MigrationPlan:
-    """Pure: what Earnie-TarEd's migration would change, its questions and blockers."""
+    """What Earnie-TarEd's migration would change, its questions and blockers."""
     return api.plan_migration(
         docs, user_grid_areas=user_grid_areas, grid_fee_area=grid_fee_area
     )
@@ -181,7 +172,7 @@ def migrate_tariff_files(
     user_grid_areas: tuple[dict, ...] = (),
     grid_fee_area: str | None = None,
 ) -> api.MigrationResult:
-    """Pure: tariff-track files brought to the current ``tariff_format``."""
+    """Tariff-track files brought to the current ``tariff_format``."""
     try:
         return api.migrate(
             docs, answers, user_grid_areas=user_grid_areas, grid_fee_area=grid_fee_area
@@ -203,7 +194,7 @@ def migration_blocker_de(blocker: api.MigrationBlocker) -> str:
 
 
 def profile_timezone(profile: dict) -> str:
-    """Same rule as the scenario resolution: explicit ``timezone_name``, else by country."""
+    """Time zone of the profile: explicit ``timezone_name``, else by country."""
     explicit = str(profile.get("timezone_name", "") or "").strip()
     return explicit or timezone_for_land(profile.get("land", "AT"))
 
@@ -261,7 +252,6 @@ def collect_tared_load_errors(
 
 
 def _existing_file(path: str | None) -> str | None:
-    """``path`` when it names an existing file, else None (optional user files)."""
     return path if path and os.path.isfile(path) else None
 
 
@@ -282,11 +272,7 @@ def _profile_load_errors(
 
 
 def grid_area_view(grid_fees_path: str) -> dict[str, Any]:
-    """Grid areas of catalog plus user file for selection lists: ``{"areas": {id: {...}}}``.
-
-    Each area carries ``label``, ``land``, ``regions`` (empty = whole land),
-    ``base_cent_kwh`` (by metering) and ``rule_set``.
-    """
+    """Grid areas by id: label, land, regions (empty = whole land), ``base_cent_kwh`` [ct/kWh by metering], rule_set."""
     catalog = cached_grid_fees(grid_fees_path)
     return {
         "areas": {
@@ -308,11 +294,7 @@ def area_in_region(area: dict, land: str, region: str) -> bool:
 
 
 def region_grid_area(areas: dict[str, dict], land: str, region: str) -> str | None:
-    """The one area whose ``regions`` name ``region`` of ``land``; ``None`` for zero or several.
-
-    Areas without ``regions`` (user areas, unnarrowed catalog areas) do not count: they are
-    not tied to the region, so they never make a region unambiguous.
-    """
+    """The one area that names ``region`` of ``land``; ``None`` for zero or several."""
     matches = [
         area_id
         for area_id, area in areas.items()
@@ -339,7 +321,7 @@ def capacity_charge_for_month(fee: api.GridFee, month: date) -> api.CapacityChar
 
 
 def capacity_charge_net_eur(charge: api.CapacityCharge, peak_kw: float) -> float:
-    """Net EUR of one month for a month peak of ``peak_kw``, minimum and bands applied by Earnie-TarEd."""
+    """Capacity charge of one month [EUR net] for a peak of ``peak_kw``."""
     try:
         return float(api.capacity_charge_eur(charge, peak_kw))
     except api.TaredError as exc:
@@ -347,7 +329,7 @@ def capacity_charge_net_eur(charge: api.CapacityCharge, peak_kw: float) -> float
 
 
 def host_house_for_profile(profile_id: str, profile: dict, grid_fees_path: str):
-    """House facts of one profile for the embedded Earnie-TarEd editor (P7 D4); read-only there."""
+    """House facts of one profile for the embedded Earnie-TarEd editor."""
     from tared.ui.config import HostHouse
 
     from house_config.netznutzung import ASSUMED_METER_CAPABILITIES
@@ -361,7 +343,7 @@ def host_house_for_profile(profile_id: str, profile: dict, grid_fees_path: str):
     )
 
 
-# --- Slot prices (Earnie-TarEd P3a) --------------------------------------------------------
+# --- Slot prices
 
 IMPORT = api.IMPORT
 EXPORT = api.EXPORT
@@ -415,11 +397,7 @@ USER_FIXED_ID = "__user_fixed__"
 def synthetic_fixed_tariff(
     direction: str, cent: float, *, vat_percent: float, land: str | None
 ) -> api.Tariff:
-    """*Eigener Festpreis* (scenario shortcut, no tariff file) as an Earnie-TarEd tariff.
-
-    Gross price as entered; import carries the land's VAT rate (VAT on the net grid fee),
-    export ``vat_percent`` 0 — the same values Earnie's own synthetic specs use.
-    """
+    """*Eigener Festpreis* as a tariff (``cent`` gross [ct/kWh])."""
     raw: dict[str, Any] = {
         "id": USER_FIXED_ID,
         "label": "Eigener Festpreis",
@@ -448,7 +426,7 @@ def tariff_by_id(tariff_set: api.TariffSet, direction: str, tariff_id: str) -> a
 
 
 def needs_exchange_rate(tariff: api.Tariff) -> bool:
-    """A franc tariff on market prices, in any of its versions: every market source delivers EUR."""
+    """True for a CHF tariff on market prices."""
     return tariff.any_version_uses_market_price and tariff.price_currency == "CHF"
 
 
@@ -493,7 +471,7 @@ def evaluate_slot(
     grid_fee: api.GridFee | None,
     rates: Mapping[tuple[int, int], float] | None = None,
 ) -> api.PriceResult:
-    """One slot with the intermediate steps (no hourly averaging; used for diff reports)."""
+    """One slot with the intermediate steps."""
     try:
         return api.evaluate(tariff, slot, ctx, epex_cent, grid_fee, exchange_rates=rates)
     except api.TaredError as exc:
@@ -509,13 +487,7 @@ def market_zone(land: str) -> str:
 
 
 def tariff_info(tariff: api.Tariff) -> dict[str, Any]:
-    """Catalog parameters of one Earnie-TarEd tariff as a plain dict (``_import_tariff_spec`` /
-    ``_export_tariff_spec`` since P3b).
-
-    For display, monthly fees and fingerprints only; no Earnie code prices from it (prices
-    come from :mod:`data.tared_slot_prices`). Optional fields appear only when the tariff
-    has them, as in the tariff file.
-    """
+    """Catalog parameters of one tariff as a plain dict."""
     info: dict[str, Any] = {
         "id": tariff.id,
         "label": tariff.label,

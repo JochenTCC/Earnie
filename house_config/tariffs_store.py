@@ -1,9 +1,4 @@
-"""Laden und Validieren von config/tariffs.json (Auswahl und Anzeige im UI).
-
-Seit Earnie-TarEd P3b bepreist und löst Earnie-TarEd die Tarife auf (``house_config/scenario_resolution``,
-``data/tared_slot_prices``); dieses Modul liefert nur noch die Tarifliste für die Auswahl
-(bis Earnie-TarEd P7) und pflegt Monatszeilen der Katalogkopie (bis Earnie-TarEd P8).
-"""
+"""Laden und Validieren von config/tariffs.json (Auswahl und Anzeige im UI)."""
 from __future__ import annotations
 
 import json
@@ -33,18 +28,15 @@ EXPORT_TYPES = frozenset(
 )
 VALID_LANDS = frozenset({"AT", "DE", "CH"})
 VALID_CURRENCIES = frozenset({"EUR", "CHF"})
-# Umbenannte IDs aus Tarifkatalog 1.24.f (reject set for soft-alias).
 _EXPORT_TARIFF_ID_ALIASES: dict[str, str] = {
     "awattar_sunny_float": "dynamic_epex",
 }
-# Pre-spot_hourly type names (reject → spot_hourly).
 _LEGACY_IMPORT_TYPES: dict[str, str] = {
     "awattar": "spot_hourly",
 }
 _LEGACY_EXPORT_TYPES: dict[str, str] = {
     "dynamic_epex": "spot_hourly",
 }
-# Legacy tariff ids that must share one supplier_id for monthly-fee dedupe.
 _SUPPLIER_ID_BY_TARIFF_ID: dict[str, str] = {
     "awattar_at": "awattar_at",
     "dynamic_epex": "awattar_at",
@@ -57,7 +49,6 @@ _SPOT_EXPORT_FEE_KEYS = (
     "feed_in_fix_cent",
 )
 
-# Scenario-local fixed price (not a tariffs.json catalog id).
 USER_FIXED_TARIFF_ID = "__user_fixed__"
 USER_FIXED_TARIFF_LABEL = "Eigener Festpreis"
 USER_IMPORT_CENT_KEY = "user_import_cent_kwh"
@@ -159,7 +150,7 @@ def resolve_supplier_id(
     tariff_id: str,
     label: str,
 ) -> str:
-    """Required supplier slug; soft-fills from legacy map / label when missing."""
+    """Supplier slug of a tariff."""
     explicit = str(raw.get("supplier_id") or "").strip()
     if explicit:
         sid = slugify_tariff_id(explicit)
@@ -237,7 +228,6 @@ def _require_land(spec: dict, *, kind: str, index: int) -> None:
 
 
 def _warn_ignored_settlement_fee(spec: dict) -> None:
-    """Warn once per tariff: the fee only applies to spot import types."""
     fee = spec.get("settlement_fee_cent_kwh")
     if not fee or spec["type"] not in ("fixed_cent", "monthly_table"):
         return
@@ -411,11 +401,7 @@ def normalize_tariffs_document(doc: dict) -> dict:
 
 
 def load_tariffs_document(path: str) -> dict:
-    """``tariffs.json`` plus the Earnie-TarEd user file ``user_tariffs.json`` next to it (if present).
-
-    Both are tariff-track files: an existing file without the current ``tariff_format`` is
-    rejected with the migration hint (Earnie-TarEd P2).
-    """
+    """Normalized tariffs.json plus ``user_tariffs.json`` next to it."""
     from runtime_store.data_model import ensure_tariff_format
     from runtime_store.persist_paths import user_tariffs_path_for
 
@@ -429,7 +415,7 @@ def load_tariffs_document(path: str) -> dict:
     return normalized
 
 
-# --- Earnie-TarEd user tariffs (user_tariffs.json, Earnie-TarEd P1) ---------------------------
+# --- Earnie-TarEd user tariffs
 
 ORIGIN_KEY = "origin"
 ORIGIN_USER = "user"
@@ -465,7 +451,7 @@ def _merge_user_section(
 
 
 def merge_user_tariffs(normalized: dict, user_path: str) -> None:
-    """Add the user tariffs to a normalized catalog; Earnie-TarEd checks the file first (fail loud)."""
+    """Add the user tariffs to a normalized catalog (in place)."""
     from house_config.tared_tariffs import load_user_tariff_set
 
     load_user_tariff_set(user_path)
@@ -481,11 +467,7 @@ def merge_user_tariffs(normalized: dict, user_path: str) -> None:
 
 
 def user_tariff_refusal(kind: str, raw: dict) -> str | None:
-    """Why Earnie could not load ``raw`` as a user tariff (German), or ``None``.
-
-    The same check as in ``merge_user_tariffs``: one refused entry makes the whole tariff
-    document unreadable, so the editor asks before it writes.
-    """
+    """Why Earnie cannot load ``raw`` as a user tariff (German), or ``None``."""
     build = _import_tariff_spec if kind == "import_tariffs" else _export_tariff_spec
     try:
         build(raw, 0)
@@ -580,10 +562,7 @@ def append_monthly_rate(
     month: int,
     tariff_cent_kwh: float,
 ) -> None:
-    """Append or replace one monthly_rates row on a raw list-shaped tariffs.json.
-
-    ``side`` is ``import`` or ``export``. Does not write normalized id-maps.
-    """
+    """Add or replace one monthly rate [ct/kWh]; ``side`` is ``import`` or ``export``."""
     from settings.json_io import write_json_dict
 
     side_key, list_key, year_i, month_i, cent = _validate_monthly_rate_args(

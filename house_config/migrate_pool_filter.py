@@ -1,10 +1,4 @@
-"""Promote house-profile Pool/SwimSpa filter off the synthetic bridge.
-
-- ``known`` ``pool_filter`` → MILP shape (``daily_target_source``, ``filter_schedule``)
-- ``swimspa_filter_bindings`` nest → create/merge ``pool_filter``, strip nest
-- Warn when MILP ``thermal_rc`` exists without ``pool_filter``
-- Rewrite deviation rule scopes ``swimspa_filter`` → ``pool_filter``
-"""
+"""Migration of the house-profile pool filter to ``pool_filter``."""
 from __future__ import annotations
 
 import copy
@@ -61,7 +55,6 @@ def _nest_ehal_from_thermal(consumers: list[dict]) -> dict[str, str]:
 
 
 def _strip_thermal_remaining_hours(consumer: dict) -> bool:
-    """Drop ``get_filter_remaining_hours`` from a thermal_rc consumer's bindings."""
     ehal = consumer.get("ehal_bindings")
     if not isinstance(ehal, dict) or "get_filter_remaining_hours" not in ehal:
         return False
@@ -91,7 +84,6 @@ def _strip_nests(consumers: list[dict]) -> bool:
 
 def default_filter_schedule(consumer: dict) -> dict:
     sched = consumer.get("schedule") if isinstance(consumer.get("schedule"), dict) else {}
-    # Defaults only for missing values: start 0 (midnight) is a valid start hour.
     start_raw = sched.get("start_hour")
     duration_raw = sched.get("duration_h")
     start = (10 if start_raw is None else int(start_raw)) % 24
@@ -106,12 +98,7 @@ def default_filter_schedule(consumer: dict) -> dict:
 
 
 def complete_pool_filter_fields(consumer: dict) -> bool:
-    """Fill the fields a ``pool_filter`` needs, in place; True when one was missing.
-
-    One function for the migration step, the form (choice "Pool-Filter") and the Loxone
-    import: a filter saved without them is pending in ``dm4.pool_filter``, and the
-    optimizer does not start.
-    """
+    """Complete ``pool_filter`` in place (also drops ``earnie_role``); True when something changed."""
     changed = False
     if str(consumer.get("daily_target_source") or "") != "loxone_remaining_hours":
         consumer["daily_target_source"] = "loxone_remaining_hours"
@@ -141,7 +128,6 @@ def complete_pool_filter_fields(consumer: dict) -> bool:
 
 
 def _promote_existing_pool_filter(consumer: dict) -> bool:
-    """Attach MILP filter fields and the default power; drop earnie_role overlay use."""
     changed = complete_pool_filter_fields(consumer)
     if float(consumer.get("nominal_power_kw", 0) or 0) <= 0:
         consumer["nominal_power_kw"] = 0.18
@@ -172,7 +158,6 @@ def _create_pool_filter(ehal: dict[str, str]) -> dict:
 
 
 def _merge_nest_into_pool(pool: dict, nest_ehal: dict[str, str]) -> bool:
-    """Fill the pool_filter's missing / empty bindings from the nest; True if any was filled."""
     changed = False
     ehal = dict(pool.get("ehal_bindings") or {})
     for key, value in nest_ehal.items():
@@ -186,7 +171,6 @@ def _merge_nest_into_pool(pool: dict, nest_ehal: dict[str, str]) -> bool:
 def _attach_pool_filter(
     consumers: list[dict], nest_ehal: dict[str, str]
 ) -> tuple[dict | None, bool]:
-    """Create or merge the pool_filter from the nest bindings; return (pool, changed)."""
     pool = _find_pool_filter(consumers)
     if not nest_ehal:
         return pool, False
@@ -237,7 +221,6 @@ def _consumer_needs_pool_filter_migration(consumer: dict) -> bool:
 
 
 def _thermal_nest_without_pool_filter(consumers: list) -> bool:
-    """MILP thermal_rc with nest bindings but no pool_filter yet."""
     return bool(
         _milp_thermal_rc_present([c for c in consumers if isinstance(c, dict)])
         and _find_pool_filter(consumers) is None
@@ -246,8 +229,6 @@ def _thermal_nest_without_pool_filter(consumers: list) -> bool:
 
 
 def _profile_needs_pool_filter_migration(consumers: list) -> bool:
-    # Same evaluation order as before the split: per dict consumer, its own checks
-    # first, then the profile-level thermal_rc check.
     for consumer in consumers:
         if not isinstance(consumer, dict):
             continue

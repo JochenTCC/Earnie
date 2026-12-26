@@ -1,7 +1,4 @@
-"""Earnie-Points of one plant (rule: ``docs/workflow/earnie-points.md``).
-
-Pure calculation: no I/O, no Streamlit, no network. Invalid input raises ``ValueError``.
-"""
+"""Earnie-Points of one plant (rule: ``docs/workflow/earnie-points.md``)."""
 from __future__ import annotations
 
 import math
@@ -37,7 +34,6 @@ _SUM_DECIMALS = 6
 
 
 def _half_up(value: float) -> int:
-    """Round to whole points, 0.5 rounds up (kaufmännisch); float noise ignored."""
     return int(math.floor(round(value, _SUM_DECIMALS) + 0.5))
 
 
@@ -67,13 +63,11 @@ def _sum_field(items: object, field: str, *, section: str) -> float:
 
 
 def _storage_points(kwh: float, wallboxes: int) -> int:
-    """1 point per 4 kWh; a plant with a wallbox counts at least 3, also without a battery."""
     points = _half_up(kwh / STORAGE_KWH_PER_POINT)
     return max(points, STORAGE_MIN_POINTS_WITH_WALLBOX) if wallboxes else points
 
 
 def _is_controlled(consumer: dict) -> bool:
-    """Manual / known generic consumers are never counted."""
     if consumer.get("type") == "generic":
         return resolve_earnie_role(consumer) == EARNIE_ROLE_FLEX
     return True
@@ -87,7 +81,6 @@ def _is_large_flex_consumer(consumer: dict) -> bool:
 
 
 def _ev_storage_kwh(consumer: dict) -> float:
-    """Car battery of a bidirectional wallbox, weighted a quarter of a stationary storage."""
     if consumer.get("bidirectional") is not True:
         return 0.0
     name = str(consumer.get("id") or "?")
@@ -97,7 +90,6 @@ def _ev_storage_kwh(consumer: dict) -> float:
 
 
 def _heating_rod_points(consumer: dict) -> int:
-    """Rod points by the heat source it backs up."""
     if heating_rod_part(consumer) is None:
         return 0
     source_type = consumer_heat_source(consumer)["type"]
@@ -110,8 +102,6 @@ def _heating_rod_points(consumer: dict) -> int:
 
 
 def _cooling_points(profile: dict) -> int:
-    """Air conditioning („Kühlung betrachten“): a split device counts 1 heat point; a reversible
-    heat pump only when its heating is not counted already (switch „Heizung betrachten“ off)."""
     from house_config.house_cooling import COOLING_KEY, COOLING_TYPE_SPLIT, cooling_consumer
 
     carrier = cooling_consumer(profile)
@@ -134,7 +124,6 @@ def _consumers(profile: dict) -> list[dict]:
 
 
 def _ev_wallbox_ids(consumer: dict) -> set[str]:
-    """Wallboxes an EV uses: its fixed wallbox, or every wallbox a dynamic EV may use."""
     assignment = consumer.get("wallbox_assignment")
     mode = assignment.get("mode") if isinstance(assignment, dict) else None
     if mode == "fixed":
@@ -147,17 +136,7 @@ def _ev_wallbox_ids(consumer: dict) -> set[str]:
 
 
 def compute_earnie_points(components: dict, profile: dict) -> dict[str, int]:
-    """Earnie-Points of the plant: ``components`` (raw ``components.json`` document)
-    and the live house ``profile`` (normalized, with ``consumers``).
-
-    Returns the breakdown plus ``total``; only ``total`` is sent in the usage ping.
-    Each consumer contributes to one part only (no double counting). The car batteries of
-    bidirectional wallboxes add to ``wallbox``: 1 point per 4 kWh of a quarter of their
-    capacity, at least 1 point per bidirectional wallbox.
-
-    No upgrade lowers the total: every part is non-decreasing in kWp, kWh and the number of
-    wallboxes, and no part is reduced by another one.
-    """
+    """Earnie-Points per part and ``total``; ``profile`` is normalized."""
     if not isinstance(components, dict):
         raise ValueError("earnie_points: components muss ein Objekt sein.")
     if not isinstance(profile, dict):
@@ -172,7 +151,6 @@ def compute_earnie_points(components: dict, profile: dict) -> dict[str, int]:
     for consumer in _consumers(profile):
         kind = consumer.get("type")
         if kind == "ev":
-            # A wallbox counts once, however many cars it serves (data model 6).
             wallbox_ids.update(_ev_wallbox_ids(consumer))
             if consumer.get("bidirectional") is True:
                 bidirectional += 1
@@ -186,8 +164,6 @@ def compute_earnie_points(components: dict, profile: dict) -> dict[str, int]:
     wallboxes = len(wallbox_ids)
     wallbox = WALLBOX_POINTS * wallboxes
     if bidirectional:
-        # Rounded on its own, not as a difference to the stationary storage: a difference of
-        # two rounded values can drop by a point when the stationary storage grows.
         wallbox += max(
             EV_STORAGE_MIN_POINTS * bidirectional, _half_up(ev_kwh / STORAGE_KWH_PER_POINT)
         )

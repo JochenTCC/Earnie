@@ -36,10 +36,7 @@ def normalize_battery_control(raw: object, *, battery_id: str, index: int) -> Ba
 
 
 def control_from_battery_params(battery_params: dict | None) -> BatteryControl:
-    """Read ``control`` from optimizer battery_params (default full when missing).
-
-    An unknown level raises: falling back to ``full`` would grant the most permissive control.
-    """
+    """``control`` of battery_params (``full`` when missing); an unknown level raises."""
     if not battery_params:
         return DEFAULT_BATTERY_CONTROL
     raw = battery_params.get("control")

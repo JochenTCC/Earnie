@@ -1,18 +1,4 @@
-"""Suggested heating-surface power of heat pump heating systems (SUSI P7).
-
-The migration step ``dm6.heating_surface`` writes ``heating_surface_w_per_m2`` into every
-heat pump entry of ``components.json heating_systems[]`` that lacks it. The value follows the
-building class of the houses (design internal doc ``susi-p7-cop`` § 6): a house of class 1–2
-usually has floor heating, class 3 low-temperature radiators, class 4 radiators of an old
-building.
-
-Which building class: the houses that use the entry as their reference system; an entry
-used by no house as reference (a scenario variant) takes the houses of the file. Several
-classes → the highest (the higher flow temperature, the lower COP: the plan does not
-promise savings the plant cannot reach). No house at all → the house default class. The
-manual todo names every entry with its value, so the user corrects it in the
-Hauskonfigurator.
-"""
+"""Suggested heating-surface power [W/m²] of heat pump heating systems."""
 from __future__ import annotations
 
 import copy
@@ -41,7 +27,7 @@ class SurfaceSuggestion:
     system_id: str
     w_per_m2: float
     building_class: int
-    # "reference" (houses that use it), "all_houses" or "default" (no house in the file).
+    # "reference", "all_houses" or "default"
     basis: str
 
 
@@ -74,7 +60,7 @@ def heat_pump_systems_missing_surface(components: dict[str, Any] | None) -> list
 def suggest_heating_surfaces(
     components: dict[str, Any] | None, house_doc: Any
 ) -> list[SurfaceSuggestion]:
-    """One suggestion per heat pump entry that lacks the field."""
+    """One suggestion [W/m²] per heat pump entry that lacks the field."""
     missing = heat_pump_systems_missing_surface(components)
     if not missing:
         return []

@@ -12,8 +12,6 @@ _REFERENCE_YEAR_DAYS = 365
 
 
 def _reference_year_start() -> date:
-    """Jan 1 of the reference year: same rule as ``last_full_archive_year()`` including the
-    ``EARNIE_CLIMATE_REFERENCE_YEAR`` pin; avoids importing open_meteo (config import cycle)."""
     from runtime_store.env_vars import natural_climate_reference_year, read_climate_reference_year
 
     pinned = read_climate_reference_year()
@@ -29,7 +27,6 @@ def normalize_ev_milp_block(raw: dict | None) -> dict | None:
 
 
 def _target_soc_percent(raw: Any) -> float:
-    """Charge target in % (missing = 100); 0 is a valid target, outside 0..100 raises."""
     if raw is None:
         return 100.0
     try:
@@ -87,7 +84,7 @@ def _day_schedule(consumer: dict, day: date) -> dict:
 
 
 def ev_daily_kwh(consumer: dict, day: date) -> float:
-    """Tägliche Ladeenergie (Netz-kWh) aus daily_rest_soc und Akkuparametern."""
+    """Ladeenergie [Netz-kWh] eines Tages; 0 ohne ``daily_rest_soc``."""
     day_sched = _day_schedule(consumer, day)
     rest_soc = day_sched.get("daily_rest_soc")
     if rest_soc is None:
@@ -103,7 +100,7 @@ def ev_daily_kwh(consumer: dict, day: date) -> float:
 
 
 def estimate_ev_annual_kwh(consumer: dict) -> float:
-    """Jahresenergie als Summe der täglichen Ladeziele über ein Referenzjahr."""
+    """Jahresenergie [kWh/a] aus den täglichen Ladezielen."""
     total = 0.0
     start = _reference_year_start()
     for offset in range(_REFERENCE_YEAR_DAYS):
@@ -113,7 +110,6 @@ def estimate_ev_annual_kwh(consumer: dict) -> float:
 
 
 def _charging_hours_from_arrival(from_h: int, ready_h: int) -> list[int]:
-    """Ladestunden ab car_available_from_hour (Ankunft) vorwärts bis vor ready_by_hour."""
     from optimizer.charging_context import hour_in_charging_window
 
     from_h %= 24
@@ -130,7 +126,6 @@ def _charging_hours_from_arrival(from_h: int, ready_h: int) -> list[int]:
 
 
 def _distribute_daily_kwh(daily_kwh: float, hours: list[int], nominal_kw: float) -> dict[int, float]:
-    """Baseline: PMax ab Ankunftsstunde vorwärts bis das Tagesziel erreicht ist."""
     if not hours or daily_kwh <= 0:
         return dict.fromkeys(range(24), 0.0)
     result = dict.fromkeys(range(24), 0.0)
@@ -151,13 +146,13 @@ def ev_hourly_kw_from_schedule(
     daily_kwh: float,
     nominal_kw: float,
 ) -> dict[int, float]:
-    """Stündliches kW-Dict aus Ladezeitfenster und Tagesziel (Baseline / cons_data)."""
+    """Ladeleistung [kW] je Stunde 0–23."""
     hours = _charging_hours_from_arrival(from_h, ready_h)
     return _distribute_daily_kwh(daily_kwh, hours, nominal_kw)
 
 
 def ev_hourly_kw_for_day(consumer: dict, day: date) -> list[float]:
-    """Stündliches kW-Profil für einen Tag — Last nur im Ladezeitfenster."""
+    """24 Stundenwerte der Ladeleistung [kW]."""
     daily_kwh = ev_daily_kwh(consumer, day)
     nominal = float(consumer.get("nominal_power_kw", 0.0) or 0.0)
     day_sched = _day_schedule(consumer, day)

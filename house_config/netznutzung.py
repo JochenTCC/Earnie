@@ -1,9 +1,4 @@
-"""House-profile field ``netznutzung``: grid area selection (Earnie-TarEd prices it since P3b).
-
-The grid-fee catalog (``grid_fees.json``) and the user grid areas (``user_grid_fees.json``)
-are loaded and evaluated by Earnie-TarEd (``house_config/tared_tariffs.py``,
-``data/tared_slot_prices.py``). Here only the profile field is checked and defaulted.
-"""
+"""House-profile field ``netznutzung``: grid area selection."""
 from __future__ import annotations
 
 from typing import Any
@@ -15,9 +10,6 @@ VALID_STATUS = frozenset({STATUS_VERORDNET, STATUS_ENTWURF, STATUS_ILLUSTRATIV})
 
 METERING_UNMETERED = "unmetered_power"
 
-# Earnie-TarEd ``requires`` vocabulary met by the same assumption as ``quarter_hour_meter: True``
-# below (QH smart meter, not an Earnie configuration). ``separate_meter`` and
-# ``controllable_device`` have no Earnie field and are never claimed.
 ASSUMED_METER_CAPABILITIES = ("smart_meter", "quarter_hour_meter")
 
 DEFAULT_INCLUDE_STATUS = (STATUS_VERORDNET,)
@@ -33,19 +25,13 @@ def default_netznutzung_config() -> dict[str, Any]:
     return {
         "area_id": None,
         "power_metering": METERING_UNMETERED,
-        # Assumed present — not an Earnie configuration (SNAP/WiNAP catalog requires).
         "quarter_hour_meter": True,
         "include_status": list(DEFAULT_INCLUDE_STATUS),
     }
 
 
 def normalize_netznutzung_config(raw: Any, *, label: str = "netznutzung") -> dict[str, Any]:
-    """Validiert das Profilfeld ``netznutzung``: Netzbereich Pflicht, kein eigener Basiswert.
-
-    Ein eigener Arbeitspreis ist seit Datenmodell 5 ein Benutzer-Netzbereich
-    (``user_grid_fees.json``); alte Profile (``area_id: null`` / ``base_cent_kwh``) brechen
-    mit Migrationshinweis ab.
-    """
+    """Validiertes Profilfeld ``netznutzung``; Netzbereich ist Pflicht."""
     if raw is None:
         raise ValueError(f"{label} fehlt (Netzbereich ist Pflicht) — {_MIGRATE_HINT}.")
     if not isinstance(raw, dict):
@@ -71,7 +57,6 @@ def normalize_netznutzung_config(raw: Any, *, label: str = "netznutzung") -> dic
             )
     return {
         "area_id": area_id,
-        # Assumed household unmetered — not an Earnie configuration.
         "power_metering": METERING_UNMETERED,
         "quarter_hour_meter": True,
         "include_status": include,

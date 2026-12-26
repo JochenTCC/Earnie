@@ -1,4 +1,4 @@
-"""Chart-1 display peel for earnie_role=known generics (Grundlast → named traces)."""
+"""Named chart series of the ``known`` generic consumers."""
 from __future__ import annotations
 
 import math
@@ -16,14 +16,6 @@ from house_config.planning_flex_bridge import (
 
 
 def _known_fixed_for_chart(house_profile: dict) -> list[dict]:
-    """Fixed overlay consumers that get named Chart-1 peel (known only).
-
-    ``earnie_role: manual`` is MILP-flex in SE; on Live, named bars come only
-    from ``appliance_schedules.json`` (user-planned runs).
-
-    When live absent is effective, opted-in known consumers are omitted (same
-    skip set as the live baseload overlay).
-    """
     fixed, _flex = split_planning_generic_consumers(house_profile)
     known = [consumer for consumer in fixed if is_earnie_known(consumer)]
     from optimizer.absent_mode import resolve_live_absent_skip_ids
@@ -59,7 +51,6 @@ def _slot_datetime(row: dict[str, Any]) -> datetime | None:
 
 
 def _row_has_logged_ist(row: dict[str, Any]) -> bool:
-    """True for Produktiv-Log history slots (Ist columns present, incl. 0.0)."""
     for key in ("Ist Batterie-Leistung (kW)", "PV-Ist (kW)"):
         raw = row.get(key)
         if raw is None:
@@ -83,7 +74,7 @@ def known_as_chart_consumer(
     *,
     chart_color_index: int,
 ) -> dict[str, Any]:
-    """MILP-free Chart-stack entry for a known generic consumer."""
+    """Chart entry of a known generic consumer."""
     return {
         "id": str(consumer["id"]),
         "name": str(consumer.get("label") or consumer["id"]),
@@ -96,7 +87,7 @@ def chart_known_generics(
     *,
     used_color_indices: set[int] | None = None,
 ) -> list[dict]:
-    """Known generics as Chart consumers with allocated palette indices."""
+    """Known generics as chart consumers with palette indices."""
     profile = _resolve_house_profile(house_profile)
     fixed = _known_fixed_for_chart(profile)
     if not fixed:
@@ -124,14 +115,7 @@ def apply_known_generic_to_chart_rows(
     *,
     house_profile: dict | None = None,
 ) -> None:
-    """
-    Split known power out of Verbrauch-Prognose into named kW columns.
-
-    Uses CSV when ``use_profile_csv`` is active, otherwise the weekly schedule.
-    Skips Produktiv-Log history slots (``Ist Batterie-Leistung`` / ``PV-Ist`` set)
-    so assumed schedules cannot invent phantom bars or hide battery export.
-    Manuals are not peeled here — use ``apply_appliance_schedules_to_chart_rows``.
-    """
+    """Move known power out of Verbrauch-Prognose into named kW columns (in place)."""
     if not chart_rows:
         return
     from data.consumption_profiles import modeled_consumer_kw_at_datetime
@@ -156,9 +140,7 @@ def _peel_known_into_row(
     fixed: list[dict],
     modeled_kw: Any,
 ) -> None:
-    """Move each known consumer's scheduled kW out of the row's Verbrauch-Prognose."""
     baseload = float(chart_row.get("Verbrauch-Prognose (kW)", 0.0) or 0.0)
-    # The peel splits the forecast: named bars never stack above it.
     remaining = max(0.0, baseload)
     moved_kw = 0.0
     for consumer in fixed:
@@ -180,7 +162,6 @@ def _known_peel_kw(
     remaining: float,
     modeled_kw: Any,
 ) -> float | None:
-    """kW to peel for one consumer, or None when its column stays untouched."""
     col = known_column_name(consumer)
     scheduled = float(modeled_kw(consumer, slot) or 0.0)
     if scheduled <= 1e-9:
@@ -198,13 +179,12 @@ def apply_known_generic_to_dataframe(
     *,
     house_profile: dict | None = None,
 ) -> pd.DataFrame:
-    """DataFrame wrapper for Chart-1 known peel."""
+    """Copy of ``df`` with named kW columns of the known generics."""
     if df is None or df.empty:
         return df
     rows = df.to_dict(orient="records")
     apply_known_generic_to_chart_rows(rows, house_profile=house_profile)
     out = pd.DataFrame.from_records(rows)
-    # Keep original column order; append new known columns at the end.
     original = list(df.columns)
     extra = [col for col in out.columns if col not in original]
     return out.reindex(columns=original + extra)

@@ -1,4 +1,4 @@
-"""Grundlast-Berechnung und Untergrenze (2 % des Jahresverbrauchs)."""
+"""Grundlast eines Hausprofils."""
 from __future__ import annotations
 
 import math
@@ -8,9 +8,7 @@ from datetime import datetime
 from house_config.consumption_csv import consumer_uses_profile_csv
 
 BASELOAD_MIN_FRACTION = 0.02
-# Suggested Grundlast when consumers over-allocate the Jahresverbrauch (~150 W standby).
 TYPICAL_BASELOAD_KWH = 1314.0
-# When trimming floor to match Ist vs Modell, never go below this share of Jahresverbrauch.
 BASELOAD_TRIM_MIN_FRACTION = 0.01
 
 BASELOAD_DIST_EQUAL = "equal"
@@ -19,7 +17,7 @@ BASELOAD_DIST_VALUES = frozenset({BASELOAD_DIST_EQUAL, BASELOAD_DIST_MONTHLY})
 
 
 def normalize_baseload_distribution(raw: object, *, label: str = "Hausprofil") -> str:
-    """``equal`` when missing; an unknown value raises (no silent switch to ``equal``)."""
+    """``equal`` when missing; an unknown value raises."""
     if raw is None or raw == "":
         return BASELOAD_DIST_EQUAL
     value = str(raw).strip().lower()
@@ -43,7 +41,7 @@ def monthly_aligned_baseload_kw(
     ist_kw: list[float],
     consumer_kw: list[float],
 ) -> list[float]:
-    """Per-month residual baseload (kW): max(0, Ist_m − Cons_m) / hours_in_m."""
+    """Mean residual baseload [kW] of its month for every timestamp, ≥ 0."""
     n = len(timestamps)
     if n != len(ist_kw) or n != len(consumer_kw):
         raise ValueError(
@@ -72,7 +70,7 @@ def monthly_baseload_kw_by_month(
     ist_kw: list[float],
     consumer_kw: list[float],
 ) -> dict[str, float]:
-    """YYYY-MM → constant baseload kW for that month."""
+    """YYYY-MM → constant baseload [kW] of that month."""
     series = monthly_aligned_baseload_kw(timestamps, ist_kw, consumer_kw)
     return {
         baseload_month_key(ts): float(kw)
@@ -81,13 +79,6 @@ def monthly_baseload_kw_by_month(
 
 
 def _require_config_ready_for_climate(consumer: dict) -> None:
-    """Fail loud when a weather-based annual kWh is requested before ``Config`` exists.
-
-    The Open-Meteo chain (timezone, HTTP timeout) reads ``config``. During
-    ``Config.__init__`` profiles are only normalized; the baseload is resolved
-    lazily (``resolve_profile_baseload``) once ``Config`` is built. A request
-    earlier than that must not silently fall back to a different estimate.
-    """
     import sys
 
     cfg = sys.modules.get("config")
@@ -109,7 +100,6 @@ def _profile_csv_annual_kwh(consumer: dict) -> float:
         return 0.0
     from house_config.consumption_csv import estimate_annual_kwh_from_profile_csv
 
-    # No silent 0: unreadable or too short CSVs fail loud (message names the file).
     return estimate_annual_kwh_from_profile_csv(path)
 
 
@@ -155,7 +145,6 @@ def _thermal_rc_annual_kwh(consumer: dict) -> float:
     return float(consumer.get("annual_kwh", 0.0) or 0.0)
 
 
-# (type, estimator), compared with ``==`` in this order (no dict lookup: any type value).
 _ANNUAL_KWH_BY_TYPE = (
     ("ev", _ev_annual_kwh),
     ("thermal_annual", _thermal_annual_kwh),
@@ -180,13 +169,7 @@ def allocation_diagnostics(
     *,
     floor_fraction: float = BASELOAD_MIN_FRACTION,
 ) -> dict:
-    """Plausibility of Σ Verbraucher vs. Jahresverbrauch (no silent clamp).
-
-    ``over_allocated``: Σ Verbraucher > Jahresverbrauch — baseload would be negative.
-    ``baseload_floored``: Σ ≤ Jahresverbrauch, but the rest is below the minimum
-    baseload, so the model total exceeds the Jahresverbrauch.
-    Suggestions are ``None`` when the allocation is fine.
-    """
+    """Plausibility of Σ Verbraucher vs. Jahresverbrauch [kWh/a]; suggestions are ``None`` when fine."""
     annual = float(annual_kwh)
     consumers = float(consumer_kwh)
     over_allocated = consumers > annual + 1e-9
@@ -221,13 +204,7 @@ def compute_baseload_kwh(
     min_fraction: float | None = None,
     cooling_kwh: float = 0.0,
 ) -> dict:
-    """Grundlast = max(floor × Jahresverbrauch, Jahresverbrauch − Σ Verbraucher).
-
-    ``cooling_kwh`` is the air conditioning's annual electricity (``optimizer.house_cooling``);
-    it counts as a consumer. The result also carries ``allocation_diagnostics``
-    (over-allocation flags and suggestions) — callers decide where to fail loud (see
-    ``ensure_baseload_not_over_allocated``).
-    """
+    """Grundlast, Σ Verbraucher (with ``cooling_kwh``) and floor [kWh/a], plus ``allocation_diagnostics``."""
     annual = float(annual_kwh)
     floor = BASELOAD_MIN_FRACTION if min_fraction is None else float(min_fraction)
     if floor < 0.0:
@@ -250,12 +227,7 @@ DERIVED_BASELOAD_KEYS = ("baseload_kwh", "consumer_kwh", "baseload_min_kwh")
 
 
 def resolve_profile_baseload(profile: dict) -> dict:
-    """Derive Grundlast fields of a normalized house profile (idempotent, in place).
-
-    Normalization (``profiles_store``) deliberately does not compute them: they need
-    weather data (Open-Meteo) and therefore a built ``Config``. Call this (or one of
-    the ``profile_*_kwh`` accessors) at the point of use.
-    """
+    """The profile with its Grundlast fields [kWh/a] set (in place); existing values stay."""
     if all(key in profile for key in DERIVED_BASELOAD_KEYS):
         return profile
     if "annual_kwh" not in profile or "consumers" not in profile:
@@ -266,7 +238,6 @@ def resolve_profile_baseload(profile: dict) -> dict:
         )
     from house_config.heating_systems import baseload_reference_profile
 
-    # Scenario heating variants: the baseload is fixed by the installed (reference) system.
     from optimizer.house_cooling import cooling_annual_electric_kwh
 
     reference = baseload_reference_profile(profile)
@@ -276,19 +247,19 @@ def resolve_profile_baseload(profile: dict) -> dict:
         cooling_kwh=cooling_annual_electric_kwh(reference),
     )
     for key in DERIVED_BASELOAD_KEYS:
-        profile.setdefault(key, result[key])  # explicit values (fixtures) win
+        profile.setdefault(key, result[key])
     return profile
 
 
 def profile_baseload_kwh(profile: dict) -> float:
-    """Grundlast (kWh/a) of a house profile; derived on first use."""
+    """Grundlast [kWh/a] of a house profile."""
     if "baseload_kwh" in profile:
         return float(profile["baseload_kwh"])
     return float(resolve_profile_baseload(profile)["baseload_kwh"])
 
 
 def profile_consumer_kwh(profile: dict) -> float:
-    """Σ Verbraucher (kWh/a) of a house profile; derived on first use."""
+    """Σ Verbraucher [kWh/a] of a house profile."""
     if "consumer_kwh" in profile:
         return float(profile["consumer_kwh"])
     return float(resolve_profile_baseload(profile)["consumer_kwh"])
@@ -334,10 +305,7 @@ def baseload_allocation_message(
 
 
 def profile_baseload_floor_message(profile: dict) -> str | None:
-    """Warning text when the profile's base load sits at the minimum, else ``None``.
-
-    Over-allocation is not covered here, it is an error (``ensure_baseload_not_over_allocated``).
-    """
+    """Warning text when the base load sits at the minimum, else ``None`` (also on over-allocation)."""
     consumer = profile_consumer_kwh(profile)
     annual = float(profile["annual_kwh"])
     if not allocation_diagnostics(annual, consumer)["baseload_floored"]:
@@ -348,12 +316,7 @@ def profile_baseload_floor_message(profile: dict) -> str | None:
 
 
 def ensure_baseload_not_over_allocated(profile: dict, *, context: str = "") -> None:
-    """Raise ``BaseloadOverAllocatedError`` when Σ Verbraucher > Jahresverbrauch.
-
-    ``profile`` is a normalized house profile; ``consumer_kwh`` is derived on first
-    use. The softer ``baseload_floored`` case is not an error; use
-    ``profile_baseload_floor_message`` to show it as a warning.
-    """
+    """Raise ``BaseloadOverAllocatedError`` when Σ Verbraucher > Jahresverbrauch."""
     consumer = profile_consumer_kwh(profile)
     annual = float(profile["annual_kwh"])
     if not allocation_diagnostics(annual, consumer)["over_allocated"]:
@@ -373,12 +336,7 @@ def trim_baseload_floor_to_match_ist(
     model_consumer_kwh: float | None = None,
     min_floor_fraction: float = BASELOAD_TRIM_MIN_FRACTION,
 ) -> dict:
-    """Trim Grundlast so Modell ≈ Ist-Jahresverbrauch; floor never below ``min_floor_fraction``.
-
-    Ideal baseload is ``ist − model_consumers`` (defaults to Σ consumer_annual_kwh).
-    Resulting baseload is at least ``annual × min_floor_fraction`` (default 1 %).
-    Does not apply the default 2 % floor when that would push Modell above Ist.
-    """
+    """Grundlast fields [kWh/a] trimmed to the measured annual consumption ``ist_annual_kwh``."""
     annual = float(annual_kwh)
     ist = float(ist_annual_kwh)
     floor = float(min_floor_fraction)

@@ -1,10 +1,4 @@
-"""Values the HA package writes while Earnie is unreachable (``plant.ha_fail_safe_values``).
-
-What is safe depends on the device, so the user enters the values. They are stored per
-qualified write ID: numbers with a unit in canonical EHAL units (W, A), which the HA
-package converts to the entity's unit at run time; modes and flags the user picks
-(``CHOICE_FAIL_SAFE_VALUES``) as their wire number. A signal without a value is left alone.
-"""
+"""Values the HA package writes while Earnie is unreachable (``plant.ha_fail_safe_values``); W and A as in EHAL."""
 from __future__ import annotations
 
 import math
@@ -13,15 +7,8 @@ from ehal.push_signals import is_valid_write_ehal_id
 from ehal.qualified_ids import field_kind
 
 FAIL_SAFE_VALUES_KEY = "ha_fail_safe_values"
-# Signed by design; every other signal with a unit is a limit, which cannot be negative.
 SIGNED_FAIL_SAFE_KINDS = frozenset({"set_ess_active_power"})
 
-# Modes and flags whose fail-safe state the user picks, with the wire numbers the HA
-# package carries (numbers only, internal doc ``ha-contract-testbed`` § 3g). No state is
-# safe for every device: an EV left ``off`` stays uncharged, ``now`` charges from the grid
-# at any price; a released heat pump keeps the house warm, a released heating rod heats
-# with grid power. Modes with one neutral state are fixed in the package instead
-# (``integrations.ha_carrier_common.MODE_FAIL_SAFE_VALUES``).
 CHOICE_FAIL_SAFE_VALUES: dict[str, dict[int, str]] = {
     "set_evcs_mode": {0: "aus (off)", 1: "PV-Überschuss (pv)", 2: "Sofort laden (now)"},
     "set_enable": {0: "gesperrt (0)", 1: "freigegeben (1)"},

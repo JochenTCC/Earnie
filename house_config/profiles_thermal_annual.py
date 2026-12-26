@@ -18,7 +18,7 @@ from house_config.profile_schema_defaults import consumer_default
 
 
 def int_or_default(value: object, default: int) -> int:
-    """``int(value)``; only a missing / ``None`` / empty value yields ``default`` (0 is kept)."""
+    """``int(value)``; only a missing / ``None`` / empty value yields ``default``."""
     if value is None or value == "":
         return default
     return int(value)
@@ -38,7 +38,6 @@ def _label(raw: dict) -> str:
 
 
 def _solar_thermal_fields(raw: dict) -> dict:
-    """Solar-thermal collector of the consumer (heat generation, not the building)."""
     tilt = _raw_thermal_field(raw, "solar_thermal_tilt_deg")
     return {
         "solar_thermal_area_m2": float(
@@ -56,11 +55,6 @@ def _solar_thermal_fields(raw: dict) -> dict:
 
 
 def _build_thermal_block(raw: dict, house_thermal: dict, persons: int) -> dict:
-    """``spec['thermal']``: the house's building block plus the consumer's collector.
-
-    The heat generation (``heat_source``, ``heat_storage``) comes from the heating-system
-    catalog, see ``apply_heating_system``.
-    """
     reject_legacy_heat_pump_type(raw, label=_label(raw))
     return {
         **consumer_thermal_from_house(house_thermal, persons),
@@ -77,13 +71,7 @@ def normalize_thermal_annual_consumer(
     house_thermal: dict | None,
     persons: int,
 ) -> None:
-    """Fill ``spec['thermal']`` and related flex fields for thermal_annual.
-
-    The building fields come from the house profile (``house_thermal``, see
-    ``house_config.house_thermal``); building fields on the consumer fail loud. The reference
-    heating system (``heating_system_id``) is resolved against the catalog and placed into the
-    spec; inline generation fields and measured-rod fields fail loud.
-    """
+    """Fill ``spec['thermal']`` and the flex fields (in place)."""
     reject_consumer_building_fields(raw, label=_label(raw))
     if house_thermal is None:
         raise ValueError(
@@ -98,7 +86,6 @@ def normalize_thermal_annual_consumer(
     )
     spec[HEATING_SYSTEM_ID_KEY] = system["id"]
     spec["thermal"] = _build_thermal_block(raw, house_thermal, persons)
-    # The absent-mode setback is a house property; the core reads it on the consumer.
     spec["absent_mode_enabled"] = bool(house_thermal["absent_mode_enabled"])
     apply_heating_system(spec, system)
     if "optimizer_flex" in raw:
@@ -111,7 +98,6 @@ def normalize_thermal_annual_consumer(
     if "max_pulses_per_day" in raw:
         spec["max_pulses_per_day"] = max(1, int(raw.get("max_pulses_per_day", 4) or 4))
     if raw.get(COOLING_KEY) is not None:
-        # The heat-source check runs in profiles_normalize, only while cooling is on.
         spec[COOLING_KEY] = normalize_cooling(
             raw[COOLING_KEY],
             label=_label(raw),

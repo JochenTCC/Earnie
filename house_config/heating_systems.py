@@ -1,30 +1,4 @@
-"""Heating-system catalog ``heating_systems[]`` in components.json (SUSI P1 follow-up).
-
-Design: internal doc ``heating-system-variants``. One entry holds the heat generation of a
-``thermal_annual`` consumer::
-
-    {"id": "heating_haus", "label": "Wärmepumpe Luft",
-     "heat_source": {"type": "heat_pump", "heat_pump_type": "luft"},
-     "heating_power_kw": 11.0, "min_on_quarterhours": 4,
-     "heating_surface_w_per_m2": 70.0,
-     "heat_storage": {...}, "parts": [{"id": "heating_rod", ...}]}
-
-``heating_power_kw`` is the thermal heating power of the generator for every heat source
-(„Heizleistung“ as in SUSI / Heizrechner). ``min_on_quarterhours`` exists only for electric
-sources (heat pump, direct electric), the only ones the MILP plans.
-``heating_surface_w_per_m2`` (heat pumps only, required) is the heating-surface power at the
-design outdoor temperature; it gives the flow temperature of the COP curve (SUSI P7,
-internal doc ``susi-p7-cop``).
-
-The consumer keeps the building demand and stores only ``heating_system_id`` (its reference
-system = the installed one, used by Live and for the baseload). The house-profile loader
-places the resolved system into the normalized consumer (``thermal.heat_source``,
-``thermal.heat_storage``, ``parts``, ``heating_power_kw``, ``min_on_quarterhours``) plus the
-derived input power ``nominal_power_kw`` (``heating_input_power_kw``) and, for a heat pump,
-``thermal.heating_surface_w_per_m2``, so the calculation
-core reads the same fields as before. Scenarios may select another entry per consumer
-(``heating_system_ids``); see ``apply_heating_system``.
-"""
+"""Heating-system catalog ``heating_systems[]`` in components.json (internal doc ``heating-system-variants``)."""
 from __future__ import annotations
 
 import copy
@@ -46,16 +20,13 @@ HEATING_SYSTEM_ID_KEY = "heating_system_id"
 SCENARIO_HEATING_SYSTEM_IDS_KEY = "heating_system_ids"
 HEATING_POWER_KEY = "heating_power_kw"
 HEATING_SURFACE_KEY = "heating_surface_w_per_m2"
-# Suggested heating-surface power per heating surface (SUSI P7): W/m² at the design outdoor
-# temperature, flow temperature = W/m² / 3 + 31.7 °C.
+# SUSI: W/m² at the design outdoor temperature
 HEATING_SURFACE_SUGGESTIONS_W_PER_M2: dict[str, float] = {
     "fussbodenheizung": 25.0,
     "niedertemperatur_heizkoerper": 70.0,
     "heizkoerper_bestand": 85.0,
 }
-# Electric power of a heat pump before dm5.heating_power; derived on load since then.
 LEGACY_NOMINAL_POWER_KEY = "nominal_power_kw"
-# Fields of an entry that the loader places into the normalized consumer.
 SYSTEM_FIELDS: tuple[str, ...] = (
     "heat_source",
     HEATING_POWER_KEY,
@@ -65,9 +36,7 @@ SYSTEM_FIELDS: tuple[str, ...] = (
     "parts",
 )
 _ENTRY_KEYS = frozenset({"id", "label", *SYSTEM_FIELDS})
-# Generation fields a raw consumer must not carry (the derived input power included).
 _CONSUMER_REJECTED_FIELDS: tuple[str, ...] = (*SYSTEM_FIELDS, LEGACY_NOMINAL_POWER_KEY)
-# Rounding of the derived input power: drops float noise of the heat × η / η round trip.
 _INPUT_POWER_DECIMALS = 6
 _MIGRATE_HINT = (
     "Konfiguration migrieren (Streamlit-Seite „Konfigurations-Migration“ oder "
@@ -82,7 +51,7 @@ def _min_on_default() -> int:
 
 
 def normalize_heating_system(raw: Any, index: int) -> dict[str, Any]:
-    """Validated catalog entry (fail loud on unknown keys, rod without storage, …)."""
+    """Validated catalog entry."""
     from optimizer.thermal_coupled import normalize_heat_storage
 
     where = f"heating_systems[{index}]"
@@ -176,18 +145,14 @@ def _heating_surface(value: Any, *, label: str) -> float:
 
 
 def heating_input_power_kw(heat_source: dict[str, Any], heating_power_kw: float) -> float:
-    """Input power of the generator: heating power / JAZ or Nutzungsgrad.
-
-    Electric power for a heat pump or direct-electric heating (the MILP's nominal power),
-    fuel power for every other source (caps the heat of the year model, no MILP consumer).
-    """
+    """Input power [kW] of the generator (electricity or fuel)."""
     return round(
         float(heating_power_kw) / heat_source_efficiency(heat_source), _INPUT_POWER_DECIMALS
     )
 
 
 def consumer_input_power_kw(consumer: dict[str, Any]) -> float:
-    """Derived input power of a normalized ``thermal_annual`` consumer (fail loud, no default)."""
+    """Input power [kW] of a normalized ``thermal_annual`` consumer; missing raises."""
     value = consumer.get("nominal_power_kw")
     if value in (None, "") or float(value) <= 0.0:
         raise ValueError(
@@ -239,7 +204,7 @@ def heating_systems_by_id(components_doc: dict | None) -> dict[str, dict[str, An
 
 
 def load_heating_systems_for_house(house_profiles_path: str) -> dict[str, dict[str, Any]]:
-    """Catalog from ``components.json`` in the same config directory as the house file."""
+    """Catalog from the ``components.json`` that belongs to the house file; empty without the file."""
     from house_config.components_store import load_components_document
 
     path = components_path_for_house(house_profiles_path)
@@ -249,11 +214,7 @@ def load_heating_systems_for_house(house_profiles_path: str) -> dict[str, dict[s
 
 
 def components_path_for_house(house_profiles_path: str) -> str:
-    """``components.json`` that belongs to this house file.
-
-    For the active house profile it is the active components file (the editors write there,
-    also behind ``EARNIE_COMPONENTS_PATH``); any other house file has it in its own folder.
-    """
+    """Path of the ``components.json`` that belongs to this house file."""
     from runtime_store.persist_paths import (
         resolve_components_json_path,
         resolve_house_profiles_json_path,
@@ -287,13 +248,7 @@ def resolve_heating_system(
 
 
 def reject_inline_heating_fields(raw: dict[str, Any], *, label: str) -> None:
-    """Raw consumers carry only ``heating_system_id``; inline generation fields fail loud.
-
-    Every one of the ``SYSTEM_FIELDS`` and ``nominal_power_kw`` on a raw consumer is
-    rejected, also next to a ``heating_system_id`` (never overwritten silently by the catalog
-    entry). Without ``heating_system_id`` the consumer is in the old file shape and needs the
-    migration.
-    """
+    """Raise for generation fields on a raw consumer, or without ``heating_system_id``."""
     if HEATING_SYSTEM_ID_KEY not in raw:
         raise ValueError(
             f"{label}: Wärmeerzeugung gehört in den Heizsystem-Katalog "
@@ -309,12 +264,11 @@ def reject_inline_heating_fields(raw: dict[str, Any], *, label: str) -> None:
         )
 
 
-# Measured heating-rod fields of the earlier design (never released; decided 2026-11-03).
 REMOVED_ROD_FIELDS: tuple[str, ...] = ("heating_rod_profile_csv", "heating_rod_annual_kwh")
 
 
 def reject_measured_rod_fields(raw: dict[str, Any], *, label: str) -> None:
-    """Earnie keeps no measured heating-rod consumption (no CSV, no annual kWh)."""
+    """Raise for measured heating-rod fields."""
     present = [key for key in REMOVED_ROD_FIELDS if key in raw]
     if present:
         raise ValueError(
@@ -340,7 +294,6 @@ def apply_heating_system(consumer: dict[str, Any], system: dict[str, Any]) -> No
         consumer["min_on_quarterhours"] = int(system["min_on_quarterhours"])
     else:
         consumer.pop("min_on_quarterhours", None)
-    # Next to the heat source: the year model reads both from ``thermal`` (SUSI P7).
     if HEATING_SURFACE_KEY in system:
         thermal[HEATING_SURFACE_KEY] = float(system[HEATING_SURFACE_KEY])
     else:
@@ -350,12 +303,7 @@ def apply_heating_system(consumer: dict[str, Any], system: dict[str, Any]) -> No
 def split_inline_heating_system(
     consumer: dict[str, Any], *, system_id: str, label: str
 ) -> tuple[dict[str, Any], dict[str, Any]]:
-    """House-configurator save: consumer with inline generation fields → (consumer, entry).
-
-    The consumer keeps its own fields plus ``heating_system_id``; the entry holds the
-    generation fields (validated by ``normalize_heating_system`` on save). The building fields
-    a normalized consumer carries in ``thermal`` belong to the house profile and are dropped.
-    """
+    """(consumer with ``heating_system_id``, catalog entry) of a consumer with inline generation fields."""
     from house_config.house_thermal import drop_house_fields
 
     item = copy.deepcopy(consumer)
@@ -367,7 +315,6 @@ def split_inline_heating_system(
     for key in SYSTEM_FIELDS:
         if key in item:
             entry[key] = item.pop(key)
-    # Derived from heating power and efficiency on load, never stored.
     item.pop(LEGACY_NOMINAL_POWER_KEY, None)
     item[HEATING_SYSTEM_ID_KEY] = system_id
     return item, entry
@@ -384,7 +331,7 @@ def unique_system_id(base: str, taken: Iterable[str]) -> str:
 
 
 def reference_system_id(profile_id: str, taken: Iterable[str]) -> str:
-    """ID of a reference entry written by the migration or the house configurator."""
+    """New ID of a reference entry."""
     return unique_system_id(f"heating_{str(profile_id).strip()}", taken)
 
 
@@ -407,8 +354,6 @@ def reference_ids_by_profile(house_doc: Any) -> dict[str, dict[str, str]]:
     from house_config.house_thermal import INACTIVE_CONSUMERS_KEY
 
     for profile in _iter_raw_profiles(house_doc):
-        # A house with „Heizung betrachten“ off keeps its reference system (normalized docs
-        # park the consumer under ``inactive_consumers``).
         consumers = [
             *(profile.get("consumers") or []),
             *(profile.get(INACTIVE_CONSUMERS_KEY) or []),
@@ -420,7 +365,6 @@ def reference_ids_by_profile(house_doc: Any) -> dict[str, dict[str, str]]:
 
 
 def _consumer_reference_ids(consumers: list) -> dict[str, str]:
-    """consumer_id → heating_system_id of the ``thermal_annual`` consumers that name one."""
     refs: dict[str, str] = {}
     for consumer in consumers:
         if not isinstance(consumer, dict) or consumer.get("type") != "thermal_annual":
@@ -432,11 +376,7 @@ def _consumer_reference_ids(consumers: list) -> dict[str, str]:
 
 
 def assert_reference_systems_unshared(house_doc: Any) -> None:
-    """An entry is the reference system of at most one house (fail loud otherwise).
-
-    The house configurator edits the reference entry in place; a shared entry would move the
-    other house's baseload with it.
-    """
+    """Raise when an entry is the reference system of several houses."""
     owner: dict[str, str] = {}
     for profile_id, refs in reference_ids_by_profile(house_doc).items():
         for system_id in refs.values():
@@ -468,11 +408,7 @@ def scenario_heating_choices(
     profile_id: str,
     consumer_id: str,
 ) -> list[str]:
-    """Scenario select box: the house's own reference system first, then the variants.
-
-    Variants are entries that are no house's reference system; another house's reference
-    system is not offered.
-    """
+    """The house's own reference system first, then the variants."""
     own = reference_ids_by_profile(house_doc).get(str(profile_id or "").strip(), {})
     own_id = own.get(str(consumer_id or ""))
     references = foreign_reference_ids(house_doc, "") | set(own.values())
@@ -536,13 +472,7 @@ def merge_inline_reference_systems(
     *,
     existing_refs: dict[str, str] | None = None,
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
-    """House-configurator save: move inline generation fields into the reference entry.
-
-    A ``thermal_annual`` consumer edited in the form carries ``heat_source`` & co. inline.
-    Its reference entry (the consumer's ``heating_system_id``, else the one stored for this
-    consumer in the house file, else a new ``heating_<profile_id>``) is replaced in place by
-    the form values; its label is kept. Returns the profile and the updated raw catalog.
-    """
+    """(profile, raw catalog) with the inline generation fields moved into the reference entry."""
     out_profile = copy.deepcopy(profile)
     out_catalog = [copy.deepcopy(item) for item in catalog]
     taken = {str(item.get("id") or "") for item in out_catalog if isinstance(item, dict)}
@@ -551,7 +481,6 @@ def merge_inline_reference_systems(
     profile_label = str(out_profile.get("label") or profile_id).strip() or profile_id
     from house_config.house_thermal import INACTIVE_CONSUMERS_KEY
 
-    # A normalized profile with „Heizung betrachten“ off parks its heating consumer.
     rows = [
         (consumers, index)
         for key in ("consumers", INACTIVE_CONSUMERS_KEY)
@@ -574,7 +503,6 @@ def merge_inline_reference_systems(
 
 
 def _has_inline_generation(consumer: Any) -> bool:
-    """A ``thermal_annual`` consumer carrying ``heat_source`` inline (flat or in ``thermal``)."""
     if not isinstance(consumer, dict) or consumer.get("type") != "thermal_annual":
         return False
     thermal = consumer.get("thermal")
@@ -584,7 +512,6 @@ def _has_inline_generation(consumer: Any) -> bool:
 def _replace_reference_entry(
     consumer: dict[str, Any], out_catalog: list[dict], *, system_id: str, profile_label: str
 ) -> dict[str, Any]:
-    """Write the consumer's inline generation into catalog entry ``system_id``; return the item."""
     previous = next(
         (item for item in out_catalog if isinstance(item, dict) and item.get("id") == system_id),
         None,
@@ -598,9 +525,7 @@ def _replace_reference_entry(
     return item
 
 
-# --- Reference-system change in the house configurator --------------------------------
-# Only a change of ``heat_source.type`` of the referenced entry counts, compared with the
-# saved house file; heat-pump type, efficiency, power, storage and rod are calibration.
+# --- Reference-system change
 
 
 def _inline_heat_source(consumer: dict[str, Any]) -> dict[str, Any] | None:
@@ -618,11 +543,7 @@ def reference_heat_source_changes(
     heating_systems: dict[str, dict[str, Any]],
     profile_id: str,
 ) -> list[dict[str, Any]]:
-    """Form consumers whose heat-source type differs from their saved reference entry.
-
-    Each item: ``index``, ``consumer_id``, ``system_id``, ``old_heat_source`` (saved entry)
-    and ``new_type``. A house or consumer not yet in the saved file has no change.
-    """
+    """Consumers whose heat-source type differs from the saved reference entry."""
     refs = reference_ids_by_profile(saved_house_doc).get(str(profile_id or "").strip(), {})
     out: list[dict[str, Any]] = []
     for index, consumer in enumerate(edited_consumers):
@@ -652,11 +573,7 @@ def reference_heat_source_changes(
 
 
 def consumption_data_kind(profile: dict[str, Any], consumer_id: str) -> str | None:
-    """Consumption data a heating-system change invalidates: ``csv``, ``annual`` or None.
-
-    ``csv``: measured house data (``total_profile_csv``) or a meter CSV of the heating
-    consumer itself; ``annual``: only ``annual_kwh``.
-    """
+    """Consumption data of the heating: ``csv``, ``annual`` or ``None``."""
     if str(profile.get("total_profile_csv") or "").strip():
         return "csv"
     consumer = next(
@@ -674,16 +591,13 @@ def consumption_data_kind(profile: dict[str, Any], consumer_id: str) -> str | No
     return None
 
 
-# --- Scenario variants ---------------------------------------------------------------------
-# A scenario profile with a swapped heating system keeps the reference consumers here: every
-# baseload derivation (annual, monthly and hourly residual) reads them, the heat load and the
-# MILP read ``consumers``. Order guard: the baseload never sees the scenario's system.
+# --- Scenario variants
 BASELOAD_REFERENCE_CONSUMERS_KEY = "baseload_reference_consumers"
 HEATING_VARIANTS_KEY = "heating_variants"
 
 
 def baseload_reference_profile(profile: dict[str, Any]) -> dict[str, Any]:
-    """The profile as the baseload sees it (reference heating systems)."""
+    """The profile with the reference heating systems."""
     reference = profile.get(BASELOAD_REFERENCE_CONSUMERS_KEY)
     if reference is None:
         return profile
@@ -698,13 +612,7 @@ def apply_scenario_heating_systems(
     label: str,
     foreign_references: Iterable[str] = (),
 ) -> dict[str, Any]:
-    """Scenario copy of a normalized house profile with the selected heating systems.
-
-    ``picks`` maps thermal_annual consumer ids to catalog ids; a consumer without a pick keeps
-    its reference system. Unknown consumers or systems and the reference system of another
-    house (``foreign_references``, see ``foreign_reference_ids``) fail loud. Picking the
-    reference system itself changes nothing.
-    """
+    """The profile with the heating systems in ``picks`` (consumer id → system id); a copy only when one differs."""
     foreign = set(foreign_references)
     thermal_ids = {
         str(c.get("id") or ""): c
@@ -740,7 +648,6 @@ def _validate_scenario_picks(
     profile: dict[str, Any], picks: dict[str, str], heating_systems: dict[str, dict[str, Any]],
     *, thermal_ids: dict[str, dict[str, Any]], inactive_ids: set[str], foreign: set[str], label: str,
 ) -> None:
-    """Fail loud on picks of unknown consumers or systems and other houses' references."""
     for consumer_id, system_id in picks.items():
         if consumer_id in inactive_ids:
             raise ValueError(
@@ -771,7 +678,6 @@ def _swap_heating_system(
     consumer: dict[str, Any], system_id: str, profile: dict[str, Any],
     heating_systems: dict[str, dict[str, Any]], *, label: str,
 ) -> dict[str, Any]:
-    """Put variant ``system_id`` on ``consumer`` (baseload stays pinned); return the variant."""
     from house_config.house_cooling import (
         COOLING_ENABLED_KEY, COOLING_KEY, require_heat_pump_for_cooling,
     )
@@ -781,8 +687,6 @@ def _swap_heating_system(
     reference_heating = _reference_heating_params(consumer)
     apply_heating_system(consumer, heating_systems[system_id])
     if consumer.get(COOLING_KEY) and profile.get(COOLING_ENABLED_KEY):
-        # Heat-pump cooling needs a heat pump: re-check against the variant's source
-        # (only while cooling is on; a switched-off block is not used).
         require_heat_pump_for_cooling(
             consumer[COOLING_KEY],
             label=f"{label}: Heizsystem '{system_id}' für '{consumer_id}'",
@@ -790,7 +694,6 @@ def _swap_heating_system(
         )
     _pin_baseload_to_reference(consumer, reference_heating)
     consumer[HEATING_SYSTEM_ID_KEY] = system_id
-    # A heat-pump meter CSV measures the reference system: the variant is modeled.
     consumer["use_profile_csv"] = False
     measured = _reference_has_own_meter(profile, consumer_id)
     return {"consumer_id": consumer_id, "reference_system_id": reference_id,
@@ -798,7 +701,6 @@ def _swap_heating_system(
 
 
 def _reference_heating_params(consumer: dict[str, Any]) -> dict[str, Any]:
-    """Generation inputs of the installed system (the Grundlast is derived with them)."""
     from data.heating_need import heating_params_from_thermal
 
     params = heating_params_from_thermal(consumer["thermal"])
@@ -807,17 +709,11 @@ def _reference_heating_params(consumer: dict[str, Any]) -> dict[str, Any]:
         "heat_electric": params["heat_electric"],
         "heat_storage": params.get("heat_storage"),
         "hp_electric_kw": params.get("hp_electric_kw", consumer_input_power_kw(consumer)),
-        # SUSI P7: the installed heat pump's COP by temperature (None for other sources).
         "heat_pump_cop": params.get("heat_pump_cop"),
     }
 
 
 def _pin_baseload_to_reference(consumer: dict[str, Any], reference: dict[str, Any]) -> None:
-    """A variant's internal gains use the Grundlast of the installed system (SUSI P2).
-
-    The Grundlast is Jahresverbrauch minus the modeled consumers *with the reference heating*;
-    the year model of the variant simulates the reference once for that electric draw.
-    """
     from house_config.house_gains import INTERNAL_GAINS_KEY
 
     thermal = consumer.get("thermal") or {}
@@ -827,10 +723,6 @@ def _pin_baseload_to_reference(consumer: dict[str, Any], reference: dict[str, An
 
 
 def _reference_has_own_meter(profile: dict[str, Any], consumer_id: str) -> bool | None:
-    """With measured data: does the reference system have its own meter (exact subtraction)?
-
-    ``None`` without measured data (``profile_spec`` house: nothing is subtracted).
-    """
     from house_config.consumption_csv import consumer_uses_profile_csv
 
     if not str(profile.get("total_profile_csv") or "").strip():

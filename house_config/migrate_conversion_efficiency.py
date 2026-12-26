@@ -1,11 +1,4 @@
-"""One-shot: split lumped battery_efficiency into η_inv + η_batt.
-
-Today's batteries[].battery_efficiency is treated as lumped path
-η_old ≈ η_inv · η_batt. After migrate:
-
-- inverters[].efficiency = η_inv (default 0.97 if missing)
-- batteries[].battery_efficiency = η_batt = η_old / η_inv (clamped to (0, 1])
-"""
+"""Migration: split battery_efficiency into inverter and battery efficiency."""
 from __future__ import annotations
 
 from house_config.inverter import (
@@ -54,7 +47,6 @@ def _eta_inv_for_battery(
 
 
 def _inverters_with_efficiency(inverters_raw: list) -> list[dict]:
-    """Copies of the inverter dicts; a missing ``efficiency`` gets the default η_inv."""
     new_inverters: list[dict] = []
     for inv in inverters_raw:
         if not isinstance(inv, dict):
@@ -72,7 +64,6 @@ def _batteries_with_split_efficiency(
     inv_by_id: dict[str, dict],
     primary: dict | None,
 ) -> list[dict]:
-    """Copies of the battery dicts with ``battery_efficiency`` = η_old / η_inv."""
     new_batteries: list[dict] = []
     for bat in batteries_raw:
         if not isinstance(bat, dict):

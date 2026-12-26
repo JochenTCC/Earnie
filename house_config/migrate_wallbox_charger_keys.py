@@ -1,12 +1,4 @@
-"""Rekey wallbox charger bindings to the qualified spelling ``evcs.<Wallbox>.<kind>``.
-
-A wallbox could hold a charger kind under two keys: the bare ``<kind>`` (or the moved EV's
-``evcs.<E-Auto>.<kind>``) that ``dm6.wallboxes`` carried over from the EV, and the qualified
-``evcs.<Wallbox>.<kind>`` the required-signal activation added next to it. The qualified form
-is the one the signal catalog, the push inbox and the wallbox editor use. This merges every
-charger key of a wallbox into it: a Merker in either key is kept; two different Merker names
-are a conflict for the user.
-"""
+"""Rekey wallbox charger bindings to the qualified spelling ``evcs.<Wallbox>.<kind>``."""
 from __future__ import annotations
 
 import copy
@@ -20,7 +12,6 @@ def canonical_charger_key(wallbox_id: str, key: str) -> str:
 
 
 def _off_spelling_keys(wallbox: dict) -> list[str]:
-    """Charger keys of ``wallbox`` that are not ``evcs.<its Kennung>.<kind>``."""
     wallbox_id = str(wallbox.get("id") or "").strip()
     bindings = wallbox.get("ehal_bindings")
     if not wallbox_id or not isinstance(bindings, dict):

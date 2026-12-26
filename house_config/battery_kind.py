@@ -1,7 +1,4 @@
-"""Deprecated topology kinds (2.7.c) — replaced by inverters[].ac_connection (2.7.l).
-
-Kept as a thin shim for any remaining imports during Inverter P2 UI cleanup.
-"""
+"""Deprecated topology kinds, replaced by ``inverters[].ac_connection``."""
 from __future__ import annotations
 
 from typing import Literal
@@ -30,7 +27,7 @@ def normalize_battery_kind(
 
 
 def allows_automatik(kind_or_ac: str) -> bool:
-    """Compat: ``isolated`` / ``island`` → False; else True."""
+    """False for ``isolated`` / ``island``, else True."""
     value = str(kind_or_ac or "").strip().lower()
     if value == BATTERY_KIND_ISOLATED or value == AC_ISLAND:
         return False

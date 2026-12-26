@@ -1,13 +1,4 @@
-"""Import cap of a scenario: the user's limit for the 15-minute grid import (max-power tariff).
-
-Two optional settings on a scenario. Both absent means no cap, so existing files stay valid. The
-cap counts only in months with a capacity charge (plan decision D3); which months those are comes
-from the grid area through Earnie-TarEd.
-
-A third setting, ``import_cap_mode``, says what Live does with the cap (plan P6d, decision O1):
-``optimize`` plans under it, ``observe`` plans without it and only reports what a plan with it
-would have done. Live needs it once a cap is set; the SE always plans with the cap and ignores it.
-"""
+"""Import cap of a scenario: limit of the 15-minute grid import [kW]."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -16,15 +7,12 @@ from typing import Any
 
 IMPORT_CAP_KEY = "import_cap_kw"
 IMPORT_CAP_MARGIN_KEY = "import_cap_margin_kw"
-# From the field test (P5c, 2026-11-23): forecast error ~0.4 kW and, with the grid import interpolated
-# on the quarter-hour boundaries, measurement error ~0.2 kW at P95 where the cap binds; combined as
-# independent ~0.45 kW, rounded up (0.7 kW before the boundary interpolation, decided 2026-11-30).
 MARGIN_PROPOSAL_KW = 0.5
 IMPORT_CAP_MODE_KEY = "import_cap_mode"
 MODE_OBSERVE = "observe"
 MODE_OPTIMIZE = "optimize"
 IMPORT_CAP_MODES = (MODE_OBSERVE, MODE_OPTIMIZE)
-MODE_PROPOSAL = MODE_OBSERVE  # what the form proposes for a new cap (plan P6d, O1)
+MODE_PROPOSAL = MODE_OBSERVE
 IMPORT_CAP_MODE_LABELS_DE = {MODE_OBSERVE: "Beobachten", MODE_OPTIMIZE: "Danach planen"}
 
 
@@ -35,7 +23,7 @@ class ImportCap:
 
     @property
     def planned_kw(self) -> float:
-        """What the plan aims for: the cap less the margin."""
+        """Cap less the margin [kW]."""
         return self.cap_kw - self.margin_kw
 
 
@@ -74,11 +62,7 @@ def parse_import_cap(settings: dict | None) -> ImportCap | None:
 
 
 def parse_import_cap_mode(settings: dict | None, *, required: bool) -> str | None:
-    """``observe`` or ``optimize``; ``None`` without a cap.
-
-    ``required``: Live, where a cap without a mode is an error. The SE passes ``False``: there a
-    missing mode is fine, but a mode without a cap or an unknown value is still an error.
-    """
+    """``observe`` or ``optimize``; ``None`` without a cap, or without a mode when not ``required``."""
     data = settings or {}
     mode = data.get(IMPORT_CAP_MODE_KEY)
     cap = parse_import_cap(data)
@@ -99,7 +83,7 @@ def parse_import_cap_mode(settings: dict | None, *, required: bool) -> str | Non
 
 
 def check_import_cap(cap: ImportCap, fee: Any | None, today: date) -> ImportCapCheck:
-    """What the grid area ``fee`` (Earnie-TarEd ``GridFee``, ``None`` without area) means for the cap."""
+    """Errors and notes on the cap for the grid area ``fee`` (``None`` = no area)."""
     if fee is None:
         return ImportCapCheck(
             errors=("Eine Bezugsgrenze braucht ein Hausprofil mit Netzbereich (Netznutzung).",)

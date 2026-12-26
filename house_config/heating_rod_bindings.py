@@ -1,14 +1,4 @@
-"""EHAL bindings of a heating rod part, stored on its ``thermal_annual`` house consumer.
-
-The catalog entry (``heating_systems[].parts``) describes the rod; the wiring belongs to the
-installed house, so the map lives on the consumer (internal doc ``heating-system-variants``). It
-is a map of its own and not part of ``ehal_bindings``: every reader of a consumer's
-``ehal_bindings`` treats a ``set_enable`` key as the consumer's own, and
-``canonicalize_consumer_bindings`` would turn the rod's key into the heat pump's release.
-
-Towards EHAL the rod is an entity of its own, Kennung ``<consumer_id>_heating_rod`` (D1), so
-marker resolution, publishing and the signal list work on it like on any other consumer.
-"""
+"""EHAL bindings of a heating rod part."""
 from __future__ import annotations
 
 from typing import Any, Iterable
@@ -37,7 +27,7 @@ def rod_field(consumer_id: str, kind: str) -> str:
 
 
 def normalize_rod_bindings(raw: Any, *, consumer_id: str, label: str) -> dict[str, str]:
-    """Validated map (fail loud on foreign keys); an empty value is an activation flag (Q8)."""
+    """Validated rod bindings; foreign keys raise, empty values are kept."""
     if not isinstance(raw, dict):
         raise ValueError(f"{label}: {ROD_BINDINGS_KEY} muss ein Objekt sein.")
     allowed = {rod_field(consumer_id, kind) for kind in ROD_KINDS}
@@ -72,7 +62,7 @@ def rod_binding_entities(consumers: Iterable[Any]) -> list[dict[str, Any]]:
 
 
 def consumer_has_rod_part(consumer: dict[str, Any], components: dict | None) -> bool:
-    """Rod in the reference system; reads the catalog for a raw (not yet resolved) consumer."""
+    """True when the consumer's reference system has a heating rod."""
     if consumer.get("type") != "thermal_annual":
         return False
     if consumer.get("parts"):
@@ -107,7 +97,7 @@ def rod_mapping_entities(
 
 
 def rewrite_rod_bindings_slug(bindings: Any, *, new_consumer_id: str) -> dict[str, str]:
-    """Rod keys after a rename of the parent consumer (the Kennung contains its id)."""
+    """Rod keys after a rename of the parent consumer."""
     if not isinstance(bindings, dict):
         return {}
     return {
@@ -117,11 +107,7 @@ def rewrite_rod_bindings_slug(bindings: Any, *, new_consumer_id: str) -> dict[st
 
 
 def missing_live_signals(rod: dict[str, Any], parent: dict[str, Any]) -> list[str]:
-    """Signals still missing before Live may plan this rod (empty = ready).
-
-    Earnie needs to switch the rod, to measure what it draws (its power would otherwise
-    count as Grundlast) and to read the store it heats.
-    """
+    """Signals missing before Live may plan this rod (empty = ready)."""
     from settings.ehal_marker_resolve import (
         marker_flex_enable,
         marker_flex_power,

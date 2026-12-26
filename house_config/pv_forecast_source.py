@@ -1,10 +1,4 @@
-"""Plant-wide primary PV forecast source (``plant.pv_forecast_source``).
-
-The planner asks the primary source first and the other one only when the primary
-delivers nothing usable for a PV system (``data.pv_forecast._forecast_one_system``).
-An absent key means forecast.solar first: the order every install had before the key
-existed, so packs need no migration.
-"""
+"""Plant-wide primary PV forecast source (``plant.pv_forecast_source``)."""
 from __future__ import annotations
 
 PV_FORECAST_SOURCE_KEY = "pv_forecast_source"

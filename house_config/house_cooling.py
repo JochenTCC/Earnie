@@ -1,21 +1,4 @@
-"""Cooling of the house: the air conditioning as inverse heat source of ``thermal_annual``.
-
-Stored shape (the device on the house's heating consumer, the switch on the profile)::
-
-    {"id": "haus", ..., "cooling_enabled": true,
-     "consumers": [{"type": "thermal_annual", ...,
-                    "cooling": {"type": "split", "seer": 5.0,
-                                "cooling_power_kw": 3.5, "setpoint_c": 26.0}}]}
-
-``cooling_enabled`` is the switch „Kühlung betrachten“, independent of „Heizung betrachten“: a
-house may model cooling without heating. ``type`` ``split`` is a device of its own (split or
-mono-block air conditioner), ``heat_pump`` the reversible heat pump of the heating system.
-``seer`` is the seasonal cooling efficiency (cold / electricity); ``cooling_power_kw`` the
-cooling capacity (thermal); ``setpoint_c`` the indoor temperature the device holds.
-
-Missing ``seer`` / ``cooling_power_kw`` / ``setpoint_c`` take the schema defaults
-(``x-earnie-type-defaults`` for ``seer``). The block is kept when the switch is off.
-"""
+"""Air conditioning of the house (``cooling`` block of the heating consumer)."""
 from __future__ import annotations
 
 import copy
@@ -27,7 +10,6 @@ COOLING_TYPE_SPLIT = "split"
 COOLING_TYPE_HEAT_PUMP = "heat_pump"
 COOLING_TYPES: tuple[str, ...] = (COOLING_TYPE_SPLIT, COOLING_TYPE_HEAT_PUMP)
 COOLING_FIELDS: tuple[str, ...] = ("type", "seer", "cooling_power_kw", "setpoint_c")
-# Planned consumer id of the cooling load (never in the file; Kennung of the cooling series).
 COOLING_ID_SUFFIX = "_cooling"
 
 
@@ -55,10 +37,7 @@ def _positive(raw: dict, key: str, default: float, *, label: str) -> float:
 def require_heat_pump_for_cooling(
     cooling: dict[str, Any], *, label: str, heat_source: dict | None
 ) -> None:
-    """``heat_pump`` cooling needs a heat pump as heat source (the reversible device of the
-    heating system); any other heat source fails loud. Checked only while cooling is on
-    (``cooling_enabled``): a switched-off block is kept for the file and not used
-    (maintainer decision 2026-11-30)."""
+    """Raise when ``heat_pump`` cooling has no heat pump as heat source."""
     if str(cooling.get("type") or "") != COOLING_TYPE_HEAT_PUMP:
         return
     source_type = str((heat_source or {}).get("type") or "")
@@ -73,11 +52,7 @@ def require_heat_pump_for_cooling(
 def normalize_cooling(
     raw: Any, *, label: str, heat_source: dict | None, check_heat_source: bool = True
 ) -> dict[str, Any]:
-    """Validated ``cooling`` block of a thermal_annual consumer.
-
-    ``check_heat_source``: run :func:`require_heat_pump_for_cooling` here (form, defaults);
-    the profile load passes ``False`` and checks it only while cooling is on.
-    """
+    """Validated ``cooling`` block of a thermal_annual consumer."""
     if not isinstance(raw, dict):
         raise ValueError(f"{label}: cooling muss ein Objekt sein.")
     extra = sorted(set(raw) - set(COOLING_FIELDS))
@@ -128,11 +103,7 @@ def cooling_id(consumer: dict) -> str:
 
 
 def cooling_consumer(profile: dict) -> dict | None:
-    """The heating consumer that carries the active cooling of a normalized profile.
-
-    It may sit in ``consumers`` or (heating switch off) in ``inactive_consumers``; ``None``
-    when „Kühlung betrachten“ is off.
-    """
+    """The heating consumer with the active cooling; ``None`` when the switch is off."""
     from house_config.house_thermal import INACTIVE_CONSUMERS_KEY
 
     if not profile.get(COOLING_ENABLED_KEY):

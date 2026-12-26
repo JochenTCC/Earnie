@@ -1,21 +1,4 @@
-"""Heat source of a thermal_annual consumer and its heating rod part (SUSI P1).
-
-Stored shape on the consumer (flat, next to ``heat_storage``)::
-
-    "heat_source": {"type": "heat_pump", "heat_pump_type": "erde",
-                    "efficiency": 4.3, "fuel_price": 10.43,
-                    "cop_points": [{"source_c": 0, "sink_c": 35, "cop": 4.5}, ...]},
-    "parts": [{"id": "heating_rod", "type": "heating_rod", "nominal_power_kw": 3.0,
-               "internal_gain_factor": 0.0}]
-
-``efficiency`` and ``fuel_price`` are optional; missing values come from
-``share/config/heat_source_defaults.json`` (documented source per value). Efficiency is
-the seasonal performance factor (JAZ) for heat pumps and the annual efficiency
-(Nutzungsgrad) for every other type. ``fuel_price`` is in the carrier's own unit
-(``fuel_unit``). ``cop_points`` (heat pumps only, optional) is the COP by source and sink
-temperature (``optimizer.heat_pump_cop``, HeatControl P5). The heating rod charges the heat storage with η = 1, so it exists only
-together with ``heat_storage`` (data-model decision D1: a part, not a sibling consumer).
-"""
+"""Heat source of a thermal_annual consumer and its heating rod part."""
 from __future__ import annotations
 
 import json
@@ -64,7 +47,7 @@ def _type_defaults(source_type: str) -> dict[str, Any]:
 
 
 def part_kennung(consumer_id: str, part_id: str) -> str:
-    """Composite wire Kennung of a part (D1); the relation is never parsed back."""
+    """Composite wire Kennung of a part."""
     return f"{consumer_id}_{part_id}"
 
 
@@ -81,11 +64,7 @@ def _positive(value: Any, label: str) -> float:
 
 
 def normalize_heat_source(raw: Any, *, label: str) -> dict[str, Any]:
-    """Validated ``heat_source`` (fail loud on unknown keys); only stored fields are kept.
-
-    Defaults are resolved by the getters below, so a normalized profile saved back to disk
-    never gains default values.
-    """
+    """Validated ``heat_source`` with only the stored fields."""
     if not isinstance(raw, dict):
         raise ValueError(f"{label}: heat_source fehlt (Objekt mit type) — {_MIGRATE_HINT}.")
     source_type = str(raw.get("type") or "").strip().lower()
@@ -109,8 +88,6 @@ def normalize_heat_source(raw: Any, *, label: str) -> dict[str, Any]:
         if raw.get("cop_points") is not None:
             from optimizer.heat_pump_cop import cop_curve_from_points
 
-            # Stored sorted and validated (HeatControl P5); an empty list is an error, the
-            # field is left out where there are no points.
             out["cop_points"] = cop_curve_from_points(
                 raw["cop_points"], label=f"{label}: heat_source"
             ).points()
@@ -136,17 +113,14 @@ def heat_source_is_electric(heat_source: dict[str, Any]) -> bool:
 
 
 def heat_source_efficiency(heat_source: dict[str, Any]) -> float:
-    """JAZ (heat pump) or Nutzungsgrad; profile value, else the documented default."""
+    """JAZ (heat pump) or Nutzungsgrad (others)."""
     if heat_source.get("efficiency") is not None:
         return float(heat_source["efficiency"])
     return default_efficiency(heat_source)
 
 
 def heat_source_cop_curve(heat_source: dict[str, Any]):
-    """COP curve of a heat pump with ``cop_points`` (HeatControl P5); None without points.
-
-    Without points the planned efficiency stays the JAZ (``heat_source_efficiency``).
-    """
+    """COP curve of a heat pump; ``None`` without ``cop_points``."""
     points = heat_source.get("cop_points")
     if points is None:
         return None
@@ -170,7 +144,7 @@ def fuel_unit(heat_source: dict[str, Any]) -> str | None:
 
 
 def fuel_price_in_unit(heat_source: dict[str, Any]) -> float | None:
-    """Fuel price in ``fuel_unit`` (profile value, else the documented default)."""
+    """Fuel price in ``fuel_unit``; ``None`` for electric sources."""
     if heat_source_is_electric(heat_source):
         return None
     if heat_source.get("fuel_price") is not None:
@@ -179,7 +153,7 @@ def fuel_price_in_unit(heat_source: dict[str, Any]) -> float | None:
 
 
 def fuel_price_eur_per_kwh(heat_source: dict[str, Any]) -> float | None:
-    """€ per kWh of fuel (final energy), from the unit price and the energy content."""
+    """Fuel price [€ per kWh final energy]; ``None`` for electric sources."""
     price = fuel_price_in_unit(heat_source)
     if price is None:
         return None
@@ -206,7 +180,7 @@ def normalize_parts(
     label: str,
     has_heat_storage: bool,
 ) -> list[dict[str, Any]]:
-    """Validated ``parts[]`` of a thermal_annual consumer (only ``heating_rod`` in 2.8)."""
+    """Validated ``parts[]`` of a thermal_annual consumer."""
     if raw_parts in (None, []):
         return []
     if not isinstance(raw_parts, list):
@@ -232,7 +206,6 @@ def _normalize_part(
     seen: set[str],
     has_heat_storage: bool,
 ) -> dict[str, Any]:
-    """One validated ``parts[]`` entry; adds its id to ``seen``."""
     if not isinstance(part, dict):
         raise ValueError(f"{where} muss ein Objekt sein.")
     part_id = str(part.get("id") or "").strip()
@@ -290,7 +263,7 @@ def consumer_heat_source(consumer: dict[str, Any]) -> dict[str, Any]:
 
 
 def heating_rod_fuel_credit_cent_per_kwh(heat_source: dict[str, Any]) -> float | None:
-    """Fuel cost a heating-rod kWh avoids (η_rod = 1): fuel €/kWh / efficiency, in cent."""
+    """Avoided fuel cost [ct per kWh of rod electricity]; ``None`` for electric sources."""
     eur = fuel_price_eur_per_kwh(heat_source)
     if eur is None:
         return None

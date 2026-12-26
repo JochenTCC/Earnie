@@ -8,12 +8,11 @@ from house_config.powerstation import ehal_mappable_batteries, primary_house_bat
 def mappable_batteries(
     batteries: list[dict] | None = None,
 ) -> list[dict]:
-    """EHAL-mappable batteries from arg or components.json."""
+    """EHAL-mappable batteries of the argument, else of components.json."""
     if batteries is not None:
         return ehal_mappable_batteries(
             [b for b in batteries if isinstance(b, dict)]
         )
-    # Load errors propagate: an empty list would skip the residual-ESS guard silently.
     from house_config.components_store import load_components_document
     from runtime_store.persist_paths import resolve_components_json_path
 
@@ -46,11 +45,7 @@ def live_battery_ids() -> frozenset[str] | None:
 
 
 def live_battery_first(batteries: list[dict]) -> list[dict]:
-    """``batteries`` with the one of the Live scenario in front.
-
-    ``components.json`` may hold more batteries than the plant has, e.g. the old one kept for
-    the Scenario Explorer. The first house battery counts as the primary one.
-    """
+    """``batteries`` with the one of the Live scenario in front."""
     live_id = live_battery_id()
     return sorted(batteries, key=lambda bat: str(bat.get("id") or "").strip() != live_id)
 
@@ -63,11 +58,7 @@ def primary_battery(
 
 
 def resolve_battery_ess_binding(battery: dict, kind: str) -> str:
-    """Merker or Q8 entity-scoped exchange id for one battery.
-
-    Empty Merker with key present → ``ess.{id}.{kind}`` for ``set_*`` / pushable
-    reads. Never invents plant-flat ``sens_ess_*`` / ``set_ess_*`` aliases.
-    """
+    """Merker or exchange id of one battery's ESS field; ``""`` without a binding."""
     kind_s = str(kind or "").strip()
     if kind_s not in ESS_FIELD_KINDS:
         raise ValueError(f"Unknown ESS EHAL kind '{kind_s}'.")
@@ -96,7 +87,7 @@ def resolve_primary_ess_binding(
     *,
     batteries: list[dict] | None = None,
 ) -> str:
-    """Merker or Q8 entity-scoped exchange id for the primary house battery."""
+    """Merker or exchange id of the primary house battery's ESS field; ``""`` without one."""
     bat = primary_battery(batteries)
     if not bat:
         return ""

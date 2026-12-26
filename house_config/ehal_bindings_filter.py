@@ -1,4 +1,4 @@
-"""Filter (pool pump) EHAL binding helpers (split from ehal_bindings)."""
+"""EHAL binding helpers of the pool filter."""
 from __future__ import annotations
 
 from house_config.ehal_bindings_util import _nonempty, _put_binding, _put_stored_binding
@@ -8,7 +8,7 @@ FILTER_CONSUMER_TYPE = "thermal_rc"
 
 
 def filter_ehal_fields_for_consumer(cid: str) -> tuple[str, ...]:
-    """HITL / Live filter field catalog with slug-aware power + enable."""
+    """EHAL field ids of the pool filter."""
     from ehal.flex_fields import (
         KIND_SENS_POWER_ACT,
         KIND_SET_ENABLE,
@@ -30,7 +30,7 @@ FILTER_EHAL_FIELDS: tuple[str, ...] = filter_ehal_fields_for_consumer(FILTER_ENT
 
 
 def filter_bindings_to_ehal_map(stored: dict | None) -> dict[str, str]:
-    """Normalize legacy ``swimspa_filter_bindings`` nest → EHAL field map (pool_filter keys)."""
+    """EHAL field map of a legacy ``swimspa_filter_bindings`` nest."""
     from ehal.flex_fields import (
         KIND_SENS_POWER_ACT,
         KIND_SET_ENABLE,
@@ -52,7 +52,6 @@ def filter_bindings_to_ehal_map(stored: dict | None) -> dict[str, str]:
     sched = raw.get("filter_schedule")
     if isinstance(sched, dict) and isinstance(sched.get("loxone"), dict):
         flox = sched["loxone"]
-    # Prefer already-migrated pool_filter keys; fall back to swimspa bridge / flex.
     power_key = consumer_storage_field(
         FILTER_ENTITY_ID, FILTER_CONSUMER_TYPE, KIND_SENS_POWER_ACT
     )
@@ -88,7 +87,7 @@ def filter_bindings_to_ehal_map(stored: dict | None) -> dict[str, str]:
 
 
 def ehal_map_to_filter_bindings(ehal_map: dict[str, str] | None) -> dict:
-    """Normalize HITL map → ``ehal_bindings`` dict for ``pool_filter``."""
+    """Canonical ``pool_filter`` bindings without empty addresses."""
     from ehal.flex_fields import canonicalize_consumer_bindings
 
     cleaned = canonicalize_consumer_bindings(
@@ -100,7 +99,7 @@ def ehal_map_to_filter_bindings(ehal_map: dict[str, str] | None) -> dict:
 
 
 def assemble_filter_bindings(values: dict[str, str]) -> dict:
-    """Build ``ehal_bindings`` map for ``pool_filter`` from edited marker addresses."""
+    """``{"ehal_bindings": …}`` for ``pool_filter`` from edited marker addresses."""
     from ehal.flex_fields import (
         KIND_SENS_POWER_ACT,
         KIND_SET_ENABLE,
@@ -138,7 +137,7 @@ def assemble_filter_bindings(values: dict[str, str]) -> dict:
 
 
 def migrate_swimspa_filter_bindings(consumer: dict) -> bool:
-    """Legacy no-op: nests are lifted onto ``pool_filter`` by ``promote_pool_filter_milp``."""
+    """Convert the ``swimspa_filter_bindings`` nest in place; True when it changed."""
     stored = consumer.get("swimspa_filter_bindings")
     if not isinstance(stored, dict) or not stored:
         return False

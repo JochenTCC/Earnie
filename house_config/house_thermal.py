@@ -1,19 +1,4 @@
-"""Thermal properties of the building at house-profile level.
-
-The building's thermal properties belong to the house, not to its heating consumer::
-
-    {"id": "haus", ..., "heating_enabled": true, "persons": 2,
-     "thermal": {"living_area_m2": 140.0, "building_class": 3, "building_mass": "mittel",
-                 "target_temp_c": 21.5, "heating_limit_c": 15.0, "house_tolerance_c": 0.5,
-                 "absent_mode_enabled": false, "absent_temp_reduction_c": 2.5},
-     "consumers": [{"type": "thermal_annual", "heating_system_id": "heating_haus", ...}]}
-
-``heating_enabled`` is the switch „Heizung betrachten“. Off: the ``thermal_annual`` consumer is
-not planned (the normalized profile keeps it under ``inactive_consumers``, so a save writes it
-back unchanged) and its consumption stays in the baseload; the ``thermal`` block is kept too.
-The loader places the house block (plus ``persons``) into the normalized consumer's ``thermal``,
-so the calculation core reads the same fields as before.
-"""
+"""Thermal properties of the building at house-profile level."""
 from __future__ import annotations
 
 import math
@@ -24,10 +9,8 @@ from house_config.profile_schema_defaults import house_thermal_default, profile_
 HEATING_ENABLED_KEY = "heating_enabled"
 HOUSE_THERMAL_KEY = "thermal"
 PERSONS_KEY = "persons"
-# Normalized profile only: thermal_annual consumers of a house with the switch off.
 INACTIVE_CONSUMERS_KEY = "inactive_consumers"
 
-# Building fields of the house block (``house_heat_loss_kw_per_k`` and ``hwb_kwh_m2`` optional).
 HOUSE_THERMAL_FIELDS: tuple[str, ...] = (
     "living_area_m2",
     "hwb_kwh_m2",
@@ -45,8 +28,6 @@ HOUSE_THERMAL_FIELDS: tuple[str, ...] = (
     "gross_floor_area_m2",
     "solar_gains",
 )
-# Fields a thermal_annual consumer carried before they moved to the house (dm5.house_thermal).
-# ``absent_mode_enabled`` is a generic consumer field and stays out of this list.
 CONSUMER_BUILDING_FIELDS: tuple[str, ...] = (
     "living_area_m2",
     "hwb_kwh_m2",
@@ -95,7 +76,6 @@ def _number(block: dict, key: str) -> float:
 
 def _add_building_class_overrides(raw: dict, out: dict[str, Any], *, label: str) -> None:
     for key in ("hwb_kwh_m2", "house_heat_loss_kw_per_k"):
-        # Optional overrides of the building-class value: present means > 0.
         value = raw.get(key)
         if value in (None, ""):
             continue
@@ -114,8 +94,6 @@ COMFORT_AREA_SHARE_MIN = 0.05
 
 
 def _add_comfort_band(raw: dict, out: dict[str, Any], living_area: float, *, label: str) -> None:
-    """Comfort band of the building as a store (HeatControl P6); only fields that differ
-    from the schema default (0 / 0 / 1.0) are kept, so a house without it stays unchanged."""
     below = _number(raw, "comfort_below_k")
     above = _number(raw, "comfort_above_k")
     share = _number(raw, "comfort_area_share")
@@ -216,12 +194,7 @@ def serialize_house_thermal(block: dict[str, Any]) -> dict[str, Any]:
 
 
 def heating_enabled(raw_profile: dict, *, label: str, has_thermal_consumer: bool) -> bool:
-    """The switch „Heizung betrachten“ of a raw profile.
-
-    Missing means off (the documented default of a new house) as long as the house has no
-    ``thermal_annual`` consumer; a heating consumer without the switch is the file shape
-    before ``dm5.house_thermal`` and fails loud.
-    """
+    """The switch „Heizung betrachten“; missing with a heating consumer raises."""
     value = raw_profile.get(HEATING_ENABLED_KEY)
     if value is None:
         if has_thermal_consumer:
@@ -236,11 +209,7 @@ def heating_enabled(raw_profile: dict, *, label: str, has_thermal_consumer: bool
 
 
 def reject_consumer_building_fields(raw: dict, *, label: str) -> None:
-    """Building fields on a raw ``thermal_annual`` consumer fail loud (they live at the house).
-
-    Only flat keys count: a normalized consumer handed back for saving carries them nested in
-    ``thermal`` (filled from the house), which the loader ignores.
-    """
+    """Raise for building fields on a raw ``thermal_annual`` consumer."""
     present = [key for key in CONSUMER_BUILDING_FIELDS if key in raw]
     if present:
         raise ValueError(

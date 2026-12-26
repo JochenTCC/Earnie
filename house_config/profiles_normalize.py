@@ -1,7 +1,4 @@
-"""House profile normalization: one profile (geo, CSV, heating, consumers) and the plant block.
-
-Split from ``house_config.profiles_store`` (KPI refactor); that module re-exports these names.
-"""
+"""House profile normalization: one profile and the plant block."""
 from __future__ import annotations
 
 import logging
@@ -41,12 +38,9 @@ from house_config.house_thermal import (
 from house_config.profiles_consumers import _clean_ehal_bindings, _normalize_consumer
 
 
-# D3a VAT flag; carried through load / save, read by the code only with the VAT model.
 VAT_DEDUCTIBLE_KEY = "vat_deductible"
 
 
-# House profile absence switch, replaced by the Cockpit absence period (Cockpit P3); step
-# dm6.house_absent_switch_removal drops it, a leftover key fails loud here.
 REMOVED_ABSENT_SWITCH_KEY = "absent_mode"
 
 
@@ -92,7 +86,6 @@ def _normalize_profile_consumers(
             consumer["thermal"]["latitude"] = latitude
             consumer["thermal"]["longitude"] = longitude
             consumer["thermal"]["timezone_name"] = timezone_name
-            # The horizon shades collector and windows of the year model (SUSI P3a).
             copy_horizon_fields(horizon_fields, consumer["thermal"])
         if consumer["type"] == "thermal_rc" and consumer.get("thermal_rc"):
             consumer["thermal_rc"]["latitude"] = latitude
@@ -103,8 +96,6 @@ def _normalize_profile_consumers(
                 f"profiles '{profile_id}': doppelte consumer id '{consumer['id']}'."
             )
         seen.add(consumer["id"])
-        # ``zaehler_<slug>`` and ``<slug>`` share one EHAL Kennung: one qualified ID would
-        # carry the values of two consumers.
         kennung = (
             consumer_namespace(consumer["id"], consumer["type"]),
             flex_ehal_slug(consumer["id"]),
@@ -128,10 +119,6 @@ def _normalize_profile_consumers(
 
 
 def _float_field_or_default(raw: dict, key: str, default: float) -> float:
-    """``raw[key]`` as float; only a missing / ``None`` / empty value yields ``default``.
-
-    A legitimate ``0`` (flat roof, longitude 0) is kept; a non-numeric value fails loud.
-    """
     value = raw.get(key)
     if value is None or value == "":
         return default
@@ -142,7 +129,6 @@ def _float_field_or_default(raw: dict, key: str, default: float) -> float:
 
 
 def _normalize_region(raw: dict, land: str) -> str:
-    """Optional holiday region (Bundesland/Kanton) for Earnie-TarEd; empty = none. Unknown = error."""
     region = str(raw.get("region", "") or "").strip()
     if not region:
         return ""
@@ -259,7 +245,6 @@ def _normalize_profile(
         horizon_fields=horizon_fields,
     )
     heating_on = house[HEATING_ENABLED_KEY]
-    # Switch off: the heating consumer is kept for the file but not planned.
     consumers = [
         c for c in normalized_consumers if heating_on or c["type"] != "thermal_annual"
     ]
@@ -286,16 +271,13 @@ def _normalize_profile(
     signs = _normalize_balance_sign_inverts(raw, where)
     if signs is not None:
         spec[BALANCE_SIGN_INVERTS_KEY] = signs
-    # Only when set, so profiles without a region keep their exact normalized shape.
     if region:
         spec["region"] = region
-    # Only with a stored horizon (SUSI P3a): no field means no horizon, as before.
     spec.update(stored_horizon_fields(horizon_fields))
     return spec
 
 
 def _profile_id_label_consumers(raw: dict, index: int) -> tuple[str, str, list]:
-    """``(id, label, consumers incl. parked ones)`` of a raw profile; fails loud on a bad shape."""
     if not isinstance(raw, dict):
         raise ValueError(f"profiles[{index}] muss ein Objekt sein.")
     profile_id = str(raw.get("id", "")).strip()
@@ -305,8 +287,6 @@ def _profile_id_label_consumers(raw: dict, index: int) -> tuple[str, str, list]:
     consumers_raw = raw.get("consumers", [])
     if not isinstance(consumers_raw, list):
         raise ValueError(f"profiles '{profile_id}': consumers muss ein Array sein.")
-    # A normalized profile handed back for saving parks the heating consumer of a house with
-    # „Heizung betrachten“ off here; the switch decides where it goes.
     inactive_raw = raw.get(INACTIVE_CONSUMERS_KEY) or []
     if not isinstance(inactive_raw, list):
         raise ValueError(
@@ -316,10 +296,6 @@ def _profile_id_label_consumers(raw: dict, index: int) -> tuple[str, str, list]:
 
 
 def _house_switches(raw: dict, profile_id: str, where: str, *, has_thermal: bool) -> dict:
-    """Heating / cooling switches, building thermal data, persons, VAT flag and gain factor.
-
-    Keys: the profile keys of the values, plus ``house_thermal`` (None without the block).
-    """
     heating_on = heating_enabled(raw, label=where, has_thermal_consumer=has_thermal)
     thermal_raw = raw.get(HOUSE_THERMAL_KEY)
     house_thermal = (
@@ -364,10 +340,6 @@ def _require_cooling_consumer(cooling_on: bool, consumers: list[dict], where: st
 def _profile_spec(
     raw: dict, profile_id: str, label: str, fields: dict, consumers: list[dict], house: dict
 ) -> dict:
-    """Normalized profile without the optional trailing keys (parked consumers, signs, region, horizon)."""
-    # Grundlast (baseload_kwh / consumer_kwh / baseload_min_kwh) is NOT derived here:
-    # it needs Open-Meteo weather and thus a built Config. Resolve at the point of use
-    # via house_config.baseload.resolve_profile_baseload / profile_baseload_kwh.
     spec = {
         "id": profile_id,
         "label": label,
@@ -403,14 +375,12 @@ BALANCE_SIGN_INVERTS_KEY = "balance_sign_inverts"
 
 
 _BALANCE_SIGN_PARTS = ("battery", "grid")
-# Written by 2.8.0-beta.1: PV is always positive since 2026-11-30; the flag has no effect.
 _LEGACY_PV_SIGN_PART = "pv"
 _LEGACY_PV_SIGN_WARNED: set[str] = set()
 logger = logging.getLogger(__name__)
 
 
 def _normalize_balance_sign_inverts(raw: dict, where: str) -> dict[str, bool] | None:
-    """Sign flags the Bilanz load was derived with (optional; absent = unknown)."""
     value = raw.get(BALANCE_SIGN_INVERTS_KEY)
     if value is None:
         return None
@@ -450,13 +420,6 @@ def _normalize_balance_sign_inverts(raw: dict, where: str) -> dict[str, bool] | 
 def _attach_internal_gains(
     consumers: list[dict], inactive: list[dict], *, annual_kwh: float, factor: float
 ) -> None:
-    """Internal-gain inputs of the year model on the heating consumer (SUSI P2).
-
-    The heating consumer's ``thermal`` gets the Jahresverbrauch, the Grundlast factor and the
-    other planned consumers: the year model derives the Grundlast (fixed point with its own
-    electric draw) and the hourly internal gains from them. A parked heating consumer (switch
-    „Heizung betrachten“ off) gets them too: the cooling run reads the same block.
-    """
     others = [c for c in consumers if c["type"] != "thermal_annual"]
     for consumer in [*consumers, *inactive]:
         if consumer["type"] == "thermal_annual" and consumer.get("thermal"):
@@ -473,7 +436,6 @@ def _is_thermal_annual(item: object) -> bool:
 
 
 def _plant_max_export_kw(raw: dict) -> float | None:
-    """Validated ``plant.max_export_power_kw`` (> 0), or None when absent/empty."""
     max_export = raw.get("max_export_power_kw")
     if max_export is None or max_export == "":
         return None
@@ -492,7 +454,6 @@ def _plant_max_export_kw(raw: dict) -> float | None:
 
 
 def _plant_nonneg_float(raw: dict, key: str) -> float | None:
-    """Validated ``plant.<key>`` (>= 0), or None when absent/empty."""
     value = raw.get(key)
     if key not in raw or value in (None, ""):
         return None
@@ -538,7 +499,6 @@ def _normalize_plant(raw: dict | None) -> dict:
     pv_source = normalize_pv_forecast_source(raw.get(PV_FORECAST_SOURCE_KEY))
     if pv_source is not None:
         out[PV_FORECAST_SOURCE_KEY] = pv_source
-    # Retired: multi-inv plant PV is always Σ inv/pv · η_inv (key dropped on load).
     for key in ("balance_tolerance_pct", "balance_tolerance_w"):
         tolerance = _plant_nonneg_float(raw, key)
         if tolerance is not None:
@@ -547,7 +507,6 @@ def _normalize_plant(raw: dict | None) -> dict:
 
 
 def _normalize_grid_meter(raw: object) -> dict | None:
-    """Optional plant.grid_meter assertion (Topology P1). Absent stays absent."""
     if raw is None:
         return None
     if not isinstance(raw, dict):

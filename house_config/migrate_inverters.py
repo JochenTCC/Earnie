@@ -1,9 +1,4 @@
-"""Structural migrate: batteries[].kind → inverters[] (2.7.l).
-
-New inverters get no ``efficiency``: the follow-up conversion migrate sets η_inv and
-splits the lumped ``battery_efficiency`` in one go. Setting η_inv here would hide that
-step and apply η_inv twice on the storage path.
-"""
+"""Structural migration: batteries[].kind → inverters[]."""
 from __future__ import annotations
 
 from house_config.inverter import needs_inverter_migration
@@ -45,7 +40,6 @@ def migrate_components_inverters(doc: dict) -> tuple[dict, bool]:
 
 
 def _already_migrated(doc: dict) -> bool:
-    """True when ``inverters[]`` exists and no battery still carries ``kind``."""
     if needs_inverter_migration(doc) or not isinstance(doc.get("inverters"), list):
         return False
     return not any(
@@ -81,7 +75,6 @@ def _migrate_pv_system(pv: dict, main_id: str) -> dict:
 def _migrate_battery(
     bat: dict, inverters: list[dict], existing_ids: set[str], main_id: str
 ) -> dict:
-    """Drop ``kind`` and assign ``inverter_id`` (adds an island inverter for isolated)."""
     bat_out = dict(bat)
     kind = str(bat_out.pop("kind", "") or "battery_inverter").strip().lower()
     bat_id = str(bat_out.get("id") or "").strip()
