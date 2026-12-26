@@ -21,7 +21,7 @@ from settings.json_io import write_bytes_atomic
 logger = logging.getLogger(__name__)
 
 _REMEDY_GENERATE_CONS_DATA = (
-    "Abhilfe: im Szenario-Explorer „Verbrauchsdaten generieren (synthetisch)“ ausführen "
+    "Abhilfe: Verbrauchsdaten generieren (im Szenario-Explorer, ohne ihn auf der Seite „Optimierer-Dienst“) "
     "oder gemessene Verbrauchsdaten abwarten; Earnie berechnet die Profile im nächsten "
     "Zyklus neu."
 )

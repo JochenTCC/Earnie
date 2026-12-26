@@ -22,6 +22,7 @@ from ui import earnie_points_view as points
 from ui import usage_ping_consent as usage
 from ui.pages import page_daemon as shared
 from ui.solver_performance_view import performance_lines
+from ui.web import consumption
 from ui.web.panels import flag
 from ui.web.restart import RESTARTING, restart_soon
 
@@ -99,6 +100,7 @@ def page(message: str | None = None) -> dict[str, Any]:
             "label": shared.RECOMPUTE_LABEL,
             "help": shared.RECOMPUTE_HELP,
         },
+        "consumption": consumption.section(),
         "performance": _performance(),
         "usage": _usage(),
         "points": _points(),

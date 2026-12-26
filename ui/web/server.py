@@ -189,10 +189,14 @@ class Handler(BaseHTTPRequestHandler):
         self._write(urlsplit(self.path).path)
 
     def _write(self, path: str) -> None:
-        from ui.web import backend, backup, ehal_com, pack
+        from ui.web import backend, backup, consumption, ehal_com, pack
         from ui.web.editor import client as editor
 
-        jobs = {"/api/backend/job": backend.run_job, "/api/editor/file": editor.store_file}
+        jobs = {
+            "/api/backend/job": backend.run_job,
+            "/api/editor/file": editor.store_file,
+            "/api/service/consumption": consumption.generate,
+        }
         uploads = {"/api/backup/import": pack.import_config, "/api/support/full": backup.full_package}
         files = {
             "/api/support/config": backup.config_only_zip,

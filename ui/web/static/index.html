@@ -74,6 +74,10 @@
   <section class="card"><h3>Schreibzugriffe</h3>
     <label class="switch"><input type="checkbox" id="service-silent"> <span id="service-silent-label"></span></label>
     <p class="caption" id="service-silent-caption"></p></section>
+  <section class="card" id="consumption" hidden><h3>Verbrauchsdaten</h3><p id="consumption-state"></p>
+    <p class="notice warning" id="consumption-problem" hidden></p><p class="caption" id="consumption-help"></p>
+    <div class="actions"><button id="consumption-generate"></button></div>
+    <p class="busy" id="consumption-busy" role="status" hidden></p></section>
   <section class="card"><h3>Rechenleistung</h3><div id="service-performance"></div><p class="notice warning" id="service-performance-warning" hidden></p></section>
   <details class="card" id="service-log"><summary id="service-log-title"></summary>
     <p class="caption" id="service-log-path"></p>

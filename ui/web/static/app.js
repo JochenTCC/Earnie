@@ -401,6 +401,7 @@ function showService(data) {
   Object.assign($('service-silent'), { checked: data.silent.on, disabled: data.silent.disabled });
   setText($('service-silent-label'), data.silent.label);
   setHtml($('service-silent-caption'), markdown(data.silent.caption));
+  showConsumption(data.consumption);
   $('service-performance').innerHTML = paragraphs(data.performance.lines);
   show($('service-performance-warning'), data.performance.warning);
   setText($('service-log-title'), `Dienst-Log: letzte ${data.log.lines} Zeilen`);
@@ -423,6 +424,31 @@ function showService(data) {
   show($('points-error'), data.points.error);
   setText($('points-total'), data.points.total === null ? '' : String(data.points.total));
   setHtml($('points-rows'), data.points.rows.map(([label, count]) => `<tr><td>${escapeHtml(label)}</td><td>${count}</td></tr>`).join(''));
+}
+
+function showConsumption(data) {
+  $('consumption').hidden = !data;
+  if (!data) return;
+  show($('consumption-state'), data.state);
+  show($('consumption-problem'), data.problem);
+  setText($('consumption-help'), data.help);
+  Object.assign($('consumption-generate'), { textContent: data.label, disabled: data.disabled || data.running });
+  show($('consumption-busy'), data.running ? 'Verbrauchsdaten werden erzeugt, das kann einige Minuten dauern …' : null);
+}
+
+async function generateConsumption() {
+  $('consumption-generate').disabled = true;
+  show($('service-message'), null);
+  show($('service-error'), null);
+  show($('consumption-busy'), 'Verbrauchsdaten werden erzeugt, das kann einige Minuten dauern …');
+  try {
+    show($('service-message'), (await api('api/service/consumption', upload(''))).message);
+  } catch (error) {
+    show($('service-error'), error.message === 'offline' ? 'Keine Verbindung zu Earnie.' : error.message);
+    $('service-error').scrollIntoView({ block: 'center' });
+  }
+  await loadService();
+  await loadNotices();
 }
 
 const loadService = async () => showService(await api('api/service/page'));
@@ -467,6 +493,7 @@ async function waitForRestart(back = () => location.reload()) {
 }
 
 $('service-restart').addEventListener('click', () => saveService({ kind: 'restart' }));
+$('consumption-generate').addEventListener('click', () => run(generateConsumption, true));
 $('service-recompute').addEventListener('click', () => saveService({ kind: 'recompute' }));
 $('service-silent').addEventListener('change', (e) => saveService({ kind: 'silent', on: e.target.checked }));
 $('usage-on').addEventListener('change', (e) => saveService({ kind: 'usage_ping', on: e.target.checked }));

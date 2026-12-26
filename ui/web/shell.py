@@ -12,6 +12,7 @@ from ui.fragment_refresh import charts_fragment_interval_sec, status_fragment_in
 from ui.info_sidebar import missing_next_month_tariff_text
 from ui.loxone_auth_banner import loxone_auth_notices
 from ui.mode_selector import get_enabled_ui_mode_keys
+from ui.web import consumption
 from ui.web.server import is_expert
 
 _downgrade: str | None = None
@@ -103,7 +104,7 @@ def notices() -> list[dict[str, str]]:
     shadow, state = _shadow(), run_state.load_run_state()
     progress = setup_progress.setup_progress_notice()
     found: list[tuple[str, str | None]] = [
-        *([progress] if progress else []),
+        *[item for item in (progress, consumption.notice()) if item],
         *([(shadow[0], f"{shadow[1]}  \n{shadow[2]}")] if shadow else []),
         ("warning", _restored),
         *loxone_auth_notices(),

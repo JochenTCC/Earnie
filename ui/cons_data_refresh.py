@@ -3,9 +3,8 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-import streamlit as st
-
 from data import cons_data_store
+from ui.frontend import st
 
 _STALE_REASONS = {
     "profile_mismatch": "Die Hauskonfiguration wurde seit der letzten Erzeugung geändert",
@@ -71,21 +70,37 @@ def stale_baseline_reason() -> str | None:
     return cons_data_store.cons_data_consumer_match_reason()
 
 
-def render_baseload_floor_notice() -> None:
-    """Warn that the synthetic hours carry almost no base load; nothing is blocked.
+def baseload_floor_text() -> str | None:
+    """The synthetic hours carry almost no base load; nothing is blocked.
 
     The generation stores the finding in the meta (deriving it here would need weather data).
     After a changed house profile the stale notice stands instead.
     """
     if not cons_data_store.is_cons_data_populated() or stale_baseline_reason() is not None:
-        return
+        return None
     message = (cons_data_store.load_cons_data_meta() or {}).get("baseload_floor_message")
-    if message:
-        st.warning(
-            f"**Kaum Grundlast in der Verbrauchs-Baseline:** {message} Für Stunden ohne "
-            "Messwerte plant Earnie sonst mit zu wenig Verbrauch. Nach der Änderung im "
-            "Hauskonfigurator die Baseline neu erzeugen."
-        )
+    if not message:
+        return None
+    return (
+        f"**Kaum Grundlast in der Verbrauchs-Baseline:** {message} Für Stunden ohne "
+        "Messwerte plant Earnie sonst mit zu wenig Verbrauch. Nach der Änderung im "
+        "Hauskonfigurator die Baseline neu erzeugen."
+    )
+
+
+def render_baseload_floor_notice() -> None:
+    text = baseload_floor_text()
+    if text is not None:
+        st.warning(text)
+
+
+def stale_baseline_text(reason: str) -> str:
+    cause = _STALE_REASONS.get(reason, f"Abgleich fehlgeschlagen ({reason})")
+    return (
+        f"**Verbrauchs-Baseline veraltet:** {cause}. Die synthetischen Verbrauchsdaten "
+        "und die daraus berechneten Profile (Planung, SoC BL Ziel) passen nicht mehr dazu. "
+        "Beim Neu-Erzeugen bleiben alle gemessenen Stunden erhalten."
+    )
 
 
 def render_stale_baseline_notice() -> None:
@@ -93,12 +108,7 @@ def render_stale_baseline_notice() -> None:
     reason = stale_baseline_reason()
     if reason is None:
         return
-    cause = _STALE_REASONS.get(reason, f"Abgleich fehlgeschlagen ({reason})")
-    st.warning(
-        f"**Verbrauchs-Baseline veraltet:** {cause}. Die synthetischen Verbrauchsdaten "
-        "und die daraus berechneten Profile (Planung, SoC BL Ziel) passen nicht mehr dazu. "
-        "Beim Neu-Erzeugen bleiben alle gemessenen Stunden erhalten."
-    )
+    st.warning(stale_baseline_text(reason))
     if not st.button("Baseline neu erzeugen", key="live_cons_data_regenerate_btn"):
         return
     with st.status("Erzeuge Verbrauchs-Baseline…", expanded=True) as status:
