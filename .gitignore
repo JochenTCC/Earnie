@@ -119,3 +119,5 @@ studies/**/results/
 studies/**/*.log
 studies/**/pack/runtime/usage_ping.json
 studies/**/*.local-backup
+# Weather cache of a local viability run up to 2026-12-19 (not a frozen study input)
+studies/viability/cache/open_meteo/*_2026-01-01_2026-12-19_*.json
