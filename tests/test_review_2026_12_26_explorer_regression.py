@@ -56,6 +56,14 @@ def test_a_run_removes_the_invoices_of_earlier_runs_only(tmp_path):
     assert set(_write(tmp_path, {"a": "Live"})) == {"Live__a_jahresrechnung.md", "notiz.md"}
 
 
+@pytest.mark.parametrize(("old", "new"), [("haus", "Haus"), ("Maß", "Mass")])
+def test_a_label_changed_in_case_only_leaves_one_invoice(tmp_path, old, new):
+    """Case matters on Linux, not on Windows; "ß" and "ss" are different names on both."""
+    _write(tmp_path, {"a": old})
+    (first_line,) = _write(tmp_path, {"a": new}).values()
+    assert new in first_line
+
+
 def test_an_invoice_that_cannot_be_deleted_does_not_stop_the_run(tmp_path, monkeypatch, caplog):
     _write(tmp_path, {"gone": "Alt"})
 

@@ -542,13 +542,20 @@ def _invoice_filename(label: str, scenario_id: str, used: set[str]) -> str:
     return name
 
 
-def _remove_old_invoices(invoice_dir: str, written: set[str]) -> None:
-    """Delete the invoices earlier runs left; ``written`` holds the casefolded names of this run."""
+def _remove_old_invoices(invoice_dir: str, written: list[str]) -> None:
+    """Delete the invoices earlier runs left; ``written`` holds the paths of this run.
+
+    Compares files, not names: where the file system ignores the case, a file written as
+    ``Haus…`` keeps its old name ``haus…``; elsewhere ``haus…`` is an old invoice.
+    """
     for name in os.listdir(invoice_dir):
-        if not name.endswith(INVOICE_SUFFIX) or name.casefold() in written:
+        if not name.endswith(INVOICE_SUFFIX):
             continue
+        path = os.path.join(invoice_dir, name)
         try:
-            os.remove(os.path.join(invoice_dir, name))
+            if path in written or any(os.path.samefile(path, new) for new in written):
+                continue
+            os.remove(path)
         except OSError as exc:
             logger.warning("Alte Jahresrechnung %s nicht gelöscht: %s", name, exc)
 
@@ -618,5 +625,5 @@ def write_se_invoices(
         with open(path, "w", encoding="utf-8") as handle:
             handle.write(body)
         written.append(path)
-    _remove_old_invoices(invoice_dir, names)
+    _remove_old_invoices(invoice_dir, written)
     return written
