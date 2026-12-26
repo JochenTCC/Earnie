@@ -23,6 +23,9 @@ logger = logging.getLogger(__name__)
 RESERVE_FLOOR_SOC_KEY = "reserve_floor_soc_percent"
 # Schedule slot: SoC (%) per house battery below which it does not discharge in this slot.
 DISCHARGE_FLOOR_SOC_KEY = "discharge_floor_soc_by_ess"
+# Set (True) in slots whose reserve floor the device minimum SoC does not cover: a hold there is
+# sent as Entladesperre (``ess_min_soc.planned_mode_as_sent``).
+RESERVE_ABOVE_DEVICE_KEY = "reserve_above_device_min_soc"
 # Raised by less than this (SoC %) counts as not raised (float noise of the bound).
 _RAISED_FLOOR_MIN_PCT = 0.05
 
@@ -285,6 +288,8 @@ def extract_horizon_schedule(
             slot[RESERVE_FLOOR_SOC_KEY] = raised_floors[t]
         if discharge_floors[t]:
             slot[DISCHARGE_FLOOR_SOC_KEY] = discharge_floors[t]
+        if model.reserve_above_device_slots and model.reserve_above_device_slots[t]:
+            slot[RESERVE_ABOVE_DEVICE_KEY] = True
         slots.append(slot)
     return slots
 

@@ -272,6 +272,13 @@ def slot_discharge_floor(slot: dict | None) -> float | None:
     return next(iter(floors.values()), None)
 
 
+def slot_reserve_above_device(slot: dict | None) -> bool:
+    """The slot's reserve floor is not covered by the device minimum SoC."""
+    from optimizer.milp_result import RESERVE_ABOVE_DEVICE_KEY
+
+    return bool((slot or {}).get(RESERVE_ABOVE_DEVICE_KEY))
+
+
 def _chart_row_from_schedule_slot(
     row: dict,
     sim_soc: float,
@@ -297,7 +304,10 @@ def _chart_row_from_schedule_slot(
     )
     floor_soc = slot_discharge_floor(slot)
     mode = planned_mode_as_sent(
-        mode, soc=sim_soc, battery_params=battery_params, slot_floor_soc=floor_soc
+        mode,
+        soc=sim_soc,
+        battery_params=battery_params,
+        reserve_above_device=slot_reserve_above_device(slot),
     )
     result = _chart_row_from_controls(
         row,

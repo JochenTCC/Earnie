@@ -302,14 +302,23 @@ def device_holds_floor(bat: dict, slot0_floor_kwh: float) -> bool:
     return float(slot0_floor_kwh) <= floor + 1e-6
 
 
+def reserve_above_device_floor(bat: dict, floors_kwh: list[float], base_kwh: float) -> list[bool]:
+    """Slots with a reserve floor that the device's own minimum SoC does not cover.
+
+    ``floors_kwh`` is the price-aware floor before the tolerance band (``device_holds_floor``):
+    the band can lower the plan's bound to the device minimum SoC while the reserve lies above.
+    """
+    return [f > base_kwh + _EPS and not device_holds_floor(bat, f) for f in floors_kwh]
+
+
 def planned_mode_as_sent(
-    mode: int, *, soc: float, battery_params: dict, slot_floor_soc: float | None
+    mode: int, *, soc: float, battery_params: dict, reserve_above_device: bool
 ) -> int:
     """Mode the live cycle will send for a planned slot (``hold_mode_with_device_floor``).
 
     A planned Entladesperre at the device's own minimum SoC goes out as Automatik, so the plan
-    in Chart 1 must show it that way too. ``slot_floor_soc`` is the slot's discharge floor: a
-    reserve floor above the device's keeps the Entladesperre.
+    in Chart 1 must show it that way too. ``reserve_above_device``: the device does not cover the
+    slot's reserve floor (``reserve_above_device_floor``), which keeps the Entladesperre.
     """
     from .battery import MODE_AUTOMATIK, MODE_ENTLADESPERRE
 
@@ -318,7 +327,7 @@ def planned_mode_as_sent(
     device = float(battery_params[DEVICE_MIN_SOC_KEY])
     if float(soc) > device + SOC_READING_RESOLUTION_PCT + _EPS:
         return mode
-    if slot_floor_soc is not None and float(slot_floor_soc) > device + 1e-6:
+    if reserve_above_device:
         return mode
     return MODE_AUTOMATIK
 
@@ -351,7 +360,8 @@ def hold_mode_with_device_floor(
         return control, False
     e_init = float(soc_reading) / 100.0 * float(bat["battery_capacity_kwh"])
     effective = effective_floor_kwh(bat, matrix, horizon=len(matrix), e_init=e_init, dt_h=dt_h)
-    if effective is not None and effective[0].held_now:
-        if not device_holds_floor(bat, effective[0].floor_kwh[0]):
+    if effective is not None:
+        plan = effective[0]
+        if any(reserve_above_device_floor(bat, plan.floor_kwh[:1], plan.base_kwh)):
             return control, False
     return (MODE_AUTOMATIK, 0.0, 99.0), True

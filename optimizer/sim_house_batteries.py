@@ -87,13 +87,15 @@ def house_battery_controls(
     house: list[dict],
     plant: dict,
     *,
-    discharge_floors: dict[str, float] | None = None,
+    reserve_above_device: bool = False,
 ) -> tuple[HouseBatteryControl, ...]:
     """Control of each house battery from its part of the plan.
 
     A slot without a per-battery plan (Automatik fallback, trivial window) plans each battery to
     stay where it is, as a slot without ``planned_soc_percent`` does with one battery. A plan
     that lacks a battery raises.
+    ``reserve_above_device`` (``slot_reserve_above_device``) only concerns the primary battery, the
+    one with a device minimum SoC.
     """
     controls: list[HouseBatteryControl] = []
     for ess_id, params in stepping_batteries(house):
@@ -116,7 +118,7 @@ def house_battery_controls(
             mode,
             soc=soc,
             battery_params=params,
-            slot_floor_soc=(discharge_floors or {}).get(ess_id),
+            reserve_above_device=reserve_above_device,
         )
         controls.append(HouseBatteryControl(ess_id, mode, target_power))
     return tuple(controls)
@@ -184,6 +186,7 @@ def house_chart_row(
     consumer_pv_follow: dict[str, int],
     *,
     discharge_floors: dict[str, float] | None = None,
+    reserve_above_device: bool = False,
 ) -> tuple[dict, tuple[HouseBatteryControl, ...]]:
     """Chart row of one slot with several house batteries and the controls of the batteries."""
     pv = row["expected_p_pv"]
@@ -197,7 +200,7 @@ def house_chart_row(
         soc_by_house,
         house,
         plant,
-        discharge_floors=discharge_floors,
+        reserve_above_device=reserve_above_device,
     )
     _, total = step_house_batteries(
         controls,

@@ -28,6 +28,7 @@ from .sim_chart_rows import (
     finalize_chart_row_energy,
     reserve_floor_marks,
     slot_discharge_floor,
+    slot_reserve_above_device,
     with_discharge_floor,
 )
 from .sim_house_batteries import (
@@ -349,6 +350,7 @@ def _commit_slot_outcome(
             dict(slot.get("consumer_powers") or {}),
             dict(slot.get("consumer_pv_follow") or {}),
             discharge_floors=slot.get(DISCHARGE_FLOOR_SOC_KEY),
+            reserve_above_device=slot_reserve_above_device(slot),
         )
         chart_row.update(_slot_limit_marks(slot))
         chart_row.update(reserve_floor_marks(slot))

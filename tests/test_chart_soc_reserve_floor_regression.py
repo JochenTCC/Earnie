@@ -11,10 +11,22 @@ import pytest
 
 from optimizer import battery as bat
 from optimizer.battery import IDLE_DRAIN_KEY
-from optimizer.ess_min_soc import DEVICE_MIN_SOC_KEY, planned_mode_as_sent
+from optimizer.ess_min_soc import (
+    DEVICE_MIN_SOC_KEY,
+    hold_mode_with_device_floor,
+    planned_mode_as_sent,
+)
 from optimizer.milp_result import DISCHARGE_FLOOR_SOC_KEY
-from optimizer.sim_chart_rows import COL_RESERVE_FLOOR_SOC, COL_SOC
-from optimizer.sim_house_batteries import HouseBatteryControl, step_house_batteries
+from optimizer.sim_chart_rows import (
+    COL_RESERVE_FLOOR_SOC,
+    COL_SOC,
+    slot_reserve_above_device,
+)
+from optimizer.sim_house_batteries import (
+    HouseBatteryControl,
+    house_chart_row,
+    step_house_batteries,
+)
 from optimizer.simulation import simulate_horizon
 from tests.test_ess_mode_soc_underlay import _BATTERY, _chart_df
 from tests.test_reserve_price_floor import (
@@ -40,12 +52,14 @@ _PRICES = [20.0] * 16 + [40.0] * 8
 _START_SOC = 18.0
 
 
-def _rows(battery: dict, prices: list[float] = _PRICES) -> tuple[list[dict], list[dict]]:
+def _rows(
+    battery: dict, prices: list[float] = _PRICES, start_soc: float = _START_SOC
+) -> tuple[list[dict], list[dict]]:
     matrix = _matrix(prices, load_kw=1.5)
-    schedule = _schedule(matrix, _START_SOC, battery)
+    schedule = _schedule(matrix, start_soc, battery)
     rows = simulate_horizon(
         matrix,
-        _START_SOC,
+        start_soc,
         battery_params=battery,
         k_push=5.0,
         verbose=False,
@@ -138,19 +152,62 @@ def test_plan_shows_a_hold_at_the_device_floor_as_automatik() -> None:
 
 
 @pytest.mark.parametrize(
-    ("soc", "slot_floor", "device", "expected"),
+    ("soc", "above_device", "device", "expected"),
     [
-        (13.0, 13.0, 13.0, bat.MODE_AUTOMATIK),
-        (15.0, 13.0, 13.0, bat.MODE_ENTLADESPERRE),  # price-driven hold above the floor
-        (13.0, 14.0, 13.0, bat.MODE_ENTLADESPERRE),  # the device does not cover the reserve
-        (13.0, 13.0, None, bat.MODE_ENTLADESPERRE),  # no set_ess_min_soc channel
+        (13.0, False, 13.0, bat.MODE_AUTOMATIK),
+        (15.0, False, 13.0, bat.MODE_ENTLADESPERRE),  # price-driven hold above the floor
+        (13.0, True, 13.0, bat.MODE_ENTLADESPERRE),  # the device does not cover the reserve
+        (13.0, False, None, bat.MODE_ENTLADESPERRE),  # no set_ess_min_soc channel
     ],
 )
-def test_planned_hold_follows_the_live_conversion(soc, slot_floor, device, expected) -> None:
+def test_planned_hold_follows_the_live_conversion(soc, above_device, device, expected) -> None:
     params = _battery() if device is None else {**_battery(), DEVICE_MIN_SOC_KEY: device}
     assert (
         planned_mode_as_sent(
-            bat.MODE_ENTLADESPERRE, soc=soc, battery_params=params, slot_floor_soc=slot_floor
+            bat.MODE_ENTLADESPERRE,
+            soc=soc,
+            battery_params=params,
+            reserve_above_device=above_device,
         )
         == expected
     )
+
+
+@pytest.mark.parametrize("house", [["house"], ["house", "second"]], ids=["one", "several"])
+@pytest.mark.parametrize("below", [0.0, 1.0, 2.0])
+def test_plan_start_shows_the_mode_the_live_cycle_sends(below, house) -> None:
+    """Device minimum SoC below the reserve (write cap): the band lowers the plan's bound to it."""
+    device = _FLOOR_SOC - below
+    primary = {**_prepared(_reserve(basis=(10.0, _START))), DEVICE_MIN_SOC_KEY: device}
+    prices = [35.0] * 16 + [40.0] * 8
+    matrix = _matrix(prices, load_kw=1.5)
+    schedule, rows = _rows(primary, prices, start_soc=device)
+    if len(house) == 1:
+        command = rows[0]["Steuerbefehl"]
+    else:
+        slot = schedule[0]
+        batteries = [{**primary, "id": "house"}, _battery(id="second")]
+        row, _ = house_chart_row(
+            matrix[0],
+            dict.fromkeys(house, device),
+            batteries,
+            primary,
+            [],
+            slot["milp_plan"],
+            dict.fromkeys(house, device),
+            {},
+            {},
+            discharge_floors=slot.get(DISCHARGE_FLOOR_SOC_KEY),
+            reserve_above_device=slot_reserve_above_device(slot),
+        )
+        command = row["Steuerbefehl"]
+    _, converted = hold_mode_with_device_floor(
+        (bat.MODE_ENTLADESPERRE, 0.0, device),
+        soc_reading=device,
+        battery_params=primary,
+        matrix=matrix,
+        dt_h=0.25,
+    )
+    assert converted == (below == 0.0)
+    expected = "Automatikbetrieb" if converted else "Entladesperre aktiv"
+    assert command == expected
