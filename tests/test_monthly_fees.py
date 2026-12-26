@@ -193,14 +193,13 @@ def test_build_summary_adds_full_month_fees() -> None:
     df2 = pd.DataFrame({"sim_cost": [2.0] * 48}, index=idx2)
     summary = _build_summary(
         {"s1": df2},
-        {"s1": "S1"},
         monthly_fee_by_scenario={"s1": 10.0},
     )
-    months = summary["monthly_eur"]
+    months = summary["monthly_eur_by_scenario"]
     assert "2025-01" in months
     assert "2025-02" in months
-    assert months["2025-01"]["S1"] == round(24 * 2.0 + 10.0, 4)
-    assert months["2025-02"]["S1"] == round(24 * 2.0 + 10.0, 4)
+    assert months["2025-01"]["s1"] == round(24 * 2.0 + 10.0, 4)
+    assert months["2025-02"]["s1"] == round(24 * 2.0 + 10.0, 4)
     assert summary["total_eur"]["s1"] == round(48 * 2.0 + 2 * 10.0, 4)
     assert float(df2["sim_cost"].sum()) == 96.0
 
@@ -208,9 +207,9 @@ def test_build_summary_adds_full_month_fees() -> None:
 def test_build_summary_zero_fee_matches_volumetric() -> None:
     idx = pd.date_range("2025-03-01", periods=24, freq="h")
     df = pd.DataFrame({"sim_cost": [0.5] * 24}, index=idx)
-    summary = _build_summary({"a": df}, {"a": "A"})
+    summary = _build_summary({"a": df})
     assert summary["total_eur"]["a"] == 12.0
-    assert summary["monthly_eur"]["2025-03"]["A"] == 12.0
+    assert summary["monthly_eur_by_scenario"]["2025-03"]["a"] == 12.0
 
 
 def test_clip_results_keeps_every_quarter_hour_of_end_day() -> None:
@@ -234,11 +233,10 @@ def test_clip_results_drops_spill_months_for_fees() -> None:
     assert "2025-06" not in {ts.strftime("%Y-%m") for ts in clipped.index}
     summary = _build_summary(
         {"live": clipped},
-        {"live": "Live"},
         monthly_fee_by_scenario={"live": 4.79},
     )
-    assert list(summary["monthly_eur"].keys()) == ["2025-07"]
-    assert "2025-06" not in summary["monthly_eur"]
+    assert list(summary["monthly_eur_by_scenario"].keys()) == ["2025-07"]
+    assert "2025-06" not in summary["monthly_eur_by_scenario"]
     assert summary["total_eur"]["live"] == round(float(clipped["sim_cost"].sum()) + 4.79, 4)
 
 
@@ -395,7 +393,7 @@ def test_write_se_invoices_markdown(tmp_path) -> None:
         capacity_by_scenario={},
     )
     assert len(paths) == 1
-    text = (tmp_path / "invoices" / "Live_jahresrechnung.md").read_text(encoding="utf-8")
+    text = (tmp_path / "invoices" / "Live__live_jahresrechnung.md").read_text(encoding="utf-8")
     assert "Fake-Jahresrechnung — Live" in text
     assert "aWATTar HOURLY" in text
     assert "SUNNY SPOT" in text

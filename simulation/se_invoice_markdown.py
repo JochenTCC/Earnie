@@ -1,6 +1,7 @@
 """Fake annual invoices (markdown) after Scenario Explorer runs."""
 from __future__ import annotations
 
+import logging
 import os
 from dataclasses import dataclass
 from typing import Literal
@@ -31,6 +32,8 @@ from simulation.se_invoice_netznutzung import (  # noqa: F401  (re-exported)
     _netznutzung_components,
     _netznutzung_section_lines,
 )
+
+logger = logging.getLogger(__name__)
 
 
 
@@ -523,6 +526,33 @@ def _params_for_result_id(
     return None
 
 
+INVOICE_SUFFIX = "_jahresrechnung.md"
+_MAX_LABEL_CHARS = 80
+
+
+def _invoice_filename(label: str, scenario_id: str, used: set[str]) -> str:
+    """Label plus id, unique in the run also where the file system ignores the case."""
+    stem = f"{_safe_filename(label)[:_MAX_LABEL_CHARS]}__{_safe_filename(scenario_id)}"
+    name = f"{stem}{INVOICE_SUFFIX}"
+    number = 2
+    while name.casefold() in used:
+        name = f"{stem}_{number}{INVOICE_SUFFIX}"
+        number += 1
+    used.add(name.casefold())
+    return name
+
+
+def _remove_old_invoices(invoice_dir: str, written: set[str]) -> None:
+    """Delete the invoices earlier runs left; ``written`` holds the casefolded names of this run."""
+    for name in os.listdir(invoice_dir):
+        if not name.endswith(INVOICE_SUFFIX) or name.casefold() in written:
+            continue
+        try:
+            os.remove(os.path.join(invoice_dir, name))
+        except OSError as exc:
+            logger.warning("Alte Jahresrechnung %s nicht gelöscht: %s", name, exc)
+
+
 def write_se_invoices(
     *,
     log_dir: str,
@@ -540,6 +570,8 @@ def write_se_invoices(
 ) -> list[str]:
     """Write one markdown invoice per result scenario under ``log_dir/invoices/``.
 
+    The folder then holds the invoices of this run only.
+
     ``booked_consumption_by_scenario`` (``booked_consumption_by_result``) feeds
     Verbrauch (Info) / Speicher-Standby — same values as SE Gesamtkosten.
     ``capacity_by_scenario`` (``capacity_by_result``) is the same source as the SE summary.
@@ -552,6 +584,7 @@ def write_se_invoices(
     invoice_dir = os.path.join(log_dir, "invoices")
     os.makedirs(invoice_dir, exist_ok=True)
     written: list[str] = []
+    names: set[str] = set()
     for scenario_id, df in results.items():
         frame = df if isinstance(df, pd.DataFrame) else pd.DataFrame()
         if period_start and period_end and not frame.empty:
@@ -581,10 +614,9 @@ def write_se_invoices(
             grid_fee=_grid_fee_from_params(params),
             capacity=capacity_by_scenario.get(scenario_id),
         )
-        path = os.path.join(
-            invoice_dir, f"{_safe_filename(label)}_jahresrechnung.md"
-        )
+        path = os.path.join(invoice_dir, _invoice_filename(label, scenario_id, names))
         with open(path, "w", encoding="utf-8") as handle:
             handle.write(body)
         written.append(path)
+    _remove_old_invoices(invoice_dir, names)
     return written
