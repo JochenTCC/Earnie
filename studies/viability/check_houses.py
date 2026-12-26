@@ -29,16 +29,12 @@ def _series(hourly: pd.DataFrame, result_id: str) -> pd.DataFrame:
 
 
 def energy_balance_gap_kwh(part: pd.DataFrame, pv_kwh: float) -> float:
-    """Import − export − (load − PV) of a step without a battery; 0 unless energy leaks.
-
-    Reference series carry no PV column values, so the PV comes from the optimized run.
-    """
+    """Energy balance gap [kWh] of a step without battery (net grid import vs. load less PV); 0 = balanced."""
     grid = part["import_kwh"].sum() - part["export_kwh"].sum()
     return float(grid - (part["consumption_kw"].sum() * SLOT_H - pv_kwh))
 
 
 def _ev_charging_outside_window(part: pd.DataFrame, column: str, windows: dict) -> float:
-    """kWh charged outside the pattern's window."""
     index = pd.DatetimeIndex(part["ts"])
     hours, weekend = index.hour, index.dayofweek >= 5
     energy = 0.0

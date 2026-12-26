@@ -76,7 +76,7 @@ def main() -> None:
     args.out.parent.mkdir(parents=True, exist_ok=True)
     with open(args.out, "w", encoding="utf-8", newline="") as handle:
         handle.write(f"Datum (MEZ),{energy_charts_price_column(args.zone)}\n")
-        handle.write("Datum,EUR/MWh\n")  # units row, skipped by the loader (skiprows=[1])
+        handle.write("Datum,EUR/MWh\n")
         for ts, price in zip(frame["ts"], frame["eur_mwh"]):
             handle.write(f"{ts.isoformat()},{price}\n")
     manifest = {

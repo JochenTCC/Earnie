@@ -1,13 +1,4 @@
-"""Load the house generator parameter file (``haeuser.json``) and fail loud on anything unexpected.
-
-One file holds every value the generator uses: price year, assumptions, derivation rules, fuel
-prices per year, heating systems, axes, scenario tariffs and the sample houses. Subscription
-tiers and prices are business data and live outside this repository. Keys starting with ``_``
-are comments.
-
-The file is chosen by ``--params PATH`` on a script's command line, else the environment
-variable ``EARNIE_STUDY_PARAMS``, else ``haeuser.json`` next to this module.
-"""
+"""Load and validate the study parameter file (``--params``, else ``EARNIE_STUDY_PARAMS``, else ``haeuser.json``)."""
 from __future__ import annotations
 
 import json
@@ -32,8 +23,7 @@ _APPLIANCES = {
 }
 APPLIANCE_ROLES = ("known", "flex")
 HOURS_PER_DAY = 24
-# Same value as data.backtesting_prices.EPEX_DAY_AHEAD_PUBLISH_HOUR (a test keeps them equal); not imported,
-# because that module loads Earnie's config and the parameter file must load without an Earnie environment.
+# [h of day] EPEX day-ahead publication
 EPEX_DAY_AHEAD_PUBLISH_HOUR = 12
 _EPS = 1e-9
 _APPLIANCE_KEYS = {"kwh_je_lauf", "dauer_h"}
@@ -57,13 +47,9 @@ _AXES = {
     "personen", "heizsystem", "huelle", "pv_kwp_je_mwh", "pv_belegung", "speicher_kwh_je_kwp", "eauto",
 }
 _HEATING_KEYS = {"quelle", "kollektor", "heizstab", "speicher", "huellen"}
-# Optional per-house values a list may fix for a sensitivity run (the grid never sets them): the roof cap in kWp
-# instead of the roof rule, the battery in kWh instead of kWp times the storage axis, the PV in kWp instead of
-# the demand rule (so a changed demand leaves the plant as it is).
+# Optional per-house overrides: roof cap [kWp], battery [kWh], PV [kWp]
 HOUSE_OVERRIDES = ("dach_kwp", "speicher_kwh", "pv_kwp")
-# A heat-pump system names its type (``wp_typ``); a list may set another type per house (``wp_typ`` on the
-# house) to compare the same house with an air and a ground-source heat pump. Each type takes its seasonal
-# performance factor from the envelope: ``jaz`` for air, ``jaz_erde`` for ground source.
+# luft = air source, erde = ground source
 HEAT_PUMP_TYPES = ("luft", "erde")
 JAZ_KEYS = {"luft": "jaz", "erde": "jaz_erde"}
 _HOUSE_KEYS = _AXES | {"id", "szenarien", "wp_typ"} | set(HOUSE_OVERRIDES)
@@ -96,7 +82,7 @@ def _exact_keys(obj: Any, allowed: set[str], where: str) -> dict:
 
 
 def validate_heating_system(system: dict, where: str) -> None:
-    """A heat pump with a heating rod is not an allowed configuration (decided 2026-11-06)."""
+    """Raise ``ParameterError`` for a heat pump with a heating rod."""
     if system["quelle"] == HEAT_PUMP and system["heizstab"]:
         _fail(where, "Waermepumpe mit Heizstab ist keine erlaubte Konfiguration")
 
@@ -147,11 +133,7 @@ def validate_house(raw: Any, doc: dict, where: str) -> dict:
 
 
 def check_appliance_window(data: dict) -> None:
-    """``rolle`` must be known or flex; Earnie's flex window must be symmetric and hold every random start.
-
-    Earnie's start window is start hour +- whole hours, so a flex window has an even width, and it
-    holds ``fenster_start`` so that Earnie can keep every start of the profile (L0, L1).
-    """
+    """Raise ``ParameterError`` for an unknown ``rolle`` or an unusable flex start window."""
     if data["rolle"] not in APPLIANCE_ROLES:
         _fail("geraete.rolle", f"{data['rolle']!r} ist nicht {' oder '.join(APPLIANCE_ROLES)}")
     if data["rolle"] != "flex":
@@ -164,8 +146,6 @@ def check_appliance_window(data: dict) -> None:
         )
     longest = max(math.ceil(spec["dauer_h"] - _EPS) for spec in data["geraete"].values())
     if first < EPEX_DAY_AHEAD_PUBLISH_HOUR and last + longest > HOURS_PER_DAY:
-        # L2 prices a block only up to the last published day-ahead day: before noon a block past
-        # midnight is never priced, so L2 would pull every late run before midnight.
         _fail(
             _FENSTER_EARNIE_KEY,
             f"{data['fenster_earnie']} beginnt vor {EPEX_DAY_AHEAD_PUBLISH_HOUR} Uhr und reicht ueber Mitternacht; "
@@ -190,7 +170,7 @@ def _validated_appliances(raw: Any, persons: list[int]) -> dict:
     if not 0 <= first <= last <= 23:
         _fail("geraete.fenster_start", f"ungueltig: {data['fenster_start']}")
     earnie_first, earnie_last = data["fenster_earnie"]
-    # Start hours of the run day; 24 is midnight after it (Earnie reads start hours modulo 24).
+    # [h of day]; 24 = midnight after the run day
     if not 0 <= earnie_first <= earnie_last <= 24:
         _fail(_FENSTER_EARNIE_KEY, f"ungueltig: {data['fenster_earnie']}")
     check_appliance_window(data)
@@ -207,7 +187,6 @@ def _validated_appliances(raw: Any, persons: list[int]) -> dict:
 
 
 def _validated_store_rules(rules: dict) -> dict:
-    """The store's volume limits, band per heat source and loss formula."""
     if not 0 < rules["speicher_min_l"] <= rules["speicher_max_l"]:
         _fail("regeln.speicher_min_l", f"{rules['speicher_min_l']} passt nicht zu {rules['speicher_max_l']}")
     bands = {

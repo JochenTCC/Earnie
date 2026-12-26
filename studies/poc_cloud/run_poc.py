@@ -26,12 +26,10 @@ STUDY_DIR = Path(__file__).resolve().parent
 REPO_ROOT = STUDY_DIR.parents[1]
 WEATHER_DST = REPO_ROOT / "data" / "cache" / "open_meteo_utc"
 WEATHER_AS_OF = "2026-10-22"
-REF_JOBS = 2  # historical + Live reference (see backtesting-max-workers rule)
+REF_JOBS = 2
 
 
 def _env(pack_dir: Path, *, offline_guard: bool, climate_year: int) -> dict[str, str]:
-    """Process environment of one pack. ``climate_year`` pins Earnie's climate reference (thermal model,
-    baseload, modeled profiles) to the price year instead of the last full calendar year."""
     env = dict(os.environ)
     env.update(
         {
@@ -66,7 +64,6 @@ def _install_weather_cache(weather_src: Path) -> int:
 
 
 def _harvest_weather_cache(weather_dst: Path, started_at: float) -> int:
-    """Copy weather files Earnie fetched since ``started_at`` (a build or run with network) into ``weather_dst``."""
     harvested = 0
     for src in WEATHER_DST.glob("*.json"):
         if src.stat().st_mtime >= started_at and not (weather_dst / src.name).exists():
