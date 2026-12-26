@@ -143,7 +143,10 @@ def render_heating_picks(
             st.markdown(
                 f"Heizsystem: {label} (Referenzsystem, Änderung im Hauskonfigurator)"
             )
-        st.caption("Varianten in einem weiteren Szenario wählen.")
+        from ui.pages.page_scenario_editor import _scenario_explorer_ui_enabled
+
+        if _scenario_explorer_ui_enabled():
+            st.caption("Varianten in einem weiteren Szenario wählen.")
         return {}
     house_raw = _house_raw()
     profile_id = str(profile.get("id") or "")

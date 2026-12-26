@@ -201,6 +201,30 @@ def _render_row(
     cols[6].write(_row_status(scenario, live_id=live_id, catalogs=catalogs))
 
 
+def _render_short_list(rows: list[dict], *, active: str, live_id: str, catalogs: dict) -> None:
+    """Without the Szenario-Explorer nothing calculates the other scenarios: only open and remove them."""
+    if len(rows) < 2:
+        return
+    with st.container(key=OVERVIEW_KEY):
+        st.subheader("Szenarien")
+        for scenario in rows:
+            sid = str(scenario.get("id", "")).strip()
+            name = str(scenario.get("label") or sid)
+            missing = _row_status(scenario, live_id=live_id, catalogs=catalogs) == "Verweis fehlt"
+            st.button(
+                f"{name} · Verweis fehlt" if missing else name,
+                key=OPEN_KEY_PREFIX + sid,
+                type="primary" if sid == active else "secondary",
+                on_click=_request_open,
+                args=(sid,),
+            )
+        st.caption(
+            "Klick auf eine Bezeichnung öffnet das Szenario unten. Der Live-Betrieb nutzt nur das "
+            "Ist-Szenario; die anderen rechnet der Szenario-Explorer, der in dieser Installation "
+            "nicht freigeschaltet ist."
+        )
+
+
 def render_scenario_overview(
     *,
     scenario_ids: list[str],
@@ -209,9 +233,15 @@ def render_scenario_overview(
     catalogs: dict,
     allow_new: bool,
 ) -> None:
-    """Overview table plus „Duplizieren“ / „Neu (leer)“; marks the open scenario."""
+    """Overview table plus „Duplizieren“ / „Neu (leer)“; marks the open scenario.
+
+    ``allow_new``: the Szenario-Explorer is available. Without it a short list, see there.
+    """
     by_id = {str(s.get("id", "")).strip(): s for s in catalogs["scenarios"]}
     rows = [by_id[sid] for sid in scenario_ids if sid in by_id]
+    if not allow_new:
+        _render_short_list(rows, active=active, live_id=live_id, catalogs=catalogs)
+        return
     with st.container(key=OVERVIEW_KEY):
         head_col, count_col = st.columns([3, 2], vertical_alignment="center")
         head_col.subheader("Szenarien")

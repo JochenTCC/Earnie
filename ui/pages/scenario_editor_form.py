@@ -43,9 +43,11 @@ def _import_cap_status(ctx: dict) -> str:
 
 def _render_scenarios_tab() -> None:
     live_id = config.get_live_scenario_id()
+    from ui.pages.page_scenario_editor import _scenario_explorer_ui_enabled
+
+    role = " und Referenz-Szenario im Szenario-Explorer" if _scenario_explorer_ui_enabled() else ""
     st.caption(
-        "Das Ist-Szenario bildet das Haus ab, wie es heute ist: Basis für den Live-Betrieb und "
-        "Referenz-Szenario im Szenario-Explorer. "
+        f"Das Ist-Szenario bildet das Haus ab, wie es heute ist: Basis für den Live-Betrieb{role}. "
         "Standort und Zeitzone kommen aus dem Hausprofil."
     )
     ctx = _prepare_scenario_tab(live_id)

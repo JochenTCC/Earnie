@@ -61,6 +61,14 @@ _HELP = (
     "Die Bezeichnung des Ist-Szenarios ist fest; Entitäts-Referenzen sind editierbar."
 )
 
+_HELP_WITHOUT_EXPLORER = (
+    "Das **Ist-Szenario** beschreibt das Haus, wie es heute ist: Hausprofil, Batterien, "
+    "PV-Systeme, Tarife und Bezugsgrenze. Die Echtzeit-Planung rechnet damit. "
+    "Batterien und PV-Systeme legst du im Hauskonfigurator an, eigene Tarife auf der Seite Tarife. "
+    "Gespeichert wird nach `config/backtesting_scenarios.json`. "
+    "Die Bezeichnung des Ist-Szenarios ist fest."
+)
+
 _SESSION_SYNC_KEY = "scenario_editor_sync_id"
 _SESSION_FILE_STAMP_KEY = "scenario_editor_file_stamp"
 _SESSION_SELECT_PENDING_KEY = "scenario_select_pending"
@@ -108,7 +116,7 @@ def _scenario_explorer_ui_enabled() -> bool:
 def render() -> None:
     render_page_title_with_help(
         "🧪 Szenarienkonfigurator",
-        _HELP,
+        _HELP if _scenario_explorer_ui_enabled() else _HELP_WITHOUT_EXPLORER,
         key="scenario_editor_help",
         page_docs_key="scenario-editor",
     )

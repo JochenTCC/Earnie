@@ -37,6 +37,15 @@ def _mode_keys_from_env(raw: str) -> list[str]:
     return enabled or ["sunset2sunset"]
 
 
+_missing_modes: frozenset[str] = frozenset()
+
+
+def set_missing_modes(keys: set[str]) -> None:
+    """Modes this process cannot offer whatever the settings say (web UI: no Scenario Explorer)."""
+    global _missing_modes
+    _missing_modes = frozenset(keys)
+
+
 def get_enabled_ui_mode_keys() -> list[str]:
     """
     Aktivierte UI-Modus-Schlüssel aus EARNIE_UI_MODES
@@ -48,6 +57,10 @@ def get_enabled_ui_mode_keys() -> list[str]:
     Preis-Prognose nur wenn ui.price_forecast_page_enabled in config.json true ist
     (Standard: false).
     """
+    return [key for key in _configured_mode_keys() if key not in _missing_modes]
+
+
+def _configured_mode_keys() -> list[str]:
     raw = read_env("UI_MODES")
     if raw:
         return _mode_keys_from_env(raw)

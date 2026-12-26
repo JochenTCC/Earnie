@@ -21,8 +21,11 @@ from typing import Any, BinaryIO
 
 PAGES = {
     "setup": "ui.pages.page_setup_assistant", "house_config": "ui.pages.page_house_config",
+    "scenario_editor": "ui.pages.page_scenario_editor",
     "tariffs": "ui.pages.page_tariffs",
 }
+# `url_path` in ui/navigation.py, where one page sends the user to another -> page here.
+LINKED_PAGES = {"tariffs": "tariffs"}
 MAX_WINDOWS = 6
 _LENGTH = struct.Struct(">Q")
 
@@ -75,9 +78,10 @@ class Worker:
         session, known = self._session(request["window"])
         session.headers = request["headers"]
         changes = request["changes"] if known else {}
+        session.go = None
         tree = self._runtime.render(lambda: _render(page), session, changes)
         # Input for a session this process no longer has is lost; the browser says so.
-        answer = {"tree": tree, "lost": bool(request["changes"]) and not known}
+        answer = {"tree": tree, "go": session.go, "lost": bool(request["changes"]) and not known}
         text = json.dumps(answer, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
         return gzip.compress(text.encode("utf-8"), compresslevel=5, mtime=0)
 
@@ -100,7 +104,10 @@ def _render(page: str) -> None:
     import config
     from runtime_store.dotenv_io import require_loxone_credentials_for_config
     from ui.flash import render_flash_notices
+    from ui.frontend import st
+    from ui.navigation import _NAV_PAGES_SESSION_KEY
 
+    st.session_state[_NAV_PAGES_SESSION_KEY] = dict(LINKED_PAGES)
     render_flash_notices()
     config.reinit_config(require_loxone_credentials=require_loxone_credentials_for_config())
     importlib.import_module(page).render()
@@ -120,6 +127,9 @@ def _prepare() -> None:
     sys.modules["altair"] = altair  # Earnie-TarEd draws its price curves with it
     sys.modules["plotly"] = None  # an import that goes past ui.frontend fails here
     frontend.select_web(editor_st=module)
+    from ui.mode_selector import set_missing_modes  # takes `st`
+
+    set_missing_modes({"scenario_explorer", "price_forecast"})
 
 
 def _offer_to_the_oom_killer() -> None:

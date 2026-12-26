@@ -191,14 +191,20 @@ def _prepare_scenario_tab(live_id: str) -> dict:
     return {"live_id": live_id, **catalogs, **resolved, **maps}
 
 
+def _with_explorer() -> bool:
+    from ui.pages.page_scenario_editor import _scenario_explorer_ui_enabled
+
+    return _scenario_explorer_ui_enabled()
+
+
 def _render_scenario_identity_fields(ctx: dict) -> str:
     existing = ctx["existing"]
     live_id = ctx["live_id"]
     session_scope = ctx["session_scope"]
+    with_explorer = _with_explorer()
     if existing and str(existing.get("id", "")).strip() == live_id:
-        st.info(
-            "Dies ist das Ist-Szenario (im Szenario-Explorer das Referenz-Szenario). Die Bezeichnung kann nicht geändert werden."
-        )
+        role = " (im Szenario-Explorer das Referenz-Szenario)" if with_explorer else ""
+        st.info(f"Dies ist das Ist-Szenario{role}. Die Bezeichnung kann nicht geändert werden.")
 
     is_live = bool(existing) and str(existing.get("id", "")).strip() == live_id
     label_key = scoped_widget_key(session_scope, "scenario_label")
@@ -211,7 +217,8 @@ def _render_scenario_identity_fields(ctx: dict) -> str:
     if is_live and existing:
         label = str(existing.get("label") or existing.get("id") or "").strip()
     # „Aktiv im Explorer“ has one writer: the overview row (scenario_editor_overview).
-    st.caption("Aktivierung für den Szenario-Explorer in der Übersicht oben.")
+    if with_explorer:
+        st.caption("Aktivierung für den Szenario-Explorer in der Übersicht oben.")
     return label
 
 

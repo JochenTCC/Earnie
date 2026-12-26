@@ -457,11 +457,18 @@ def _render_scenario_next_month_rates(
 def _render_tariff_catalog_notice(selected_import: str | None, selected_export: str | None) -> None:
     if not (selected_import or selected_export):
         return
+    from ui.pages.page_scenario_editor import _scenario_explorer_ui_enabled
+
+    fixed_costs = (
+        "fließen als **Näherung** in die Gesamtkosten und "
+        "Monatswerte des Szenario-Explorers ein — nicht in die Live-MILP-Kosten. "
+        if _scenario_explorer_ui_enabled()
+        else "fließen nicht in die Kosten des Live-Betriebs ein. "
+    )
     st.info(
         "Bitte prüfen Sie die angezeigten Tarifdaten. Es gibt keine Garantie "
         "für Vollständigkeit oder Aktualität des Katalogs. Monatliche Fixkosten "
-        "(Grundgebühr o. Ä.) fließen als **Näherung** in die Gesamtkosten und "
-        "Monatswerte des Szenario-Explorers ein — nicht in die Live-MILP-Kosten. "
+        f"(Grundgebühr o. Ä.) {fixed_costs}"
         "Volumetrische **Netznutzung Arbeitspreis** kommt aus dem Hausprofil "
         "(nicht aus dem Lieferantentarif). "
         f"Nachrechnen: "

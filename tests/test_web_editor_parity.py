@@ -21,13 +21,13 @@ GROUPS = {
     "profile": ["test_persist_house_profile_*", "test_persist_consumers_*", "test_pool_filter_*", "test_id_from_*"],
     "heating": ["test_heating_*", "test_heat_source_*", "test_page_house_config_*", "test_review_2026_11_28_*"],
     "tariffs": ["test_page_tariffs_*"],
+    "scenario": ["test_scenario_*", "test_page_scenario_editor_*", "test_persist_scenarios_*", "test_live_scenario_*"],
     "components": ["test_persist_components_*", "test_planning_*", "test_inverter_*", "test_pv_*"],
 }
-# Not about the runtime: another page (scenario configurator, Scenario Explorer), or a change of the Streamlit
+# Not about the runtime: another page (Scenario Explorer), or a change of the Streamlit
 # module itself (the click on the map: test_web_editor.py).
 LEFT_OUT = (
-    "test_scenario_", "test_live_scenario_", "test_variant_edit_and_delete_guard", "test_queue_csv_path_update_",
-    "test_first_result_request_", "test_map_click_callback_",
+    "test_queue_csv_path_update_", "test_first_result_request_", "test_map_click_callback_",
 )
 
 

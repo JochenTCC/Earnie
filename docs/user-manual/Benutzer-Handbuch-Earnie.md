@@ -266,7 +266,7 @@ Typische Vergleiche:
 
 **Ist-Szenario:** Das Ist-Szenario (ID `live`) bildet das Haus ab, wie es heute ist (Batterie, PV, Tarife, Heizsystem), und ist die Basis für den Live-Betrieb. Im Szenario-Explorer heißt dasselbe Szenario **Referenz-Szenario**: Mit ihm werden alle weiteren Szenarien verglichen. Hat sein Hausprofil gemessene CSV-Daten, ist es ein **vermessenes Referenz-Szenario**. Alle weiteren Szenarien dienen nur der Analyse im Szenario-Explorer.
 
-**Übersicht:** Oben steht eine Tabelle mit einer Zeile je Szenario: Position, Bezeichnung, **Aktiv im Explorer**, Hausprofil, Bezugs- und Einspeisetarif und Status (**Live**, **OK** oder **Verweis fehlt**, wenn das Szenario auf einen gelöschten Eintrag verweist).
+**Übersicht:** Oben steht eine Tabelle mit einer Zeile je Szenario: Position, Bezeichnung, **Aktiv im Explorer**, Hausprofil, Bezugs- und Einspeisetarif und Status (**Live**, **OK** oder **Verweis fehlt**, wenn das Szenario auf einen gelöschten Eintrag verweist). Ist der Szenario-Explorer in Ihrer Installation nicht freigeschaltet, fehlt die Tabelle: Sie bearbeiten dann das Ist-Szenario; schon vorhandene weitere Szenarien stehen in einer kurzen Liste und lassen sich öffnen und entfernen.
 
 - **Öffnen:** Ein Klick auf die Bezeichnung öffnet das Szenario im Formular darunter; die offene Zeile ist hervorgehoben. Hat das offene Szenario ungespeicherte Änderungen, fragt Earnie vor dem Wechsel nach.
 - **Aktiv im Explorer:** Deaktivierte Varianten überspringt der Szenario-Explorer. Der Haken wirkt sofort, ohne das Szenario zu öffnen; vorhandene Ergebnisse werden dadurch ungültig. Das Ist-Szenario ist immer aktiv, weil der Szenario-Explorer alle Varianten mit ihm vergleicht.

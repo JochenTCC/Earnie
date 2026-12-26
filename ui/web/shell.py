@@ -21,14 +21,16 @@ _restored: str | None = None
 _BOOT = f"{time.time_ns()}"
 
 
-_SETUP_PAGES = ("setup", "house_config", "tariffs", "service", "backend", "ehal", "backup")
+def _setup_pages() -> list[str]:
+    needs_house = ("scenario_editor", "tariffs") if setup_readiness.is_scenario_editor_unlocked() else ()
+    return ["setup", "house_config", *needs_house, "service", "backend", "ehal", "backup"]
 
 
 def pages() -> list[str]:
     """As in ``ui/navigation.py``: nothing to operate before the house and the smart home are set up."""
     if setup_readiness.is_setup_navigation_restricted() or not setup_readiness.is_betrieb_unlocked():
-        return list(_SETUP_PAGES)
-    return ["cockpit", *(["monitor"] if is_expert() else []), "devices", *_SETUP_PAGES]
+        return _setup_pages()
+    return ["cockpit", *(["monitor"] if is_expert() else []), "devices", *_setup_pages()]
 
 
 def _start_page(shown: list[str]) -> str:

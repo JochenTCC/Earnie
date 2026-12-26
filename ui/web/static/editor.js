@@ -2,7 +2,7 @@
 // Editor pages: draws the tree of ui/web/editor/runtime.py and sends back what was changed.
 // Uses the helpers of app.js ($, api, draw, markdown, escapeHtml, show, upload).
 
-const EDITOR_PAGES = ['setup', 'house_config', 'tariffs'];
+const EDITOR_PAGES = ['setup', 'house_config', 'scenario_editor', 'tariffs'];
 const editor = {
   page: null, // shown and up to date; app.js clears it when the page is left
   window: Array.from(crypto.getRandomValues(new Uint32Array(4)), (n) => n.toString(36).padStart(7, '0')).join(''),
@@ -45,6 +45,10 @@ async function editorRun() {
       const answer = await api('api/editor/run', upload(JSON.stringify({ page, window: editor.window, changes: sent })));
       sent = {};
       show(editorPart('error', page), answer.lost ? 'Die Sitzung war abgelaufen. Die letzte Eingabe wurde nicht übernommen, bitte wiederholen.' : null);
+      if (answer.go) { // the page sends the user to another one
+        if (editor.page === page) location.hash = answer.go;
+        break;
+      }
       patch(editorPart('tree', page), answer.tree);
     } while (Object.keys(editor.pending).length && editor.pendingPage === page);
     if (state.meta.incomplete) run(loadNotices); // the last step may be done

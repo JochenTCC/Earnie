@@ -194,12 +194,19 @@ def test_the_grid_is_estimated_across_requests_while_its_meter_is_late(monkeypat
 def test_monitor_only_in_the_expert_version(monkeypatch):
     monkeypatch.setattr(shell.config, "get_ui_start_page", lambda: "monitor")
     monkeypatch.delenv(server.EXPERT_ENV, raising=False)
-    assert (shell.pages(), shell.meta()["start_page"]) == (["cockpit", "devices", "setup", "house_config", "tariffs", "service", "backend", "ehal", "backup"], "cockpit")
+    assert (shell.pages(), shell.meta()["start_page"]) == (["cockpit", "devices", "setup", "house_config", "scenario_editor", "tariffs", "service", "backend", "ehal", "backup"], "cockpit")
     monkeypatch.setenv(server.EXPERT_ENV, "1")
-    assert (shell.pages(), shell.meta()["start_page"]) == (["cockpit", "monitor", "devices", "setup", "house_config", "tariffs", "service", "backend", "ehal", "backup"], "monitor")
+    assert (shell.pages(), shell.meta()["start_page"]) == (["cockpit", "monitor", "devices", "setup", "house_config", "scenario_editor", "tariffs", "service", "backend", "ehal", "backup"], "monitor")
     monkeypatch.setenv(server.EXPERT_ENV, "ja")
     with pytest.raises(ValueError, match=server.EXPERT_ENV):
         server.is_expert()
+
+
+def test_scenario_and_tariffs_need_the_house_configuration(monkeypatch):
+    monkeypatch.setattr(shell.setup_readiness, "is_scenario_editor_unlocked", lambda: False)
+    assert not {"scenario_editor", "tariffs"} & set(shell.pages())
+    monkeypatch.setattr(shell.setup_readiness, "is_scenario_editor_unlocked", lambda: True)
+    assert {"scenario_editor", "tariffs"} <= set(shell.pages())
 
 
 @pytest.mark.parametrize(("planned", "connected", "unlocked", "live", "start"), [

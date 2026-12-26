@@ -70,6 +70,33 @@ def test_values_survive_a_run_that_rerun_ended_early():
     assert Page(page).run(name="Erna").run(again=True).value("name") == "Erna"
 
 
+def test_switch_page_names_the_next_page_and_keeps_the_values():
+    def page():
+        st.text_input("Name", key="name")
+        if st.button("Weiter", key="go"):
+            st.session_state["request"] = "Tarif"
+            st.switch_page("tariffs")
+
+    form = Page(page).run(name="Erna").run(go=True)
+    assert form.session.go == "tariffs"
+    assert (form.session.state["request"], form.session.state["name"]) == ("Tarif", "Erna")
+    form.session.go = None
+    assert form.run().session.go is None  # the button counts once
+
+
+def test_a_dialog_is_a_card_on_the_page():
+    def page():
+        @st.dialog("Nutzungsstatistik")
+        def ask():
+            st.session_state["answer"] = st.button("Zustimmen", key="yes")
+
+        ask()
+
+    form = Page(page)
+    assert "Nutzungsstatistik" in form.texts()
+    assert form.run(yes=True).session.state["answer"] is True
+
+
 def test_a_button_is_true_for_one_run_and_its_callback_comes_first():
     seen = []
 

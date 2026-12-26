@@ -1115,7 +1115,7 @@ async function loadNotices() {
   if (changed) { showFrame(); markPage(); }
 }
 
-const TITLES = { cockpit: '🏡 Cockpit', monitor: '🔋 Monitor', devices: '🔌 Manuelle Geräte', setup: '🧭 Einrichtung', house_config: '🏠 Hauskonfigurator', tariffs: '💶 Tarife', service: '🛠️ Optimierer-Dienst', backend: '📡 Smarthome-Backend', ehal: '🔗 EHAL-Com', backup: '💾 Sichern', migration: 'Konfigurations-Migration', config_error: 'Konfigurationsfehler' };
+const TITLES = { cockpit: '🏡 Cockpit', monitor: '🔋 Monitor', devices: '🔌 Manuelle Geräte', setup: '🧭 Einrichtung', house_config: '🏠 Hauskonfigurator', scenario_editor: '🧪 Szenarienkonfigurator', tariffs: '💶 Tarife', service: '🛠️ Optimierer-Dienst', backend: '📡 Smarthome-Backend', ehal: '🔗 EHAL-Com', backup: '💾 Sichern', migration: 'Konfigurations-Migration', config_error: 'Konfigurationsfehler' };
 function showFrame() {
   const { pages, attribution, links, sponsor } = state.meta;
   $('pages').innerHTML = pages.map((page) => `<a href="#${page}">${TITLES[page]}</a>`).join('');
@@ -1129,6 +1129,7 @@ const PAGES = {
   devices: { status: [], charts: [loadDevices, loadNotices] },
   setup: { status: [], charts: [() => openEditor('setup'), loadNotices] },
   house_config: { status: [], charts: [() => openEditor('house_config'), loadNotices] },
+  scenario_editor: { status: [], charts: [() => openEditor('scenario_editor'), loadNotices] },
   tariffs: { status: [], charts: [() => openEditor('tariffs'), loadNotices] },
   service: { status: [loadServiceLog], charts: [loadService, loadNotices] },
   backend: { status: [], charts: [loadBackend, loadNotices] },

@@ -41,6 +41,14 @@ class StopRequest(BaseException):
     """``st.stop()``."""
 
 
+class SwitchRequest(BaseException):
+    """``st.switch_page()``."""
+
+    def __init__(self, page: str) -> None:
+        super().__init__(page)
+        self.page = page
+
+
 class UploadedFile(io.BytesIO):
     def __init__(self, name: str, data: bytes) -> None:
         super().__init__(data)
@@ -66,6 +74,7 @@ class Session:
     headers: dict[str, str] = field(default_factory=dict)
     query_params: dict[str, str] = field(default_factory=dict)
     files: OrderedDict[str, UploadedFile] = field(default_factory=OrderedDict)
+    go: str | None = None  # the page the browser opens next
 
 
 class _Run:
@@ -729,6 +738,25 @@ def _stop() -> None:
     raise StopRequest
 
 
+def _switch_page(page: str) -> None:
+    raise SwitchRequest(page)
+
+
+def _dialog(title: str) -> Callable[[Callable], Callable]:
+    """A card where the page calls it, not a window above the page: nothing has to be closed first."""
+
+    def decorate(body: Callable) -> Callable:
+        @functools.wraps(body)
+        def show(*args: Any, **kwargs: Any) -> None:
+            with main.container(border=True):
+                main.subheader(title)
+                body(*args, **kwargs)
+
+        return show
+
+    return decorate
+
+
 def _fragment(func: Callable | None = None, *, run_every: Any = None) -> Any:
     """The whole page runs instead of the part: the same result, only slower."""
     _refuse("fragment", run_every=run_every)
@@ -789,6 +817,8 @@ def streamlit_module() -> ModuleType:
     module = _Module("streamlit")
     module.rerun = _rerun
     module.stop = _stop
+    module.switch_page = _switch_page
+    module.dialog = _dialog
     module.fragment = _fragment
     module.cache_data = _cache_data
     module.column_config = column_config
@@ -814,6 +844,9 @@ def _render_once(page: Callable[[], None], session: Session, changes: dict[str, 
         return None
     except StopRequest:
         pass
+    except SwitchRequest as request:
+        session.state.finish(forget_undrawn=False)
+        session.go = request.page
     except Exception as exc:  # noqa: BLE001 - shown on the page, as Streamlit does
         logger.error("Editor page failed:\n%s", traceback.format_exc())
         run.root.append({"t": "notice", "kind": "error", "text": f"{type(exc).__name__}: {exc}", "failed": True})
