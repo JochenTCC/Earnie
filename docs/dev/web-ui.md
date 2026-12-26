@@ -40,7 +40,7 @@ The web UI listens before the daemon waits for the first values of the smart hom
 | 9 | Tariffs (`page_tariffs`) with the embedded Earnie-TarEd editor, both run unchanged on `ui/web/editor/` | done 2026-12-26 |
 | 10 | Scenario configurator (`page_scenario_editor`): what the box needs of it | open |
 | 11 | Analysis of consumption and costs (`page_consumer_analysis`) | open |
-| 12 | Packaging: image without Streamlit, Plotly and `pyarrow`; Home Assistant ingress | open |
+| 12 | Packaging: image without Streamlit, Altair, Plotly and `pyarrow` (Earnie pins `earnie-tared[ui]`, which brings the first two); Home Assistant ingress | open |
 
 Memory after page 1 (PC lab, started with `EARNIE_UI=web`, right after a browser pass): 180 MB PSS for all of Earnie, 359 MB with Streamlit in the POC comparison.
 
