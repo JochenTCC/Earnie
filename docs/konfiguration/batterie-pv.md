@@ -59,7 +59,7 @@ Mehrere manuelle Geräte können dieselbe virtuelle Powerstation nutzen. Sie tei
 - digitales `consumer.{slug}.sens_consumer_active` (0/1 „Gerät läuft“, VO/Merker `Earnie_Verbraucher_<Slug>_Aktiv`),
 - Leistung über 0,05 kW auf `consumer.{slug}.sens_power_act` (Binding ggf. noch `flex.{slug}.*`), bestätigt durch einen zweiten Messwert über der Schwelle frühestens 10 und spätestens 35 Minuten nach dem ersten. Manche Geräte zeigen ausgeschaltet einzelne kurze Leistungswerte (etwa ein Geschirrspüler mit 0,09 kW); ein einzelner Wert gibt die Reserve deshalb nicht frei. Hält die Reserve Energie, prüft Earnie alle 30 Sekunden, und die Freigabe kommt etwa 10 Minuten nach dem Start; sonst sieht nur der Viertelstunden-Lauf die Leistung, und die Freigabe kommt 15 bis 30 Minuten nach dem Start,
 - bei physischer Powerstation die Ausgangsleistung `ess.{id}.sens_ess_power`,
-- Button auf der Seite **Manuelle Geräte**.
+- Button **Gerät läuft jetzt (Trigger)** auf der Seite **Manuelle Geräte**. **Trigger zurücksetzen** daneben löscht den Vorrat und startet das Nachladen neu; der Button ist nur aktiv, solange die Reserve freigegeben ist. Eine volle oder ladende Reserve bleibt erhalten.
 
 Solange ein Gerät aktiv ist, gibt Earnie die gehaltene Reserve frei, der SoC-Floor der Hausbatterie sinkt also. Earnie bucht die freigegebene Energie mit der Entladung der Hausbatterie ab.
 

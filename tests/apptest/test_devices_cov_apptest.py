@@ -204,6 +204,7 @@ def test_reserve_appliance_status_and_trigger_buttons(page):
     # Device without powerstation has no trigger buttons.
     keys = {b.key for b in at.button}
     assert "reserve_trigger_on_tool" in keys and "reserve_trigger_on_lamp" not in keys
+    assert at.button(key="reserve_trigger_off_tool").disabled
 
     at.button(key="reserve_trigger_on_tool").click().run()
     assert_clean(at)
@@ -213,8 +214,25 @@ def test_reserve_appliance_status_and_trigger_buttons(page):
     assert any("Status: **discharging**" in c for c in captions)
     assert not any("Nachladen preisoptimal" in c for c in captions)
 
+    assert not at.button(key="reserve_trigger_off_tool").disabled
     at.button(key="reserve_trigger_off_tool").click().run()
     assert_clean(at)
     entry = load_reserve_states()["ps1"]
     assert entry["state"] == "empty" and entry["trigger_active"] is False
     assert any("Status: **empty**" in c for c in messages(at)["caption"])
+
+
+@pytest.mark.parametrize("state", ["standby", "charging"])
+def test_reset_is_disabled_for_a_full_or_charging_reserve(page, state):
+    """The reset clears only a released reserve; elsewhere the button did nothing."""
+    from runtime_store.powerstation_reserves import get_or_init_state, save_reserve_states
+
+    states = load_reserve_states()
+    get_or_init_state(states, "ps1", target_kwh=2.0).update(state=state, stored_kwh=1.5)
+    save_reserve_states(states)
+    at = page([_RESERVE])
+    assert_clean(at)
+    button = at.button(key="reserve_trigger_off_tool")
+    assert button.disabled
+    assert "solange die Reserve freigegeben ist" in button.help
+    assert load_reserve_states()["ps1"]["stored_kwh"] == 1.5

@@ -256,8 +256,10 @@ def _render_reserve_refill_caption(state: str) -> None:
         )
 
 
-def _render_reserve_trigger_buttons(appliance: dict, ps_id: str) -> None:
-    from runtime_store.powerstation_reserves import set_trigger
+def _render_reserve_trigger_buttons(appliance: dict, ps_id: str, state: str) -> None:
+    from runtime_store.powerstation_reserves import STATE_DISCHARGING, set_trigger
+
+    released = state == STATE_DISCHARGING
 
     col_a, col_b = st.columns(2)
     with col_a:
@@ -272,7 +274,13 @@ def _render_reserve_trigger_buttons(appliance: dict, ps_id: str) -> None:
         if st.button(
             "Trigger zurücksetzen",
             key=f"reserve_trigger_off_{appliance['id']}",
-            help="Löscht den Vorrat und startet das Nachladen neu (manueller Reset).",
+            disabled=not released,
+            help=(
+                "Löscht den Vorrat und startet das Nachladen neu (manueller Reset)."
+                if released
+                else "Nur möglich, solange die Reserve freigegeben ist (Status discharging). "
+                "Eine volle oder ladende Reserve bleibt erhalten."
+            ),
         ):
             set_trigger(ps_id, active=False)
             invalidate_live_optimization_cache()
@@ -316,7 +324,7 @@ def _render_reserve_appliance(appliance: dict) -> None:
     merker = _appliance_loxone_power_name(appliance)
     if merker:
         st.caption(f"Leistungsmerker: `{merker}`.")
-    _render_reserve_trigger_buttons(appliance, ps_id)
+    _render_reserve_trigger_buttons(appliance, ps_id, state)
 
 
 def _recommendation_horizon_h(appliance: dict) -> int:
