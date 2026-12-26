@@ -2,7 +2,21 @@
 
 Research date: 2026-12-10. Backlog context: **Grid catalog upkeep → Levy set 2027** (Version 2.8.1). Catalog: `share/config/grid_fees.json`, `levy_sets.AT_NE7_LEVIES_2026`. Grid fees per Netzbereich (SNE-T-V 2027) are tracked in [SNE-G-V-2027-Research.md](SNE-G-V-2027-Research.md).
 
-## 1. Result per catalog component
+## 0. Update 2026-12-26 — law texts read (replaces the open points of sections 1 to 4)
+
+Read in the federal gazette (RIS) and in the consolidated EAbgG, version of 2026-12-26.
+
+| Component (`id`) | Value for 2027 | Passage | Status |
+|---|---|---|---|
+| `electricity_levy` | **1.5 ct/kWh** | EAbgG § 4 Abs. 2: „Die Abgabe beträgt 0,015 Euro je kWh." The reduced rates of § 7 Abs. 16 apply only to „Vorgänge nach dem 31. Dezember 2025 und vor dem 1. Jänner 2027". The amendment history ends with BGBl. I Nr. 95/2025 [L10] | final |
+| `renewables_flat_fee` | **0 EUR/year** | EAG § 73 Abs. 1, sentence added by BGBl. I Nr. 112/2026, Z 78 (issued 2026-12-23, in force 2027-01-01 by § 103 Abs. 15 Z 2): „Für das Kalenderjahr 2027 ist keine Erneuerbaren-Förderpauschale zu entrichten." [L11] | final |
+| `renewables_contribution`, `renewables_contribution_loss`, `renewables_contribution_flat` | not set | EAG § 75 Abs. 2: set every year in advance by ordinance. The ordinance for 2026 (BGBl. II Nr. 301/2025) covers „das Kalenderjahr 2026" only. No ordinance for 2027 found in the RIS on 2026-12-26 (search by title; newest gazette entry seen is of 2026-12-23) | **open**, 0 is announced [L4] |
+
+- **Corrects section 3:** the zero for the Förderpauschale stands in the law itself. The plenary changed the committee version, so no ordinance is needed for it.
+- **Still missing for the 2027 levy set:** only the Erneuerbaren-Förderbeitragsverordnung 2027. Those of 2022, 2023 and 2025 were issued between 27 and 30 December.
+- **Grid fees 2027 are final too:** SNE-T-V 2027, see [SNE-G-V-2027-Research.md](SNE-G-V-2027-Research.md), update 2026-12-26. The catalog should change to 2027 in one step (work prices, grid loss, flat amount, levies).
+
+## 1. Result per catalog component (status 2026-12-10)
 
 | Component (`id`) | 2026 in the catalog | 2027 | Status 2026-12-10 |
 |---|---|---|---|
@@ -43,3 +57,5 @@ Research date: 2026-12-10. Backlog context: **Grid catalog upkeep → Levy set 2
 - [L8] OTS, Finanzausschuss, 2026-09-29: <https://www.ots.at/presseaussendung/OTS_20260929_OTS0144/finanzausschuss-diskutiert-forderungen-der-gruenen-zur-elektrizitaetsabgabe-energiekrisenbeitraege-und-dienstwaegen>
 - [L9] MeinBezirk, "Nationalrat beschließt Strompaket", 2026-12-10: <https://www.meinbezirk.at/c-politik/nationalrat-beschliesst-strompaket-fuer-kuenftige-preisschocks_a9063308>
 - Ordinances 2026 (catalog sources): BGBl. II Nr. 301/2025 (Förderbeitrag 2026), BGBl. II Nr. 416/2024 (Förderpauschale 2025–2027), BGBl. I Nr. 95/2025 (Elektrizitätsabgabe).
+- [L10] RIS, Elektrizitätsabgabegesetz, consolidated version of 2026-12-26: <https://www.ris.bka.gv.at/GeltendeFassung.wxe?Abfrage=Bundesnormen&Gesetzesnummer=10005027>
+- [L11] BGBl. I Nr. 112/2026, amendment of the EAG and the ÖSG 2012: <https://www.ris.bka.gv.at/eli/bgbl/I/2026/112/20261223>

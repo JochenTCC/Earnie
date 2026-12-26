@@ -99,6 +99,41 @@ Purpose: record what is **final** in the ordinance text, what is still **open**,
 - **Not clarified:** neither the FAQ nor the draft amendment addresses the billing month or the quarter-hour alignment of the meter.
 - **Next check:** SNE-T-V 2027 and the SNE-G-V amendment in BGBl. II from Nr. 372 on (both are needed by 2027-01-01).
 
+### Update 2026-12-26
+
+- **SNE-T-V 2027 is final:** BGBl. II Nr. 381/2026, issued 2026-12-22, in force 2027-01-01 (§ 17 Abs. 1), replaces the SNE-V 2018 [S35]. The amendment of the SNE-G-V with the start dates per Netzbereich is final as BGBl. II Nr. 372/2026, issued 2026-12-21 [S36]. All tables above that say "draft" are superseded by this section.
+- **Netzebene 7 from 2027-01-01** (§ 5 Abs. 1 Z 6 and § 11 lit. b, net; 2026 value → 2027 value, taken from the gazette text by script):
+
+  | Netzbereich | Work price, not measured (ct/kWh) | Work price, measured (ct/kWh) | Capacity price, measured (ct/kW per month) | Grid loss (ct/kWh) |
+  |---|---|---|---|---|
+  | Burgenland | 8.46 → **8.43** | 5.83 → **5.82** | 637 | 0.000 → **0.000** |
+  | Kärnten | 9.67 → **10.52** | 5.47 → **5.95** | 975 | 0.368 → **0.667** |
+  | Klagenfurt | 6.90 → **6.26** | 4.36 → **4.05** | 736 | 0.578 → **0.629** |
+  | Niederösterreich | 8.79 → **7.52** | 6.65 → **5.96** | 418 | 0.384 → **0.269** |
+  | Oberösterreich | 6.29 → **6.42** | 4.68 → **4.75** | 445 | 0.528 → **0.559** |
+  | Linz | 5.57 → **5.96** | 3.26 → **3.44** | 572 | 0.487 → **0.306** |
+  | Salzburg | 6.59 → **6.40** | 3.91 → **3.81** | 582 | 0.357 → **0.494** |
+  | Steiermark | 8.82 → **8.29** | 6.78 → **6.44** | 544 | 0.336 → **0.346** |
+  | Graz | 5.17 → **5.36** | 4.23 → **4.32** | 400 | 0.658 → **0.707** |
+  | Tirol | 6.81 → **6.66** | 3.66 → **3.59** | 579 | 0.293 → **0.514** |
+  | Innsbruck | 8.03 → **8.31** | 5.72 → **5.90** | 723 | 0.453 → **0.612** |
+  | Vorarlberg | 4.96 → **4.21** | 2.84 → **2.57** | 481 | 0.393 → **0.487** |
+  | Wien | 6.98 → **6.58** | 4.21 → **4.03** | 661 | 0.700 → **0.588** |
+  | Kleinwalsertal | 17.73 → **16.67** | 11.40 → **10.72** | 1431 | 0.401 → **0.350** |
+
+- **Flat amount, not measured:** 690 ct per month in every Netzbereich = 82.80 EUR/year (2026: 54.00). The Erläuterungen of the decision name the end of the separate metering fee as the reason.
+- **SNAP and WiNAP:** 80 % of the work price in every row (checked by script against the rounded table values). Windows by SNE-G-V § 7 Abs. 3 and 4 [S1]: SNAP 1 April to 30 September 10:00–16:00, WiNAP 1 October to 31 March 23:00–05:00. WiNAP applies from 2027-10-01 (§ 17 Abs. 2 SNE-T-V, § 32 Abs. 4 SNE-G-V). The catalog's WiNAP rule still has the draft's window (22:00–04:00), start 2027-01-01 and no value.
+- **Tiered capacity price in 2027** (§ 5 Abs. 2 SNE-T-V): only three Netzbereiche.
+
+  | Netzbereich | From | Up to 10 kW (ct/kW per month) | Above 10 kW | Work price (ct/kWh) | SNAP / WiNAP |
+  |---|---|---|---|---|---|
+  | Kärnten | 2027-07-01 | 351 | 527 | 7.79 | 6.23 |
+  | Klagenfurt | 2027-07-01 | 250 | 375 | 5.68 | 4.54 |
+  | Salzburg | 2027-10-01 | 210 | 315 | 5.18 | 4.14 |
+
+- **Other Netzbereiche** (SNE-G-V § 6 Abs. 3a as amended): transition until 2027-12-31, Kleinwalsertal until 2028-06-30. Their prices for the tiered structure are not in this ordinance. Klagenfurt switches with Kärnten, unlike in the draft of 2026-11-17.
+- **Consequence for the catalog:** an area holds one work price without a validity date. The change on 2027-01-01 can replace the values; the change within the year in Kärnten, Klagenfurt and Salzburg needs either a second catalog update or dated area prices in the tariff format.
+
 ## 3a. Does the meter count on whole quarter hours? (research 2026-11-07)
 
 Question: can Earnie measure in step with the official meter, without reading it?
@@ -179,5 +214,10 @@ Added 2026-12-21:
 
 - [S33] E-Control, draft amendment of the SNE-G-V (V SNE 02/26, Begutachtungsversion, signed 2026-11-17, text extracted from the PDF): <https://www.e-control.at/documents/d/guest/v-sne-02_26-novelle-der-sne-g-v-begutachtungsversion-pdf>
 - [S34] E-Control, FAQ "Neue Tarifstruktur" (undated, read 2026-12-21): <https://www.e-control.at/marktteilnehmer/strom/sne-g-v/faq-neue-tarifstruktur>
+
+Added 2026-12-26:
+
+- [S35] BGBl. II Nr. 381/2026, SNE-T-V 2027 (§§ 5, 11, 17 read): <https://www.ris.bka.gv.at/eli/bgbl/II/2026/381/20261222>
+- [S36] BGBl. II Nr. 372/2026, amendment of the SNE-G-V: <https://www.ris.bka.gv.at/eli/bgbl/II/2026/372/20261221>
 
 Verification level: [S1] read in full; [S2] read as summary only; [S3]–[S6] located, key figures taken from search excerpts; secondary sources not independently verified. Re-check [S2] and the SNE-T-V when the consultation draft is published.
