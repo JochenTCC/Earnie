@@ -22,6 +22,7 @@ from runtime_store.powerstation_reserves import (
     ensure_refill_opened,
     get_or_init_state,
     load_reserve_states,
+    reserve_update_lock,
     run_continues,
     save_reserve_states,
     stamp_run_signal,
@@ -140,6 +141,7 @@ def _reserve_target_for_group(
     return total
 
 
+@reserve_update_lock()
 def collect_active_reserves(
     *,
     appliances: list[dict],
@@ -383,6 +385,7 @@ def physical_reserves(reserves: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [r for r in reserves if r.get("backing") == BACKING_PHYSICAL]
 
 
+@reserve_update_lock()
 def advance_reserve_after_slot(
     *,
     powerstation_id: str,
@@ -443,6 +446,7 @@ def advance_reserve_after_slot(
     return entry
 
 
+@reserve_update_lock()
 def set_physical_stored_energy(powerstation_id: str, pack: dict, soc_percent: float) -> None:
     """Stored energy of a physical pack from its own SoC (released packs keep their run).
 
@@ -490,6 +494,7 @@ def learn_energy_from_series(power_kw_series: list[float], *, dt_h: float) -> fl
     return energy
 
 
+@reserve_update_lock()
 def update_learned_target(
     powerstation_id: str,
     power_kw_series: list[float],

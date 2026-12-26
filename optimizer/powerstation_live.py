@@ -672,6 +672,7 @@ def update_reserve_fill_basis(
     """
     from runtime_store.powerstation_reserves import (
         clear_fill_basis,
+        reserve_update_lock,
         save_reserve_states,
         set_fill_basis,
     )
@@ -683,16 +684,17 @@ def update_reserve_fill_basis(
         return
     primary = battery_params[0] if isinstance(battery_params, list) else battery_params
     basis = _live_fill_basis(primary, matrix, dt_h=dt_h)
-    states = load_reserve_states()
-    for ps_id in virtual_ids:
-        entry = states.get(ps_id)
-        if entry is None:
-            continue
-        if basis is None:
-            clear_fill_basis(entry)
-        else:
-            set_fill_basis(entry, price=basis[0], at=basis[1])
-    save_reserve_states(states)
+    with reserve_update_lock():
+        states = load_reserve_states()
+        for ps_id in virtual_ids:
+            entry = states.get(ps_id)
+            if entry is None:
+                continue
+            if basis is None:
+                clear_fill_basis(entry)
+            else:
+                set_fill_basis(entry, price=basis[0], at=basis[1])
+        save_reserve_states(states)
     if basis is not None:
         logger.info(
             "Virtuelle Reserve gehalten: Füllbasis %.3f (%s)", basis[0], basis[1].isoformat()

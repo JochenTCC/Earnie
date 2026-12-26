@@ -4,10 +4,15 @@ from __future__ import annotations
 import json
 import logging
 import os
+import threading
+import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from runtime_store.persist_paths import runtime_path
+from runtime_store.single_instance import acquire_file_lock, release_file_lock
 
 logger = logging.getLogger(__name__)
 
@@ -37,6 +42,14 @@ POWER_TRIGGER_CONFIRM_MIN = 10.0
 POWER_TRIGGER_WINDOW_MIN = 35.0
 
 
+# Every change of the file (load, change, save) runs under this lock: daemon and UI are two
+# processes, and both have several threads. It is held for milliseconds.
+_LOCK_TIMEOUT_SEC = 10.0
+_LOCK_POLL_SEC = 0.02
+_update_mutex = threading.RLock()
+_lock_depth = 0  # guarded by _update_mutex
+
+
 def _path() -> str:
     return runtime_path(FILENAME)
 
@@ -62,6 +75,56 @@ def _parse_iso(raw: object) -> datetime | None:
     if value.tzinfo is None:
         return value.replace(tzinfo=timezone.utc)
     return value.astimezone(timezone.utc)
+
+
+def _wait_for_file_lock(handle, path: str) -> bool:
+    """True with the lock held; False when the file system has no locks (logged)."""
+    deadline = time.monotonic() + _LOCK_TIMEOUT_SEC
+    while True:
+        try:
+            acquire_file_lock(handle)
+            return True
+        except (BlockingIOError, PermissionError):
+            if time.monotonic() >= deadline:
+                raise TimeoutError(
+                    f"powerstation_reserves: Sperre {path} nicht innerhalb von "
+                    f"{_LOCK_TIMEOUT_SEC:g} s erhalten"
+                ) from None
+            time.sleep(_LOCK_POLL_SEC)
+        except OSError as exc:
+            # E.g. a network share without lock support (as in ``config_write``): the
+            # reserves keep working, only two writers at the same moment are not kept apart.
+            logger.warning("powerstation_reserves: Dateisperre nicht möglich: %s", exc)
+            return False
+
+
+@contextmanager
+def reserve_update_lock() -> Iterator[None]:
+    """Hold the reserve file for one load-change-save, against threads and processes.
+
+    May be nested in the same thread; also usable as a decorator (``@reserve_update_lock()``).
+    Raises ``TimeoutError`` when another process keeps the lock.
+    """
+    global _lock_depth
+    with _update_mutex:
+        if _lock_depth:
+            _lock_depth += 1
+            try:
+                yield
+            finally:
+                _lock_depth -= 1
+            return
+        path = f"{_path()}.lock"
+        _ensure_parent(path)
+        with open(path, "a+", encoding="utf-8") as handle:
+            locked = _wait_for_file_lock(handle, path)
+            _lock_depth = 1
+            try:
+                yield
+            finally:
+                _lock_depth = 0
+                if locked:
+                    release_file_lock(handle)
 
 
 def _set_aside(path: str, exc: ValueError) -> None:
@@ -114,6 +177,7 @@ def _write_json_direct(path: str, data: dict[str, dict[str, Any]]) -> None:
         os.fsync(handle.fileno())
 
 
+@reserve_update_lock()
 def save_reserve_states(states: dict[str, dict[str, Any]]) -> None:
     """Atomically write reserve state; fall back to direct write on WinError 5 / SMB."""
     path = _path()
@@ -232,6 +296,7 @@ def get_or_init_state(
     return entry
 
 
+@reserve_update_lock()
 def set_trigger(
     powerstation_id: str, *, active: bool, now: datetime | None = None
 ) -> dict[str, Any]:
@@ -266,6 +331,7 @@ def set_trigger(
     return entry
 
 
+@reserve_update_lock()
 def suspend_reserve(powerstation_id: str) -> bool:
     """Empty a virtual reserve while the absent mode is effective.
 
@@ -296,6 +362,7 @@ def suspend_reserve(powerstation_id: str) -> bool:
     return True
 
 
+@reserve_update_lock()
 def confirm_power_signal(powerstation_id: str, *, now: datetime | None = None) -> bool:
     """A power reading above the threshold; True once it is confirmed (``POWER_TRIGGER_*``).
 
@@ -327,6 +394,7 @@ def confirm_power_signal(powerstation_id: str, *, now: datetime | None = None) -
 _RUN_SIGNAL_RESTAMP_S = 60.0
 
 
+@reserve_update_lock()
 def note_run_signal(powerstation_id: str, *, now: datetime | None = None) -> bool:
     """Stamp a run signal of a released reserve whose run continues (wait loop).
 
