@@ -1,10 +1,10 @@
 # Web UI: test on a Raspberry Pi with 1 GB
 
-Status: prepared 2026-12-25, not run yet. Question: does Earnie with the [web UI](web-ui.md) and OpenEMS Edge run on 1 GB without Streamlit, and how much memory stays free? So far this is only calculated ([web-ui-poc.md](web-ui-poc.md)). It comes before the largest page (house configurator), so that a wrong assumption is noticed early.
+Status: prepared 2026-12-25, not run yet. Question: does Earnie with the [web UI](web-ui.md) and OpenEMS Edge run on 1 GB without Streamlit, and how much memory stays free? So far this is only calculated ([web-ui-poc.md](web-ui-poc.md)). All pages meant for the box are rebuilt; the result decides which of them stay on it ([review](web-ui.md#what-has-to-run-on-the-box)).
 
 ## Preparation
 
-Raspberry Pi OS Lite 64-bit with Docker and the Compose plugin. A Pi with more memory works too: `total_mem=1024` in `/boot/firmware/config.txt`, then restart (`free -m` must show about 1 GB).
+Raspberry Pi OS Lite 64-bit with Docker and the Compose plugin. A Pi with more memory works too, see "Limit the memory" below.
 
 ```bash
 git clone --depth 1 -b claude/epic-thompson-9aapz9 https://github.com/JochenTCC/Earnie.git earnie-web-test
@@ -14,17 +14,40 @@ mkdir -p earnie_env/config earnie_env/runtime
 
 Copy the `config` and `runtime` folders of an existing box installation into `earnie_env/`. They are copies: the test never touches the original. **Stop the original installation during the test**, otherwise two instances control the same plant, and the ports are taken.
 
-A new installation without a configuration still needs Streamlit once (page 8 of the plan).
+Without an existing installation leave both folders empty: the web UI starts with the setup assistant (step 7). OpenEMS keeps its settings in Docker volumes of the project `earnie-box`; an earlier box installation on the same Pi shares them.
+
+## Build
+
+With all of the memory, before it is limited:
+
+```bash
+docker compose --project-directory . \
+  -f docker/compose/earnie-box.yml -f docker/compose/earnie-box.web-ui.yml build
+```
+
+## Limit the memory
+
+Only on a Pi with more than 1 GB:
+
+```bash
+echo 'total_mem=1024' | sudo tee -a /boot/firmware/config.txt
+sudo reboot
+```
+
+Afterwards `free -m` must show about 1000 MB in the column `total`. If it does not, stop here: the test would say nothing. After the test remove the line again and restart.
 
 ## Run
 
 ```bash
+cd earnie-web-test
+export EARNIE_CYCLE_TIMING=1
 docker compose --project-directory . \
-  -f docker/compose/earnie-box.yml -f docker/compose/earnie-box.web-ui.yml up -d --build
-sudo sh docker/box-memory-log.sh memory-web.csv
+  -f docker/compose/earnie-box.yml -f docker/compose/earnie-box.web-ui.yml up -d
+sudo systemd-run --unit=earnie-memlog --working-directory="$PWD" /bin/sh docker/box-memory-log.sh memory-web.csv
+tail -f memory-web.csv
 ```
 
-The first build loads all Python packages and writes several hundred MB to the card. The web UI is on the same port as Streamlit, `http://<pi>:8501`.
+`systemd-run` keeps the log running after the terminal is closed; it ends with a restart of the Pi. The first build loads all Python packages and writes several hundred MB to the card. The web UI is on the same port as Streamlit, `http://<pi>:8501`.
 
 ## Test plan
 
@@ -47,8 +70,10 @@ Passed: no process ended for lack of memory (`dmesg | grep -i oom` is empty), no
 ## End
 
 ```bash
+free -m; getconf PAGESIZE; sudo dmesg | grep -i oom
+sudo systemctl stop earnie-memlog
 docker compose --project-directory . \
   -f docker/compose/earnie-box.yml -f docker/compose/earnie-box.web-ui.yml down
 ```
 
-Send the CSV files and what stood out. They hold only times and memory sizes.
+Without `-v`: that would delete the OpenEMS settings. Send the output of the first line, the CSV files, `earnie_env/runtime/timing/cycles.jsonl` and what stood out.
