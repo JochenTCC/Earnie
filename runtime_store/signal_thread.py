@@ -1,4 +1,4 @@
-"""Signal thread: samples live inputs from daemon start to stop (``docs/dev/signal-thread.md``).
+"""Signal thread: samples live inputs from daemon start to stop (internal doc ``signal-thread``).
 
 Before, the power-interval sampler ticked only in the wait loop between cycles, so every cycle
 left a gap of about 2 minutes per quarter hour in the samples. The signal thread runs the

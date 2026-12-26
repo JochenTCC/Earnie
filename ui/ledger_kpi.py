@@ -1,4 +1,4 @@
-"""Monitor tile "Mit Earnie gespart" from the savings ledger (spec ``docs/dev/savings-ledger.md`` § 5).
+"""Monitor tile "Mit Earnie gespart" from the savings ledger (spec internal doc ``savings-ledger`` § 5).
 
 The main figure is the lifetime total of the closed SA-days of the chain, read from the
 ledger files. The running day stays apart ("Heute bisher"), because its SoC correction
@@ -26,7 +26,7 @@ logger = logging.getLogger(__name__)
 NOTICE_NOT_RUNNING = "Mit Earnie gespart: Das Ersparnis-Buch läuft noch nicht."
 NOTICE_UNREADABLE = "Mit Earnie gespart: Das Ersparnis-Buch ist nicht lesbar, Details stehen im Log."
 
-# Method note of savings_v 5 (spec docs/dev/savings-ledger.md § 3, § 7).
+# Method note of savings_v 5 (spec internal doc savings-ledger § 3, § 7).
 _METHOD_HELP = (
     "**Vergleich „ohne Earnie“:** gleiche PV, gleiche Preise und je Gerät der gleiche "
     "Tagesverbrauch, aber zur gewohnten Zeit: Geräte laufen, wie das Hausprofil sie beschreibt "

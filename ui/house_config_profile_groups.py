@@ -91,7 +91,7 @@ def _render_household_reference(
             )
 
 
-# Groups of the Hausprofil tab (docs/dev/house-profile-layout.md, stage 1). The keys give
+# Groups of the Hausprofil tab (internal doc house-profile-layout, stage 1). The keys give
 # each group a stable identity, so a changing status in the title keeps it open or closed.
 GROUP_KEYS = {
     "consumption": "house_profile_group_consumption",

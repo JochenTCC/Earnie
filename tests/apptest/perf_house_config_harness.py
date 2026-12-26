@@ -13,7 +13,7 @@ so pass it explicitly):
 
 Output in ``$PROFILE_OUT``: ``timings.txt`` (wall time per run), ``*.tree.txt`` /
 ``*.html`` (pyinstrument call trees) and ``cache_keys.txt`` (year-model cache
-hits / misses). Results and findings: ``docs/dev/hk-page-profiling.md``.
+hits / misses). Results and findings: internal doc ``hk-page-profiling``.
 """
 from __future__ import annotations
 

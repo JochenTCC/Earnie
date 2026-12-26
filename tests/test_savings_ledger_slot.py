@@ -1,4 +1,4 @@
-"""Ledger P3: shadow plant slot engine (spec docs/dev/savings-ledger.md § 3)."""
+"""Ledger P3: shadow plant slot engine (spec internal doc savings-ledger § 3)."""
 
 from __future__ import annotations
 

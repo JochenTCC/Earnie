@@ -374,7 +374,7 @@ def _build_arg_parser() -> argparse.ArgumentParser:
             "Forecast-Modus (nur sunrise_window): der MILP plant diese Eingaben auf Prognosen, "
             "gebucht wird auf Ist-Werten. Kommagetrennt aus price, pv, load; 'price' braucht "
             "--price-strategy mirror|forecast. Leer = Plan auf Ist-Werten, gleiches Ergebnis wie "
-            "ohne Schalter. Siehe docs/dev/se-forecast-mode.md."
+            "ohne Schalter."
         ),
     )
     parser.add_argument(

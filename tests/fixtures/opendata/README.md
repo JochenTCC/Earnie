@@ -17,7 +17,7 @@ Data sources and licences:
   Only the request key changed; the stored answer has no `cloud_cover`, so the case also covers an
   answer without it. Both outputs are unchanged.
 - 2026-12-21, `site_outdoor_forecast` and `site_tilted_forecast`: one request per site instead of
-  one per surface (`docs/dev/open-meteo-fetch-plan.md`, P1). The two old forecast responses are
+  one per surface (internal doc `open-meteo-fetch-plan`, P1). The two old forecast responses are
   replaced by one with temperature, GHI, DNI and diffuse irradiance for the same UTC days
   (2026-10-26 … 2026-11-03, `start_date` / `end_date`, fetched on 2026-12-21 and stored under the
   `past_days` / `forecast_days` key). It comes from later model runs, so both outputs changed.

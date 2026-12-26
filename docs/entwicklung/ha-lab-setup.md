@@ -14,8 +14,6 @@
 | [`docker/compose/ha-lab.yml`](../../docker/compose/ha-lab.yml) | Reference Compose |
 | [`ehal.md`](../referenz/ehal.md) | Frozen EHAL contract + HA push notes |
 | [`ehal-com.md`](../ui/ehal-com.md) | Signalliste + HA YAML download |
-| [`house-sim.md`](house-sim.md) | HouseSim contract / push harness (`house_sim/`, not this Compose stack) |
-| [`ha-contract-testbed.md`](ha-contract-testbed.md) | Reproducible HA bench generated from any Earnie pack (`docker/compose/ha-sim-testbed.yml`, `scripts.ha_testbed*`) — no evcc / HACS; also the customer-problem playbook |
 | [`share/config/ehal.ha.snippet.json`](../../share/config/ehal.ha.snippet.json) | Config fragment to merge into Earnie `config.json` (no `transport`) |
 | [`ha_lab/evcc/evcc.yaml`](../../ha_lab/evcc/evcc.yaml) | Committed lab stub (const meters / demo charger) |
 | [`ha_lab/evcc/evcc.example.yaml`](../../ha_lab/evcc/evcc.example.yaml) | Commented Earnie-mode template |
@@ -73,7 +71,7 @@ If `ha_lab/config` only contains `.gitkeep`, Earnie has **no** `ehal` block yet 
 ## 0. Prerequisites and first start
 
 - Docker Desktop / Engine with Compose v2
-- Free host ports **8506**, **8541**, **8123**, **7070** (see [`streamlit-ports.md`](streamlit-ports.md))
+- Free host ports **8506**, **8541**, **8123**, **7070** (see [`streamlit-ports.md`](../referenz/streamlit-ports.md))
 - Stop stacks that collide on those ports (OpenEMS lab uses **8503**; prod often **8501**)
 
 From **repo root**:

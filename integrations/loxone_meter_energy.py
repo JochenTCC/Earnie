@@ -696,7 +696,7 @@ def overlay_counter_on_closed(
     # The grid is judged like PV. Field data (maintainer's house, 2748 quarter hours of
     # gapless 30-s samples rebuilt from the Prod push feed, 2026-11-12..12-10): the spread
     # between counter and sample mean stays below 0.29 kW, no slot trips the check
-    # (scripts/evaluate_grid_counter_mean.py, docs/dev/signal-thread.md).
+    # (scripts/evaluate_grid_counter_mean.py, internal doc signal-thread).
     # Without an export register the delta is import only: it is judged against the mean
     # of the positive samples, not the net mean (export would look like a mismatch).
     import_only = not _has_export_register(open_r.get(CHANNEL_GRID), end_r.get(CHANNEL_GRID))

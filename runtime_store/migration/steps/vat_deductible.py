@@ -3,7 +3,7 @@
 Every profile without ``vat_deductible`` gets ``false`` ("the operator cannot deduct input
 VAT"), the documented schema default. The code does not read the flag until the VAT model
 lands; the step only makes the field visible in every pack of the 2.8 wizard run (SUSI P6
-step). Decision memo: ``docs/dev/data-model-stability-decisions.md`` § D3.
+step). Decision memo: internal doc ``data-model-stability-decisions`` § D3.
 """
 from __future__ import annotations
 

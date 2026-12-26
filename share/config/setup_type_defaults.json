@@ -1,6 +1,6 @@
 {
   "$schema": "./setup_type_defaults.schema.json",
-  "description": "Type defaults of the setup assistant (epic SetupAssistant, design docs/dev/setup-assistant.md). A value here is shown in the proposal as „Typ-Vorgabe“ and can be changed in the expert forms after „Übernehmen“. A missing key is an error, never a fallback.",
+  "description": "Type defaults of the setup assistant (epic SetupAssistant, design internal doc setup-assistant). A value here is shown in the proposal as „Typ-Vorgabe“ and can be changed in the expert forms after „Übernehmen“. A missing key is an error, never a fallback.",
   "format_version": 1,
   "pv": {
     "source": "Roof pitch bands of the interview (flat / normal / steep) as typical roof angles: flat roofs carry mounting frames of about 10°, most pitched roofs in AT/DE/CH lie between 30° and 40°, steep roofs about 50° (planning practice, rounded).",

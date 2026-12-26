@@ -1,4 +1,4 @@
-"""Characterization tests for the wave-1 complexity splits, group D (docs/dev/complexity-gate-15.md).
+"""Characterization tests for the wave-1 complexity splits, group D (internal doc complexity-gate-15).
 
 They pin today's behaviour of branches the module tests do not reach: reserve trigger sync and
 release, fill basis, reserve price floor checks, reference-flex block move, recorder dump

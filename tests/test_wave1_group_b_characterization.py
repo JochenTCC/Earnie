@@ -1,7 +1,7 @@
 """Characterization tests (complexity wave 1, group B): pin today's migration behaviour.
 
 Covers the branches of the config-migration functions that are split for the cognitive
-complexity gate (``docs/dev/complexity-gate-15.md`` § 3.4) and that the existing tests
+complexity gate (internal doc ``complexity-gate-15`` § 3.4) and that the existing tests
 leave uncovered. Inputs → current output; no behaviour is asserted beyond what the code
 did before the split.
 """

@@ -18,7 +18,7 @@ description: Backlog version letters, epic / phase / step names, commit syntax
 
 1. **Epic:** Short name or full text (e.g., `UI S-2`).
 
-2. **Phase:** `<Epic> P<Number>` (e.g., `S-2 P3`, `Adaptation P1`).
+2. **Phase:** `<Epic> P<Number>` (e.g., `S-2 P3`, `Cockpit P1`).
 
 3. **Step:** `<Epic> P<Number><Letter>` (e.g., `S-2 P3a`) $\rightarrow$ Only permitted within open phases.
 
@@ -32,7 +32,7 @@ description: Backlog version letters, epic / phase / step names, commit syntax
 
 ## 4. Validated Epics & Phases
 
-Registry: `backlog/Epics.md`. Look a name up there before using it; a new epic or phase is added there in the same change.
+Registry: internal doc `backlog`, file `Epics.md` (all names); `backlog/Epics.md` lists the ones used in public files, with neutral phase names. Look a name up before using it; a new epic or phase is added in the same change.
 
 ## 5. Commit & Chat Syntax
 

@@ -1,4 +1,4 @@
-"""Monitor panel of the PV snow switch (``docs/dev/pv-snow-switch.md``).
+"""Monitor panel of the PV snow switch (internal doc ``pv-snow-switch``).
 
 One checkbox per markable plane, side by side (``_COLUMNS_PER_ROW`` per row): tick =
 mark as snow-covered, untick = end. Without a marked plane the panel shows only when the

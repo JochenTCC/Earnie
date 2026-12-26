@@ -4,7 +4,7 @@
     python -m scripts.run_reference_ladder --scenario live --workers 8 --output-dir out \
         --forecast-price-strategy mirror
 
-Spec: ``docs/dev/rule-based-reference.md`` §§ 4.7, 5; ``docs/dev/se-forecast-mode.md`` § 4. A
+Spec: internal doc ``rule-based-reference`` §§ 4.7, 5; internal doc ``se-forecast-mode`` § 4. A
 second SE run in forecast mode goes to ``<output-dir>/forecast_mode``. Perfect foresight is the
 upper bound of L2 − L3, the forecast run the lower one; ``--skip-forecast`` leaves it out.
 Electricity, fuel and both are separate columns; ``*_with_fuel_*`` is the saving including fuel.

@@ -1,4 +1,4 @@
-"""Characterization tests for the wave-2 complexity splits, group E (docs/dev/complexity-gate-15.md).
+"""Characterization tests for the wave-2 complexity splits, group E (internal doc complexity-gate-15).
 
 Inputs -> today's output for branches the existing tests do not reach. Pure refactor guard:
 these were written and run green before the split.

@@ -2,7 +2,7 @@
 
 The migration step ``dm6.heating_surface`` writes ``heating_surface_w_per_m2`` into every
 heat pump entry of ``components.json heating_systems[]`` that lacks it. The value follows the
-building class of the houses (design ``docs/dev/susi-p7-cop.md`` § 6): a house of class 1–2
+building class of the houses (design internal doc ``susi-p7-cop`` § 6): a house of class 1–2
 usually has floor heating, class 3 low-temperature radiators, class 4 radiators of an old
 building.
 

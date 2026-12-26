@@ -120,7 +120,7 @@ Create the folders if needed. Then **restart Loxone Config**. The templates appe
 
 ### 5. Earnie address and push token
 
-Host and port are already in the exported templates. If Earnie's address changes, export the templates again or adjust the address in Config. The Streamlit UI typically uses port **8501**, the **daemon HTTP** (Virtual In status, telemetry, `Earnie_Request_Optimize`) port **8541**. See [Streamlit ports](../dev/streamlit-ports.md) (developer docs).
+Host and port are already in the exported templates. If Earnie's address changes, export the templates again or adjust the address in Config. The Streamlit UI typically uses port **8501**, the **daemon HTTP** (Virtual In status, telemetry, `Earnie_Request_Optimize`) port **8541**. See [Streamlit ports](streamlit-ports.md).
 
 The VO commands carry the push token as `?t=<token>`. The export form has a field **Push-Token**, filled with `EARNIE_PUSH_TOKEN` when it is set; the token is then already in every command. Left empty, the commands carry the placeholder `PUSH_TOKEN_HIER_ERSETZEN`, which Earnie ignores as long as no token is set. If a token is set later, export the templates again.
 
@@ -407,7 +407,7 @@ Ad hoc optimization runs of the optimizer service (between the quarter hours) ar
 
 The connection proof (hub → Earnie) is the repeating telemetry VO **`Push_Earnie_Heartbeat`** → `GET /ehal/telemetry/heartbeat_smarthome/<v>` from `VO_Earnie_Heartbeat.xml`.
 
-Compose production stacks publish container port **8541** (see [Streamlit ports](../dev/streamlit-ports.md) (developer docs)).
+Compose production stacks publish container port **8541** (see [Streamlit ports](streamlit-ports.md)).
 
 ## Example mapping
 

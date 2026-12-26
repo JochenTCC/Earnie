@@ -1,4 +1,4 @@
-"""Savings ledger: shadow plant slot engine and SA-day close (spec ``docs/dev/savings-ledger.md`` § 3, § 4).
+"""Savings ledger: shadow plant slot engine and SA-day close (spec internal doc ``savings-ledger`` § 3, § 4).
 
 Pure functions, no file I/O and no config reads (files: ``runtime_store.savings_ledger_store``).
 One closed quarter-hour slot of the production log is compared with a shadow plant

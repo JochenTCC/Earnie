@@ -16,7 +16,7 @@ Suppressions in code are not supported: mark a false positive in SonarCloud inst
   python -m scripts.check_cognitive_complexity optimizer ui   # only these paths
 
 ``tests/test_cognitive_complexity_gate.py`` runs the check in the normal suite: no
-function in scope may be over 15 (``docs/dev/complexity-gate-15.md``). Only files known
+function in scope may be over 15 (internal doc ``complexity-gate-15``). Only files known
 to git are measured, so stage a new module before checking it.
 
 Exit code 1 when a function is over ``--max``.

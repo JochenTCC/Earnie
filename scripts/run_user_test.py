@@ -3,7 +3,7 @@
 
     python -m scripts.run_user_test --root C:\\path\\to\\test-folder
 
-Design: docs/dev/setup-assistant-user-test.md. The app only asks for a reset; this launcher ends
+Design: internal doc setup-assistant-user-test. The app only asks for a reset; this launcher ends
 it, deletes the workspace and starts it again, so nothing of the first person stays in memory.
 """
 from __future__ import annotations

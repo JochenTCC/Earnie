@@ -1,7 +1,7 @@
 """Characterization tests for the complexity-gate wave 2 splits (group A).
 
 Inputs -> today's output for functions split to cognitive complexity <= 15
-(``docs/dev/complexity-gate-15.md`` § 3.4). Written and run green before the split.
+(internal doc ``complexity-gate-15`` § 3.4). Written and run green before the split.
 """
 from __future__ import annotations
 

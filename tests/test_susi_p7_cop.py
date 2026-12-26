@@ -1,6 +1,6 @@
 """SUSI P7 — default COP curve, heating-surface field and its migration step.
 
-Design: docs/dev/susi-p7-cop.md.
+Design: internal doc susi-p7-cop.
 """
 from __future__ import annotations
 

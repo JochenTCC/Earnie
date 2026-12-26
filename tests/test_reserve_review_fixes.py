@@ -1,6 +1,6 @@
 """Review fixes of the Reserve epic (2026-11-22), findings 1 to 5.
 
-Spec: ``docs/dev/virtual-reserve-price-aware.md`` (§ 1 Prompt release, § 2 Price-aware floor).
+Spec: internal doc ``virtual-reserve-price-aware`` (§ 1 Prompt release, § 2 Price-aware floor).
 
 1. P2: the persisted fill basis counts the hold from now (slot 0), not from the fill time.
 2. P1: a run that ends after the tick of a slot it did not plan is followed by a regular run.

@@ -1,4 +1,4 @@
-"""Szenarienkonfigurator: overview table (docs/dev/scenario-editor-usability.md § 4).
+"""Szenarienkonfigurator: overview table (internal doc scenario-editor-usability § 4).
 
 The rows open a scenario, carry its position and are the only writer of ``enabled``.
 """

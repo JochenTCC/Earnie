@@ -5,7 +5,7 @@ house-side metering facts. An own base price (``area_id: null`` + ``base_cent_kw
 the user grid area ``user_<profile_id>``; the area is handed to ``tf1.tariff_format``, which writes
 it into ``user_grid_fees.json`` through Earnie-TarEd. A profile without a grid fee (no ``netznutzung``,
 or ``area_id: null`` with base missing / 0) gets a required question — never a silent default
-(decision 3, ``docs/dev/tared-integration.md`` § P2). Stamps every Earnie-track file to 5.
+(decision 3, internal doc ``tared-integration`` § P2). Stamps every Earnie-track file to 5.
 """
 from __future__ import annotations
 

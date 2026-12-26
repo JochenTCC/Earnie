@@ -1,4 +1,4 @@
-"""Hausprofil tab, layout stage 2 (docs/dev/house-profile-layout.md § 6).
+"""Hausprofil tab, layout stage 2 (internal doc house-profile-layout § 6).
 
 Fixture house ``test_home``: „Heizung betrachten“ on, the „Haus Wärme“ row ``wp`` (index 0)
 with the reference system ``heating_test_home``, PV suggestion values 25° / 0°. Covered:

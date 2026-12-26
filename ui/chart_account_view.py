@@ -1,6 +1,6 @@
 """Chart 2 as an account view: balances, gap and consumption control. Pure, no Streamlit.
 
-Spec ``docs/dev/chart2-account-view.md`` §§ 3–5. A balance is the negative cumulative
+Spec internal doc ``chart2-account-view`` §§ 3–5. A balance is the negative cumulative
 cost: a falling line means paying. Both lines start at 0 € at the window start; the
 mode "Ist bei Jetzt" shifts the baseline by the saving so far, so both lines meet at
 *Jetzt*. The gap is optimized minus baseline as drawn: positive = the optimized line

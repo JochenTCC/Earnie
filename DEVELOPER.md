@@ -43,11 +43,11 @@ python -m scripts.run_streamlit
 
 `requirements-dev.txt` installs the project from `pyproject.toml` (incl. `python-dotenv`, Streamlit, …) plus pytest. Use `python -m pip` so install always targets the active venv. If you see `No module named 'dotenv'`, the venv is missing deps or you are not using `.\.venv\Scripts\python.exe`.
 
-The tariff library `tared` is pinned to a git tag of [`JochenTCC/Earnie-TarEd`](https://github.com/JochenTCC/Earnie-TarEd) in `pyproject.toml` (decision: `docs/dev/tared-integration.md`). To develop both side by side, install the sibling checkout editable over the pin: `python -m pip install -e ..\tared`. A wheel-only install (`--only-binary=:all:`) needs `--no-binary=earnie-tared`, because the tag archive is a source distribution.
+The tariff library `tared` is pinned to a git tag of [`JochenTCC/Earnie-TarEd`](https://github.com/JochenTCC/Earnie-TarEd) in `pyproject.toml` (decision: internal doc `tared-integration`). To develop both side by side, install the sibling checkout editable over the pin: `python -m pip install -e ..\tared`. A wheel-only install (`--only-binary=:all:`) needs `--no-binary=earnie-tared`, because the tag archive is a source distribution.
 
-Every slot price (live and SE) comes from Earnie-TarEd through `data/tared_slot_prices.py` (pricing reference `_tared_pricing` from the scenario resolution). The fixture `tests/fixtures/tared_parity/expected_prices.json` is the Earnie-TarEd golden (`tests/test_tared_slot_prices.py`).
+Every slot price (live and SE) comes from Earnie-TarEd.
 
-House-profile timezone is derived from `land` (`AT`/`DE`/`CH` → IANA) in `house_config/geo_timezone.py` — no `timezonefinder`/`h3`. Run tests with `python -m scripts.run_pytest`, not plain `pytest` (the wrapper is also what the pre-commit hook uses). With `pytest-xdist` (dev extra), `run_pytest` defaults to `-n auto` (multi-CPU) for queued runs and `-n 2` in the fast lane (up to three explicit files or node ids); use `-n 0` for sequential debugging. Directory targets and the full suite wait in a machine-wide test queue (`scripts/suite_queue.py`) so parallel runs do not compete for the CPUs; up to three explicit test files run at once without queueing.
+Run tests with `python -m scripts.run_pytest`, not plain `pytest` (the wrapper is also what the pre-commit hook uses). With `pytest-xdist` (dev extra), `run_pytest` defaults to `-n auto` (multi-CPU) for queued runs and `-n 2` in the fast lane (up to three explicit files or node ids); use `-n 0` for sequential debugging. Directory targets and the full suite wait in a machine-wide test queue (`scripts/suite_queue.py`) so parallel runs do not compete for the CPUs; up to three explicit test files run at once without queueing.
 
 ### Dev Container (optional)
 
@@ -102,7 +102,7 @@ docker manifest inspect ghcr.io/jochentcc/earnie-energy:latest
 
 Before `--push` the build checks the bundled tariff catalog (`share/config/tariffs.json`: schema, example scenario references, DACH completeness); by hand: `python -m scripts.validate_tariffs --check-catalog` (a site file: `--tariffs <path> --check-catalog`). `EARNIE_STRICT_TARIFF_VALIDATE=1` makes `main.py` stop on catalog errors (set in the compose files).
 
-Local test before a NAS deploy: `docker/compose/dev.yml` (local build, same mounts; see *Start Locally (Dev)*). Acceptance on empty volumes: Greenfield stack, [docs/dev/greenfield-dev-stack.md](docs/dev/greenfield-dev-stack.md).
+Local test before a NAS deploy: `docker/compose/dev.yml` (local build, same mounts; see *Start Locally (Dev)*). Acceptance on empty volumes: Greenfield stack, [docs/entwicklung/greenfield-dev-stack.md](docs/entwicklung/greenfield-dev-stack.md).
 
 ### Cycle profiling on the NAS (one-off)
 
@@ -236,7 +236,7 @@ Proxmox: LXC with `nesting=1`/`keyctl=1`, optional `docker/proxmox/bootstrap.sh`
 
 - `config.json` and the other config sidecars are local and gitignored.
 - Persistence root: `EARNIE_ENV_PATH` (default `earnie_env`). Config directory: `EARNIE_CONFIG_PATH` (default `{ENV_PATH}/config`). Runtime data (CSV, JSON, logs): `EARNIE_RUNTIME_PATH` or `{ENV_PATH}/runtime`.
-- Repo-root `config/` and `runtime/` are picked up only when the default `earnie_env` root is in use and `earnie_env/config` / `earnie_env/runtime` do not exist (`runtime_store/persist_paths_base.py`).
+- Repo-root `config/` and `runtime/` are picked up only when the default `earnie_env` root is in use and `earnie_env/config` / `earnie_env/runtime` do not exist.
 
 ### Test CSVs from live `cons_data`
 
@@ -258,42 +258,12 @@ Run a development build in parallel to Prod on the same live inputs without touc
 - Prod must run with `"shadow_feed_enabled": true` in its `local_settings.json`.
 - Optional seed: `python -m scripts.shadow_seed_runtime --from <prod-runtime> --to <shadow-runtime>`.
 - Same-host UI port: `EARNIE_UI_STREAMLIT_PORT` (existing override). The VS Code launch entries "Streamlit app.py (Shadow :8542 …)" and "(Shadow :8543 …)" (`earnie-workspace/.vscode/launch.json`) use 8542 / 8543; 8542 is also the Greenfield daemon host port, so do not run both at once.
-- Debug review of a chart-debug dump: local launch entry "Streamlit app.py (chart_debug_review :8502)" uses 8502 (collides with the Greenfield Docker stack, [`docs/dev/streamlit-ports.md`](docs/dev/streamlit-ports.md)).
+- Debug review of a chart-debug dump: local launch entry "Streamlit app.py (chart_debug_review :8502)" uses 8502 (collides with the Greenfield Docker stack, [`docs/referenz/streamlit-ports.md`](docs/referenz/streamlit-ports.md)).
 - Package trees must never set `EARNIE_SHADOW` (release gate in `release-publish.yml`).
-
-### Shadow gates (which helper to call)
-
-Use exactly one of these — do not invent a fourth gate or mix them up:
-
-| Concern | Gate |
-|---------|------|
-| Backend replay / write block / banner / cycle wait / startup refuse / feed recorder off in Shadow | `runtime_store.shadow.is_shadow_mode()` |
-| Config writers, load-time migration skip, EHAL overlay use (shared feed under `config_dir()` only) | `runtime_store.shadow.is_shadow_config_readonly()` |
-| Setpoint helper invocation so `shadow_writes.jsonl` fills (Shadow ≠ plain silent) | `runtime_store.shadow.hooks.should_invoke_setpoint_writes()` |
-
-Wrong gate examples: using `is_shadow_mode()` for config saves breaks private-env dogfood; collapsing Shadow into plain silent empties would-write logs.
-
-### Shadow transport intercept (R3)
-
-New live HTTP clients that feed the optimizer cycle (hub GET or `ext:*`) must go through [`runtime_store/shadow/transport.py`](runtime_store/shadow/transport.py):
-
-| Helper | Use |
-|--------|-----|
-| `hub_get(replay=…, live=…)` | HA / OpenEMS (and similar) — Shadow replays only; Prod `live` records via `safe_record` |
-| `ext_get(replay=…, live=…, allow_live_fallback=…)` | External APIs — Soft fallback (prices/outdoor) may live-fetch in Shadow **without** recording; PV uses `allow_live_fallback=False` |
-| `safe_record(...)` | Replace ad-hoc try/except wrappers around `record_transport` |
-
-Structure / setup probes (MCP, greenfield, EHAL mapping scan, credential probe) must call `assert_not_shadow_backend` — UI disable alone is not enough. Daemon loop glue lives in `runtime_store.shadow.hooks` (not `runtime_store/main_daemon.py`).
 
 ### Shadow client is not in the release image
 
-The release image ships only the Shadow core that Prod needs to record the feed: `mode`, `feed`, `hooks`, `transport`, `errors`, `superset`. The client modules (`cycle`, `ehal_overlay`, `reader`, `replay`, `startup`, `writes`, plus `ui/shadow_banner.py`) are left out via `.dockerignore`; the list is `CLIENT_FILES` in [`runtime_store/shadow/hooks.py`](runtime_store/shadow/hooks.py).
-
-- Code outside `runtime_store/shadow/` reaches client functions **only** through `runtime_store.shadow.hooks` (`mode`, `errors`, `transport`, `feed` may be imported directly). `ui.shadow_banner` is imported lazily inside an `is_shadow_mode()` branch.
-- `EARNIE_SHADOW=1` on an image without the client refuses to start (`refuse_shadow_startup_or_exit`, `shadow_migration_mode_refusal`); it never runs as Prod.
-- **Dev builds carry the client:** for a `-dev` version in `version.py`, `scripts/build_container.py` passes the client files as `--build-context shadow-client=<dir>`, which replaces the empty `shadow-client` stage of `docker/Dockerfile`. All other versions and the CI images (`release-publish.yml`) build without it.
-- [`tests/test_stripped_release_image.py`](tests/test_stripped_release_image.py) checks `.dockerignore` against the list, scans shipped code for imports of left-out modules, and imports the Prod packages in a subprocess where those modules cannot be imported.
-- The offline replay and regression tools (`runtime_store/recorder_replay.py`, `scripts/run_regression.py`, `scripts/run_regression_r0_study.py`, `scripts/replay_debug_dump.py`) are left out the same way; the cycle recorder and `runtime_store/push_read_replay.py` stay.
+The release image records the feed but does not contain the Shadow client. `EARNIE_SHADOW=1` on such an image refuses to start; it never runs as Prod. Only `scripts/build_container.py` adds the client, and only for a `-dev` version. The offline replay and regression tools are left out the same way.
 
 ## Roadmap
 

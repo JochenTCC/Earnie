@@ -1,4 +1,4 @@
-"""Hausprofil tab: collapsible groups and field order (docs/dev/house-profile-layout.md, stages 1
+"""Hausprofil tab: collapsible groups and field order (internal doc house-profile-layout, stages 1
 and 2)."""
 from __future__ import annotations
 

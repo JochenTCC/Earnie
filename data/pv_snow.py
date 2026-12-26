@@ -1,4 +1,4 @@
-"""PV snow switch: scaled forecast and release check (``docs/dev/pv-snow-switch.md``).
+"""PV snow switch: scaled forecast and release check (internal doc ``pv-snow-switch``).
 
 The factor multiplies the raw per-plane weather forecast in every planning slot; slot 0
 is overwritten with the measured plant PV afterwards (``live_consumption``), as before.

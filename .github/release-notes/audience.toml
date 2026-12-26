@@ -15,7 +15,7 @@ user_doc_paths = ["docs/README.md", "docs/user-manual", "docs/einrichtung", "doc
 # English developer contract inside docs/referenz/ - not an end-user doc.
 user_doc_exclude = ["docs/referenz/ehal.md"]
 
-# Known violations of dev_terms (ratchet, currently empty). Do not add entries; move content to docs/entwicklung/ or docs/dev/.
+# Known violations of dev_terms (ratchet, currently empty). Do not add entries; move content to docs/entwicklung/ or the internal docs.
 docs_allowlist = []
 
 # BASELINE of internal backlog version IDs (2.7.n, 2.+1, ...) per user doc: counts may only shrink.

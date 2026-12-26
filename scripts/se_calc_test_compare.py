@@ -1,7 +1,7 @@
 """Compare SE calc runs: actual cons_data vs Live-ref vs optimized.
 
-Writes docs/dev/done/se-calc-test-results.json and updates the results appendix
-in docs/dev/done/se-calculation-test-plan.md.
+Writes se-calc-test-results.json and se-calc-test-results.md to
+earnie_env/runtime/se_calc_test/.
 
 Example:
   python -m scripts.se_calc_test_compare
@@ -19,7 +19,6 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-_APPENDIX_MARKER = "## Results appendix"
 _TOL_REL = 0.05
 
 
@@ -224,22 +223,14 @@ def _markdown_table(rows: list[dict]) -> str:
     return "\n".join(lines)
 
 
-def _update_plan_appendix(table_md: str, summary_note: str) -> None:
-    from scripts.se_calc_test_common import RESULTS_MD_ANCHOR
-
-    path = RESULTS_MD_ANCHOR
-    text = path.read_text(encoding="utf-8")
-    idx = text.find(_APPENDIX_MARKER)
-    if idx < 0:
-        raise RuntimeError(f"Missing '{_APPENDIX_MARKER}' in {path}")
-    head = text[: idx + len(_APPENDIX_MARKER)]
-    body = (
-        "\n\nFilled by `scripts/se_calc_test_compare.py`.\n\n"
+def _write_results_md(path: Path, table_md: str, summary_note: str) -> None:
+    text = (
+        "# SE calculation test results\n\n"
         f"{summary_note}\n\n"
         f"{table_md}\n\n"
         "Machine-readable: [se-calc-test-results.json](se-calc-test-results.json).\n"
     )
-    path.write_text(head + body, encoding="utf-8")  # NOSONAR pythonsecurity:S8707
+    path.write_text(text, encoding="utf-8", newline="\n")
 
 
 def _summary_note(rows: list[dict]) -> str:
@@ -259,7 +250,7 @@ def main(argv: list[str] | None = None) -> int:
         DEFAULT_YEAR,
         DESCRIPTORS_PATH,
         RESULTS_JSON,
-        RESULTS_MD_ANCHOR,
+        RESULTS_MD,
         SEASONAL_MONTHS,
         load_json,
         parse_months,
@@ -294,10 +285,10 @@ def main(argv: list[str] | None = None) -> int:
     write_json(RESULTS_JSON, payload)
     table = _markdown_table(rows)
     note = _summary_note(rows)
-    _update_plan_appendix(table, note)
+    _write_results_md(RESULTS_MD, table, note)
     print(table)
     print(f"\nWrote {RESULTS_JSON}")
-    print(f"Updated appendix in {RESULTS_MD_ANCHOR}")
+    print(f"Wrote {RESULTS_MD}")
     if payload["summary"]["hard_fail"]:
         return 1
     return 0

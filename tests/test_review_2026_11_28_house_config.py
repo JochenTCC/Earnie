@@ -1,6 +1,6 @@
 """Regression tests for the house_config/ code review of 2026-11-28 (Medium and Low findings).
 
-One block per finding id (see ``docs/dev/code-review-2026-11-28/house_config.md``).
+One block per finding id (see internal doc ``code-review-2026-11-28/house_config``).
 """
 from __future__ import annotations
 

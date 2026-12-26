@@ -16,7 +16,7 @@ In the container and in the venv, `config.json` → `ui.streamlit_port` or the e
 | **8532** | **Greenfield (venv)** | Dev PC (venv) | `python main.py` with `greenfield/config` | `http://localhost:8532` | VS Code "Streamlit app.py (Greenfield :8532)" + "main.py (Greenfield)", or `EARNIE_ENV_PATH=greenfield`, `EARNIE_UI_STREAMLIT_PORT=8532`, `python -m scripts.run_streamlit` |
 | **8503** | **OpenEMS lab (Docker)** | Dev PC / Pi (Docker) | in the `earnie-openems-lab` container (auto-start) | `http://localhost:8503` | `docker/compose/openems-lab.yml` (`8503:8501`); setup: [openems-lab](../einrichtung/openems-lab.md) |
 | **8504** | **Local against NAS data** | Dev PC (venv) | **on the NAS** (in the `earnie-productive` production container) | `http://localhost:8504` | VS Code "Streamlit app.py (NAS :8504)"; reads `config`/`runtime` from the NAS via UNC/SMB; 8503 is the OpenEMS lab |
-| **8534** | **User test environment (venv)** | Dev PC (venv) | none (planning only) | `http://localhost:8534`, this PC only | `python -m scripts.run_user_test --root <folder>`; [setup-assistant-user-test.md](setup-assistant-user-test.md) |
+| **8534** | **User test environment (venv)** | Dev PC (venv) | none (planning only) | `http://localhost:8534`, this PC only | `python -m scripts.run_user_test --root <folder>` |
 | **8506** | **HA + evcc lab (Docker)** | Dev PC / Pi (Docker) | in the `earnie-ha-lab` container (auto-start) | `http://localhost:8506` | `docker/compose/ha-lab.yml` (`8506:8501`); setup: [ha-evcc](../einrichtung/ha-evcc.md) |
 
 > **Note (Home Assistant add-on):** The UI opens primarily via **Ingress** (sidebar or OPEN WEB UI). The host port `8501` is optional. There, nginx forwards requests to Streamlit internally on **8502**.
@@ -40,12 +40,12 @@ Two processes cannot be started in parallel on the **same** host port. This appl
 EARNIE_UI_STREAMLIT_PORT=8503
 ```
 
-The variable overrides `ui.streamlit_port` from `config.json` (see `ui/streamlit_server.py`). The schema default is **8501**.
+The variable overrides `ui.streamlit_port` from `config.json`. The schema default is **8501**.
 
 ## See also
 
 - [Container](../einrichtung/container.md) – deployment on Synology and LoxBerry
 - [Proxmox LXC](../einrichtung/proxmox-lxc.md) – LXC with Docker Compose
 - [VMware Workstation `vctl`](../einrichtung/vmware-vctl.md) – Windows PC without Docker Desktop
-- [Greenfield dev stack](greenfield-dev-stack.md)
+- [Greenfield dev stack](../entwicklung/greenfield-dev-stack.md)
 - [Operation](../einrichtung/betrieb.md) – `main.py` and Streamlit compared

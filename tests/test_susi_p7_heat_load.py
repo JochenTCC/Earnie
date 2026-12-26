@@ -1,6 +1,6 @@
 """SUSI P7 stage 5 — heat-load hint next to the heating power (never written).
 
-Design: docs/dev/susi-p7-cop.md § 6.5.
+Design: internal doc susi-p7-cop § 6.5.
 """
 from __future__ import annotations
 

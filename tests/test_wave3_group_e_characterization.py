@@ -1,6 +1,6 @@
 """Characterization tests for the wave-3 complexity splits, group E (runtime_store).
 
-Inputs -> today's outputs, written before the splits (docs/dev/complexity-gate-15.md § 3.4).
+Inputs -> today's outputs, written before the splits (internal doc complexity-gate-15 § 3.4).
 """
 from __future__ import annotations
 

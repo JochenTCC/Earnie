@@ -1,6 +1,6 @@
 """Heat pump starts and run lengths per day, and the run state the Live plan needs (HeatControl).
 
-Design: docs/dev/heat-control-sg-ready.md § 8.7. A start is a closed slot whose measured mean
+Design: internal doc heat-control-sg-ready § 8.7. A start is a closed slot whose measured mean
 power is above ``HP_RUN_THRESHOLD_KW`` after a slot below it (the definition of the reference
 plant check of 2026-12-11). Earnie's starts and the controller's own count alike: the measured
 power does not tell them apart, and the pulse limit is about the heat pump, not about Earnie.

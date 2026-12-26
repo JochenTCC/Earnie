@@ -4,10 +4,10 @@ Diese Seite zeigt die Themen, an denen Earnie nach der laufenden Version weitere
 
 ## Themen
 
-- **Wärmepumpe und Wärmespeicher:** Earnie soll Wärmepumpe und Heizstab vorausschauend steuern, mit einem Modell aus Speicher und Gebäude und einer Leistungszahl, die von der Außentemperatur abhängt.
+- **Wärmepumpe und Wärmespeicher:** Earnie soll Wärmepumpe und Heizstab vorausschauend steuern.
 - **Leistungsabhängige Netzentgelte:** Earnie soll die monatliche Spitzenleistung selbst planen, statt nur eine vom Benutzer gewählte Grenze einzuhalten.
-- **Prognosen:** Die Prognosen für PV-Ertrag, Grundlast und Strompreis sollen genauer werden, u. a. mit weiteren PV-Prognosequellen und einer Korrektur aus gemessenen Werten.
-- **Einrichtung:** Die Einrichtung soll nur nach den Angaben fragen, die das Ergebnis spürbar beeinflussen. Werte, die Earnie selbst aus den Messdaten erkennen kann, sollen nicht mehr eingegeben werden müssen.
+- **Prognosen:** Die Prognosen für PV-Ertrag, Grundlast und Strompreis sollen genauer werden, u. a. mit weiteren PV-Prognosequellen.
+- **Einrichtung:** Die Einrichtung soll nur nach den Angaben fragen, die das Ergebnis spürbar beeinflussen.
 - **Anlagen mit mehreren Zählern:** Earnie soll Anlagen mit Unterzählern, mehreren Batterien und mehreren Wechselrichtern vollständig abbilden.
 - **Anbindung:** Earnie soll Zustand und Plan auch über MQTT bereitstellen und mehr Geräte über Home Assistant, Loxone und OpenEMS ansteuern.
 - **Bedienung:** Diagramme, Hausprofil und Szenario-Editor sollen übersichtlicher und einfacher zu bedienen werden.

@@ -23,7 +23,7 @@ dependencies = [
     "jsonschema>=4.0.0",
     "cryptography>=42.0.0",
     "zeroconf>=0.130.0",
-    # Tariff library (separate repo, PolyForm Noncommercial); pinned git tag, decision: docs/dev/tared-integration.md.
+    # Tariff library (separate repo, PolyForm Noncommercial); pinned git tag, decision: internal doc tared-integration.
     # Source archive, so wheel-only installs need --no-binary=earnie-tared.
     "earnie-tared[ui] @ https://github.com/JochenTCC/Earnie-TarEd/archive/refs/tags/v0.1.20.zip",
     # Holiday regions for the house profile (same calendar Earnie-TarEd prices with; Earnie-TarEd P1).
@@ -108,7 +108,7 @@ markers = [
     "test_health_protected: Nie automatisch als Review-Kandidat markieren",
     "apptest: Streamlit-AppTest UI-Smoketest (rendert echte Seiten headless)",
     "ha_container: Needs a running HA testbed (scripts.ha_testbed); skipped unless HA_TESTBED_TOKEN is set, not part of the quality gate",
-    "regression: Release golden-master suite (deselected by default; see docs/workflow/regression-suite.md)",
+    "regression: Release golden-master suite (deselected by default; see internal doc regression-suite)",
     "e2e: Playwright smoke tests against a real streamlit server (deselected by default; run with -m e2e, needs `playwright install chromium`)",
 ]
 

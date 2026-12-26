@@ -2,7 +2,7 @@
 
 ``share/config/tariffs.json`` and ``share/config/grid_fees.json`` get corrections and the
 monthly rows of the reference curves, but no new entries: new tariffs and grid areas reach
-users only through Earnie-TarEd's catalog channel (``docs/dev/tared-integration.md`` § P8).
+users only through Earnie-TarEd's catalog channel (internal doc ``tared-integration`` § P8).
 Removing an entry (an ended product) is allowed; adding one is not.
 """
 from __future__ import annotations

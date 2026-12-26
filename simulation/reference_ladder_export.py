@@ -1,10 +1,10 @@
 """Study export of the reference ladder: L0–L3 per day and scenario, rule sensitivity.
 
-Spec: ``docs/dev/rule-based-reference.md`` §§ 4.7, 5. Reads a finished SE run (series file and
+Spec: internal doc ``rule-based-reference`` §§ 4.7, 5. Reads a finished SE run (series file and
 log). ``l*_eur`` is booked electricity without fixed fees, ``l*_fuel_eur`` the fuel from the log's
 ``heat_fuel`` block, ``l*_total_eur`` both; only ``*_with_fuel_*`` compares a saving including
 fuel. L3 plans with perfect foresight (spec O1), so L2 − L3 is an upper bound. A second run in
-forecast mode gives the other end of the range (``docs/dev/se-forecast-mode.md`` § 4): the
+forecast mode gives the other end of the range (internal doc ``se-forecast-mode`` § 4): the
 ``*_forecast`` columns.
 """
 from __future__ import annotations

@@ -1,4 +1,4 @@
-"""Einrichtung: the setup assistant (epic SetupAssistant, design docs/dev/setup-assistant.md).
+"""Einrichtung: the setup assistant (epic SetupAssistant, design internal doc setup-assistant).
 
 A rule-based interview in steps; the last step shows the proposal with the origin of every
 value, and „Übernehmen“ writes house profile, components and the Ist-Szenario in one go

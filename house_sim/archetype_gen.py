@@ -6,7 +6,7 @@ From the activated ``ehal_bindings`` keys of ``house_profiles.json`` +
 ``pv_series.json``) plus ``placeholders.json`` (``ehal_id`` → ``entity_id``, the
 single source for filling the carrier YAML) and ``meta.json``.
 
-Design (docs/dev/ha-contract-testbed.md §3b):
+Design (internal doc ha-contract-testbed §3b):
 
 * Physics looks up *flat* field names; the generator emits flat keys for the
   physical subset, so ``house_sim/core`` stays untouched and ``ehal``-free.

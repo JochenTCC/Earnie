@@ -16,8 +16,8 @@ WORK_ROOT = DEFAULT_ENV / "runtime" / "se_calc_test"
 CELLS_DIR = WORK_ROOT / "cells"
 RUNS_DIR = WORK_ROOT / "runs"
 DESCRIPTORS_PATH = WORK_ROOT / "matrix_descriptors.json"
-RESULTS_JSON = ROOT / "docs" / "dev" / "done" / "se-calc-test-results.json"
-RESULTS_MD_ANCHOR = ROOT / "docs" / "dev" / "done" / "se-calculation-test-plan.md"
+RESULTS_JSON = WORK_ROOT / "se-calc-test-results.json"
+RESULTS_MD = WORK_ROOT / "se-calc-test-results.md"
 
 SEASONAL_MONTHS = (1, 4, 7, 10)
 DEFAULT_YEAR = 2025

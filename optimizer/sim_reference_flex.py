@@ -1,7 +1,7 @@
 """Reference flex of the baseline: L1 shaped profile and L2 rule-based timing.
 
 Split out of ``optimizer.sim_baseline`` (still re-exported there). Spec
-``docs/dev/rule-based-reference.md``.
+internal doc ``rule-based-reference``.
 """
 from __future__ import annotations
 
@@ -639,7 +639,7 @@ def build_rule_based_flex_kw_per_hour(
 ) -> RuleBasedFlex:
     """L2: standard rules move the energy of the L1 profile, the total per consumer stays exact.
 
-    Spec ``docs/dev/rule-based-reference.md`` § 4. ``price_series``: end-customer price per
+    Spec internal doc ``rule-based-reference`` § 4. ``price_series``: end-customer price per
     slot, up to the last published day-ahead day of the book's last slot or the end of the
     data. An EV waits for the surplus or its deadline; other consumers equal
     ``build_shaped_flex_kw_per_slot`` when no rule fires. ``surplus_rods`` come last in a slot

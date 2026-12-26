@@ -565,9 +565,9 @@ def simulate_horizon(
     [flex_book_start, flex_book_start + flex_book_hours).
     soc_hold_*: optional hard SoC equality (SE SA₁ carry-in); survives disable_horizon_soc_anchor.
     booking_matrix: SE forecast mode, the MILP plans on ``optimization_matrix`` and the schedule
-    is applied to these actual rows (open-loop only; ``docs/dev/se-forecast-mode.md``).
+    is applied to these actual rows (open-loop only; internal doc ``se-forecast-mode``).
     import_caps: SE import limit per matrix slot. A re-solve inside the matrix keeps these limits
-    and does not lift them by what it already booked (``docs/dev/max-power-tariff-plan.md``, P4).
+    and does not lift them by what it already booked (internal doc ``max-power-tariff-plan``, P4).
     horizon_schedule: Live Chart 1, the control solve's plan (``milp_plan["horizon_schedule"]``)
     on its own prepared matrix. The run applies it slot by slot and never solves: no refill, no
     flex cap, no forced grid recharge at the horizon end, no second standby relief. A plan

@@ -33,7 +33,7 @@ DEFAULT_LIVE_BIAS_LOOKBACK_HOURS = 48
 DEFAULT_LIVE_BIAS_CAP_CENT = 12.0
 MIN_LIVE_BIAS_SAMPLES = 6
 # Seam: the first predicted slot starts at the residual of the last known hours, which decays
-# linearly into the rolling bias (backtest 2026-03..11 in docs/dev/price-forecast-seam.md).
+# linearly into the rolling bias (backtest 2026-03..11 in internal doc price-forecast-seam).
 DEFAULT_LIVE_BIAS_SEAM_HOURS = 2
 DEFAULT_LIVE_BIAS_SEAM_DECAY_HOURS = 8.0
 DEFAULT_MODEL_PATH = Path("share/data/price_model_coefficients.json")

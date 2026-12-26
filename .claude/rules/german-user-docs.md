@@ -20,9 +20,9 @@ End-user documentation is **German**. Do not translate it to English unless the 
 | `docs/ui/` | Streamlit-Oberfläche, Charts, Betrieb |
 | `docs/referenz/` | Reference tables (Loxone signals, abbreviations, tariff sources, OeMAG) — **English**, see exceptions |
 
-**Not user docs:** `docs/workflow/` (Entwickler-Abläufe, English), `docs/entwicklung/` (Entwickler-Betrieb, z. B. Shadow-Modus), `docs/dev/` (working notes, drafts; `docs/dev/done/` = finished/historical — excluded from doc reviews and the quality gate), `Backlog*.md`. Root `README.md` is the public landing (German prose OK; keep in sync with user docs when facts change).
+**Not user docs:** `docs/workflow/` (Entwickler-Abläufe, English), `docs/entwicklung/` (Entwickler-Betrieb, Lab-Stacks), `Backlog*.md`. Root `README.md` is the public landing (German prose OK; keep in sync with user docs when facts change).
 
-**New developer and design documents** (specs, plans, research, lab setups) go to `docs/dev/` and are written in **English**. Finished ones move to `docs/dev/done/`.
+**Design and method documents** (specs, plans, research, reasons behind code) are not kept in this repository, see `docs-separation.md`. The same rule says what a user doc may contain.
 
 ## When editing or adding user docs
 
@@ -37,11 +37,11 @@ End-user documentation is **German**. Do not translate it to English unless the 
 - Do **not** silently anglicize whole sections or migrate user docs to English.
 - **`docs/referenz/`** — all reference pages are **English** (decided 2026-11-25, maintainer). `docs/referenz/ehal.md` is the English developer contract (EHAL), not a user doc. Links from German user docs into `docs/referenz/` are marked "(auf Englisch)".
 - **`docs/ui/ehal-com.md`** — intentionally **English** (operator deep-dive / field tables). Do not translate to German unless the user asks.
-- **HouseSim** (`docs/dev/house-sim.md`, `house_sim/`) — internal lab/dev only. Do not add to the German Anwender-TOC under Einrichtung; keep under Entwickler-Specs.
+- **HouseSim** (`house_sim/`) — internal lab/dev only. Do not describe it in user docs.
 
 ## Internal (`[dev]`) features
 
-Features marked `[dev]` in the backlog (Shadow Mode, HouseSim, test/analysis tooling) must **not** be described in user docs. Put such content under `docs/dev/` (English: lab setups, HouseSim, Shadow Mode, design docs, drafts), `docs/workflow/` (English, maintained process docs) or, for developer operations, `docs/entwicklung/` (German). `[qual]` items may get at most a short note. `tests/test_user_docs_audience.py` checks `dev_terms` from `.github/release-notes/audience.toml`; its `docs_allowlist` is a shrinking baseline — never add to it.
+Features marked `[dev]` in the backlog (Shadow Mode, HouseSim, test/analysis tooling) must **not** be described in user docs. Setup of labs and dev stacks goes to `docs/entwicklung/`, maintained process docs to `docs/workflow/` (English), designs and methods to the internal docs (`docs-separation.md`). `[qual]` items may get at most a short note. `tests/test_user_docs_audience.py` checks `dev_terms` from `.github/release-notes/audience.toml`; its `docs_allowlist` is a shrinking baseline — never add to it.
 
 ## No internal backlog version IDs
 
@@ -53,4 +53,4 @@ User docs describe how Earnie works **now**. No history and no diff to an old st
 
 Exceptions: the migration chapter in `docs/einrichtung/betrieb.md` (it describes old → new by nature), and hints a user with an old configuration still needs, phrased as a current condition ("Hat eine ältere `grid_fees.json` noch kein Feld `regions`, …").
 
-Links from user docs into `docs/dev/` or `docs/dev/done/` stay but are marked, e.g. "(Entwickler-Doku)", "(Entwickler-Doku auf Englisch)" or "(Lab-Anleitung)".
+User docs never link to internal docs. Links to `docs/entwicklung/` are marked, e.g. "(Entwickler-Doku auf Englisch)".

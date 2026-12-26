@@ -1,6 +1,6 @@
 """Heating-system catalog ``heating_systems[]`` in components.json (SUSI P1 follow-up).
 
-Design: ``docs/dev/heating-system-variants.md``. One entry holds the heat generation of a
+Design: internal doc ``heating-system-variants``. One entry holds the heat generation of a
 ``thermal_annual`` consumer::
 
     {"id": "heating_haus", "label": "Wärmepumpe Luft",
@@ -14,7 +14,7 @@ Design: ``docs/dev/heating-system-variants.md``. One entry holds the heat genera
 sources (heat pump, direct electric), the only ones the MILP plans.
 ``heating_surface_w_per_m2`` (heat pumps only, required) is the heating-surface power at the
 design outdoor temperature; it gives the flow temperature of the COP curve (SUSI P7,
-``docs/dev/susi-p7-cop.md``).
+internal doc ``susi-p7-cop``).
 
 The consumer keeps the building demand and stores only ``heating_system_id`` (its reference
 system = the installed one, used by Live and for the baseload). The house-profile loader

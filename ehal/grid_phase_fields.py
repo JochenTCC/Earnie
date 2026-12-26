@@ -9,7 +9,7 @@ Not part of the public mapping catalog: the fields live in their own role file
 ``ehal.signal_catalog`` does not offer them. Activation is the UI mode key
 ``device_detection`` in ``EARNIE_UI_MODES`` (``runtime_store.env_vars``).
 
-Units / signs (EHAL wire, see ``docs/dev/nilm-grid-phase-logging.md``):
+Units / signs (EHAL wire, see internal doc ``nilm-grid-phase-logging``):
 
 * ``sens_grid_voltage_l{1,2,3}`` — V, line-to-neutral
 * ``sens_grid_current_l{1,2,3}`` — A, as delivered by the meter

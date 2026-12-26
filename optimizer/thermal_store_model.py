@@ -1,6 +1,6 @@
 """One linear store level inside the MILP, shared by Live and the SE (HeatControl P4).
 
-Design: docs/dev/heat-control-sg-ready.md § 8.1, § 8.4 (O1: inside the MILP) and § 8.6.
+Design: internal doc heat-control-sg-ready § 8.1, § 8.4 (O1: inside the MILP) and § 8.6.
 
 Per slot ``t`` of the book the level ``x`` [kWh] follows
 

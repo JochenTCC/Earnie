@@ -1,11 +1,11 @@
 # Wärmespeicher: äquivalente Temperatur `T_eq` (Schichtspeicher → Earnie)
 
-Earnie bildet den Wärmespeicher als **Einknoten-Modell** ab: eine Temperatur, ein Volumen. Viele Warmwasser- und Pufferspeicher sind dagegen **Schichtspeicher** mit mehreren Temperaturfühlern, typisch drei oder vier in unterschiedlicher Höhe. Für den Live-Vergleich und die spätere Adaptation muss das Smart Home deshalb **eine** Temperatur liefern, die denselben **Wärmeinhalt** wie der geschichtete Speicher abbildet.
+Earnie rechnet beim Wärmespeicher mit **einer** Temperatur und einem Volumen. Viele Warmwasser- und Pufferspeicher sind dagegen **Schichtspeicher** mit mehreren Temperaturfühlern, typisch drei oder vier in unterschiedlicher Höhe. Das Smart Home muss deshalb **eine** Temperatur liefern, die denselben **Wärmeinhalt** wie der geschichtete Speicher abbildet.
 
-Entwickler-Kontext: [thermals-p2.md](../dev/done/thermals-p2.md) (Abschnitt *Stratified store → T_eq*).
+
 ## Physik (kurz)
 
-Die Wärmekapazität ergibt sich aus dem konfigurierten Volumen (wie im Code):
+Die Wärmekapazität ergibt sich aus dem konfigurierten Volumen:
 
 ```text
 C [kWh/K] = (V_liter / 1000) × 1.163
@@ -37,7 +37,7 @@ T_eq = w1·T1 + … + wn·Tn        # drei Sensoren: w1·T1 + w2·T2 + w3·T3
 
 Die **Endschichten** reichen bis zum Boden bzw. Deckel: Der äußerste Fühler steht für die gesamte Schicht bis zum Speicherende. Sitzt der oberste Fühler deutlich unter dem Deckel (oder der unterste deutlich über dem Boden), gehen diese Endschichten mit ihrem vollen Volumenanteil in die Gewichte ein. Bei nur drei Fühlern sind die Gewichte daher meist **ungleich**.
 
-Ungeeignet als `T_eq` sind: nur der Obenfühler, nur der Untenfühler, Min/Max oder der Sollwert. Der Obenfühler bleibt für Komfort und WW-Bereitschaft sinnvoll, taugt aber nicht als Energiezustand für das RC-Modell.
+Ungeeignet als `T_eq` sind: nur der Obenfühler, nur der Untenfühler, Min/Max oder der Sollwert. Der Obenfühler bleibt für Komfort und WW-Bereitschaft sinnvoll, taugt aber nicht als Maß für den Wärmeinhalt.
 
 ## Earnie-Anschluss (Live)
 
@@ -46,14 +46,14 @@ Ungeeignet als `T_eq` sind: nur der Obenfühler, nur der Untenfühler, Min/Max o
 | Äquivalente Speichertemperatur `T_eq` | `sens_temperature_heat_storage` auf dem `thermal_annual`-Consumer | `Earnie_Waermespeicher_Temp_eq` |
 | Unterster Fühler `T_low` | `sens_temperature_heat_storage_low` auf dem `thermal_annual`-Consumer | `Earnie_Waermespeicher_Temp_low` |
 
-- **`T_eq`:** RC-Zustand und Open-Loop-Boden für Live (fehlt der Wert, greift der Fallback `setpoint_c`). Earnie speichert daraus je Live-Zyklus `Q_meas = C × T_eq` in `optimization_history.jsonl`.
-- **`T_low`:** Rohwert des untersten Fühlers, den Earnie nicht in `T_eq` umrechnet. Die Regelung schaltet die WP typischerweise nach diesem Fühler. Earnie plant den Speicher deshalb am unteren Fühler: Speicherstand, Pflichtenergie, Ladespielraum und Ladeziel beginnen bei `T_low`. Die Schichtung `T_eq − T_low` des aktuellen Zyklus gilt über den ganzen Horizont. Ein Start ist fällig, wenn `T_low` unter `setpoint − tolerance` fallen würde. Als Pflichtenergie rechnet Earnie eine Ladung, bis `T_low` den Sollwert erreicht. Liegt `T_low` schon jetzt unter der Band-Untergrenze, erzwingt Live sofort WP-AN. Der Wärmeinhalt (`Q_meas`, `Q_sim`) bleibt auf `T_eq`. Fehlt das Binding oder `T_eq`, plant Earnie ohne Schichtung mit `T_eq`. Einen unplausiblen `T_low` (unter 0 °C oder über 95 °C) verwirft Earnie mit einer Warnung im Log und plant dann ebenfalls mit `T_eq`. Das Live-Log zeigt `Ist` (T_eq), `T_low` und `Schichtung`.
+- **`T_eq`:** Ausgangswert der Planung im Live-Betrieb. Fehlt er, rechnet Earnie mit dem Sollwert `setpoint_c`.
+- **`T_low`:** Rohwert des untersten Fühlers. Die Regelung schaltet die WP typischerweise nach diesem Fühler. Earnie richtet deshalb Start und Ladung nach `T_low`: Die WP startet, bevor `T_low` unter `setpoint − tolerance` fällt, und lädt mindestens bis zum Sollwert. Liegt `T_low` schon jetzt darunter, schaltet Earnie die WP sofort ein. Ohne Zuordnung plant Earnie nur mit `T_eq`. Einen unplausiblen `T_low` (unter 0 °C oder über 95 °C) verwirft Earnie mit einer Warnung im Log und plant dann ebenfalls mit `T_eq`. Das Live-Log zeigt `Ist` (T_eq), `T_low` und `Schichtung`.
 - **Band der Regelung:** Earnie nimmt an, dass die Regelung unter `setpoint − tolerance` am unteren Fühler einschaltet und über `setpoint + tolerance` ausschaltet. Die Schaltdifferenzen der Regelung entsprechend einstellen, z. B. bei einer TA-Heizungsanforderung Diff-Ein `−tolerance` und Diff-Aus `+tolerance`.
 
-**Chart:** Unter **Betrieb → Analyse Verbrauch & Kosten** erscheint ein Chart **Wärmeinhalt** (kWh) für das gewählte 7- oder 28-Tage-Fenster. Die Daten stammen aus `thermal_observability` in `optimization_history.jsonl`.
+**Chart:** Unter **Betrieb → Analyse Verbrauch & Kosten** erscheint ein Chart **Wärmeinhalt** (kWh) für das gewählte 7- oder 28-Tage-Fenster.
 
-- **Linien:** Live-Sim `Q_sim` durchgezogen, Ist `Q_meas` gestrichelt.
-- **Prognose-Fächer:** Zusätzlich zeigt der Chart die **letzten 12 stündlichen Q-Prognosen** (`horizon_q_sim_kwh`, Wärmespeicher und Pools). Alle Linien teilen den größten gemeinsamen Horizont, maximal 24 h.
+- **Linien:** Rechnung `Q_sim` durchgezogen, Messung `Q_meas` (aus `T_eq`) gestrichelt.
+- **Prognose-Fächer:** Zusätzlich zeigt der Chart die **letzten 12 stündlichen Prognosen** des Wärmeinhalts, maximal 24 h.
 - **Ohne Historie:** Statt des Charts erscheint ein Hinweis.
 - **Hauskonfigurator:** Unter Stündlicher Verlauf bleibt nur die Modell-Temperatur (°C), dort gibt es kein Wärmeinhalt-Chart.
 
@@ -110,9 +110,9 @@ mit `Σ w_i = 1`.
 - **Einheit:** Alle Eingänge in °C und ohne Offset-Fehler.
 - **Anzeige:** Optional `T_oben` zusätzlich für Anzeige und WW-Logik behalten, getrennt von `T_eq`.
 
-## Parameteridentifikation der Gewichte `w_i`
+## Gewichte `w_i` bestimmen
 
-Ziel: `T_eq` so wählen, dass `Q = C(V_config) · T_eq` den realen Wärmeinhalt möglichst gut trifft. Das ist für den Chart und die spätere Adaptation von `U` wichtig.
+Ziel: `T_eq` so wählen, dass `Q = C(V_config) · T_eq` den realen Wärmeinhalt möglichst gut trifft. Davon hängen die Planung und der Chart ab.
 
 ### Schritt A – Geometrie zuerst (ohne Messung)
 
@@ -148,10 +148,6 @@ Dieser Schritt lohnt sich, wenn die Geometrie unsicher oder der Querschnitt nich
 4. **Mit Earnie vergleichen:** Mit dem in Earnie konfigurierten `volume_liters` ist `C` fest. Den Vergleich zeigt der Chart **Wärmeinhalt** (`Q_sim` vs. `Q_meas`) unter **Analyse Verbrauch & Kosten**.
 5. **Abweichung deuten:** Liegt `Q_meas` bei gleicher Dynamik systematisch **über** dem plausiblen Modell, effektives Volumen bzw. C oder die Gewichte prüfen (zu viel Gewicht auf der heißen Oberschicht). Liegt es systematisch **darunter**, ist zu viel Gewicht auf der kalten Unterschicht oder das Volumen zu klein.
 6. **Behutsam nachstellen:** Gewichte nur in kleinen Schritten ändern (z. B. ±0,05) und die Summe bei 1 halten. Volumen und alle `w_i` nicht gleichzeitig „frei“ verändern.
-
-### Schritt C – Was die Adaptation später übernimmt
-
-Die Adaptation der thermischen Parameter passt in erster Linie die Verluste (`heat_loss_kw_per_k`) und ggf. das effektive C an `Q_meas` aus **diesem** `T_eq` an. Falsche Schichtgewichte verzerren `Q_meas` und damit auch die Adaptation. Die Gewichte deshalb einmalig sorgfältig setzen (Schritt A und B), statt sie der Adaptation zu überlassen.
 
 ## Kurz-Checkliste
 

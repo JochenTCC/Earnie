@@ -1,6 +1,6 @@
 """SUSI P7 stage 4 — Live: heat pumps without own COP points plan with the scaled default curve.
 
-Design: docs/dev/susi-p7-cop.md § 6.4 (D3: the default curve never opens the band above the
+Design: internal doc susi-p7-cop § 6.4 (D3: the default curve never opens the band above the
 setpoint or the forced charge of SG-Ready state 4).
 """
 from __future__ import annotations

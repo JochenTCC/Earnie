@@ -1,4 +1,4 @@
-"""Savings ledger daemon hook (Ledger P5, spec ``docs/dev/savings-ledger.md`` § 4).
+"""Savings ledger daemon hook (Ledger P5, spec internal doc ``savings-ledger`` § 4).
 
 ``main.py`` calls ``on_cycle`` once per cycle, after the cycle's log entry is
 written. Per call: book the slot whose ``closed_interval`` this cycle finalised

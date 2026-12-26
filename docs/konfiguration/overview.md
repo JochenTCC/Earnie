@@ -31,7 +31,7 @@ Damit zeigen Cursor und VS Code für viele Felder **Hover-Beschreibungen** aus [
 | `earnie_env/config/backtesting_scenarios.json` | **Alle** Szenarien (Live und Varianten) im einheitlichen `settings`-Format |
 | `scenario_explorer_conf` | Szenario-Explorer / Backtesting: `cons_data.csv` und Preisquelle; der Zeitraum ergibt sich aus den Monaten in `cons_data` |
 | `appliance_recommendation` | Globale Sterne und Schwellen für manuelle Geräte (keine Geräte-Definitionen) |
-| `planning_horizon` | MILP-Horizont (`sunrise_window` für Live) |
+| `planning_horizon` | Planungshorizont (`sunrise_window` für Live) |
 
 Vorlage für Szenarien: [`backtesting_scenarios.example.json`](../../share/config/backtesting_scenarios.example.json).
 
@@ -39,7 +39,7 @@ Vorlage für Szenarien: [`backtesting_scenarios.example.json`](../../share/confi
 
 - **Auswahl:** `live_scenario_id` in `config.json` legt das Ist-Szenario fest (Default-ID: `live`). Es bildet das Haus ab, wie es heute ist; im Szenario-Explorer heißt dasselbe Szenario **Referenz-Szenario** (mit gemessenen CSV-Daten im Hausprofil: **vermessenes Referenz-Szenario**).
 - **Format:** `backtesting_scenarios.json` enthält **alle** Szenarien im gleichen Format: `id`, `label` und `settings`. Die `settings` enthalten Entitäts-Referenzen oder, für Was-wäre-wenn-Varianten, flache Parameter.
-- **Gemeinsame Auflösung:** Der Live-Betrieb (`main.py`, Modus **Sunset-2-Sunset**) und der **Szenario-Explorer** lösen dasselbe Ist-Szenario über [`house_config/scenario_resolution.py`](../../house_config/scenario_resolution.py) auf.
+- **Gemeinsame Auflösung:** Der Live-Betrieb (`main.py`, Modus **Sunset-2-Sunset**) und der **Szenario-Explorer** verwenden dasselbe Ist-Szenario mit denselben Werten.
 - **Weitere Szenarien:** Zusätzliche Einträge in derselben Datei dienen nur dem Vergleich im Szenario-Explorer. Den Produktivbetrieb ändern sie nicht.
 
 ## `scenario_explorer_conf`

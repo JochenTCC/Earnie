@@ -1,6 +1,6 @@
 """Cockpit inputs E1–E4: file format and rule D4 „last writer wins“ (Cockpit P3).
 
-Design: docs/dev/cockpit-inputs.md. Fixed clocks, no Streamlit, no backend.
+Design: internal doc cockpit-inputs. Fixed clocks, no Streamlit, no backend.
 """
 from __future__ import annotations
 

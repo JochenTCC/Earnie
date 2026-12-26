@@ -1,6 +1,6 @@
 """Heat-load hint for the heating power of a house (SUSI P7 stage 5).
 
-Design: docs/dev/susi-p7-cop.md § 6.5. The Heizrechner rule of thumb::
+Design: internal doc susi-p7-cop § 6.5. The Heizrechner rule of thumb::
 
     heat load [kW] = annual space heat × (20 °C − design outdoor temperature)
                      / (HGT 20/12 × 24 h)  +  0.6 kW per person

@@ -1,6 +1,6 @@
 """Reserve P2: the virtual reserve is held per slot only where it pays (price-aware floor).
 
-Spec: ``docs/dev/virtual-reserve-price-aware.md`` § Design 2. The reserve pays in slot ``t`` when
+Spec: internal doc ``virtual-reserve-price-aware`` § Design 2. The reserve pays in slot ``t`` when
 ``price[t] > fill_price / efficiency**2 + hold cost``; the fill price is the cheapest slot
 before ``t`` or the persisted fill basis of energy already stored.
 

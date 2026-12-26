@@ -2,7 +2,7 @@
 
 Pin today's behaviour of ``cop_curve_from_points``, ``_add_soc_anchor_constraints``, the
 standby powerstation helpers and the target resolvers in ``optimizer.targets`` before and
-after their split into helpers (docs/dev/complexity-gate-15.md § 3.4).
+after their split into helpers (internal doc complexity-gate-15 § 3.4).
 """
 from __future__ import annotations
 

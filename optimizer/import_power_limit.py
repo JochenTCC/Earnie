@@ -1,7 +1,7 @@
 """Import limit per slot for the max-power tariff: the cap, the ratchet and the active months.
 
 Pure except for ``import_caps_from_params``, which asks the grid area which months have a capacity
-charge. Plan: ``docs/dev/max-power-tariff-plan.md`` (P3, decisions D3 and D4).
+charge. Plan: internal doc ``max-power-tariff-plan`` (P3, decisions D3 and D4).
 """
 from __future__ import annotations
 

@@ -214,9 +214,8 @@ Standardverzeichnis: `earnie_env/runtime/`. Es lässt sich mit `EARNIE_RUNTIME_P
 | `tared_market/market_<zone>.json` | Cache der Live-Day-Ahead-Preise (QH, letzte 7 Tage bis morgen; Zone z. B. `AT`; Quelle ENTSO-E, Energy-Charts oder aWATTar). Deckt er das erwartete Fenster ab, fragt Earnie keine Quelle. Eine Datei `live_day_ahead_<zone>.json` liest Earnie nicht; sie kann gelöscht werden. |
 | `tared_market/market_archive/<zone>/` | Monats-Cache der Börsenpreise für Szenario-Explorer und Backtesting (`JJJJ-MM.json`, Quelle Energy-Charts). Abgeschlossene Monate werden nicht erneut abgefragt; löschen erzwingt einen neuen Abruf. |
 | `local_settings.json`           | Lokale Betriebseinstellungen, z. B. `silent_mode` (auch über die Seite **Optimierer-Dienst**) und die Cycle-Recorder-Schlüssel `recorder_enabled` / `recorder_retention_days`. |
-| `recorder/`                     | Cycle-Recorder-Ringpuffer (`cycles_YYYY-MM-DD.jsonl.gz`, Config-Snapshots unter `configs/`). Enthält Lastprofile für die Regression; bleibt lokal und ist standardmäßig an. |
-| `timing/`                       | Optional: Phasen-Zeiten des Live-Zyklus (`cycles.jsonl`). Nur bei `EARNIE_CYCLE_TIMING=1`. |
-| `profile/`                      | Optional: `cProfile`-Dumps (`cycle_*.prof`, `*_top30.txt`). Nur bei `EARNIE_CYCLE_PROFILE=1`, und nur kurz aktiv lassen. |
+| `recorder/`                     | Cycle-Recorder-Ringpuffer (`cycles_YYYY-MM-DD.jsonl.gz`, Config-Snapshots unter `configs/`). Enthält Lastprofile; bleibt lokal und ist standardmäßig an. |
+| `timing/`, `profile/`           | Optional: Laufzeit-Messung für Entwickler, siehe [DEVELOPER.md](../../DEVELOPER.md#cycle-profiling-on-the-nas-one-off) (auf Englisch). |
 | `appliance_schedules.json`      | Geplante Laufzeiten manueller Geräte.                                                        |
 | `powerstation_reserves.json`    | Reserve-Zustand virtueller/physischer Powerstations (stored/target kWh, Trigger).            |
 | `ev_assignments.json`           | Zuordnung Auto ↔ Wallbox bei dynamischer Wallbox-Zuordnung, mit Beleg; vom Optimierer-Dienst bei jeder Änderung geschrieben. Nur Anzeige und Protokoll: Nach einem Neustart beginnt jede Zuordnung von vorn. |
@@ -228,78 +227,37 @@ Standardverzeichnis: `earnie_env/runtime/`. Es lässt sich mit `EARNIE_RUNTIME_P
 
 Die App liest diese Dateien **read-only** für Panels und Abgleich.
 
-### Live-Zyklus-Profiling (optional)
-
-Earnie kann die Phasen-Zeiten und optional Aufruf-Profile des Optimierungszyklus (`main.py`) aufzeichnen. Daraus lässt sich ablesen, wo ein Lauf Zeit verliert. **Standard: aus** (kein Zusatzaufwand, keine Dateien).
-
-| Variable | Wirkung |
-| -------- | ------- |
-| `EARNIE_CYCLE_TIMING=1` | Pro Zyklus eine Zeile in `runtime/timing/cycles.jsonl` plus eine INFO-Zeile in `earnie.log`. Phasen: `prices_matrix`, `ehal_read`, `prepare`, `milp_live`, `writes`, `savings`, ggf. `savings_*`, `persist`, `total`. |
-| `EARNIE_CYCLE_PROFILE=1` | Zusätzlich `cProfile` → `runtime/profile/cycle_<slot>.prof` und Top-30-Text. **Nur 1–2 Zyklen** laufen lassen, danach die Variable entfernen. |
-
-Lokale Auswertung (nach dem Kopieren von `timing/` von der NAS):
-
-```powershell
-python -m scripts.summarize_cycle_timing earnie_env/runtime/timing/cycles.jsonl
-```
-
-Einmaliger Test auf der NAS (lokales Image, Compose-Env): siehe [DEVELOPER.md – Cycle profiling on the NAS](../../DEVELOPER.md#cycle-profiling-on-the-nas-one-off) (Entwickler-Doku auf Englisch).
-
 ### Zyklus-Pünktlichkeit und Vorlauf (immer aktiv)
 
-Earnie schreibt die Sollwerte für eine Viertelstunde genau zu deren Beginn, **nie früher**. Das sind die Zeitpunkte `hh:00`, `:15`, `:30` und `:45`, also der Takt der 15-Minuten-Strompreise. Dafür startet der reguläre Optimierungslauf etwas vor dem Takt (**Vorlauf**). Er rechnet schon für die kommende Viertelstunde und wartet mit dem Schreiben bis zum Takt.
+Earnie schreibt die Sollwerte für eine Viertelstunde genau zu deren Beginn, **nie früher**. Das sind die Zeitpunkte `hh:00`, `:15`, `:30` und `:45`, also der Takt der 15-Minuten-Strompreise. Dafür startet der reguläre Optimierungslauf etwas vor dem Takt (**Vorlauf**, 15 bis 90 s) und wartet mit dem Schreiben bis zum Takt. Den Vorlauf passt Earnie selbst an die Geschwindigkeit des Geräts an.
 
-- **Vorlauf automatisch:** Earnie misst, wie lange die Läufe bis zum fertigen Plan brauchen. Als Vorlauf dient der **Median** der letzten 96 regulären Läufe (ein Tag).
-  - Der erste Lauf nach einem Prozessstart (`cold_start`) zählt nicht mit. Er enthält den Import und das Nachladen des Stromarchivs.
-  - So ist der Plan im Mittel möglichst genau zum Takt fertig. Ist er lange vorher fertig, wären die zugrunde liegenden Messwerte alt. Ist er erst danach fertig, laufen so lange die alten Sollwerte weiter.
-- **Grenzen:** Der Vorlauf beträgt mindestens **15 s** und höchstens **90 s**. Der Lauf startet also frühestens 90 s und spätestens 15 s vor dem Takt. Ohne Messwerte (neue Hardware, < 8 Läufe) gilt 60 s.
-- **Warnungen in `earnie.log`:**
-  - *„Vorlauf-Schätzung … > 90 s — Start wird nicht weiter vorverlegt“*: Die Läufe sind auf dieser Hardware zu langsam. Sollwerte kommen dann oft zu spät.
-  - *„Plan für … s nach dem Takt fertig (> 90 s)“*: Ein einzelner Lauf war mehr als 90 s zu spät. Kürzere Verspätungen stehen mit demselben Text nur als Info im Log.
 - **Ohne Vorlauf** laufen:
   - der erste Lauf nach dem Start,
   - außerplanmäßige Läufe (`Earnie_Request_Optimize`), die sofort schreiben,
   - der Betrieb mit `EARNIE_EARLY_START=off` (siehe [Umgebungsvariablen](#umgebungsvariablen-optional)).
 
   Ein `Earnie_Request_Optimize` während der Wartezeit bis zum Takt wird direkt danach ausgeführt.
-- **Vorladen (Prefetch):** Direkt nach jedem Lauf lädt Earnie in der Wartezeit die langsamen Internet-Daten für den nächsten Lauf vor. Dazu gehören Day-Ahead-Preise, Wetterdaten für die Preisprognose, Außentemperatur und Kollektor-Einstrahlung (Open-Meteo).
-  - Der nächste Lauf findet die Daten dann im Zwischenspeicher und ist schneller fertig.
-  - In `earnie.log` steht dazu je Lauf eine Zeile `Prefetch für 13:00: … in … s` (oder „alles aus dem Cache“).
-  - Schlägt das Vorladen fehl, holt der Lauf die Daten selbst.
-  - Die PV-Prognose (forecast.solar) wird wegen des Abruflimits nicht vorgeladen.
-- **Rechenzeit des Plans:** Wie lange Earnie an einem Plan rechnet, richtet sich nach der Geschwindigkeit des Geräts.
-  - **Solver-Index:** Earnie löst einmal je Gerät acht mitgelieferte Testaufgaben in der Wartezeit zwischen zwei Läufen. 1,0 entspricht einem schnellen PC, 2,0 heißt doppelte Rechenzeit. Der Wert steht auf der Seite **Optimierer-Dienst** unter **Rechenleistung** und in `runtime/solver_index.json`. Bis zur Messung rechnet Earnie mit 1,0.
-  - **Wann ein Plan fertig ist:** Zuerst sucht Earnie den nachweislich besten Plan. Nach 1 s × Index genügt ein Plan, der höchstens 1 % vom besten möglichen entfernt ist, nach 5 s × Index einer mit höchstens 10 %. Spätestens nach 20 s × Index gilt der beste bis dahin gefundene Plan. Ist das Gerät schneller als der Referenz-PC, bleiben die Zeiten gleich.
-  - **Zweite Rechnung:** Beobachtet Earnie eine Bezugsgrenze nur, rechnet es im selben Lauf ein zweites Mal. Beide teilen sich die Zeit; die zweite bekommt mindestens 5 s × Index.
-  - **Grenze durch den Takt:** Rechenzeit und übrige Schritte des Laufs müssen zusammen in 90 s passen. Reicht das für das Gerät nicht, kürzt Earnie die Zeit und schreibt einmal *„MILP-Zeitgrenze auf … s gekürzt“* ins Log.
-  - Beendet die Zeitgrenze mehr als 5 % der Pläne eines Tages, zeigt die Seite **Optimierer-Dienst** eine Warnung.
-- **Aktueller Zustand:** Ladestand und Leistung liest Earnie zu Beginn des Laufs, also höchstens 90 s vor dem Takt. Der Zustand wird nicht auf den Takt hochgerechnet; der Unterschied ist bei so kurzer Zeit vernachlässigbar.
+- **Internet-Daten** (Day-Ahead-Preise, Wetterdaten) lädt Earnie in der Wartezeit zwischen zwei Läufen vor. Schlägt das fehl, holt der nächste Lauf die Daten selbst.
+- **Rechenleistung:** Earnie misst einmal je Gerät dessen Geschwindigkeit. Der Wert steht auf der Seite **Optimierer-Dienst** unter **Rechenleistung**: 1,0 entspricht einem schnellen PC, 2,0 heißt doppelte Rechenzeit. Auf langsamen Geräten begrenzt Earnie die Rechenzeit, damit der Plan rechtzeitig fertig wird. Trifft das zu viele Pläne eines Tages, zeigt die Seite eine Warnung; dann hilft ein schnelleres Gerät.
+- **Warnungen in `earnie.log`:**
+  - *„Vorlauf-Schätzung … > 90 s — Start wird nicht weiter vorverlegt“*: Die Läufe sind auf dieser Hardware zu langsam. Sollwerte kommen dann oft zu spät.
+  - *„Plan für … s nach dem Takt fertig (> 90 s)“*: Ein einzelner Lauf war mehr als 90 s zu spät. Kürzere Verspätungen stehen mit demselben Text nur als Info im Log.
+  - *„MILP-Zeitgrenze auf … s gekürzt“*: Das Gerät braucht für die übrigen Schritte des Laufs so lange, dass weniger Rechenzeit für den Plan bleibt.
 
-Jeder Optimierungslauf protokolliert, ob die Pünktlichkeit gelingt. Das geschieht unabhängig vom optionalen Profiling oben:
+**Kontrolle:** Jeder reguläre Lauf schreibt eine Zeile in `earnie.log`, z. B.
+`Pünktlichkeit: Tick 13:00 | Vorlauf 15 s | Weckzeit +0 s | Start +0 s | Plan fertig -2 s | Sollwerte +0 s | Dauer 17 s | 24 h: 80/96 pünktlich, P95 +9 s | 7 d: …`
 
-- **`earnie.log`:** eine Zeile pro regulärem Lauf, z. B.
-  `Pünktlichkeit: Tick 13:00 | Vorlauf 15 s | Weckzeit +0 s | Start +0 s | Plan fertig -2 s | Sollwerte +0 s | Dauer 17 s | 24 h: 80/96 pünktlich, P95 +9 s | 7 d: …`
-  - *Tick* = Viertelstunde, für die der Lauf rechnet. *Vorlauf* = wie viel früher der Lauf gestartet wurde.
-  - *Weckzeit* / *Start* = wann die Warteschleife geendet bzw. der Lauf begonnen hat, relativ zum geplanten Start (Tick minus Vorlauf).
-  - *Plan fertig* = wann der Plan stand, relativ zum Tick. Negativ heißt, der Plan hat auf den Tick gewartet; positiv heißt, er war zu spät.
-  - *Sollwerte* = wann die Befehle an das Smarthome-Backend gingen, relativ zum Tick.
-  - *pünktlich* = Sollwerte spätestens 2 s nach dem Tick. Nicht in Quote und P95 enthalten sind außerplanmäßige Läufe und Läufe ohne geplanten Takt (erster Lauf nach dem Start, `EARNIE_EARLY_START=off`, verpasster Takt). Diese Läufe bleiben in der Datei; `on_time` ist dort leer.
-  - *Ereignisse* nennt bekannte langsame Schritte des Laufs: `cold_start` (erster Lauf nach Start), `pv_forecast_fetch`, `weather_fetch`, `price_feature_refresh`, `day_ahead_fetch` (Abruf aus dem Netz statt Cache).
-- **`runtime/cycle_stats.jsonl`:** dieselben Werte als eine JSON-Zeile pro Lauf (rollierend 7 Tage). Außerdem stehen dort Horizontlänge, Rechenzeit des Plans (`milp_sec`), ob die Zeitgrenze ihn beendet hat (`milp_limit_hit`), Earnie-Version und eine Plattform-Kennung (CPU, Python, Solver). Daraus berechnet Earnie den Vorlauf; Läufe auf anderer Hardware zählen nicht mit. Eine unlesbare Zeile (z. B. nach einem Stromausfall mitten im Schreiben) überspringt Earnie mit einer Warnung `cycle_stats: … unreadable line(s) … skipped (line …)` im Log; beim nächsten Aufräumen der 7-Tage-Datei fällt sie weg.
+- *Tick* = Viertelstunde, für die der Lauf rechnet. *Vorlauf* = wie viel früher der Lauf gestartet wurde.
+- *Weckzeit* / *Start* = Beginn des Laufs, relativ zum geplanten Start.
+- *Plan fertig* = wann der Plan stand, relativ zum Tick. Negativ heißt rechtzeitig, positiv heißt zu spät.
+- *Sollwerte* = wann die Befehle an das Smarthome-Backend gingen, relativ zum Tick.
+- *pünktlich* = Sollwerte spätestens 2 s nach dem Tick. Außerplanmäßige Läufe und der erste Lauf nach dem Start zählen nicht mit.
 
-Eine Einstellung ist nicht nötig; die Datei bleibt lokal. Voraussetzung ist eine per NTP synchronisierte Systemuhr (bei NAS/Docker Standard).
+Dieselben Werte stehen in `runtime/cycle_stats.jsonl` (rollierend 7 Tage). Eine Einstellung ist nicht nötig; die Datei bleibt lokal.
 
-**Systemuhr-Prüfung:** Takt und Pünktlichkeitslog richten sich nach der Systemuhr. Geht sie falsch, merkt das Log das nicht. Earnie schätzt deshalb die Abweichung:
+**Systemuhr:** Voraussetzung ist eine per NTP synchronisierte Systemuhr (bei NAS/Docker Standard). Weicht sie um mehr als 2 s ab, steht in `earnie.log` höchstens stündlich eine Warnung *„Systemuhr geht ca. … s vor/nach … Zeitsynchronisation (NTP) des Hosts prüfen“*. Earnie vergleicht dafür die Uhrzeit in den Antworten der Internet-Dienste, die es ohnehin abfragt; zusätzliche Abrufe gibt es nicht.
 
-- **Quelle:** das `Date`-Feld der Antworten, die Earnie ohnehin von Internet-Diensten bekommt (Strompreise, Wetter, PV-Prognose). Es gibt keine zusätzlichen Abrufe; Geräte im Heimnetz zählen nicht.
-- **Warnung:** Weicht die Uhr um mehr als 2 s ab, steht in `earnie.log` höchstens stündlich eine Warnung *„Systemuhr geht ca. … s vor/nach … Zeitsynchronisation (NTP) des Hosts prüfen“*.
-- **Schätzwert:** Er steht je Lauf als `clock_skew_sec` in `runtime/cycle_stats.jsonl`. Positiv heißt, die Systemuhr geht nach. Das Feld bleibt leer, solange weniger als 3 Antworten vorliegen.
-- **Genauigkeit:** etwa ±0,5–1 s.
-- **Leistungsabhängiges Netzentgelt:** Die Monatsspitze misst Earnie in Viertelstunden nach der eigenen Systemuhr. Bei 2 s Abweichung ist der Fehler höchstens 0,02 kW, auch wenn sich der Bezug genau an der Viertelstundengrenze um 10 kW ändert.
-
-**Rohdaten für einen Zählervergleich:** Mit `EARNIE_POWER_SAMPLE_LOG_DAYS=<Tage>` in `.env` schreibt Earnie jede Leistungsprobe (alle 30 s) in `runtime/power_samples/JJJJ-MM-TT.jsonl`: Netzleistung, Bezugs- und Einspeisezähler zum selben Zeitpunkt, wann jeder dieser Werte als Push angekommen ist, und die geschätzte Uhrabweichung. Ältere Tage löscht Earnie selbst. Gedacht ist das für einen Vergleich mit dem Viertelstunden-Export aus dem Portal des Netzbetreibers. Leer oder `0` schaltet es aus.
-
-**Test-Prognosen PV in Chart 1:** Läuft der PV-Prognose-Vergleich (`scripts/pv_forecast_compare.py fetch`, stündlich), kann Chart 1 dessen Prognosen als gepunktete Linien neben der eigenen PV-Prognose zeigen (je Stunde ein Punkt in der Stundenmitte, dazwischen gerade verbunden). Dazu `EARNIE_PV_FORECAST_COMPARE_DIR` auf das Ausgabeverzeichnis des Vergleichs setzen (das Verzeichnis mit `forecasts.jsonl`; im Container nur lesend einhängen). Über dem Chart erscheint dann der Schalter **Test-Prognosen PV einblenden**. Je Stunde zeigt jede Quelle den letzten Lauf vor Beginn der Stunde, summiert über alle PV-Felder; fehlt ein PV-Feld in einer Stunde, bleibt die Stunde leer. Earnie plant weiter nur mit seiner eigenen PV-Prognose. Ohne die Variable ändert sich nichts. Ist die Datei nicht lesbar, steht eine Warnung über dem Chart.
+**Rohdaten für einen Zählervergleich:** Mit `EARNIE_POWER_SAMPLE_LOG_DAYS=<Tage>` in `.env` schreibt Earnie jede Leistungsprobe (alle 30 s) in `runtime/power_samples/JJJJ-MM-TT.jsonl`: Netzleistung, Bezugs- und Einspeisezähler zum selben Zeitpunkt, wann jeder dieser Werte angekommen ist, und die geschätzte Uhrabweichung. Ältere Tage löscht Earnie selbst. Gedacht ist das für einen Vergleich mit dem Viertelstunden-Export aus dem Portal des Netzbetreibers. Leer oder `0` schaltet es aus.
 
 <a id="cycle-recorder-regression-r-rec"></a>
 
@@ -340,7 +298,7 @@ Betriebsstatus der wichtigsten Log-, Historien- und Debug-Dateien:
 | `EARNIE_RUNTIME_PATH`                   | Verzeichnis für Laufzeitdaten (Standard: `earnie_env/runtime`; auch `runtime`). |
 | `EARNIE_EARLY_START`                    | `on` (Standard, auch wenn nicht gesetzt) oder `off`. Bei `on` starten reguläre Läufe 15–90 s vor dem Viertelstundentakt und schreiben die Sollwerte genau zum Takt. Bei `off` startet der Lauf erst zum Takt und schreibt, sobald er fertig ist. Andere Werte führen zu einem Fehler beim Start. Siehe [Zyklus-Pünktlichkeit und Vorlauf](#zyklus-pünktlichkeit-und-vorlauf-immer-aktiv). |
 | `EARNIE_UI_MODES`                       | Kommagetrennt: `sunset2sunset` (Monitor, Manuelle Geräte), `scenario_explorer`, `live_environment` (Smarthome-Backend, EHAL-Com, Optimierer-Dienst, Analyse Verbrauch & Kosten), `price_forecast`. Ohne Variable gilt `sunset2sunset,scenario_explorer,live_environment` (`price_forecast` nur bei `ui.price_forecast_page_enabled=true`). Die Compose-Dateien für den Produktivbetrieb setzen `sunset2sunset,scenario_explorer,live_environment`, die Labor-Stacks `sunset2sunset,live_environment`, die Cloud `scenario_explorer`. Siehe [Betriebsmodi](../ui/betriebsmodi.md). |
-| `EARNIE_UI_STREAMLIT_PORT`              | TCP-Port für Streamlit (überschreibt `ui.streamlit_port`; siehe [Streamlit-Ports](../dev/streamlit-ports.md), Entwickler-Doku auf Englisch).                                                                                                                  |
+| `EARNIE_UI_STREAMLIT_PORT`              | TCP-Port für Streamlit (überschreibt `ui.streamlit_port`; siehe [Streamlit-Ports](../referenz/streamlit-ports.md), auf Englisch).                                                                                                                  |
 | `EARNIE_EHAL_HTTP_PORT`                 | TCP-Port für den Daemon-HTTP (`Earnie_Request_Optimize` / Telemetry inkl. Heartbeat / `status.json`). Überschreibt `system.ehal_http_port`; Standard **8541**. Der Name `EARNIE_EHAL_LOXONE_HTTP_PORT` gilt ebenfalls.                  |
 | `EARNIE_AUTO_START_MAIN`                | `1` = beim Start von `scripts.run_streamlit` automatisch `main.py` starten, falls es nicht schon läuft (Docker-Compose setzt das). Ohne Variable bzw. lokal: aus.                                                                     |
 | `EARNIE_OFFLINE`                        | `1` = keine Loxone-/Live-Verbindung erforderlich. Der Bootstrap füllt leere Entitäts-IDs im Ist-Szenario aus den Katalogen. Sinnvoll für die Streamlit Community Cloud. |
@@ -352,7 +310,7 @@ Betriebsstatus der wichtigsten Log-, Historien- und Debug-Dateien:
 | `EARNIE_USAGE_PING`                     | `off` = Kill-Switch: Es wird **nichts** gesendet, auch wenn die Zustimmung in der UI eingeschaltet ist. Andere Werte bzw. nicht gesetzt: Kill-Switch aus, die Zustimmung steuert. Siehe [Nutzungsstatistik](#nutzungsstatistik). |
 
 
-Streamlit-Port-Übersicht (Stacks, Plattformen): [streamlit-ports.md](../dev/streamlit-ports.md) (Entwickler-Doku auf Englisch).
+Streamlit-Port-Übersicht (Stacks, Plattformen): [Streamlit-Ports](../referenz/streamlit-ports.md) (auf Englisch).
 
 ## Nutzungsstatistik
 
@@ -453,22 +411,11 @@ Das vollständige Paket enthält die Optimierungshistorie der Recorder-Tage (wie
 
 Gemeinsam in jedem vollständigen Paket:
 
-- **`manifest.json`:** `schema_version: 3`, `dump_type: debug`, App-Version, Env-Overrides, aufgelöste Pfade; optional `chart`, immer `meta` (Titel/Symptom/case_id).
-- **`inputs/*`:** aktive `config.json`, Sidecars, optional Preis-Modell und `cons_data.csv`.
+- **`manifest.json`:** App-Version, Umgebungsvariablen, Pfade, Titel und Symptom.
+- **`inputs/*`:** aktive `config.json`, die übrigen Konfigurationsdateien, optional Preis-Modell und `cons_data.csv`.
 - **`README.txt`:** Kurzbeschreibung der Struktur.
 
 Dateiname: `debug_dump_YYYYMMDD_HHMMSS.zip` unter `runtime/chart_debug/` (oder `ui.chart_debug_capture_dir`).
-
-### Replay (teilautomatisch)
-
-```bash
-python -m scripts.replay_debug_dump path/to/debug_dump_….zip
-python -m scripts.replay_debug_dump path/to/debug_dump_….zip --html-out /tmp/chart1.html
-```
-
-Beim Entpacken eines ZIPs baut das Skript die Config-Snapshots aus `recorder/configs.pack.json` wieder als einzelne Dateien `recorder/configs/<hash>.json` auf; der Inhalt wird per Prüfsumme kontrolliert. Die Zyklen `recorder/cycles_*.jsonl.xz` schreibt es wieder als `cycles_*.jsonl.gz`. Wurde ein Paket von Hand entpackt, erledigt beides `python -m runtime_store.recorder_config_pack <Ordner>/recorder`.
-
-Das Skript prüft die Pflichtdateien und führt einen Smoke-Pfad aus. Es parst die Historie und baut bei vorhandenem `chart.display_rows` zusätzlich Chart 1 neu auf. Akzeptiert werden nur Dumps mit `schema_version: 3` und `dump_type: debug`.
 
 ## Typische Betriebsfehler
 

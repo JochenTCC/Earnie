@@ -1,4 +1,4 @@
-"""Chart 2 as an account view: Streamlit and Plotly (spec ``docs/dev/chart2-account-view.md``).
+"""Chart 2 as an account view: Streamlit and Plotly (spec internal doc ``chart2-account-view``).
 
 The money panel shows two balances from 0 € at the window start, the gap between them
 coloured green where the line with Earnie runs on top and red where it runs below, and

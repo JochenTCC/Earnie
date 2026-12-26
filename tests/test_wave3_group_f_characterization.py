@@ -1,7 +1,7 @@
 """Characterization tests for the wave-3 complexity splits of group F (``data/``).
 
 They pin today's behaviour of branches the module tests leave uncovered
-(docs/dev/complexity-gate-15.md § 3.4): written and run green before the splits.
+(internal doc complexity-gate-15 § 3.4): written and run green before the splits.
 """
 from __future__ import annotations
 

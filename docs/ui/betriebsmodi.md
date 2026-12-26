@@ -1,6 +1,6 @@
 # Betriebsmodi und Navigation
 
-Die Streamlit-App ordnet ihre Seiten über **`st.navigation`** in Abschnitte. Welche Seiten sichtbar sind, steuert die Umgebungsvariable **`EARNIE_UI_MODES`**.
+Die Streamlit-App ordnet ihre Seiten in Abschnitte. Welche Seiten sichtbar sind, steuert die Umgebungsvariable **`EARNIE_UI_MODES`**.
 
 ```text
 EARNIE_UI_MODES=sunset2sunset,scenario_explorer,live_environment
@@ -10,7 +10,7 @@ Ohne diese Variable stehen in der Entwicklung **Sunset-2-Sunset** (Seite **Monit
 
 - **Gültige Keys:** `sunset2sunset`, `scenario_explorer`, `live_environment` und `price_forecast`. Die Aliase `live` und `historical` gibt es nicht.
 - **Entwickler-Schalter ohne eigene Seite:** `device_detection` (Phasen-Log der Geräteerkennung), standardmäßig aus und nur für die Entwicklung gedacht.
-- **Umbenannte Keys:** Die früheren Keys `backtesting` und `scenario_exploration` heißen inzwischen anders. Bei einer alten Env-Konfiguration erscheint ein Hinweis in der Sidebar.
+- **Ältere Env-Konfiguration:** Enthält sie die Keys `backtesting` oder `scenario_exploration`, erscheint ein Hinweis in der Sidebar. Gültig sind nur die oben genannten Keys.
 
 Details zum Deployment: [Betrieb](../einrichtung/betrieb.md).
 
@@ -25,7 +25,7 @@ Beispiel Community Cloud (nur Szenario-Explorer): `EARNIE_UI_MODES=scenario_expl
 
 Einige Seiten hängen nicht von `EARNIE_UI_MODES` ab:
 
-- **Hauskonfigurator** und **Szenarienkonfigurator:** Sie werden je nach Fortschritt der Einrichtung freigeschaltet (`ui/setup_readiness.py`).
+- **Hauskonfigurator** und **Szenarienkonfigurator:** Sie werden je nach Fortschritt der Einrichtung freigeschaltet.
 - **Analyse Verbrauch & Kosten:** Die Seite erscheint nur mit `live_environment` und nur im Abschnitt Betrieb. Ohne Live-Verbindung zur Smarthome-Steuerung zeigt sie einen Hinweis statt der Analyse. Die Analyse nutzt rollierende **7-/28-Tage**-Charts (keine Kalenderwochen) und eine Kennzahl über die letzten **365 Tage** vorhandener Log-Daten.
 
 Die Sidebar enthält oben den Knopf **Earnie unterstützen** (freiwillige Unterstützung über GitHub Sponsors, siehe [Benutzer-Handbuch](../user-manual/Benutzer-Handbuch-Earnie.md#earnie-unterstützen)), darunter **„Sichern & Übertragen“** und Setup-Hinweise. Dort liegen der Export und Import der Config-Sidecars und `uploads/` als ZIP (siehe [Speichern / Laden](../konfiguration/speichern-laden.md)) und das Support-Paket (siehe [Betrieb → Support-Paket](../einrichtung/betrieb.md#support-paket-debug-dump)).
@@ -69,7 +69,14 @@ Chart- und Panel-Details: [Charts & Panels](charts.md).
 - Mit Bezugsgrenze: Grenze, Sicherheitsmarge und bis wohin geplant wird. Liegt die Spitze schon darüber, plant Earnie bis zur Spitze.
 - **Warnung**, wenn der letzte Plan die Grenze in Viertelstunden nicht halten kann: Anzahl, erste Viertelstunde und häufigste Ursache (Grundlast, Batterie oder Wechselrichter an der Leistungsgrenze, Batterie leer oder Reserve, Verbraucher muss sein Ziel erreichen, keine Ursache erkannt). Gemessene Viertelstunden über der Grenze nennt eine Zeile darunter, mit „Lastprognose“, wenn der Plan die Grenze hielt. Einzelheiten stehen im aufklappbaren Bereich „Details zur Bezugsgrenze“.
 - **Hinweise:** Grenze unter der Mindestleistung des Netzbereichs (Earnie plant trotzdem mit der eingegebenen Grenze), Grenze inaktiv bis zum Beginn des leistungsabhängigen Netzentgelts, oder der letzte Zyklus hat die Grenze nicht eingeplant (Automatikbetrieb oder Fenster ohne Optimierung).
-- **Beobachtungsmodus** (Bezugsgrenze mit „Im Live-Betrieb: Beobachten“): Ein Hinweis sagt, dass Earnie ohne die Grenze plant und steuert. Die Zahlen oben bleiben die gemessenen. Eine zweite Zeile vergleicht die Viertelstunden seit Beginn der Beobachtung: **Spitze ohne Earnie** (höchste gemessene Viertelstunde in dieser Zeit), **Spitze mit Earnie** (geschätzte Spitze derselben Viertelstunden, wenn Earnie die Grenze eingehalten hätte), **Ersparnis (geschätzt)** (Netzentgelt für die Spitze ohne Earnie minus Netzentgelt für die Spitze mit Earnie) und **Mehrkosten Energie** (was das Einhalten der Grenze im aktuellen Plan über den Planungshorizont an Strom mehr kostet, keine Monatssumme). Geschätzt wird je Viertelstunde: gemessener Bezug plus die Änderung, die ein zweiter Plan mit Grenze vorgesehen hätte. Dieser Vergleichsplan startet jedes Mal vom tatsächlichen Zustand von Batterie und Verbrauchern, die Werte sind also eine Schätzung. Darunter stehen der Beginn der Beobachtung und die Viertelstunden ohne Vergleich (Automatik, Modus gerade umgestellt); sie zählen in keiner der beiden Spitzen. Ist die Lastprognose einer Viertelstunde weit daneben, ist es auch die Schätzung. Die Warnung bezieht sich auf den Vergleichsplan, und die Zeile über der Grenze nennt die geschätzten Viertelstunden. Unter „Details zur Bezugsgrenze“ zeigt die Tabelle **Wo Earnie eingegriffen hätte** je Viertelstunde den gemessenen und den geschätzten Bezug, die Batterie ohne und mit Grenze und geänderte Verbraucher.
+- **Beobachtungsmodus** (Bezugsgrenze mit „Im Live-Betrieb: Beobachten“): Ein Hinweis sagt, dass Earnie ohne die Grenze plant und steuert. Die Zahlen oben bleiben die gemessenen. Eine zweite Zeile vergleicht die Viertelstunden seit Beginn der Beobachtung:
+  - **Spitze ohne Earnie:** höchste gemessene Viertelstunde in dieser Zeit.
+  - **Spitze mit Earnie:** geschätzte Spitze derselben Viertelstunden, wenn Earnie die Grenze eingehalten hätte.
+  - **Ersparnis (geschätzt):** Netzentgelt für die Spitze ohne Earnie minus Netzentgelt für die Spitze mit Earnie.
+  - **Mehrkosten Energie:** was das Einhalten der Grenze im aktuellen Plan über den Planungshorizont an Strom mehr kostet, keine Monatssumme.
+  - **Beginn und Lücken:** Darunter stehen der Beginn der Beobachtung und die Viertelstunden ohne Vergleich (Automatik, Modus gerade umgestellt). Sie zählen in keiner der beiden Spitzen.
+  - **Genauigkeit:** Die Werte mit Earnie sind eine Schätzung aus dem gemessenen Bezug und einem Vergleichsplan mit Grenze. Ist die Lastprognose einer Viertelstunde weit daneben, ist es auch die Schätzung.
+  - **Warnung und Details:** Die Warnung bezieht sich auf den Vergleichsplan, und die Zeile über der Grenze nennt die geschätzten Viertelstunden. Unter „Details zur Bezugsgrenze“ zeigt die Tabelle **Wo Earnie eingegriffen hätte** je Viertelstunde den gemessenen und den geschätzten Bezug, die Batterie ohne und mit Grenze und geänderte Verbraucher.
 - Lässt sich der Abschnitt nicht berechnen, etwa weil dem Netzbereich für den Monat ein leistungsabhängiges Netzentgelt fehlt oder dem Ist-Szenario mit Bezugsgrenze die Wahl „Im Live-Betrieb“ fehlt, zeigt er den Fehler; der Rest der Seite bleibt bedienbar.
 
 Eine **Nachrechnung** beliebiger Kalendertage bietet der Monitor nicht.
@@ -107,7 +114,7 @@ Die Beschriftung lautet z. B. „SA₀→SA₂ (Live)“ am Desktop bzw. „SA�
 | Bereich | Quelle |
 |---------|--------|
 | Vergangenheit (grau) | Produktiv-Log, 15-Min-Slots |
-| Ab Jetzt (neutral: veröffentlichte Preise, grün: extrapolierte Preise) | Produktiv-Snapshot in Viertelstunden bis zum Fensterrand SA₁ bzw. SA₂ (Overlay bereits in `main.py` angewendet) |
+| Ab Jetzt (neutral: veröffentlichte Preise, grün: extrapolierte Preise) | Produktiv-Snapshot in Viertelstunden bis zum Fensterrand SA₁ bzw. SA₂ |
 
 Prognose und Plan beruhen u. a. auf Wetterdaten von [Open-Meteo.com](https://open-meteo.com/) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), siehe [Datenquellen und Lizenzen](../user-manual/Benutzer-Handbuch-Earnie.md#datenquellen-und-lizenzen).
 
@@ -126,7 +133,7 @@ Die Parameter für PV, Batterie und Einspeisung kommen über Entitäts-IDs aus d
 | Charts 1 & 2 | Chart 1: Leistung, SoC und Preis. Chart 2: Kontostand mit und ohne Earnie (siehe [Kennzahlen-Horizont](#kennzahlen-horizont)) |
 | Sankey | Liegt **zwischen Navigation und Chart 2**. Zeigt die Anlagenleistungen (PV, Netz, Batterie) über das aktive EHAL-Backend; Flex-Knoten und das EV-SoC-Label gibt es mit Loxone und Home Assistant, nicht mit OpenEMS (siehe [Charts](charts.md#energiefluss-live-sankey)) |
 | Countdown / Optimierungs-Takt | immer sichtbar |
-| Auto-Refresh | Desktop: Live-Zyklus (`cycle_offset=0`); mobil: nur im Fenster SA₀→SA₁ |
+| Auto-Refresh | Desktop: nur in der Live-Ansicht; mobil: nur im Fenster SA₀→SA₁ |
 
 Details: [Charts & Panels](charts.md).
 
@@ -134,11 +141,11 @@ Details: [Charts & Panels](charts.md).
 
 **Chart 2** ist eine Kontoansicht: Kontostand mit und ohne Earnie seit Fensterstart, links von Jetzt gebucht aus dem Ersparnis-Buch, rechts der Plan. Ein Umschalter wählt **Ist bei Jetzt** oder **Gemeinsamer Start**; der Abstand zwischen den Linien ist die Ersparnis (**Bisher**, **Erwartet**, **Gesamt**). Abgeschlossene Tage zeigen ihr **Ergebnis** aus dem Buch. Details: [Charts](charts.md#chart-2-kontostand-mit-und-ohne-earnie).
 
-Das MILP-Matching bezieht sich auf **Jetzt → SA₂**, also den vollen Planungshorizont. Die Chart-Fenster dienen nur der Darstellung: Kumulierte Kurven darin sind Ausschnitte und bilden keine eigene Matching-Periode.
+Earnie plant immer den vollen Horizont **Jetzt → SA₂**. Die Chart-Fenster dienen nur der Darstellung; kumulierte Kurven darin sind Ausschnitte.
 
 ## Szenario-Explorer
 
-**Zweck:** Langzeit-Auswertung aus dem Log von `scripts/run_backtesting.py` (`runtime/backtesting_log.json`).
+**Zweck:** Langzeit-Auswertung des letzten gespeicherten Laufs (Ergebnisdatei `runtime/backtesting_log.json`).
 
 Die Seite hat **keine Cockpit-Parameter**. In der Hauptansicht werden nur Szenarien und Monate ausgewählt.
 
@@ -146,14 +153,25 @@ Die Seite hat **keine Cockpit-Parameter**. In der Hauptansicht werden nur Szenar
 
 - **Kostenvergleich:** Gesamt- und Monatskosten der optimierten Szenarien, verglichen mit Live und den gewählten Referenzen.
 - **Plausibilisierung:** Plausibilitätsprüfung und Stundenverläufe pro Monat.
-- **Season-Mirror (optional):** Mit `scenario_explorer_conf.season_mirror_to_last_month` werden Verbrauch und PV nach Kalendermonat auf die letzten 12 vollständigen Wanduhr-Monate gespiegelt. Die CSV bleibt unverändert; so gelten die aktuellen Tarife. Je Monat nimmt Earnie das jüngste Jahr, das alle Stunden des Monats enthält. Die Stunde, die am Tag der Sommerzeit-Umstellung fehlt (02:00 in der Planungszeitzone), zählt dabei nicht als Lücke; eine Zielstunde, die auf sie fällt, erhält den Wert von 01:00. Fehlt eine andere Stunde, nimmt Earnie ein älteres Jahr oder bricht mit einer Meldung ab.
-- **Szenarioauswahl:** Nur Szenarien mit `enabled` (Standard true) aus dem Szenarienkonfigurator erscheinen. Das Referenz-Szenario (das Ist-Szenario des Live-Betriebs) läuft immer; in der Übersicht des Szenarienkonfigurators ist „Aktiv im Explorer“ bei ihm gesperrt. Der Start der Verbrauchsdaten wird nur bei passendem Synthese-Fingerprint übernommen.
+- **Verbrauch spiegeln (optional):** Mit `scenario_explorer_conf.season_mirror_to_last_month` legt Earnie Verbrauch und PV je Kalendermonat auf die letzten 12 vollständigen Monate. So gelten die aktuellen Tarife; die CSV bleibt unverändert.
+  - Je Monat nimmt Earnie das jüngste Jahr, das alle Stunden des Monats enthält. Fehlt eine Stunde, nimmt Earnie ein älteres Jahr oder bricht mit einer Meldung ab.
+  - Die Stunde, die am Tag der Sommerzeit-Umstellung fehlt (02:00 in der Planungszeitzone), zählt nicht als Lücke.
+- **Szenarioauswahl:** Nur Szenarien mit `enabled` (Standard true) aus dem Szenarienkonfigurator erscheinen. Das Referenz-Szenario (das Ist-Szenario des Live-Betriebs) läuft immer; in der Übersicht des Szenarienkonfigurators ist „Aktiv im Explorer“ bei ihm gesperrt.
+- **Verbrauchsdaten:** Sie müssen zu Hausprofil und PV passen. Nach einer Änderung daran sind sie neu zu erzeugen (siehe [Benutzer-Handbuch](../user-manual/Benutzer-Handbuch-Earnie.md#verbrauchsdaten-erzeugen-und-prüfen)).
 
 Der Szenario-Explorer hat keine Sonnenaufgang-Navigation wie der Monitor und führt das Produktiv-Log nicht mit ein. Für den täglichen Produktivbetrieb ist er nicht gedacht.
 
-> **Hinweis zur Neuoptimierung:** Der Szenario-Explorer steuert die MILP-Commit-Weite über `commit_hours` in `backtesting_scenarios.json`. Der Standard **24** entspricht ungefähr einer Planung ohne Rückkopplung (open-loop), **1** bedeutet stündliche Neuoptimierung. Das ist nicht dasselbe wie die periodische Neuoptimierung im Live-Betrieb; eine 1:1-Übereinstimmung mit der Live-Optimierung (MPC) ist nicht nachgewiesen. Mit mehreren Hausbatterien führen beide Varianten den SoC jeder Batterie einzeln; die SoC-Spalte zeigt den gemeinsamen SoC der Anlage (gespeicherte Energie aller Hausbatterien durch ihre Gesamtkapazität).
->
-> Standard-Horizont ist `sunrise_window`: Das MILP rechnet SA₀→SA₂, gebucht wird jeweils **[SA₁, SA₂)**. SA₂ ist der Sonnenaufgang am `ready_by`-Tag, SA₁ der des Vortags. Die Buchungsfenster schließen damit lückenlos und ohne Doppelbuchung aneinander, auch wenn die Sonne erst nach `ready_by` aufgeht. `ready_by` ist nur die Lade-Deadline des E-Autos; die Ladenacht davor liegt im selben Buchungsfenster. Alle flexiblen Verbraucher laufen nur innerhalb des Buchungsfensters. Der SoC wird an den Sonnenaufgang-Übergängen verkettet. `fixed_24h` bleibt als Vergleichsmodus erhalten (an `ready_by` ausgerichtete 24-h-Fenster).
+Zwei Einstellungen bestimmen, wie der Szenario-Explorer plant:
+
+- **Planungshorizont** (Auswahl auf der Seite):
+  - `sunrise_window` (Standard) plant wie der Live-Betrieb bis zum übernächsten Sonnenaufgang und bucht von Sonnenaufgang zu Sonnenaufgang. Jede Stunde des Zeitraums zählt dabei genau einmal. `ready_by` ist nur die Lade-Deadline des E-Autos.
+  - `fixed_24h` ist ein Vergleichsmodus mit 24-h-Fenstern, die an `ready_by` ausgerichtet sind.
+  - Eine Änderung macht vorhandene Ergebnisse bis zur Neuberechnung ungültig.
+- **Neuoptimierung** (`commit_hours` in `backtesting_scenarios.json`): legt fest, wie viele Stunden eines Plans gelten, bevor Earnie neu plant. Der Standard ist **24**; **1** bedeutet stündliche Neuoptimierung.
+
+> **Hinweis:** Die Neuoptimierung im Szenario-Explorer ist nicht dasselbe wie die periodische Neuoptimierung im Live-Betrieb. Eine 1:1-Übereinstimmung mit dem Live-Betrieb ist nicht nachgewiesen.
+
+Mit mehreren Hausbatterien zeigt die SoC-Spalte den gemeinsamen SoC der Anlage: die gespeicherte Energie aller Hausbatterien geteilt durch ihre Gesamtkapazität.
 
 ### Referenzen wählen
 
@@ -167,7 +185,7 @@ Der Szenario-Explorer hat keine Sonnenaufgang-Navigation wie der Monitor und fü
 
 Vorbelegt sind die Kästchen des letzten Laufs, beim ersten Lauf **Historisch** und **Referenz ohne Speicher**. Ist keines angekreuzt, rechnet der Lauf nur die Szenarien, und die Tabelle vergleicht sie mit Live. Jede Referenz kostet Rechenzeit; die Zahl der parallelen Aufgaben unter den Knöpfen zählt sie mit.
 
-Referenz ohne Speicher und L1 rechnen Energieflüsse, die nicht vom Preis abhängen. Szenarien, die sich nur im Tarif unterscheiden, teilen sich deshalb die Flüsse; Earnie rechnet sie einmal und bucht sie je Tarif. Ein Szenario ohne PV mit dem Tarif von Live nimmt als Referenz ohne Speicher die Reihe Historisch.
+Szenarien, die sich nur im Tarif unterscheiden, teilen sich die Rechnung für Referenz ohne Speicher und L1. Ein Szenario ohne PV mit dem Tarif von Live nimmt als Referenz ohne Speicher die Reihe Historisch.
 
 Ohne Kästchen gibt es dieselbe Auswahl beim Kommandozeilen-Lauf: `python -m scripts.run_backtesting --references historical,l0,l1` (oder `none`); ohne die Option rechnet er Historisch und Referenz ohne Speicher.
 
@@ -175,53 +193,77 @@ Ohne Kästchen gibt es dieselbe Auswahl beim Kommandozeilen-Lauf: `python -m scr
 
 Die Tabelle **Gesamtkosten und -Verbrauch** hat die Spalten `Szenario`, `Jahres Verbrauch [kWh]`, `Speicher-Standby [kWh]`, `Gesamtverbrauch [kWh]` (= Jahres Verbrauch + Speicher-Standby), `CO2 [kg]`, `Jahres Kosten [€]`, `Δ vs … [€]` und `Hinweis`.
 
-Über der Tabelle wählt **Vergleichsbasis**, womit die Spalte Δ jedes optimierte Szenario vergleicht: **Live (mit Earnie)** oder eine der Referenzen, die der Lauf gerechnet hat (Historisch, Referenz ohne Speicher, L1). Bei Referenz ohne Speicher und L1 wählt **Reihe** die eigene Reihe des Szenarios (gleicher Tarif, gleiche PV, gleicher Speicher) oder die Reihe von Live (alle Szenarien gegen dieselbe Zeile). Der Wechsel liest die gespeicherten Reihen und rechnet nichts neu. Vorbelegt ist die Referenz ohne Speicher von Live, wenn sie gerechnet wurde, sonst Live; **Reihe** steht anfangs immer auf **Reihe von Live**. Δ = Jahres Kosten des Szenarios minus Jahres Kosten der Basis, negativ heißt günstiger; den Ladestand am Periodenende bewertet die Spalte nicht. Der Spaltenname nennt die gewählte Basis, zum Beispiel `Δ vs Referenz ohne Speicher von Live [€]`. Läufe von vor dieser Auswahl bieten keine Vergleichsbasis an und zeigen die Spalte leer, bis sie neu berechnet sind.
+Über der Tabelle wählt **Vergleichsbasis**, womit die Spalte Δ jedes optimierte Szenario vergleicht: **Live (mit Earnie)** oder eine der Referenzen, die der Lauf gerechnet hat (Historisch, Referenz ohne Speicher, L1).
 
-Mit dem Kästchen **Wechselrichter-Eigenverbrauch (L1)** kommt je Szenario die Zeile **Wechselrichter-Eigenverbrauch** dazu. Sie rechnet die Batterie im Eigenverbrauchsmodus des Wechselrichters; die flexiblen Verbraucher laufen zu ihren üblichen Zeiten und bekommen je Fenster dieselbe Energie wie in der Optimierung. Ein Heizstab hat kein Energieziel und läuft dort nicht. Szenarien mit gleichem Haus, Speicher, Tarif und gleichen Verbrauchern teilen sich diese Zeile.
+- **Reihe:** Bei Referenz ohne Speicher und L1 steht zusätzlich die eigene Reihe des Szenarios (gleicher Tarif, gleiche PV, gleicher Speicher) oder die Reihe von Live (alle Szenarien gegen dieselbe Zeile) zur Wahl.
+- **Vorbelegung:** Referenz ohne Speicher von Live, wenn sie gerechnet wurde, sonst Live. **Reihe** steht anfangs immer auf **Reihe von Live**.
+- **Wechsel:** Er rechnet nichts neu.
+- **Bedeutung:** Δ = Jahres Kosten des Szenarios minus Jahres Kosten der Basis, negativ heißt günstiger. Den Ladestand am Periodenende bewertet die Spalte nicht.
+- **Spaltenname:** Er nennt die gewählte Basis, zum Beispiel `Δ vs Referenz ohne Speicher von Live [€]`.
+- **Ältere Läufe:** Läufe ohne gespeicherte Referenzauswahl bieten keine Vergleichsbasis an und zeigen die Spalte leer, bis sie neu berechnet sind.
 
-In der **Abweichungsliste** vergleichen die Charts eines Fensters mit **BL Ziel**. Hat der Lauf für ein Fenster keinen Plan gespeichert oder fehlt darin der Ladestand je Batterie (ältere Läufe mit mehreren Batterien), rechnet Earnie es beim Öffnen einzeln nach und zeigt den Hinweis **Nachrechnung**. Übernommen wird dabei nur der Ladestand der Batterie, nicht der Wärmespeicherstand und nicht die Bezugsspitze des Monats. Das Chart kann deshalb von den gebuchten Kosten abweichen.
+Mit dem Kästchen **Wechselrichter-Eigenverbrauch (L1)** kommt je Szenario die Zeile **Wechselrichter-Eigenverbrauch** dazu. Sie zeigt die Kosten mit der Batterie im Eigenverbrauchsmodus des Wechselrichters. Die flexiblen Verbraucher laufen zu ihren üblichen Zeiten und verbrauchen dieselbe Energie wie in der Optimierung. Ein Heizstab läuft dort nicht. Szenarien mit gleichem Haus, Speicher, Tarif und gleichen Verbrauchern teilen sich diese Zeile.
 
-Heizt ein Hausprofil mit einem Brennstoff (Öl, Gas, Pellets, Fernwärme, Stückholz, siehe [Wärmequelle](../konfiguration/flexible-verbraucher.md#haus-wärme-wärmequelle-heat_source)), kommen die Spalten `Brennstoff [kWh]` und `Brennstoffkosten [€]` dazu. `Jahres Kosten [€]` enthält dann Strom **und** Brennstoff. Den Brennstoff rechnet Earnie aus der Jahressimulation über die gebuchten Tage; die Wärme eines Heizstabs zieht er davon ab. `CO2 [kg]` = Netzbezug × 226 g/kWh plus Brennstoff × Faktor des Energieträgers.
+In der **Abweichungsliste** vergleichen die Charts eines Fensters mit **BL Ziel**. Fehlen einem Lauf dafür Daten (etwa bei älteren Läufen mit mehreren Batterien), rechnet Earnie das Fenster beim Öffnen einzeln nach und zeigt den Hinweis **Nachrechnung**. Übernommen wird dabei nur der Ladestand der Batterie, nicht der Wärmespeicherstand und nicht die Bezugsspitze des Monats. Das Chart kann deshalb von den gebuchten Kosten abweichen.
 
-Der volumetrische **Netznutzung Arbeitspreis** (je Netzgebiet aus `grid_fees.json`) fließt in die Kosten des Szenario-Explorers ein. Trägt der Netzbereich ein **leistungsabhängiges Netzentgelt**, weist die Seite es in einer eigenen Tabelle aus und rechnet es in die Kosten ein. Die Planung kennt den Preis selbst nicht, die SE-Optimierung plant aber unter einer eingetragenen **Bezugsgrenze**. Die Tabelle zeigt dann die Grenze, die gebuchten Viertelstunden darüber, die Tage mit mindestens einer solchen Viertelstunde und die **Hauptursachen** mit der Zahl ihrer Viertelstunden. Die Ursache kommt aus dem Plan des Fensters, wie in der Warnung auf der Monitor-Seite (Grundlast, Batterie oder Wechselrichter an der Leistungsgrenze, Batterie leer oder Reserve, Verbraucher muss sein Ziel erreichen, keine Ursache erkannt, Grenze nicht eingeplant). Dazu kommen zwei Ursachen nur im Szenario-Explorer: „Monatsspitze schon höher, Grenze angehoben“, wenn der Plan seine Grenze hielt, diese aber nach einer früheren Spitze des Monats über der eingetragenen lag, und „Gebucht über dem Plan“, wenn die gebuchte Viertelstunde über dem lag, was der Plan erlaubte. Die Vergleichsstufen (Referenz ohne Speicher, Wechselrichter-Eigenverbrauch) planen ohne Grenze. Eine einmal überschrittene Grenze steigt für den Rest des Monats auf die neue Spitze, deshalb kann ein einziger Ausreißer viele Viertelstunden über der Grenze nach sich ziehen. Nachrechnen: [Tarife und Preise nachrechnen](../referenz/tarife-quellen.md) (auf Englisch).
+Heizt ein Hausprofil mit einem Brennstoff (Öl, Gas, Pellets, Fernwärme, Stückholz, siehe [Wärmequelle](../konfiguration/flexible-verbraucher.md#haus-wärme-wärmequelle-heat_source)), kommen die Spalten `Brennstoff [kWh]` und `Brennstoffkosten [€]` dazu:
 
-**Datenquelle für `Jahres Verbrauch [kWh]` und `Speicher-Standby [kWh]`:** Alle Zeilen (Historisch, Szenario-Referenzen `ref:…`, optimierte Szenarien) lesen dieselbe Quelle `booked_consumption[<id>]` in `backtesting_log.json`. Das ist die Summe der gebuchten Stundenreihe aus `backtesting.csv`, also der Reihe, die auch Kosten, Bezug und Einspeisung trägt.
+- `Jahres Kosten [€]` enthält dann Strom **und** Brennstoff.
+- Der Brennstoff zählt für die gebuchten Tage; die Wärme eines Heizstabs ist davon abgezogen.
+- `CO2 [kg]` = Netzbezug × 226 g/kWh plus Brennstoff × Faktor des Energieträgers.
 
-| Feld | Bedeutung |
-| ---- | --------- |
-| `consumption_kwh` | Σ `consumption_kw` × Slotdauer über den Zeitraum; jeder Zeitslot zählt einmal, ohne Speicher-Standby |
-| `standby_kwh` | Standby-Leistung der Hausbatterie (`standby_power_kw`) über alle gebuchten Slots; bei optimierten Szenarien und ihren Referenzen, nicht bei Historisch |
-| `duplicate_slots` | Zeitslots, die mehrere Fenster gebucht haben (einmal gezählt) |
-| `gap_slots` | Zeitslots zwischen erstem und letztem gebuchten Slot, die kein Fenster gebucht hat |
-| `reference_coverage` | Zeitslots, die nur das Szenario bzw. nur seine Referenz rechnet |
-| `components_kwh` | Aufteilung je Verbraucherspalte (Grundlast ohne Standby, `other` = known-Verbraucher) |
+Der volumetrische **Netznutzung Arbeitspreis** (je Netzgebiet aus `grid_fees.json`) fließt in die Kosten des Szenario-Explorers ein. Trägt der Netzbereich ein **leistungsabhängiges Netzentgelt**, weist die Seite es in einer eigenen Tabelle aus und rechnet es in die Kosten ein. Den Preis selbst berücksichtigt die Planung nicht. Sie hält aber eine eingetragene **Bezugsgrenze** ein, soweit das möglich ist. Die Referenzen (Referenz ohne Speicher, Wechselrichter-Eigenverbrauch) rechnen ohne Grenze.
 
-Der Speicher-Standby steckt in der Verbrauch-Prognose der Optimierung und in der Last der Referenzen (die den Speicher des Szenarios behalten, nur ohne Optimierung) und damit in Bezug und Kosten. Historisch (ohne PV und Speicher) hat keinen. Als Hausverbrauch zählt er nicht, deshalb steht er in einer eigenen Spalte. Die Zeile Historisch rechnet die Last des Live-Hausprofils ohne PV und Batterie, nicht den Ist-Zähler `cons_data`.
+Mit Bezugsgrenze zeigt die Tabelle:
 
-Das erste und das letzte Sonnenaufgangs-Fenster ragen über den Zeitraum hinaus (SA₁ liegt vor dem Starttag, SA₂ nach dem Endtag). Gebucht wird dort nur der Teil **innerhalb** des Zeitraums; Verbraucher-Ziele und Ladefenster der beiden Randfenster folgen diesem Ausschnitt. So verschiebt der Optimierer keine Energie über die Periodengrenze (z. B. E-Auto-Ladung vom Vorabend in die Nacht des Starttags), und der Jahresverbrauch stimmt mit Historisch bis auf den Standby überein.
+- die Grenze, die gebuchten Viertelstunden darüber und die Tage mit mindestens einer solchen Viertelstunde,
+- die **Hauptursachen** mit der Zahl ihrer Viertelstunden. Sie entsprechen der Warnung auf der Monitor-Seite (Grundlast, Batterie oder Wechselrichter an der Leistungsgrenze, Batterie leer oder Reserve, Verbraucher muss sein Ziel erreichen, keine Ursache erkannt, Grenze nicht eingeplant).
 
-Referenzen und Historisch rechnen über **dieselben Zeitslots** wie die optimierten Szenarien: bei `sunrise_window` je `ready_by`-Tag das Buchungsfenster [SA₁, SA₂) des Szenarios, bei `fixed_24h` die 24 h vor dem Anker. Der Anwendertext steht im [Benutzer-Handbuch](../user-manual/Benutzer-Handbuch-Earnie.md#gesamtkosten-jahres-verbrauch-kwh).
+Zwei Ursachen gibt es nur im Szenario-Explorer:
+
+- **„Monatsspitze schon höher, Grenze angehoben“:** Der Plan hielt seine Grenze, diese lag aber nach einer früheren Spitze des Monats über der eingetragenen.
+- **„Gebucht über dem Plan“:** Die gebuchte Viertelstunde lag über dem, was der Plan erlaubte.
+
+Eine einmal überschrittene Grenze steigt für den Rest des Monats auf die neue Spitze. Deshalb kann ein einziger Ausreißer viele Viertelstunden über der Grenze nach sich ziehen. Nachrechnen: [Tarife und Preise nachrechnen](../referenz/tarife-quellen.md) (auf Englisch).
+
+**Was die Verbrauchsspalten zählen:**
+
+- **`Jahres Verbrauch [kWh]`:** der gebuchte Hausverbrauch der Zeile, ohne Speicher-Standby. Er gehört zur selben Reihe wie Kosten, Bezug und Einspeisung; jeder Zeitslot zählt einmal.
+- **`Speicher-Standby [kWh]`:** die Standby-Leistung der Hausbatterie (`standby_power_kw`) über den Zeitraum. Sie steckt bei den optimierten Szenarien und ihren Referenzen in Bezug und Kosten, auch bei der Referenz ohne Speicher. Als Hausverbrauch zählt sie nicht, deshalb steht sie in einer eigenen Spalte. Historisch hat keinen Standby.
+- **Zeile Historisch:** Sie rechnet die Last des Live-Hausprofils ohne PV und Batterie, nicht den gemessenen Zählerstand.
+- **Gleicher Zeitraum:** Referenzen, Historisch und optimierte Szenarien rechnen über dieselben Zeitslots. Es zählt nur Energie innerhalb des Zeitraums, und der Jahresverbrauch stimmt mit Historisch bis auf den Standby überein.
+
+Ausführlicher erklärt das [Benutzer-Handbuch](../user-manual/Benutzer-Handbuch-Earnie.md#gesamtkosten-jahres-verbrauch-kwh), warum Zeilen voneinander abweichen können.
 
 Die Spalte **Hinweis** zeigt:
 
 - **Doppelt gebuchte Zeitslots:** Die Reihe enthält Slots mehrfach; im Jahres Verbrauch zählen sie einmal, in den Kosten mehrfach.
 - **Zeitslots ohne Buchung:** Zwischen erstem und letztem Slot fehlen Stunden. Verbrauch und Kosten dieser Stunden fehlen in der Zeile.
 - **Andere Zeitslots als die Referenz:** Die gebuchten Slot-Mengen von Szenario und Referenz weichen ab (z. B. durch Fenster, die nur die Optimierung bucht). Kosten und Verbrauch beider Zeilen stehen dann nicht ganz auf derselben Basis.
-- **Abweichung > 5 % zur Live-Referenz** (`CONSUMPTION_TOLERANCE_REL`): Warnung mit Verweis auf **Info / About**, Bereich Kontakt. Dort ein öffentliches Issue ohne Secrets anlegen; die vollständige Config-ZIP nur privat an `support@earnie-hems.com` senden. Die Zeilen Historisch und Live-Referenz bleiben ohne diese Warnung. Szenarien mit einem anderen Heizsystem als die Live-Referenz (`heating_system_ids`, z. B. Gas statt Wärmepumpe) prüft Earnie nicht, weil sich ihr Stromverbrauch gewollt ändert. Den Strom eines Heizstabs zieht Earnie vor dem Vergleich ab (Block `heat_fuel` im Lauf-Log: `heating_systems`, `rod_kwh`).
+- **Abweichung > 5 % zur Live-Referenz:** Warnung mit Verweis auf **Info / About**, Bereich Kontakt. Dort ein öffentliches Issue ohne Secrets anlegen; die vollständige Config-ZIP nur privat an `support@earnie-hems.com` senden.
+  - Die Zeilen Historisch und Live-Referenz bleiben ohne diese Warnung.
+  - Szenarien mit einem anderen Heizsystem als die Live-Referenz (`heating_system_ids`, z. B. Gas statt Wärmepumpe) prüft Earnie nicht, weil sich ihr Stromverbrauch gewollt ändert.
+  - Den Strom eines Heizstabs zieht Earnie vor dem Vergleich ab.
 
-Ältere Läufe ohne `booked_consumption` zeigen „—“ und den Hinweis, den Szenario-Explorer neu zu berechnen.
+Ältere Läufe ohne gespeicherte Verbrauchswerte zeigen keine Zahl und den Hinweis, den Szenario-Explorer neu zu berechnen.
 
 ### Verbrauchsvergleich (Debug)
 
-Diese Tabelle steht unter den Gesamtkosten und zeigt je optimiertem Szenario:
+Diese Tabelle steht unter den Gesamtkosten und dient der Kontrolle eines Laufs. Sie zeigt je optimiertem Szenario:
 
-| Spalte | Quelle |
-| ------ | ------ |
+| Spalte | Bedeutung |
+| ------ | --------- |
 | `Ohne PV und Speicher [kWh]` | gebuchter Verbrauch der Zeile Historisch |
 | `Referenz ohne Speicher (Live) [kWh]` | gebuchter Verbrauch der Referenz ohne Speicher von Live |
-| `Soll Fenster [kWh]` | Σ Fenster-Sollwerte (`consumption_totals.historical_kwh`) |
-| `Geplant MILP [kWh]` | Σ vom Optimierer je Fenster geplanter Verbrauch; Flex läuft nur im Buchungsfenster [SA₁, SA₂) (`consumption_totals.optimized_kwh`) |
-| `Optimiert (kWh)` | gebuchter Verbrauch des Szenarios (`booked_consumption`, ohne Standby) |
+| `Soll Fenster [kWh]` | Verbrauch, den die Planungsfenster zusammen erreichen sollen |
+| `Geplant MILP [kWh]` | Verbrauch, den Earnie in diesen Fenstern geplant hat |
+| `Optimiert (kWh)` | gebuchter Verbrauch des Szenarios, ohne Standby |
 | `Δ kWh (Referenz ohne Speicher)` | Optimiert minus Referenz ohne Speicher von Live |
+| `Hinweis` | nennt eine zeitliche Lastverschiebung bei gleicher Energie |
+| `Plausibilität` | Zahl der Fenster, deren Plan zum Soll passt |
 
-`Soll Fenster` und `Geplant MILP` summieren ganze Buchungsfenster, auch die Teile der Randfenster außerhalb des Zeitraums. `Optimiert` zählt nur die Zeitslots im Zeitraum; bei `sunrise_window` liegt es deshalb um etwa einen Tagesverbrauch unter `Geplant MILP`. Ein größerer Abstand heißt, dass geplante Energie nicht in der gebuchten Reihe ankommt, z. B. bei doppelt gebuchten Zeitslots (Spalte **Hinweis** in den Gesamtkosten). Die Plausibilitätsprüfung je Fenster (`Plausibilität`) prüft nur den Plan gegen das Soll. Die Plausibilitäts-Summen im Log enthalten zusätzlich `booked_kwh` und `booked_delta_kwh` (gebucht minus Soll). Die Spalte **Hinweis** betrifft nur zeitliche Lastverschiebung bei gleicher Spec-Energie.
+So lassen sich die Werte lesen:
+
+- **`Optimiert` unter `Geplant MILP`:** Bei `sunrise_window` ist etwa ein Tagesverbrauch Abstand normal, denn `Soll Fenster` und `Geplant MILP` zählen auch Stunden am Rand außerhalb des Zeitraums.
+- **Größerer Abstand:** Geplante Energie kommt nicht in der gebuchten Reihe an, z. B. bei doppelt gebuchten Zeitslots (Spalte **Hinweis** in den Gesamtkosten).
+- **`Plausibilität`:** Sie prüft nur den Plan gegen das Soll, nicht die gebuchte Reihe.

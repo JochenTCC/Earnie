@@ -112,7 +112,7 @@ Erreichbar sind die Ordner z. B. über das Add-on **Samba** oder **Terminal & SS
 | `8501/tcp` | Optionaler Direktzugriff (Streamlit) |
 | `8541/tcp` | Daemon-HTTP für das EHAL-Push-Verfahren (Telemetrie, Heartbeat, `status.json`, Request-Optimize). **Immer freigeben** – nötig für die Anbindung an Home Assistant (`ehal.backend=ha`). Ohne diesen Port erreicht das HA-YAML-Paket Earnie nicht. |
 
-Gesamtübersicht der Ports: [`docs/dev/streamlit-ports.md`](../dev/streamlit-ports.md) (Entwickler-Doku auf Englisch).
+Gesamtübersicht der Ports: [Streamlit-Ports](../referenz/streamlit-ports.md) (auf Englisch).
 
 ## Add-on-Update vs. Image-Update
 

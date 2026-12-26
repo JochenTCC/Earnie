@@ -48,8 +48,8 @@ Overview of the **canonical EHAL wire fields** (the per-role matrix is in §C be
 | Telemetry (optional)    | `sens_evcs_active_power`           | no       | **W**; >= 0 (typically 0 when idle)                                                                            |
 | Telemetry (optional)    | `sens_power_consumers`             | no       | **W**; house load; from a mapped hub channel if present, otherwise derived from grid/PV/ESS                  |
 | Telemetry (optional)    | `get_grid_export_power_limit`      | no       | **W**; inbound max export from grid/HEMS (magnitude ≥ 0; negative/absent or ≥ 1 000 000 W = no cap) |
-| Telemetry (optional)    | `get_ess_soc_min`                  | no       | **%**; discharge cut-off SoC (device config; MILP when `limits_from_live`)                          |
-| Telemetry (optional)    | `get_ess_soc_max`                  | no       | **%**; charge cut-off SoC (device config; MILP when `limits_from_live`)                             |
+| Telemetry (optional)    | `get_ess_soc_min`                  | no       | **%**; discharge cut-off SoC (device config; used for planning when `limits_from_live`)             |
+| Telemetry (optional)    | `get_ess_soc_max`                  | no       | **%**; charge cut-off SoC (device config; used for planning when `limits_from_live`)                |
 | Telemetry (optional)    | `get_ess_max_charge_power`         | no       | **W**; device max charge power magnitude                                                           |
 | Telemetry (optional)    | `get_ess_max_discharge_power`      | no       | **W**; device max discharge power magnitude                                                        |
 | Telemetry (optional)    | `inv.{id}.sens_inv_power_ac`       | no       | **W**; per inverter; `+` = feeds the AC bus                                                        |
@@ -64,7 +64,7 @@ Overview of the **canonical EHAL wire fields** (the per-role matrix is in §C be
 | Setpoints (limits)      | `inv.{id}.set_inv_ac_power_limit`  | no*      | **W**; max AC output of this inverter (magnitude ≥ 0); Live curtailment when plant `p_pv_curtail` > 0, else sticky rating |
 | Setpoints (limits)      | `set_evcs_max_current`             | no*      | **A**; non-negative amount (EV charging target/max current)                                                    |
 | Setpoints (mode)        | `set_ess_mode`                     | no*      | Sticky backend: always write; **0 = automatic**; battery only (export caps via `set_grid_export_power_limit`); OpenEMS ignores it. Signal list: **Pflicht** on Loxone with `control = full` |
-| Setpoints (target)      | `set_ess_target_soc`               | no       | **%** (0–100); optional; hold (Entladesperre) = current SoC, forced charge/discharge = planned SoC at slot end plus a buffer (1 % + 25 % of the slot's planned SoC change), automatic = 99; OpenEMS ignores it |
+| Setpoints (target)      | `set_ess_target_soc`               | no       | **%** (0–100); optional; hold (Entladesperre) = current SoC, forced charge/discharge = planned SoC at slot end plus a small buffer, automatic = 99; OpenEMS ignores it |
 | Setpoints (device)      | `set_ess_min_soc`                  | no       | **%** (0–100, one decimal); optional device minimum SoC that holds the virtual reserve floor; written only on a change, daily cap `plant.ess_min_soc_max_writes_per_day` (default 6); the Live-Schreiben section shows the written value with its time, the value the device reports (`get_ess_soc_min`, marked when the device did not take it; until the first read-back after a write it says „noch keine Rückmeldung“) and today's writes; in a run without a write its table row says „Kein Schreiben nötig“ with the same values; OpenEMS ignores it |
 | Setpoints (source)      | `ess.<id>.set_ess_source_select`   | no*      | **0** = grid pass-through, **1** = battery island; entity-scoped on physical `standby_backup` only; omit for house ESS / plant |
 | Setpoints (extended)    | `set_evcs_mode`                    | no*      | Enum: `off` \| `pv` \| `now`; on Home Assistant a number (`off`=0 / `pv`=1 / `now`=2), published next to `set_evcs_max_current`; with „Sofort laden“ only the mode `now` is published (no current) |
@@ -234,23 +234,23 @@ Role template: `share/ehal/roles/heatpump.json`. Greenfield prefix `Earnie_Waerm
 
 Notes: entity-scoped — VI = enable from Earnie (`heatpump.{slug}.set_enable` in the check); VO = optional push `heatpump.{slug}.sens_power_act` plus store temps. Outside temperature only on the plant (`sens_temperature_outside`, see C.1) — not on the heat-pump VO. There is no target-kW Merker for the heat pump. Recipe: `share/loxone/recipes/heatpump.json`; VO: `VO_Earnie_Waermepumpe.xml`.
 
-**Operating state:** `set_sg_ready_state` is an optional write next to the required enable: `3` where the plan runs the heat pump (charge to setpoint + `heat_storage.boost_k`), else `2`. With COP points in the heating system (HeatControl P5) a planned run on a negative buy price or on curtailed PV surplus is sent as `4` (forced charge up to the maximum). The HA package's watchdog sets it to `2` when `status.json` is unreachable; Loxone needs the same in its fallback logic.
+**Operating state:** `set_sg_ready_state` is an optional write next to the required enable: `3` where the plan runs the heat pump (charge to setpoint + `heat_storage.boost_k`), else `2`. With COP points in the heating system a planned run on a negative buy price or on curtailed PV surplus is sent as `4` (forced charge up to the maximum). The HA package's watchdog sets it to `2` when `status.json` is unreachable; Loxone needs the same in its fallback logic.
 
-**Store charge target (HeatControl P3):** `set_temperature_heat_storage_target` is an optional write: the planned end temperature of the present run (between setpoint and setpoint + boost, capped by the reported maximum), `0` when the plan does not run the heat pump now. The HA watchdog sets it to `0`.
+**Store charge target:** `set_temperature_heat_storage_target` is an optional write: the planned end temperature of the present run (between setpoint and setpoint + boost, capped by the reported maximum), `0` when the plan does not run the heat pump now. The HA watchdog sets it to `0`.
 
-**Room offset (HeatControl P6):** `set_temperature_room_offset` is an optional write: the planned room temperature one hour ahead minus the target temperature, inside the house's comfort band, `0` without a planned building level. It needs `sens_temperature_room` (the mean of the participating rooms); with only the offset mapped, the mapping page warns. The HA watchdog sets it to `0`. Details: [Gebäude als Speicher](../konfiguration/flexible-verbraucher.md#haus-wärme-gebäude-als-speicher).
+**Room offset:** `set_temperature_room_offset` is an optional write: the planned room temperature one hour ahead minus the target temperature, inside the house's comfort band, `0` without a planned building level. It needs `sens_temperature_room` (the mean of the participating rooms); with only the offset mapped, the mapping page warns. The HA watchdog sets it to `0`. Details: [Gebäude als Speicher](../konfiguration/flexible-verbraucher.md#haus-wärme-gebäude-als-speicher).
 
-**Feedback (HeatControl P1):** the rows from the top sensor down are optional and read-only; Live-Lesen lists them for every `thermal_annual` consumer as `heatpump.{slug}.<field>`. With setpoint and tolerance both mapped, Live plans with the controller's store band instead of `heat_storage.setpoint_c` / `tolerance_c`; the mapping page warns when only one of the two is mapped. The other fields are recorded (`thermal_observability[].feedback`).
+**Feedback:** the rows from the top sensor down are optional and read-only; Live-Lesen lists them for every `thermal_annual` consumer as `heatpump.{slug}.<field>`. With setpoint and tolerance both mapped, Live plans with the controller's store band instead of `heat_storage.setpoint_c` / `tolerance_c`; the mapping page warns when only one of the two is mapped. The other fields are only recorded.
 
 **Source temperature:** `sens_temperature_source` is the source temperature (brine, ground water) while the compressor runs. With COP points in the heating system, Live uses it for the efficiency of the heat pump, held over the horizon. A sensor in the source circuit shows the source only during operation, so the backend sends the mean over the run after a settling time, freezes it at the stop and holds it until the next valid run ("running" = electric power above a threshold, not the controller's request). Earnie uses the value as reported and does not filter it. Details: [Rückmeldesignale der Heizung](../konfiguration/flexible-verbraucher.md#haus-wärme-rückmeldesignale).
 
-**Heat storage:** stratified tanks must expose energy-equivalent `T_eq` (volume-weighted mean) as `sens_temperature_heat_storage`, plus raw bottom sensor `T_low` as `sens_temperature_heat_storage_low`. Do not bind a single top-layer sensor as the RC state. On HA, activate both fields on the `thermal_annual` consumer (same entity-scoped activation keys as Loxone) and fill the two temperature entities into the matching `ENTITY_*` placeholders of the YAML package. Operator guide: [waermespeicher-schichtung-teq.md](../konfiguration/waermespeicher-schichtung-teq.md); physics in [thermals-p2.md](../dev/done/thermals-p2.md).
+**Heat storage:** stratified tanks must expose energy-equivalent `T_eq` (volume-weighted mean) as `sens_temperature_heat_storage`, plus raw bottom sensor `T_low` as `sens_temperature_heat_storage_low`. Do not bind a single top-layer sensor as the store temperature. On HA, activate both fields on the `thermal_annual` consumer (same entity-scoped activation keys as Loxone) and fill the two temperature entities into the matching `ENTITY_*` placeholders of the YAML package. Operator guide: [waermespeicher-schichtung-teq.md](../konfiguration/waermespeicher-schichtung-teq.md).
 
 <a id="c6-pool--swimspa-stub"></a>
 
 ### C.6 Pool (Stub)
 
-Covers heating + filter. Two live entities: heat (`daily_target_source: thermal`) and filter (`loxone_remaining_hours`). Greenfield prefix `Earnie_Pool_*` / `Earnie_Pool_Filter_*`. Filter spec: [swimspa-filter.md](../dev/done/swimspa-filter.md). Recipe: `share/loxone/recipes/pool.json`.
+Covers heating + filter. Two live entities: heat (`daily_target_source: thermal`) and filter (`loxone_remaining_hours`). Greenfield prefix `Earnie_Pool_*` / `Earnie_Pool_Filter_*`. Recipe: `share/loxone/recipes/pool.json`.
 
 
 | Area / meaning              | Type          | EHAL value name (stub)                     | OpenEMS | evcc | Victron | Loxone / Loxone extra                                             |
@@ -270,7 +270,7 @@ Covers heating + filter. Two live entities: heat (`daily_target_source: thermal`
 
 Notes: outside temperature only on the plant (`sens_temperature_outside`, see C.1). The chart may subtract filter power via `subtract_consumer_ids` (not an EHAL field). entity-scoped: `VI_Earnie_Pool` (enables), `VO_Earnie_Pool` (telemetry) from the Signal-list export. **VI Check:** qualified IDs (`pool.{slug}.set_enable`, `pool.pool_filter.set_enable`, …). `status.json` publishes qualified Check keys only.
 
-**EHAL-Com mapping:** filter fields (`get_filter_remaining_hours`, `pool.pool_filter.sens_power_act`, `sens_filter_active`, native start/duration, enable) are mapped on the house-profile consumer `pool_filter` under `ehal_bindings`. Without `pool_filter` there is no filter MILP and no synthetic filter entity. Without a mapping, the filter stays inactive.
+**EHAL-Com mapping:** filter fields (`get_filter_remaining_hours`, `pool.pool_filter.sens_power_act`, `sens_filter_active`, native start/duration, enable) are mapped on the house-profile consumer `pool_filter` under `ehal_bindings`. Without `pool_filter` Earnie plans no filter runs. Without a mapping, the filter stays inactive.
 
 ### C.7 Inverter (per device)
 
@@ -420,7 +420,7 @@ Only with backend **Home Assistant**. Under **HA Push-Carrier**, download a YAML
 - Placeholders `ENTITY_*` only — replace them in HA with real `entity_id`s.
 - Jinja converts entity units to canonical EHAL units before the push URL is called.
 
-CLI equivalent: `python -m scripts.ha_carrier_yaml_gen --config-dir <config> --host <Earnie-host> --port 8541 --out earnie_ha_carrier.yaml` (`--watchdog-s <seconds>`, default 300, `0` = no watchdog: the package releases a forced ESS active power and writes `plant.ha_fail_safe_values` when `status.json` stays unreachable that long). Lab checklist: [HA Lab Spec](../dev/ha-lab-setup.md). Cadence / zero rule: [Loxone Signals](../referenz/loxone-signals.md#push-cadence-sb-neutral).
+CLI equivalent: `python -m scripts.ha_carrier_yaml_gen --config-dir <config> --host <Earnie-host> --port 8541 --out earnie_ha_carrier.yaml` (`--watchdog-s <seconds>`, default 300, `0` = no watchdog: the package releases a forced ESS active power and writes `plant.ha_fail_safe_values` when `status.json` stays unreachable that long). Lab checklist: [HA lab setup](../entwicklung/ha-lab-setup.md). Cadence / zero rule: [Loxone Signals](../referenz/loxone-signals.md#push-cadence-sb-neutral).
 
 <a id="signalliste-loxone-contract"></a>
 
@@ -436,7 +436,7 @@ Shown for **every** backend. This is the binding UI.
 | Pflicht / aktiviert | Required vs optional; whether the binding key is present |
 | Hub unit | Loxone only — expected hub unit from role `loxone` block (e.g. **kW**); omitted for HA |
 | EHAL unit | EHAL wire unit from the registry (e.g. **W**); `—` if none |
-| Required by | EHAL functions from `ehal/functions.py` that need the field |
+| Required by | EHAL functions that need the field |
 | Match | Read = last received in the push inbox (age) / never; older than five minutes shows a warning, except for digital signals (0/1 states such as `sens_heating_active`, `sens_evcs_connected`, `sens_absent_mode`): they are pushed on a change only, so their last value stays valid. Write = last hub fetch of `status.json` / never published; a value published after the last fetch shows as waiting for the fetch. `heartbeat_earnie` is not in the publish ledger (`status.json` fills in the current Unix time on every fetch): it shows the last `status.json` fetch, or „status.json noch nicht abgerufen“. A heartbeat push alone does not count as a fetch. |
 | Export | Loxone: ZIP of VO + VI pilot templates + README; HA: use the **YAML-Paket** section (activated signals) |
 
@@ -450,11 +450,11 @@ Always listed as **Pflicht** (not a binding, not in the optional-signals expande
 
 **Loxone import** (on **Smarthome-Backend**) creates typed entities from Merker/EFM names and writes **empty** binding values (activation flags only). Packs that hold Merker names in their bindings get the question from the configuration migration `dm4.loxone_binding_names` (keep or clear; the keys stay activation flags). To clear them outside the migration: `python -m scripts.clear_loxone_binding_names_once --config-dir <config>`.
 
-**EFM meters:** applied by **Smarthome-Backend → Loxone-Import** (`merge_efm`). That path activates energy push fields on `ehal_bindings` (`sens_pv_energy` / `sens_grid_energy_*` / consumer `sens_energy_total` mono only) so the daemon can derive slot Ist from VO-pushed counters (see [loxone-meter-energy-slot-ist](../dev/done/loxone-meter-energy-slot-ist.md)). Wire the matching energy VOs next to power. Spec: [EFM-Auto-Sync-Spezifikation](../dev/done/efm-auto-sync.md); SB page: [Smarthome-Backend](smarthome-backend.md). Library templates: [Loxone Signals](../referenz/loxone-signals.md#library-setup).
+**EFM meters:** applied by **Smarthome-Backend → Loxone-Import** (`merge_efm`). That path activates energy push fields on `ehal_bindings` (`sens_pv_energy` / `sens_grid_energy_*` / consumer `sens_energy_total` mono only) so the daemon can derive slot Ist from VO-pushed counters. Wire the matching energy VOs next to power. Page: [Smarthome-Backend](smarthome-backend.md). Library templates: [Loxone Signals](../referenz/loxone-signals.md#library-setup).
 
 ## Write push-only
 
-Loud writes publish only to `status.json` under qualified EHAL IDs. Loxone VI and HA REST sensors / automations poll on the repeat interval (default **10 s**). Loxone VI templates come from the Signal-list export. The staged Loxone rollout checklist lives in [loxone-write-push-only-cutover](../dev/loxone-write-push-only-cutover.md).
+Loud writes publish only to `status.json` under qualified EHAL IDs. Loxone VI and HA REST sensors / automations poll on the repeat interval (default **10 s**). Loxone VI templates come from the Signal-list export.
 
 ## See Also
 

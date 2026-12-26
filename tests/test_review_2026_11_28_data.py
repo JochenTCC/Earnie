@@ -1,4 +1,4 @@
-"""Regression tests for the data/ code review of 2026-11-28 (docs/dev/code-review-2026-11-28/data.md).
+"""Regression tests for the data/ code review of 2026-11-28 (internal doc code-review-2026-11-28/data).
 
 Each test names its finding; every one failed on the code before the fix.
 """

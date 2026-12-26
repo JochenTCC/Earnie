@@ -30,7 +30,7 @@ Quality gate:
 - [ ] 2. Dead-code / obsolete-test audit (vulture, --dead-fixtures, health-report)
 - [ ] 3. Identify redundant, unnecessarily complex, or unneeded code without changing functionality
 - [ ] 4. KPI refactor — functions + files over hard limits; do not defer mega-file splits
-- [ ] 5. Official docs (landing/handbook/charts/specs vs this MINOR; `docs/dev/` excluded)
+- [ ] 5. Official docs (landing/handbook/charts/specs vs this MINOR; `docs/workflow/` excluded; `docs-separation.md` holds)
 - [ ] 6. SonarCloud snapshot (new issues vs last .r; record gate status)
 - [ ] 7. Record results in the open `X.Y.r` backlog chapter (do not bump version.py)
 ```
@@ -99,7 +99,7 @@ $env:PYTHONIOENCODING='utf-8'; $env:PYTHONUTF8='1'; .venv\Scripts\python.exe -m 
 ```
 
 - **Scope** comes from `sonar-project.properties`, so the check and Sonar cannot drift: `scripts/`, `studies/`, `tools/` are exempt (`cc*` multicriteria entries), tests and the other `sonar.exclusions` are skipped. `data/` and `runtime_store/` are measured locally although Sonar does not analyse them. Change the scope only in `sonar-project.properties`.
-- **Every function ≤ 15, no exceptions** (since 2026-12-11; the transition with gate values 30 → 25 → 20 and the baseline ratchet ended with wave 3 of [`docs/dev/complexity-gate-15.md`](../../../docs/dev/complexity-gate-15.md)). `tests/test_cognitive_complexity_gate.py` checks it in the normal suite (pre-commit hook when code is staged, CI SonarCloud workflow); a new module is measured once it is staged (`git ls-files`). A function over 15 is split before the commit, not deferred.
+- **Every function ≤ 15, no exceptions** (since 2026-12-11; the transition with gate values 30 → 25 → 20 and the baseline ratchet ended with wave 3 of internal doc `complexity-gate-15`). `tests/test_cognitive_complexity_gate.py` checks it in the normal suite (pre-commit hook when code is staged, CI SonarCloud workflow); a new module is measured once it is staged (`git ls-files`). A function over 15 is split before the commit, not deferred.
 - No suppression comments: a false positive is marked in SonarCloud.
 
 **Do not defer mega-file splits.** Files over the hard limit, and functions **> 80** LOC in those packages, are in-gate work. Do not copy 2.4.r’s “deferred mega-file splits” (`optimizer/simulation.py`, `simulation/engine.py`, `integrations/loxone_*.py`, `house_config/planning_flex_bridge.py`, or later equivalents).
@@ -115,14 +115,14 @@ Keep cognitive complexity ≤ 15; extract named helpers instead of growing exist
 
 ## 5. Official docs
 
-**Temporary checklist.** At the start of this step create `docs/dev/doc-review-checklist.md` (copy of the scope below, one row per document with `Check` / `Style` columns) and walk it for this MINOR. When the release is created, move it to `docs/dev/done/doc-review-checklist-<version>.md`; the next gate starts a fresh one. Do not keep a standing checklist.
+**Temporary checklist.** At the start of this step create the internal doc `doc-review-checklist` (folder `dev/` of the internal docs, skill `docs-separation`) (copy of the scope below, one row per document with `Check` / `Style` columns) and walk it for this MINOR. When the release is created, move it to `dev/done/doc-review-checklist-<version>.md` there; the next gate starts a fresh one. Do not keep a standing checklist.
 
-**In scope** (derive the checklist rows from these folders; a document leaves the scope only by moving to `docs/dev/`):
+**In scope** (derive the checklist rows from these folders; a document leaves the scope only by moving to the internal docs):
 - User docs, **German** (`german-user-docs.md`, editor `docs-editor-de`): `README.md`, `docs/README.md`, `docs/user-manual/`, `docs/einrichtung/`, `docs/konfiguration/`, `docs/ui/`; fix the landing pages, handbook, charts, issue templates and anything that still describes the **previous** planning granularity or removed features.
 - English technical docs (editor `docs-editor-en`): `DEVELOPER.md`, `docs/referenz/`, `docs/ui/ehal-com.md`.
 - German developer operations (editor `docs-editor-de`): `docs/entwicklung/`.
 
-**Excluded:** `docs/dev/` (development and design docs, working notes, drafts, research; English), `docs/workflow/` (process docs: release, branching, regression, migration, …; English) including all subfolders, and `docs/dev/done/` (finished epics, historical plans, old checklists) are **not** reviewed or updated in this gate. Only move a document out of `docs/dev/` into a user-doc folder when it becomes a maintained reference — from then on it is in scope.
+**Excluded:** `docs/workflow/` (process docs: release, branching, …; English) and the internal docs outside this repository are **not** reviewed or updated in this gate. Check the in-scope pages against `docs-separation.md`: method passages move to the internal docs.
 
 New findings that are not fixed in this pass go under `## Document Review Findings` in `backlog/Backlog-Bugfixes.md` (skill [doc-review-findings](../doc-review-findings/SKILL.md)). If headings/nav change, [streamlit-doc-links](../streamlit-doc-links/SKILL.md).
 

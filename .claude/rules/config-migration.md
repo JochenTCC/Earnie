@@ -13,7 +13,7 @@ paths:
 
 # Config migration — registry only
 
-Persisted config pack JSON must not be reshaped silently. Spec: [`docs/workflow/config-migration.md`](../../docs/workflow/config-migration.md). Design history: [`docs/dev/done/Config-Migration-Draft.md`](../../docs/dev/done/Config-Migration-Draft.md).
+Persisted config pack JSON must not be reshaped silently. Spec: internal doc `config-migration`. Design history: internal doc `Config-Migration-Draft`.
 
 ## Tracks
 

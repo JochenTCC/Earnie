@@ -478,7 +478,7 @@ def _main_cycle(
 ) -> bool:
     """One optimization cycle: inputs, plan, setpoint writes, persistence.
 
-    Phases P0–P16 (``docs/dev/done/main-cycle-split.md`` §2); each returns its result, the data
+    Phases P0–P16 (internal doc ``main-cycle-split`` §2); each returns its result, the data
     flow between them stays here. ``False``: aborted before planning (no SoC, no prices).
     """
     run = begin_cycle_run(run_trigger, timing, tick)
@@ -624,7 +624,7 @@ if __name__ == "__main__":
     pending_tick: datetime | None = None
     pending_lead_sec = 0.0
     lead_was_capped = False
-    # Heartbeat now, samples once the setup gates pass (docs/dev/signal-thread.md).
+    # Heartbeat now, samples once the setup gates pass (internal doc signal-thread).
     signal_thread = _make_signal_thread()
     signal_thread.start()
 

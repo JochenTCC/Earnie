@@ -1,7 +1,7 @@
 """Characterization tests (complexity wave 2, group B1): pin today's behaviour.
 
 Covers the branches of the functions split for the cognitive complexity gate
-(``docs/dev/complexity-gate-15.md`` § 3.4) in ``house_config`` (baseload, battery_normalize,
+(internal doc ``complexity-gate-15`` § 3.4) in ``house_config`` (baseload, battery_normalize,
 consumption_csv, entity_resolution, ha_ehal_bindings, heating_systems). Inputs → current
 output; no behaviour is asserted beyond what the code did before the split.
 """

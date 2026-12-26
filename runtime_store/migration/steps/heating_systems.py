@@ -7,7 +7,7 @@ collision) and gets ``heating_system_id``. The entry reproduces the consumer exa
 fields stay missing and keep their documented defaults), so results do not change.
 Detection is content-based: packs that already ran ``dm5.heat_source`` while 2.8 was in
 development migrate too. Runs after ``dm5.heat_source`` (same data model 5, one wizard run).
-Design: ``docs/dev/heating-system-variants.md``.
+Design: internal doc ``heating-system-variants``.
 """
 from __future__ import annotations
 

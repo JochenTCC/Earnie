@@ -1,4 +1,4 @@
-"""Fixed comparison tariffs of the user test environment (design docs/dev/setup-assistant-user-test.md § 5).
+"""Fixed comparison tariffs of the user test environment (design internal doc setup-assistant-user-test § 5).
 
 The assistant normally compares a fixed price with the country's dynamic tariff from the type
 defaults. The test environment compares the present tariffs with the dynamic tariffs of vkw

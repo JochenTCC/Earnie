@@ -184,7 +184,7 @@ def house_profile_cons_data_fingerprint(
     ``baseload_min_kwh``): Die Grundlast folgt deterministisch aus ``annual_kwh``,
     den Verbrauchern und dem Klima-Referenzjahr. Das Referenzjahr ist Teil des Hashs,
     damit ein Jahreswechsel die Daten als veraltet markiert (wird durch das
-    Referenzfenster ersetzt, siehe docs/dev/reference-climate-window-plan.md).
+    Referenzfenster ersetzt, siehe internal doc reference-climate-window-plan).
     """
     from data.open_meteo_solar_archive import last_full_archive_year
     from data.solar_horizon import horizon_from_profile, horizon_token

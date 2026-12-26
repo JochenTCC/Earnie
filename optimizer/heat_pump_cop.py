@@ -1,6 +1,6 @@
 """COP of a heat pump by source and sink temperature (HeatControl P5, shared with SUSI P7).
 
-Design: docs/dev/heat-control-sg-ready.md § 8.2. The heating system stores COP points
+Design: internal doc heat-control-sg-ready § 8.2. The heating system stores COP points
 (``heat_source.cop_points``: source °C, sink °C, COP). They form a grid: every source
 temperature with every sink temperature. ``CopCurve.cop_at`` interpolates linearly in both
 directions and holds the edge value outside the grid, so a curve never extrapolates. A grid

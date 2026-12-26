@@ -45,7 +45,7 @@ Die Delta 3 ist:
 
 - **Anbindung:** über ein manuelles Gerät mit `appliance_recommendation.mode: reserve` und
   `powerstation_id`.
-- **Planung:** Die Optimierung (MILP) plant weder Entladen ins Hausnetz noch einen Entlade-Befehl.
+- **Planung:** Die Optimierung plant weder Entladen ins Hausnetz noch einen Entlade-Befehl.
 - **Laden:** läuft über `ess.{slug}.set_ess_charge_power_limit`.
 - **Telemetrie:** `sens_ess_power` kann als Zähler für die Energie pro Lauf dienen.
 
@@ -68,7 +68,7 @@ Zwei neue, rein HTTP-basierte Bridge-Strecken kommen hinzu (kein zusätzlicher M
 
 Earnies eigene Anbindung bleibt unverändert auf `ehal.backend=loxone`.
 
-> **Neu (POC):** Der [Bridge-Generator](ha-loxone-bridge.md) erzeugt Schritt 2 bis 6 aus einer
+> **Neu (POC):** Der Bridge-Generator erzeugt Schritt 2 bis 6 aus einer
 > Mapping-Datei. Die Richtung Loxone → HA läuft dabei per Webhook statt über PyLoxone und selbst
 > beschriebene Virtuelle Eingänge (dort wurden Werte zwischendurch überschrieben). Die
 > Webhook-Variante B in Schritt 5 und 6 entspricht dem, was der Generator erzeugt. Schritt 8
@@ -95,8 +95,7 @@ Earnies eigene Anbindung bleibt unverändert auf `ehal.backend=loxone`.
   AC-Eingang, die Verbraucher laufen im Pass-Through vom Netz.
 
 Der interne EcoFlow-Feldname (`ban_bypass_en`, „Disable Grid Bypass“) ist selbst gegenläufig
-benannt. Das ist nur eine Doku-Falle, kein Bug (verifiziert gegen `hassio-ecoflow-cloud`,
-`switch.py::BypassBanScalarSwitch`).
+benannt. Das ist nur eine Doku-Falle, kein Bug.
 
 ## Vor dem Start: Home-Assistant-Grundlagen für diese Anleitung
 

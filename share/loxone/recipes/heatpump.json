@@ -130,5 +130,5 @@
       "notes": "Optional heating rod power kW, or sens_consumer_active as run state; Live plans the rod only with one of them."
     }
   ],
-  "reference": "docs/referenz/loxone-signals.md; docs/konfiguration/waermespeicher-schichtung-teq.md; docs/dev/heat-control-sg-ready.md"
+  "reference": "docs/referenz/loxone-signals.md; docs/konfiguration/waermespeicher-schichtung-teq.md; internal doc heat-control-sg-ready"
 }

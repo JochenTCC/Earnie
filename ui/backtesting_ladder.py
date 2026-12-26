@@ -1,6 +1,6 @@
 """SE headline against the standard rules and the reference ladder L0–L3 (RuleRef P4).
 
-Spec: ``docs/dev/rule-based-reference.md`` § 7 O5. Amounts are those of the cost table: booked
+Spec: internal doc ``rule-based-reference`` § 7 O5. Amounts are those of the cost table: booked
 costs with fees and fuel, and the end-SoC term of § 3.3 on L1 and L2, so the headline equals
 the column ``Ersparnis vs. Standard-Regeln``.
 """

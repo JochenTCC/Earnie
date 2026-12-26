@@ -64,7 +64,7 @@ def _baseline_battery_params(
 
     One house battery is taken as is. With several the baseline runs the same plant as the
     optimized open-loop run (``plant_battery_params`` over the house-balance batteries), as
-    does the savings ledger's shadow plant (``docs/dev/savings-ledger.md`` § 3). ``None``
+    does the savings ledger's shadow plant (internal doc ``savings-ledger`` § 3). ``None``
     reads the live config's batteries.
     """
     if battery_params is None:

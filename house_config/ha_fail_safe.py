@@ -17,7 +17,7 @@ FAIL_SAFE_VALUES_KEY = "ha_fail_safe_values"
 SIGNED_FAIL_SAFE_KINDS = frozenset({"set_ess_active_power"})
 
 # Modes and flags whose fail-safe state the user picks, with the wire numbers the HA
-# package carries (numbers only, ``docs/dev/ha-contract-testbed.md`` § 3g). No state is
+# package carries (numbers only, internal doc ``ha-contract-testbed`` § 3g). No state is
 # safe for every device: an EV left ``off`` stays uncharged, ``now`` charges from the grid
 # at any price; a released heat pump keeps the house warm, a released heating rod heats
 # with grid power. Modes with one neutral state are fixed in the package instead

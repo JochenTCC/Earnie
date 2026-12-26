@@ -1,4 +1,4 @@
-"""Characterization tests for the wave-3 complexity splits, group D2 (docs/dev/complexity-gate-15.md).
+"""Characterization tests for the wave-3 complexity splits, group D2 (internal doc complexity-gate-15).
 
 They pin today's behaviour of the split optimizer helpers: inverter AC limit allocation, planned
 discharge per inverter, feasible-consumer filter, MILP plan extraction, reserve grouping and

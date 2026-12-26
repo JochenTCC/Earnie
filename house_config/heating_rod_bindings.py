@@ -1,7 +1,7 @@
 """EHAL bindings of a heating rod part, stored on its ``thermal_annual`` house consumer.
 
 The catalog entry (``heating_systems[].parts``) describes the rod; the wiring belongs to the
-installed house, so the map lives on the consumer (``docs/dev/heating-system-variants.md``). It
+installed house, so the map lives on the consumer (internal doc ``heating-system-variants``). It
 is a map of its own and not part of ``ehal_bindings``: every reader of a consumer's
 ``ehal_bindings`` treats a ``set_enable`` key as the consumer's own, and
 ``canonicalize_consumer_bindings`` would turn the rod's key into the heat pump's release.

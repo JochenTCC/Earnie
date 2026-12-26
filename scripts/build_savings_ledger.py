@@ -2,7 +2,7 @@
 """CLI: build the savings ledger from the production log (Ledger P6).
 
 Replays ``optimization_history.jsonl`` and its rotated month files through the
-ledger engine (spec ``docs/dev/savings-ledger.md`` § 4) and prints one line per
+ledger engine (spec internal doc ``savings-ledger`` § 4) and prints one line per
 SA-day. Writes ``savings_ledger.jsonl``, ``savings_ledger_slots.jsonl`` and
 ``savings_ledger_state.json`` next to the log; an existing ledger is only replaced
 with ``--rebuild`` (never merged with live rows). The daemon must be stopped while

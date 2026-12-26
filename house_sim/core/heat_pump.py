@@ -2,7 +2,7 @@
 
 The controller keeps the store between its normal setpoint and the band below it, like a
 plant controller does without Earnie. Earnie's request arrives either as level 0
-(``enable`` 0/1) or as level 1 (``sg_ready_state`` 1–4, docs/dev/heat-control-sg-ready.md
+(``enable`` 0/1) or as level 1 (``sg_ready_state`` 1–4, internal doc heat-control-sg-ready
 § 6); one source per step:
 
 - enable 0 / state 2: normal operation, target = setpoint.

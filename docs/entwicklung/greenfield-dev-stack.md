@@ -51,7 +51,7 @@ After `up` and before the manual setup, among others:
 | `greenfield/config/grid_fees.json` | grid fee catalog from `share/config/grid_fees.json` |
 | `greenfield/config/backtesting_scenarios.json` | at least the live scenario `live` (from `backtesting_scenarios.minimal.json`) |
 
-Other bootstrap files (tariffs, `deviation_rules.json`, empty profile CSVs, log) are listed in `runtime_store/bootstrap.py`.
+Other bootstrap files (tariffs, `deviation_rules.json`, empty profile CSVs, log) are created too.
 
 After **Speichern** on the Smarthome-Backend page:
 
@@ -147,7 +147,7 @@ Helper tests without Docker: `tests/test_smoke_greenfield_docker.py`.
 
 ## Scope
 
-Port overview of all stacks: [streamlit-ports.md](streamlit-ports.md).
+Port overview of all stacks: [streamlit-ports.md](../referenz/streamlit-ports.md).
 
 | Stack | Purpose |
 |-------|---------|

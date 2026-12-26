@@ -7,7 +7,7 @@ writes there. The Prod feed recorder already keeps every Loxone VO push
 
     {"ts": "2026-10-29T11:00:02+00:00", "id": "grid.meter.sens_grid_voltage_l1", "v": 233.0}
 
-Differences to the live log (see ``docs/dev/nilm-grid-phase-logging.md``):
+Differences to the live log (see internal doc ``nilm-grid-phase-logging``):
 
 * ``ts`` has second resolution (feed timestamp), not milliseconds.
 * Once per cycle the Prod recorder mirrors the whole push inbox into the feed. Those

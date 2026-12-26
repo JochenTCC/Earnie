@@ -1,7 +1,7 @@
 """SE reference ladder on one SoC chain: L1 = vendor-mode battery, flex at real timing;
 L2 = L1 plus the standard rules moving the flex energy.
 
-Spec: ``docs/dev/rule-based-reference.md`` §§ 2, 3, 4. Both run on the windows, targets
+Spec: internal doc ``rule-based-reference`` §§ 2, 3, 4. Both run on the windows, targets
 and flex windows of the optimized run and always book actual prices.
 """
 from __future__ import annotations

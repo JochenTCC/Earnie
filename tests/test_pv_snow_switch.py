@@ -1,4 +1,4 @@
-"""PV snow switch (``docs/dev/pv-snow-switch.md``)."""
+"""PV snow switch (internal doc ``pv-snow-switch``)."""
 from __future__ import annotations
 
 import json

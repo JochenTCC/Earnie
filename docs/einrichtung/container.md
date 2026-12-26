@@ -1,6 +1,6 @@
 # Container-Betrieb (Synology / LoxBerry / Proxmox / Docker)
 
-**Streamlit-Ports aller Stacks:** [streamlit-ports.md](../dev/streamlit-ports.md) (Entwickler-Doku auf Englisch)
+**Streamlit-Ports aller Stacks:** [Streamlit-Ports](../referenz/streamlit-ports.md) (auf Englisch)
 
 **Proxmox VE (LXC + Docker Compose):** [proxmox-lxc.md](proxmox-lxc.md)
 
@@ -299,10 +299,10 @@ Anders als Synology DSM bringt LoxBerry keinen eingebauten Reverse Proxy mit. Ex
 | Architektur      | 64-bit (aarch64)                         | 32-bit-Image                               |
 | RAM              | mind. 4 GB empfohlen                     | unter 2 GB                                 |
 | Speicher         | SSD empfohlen                            | nur langsame SD ohne Puffer                |
-| MILP-Performance | langsamer als NAS akzeptabel, Log prüfen | Erwartung identischer Laufzeit wie x86-NAS |
+| Rechenzeit       | langsamer als NAS akzeptabel, Log prüfen | Erwartung identischer Laufzeit wie x86-NAS |
 
 
-Vor dem Produktivbetrieb das Daemon-Log (`runtime/earnie.log`) auf MILP-Laufzeiten und Startfehler prüfen. Standard-Solver ist **HiGHS** (`highspy`); CBC bleibt als Fallback über `EARNIE_MILP_SOLVER=cbc` bzw. SE-`milp_solver` verfügbar.
+Vor dem Produktivbetrieb das Daemon-Log (`runtime/earnie.log`) auf Laufzeiten und Startfehler prüfen (siehe [Zyklus-Pünktlichkeit](betrieb.md#zyklus-pünktlichkeit-und-vorlauf-immer-aktiv)).
 
 ## Proxmox LXC (amd64)
 

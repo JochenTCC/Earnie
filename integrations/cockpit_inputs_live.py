@@ -3,7 +3,7 @@
 Once per cycle: read the bound smarthome values of every EV input, run
 ``optimizer.cockpit_inputs_resolve.observe``, save the file (merged onto a fresh read), and
 install the winning Cockpit values as the overlay the resolvers consult. Design:
-``docs/dev/cockpit-inputs.md`` § 5, § 7, § 10.
+internal doc ``cockpit-inputs`` § 5, § 7, § 10.
 
 A file that cannot be read is logged as an error and the cycle plans without any Cockpit
 value (decided 2026-12-12, Q6); the file stays untouched so the Cockpit can show the error.

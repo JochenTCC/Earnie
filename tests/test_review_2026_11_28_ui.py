@@ -1,4 +1,4 @@
-"""ui/ review 2026-11-28 (docs/dev/code-review-2026-11-28/ui.md): logic fixes without AppTest.
+"""ui/ review 2026-11-28 (internal doc code-review-2026-11-28/ui): logic fixes without AppTest.
 
 Each test names its finding number.
 """

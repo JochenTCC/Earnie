@@ -1,4 +1,4 @@
-"""ui/ review 2026-11-28 (docs/dev/code-review-2026-11-28/ui.md): widget-state and save-path fixes.
+"""ui/ review 2026-11-28 (internal doc code-review-2026-11-28/ui): widget-state and save-path fixes.
 
 Each test names its finding number. All run against the isolated config copy of
 ``tests/apptest/conftest.py``.

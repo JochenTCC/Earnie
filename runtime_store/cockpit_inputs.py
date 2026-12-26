@@ -1,6 +1,6 @@
 """Cockpit inputs E1–E4 and the smarthome values they are reconciled with (Cockpit P3).
 
-Design: ``docs/dev/cockpit-inputs.md``. Runtime state, not a pack file: it survives a daemon /
+Design: internal doc ``cockpit-inputs``. Runtime state, not a pack file: it survives a daemon /
 container restart and is not part of config migration.
 
 Layout of ``runtime/cockpit_inputs.json``::

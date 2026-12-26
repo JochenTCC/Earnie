@@ -77,7 +77,7 @@ def render_optimization_chart2(
     *,
     chart_key: str = "live_price_savings_chart",
 ) -> None:
-    """Chart 2 as an account view (spec ``docs/dev/chart2-account-view.md``)."""
+    """Chart 2 as an account view (spec internal doc ``chart2-account-view``)."""
     with chart_baseline_label_context(bundle.baseline_label):
         try:
             render_account_chart(

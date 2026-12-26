@@ -213,8 +213,9 @@ PAGE_DOCS: dict[str, PageDocs] = {
     ),
     "price-forecast": PageDocs(
         primary=DocLink(
-            "Preisprognose (Spec)",
-            "docs/dev/done/price-forecast-renewables.md",
+            "Preis-Prognose",
+            "docs/konfiguration/preise.md",
+            "fehlende-zukunftspreise-live",
         ),
     ),
 }

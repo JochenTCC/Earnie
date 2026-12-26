@@ -1,4 +1,4 @@
-"""User test environment (SetupAssistant P8, design docs/dev/setup-assistant-user-test.md).
+"""User test environment (SetupAssistant P8, design internal doc setup-assistant-user-test).
 
 ``scripts/run_user_test.py`` owns a test folder and starts the app with
 ``EARNIE_USER_TEST_ROOT`` pointing to it::

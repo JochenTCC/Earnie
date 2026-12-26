@@ -3,7 +3,7 @@
 1.0 = reference device (``solver_benchmark_set``), 2.0 = twice the time. It is the geometric mean
 over a fixed set of synthetic models solved with Earnie's own solver: generic CPU benchmarks do
 not predict the solver speed, and a single model does not either (ARM and x86 take different
-search paths). Measurements: ``docs/dev/milp-time-limits-plan.md``.
+search paths). Measurements: internal doc ``milp-time-limits-plan``.
 
 The daemon measures it in the idle time after a cycle, once per compute platform
 (``cycle_duration_stats.platform_info``) and version of the set, and stores it in

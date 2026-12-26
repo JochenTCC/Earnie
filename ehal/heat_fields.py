@@ -3,7 +3,7 @@
 One list for mapping UI, Live-Lesen, signal export and recording. All kinds are stored on
 the consumer's ``ehal_bindings`` and exchange as ``heatpump.<Kennung>.<kind>``.
 
-Levels follow ``docs/dev/heat-control-sg-ready.md`` § 6. Level 3 (feedback) is read-only;
+Levels follow internal doc ``heat-control-sg-ready`` § 6. Level 3 (feedback) is read-only;
 no kind here is required. The store band function is in ``ehal.functions``
 (``heat_storage_band``).
 """

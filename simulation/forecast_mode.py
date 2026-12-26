@@ -1,4 +1,4 @@
-"""SE forecast mode: what the MILP sees instead of the actuals. Spec ``docs/dev/se-forecast-mode.md``."""
+"""SE forecast mode: what the MILP sees instead of the actuals. Spec internal doc ``se-forecast-mode``."""
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta

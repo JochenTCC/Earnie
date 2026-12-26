@@ -1,4 +1,4 @@
-"""Chart 2 as an account view (Account view P2, spec docs/dev/chart2-account-view.md)."""
+"""Chart 2 as an account view (Account view P2, spec internal doc chart2-account-view)."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta

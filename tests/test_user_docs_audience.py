@@ -31,7 +31,7 @@ def test_user_docs_do_not_mention_dev_terms_beyond_baseline():
         hits = sorted(t for t in terms if t in text)
         if hits and rel not in allow:
             offenders[rel] = hits
-    assert not offenders, f"[dev] terms in user docs (move to docs/entwicklung/ or docs/dev/): {offenders}"
+    assert not offenders, f"[dev] terms in user docs (move to docs/entwicklung/ or the internal docs): {offenders}"
 
 
 def test_allowlist_only_contains_files_that_still_violate():

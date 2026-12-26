@@ -1,7 +1,7 @@
 """Rule D4 „last writer wins“ for the Cockpit inputs E1–E3 (Cockpit P3).
 
 Pure functions on the state of ``runtime_store.cockpit_inputs``, no I/O. Design:
-``docs/dev/cockpit-inputs.md`` § 5.
+internal doc ``cockpit-inputs`` § 5.
 
 - :func:`observe`: one daemon tick. Stores what the smarthome reported, detects smarthome
   writes (a change of the normalized value), drops expired Cockpit entries.

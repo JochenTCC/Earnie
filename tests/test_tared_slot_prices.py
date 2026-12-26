@@ -73,7 +73,7 @@ def _fixture_points(expected: dict, slots: list[datetime], epex: list[float], gr
 
 # --- Committed fixture (Earnie's prices before P3b; also Earnie-TarEd's compatibility data) ---
 
-# Triaged deviations (docs/dev/tared-integration.md § P3a, triage table): Earnie bug, Earnie-TarEd
+# Triaged deviations (internal doc tared-integration § P3a, triage table): Earnie bug, Earnie-TarEd
 # correct. Hourly settlement grouped by wall-clock hour, so on the autumn DST night Earnie
 # averaged both 02:00 hours (CEST and CET, eight quarter-hours); Earnie-TarEd per real hour.
 DST_REPEATED_HOUR = {

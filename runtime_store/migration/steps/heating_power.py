@@ -8,7 +8,7 @@ input power back as heating power / efficiency, so results do not change. An ent
 ``nominal_power_kw`` 0 or missing gets no heating power; the loader then asks for it (fail
 loud, no default). Fuel sources lose ``min_on_quarterhours`` (only the MILP of an electric
 source reads it). Runs after ``dm5.heating_systems``, which moves ``nominal_power_kw`` into
-the catalog in the same wizard run. Design: ``docs/dev/heating-system-variants.md``.
+the catalog in the same wizard run. Design: internal doc ``heating-system-variants``.
 """
 from __future__ import annotations
 

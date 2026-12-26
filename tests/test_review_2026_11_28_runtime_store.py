@@ -1,6 +1,6 @@
 """Regression tests for the runtime_store code review of 2026-11-28 (findings 3 and 4).
 
-See ``docs/dev/code-review-2026-11-28/runtime_store.md``.
+See internal doc ``code-review-2026-11-28/runtime_store``.
 """
 from __future__ import annotations
 

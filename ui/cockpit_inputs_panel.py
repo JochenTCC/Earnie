@@ -1,6 +1,6 @@
 """Cockpit inputs E1–E4 (Cockpit P3): ready-by time, charge limit, charge now, absence.
 
-Design: ``docs/dev/cockpit-inputs.md``. The file ``runtime/cockpit_inputs.json`` is the truth:
+Design: internal doc ``cockpit-inputs``. The file ``runtime/cockpit_inputs.json`` is the truth:
 each run seeds the widgets from it before they render, writes run only in ``on_change`` /
 ``on_click`` callbacks (rule ``streamlit-ui-state.md``). Every input shows where its active
 value comes from (Cockpit, smarthome, house profile). The page never reads the smarthome

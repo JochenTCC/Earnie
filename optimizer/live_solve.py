@@ -10,7 +10,7 @@ stages as before. Inside ``live_solve_limits`` HiGHS runs once and keeps what it
 * at ``hard_sec`` the best solution found so far is the plan, whatever its gap.
 
 The times are those of the reference device, multiplied by the solver index of this device
-(``optimizer.solver_index``). Measurements and reasons: ``docs/dev/milp-time-limits-plan.md``.
+(``optimizer.solver_index``). Measurements and reasons: internal doc ``milp-time-limits-plan``.
 """
 from __future__ import annotations
 

@@ -61,7 +61,7 @@ _SAMPLER_SCHEMA = 1
 _PLANT_KEYS = ("pv_kw", "grid_kw", "battery_kw", "house_kw", "baseload_kw", "flex_sum_kw")
 
 # The signal thread ticks while the cycle thread closes slots and adds its decision sample
-# (docs/dev/signal-thread.md). Every load-change-save of the state file holds this lock, so no
+# (internal doc signal-thread). Every load-change-save of the state file holds this lock, so no
 # caller saves over another's change; live reads stay outside it, so a slow read never holds
 # up the cycle.
 _state_lock = threading.RLock()

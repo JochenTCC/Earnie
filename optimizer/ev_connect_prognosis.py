@@ -1,6 +1,6 @@
 """EV connect / coming-back prognosis phases (unplugged + forecast_when_absent).
 
-See docs/dev/done/ev-return-prognosis.md.
+See internal doc ev-return-prognosis.
 """
 from __future__ import annotations
 

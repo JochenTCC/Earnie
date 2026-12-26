@@ -1,6 +1,6 @@
 """Store charge target from the planned energy (HeatControl P3, level 2).
 
-Design: docs/dev/heat-control-sg-ready.md § 6 (level 2), § 7 and § 8.6. Where the plan runs
+Design: internal doc heat-control-sg-ready § 6 (level 2), § 7 and § 8.6. Where the plan runs
 the heat pump in the present slot, the target is the store temperature at the end of that
 run, read from the store level of the MILP (HeatControl P4): band minimum + level / C. The
 target stays inside the charge band: at least the setpoint, at most

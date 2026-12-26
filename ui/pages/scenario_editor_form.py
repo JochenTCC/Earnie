@@ -20,7 +20,7 @@ from ui.pages.scenario_editor_tariffs import (
 from ui.scenario_form_helpers import scoped_widget_key
 
 
-# Form groups (docs/dev/scenario-editor-usability.md § D); stable keys keep the open state.
+# Form groups (internal doc scenario-editor-usability § D); stable keys keep the open state.
 GROUP_KEYS = {
     "label": "scenario_group_label",
     "components": "scenario_group_components",

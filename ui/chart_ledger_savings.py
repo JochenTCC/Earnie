@@ -1,9 +1,9 @@
-"""Chart 2 "Ersparnis bisher" from the savings ledger (spec ``docs/dev/savings-ledger.md`` § 5).
+"""Chart 2 "Ersparnis bisher" from the savings ledger (spec internal doc ``savings-ledger`` § 5).
 
 Every display slot left of *Jetzt* gets the ledger's ``cost_with`` and ``cost_without``
 and a state (``ui.chart_account_view.SLOT_*``): the open SA-day from the ledger state,
 closed days from the slot file (``savings_ledger_slots.jsonl``). Chart 2 draws its
-account view from these (spec ``docs/dev/chart2-account-view.md`` § 4). Closed days
+account view from these (spec internal doc ``chart2-account-view`` § 4). Closed days
 also bring their ledger figure. The result is a plain dict of JSON types: it lives in
 ``savings_view``, which debug dumps write out.
 

@@ -1,6 +1,6 @@
 """Quality gate: no function in scope over cognitive complexity 15 (SonarCloud python:S3776).
 
-docs/dev/complexity-gate-15.md: since wave 3 (2026-12-11) every function is <= 15, so the
+internal doc complexity-gate-15: since wave 3 (2026-12-11) every function is <= 15, so the
 former baseline ratchet is reduced to this check. Fix a failure by splitting the function;
 there are no exceptions and no suppression comments. Only files known to git are measured.
 """

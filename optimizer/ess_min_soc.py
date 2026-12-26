@@ -1,6 +1,6 @@
 """Device minimum SoC (``set_ess_min_soc``) that holds the virtual reserve floor.
 
-Design: ``docs/dev/ess-min-soc-reserve-hold.md``. Pure logic, no I/O: the value the device
+Design: internal doc ``ess-min-soc-reserve-hold``. Pure logic, no I/O: the value the device
 should hold, the hold latch after an appliance run, the write decision (change thresholds and
 the daily cap) and how the plan treats a floor the device enforces.
 

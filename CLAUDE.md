@@ -36,22 +36,23 @@ Windows PowerShell 5.x: no `&&` / `||`. In the Bash tool (Git Bash) POSIX syntax
 
 ## Chat language
 
-Reply in **German** in Claude Code chat (the user switches language spontaneously when needed — follow that). Commit messages, backlog and `docs/dev/` + `docs/workflow/` stay English as in the rules below.
+Reply in **German** in Claude Code chat (the user switches language spontaneously when needed — follow that). Commit messages, backlog and `docs/workflow/` stay English as in the rules below.
 
 ## Docs language
 
 - User docs (`docs/README.md`, `docs/user-manual/`, `docs/einrichtung/`, `docs/konfiguration/`, `docs/ui/`) are **German**; update them in the same change when behaviour changes (`german-user-docs.md`).
-- `docs/dev/` (development and design docs, incl. `docs/dev/done/`), `docs/workflow/`, `docs/referenz/` (all pages), `docs/ui/ehal-com.md` and backlog: **English**. New development/design docs go to `docs/dev/`; German ones are translated in one pass later.
-- `docs/dev/` (working notes, drafts) and `docs/dev/done/` (finished epics, historical plans): excluded from doc reviews and the quality gate (`.claude/skills/quality-gate/`).
+- `docs/workflow/`, `docs/referenz/` (all pages), lab guides in `docs/entwicklung/`, `docs/ui/ehal-com.md` and backlog: **English**.
+- **User docs and method docs are separate** (`docs-separation.md`): this repository says what users, contributors and connected systems need. Designs, plans and the reasons behind code live in the internal docs (skill `docs-separation`); references read `internal doc <name>`.
 
 ## Code changes
 
+- **No explanations in code:** no comments or docstrings on how or why a method works; record that in the internal doc in the same change (`docs-separation.md`).
 - **No silent fallbacks/workarounds** on changed paths without asking — fail loud or propose and wait (`no-implicit-fallbacks.md`). Same bar for defaults that obscure calculation results.
 
 ## Area notes
 
 - **Streamlit UI state:** `.claude/rules/streamlit-ui-state.md`, skill `streamlit-apptest`.
-- **HouseSim** (`house_sim/`, spec `docs/dev/house-sim.md`): after changing `house_sim/core/` or `house_sim/fixtures/`, run `python -m scripts.sync_house_sim_integration` (UTF-8 env) — the S4 integration copy is generated and checked by `tests/test_house_sim_s4_packaging.py`.
+- **HouseSim** (`house_sim/`, internal doc `house-sim`): after changing `house_sim/core/` or `house_sim/fixtures/`, run `python -m scripts.sync_house_sim_integration` (UTF-8 env) — the S4 integration copy is generated and checked by `tests/test_house_sim_s4_packaging.py`.
 - **HA mapping:** units via `integrations/ha_units.py` (only physically compatible bindings, factor from `unit_of_measurement` at runtime); function completeness via `ehal/functions.py` (a function is unavailable until all its fields are mapped).
 - **EHAL unit conversion:** no hardcoded `*1000` / sign flips in adapters — Loxone via role `loxone` blocks + `ehal/field_registry.py`; HA via `ha_units` only (`.claude/rules/ehal-unit-conversion.md`).
-- **Config migration:** structural pack JSON changes go through `runtime_store/migration/` (wizard `ui/pages/page_config_migration.py`, CLI `python -m scripts.migrate_config`); rule `.claude/rules/config-migration.md`, spec `docs/workflow/config-migration.md`; release notes helper `python -m scripts.migration_release_notes --since <tag>`.
+- **Config migration:** structural pack JSON changes go through `runtime_store/migration/` (wizard `ui/pages/page_config_migration.py`, CLI `python -m scripts.migrate_config`); rule `.claude/rules/config-migration.md`, internal doc `config-migration`; release notes helper `python -m scripts.migration_release_notes --since <tag>`.

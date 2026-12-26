@@ -1,6 +1,6 @@
 """SUSI P7 stage 3 — the SE heat pump store prices each slot with the year model's COP.
 
-Design: docs/dev/susi-p7-cop.md § 6.3.
+Design: internal doc susi-p7-cop § 6.3.
 """
 from __future__ import annotations
 

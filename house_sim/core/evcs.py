@@ -1,7 +1,7 @@
 """Wallbox and EV physics (HouseSim wallbox write-back, W1).
 
 Limits are currents on both devices (decision D2 of
-``docs/dev/multi-ev-wallbox-plan.md``). For a pair, the minimum current is the
+internal doc ``multi-ev-wallbox-plan``). For a pair, the minimum current is the
 larger of the two minimums, the maximum current the smaller of the two
 maximums, the phases the smaller count. A wallbox charges the EV plugged into
 it with ``I × U × phases``, where ``I`` is the wallbox setpoint capped at the

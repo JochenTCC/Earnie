@@ -1,7 +1,7 @@
 """Characterization tests for the wave-3 complexity splits of group A1 (pure refactor).
 
 Each test pins today's output of a branch the existing tests did not cover, so the
-splits of the functions in ``docs/dev/complexity-gate-15.md`` (wave 3) keep behaviour.
+splits of the functions in internal doc ``complexity-gate-15`` (wave 3) keep behaviour.
 """
 from __future__ import annotations
 

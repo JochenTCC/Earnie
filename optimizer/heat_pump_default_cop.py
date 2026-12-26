@@ -1,6 +1,6 @@
 """Default COP curve of a heat pump by type and temperature (SUSI P7).
 
-Design: docs/dev/susi-p7-cop.md. A heat pump without its own ``cop_points`` gets a curve
+Design: internal doc susi-p7-cop. A heat pump without its own ``cop_points`` gets a curve
 of the Carnot form, fitted to one norm point per heat pump type
 (``share/config/heat_source_defaults.json``, ``heat_pump_types.<type>.cop_norm_point``)::
 

@@ -1,6 +1,6 @@
 """Hauskonfigurator: warning before a reference-system change is saved.
 
-Design ``docs/dev/heating-system-variants.md`` § Decision (changing the reference system). A
+Design internal doc ``heating-system-variants`` § Decision (changing the reference system). A
 change of ``heat_source.type`` of the referenced catalog entry, compared with the saved house
 file, holds the auto-save while the house has consumption data from the old system:
 

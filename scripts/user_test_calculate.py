@@ -6,7 +6,7 @@
 Each house (the last run of every person without costs yet) gets an empty workspace of its own
 inside its result folder, a full year is simulated there as with „Jetzt rechnen“, and the costs
 are added to the stored run. One house after the other; a failed house is reported, the others
-go on. Design: docs/dev/setup-assistant-user-test.md.
+go on. Design: internal doc setup-assistant-user-test.
 """
 from __future__ import annotations
 

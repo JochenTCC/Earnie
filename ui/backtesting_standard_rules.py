@@ -3,7 +3,7 @@
 Both series come from the run's series file, so a chart's saving is the L2 − L3 of its
 slots and adds up to the cost table. The window's first half (SA₀→SA₁) was booked by the
 previous window, so the window's own rows would not match there. Spec:
-``docs/dev/rule-based-reference.md`` § 5.
+internal doc ``rule-based-reference`` § 5.
 """
 from __future__ import annotations
 

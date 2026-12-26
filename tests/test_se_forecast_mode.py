@@ -1,4 +1,4 @@
-"""SE forecast mode: plan on forecasts, book on actuals (``docs/dev/se-forecast-mode.md``)."""
+"""SE forecast mode: plan on forecasts, book on actuals (internal doc ``se-forecast-mode``)."""
 from __future__ import annotations
 
 import copy

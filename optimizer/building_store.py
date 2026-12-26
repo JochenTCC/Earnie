@@ -1,6 +1,6 @@
 """The building as a store (HeatControl P6): comfort band, capacity and charge rate.
 
-Design: docs/dev/heat-control-sg-ready.md § 8.8. Shared by the Szenarien-Explorer
+Design: internal doc heat-control-sg-ready § 8.8. Shared by the Szenarien-Explorer
 (``optimizer.hp_store``) and Live (``optimizer.thermal_live_building``); the level itself is
 ``optimizer.thermal_store_model.add_building_level``.
 

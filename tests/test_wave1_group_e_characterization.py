@@ -1,6 +1,6 @@
 """Characterization tests for the wave-1 complexity splits (group E).
 
-Inputs -> output as the code behaved before the split (docs/dev/complexity-gate-15.md § 3.4).
+Inputs -> output as the code behaved before the split (internal doc complexity-gate-15 § 3.4).
 """
 from __future__ import annotations
 

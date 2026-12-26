@@ -1,4 +1,4 @@
-"""Persist the PV snow switch (design: ``docs/dev/pv-snow-switch.md``).
+"""Persist the PV snow switch (design: internal doc ``pv-snow-switch``).
 
 Runtime state, not a pack file: survives a daemon / container restart, no migration.
 

@@ -485,7 +485,7 @@ def run_simulation(
       - sunrise_window: lückenlose Sonnenaufgang-Kette, je Tag start…end+1 Book
         [SA₁, SA₂) aus MILP SA₀→SA₂; SoC-Kette an den Sonnenaufgängen
 
-    plan_forecast: Forecast-Modus (``docs/dev/se-forecast-mode.md``), die genannten Eingaben
+    plan_forecast: Forecast-Modus (internal doc ``se-forecast-mode``), die genannten Eingaben
     plant der MILP auf Prognosen, gebucht wird immer auf Ist-Werten. ``price_resources`` wirken
     dann nur auf den Plan. ``None`` = Plan und Buchung auf derselben Matrix.
     """

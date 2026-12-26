@@ -87,7 +87,7 @@ Die typischen Wege im Überblick:
 
 1. Projekt bzw. Compose-Datei bereitstellen und die Verzeichnisse `earnie_env/config/` und `earnie_env/runtime/` anlegen.
 2. Container starten. Fehlende Dateien legt Earnie beim ersten Start an (Bootstrap).
-3. Oberfläche im Browser öffnen (im Produktivbetrieb meist Port **8501**, siehe [Streamlit-Ports](../dev/streamlit-ports.md)).
+3. Oberfläche im Browser öffnen (im Produktivbetrieb meist Port **8501**, siehe [Streamlit-Ports](../referenz/streamlit-ports.md)).
 4. Für den späteren Live-Betrieb: auf der Seite **Smarthome-Backend** das Backend wählen und den Zugang hinterlegen ([Smarthome-Backend wählen](../einrichtung/smarthome-backend-wahl.md)). Danach mit dem Hauskonfigurator weitermachen.
 
 Details: [Container](../einrichtung/container.md) · [VMware `vctl` (Windows-PC)](../einrichtung/vmware-vctl.md) · [Betrieb](../einrichtung/betrieb.md)
@@ -712,5 +712,3 @@ Die signierte Datei lässt sich **nicht selbst erzeugen**. Earnie berechnet nur 
    In beiden Fällen startet Earnie trotzdem (weiche Prüfung).
 
 **Inhalt der Datei (kurz):** Fingerprint, Ausstellungszeit, optional ein Ablaufdatum, Aussteller und eine Ed25519-Signatur. Eine selbst gebaute Datei ohne passende Signatur ist ungültig (`invalid_sig`).
-
-Technische Details zum Prüfverfahren: [Hardware-Registry (Layer C)](../workflow/hardware-registry-layer-c.md).

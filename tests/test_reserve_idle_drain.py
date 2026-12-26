@@ -1,6 +1,6 @@
 """Reserve P4: idle drain of the house battery in the model and learned from the SoC reading.
 
-Spec: ``docs/dev/virtual-reserve-price-aware.md`` § Design 4.
+Spec: internal doc ``virtual-reserve-price-aware`` § Design 4.
 """
 from __future__ import annotations
 

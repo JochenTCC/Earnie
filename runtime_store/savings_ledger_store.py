@@ -1,4 +1,4 @@
-"""Savings ledger files and log pairing (spec ``docs/dev/savings-ledger.md`` § 4).
+"""Savings ledger files and log pairing (spec internal doc ``savings-ledger`` § 4).
 
 - ``savings_ledger.jsonl``: append-only, one row per closed SA-day.
 - ``savings_ledger_slots.jsonl``: append-only, the slot series of one closed SA-day per line.

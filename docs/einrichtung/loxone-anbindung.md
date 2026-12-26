@@ -159,7 +159,7 @@ Alternativ lässt sich die Verbindung in der Web-Oberfläche prüfen, auf der Se
 Loxone Miniserver                    Earnie
 ─────────────────                    ────────────────
 Telemetrie (VO push / Inbox)  ──►   main.py liest
-E-Auto-Status, Flex-Leistung  ──►   Optimierung (MILP)
+E-Auto-Status, Flex-Leistung  ──►   Optimierung
                                      │
 Virtuelle Eingänge (VI)       ◄──   status.json (push-only)
   poll ~10 s, qualified Checks ◄──   Freigaben / ESS / EV-Soll

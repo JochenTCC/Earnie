@@ -1,7 +1,7 @@
 """Savings ledger v4/v5: the shadow plant runs the plan battery's limits of each slot's cycle.
 
 Live charge/discharge limits bind the shadow battery as they bind the cycle's baselines; the
-virtual reserve floor does not (``docs/dev/savings-ledger.md`` § 3, § 9 items 16 and 17).
+virtual reserve floor does not (internal doc ``savings-ledger`` § 3, § 9 items 16 and 17).
 """
 
 from __future__ import annotations

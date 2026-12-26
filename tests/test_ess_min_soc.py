@@ -1,6 +1,6 @@
 """Device minimum SoC (``set_ess_min_soc``) holds the virtual reserve floor.
 
-Design: ``docs/dev/ess-min-soc-reserve-hold.md``. Example battery: 15 kWh, ``min_soc`` 5 %,
+Design: internal doc ``ess-min-soc-reserve-hold``. Example battery: 15 kWh, ``min_soc`` 5 %,
 virtual reserves A 0.6 kWh and B 0.5 kWh (full floor 12.33 % → 12.4 % on the device).
 """
 from __future__ import annotations

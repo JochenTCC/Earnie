@@ -1,7 +1,7 @@
 """Characterization tests for the wave-3 complexity splits of group A2 (ui helpers).
 
 Written against the code before the split: they pin today's outputs, session-state writes
-and Streamlit calls of the split functions (docs/dev/complexity-gate-15.md § 3.4).
+and Streamlit calls of the split functions (internal doc complexity-gate-15 § 3.4).
 """
 from __future__ import annotations
 

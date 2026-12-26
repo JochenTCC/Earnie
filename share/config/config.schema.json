@@ -590,7 +590,7 @@
             "null"
           ],
           "minimum": 0,
-          "description": "Wärmeleitwert U in kW/K (Verlust nach außen). Pflicht für Berechnung; null = ggf. aus history_logs kalibrieren."
+          "description": "Wärmeleitwert U in kW/K (Verlust nach außen). Pflicht für die Berechnung."
         },
         "heating_efficiency": {
           "type": "number",
@@ -610,7 +610,7 @@
         },
         "history_logs": {
           "type": "object",
-          "description": "Optionale Loxone-CSV-Pfade für Offline-Kalibrierung von U (scripts/calibrate_thermal_loss.py).",
+          "description": "Optionale Loxone-CSV-Pfade mit Messwerten des Pools.",
           "properties": {
             "actual_temp_csv": {
               "type": "string"
@@ -624,7 +624,7 @@
             },
             "heating_active_csv": {
               "type": "string",
-              "description": "Optional: binärer Heiz-Indikator (0/1), z. B. homie_bwa_spa_heating — bevorzugt für Kalibrierung/Backtest."
+              "description": "Optional: binärer Heiz-Indikator (0/1), z. B. homie_bwa_spa_heating."
             },
             "filter_active_csv": {
               "type": "string",
@@ -826,16 +826,16 @@
             "loxone",
             "manual"
           ],
-          "description": "manual: Leistung im UI-Eingabefeld (Vorbelegung default_power_kw). loxone: Nennleistung aus default_power_kw für die Kostenbewertung; loxone_power_name ist für den späteren Adaptionsalgo reserviert (keine Live-Abfrage)."
+          "description": "manual: Leistung im UI-Eingabefeld (Vorbelegung default_power_kw). loxone: Nennleistung aus default_power_kw für die Kostenbewertung; loxone_power_name wird nicht live abgefragt."
         },
         "loxone_power_name": {
           "type": "string",
-          "description": "Loxone-Merker für die aktuelle Leistung in kW (Pflicht bei power_source=loxone), z. B. 'Leistung Waschmaschine'. Aktuell nur reserviert: ein späterer Adaptionsalgo ermittelt daraus die Nennleistung (default_power_kw)."
+          "description": "Loxone-Merker für die aktuelle Leistung in kW (Pflicht bei power_source=loxone), z. B. 'Leistung Waschmaschine'. Aktuell nur reserviert."
         },
         "default_power_kw": {
           "type": "number",
           "minimum": 0,
-          "description": "Nennleistung in kW für die Kostenbewertung der Startstunden. Pflicht (> 0) bei power_source=loxone; bei manual Vorbelegung des Eingabefeldes. Wird bei loxone später vom Adaptionsalgo aus dem Loxone-Merker gepflegt."
+          "description": "Nennleistung in kW für die Kostenbewertung der Startstunden. Pflicht (> 0) bei power_source=loxone; bei manual Vorbelegung des Eingabefeldes."
         },
         "default_runtime_h": {
           "type": "number",

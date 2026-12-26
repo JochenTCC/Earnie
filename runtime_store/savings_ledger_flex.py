@@ -1,6 +1,6 @@
 """Savings ledger v2: reference timing of the flex consumers for one SA-day (Ledger P9b).
 
-Spec ``docs/dev/savings-ledger.md`` § 7, plan ``docs/dev/savings-ledger-v2-plan.md`` § 4.1.
+Spec internal doc ``savings-ledger`` § 7, plan internal doc ``savings-ledger-v2-plan`` § 4.1.
 Pure functions, no file I/O and no config reads: the caller passes the day's slot rows
 (``LedgerState.slots``), the planning consumers, their reference shape per slot (the house
 profile's model, ``savings_ledger_store.flex_day_inputs``, D8) and their windows

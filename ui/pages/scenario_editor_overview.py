@@ -1,4 +1,4 @@
-"""Scenario editor overview: one row per scenario (docs/dev/scenario-editor-usability.md).
+"""Scenario editor overview: one row per scenario (internal doc scenario-editor-usability).
 
 The row opens the scenario in the form below, carries its position and is the only writer of
 ``enabled`` („Aktiv im Explorer“). Widgets only queue a request in their callback; the writes

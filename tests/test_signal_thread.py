@@ -1,4 +1,4 @@
-"""Signal thread: gapless sampling beside the cycle (docs/dev/signal-thread.md)."""
+"""Signal thread: gapless sampling beside the cycle (internal doc signal-thread)."""
 from __future__ import annotations
 
 import logging

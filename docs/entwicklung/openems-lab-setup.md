@@ -1,7 +1,7 @@
 # OpenEMS lab setup — Earnie ↔ OpenEMS communication
 
 **Status:** current  
-**Purpose:** Bring up and configure the **combined** Compose stack (`earnie` + `openems-edge` + `openems-ui`) so you can prove Earnie talks to OpenEMS over REST only (EHAL OpenEMS prototype; backlog history **2.4.b**).
+**Purpose:** Bring up and configure the **combined** Compose stack (`earnie` + `openems-edge` + `openems-ui`) so you can prove Earnie talks to OpenEMS over REST only (EHAL OpenEMS prototype).
 
 **Audience:** Operator of the lab on a Dev-PC or Pi. Containers may already be running; this guide finishes **configuration** and a **communication check**.
 
@@ -11,7 +11,6 @@
 | Doc                                                                                      | Role                                                                            |
 | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
 | `[docker/compose/openems-lab.yml](../../docker/compose/openems-lab.yml)`                 | Reference Compose                                                               |
-| `[openems-testing-platform-todo.md](openems-testing-platform-todo.md)`                   | OpenEMS-only plant checklist (simulators, REST channels) — first verified on Pi |
 | `[ehal.md](../referenz/ehal.md)`                                                                     | Frozen EHAL contract                                                            |
 | `[share/config/ehal.openems.snippet.json](../../share/config/ehal.openems.snippet.json)` | Config fragment to merge into Earnie `config.json`                              |
 
@@ -178,7 +177,7 @@ Edge named volumes start **empty** on a new host. If this Edge was never configu
 **UI:** [http://192.168.178.34:8088/](http://192.168.178.34:8088/) — login **admin** / **admin** (Settings → Install components).  
 **Felix:** [http://192.168.178.34:8080/system/console/configMgr](http://192.168.178.34:8080/system/console/configMgr) — **admin** / **admin**.
 
-Install in order (IDs matter). Full checklist and channel notes: `[openems-testing-platform-todo.md](openems-testing-platform-todo.md)` §3.
+Install in order (IDs matter).
 
 ### 2.1 Core
 
@@ -203,7 +202,7 @@ Install in order (IDs matter). Full checklist and channel notes: `[openems-testi
 | Simulator ProductionMeter Acting     | `meter1`         | Datasource `datasource1`                                      |
 | Simulator EssSymmetric Reacting      | `ess0`           | Defaults OK                                                   |
 | Controller Ess Balancing             | `ctrlBalancing0` | Ess `ess0`, Grid-Meter `meter0` (optional for telemetry-only) |
-| Simulator Evcs                       | `evcs0`          | Required for 2.4.b EVCS path                                  |
+| Simulator Evcs                       | `evcs0`          | Required for the EVCS path                                    |
 
 
 
@@ -352,5 +351,4 @@ docker volume ls
 - OpenEMS Docker: [https://openems.github.io/openems.io/openems/latest/edge/deploy/docker.html](https://openems.github.io/openems.io/openems/latest/edge/deploy/docker.html)  
 - Simulated components: [https://openems.github.io/openems.io/openems/latest/edge/core.d/io.openems.edge.simulator.html](https://openems.github.io/openems.io/openems/latest/edge/core.d/io.openems.edge.simulator.html)  
 - REST API: [https://openems.github.io/openems.io/openems/latest/edge/controller.d/io.openems.edge.controller.api.rest.html](https://openems.github.io/openems.io/openems/latest/edge/controller.d/io.openems.edge.controller.api.rest.html)  
-- Backlog: `backlog/Backlog.md` → `2.4.b`
 

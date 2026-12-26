@@ -1,6 +1,6 @@
 """Reserve P3: tolerance at the virtual reserve floor (reading steps, refill band).
 
-Spec: ``docs/dev/virtual-reserve-price-aware.md`` § Design 3. Live pattern 2026-11-21
+Spec: internal doc ``virtual-reserve-price-aware`` § Design 3. Live pattern 2026-11-21
 (maintainer's plant): 15 kWh, min_soc 5 %, 1.1 kWh virtual reserve (floor 12.33 %), SoC read in
 whole percent, idle drain about 1 %/h. A reading of 13 % released 0.34 kW of Automatik discharge
 for one slot, a reading of 11 % forced a 0.9 kW grid charge for one slot: 22 forced charge slots
