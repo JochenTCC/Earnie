@@ -20,7 +20,6 @@ HEADER = (
 
 
 def _q(text: str) -> str:
-    """YAML double-quoted scalar (JSON string syntax is valid YAML)."""
     return json.dumps(text, ensure_ascii=False)
 
 
@@ -58,7 +57,6 @@ def _render_rest_commands(mapping: BridgeMapping) -> list[str]:
 
 def _derived_state(d: DerivedSensor) -> str:
     expr = " + ".join(f"states('{e}') | float" for e in d.plus)
-    # Jinja filters bind tighter than + / -, so no parentheses are needed per term.
     for e in d.minus:
         expr += f" - states('{e}') | float"
     return _jinja(expr)
@@ -111,7 +109,6 @@ def _render_push_automation(mapping: BridgeMapping, p: Point) -> list[str]:
         "    triggers:",
         "      - trigger: state",
         f"        entity_id: {ent}",
-        # Re-push after an HA restart; the Miniserver keeps the last value but resets on its own reboot.
         "      - trigger: homeassistant",
         "        event: start",
     ]
@@ -163,7 +160,6 @@ def _render_number_webhook_automation(mapping: BridgeMapping, p: Point) -> list[
         "    actions:",
         "      - variables:",
         f"          target: {_q(_target_expr(p))}",
-        # Loxone repeats the command: only touch the device when the value differs (cloud rate limits).
         "      - condition: template",
         f"        value_template: {_q(_jinja(differs))}",
         f"      - action: {NUMBER_DOMAINS[p.domain]}",
@@ -176,12 +172,6 @@ def _render_number_webhook_automation(mapping: BridgeMapping, p: Point) -> list[
 
 
 def _render_switch_webhook_automation(mapping: BridgeMapping, p: Point) -> list[str]:
-    """Loxone sends On repeatedly and Off once on the edge; a missing On counts as Off.
-
-    ``mode: restart``: every On restarts the run and with it the off timer. When the timer runs out
-    (On stopped arriving: lost Off call, link down, Loxone gone) the switch goes off and a warning is
-    logged. After an HA start the timer runs right away, so an Off missed during the restart still applies.
-    """
     ent, domain = p.ha_entity, p.domain
     is_on = f"is_state('{ent}', 'on')"
     want_on = "trigger.id == 'webhook' and (trigger.query.v | float) >= 0.5"
@@ -201,7 +191,6 @@ def _render_switch_webhook_automation(mapping: BridgeMapping, p: Point) -> list[
         "    actions:",
         "      - variables:",
         f"          want_on: {_q(_jinja(want_on))}",
-        # Only touch the device when the state differs (cloud rate limits, relay wear).
         "      - if:",
         "          - condition: template",
         f"            value_template: {_q(_jinja(f'want_on and not {is_on}'))}",

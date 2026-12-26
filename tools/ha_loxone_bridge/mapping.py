@@ -39,9 +39,8 @@ class Point:
     minimum: float | None = None
     maximum: float | None = None
     step: float | None = None
-    repeat_seconds: int = 30  # loxone_to_ha only (VO Repeat; 0 = off)
-    # loxone_to_ha switch only: HA assumes Off when no On arrived for this long (Loxone sends Off
-    # once on the edge only, On is repeated). Default 3 x repeat_seconds, like Earnie's push freshness.
+    repeat_seconds: int = 30  # [s], loxone_to_ha only (VO Repeat); 0 = off
+    # [s], loxone_to_ha switch only: HA assumes Off after this long without On
     off_after_seconds: int | None = None
 
     @property

@@ -6,14 +6,12 @@ from pathlib import Path
 
 from .mapping import LOXONE_TO_HA, BridgeMapping, Point
 
-# Same structure Loxone Config exports ("Als Vorlage speichern", checked against an export of the
-# operator's HA Virtual Output 2026-10-14): Info element first, CmdSep ";", UTF-8 with BOM, tab
-# indent, CRLF line endings.
+# Structure of a Loxone Config Virtual Output export: UTF-8 with BOM, tabs, CRLF.
 INFO_ATTRS = {"templateType": "3", "minVersion": "17010630"}
 
 
 def ha_address(mapping: BridgeMapping) -> str:
-    """Virtual Output address (scheme + IP, port only when not 80 — the way the operator enters it)."""
+    """Virtual Output address ``http://host``, with the port only when it is not 80."""
     port = "" if mapping.ha_port == 80 else f":{mapping.ha_port}"
     return f"http://{mapping.ha_host}{port}"
 
@@ -25,12 +23,10 @@ def webhook_path(p: Point) -> str:
 def _cmd_attrs(p: Point) -> dict[str, str]:
     base = webhook_path(p)
     if p.is_switch:
-        # Digital output: "On" is repeated every Repeat seconds, "Off" is sent once on the edge only
-        # (observed 2026-10-14). HA treats a missing On as Off after off_after_seconds.
         on_cmd, off_cmd = f"{base}?v=1", f"{base}?v=0"
         comment = f"{p.ha_entity} 0/1; HA: off after {p.off_after_seconds} s without On"
     else:
-        # Analog output has no Off command; <v> is the value placeholder of a Virtual Output.
+        # <v> = value placeholder of a Virtual Output
         on_cmd, off_cmd = f"{base}?v=<v>", ""
         comment = f"{p.ha_entity} value"
     attrs = {
