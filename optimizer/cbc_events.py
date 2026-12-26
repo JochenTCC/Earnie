@@ -1,4 +1,4 @@
-"""Sammlung kritischer CBC-/MILP-Ereignisse (Strict-Fallback, langsamer Strict-Lauf)."""
+"""Sammlung kritischer CBC-/MILP-Ereignisse."""
 from __future__ import annotations
 
 import logging
@@ -137,8 +137,7 @@ def maybe_record_strict_timing(
     incumbent_gap: float | None = None,
     incumbent_kept: bool = False,
 ) -> None:
-    """``strict_fallback`` when the gap stage decides; ``strict_slow`` for a strict plan that
-    took nearly the limit or is the solution at the limit (``incumbent_kept``)."""
+    """Record a slow strict stage as a CBC event."""
     if strict_limit_sec <= 0:
         return
     base = {

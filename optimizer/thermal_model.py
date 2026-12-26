@@ -13,7 +13,7 @@ def capacity_kwh_per_k_from_volume(volume_liters: float) -> float:
 
 
 def heat_content_kwh(temp_c: float, capacity_kwh_per_k: float) -> float:
-    """Wärmeinhalt Q in kWh bei Referenz 0 °C: Q = C × T."""
+    """Wärmeinhalt Q in kWh bei Referenz 0 °C."""
     capacity = float(capacity_kwh_per_k)
     if capacity <= 0:
         raise ValueError("capacity_kwh_per_k muss > 0 sein")
@@ -26,7 +26,7 @@ def compute_heat_loss_kw(
     heat_loss_kw_per_k: float,
     extra_paths: list[dict] | None = None,
 ) -> float:
-    """Summiert Wärmeverluste über primären und optionale Zusatzpfade."""
+    """Wärmeverluste (kW)."""
     loss = float(heat_loss_kw_per_k) * (float(temp_c) - float(ambient_c))
     for path in extra_paths or []:
         coeff = float(path.get("heat_loss_kw_per_k", 0.0) or 0.0)
@@ -51,7 +51,7 @@ def simulate_next_temp_c(
     heating_efficiency: float,
     extra_heat_paths: list[dict] | None = None,
 ) -> float:
-    """Einfaches Euler-Schritt für eine Stunde."""
+    """Temperatur (°C) nach einer Stunde."""
     if capacity_kwh_per_k <= 0:
         raise ValueError("capacity_kwh_per_k muss > 0 sein")
     if heat_loss_kw_per_k < 0:
@@ -111,7 +111,7 @@ def plan_minimum_heating(
     heating_efficiency: float,
     extra_heat_paths: list[dict] | None = None,
 ) -> ThermalPlanResult:
-    """Mindest-Heizenergie (kWh), damit die simulierte Ist-Temp. im Band bleibt."""
+    """Heizplan mit der Mindest-Heizenergie (kWh) für das Band."""
     if heat_power_kw <= 0:
         raise ValueError("heat_power_kw muss > 0 sein")
     horizon = len(ambient_forecast_c)

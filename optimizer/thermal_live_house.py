@@ -1,4 +1,4 @@
-"""Live house plan without heat storage (split from thermal_live_store)."""
+"""Live house plan without heat storage."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -22,14 +22,11 @@ from optimizer.thermal_live_ref import live
 
 
 def _below_accepted_band_k(thermal: dict, temp_c: float, target_c: float, tolerance_c: float) -> float:
-    """How far the house lies below its band [K]. A comfort band the user allowed Earnie
-    (``comfort_below_k``) counts as band."""
     allowed = max(tolerance_c, float(thermal.get("comfort_below_k") or 0.0))
     return max(0.0, target_c - allowed - temp_c)
 
 
 def _thermal_with_nominal(thermal: dict, consumer: dict) -> dict:
-    """Same parameter key as baseload (``consumer_annual_kwh``): WP kW on thermal."""
     from house_config.heating_systems import consumer_input_power_kw
 
     if "nominal_power_kw" in thermal:
@@ -39,19 +36,14 @@ def _thermal_with_nominal(thermal: dict, consumer: dict) -> dict:
 
 @dataclass(frozen=True)
 class LiveHousePlan:
-    """Live horizon plan of a ``thermal_annual`` consumer without heat storage (P4)."""
+    """Live horizon plan of a ``thermal_annual`` consumer without heat storage."""
 
     electric_by_hour: list[float]
-    # Simulated indoor temperature; empty on the legacy path without Wohnfläche.
     house_temp_c: list[float]
-    # Irradiance source: window gains (SUSI P2) on the RC path, collector credit on the legacy
-    # path; SOLAR_SOURCE_NONE when neither applies.
     solar_source: str
-    # Start state and step model (``thermal_live_carry``); None on the legacy path.
     step: Any = None
-    # The house started below its comfort band (THERM: one more start than the daily limit).
     starts_cold: bool = False
-    # K below the band the user accepts (0 = inside), see ``_below_accepted_band_k``.
+    # K
     starts_below_band_k: float = 0.0
 
 
@@ -65,18 +57,7 @@ def plan_live_house_horizon(
     gain_source: str = SOLAR_SOURCE_NONE,
     start_state: HouseState | None = None,
 ) -> LiveHousePlan:
-    """House RC + WP over the horizon, same hourly rules as the year sim without store.
-
-    A heat pump's heating power and hot water follow the hour's COP (SUSI P7,
-    ``thermal_live_cop.live_hourly_cop``); every other source keeps its efficiency.
-
-    Start = ``start_state`` (room sensor or the state carried from the last cycle, see
-    ``thermal_live_carry``), without it the target temperature. Envelope H
-    from ``ThermalParameters`` (calibrated with gains). ``gain_kw_by_hour``: solar + internal
-    gains per hour (``optimizer.thermal_live_gains``, SUSI P2); None only for callers without a
-    house profile context (no gains). Without Wohnfläche: legacy warm-water need minus a per-day
-    collector credit (forecast irradiance, P3).
-    """
+    """House plan over the horizon."""
     from data.heating_need import warm_water_kwh_week
     from house_config.heat_source import consumer_heat_source, heat_source_efficiency
     from optimizer.thermal_house import _step_hour_direct_wp
@@ -103,7 +84,6 @@ def plan_live_house_horizon(
     house_c = house_capacity_kwh_per_k(living, thermal.get("building_mass"))
     from optimizer.thermal_live_cop import live_hourly_cop
 
-    # SUSI P7: a heat pump's heat output and hot water follow the hour's COP.
     cop = live_hourly_cop(consumer, house_profile)
     state = start_state or HouseState(target)
     house_temp = state.temp_c
@@ -154,13 +134,11 @@ def plan_live_house_horizon(
 
 
 def _padded(gain_kw_by_hour: list[float] | None, hours: int) -> list[float]:
-    """Gains per hour of the horizon; hours without a value have none."""
     gains = [float(value) for value in gain_kw_by_hour or []][:hours]
     return gains + [0.0] * (hours - len(gains))
 
 
 def _hour_cops(cop, jaz: float, ambient_c: float) -> tuple[float, float]:
-    """(space heat, hot water) efficiency of the hour: the heat pump's COP, else the JAZ."""
     if cop is None:
         return jaz, jaz
     return cop.space(ambient_c), cop.hot_water(ambient_c)
@@ -175,7 +153,6 @@ def _plan_live_legacy_ww(
     jaz: float,
     start: datetime | None,
 ) -> LiveHousePlan:
-    """Legacy open-loop path (no Wohnfläche): warm water minus collector, netted per day."""
     horizon = len(ambient_forecast_c)
     start_dt = (start or planning_now()).replace(minute=0, second=0, microsecond=0)
     solar, solar_source = live.resolve_live_collector_solar_kw(

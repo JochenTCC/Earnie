@@ -8,8 +8,8 @@ from .charging_context import charging_schedule_enabled
 from runtime_store.planning_clock import planning_now
 
 SESSION_FULFILL_EPSILON_KWH = 0.05
+# SoC points
 NEW_DEMAND_SOC_DROP_PCT = 5.0
-"""A plugged-in car whose charge fell this far since its target was reached charges again."""
 
 
 def _parse_deadline(value: str | dt.datetime | None) -> dt.datetime | None:
@@ -72,11 +72,7 @@ def healed_session_target_kwh(
     soc_remaining: bool,
     soc_based: bool = False,
 ) -> float:
-    """Keep original target; raise to booked + Ist remaining while the car's SoC is known.
-
-    Without a SoC, ``ctx_target`` is the configured day energy. It does not replace a target
-    that came from the car's SoC (``soc_based``), only an earlier day energy.
-    """
+    """Target (kWh) of an open session."""
     if soc_remaining:
         return max(prev_target, round(float(delivered_kwh) + float(ctx_target), 3))
     if ctx_target > prev_target and not soc_based:
@@ -85,7 +81,6 @@ def healed_session_target_kwh(
 
 
 def _asks_for_more(ctx: dict, reached: dict) -> bool:
-    """New demand since the target was reached: user request, higher limit, or a used car."""
     if ctx.get("immediate_charge") or float(ctx.get("urgent_min_kwh") or 0.0) > 0.0:
         return True
     limit, old_limit = ctx.get("limit_soc"), reached.get("limit_soc")
@@ -102,10 +97,7 @@ def drop_latch_on_new_demand(
     charging_contexts: dict[str, dict],
     reached: dict[str, dict],
 ) -> dict[str, bool]:
-    """Clear the latch of a car that stays plugged in but needs energy again.
-
-    A SoC below the target alone does not count: some cars report the value from plug-in.
-    """
+    """Clear the latch of a car that stays plugged in but needs energy again."""
     out = {cid: True for cid, flag in fulfilled.items() if flag}
     for cid, ctx in charging_contexts.items():
         if cid in out and _asks_for_more(ctx, reached.get(cid) or {}):
@@ -118,7 +110,7 @@ def sync_plug_cycle_reached(
     fulfilled: dict[str, bool],
     charging_contexts: dict[str, dict],
 ) -> dict[str, dict]:
-    """Charge limit and SoC at the time each latch was set (compared by ``_asks_for_more``)."""
+    """Charge limit and SoC per plug-cycle latch."""
     out: dict[str, dict] = {}
     for cid in fulfilled:
         ctx = charging_contexts.get(cid) or {}
@@ -132,7 +124,7 @@ def drop_stale_plug_cycle_latch(
     charging_contexts: dict[str, dict],
     sessions: dict[str, dict] | None,
 ) -> dict[str, bool]:
-    """Clear latch while an open session still has Ist-SOC remaining."""
+    """Latches without those of open sessions that still need energy."""
     out = {cid: True for cid, flag in fulfilled.items() if flag}
     open_sessions = sessions if isinstance(sessions, dict) else {}
     for cid, ctx in charging_contexts.items():
@@ -145,7 +137,7 @@ def purge_expired_sessions(
     sessions: dict[str, dict],
     now: dt.datetime,
 ) -> set[str]:
-    """Entfernt abgelaufene Sessions; liefert IDs die beim Purge erfüllt waren."""
+    """Entfernt abgelaufene Sessions; liefert die IDs der erfüllten."""
     fulfilled_purged: set[str] = set()
     for cid in list(sessions):
         deadline = _parse_deadline(sessions[cid].get("deadline"))
@@ -163,10 +155,7 @@ def sync_plug_cycle_fulfilled(
     *,
     fulfilled_from_purge: set[str] | None = None,
 ) -> dict[str, bool]:
-    """
-    Latch: Ziel erreicht → erfüllt bis Unplug; Unplug löscht den Latch.
-    Überlebt Deadline-Purge, solange das Auto angesteckt bleibt.
-    """
+    """Update the "fulfilled" latch per plug cycle."""
     out = {cid: True for cid, flag in fulfilled.items() if flag}
     for cid in fulfilled_from_purge or ():
         out[cid] = True
@@ -185,7 +174,6 @@ def sync_plug_cycle_fulfilled(
 
 
 def _context_marks_cycle_complete(ctx: dict) -> bool:
-    """True wenn angesteckt und Ladung für diesen Zyklus als erledigt gilt."""
     if ctx.get("plugged_in") is not True:
         return False
     if ctx.get("active", True):
@@ -201,13 +189,7 @@ def sync_open_charging_deadlines(
     plug_cycle_fulfilled: dict[str, bool] | None = None,
     now: dt.datetime,
 ) -> dict[str, str]:
-    """
-    Latch: aktive Plug-Deadline bleibt über kurzes Unplug erhalten.
-
-    Gesetzt solange angesteckt + aktiver Ladekontext mit Deadline.
-    Gelöscht bei Deadline-Ablauf, Ziel erreicht oder Ladung abgeschlossen.
-    Unplug allein löscht den Latch nicht (Kurzunterbrechung vor FertigUm).
-    """
+    """Update the open charging deadlines."""
     fulfilled = plug_cycle_fulfilled or {}
     out = _still_open_deadlines(open_deadlines, fulfilled, now)
     for cid, ctx in charging_contexts.items():
@@ -220,7 +202,6 @@ def _still_open_deadlines(
     fulfilled: dict[str, bool],
     now: dt.datetime,
 ) -> dict[str, str]:
-    """Latched deadlines that are neither fulfilled nor reached."""
     out: dict[str, str] = {}
     for cid, raw_dl in (open_deadlines or {}).items():
         if fulfilled.get(cid):
@@ -239,7 +220,6 @@ def _sync_context_deadline(
     fulfilled: dict[str, bool],
     now: dt.datetime,
 ) -> None:
-    """Drops the latch of a finished cycle; latches the deadline of an active plugged context."""
     if fulfilled.get(key):
         out.pop(key, None)
         return
@@ -264,7 +244,6 @@ def parse_open_charging_deadline(
 
 
 def _update_session(sessions: dict[str, dict], cid: str, ctx: dict) -> None:
-    """Creates the session of ``cid`` or updates its target and deadline."""
     target = round(float(ctx["target_kwh"]), 3)
     soc_remaining = ctx.get("plugged_in") is True and not ctx.get("soc_unknown")
     session = sessions.setdefault(cid, {"target_kwh": target, "delivered_kwh": 0.0})
@@ -288,7 +267,7 @@ def sync_charging_sessions(
     *,
     plug_cycle_fulfilled: dict[str, bool] | None = None,
 ) -> set[str]:
-    """Legt Sessions an oder aktualisiert Ziel/Deadline; entfernt abgelaufene."""
+    """Legt Sessions an oder aktualisiert Ziel/Deadline."""
     fulfilled_from_purge = purge_expired_sessions(sessions, now)
     latched = {
         cid
@@ -312,14 +291,7 @@ def charging_session_remaining_kwh(
     delivered_kwh: float,
     session: dict | None = None,
 ) -> float:
-    """Energy still needed for MILP.
-
-    ``ctx.soc_unknown`` (plug signal, but no SoC of the car): the target is the energy of the
-    whole session, so the booked energy counts against it.
-
-    Plugged-in ctx.target_kwh is already Ist-SOC remaining. Subtracting booked
-    delivery again double-counts the same energy (dump 20260813_075350).
-    """
+    """Energy (kWh) still needed."""
     target = max(0.0, float(daily_target))
     if (ctx or {}).get("soc_unknown"):
         target = float((session or {}).get("target_kwh") or target)
@@ -424,10 +396,7 @@ def normalize_consumer_state(
     consumers_by_id: dict[str, dict],
     now: dt.datetime | None = None,
 ) -> dict[str, Any]:
-    """
-    Tägliche delivered-Werte nur für Nicht-Session-Verbraucher zurücksetzen.
-    charging_sessions bleiben bis zur Deadline erhalten.
-    """
+    """Aktueller Zustand der Verbraucher: Tageswerte für ``today``, Ladesessions bis zur Deadline."""
     current = now or planning_now()
     sessions, fulfilled, open_deadlines = _coerce_flag_maps(raw)
     reached = dict(raw.get("plug_cycle_reached") or {})
@@ -451,7 +420,6 @@ def normalize_consumer_state(
             reached, fulfilled, charging_contexts or {}
         ),
         "open_charging_deadlines": open_deadlines,
-        # Carried house state of the heat pumps (``thermal_live_carry``): no daily reset.
         **({"house_states": raw["house_states"]} if raw.get("house_states") else {}),
         "last_booking_at": raw.get("last_booking_at"),
     }

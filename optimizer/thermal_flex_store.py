@@ -1,5 +1,4 @@
-"""Store levels of the thermal flex MILP: rod / heat-pump store balance, Live store (split
-from thermal_flex_context)."""
+"""Store levels of the thermal flex MILP."""
 from __future__ import annotations
 
 import logging
@@ -38,8 +37,6 @@ def _add_fuel_parent_rod_caps(
     ctx: dict,
     covered: set[int],
 ) -> None:
-    """Live, rod beside a fuel source: its heat (η = 1) up to each slot ≤ the store's free heat
-    until then (room plus draw), over the whole horizon."""
     caps: list[float] = list(ctx.get(ROD_HEAT_CAPS_BY_SLOT_KEY) or [])
     if not caps:
         return
@@ -50,7 +47,6 @@ def _add_fuel_parent_rod_caps(
     eligible = sorted(consumer_thermal_eligible_indices(matrix, rod, schedule_indices))
     if not eligible or caps[eligible[-1]] <= 1e-9:
         return
-    # Running sum as a variable chain: O(n) terms instead of one prefix sum per slot.
     previous: pulp.LpVariable | None = None
     for index in eligible:
         cum = pulp.LpVariable(f"{rod['id']}_rod_cum_{index}", lowBound=0)
@@ -72,12 +68,6 @@ def _add_rod_store_balance(
     balance: RodStoreBalance,
     covered: set[int],
 ) -> None:
-    """SE: the rod's heat (η = 1) in the store stays inside the band on every slot of the book.
-
-    A level variable per slot, no binaries. It may only sit above the real level, which never
-    gains anything, so the constraint is exact. Beside a fuel source this is the rod's only cap;
-    beside an electric source the day's heat of ``_add_one_thermal_flex_consumer`` caps it as well.
-    """
     if not schedule_indices:
         return
     eligible = set(consumer_thermal_eligible_indices(matrix, rod, schedule_indices))
@@ -105,13 +95,6 @@ def _add_hp_store_balance(
     rods: list[dict],
     effective_by_day: dict[date, float],
 ) -> None:
-    """SE: the heat pump's heat (plus its rods' heat, η = 1) stays inside the band on every slot.
-
-    The year model's heat of a day leaves the level spread like the model's own slots, scaled to
-    the energy the day must deliver (``effective_by_day``), so a day that delivers its target ends
-    where it started. The level is the shared one of ``thermal_store_model`` (with the store's
-    leak); ``model.hp_store_slack`` keeps its slack for the report.
-    """
     if not schedule_indices:
         return
     cid = str(consumer["id"])
@@ -125,7 +108,6 @@ def _add_hp_store_balance(
     house_flows_at = None
     house_level = None
     if balance.house is not None:
-        # HeatControl P6: the building as a second level; its need stays in the store's drain.
         house_level = add_building_level(
             model, f"{cid}_hp_house", balance.house.building_model(drain), book
         )
@@ -151,11 +133,6 @@ def _store_heat_expr(
     rods: list[dict],
     efficiency_at,
 ):
-    """Heat [kWh] into the store per slot: generator × efficiency plus its rods (η = 1).
-
-    ``efficiency_at(slot)``: the generator's heat per kWh on that slot (SE heat pump: the slot's
-    COP, SUSI P7; Live: the store's one efficiency).
-    """
     generator_at, rod_heat_at = _store_inflow_exprs(model, matrix, schedule_indices, consumer, rods)
 
     def heat_at(slot: int):
@@ -174,10 +151,6 @@ def _store_inflow_exprs(
     consumer: dict,
     rods: list[dict],
 ):
-    """Per slot: the generator's electricity [kWh] and its rods' heat (η = 1) [kWh].
-
-    Each is the float ``0.0`` on a slot where nothing of it may run.
-    """
     from optimizer.milp_consumers import _delivery_energy_expr
 
     eligible = set(consumer_thermal_eligible_indices(matrix, consumer, schedule_indices))
@@ -205,12 +178,6 @@ def _hp_drain_scaled_to_days(
     balance: HpStoreBalance,
     effective_by_day: dict[date, float],
 ) -> dict[int, float]:
-    """Year-model heat per book slot, each day scaled to the heat it must deliver (0 without a target).
-
-    The day's electricity target becomes heat with the day's COP of the year model (its heat over
-    its electricity on the day's book slots), so a pump that runs like the model ends the day
-    where it started.
-    """
     slots_by_day = _book_slots_by_day(matrix, book)
     drain: dict[int, float] = {}
     for day, slots in slots_by_day.items():
@@ -220,7 +187,6 @@ def _hp_drain_scaled_to_days(
         for slot in slots:
             drain[slot] = balance.drain_kwh[slot] * factor
         if model_heat <= 1e-9 and want_heat > 1e-9:
-            # Heat to deliver but no modeled heat in the book's part of the day: spread it evenly.
             for slot in slots:
                 drain[slot] = want_heat / len(slots)
     return drain
@@ -234,14 +200,13 @@ def _book_slots_by_day(matrix: list, book: range) -> dict[date, list[int]]:
 
 
 def hp_day_cops(matrix: list, book: range, balance: HpStoreBalance) -> dict[date, float]:
-    """The year model's COP of each day over its book slots (``_day_cop``), SUSI P7."""
+    """COP per day over its book slots."""
     return {
         day: _day_cop(balance, slots) for day, slots in _book_slots_by_day(matrix, book).items()
     }
 
 
 def _day_cop(balance: HpStoreBalance, slots: list[int]) -> float:
-    """Heat per kWh of the year model over ``slots``; the plain mean COP on a day without model heat."""
     model_heat = sum(balance.drain_kwh[slot] for slot in slots)
     model_electric = sum(balance.drain_kwh[slot] / balance.cop[slot] for slot in slots)
     if model_electric > 1e-12:
@@ -260,13 +225,6 @@ def _add_live_store_consumer(
     rods: list[dict],
     rod_covered: dict[str, set[int]],
 ) -> None:
-    """Live + store: the heat pump (and its rods) fill the store level of the MILP (P4).
-
-    Replaces the forced hours and the scalar floor / opportunistic budget of before: the level
-    must stay in the band on every slot and end the book at the mean level of normal operation
-    (design § 8.6 D2). The pulse limit per day still applies; a bottom sensor below the band
-    still forces the first hour.
-    """
     if not schedule_indices:
         return
     cid = str(consumer["id"])
@@ -299,23 +257,16 @@ def _add_live_store_consumer(
 
 
 def _live_store_with_terminal(matrix: list, plan, book: list[int], dt_h: float):
-    """Store level model of the Live plan with its terminal level at the book's end."""
     from optimizer.thermal_live_store import live_store_level_model, live_store_terminal_kwh
 
     store = live_store_level_model(matrix, plan, dt_h)
     terminal = live_store_terminal_kwh(matrix, plan, book[-1], dt_h)
     if book[-1] < len(store.charge_limit_kwh):
-        # The generator may not charge above the last slot's limit, so the plan cannot ask
-        # for a higher level at the end: it could only pay slack for it.
         terminal = min(terminal, store.charge_limit_kwh[book[-1]])
     return replace(store, terminal_min_kwh=terminal)
 
 
 def _add_live_building_level(model: MilpHorizonModel, matrix: list, plan, cid: str, book: list[int]):
-    """HeatControl P6: the building as a second level beside the store; None without one.
-
-    Returns the flows the store gives the house (``BuildingLevelVars.flows_at``).
-    """
     building = getattr(plan, "building", None)
     if building is None:
         return None
@@ -342,10 +293,8 @@ def _add_live_store_level(
     on_at,
     house_flows_at=None,
 ):
-    """Add the Live store level; with segments the generator's electricity goes to them."""
     cid = str(consumer["id"])
     if store.segments:
-        # HeatControl P5: COP by temperature, the generator's electricity goes to segments.
         generator_at, rod_heat_at = _store_inflow_exprs(
             model, matrix, schedule_indices, consumer, rods
         )
@@ -371,13 +320,6 @@ def _add_live_store_pulses(
     *,
     forced: list[int] | None = None,
 ) -> None:
-    """The heat pump's pulse limit per day still applies beside the Live store level.
-
-    On the plan's first day it counts the starts measured so far today, the controller's own
-    included (HeatControl § 8.7, item 4). A slot forced on that day (bottom sensor below the
-    band) is a start the controller makes anyway: with the day's starts spent, the budget keeps
-    room for it instead of making the plan infeasible.
-    """
     cid = str(consumer["id"])
     on_vars = model.consumer_on[cid]
     max_pulses = _max_pulses_per_day(consumer)
@@ -404,7 +346,6 @@ def _add_live_store_pulses(
 
 
 def _add_live_start_heat(model: MilpHorizonModel, plan, cid: str, store, continuing: bool) -> None:
-    """A planned start charges at least the controller's hysteresis (§ 8.7, start condition)."""
     from optimizer.heat_pump_run_control import add_minimum_start_heat, start_heat_electric_kwh
 
     add_minimum_start_heat(
@@ -429,7 +370,6 @@ def _add_live_held_run(
     book: list[int],
     eligible_set: set[int],
 ) -> None:
-    """A started run keeps going until the store reaches the target it was sent (§ 8.7, 1)."""
     from optimizer.heat_pump_run_control import add_held_run, hold_slots
     from optimizer.heat_pump_runs import HOLD_MAX_MINUTES
     from runtime_store import heat_pump_run_store
@@ -454,7 +394,6 @@ def _add_live_held_run(
         if slot not in eligible_set:
             break
         window.append(slot)
-    # The controller ends the held charge at the sent value + its tolerance (§ 8.7).
     held_end_c = min(inputs.held_target_c + float(plan.band.tolerance_c), plan.charge_max_c)
     held_level = (held_end_c - plan.band.min_c) * plan.capacity_kwh_per_k
     add_held_run(

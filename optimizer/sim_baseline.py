@@ -1,7 +1,6 @@
 """Baseline and matched-baseline horizon simulation.
 
-Import facade: the L1 / L2 reference flex lives in ``optimizer.sim_reference_flex`` and is
-re-exported here; patch a moved name there (see ``.claude/rules/import-facades.md``).
+Import facade: patch a moved name in the sibling that uses it.
 """
 from __future__ import annotations
 
@@ -60,13 +59,6 @@ logger = logging.getLogger(__name__)
 def _baseline_battery_params(
     battery_params: dict | list[dict] | None,
 ) -> dict:
-    """Baseline battery: the plant battery of the optimized run.
-
-    One house battery is taken as is. With several the baseline runs the same plant as the
-    optimized open-loop run (``plant_battery_params`` over the house-balance batteries), as
-    does the savings ledger's shadow plant (internal doc ``savings-ledger`` § 3). ``None``
-    reads the live config's batteries.
-    """
     if battery_params is None:
         listed = coerce_battery_params_list(config.get_battery_params_list())
         if len(listed) < 2:
@@ -83,17 +75,11 @@ def _baseline_battery_params(
     return plant_battery_params(house_balance_batteries(batteries))
 
 
-# Keys of the plan's battery that bind the vendor step (``limited_vendor_step``): live power
-# limits per direction. The virtual reserve is an Earnie feature: a plant without Earnie holds none.
 PLAN_LIMIT_KEYS = ("max_charge_power_kw", "max_discharge_power_kw")
 
 
 def plan_battery_limits(battery_params: dict | list[dict]) -> dict[str, float]:
-    """The plan battery's limits (``PLAN_LIMIT_KEYS``) as the baselines run them (plant battery).
-
-    The savings ledger's shadow plant takes them per slot from the cycle's log entry
-    (``shadow_battery_limits``), so it runs the same battery as the cycle's baselines.
-    """
+    """The plan battery's limits (``PLAN_LIMIT_KEYS``) as the baselines run them (plant battery)."""
     plant = _baseline_battery_params(battery_params)
     return {key: float(plant[key]) for key in PLAN_LIMIT_KEYS if plant.get(key) is not None}
 
@@ -101,14 +87,7 @@ def plan_battery_limits(battery_params: dict | list[dict]) -> dict[str, float]:
 def limited_vendor_step(
     sim_soc: float, net_pv_surplus_kw: float, battery_params: dict, *, dt_h: float = DEFAULT_DT_H
 ) -> tuple[float, float]:
-    """Vendor-mode slot under the battery's limits as the plan has them.
-
-    The charge and discharge power limits apply per direction (a live limit such as
-    ``max_discharge_power_kw`` 0 binds the baseline as it binds the plan). Without these
-    keys the step is ``vendor_mode_step`` unchanged. A virtual reserve floor
-    (``reserve_price_floor.FLOOR_SOC_KEY``) in ``battery_params`` is ignored: the comparison
-    is a plant without Earnie, which has no virtual reserve (decided 2026-12-23).
-    """
+    """Vendor-mode slot under the plan's limits: ``(soc_next, batt_kw)``."""
     params = battery_params
     limit_key = "max_charge_power_kw" if net_pv_surplus_kw >= 0.0 else "max_discharge_power_kw"
     limit = battery_params.get(limit_key)
@@ -118,19 +97,12 @@ def limited_vendor_step(
 
 
 def _matched_baseline_profile_kw(row: dict, consumer: dict) -> float:
-    """Flex kW used as matched-baseline *shape*.
-
-    ``live_snapshot`` is the current meter reading, not a historical day profile.
-    Scaling a full horizon target onto that single QH sample yields
-    ``target / dt_h`` kW (factor 4 at ``DEFAULT_DT_H=0.25``) and inflated BL Ziel €.
-    """
     if row.get("consumption_mode") == "live_snapshot":
         return 0.0
     return flex_kw_lookup(row.get("expected_flex_kw") or {}, consumer)
 
 
 def _plan_delivery_indices(rows: list, consumer: dict, context: dict | None) -> list[int]:
-    """Slots the MILP may deliver ``consumer`` in: the day of slot 0, or up to its deadline."""
     from optimizer.charging_schedule import schedule_indices_for_consumer
     from optimizer.milp_inputs import _day_indices
 
@@ -148,19 +120,7 @@ def build_matched_flex_kw_per_hour(
     plan_delivery_slots: bool = False,
     whole_window_ids: Collection[str] = (),
 ) -> list[dict[str, float]]:
-    """
-    Skaliert das historische Flex-Profil auf die aktuellen Horizont-Ziele (kWh).
-    ``consumers``: flex consumers of the window (default: the live scenario's).
-    ``plan_delivery_slots`` (Live control plan): the energy goes only into the slots the
-    MILP may deliver it in — the day of slot 0, or up to the consumer's deadline
-    (``schedule_indices_for_consumer``) — so BL Ziel gets no more time than the plan.
-    ``whole_window_ids``: consumers the plan runs over the whole window (Live heat pumps,
-    pools, rods); they keep every slot, so BL Ziel gets no less time either.
-    Zeitliche Form bleibt erhalten (auch unter Nennleistung); außerhalb des
-    Ladezeitfensters null – wie im MILP. Live-Snapshot-Slots zählen nicht als Profil.
-    No slot exceeds the nominal power: the excess moves to other eligible slots
-    (``_cap_matched_flex_at_nominal``).
-    """
+    """Flex-Leistung (kW) je Slot der Ziel-Baseline."""
     # Resolve via simulation facade so tests can monkeypatch
     # ``optimizer.simulation.config`` / ``consumer_charging_eligible_indices``.
     from optimizer import simulation as sim
@@ -195,7 +155,6 @@ def build_matched_flex_kw_per_hour(
         profile_kw = {t: _matched_baseline_profile_kw(rows[t], consumer) for t in eligible}
         profile_sum = sum(profile_kw.values())
         if profile_sum > 1e-6:
-            # target is kWh; profile_sum is Σ kW → scale so Σ(kW)*dt_h = target
             scale = target / (profile_sum * dt_h)
             desired = {t: kw * scale for t, kw in profile_kw.items()}
         elif target > 0 and eligible:
@@ -213,12 +172,6 @@ def _cap_matched_flex_at_nominal(
     desired_kw: dict[int, float],
     eligible: list[int],
 ) -> dict[int, float]:
-    """No slot above the consumer's nominal power; the excess moves to other eligible slots.
-
-    A profile with its energy in a few slots, scaled to a larger target, would otherwise ask
-    for power the consumer cannot draw. Energy the eligible slots cannot take at nominal power
-    is left out and logged: the baseline then holds less than the target.
-    """
     if not desired_kw:
         return {}
     max_kw = float(consumer["nominal_power_kw"])
@@ -246,12 +199,6 @@ def _simulate_single_hour_baseline(
     *,
     consumers: list[dict] | None = None,
 ) -> tuple[float, dict]:
-    """Simuliert eine einzelne Stunde im Baseline-Pfad.
-
-    ``consumers`` names the flex columns of the chart row (default: the live scenario's).
-    ``consumption_kw_override``: consumption without flex, battery standby included (as in
-    the chart column), so no standby is added to it.
-    """
     pv = row["expected_p_pv"]
     flex_kw = flex_kw_override if flex_kw_override is not None else (row.get("expected_flex_kw") or {})
     has_flex_profile = any(float(v or 0.0) > 0.0 for v in flex_kw.values())
@@ -301,10 +248,7 @@ def simulate_baseline_horizon(
     battery_params: dict | list[dict] | None = None,
     consumers: list[dict] | None = None,
 ) -> list:
-    """Simuliert den 24h-Verlauf ohne Optimierung: Batterie folgt nur dem aktuellen PV-Überschuss.
-
-    ``consumers``: flex consumers of the window (default: the live scenario's).
-    """
+    """24h-Verlauf ohne Optimierung."""
     chart_rows = []
     sim_soc = initial_soc
     battery_params = _baseline_battery_params(battery_params)
@@ -320,7 +264,6 @@ def simulate_baseline_horizon(
 def _flex_kw_from_chart_row(
     chart_row: dict, consumers: list[dict] | None = None
 ) -> dict[str, float]:
-    """Flex-Leistungen je Verbraucher aus einer Simulationszeile."""
     source = (
         consumers if consumers is not None else config.get_flexible_consumers(optimizer_only=True)
     )
@@ -333,11 +276,6 @@ def _flex_kw_from_chart_row(
 def _consumption_kw_of_optimized_row(
     optimized_row: dict, row: dict, battery_params: dict
 ) -> float:
-    """Consumption without flex of the optimized run, battery standby included.
-
-    The chart column already holds the standby; a row without the column gets the matrix
-    load plus standby.
-    """
     if COL_VERBRAUCH_PROGNOSE in optimized_row:
         return float(optimized_row[COL_VERBRAUCH_PROGNOSE] or 0.0)
     return bat.effective_p_act(row, battery_params)
@@ -351,10 +289,7 @@ def simulate_baseline_with_optimized_flex(
     battery_params: dict | list[dict] | None = None,
     consumers: list[dict] | None = None,
 ) -> list:
-    """
-    Baseline-Batterie (nur PV-Überschuss), aber dieselbe stündliche Flex-Last wie optimiert.
-    Für den stündlichen Kostenvergleich: gleiche Last, Unterschied nur Batterie/Netz.
-    """
+    """Baseline-Batterie mit der Flex-Last des optimierten Laufs."""
     battery_params = _baseline_battery_params(battery_params)
     sim_soc = initial_soc
     chart_rows: list[dict] = []
@@ -385,11 +320,7 @@ def simulate_matched_baseline_horizon(
     plan_delivery_slots: bool = False,
     whole_window_ids: Collection[str] = (),
 ) -> list:
-    """
-    Baseline mit gleicher Flex-Energie wie die Optimierung,
-    aber ohne Preis-Lastverschiebung – Batterie nur PV-Überschuss.
-    ``plan_delivery_slots``, ``whole_window_ids``: see ``build_matched_flex_kw_per_hour``.
-    """
+    """Baseline mit gleicher Flex-Energie wie die Optimierung."""
     matched_flex = build_matched_flex_kw_per_hour(
         optimization_matrix,
         consumer_targets_kwh,

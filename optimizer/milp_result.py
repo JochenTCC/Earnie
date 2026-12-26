@@ -18,15 +18,11 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-# Schedule slot key: the primary battery's lower SoC bound (%) at the end of the slot where the
-# virtual reserve raised it above the configured min_soc (not for the device minimum SoC alone).
+# SoC (%)
 RESERVE_FLOOR_SOC_KEY = "reserve_floor_soc_percent"
-# Schedule slot: SoC (%) per house battery below which it does not discharge in this slot.
+# SoC (%) per house battery
 DISCHARGE_FLOOR_SOC_KEY = "discharge_floor_soc_by_ess"
-# Set (True) in slots whose reserve floor the device minimum SoC does not cover: a hold there is
-# sent as Entladesperre (``ess_min_soc.planned_mode_as_sent``).
 RESERVE_ABOVE_DEVICE_KEY = "reserve_above_device_min_soc"
-# Raised by less than this (SoC %) counts as not raised (float noise of the bound).
 _RAISED_FLOOR_MIN_PCT = 0.05
 
 
@@ -48,7 +44,6 @@ def _extract_milp_plan_at(model: MilpHorizonModel, hour_index: int) -> dict[str,
     cap_slack = getattr(model, "import_cap_slack", None)
     if cap_slack and cap_slack[hour_index] is not None:
         plan["import_cap_slack_kw"] = _var_value_at(cap_slack, hour_index)
-        # Limit of the slot: Automatik follows the plan's partial discharge (bat.import_cap_*).
         plan["import_cap_limit_kw"] = float(model.import_cap_limits[hour_index])
     ess_map = _extract_ess_plan_at(model, hour_index)
     if ess_map:
@@ -57,7 +52,6 @@ def _extract_milp_plan_at(model: MilpHorizonModel, hour_index: int) -> dict[str,
 
 
 def _extract_ess_plan_at(model: MilpHorizonModel, hour_index: int) -> dict[str, dict[str, float]]:
-    """Per-ESS charge/discharge of the slot (empty without per-ESS variables)."""
     ess_ids = getattr(model, "ess_ids", None) or []
     charge_by = getattr(model, "p_charge_by_ess", None) or {}
     discharge_by = getattr(model, "p_discharge_by_ess", None) or {}
@@ -83,7 +77,6 @@ def _extract_milp_plan(model: MilpHorizonModel) -> dict[str, float]:
 def _normalize_preset_by_slot(
     preset_powers_t0_or_by_slot: dict[str, float] | dict[int, dict[str, float]] | None,
 ) -> dict[int, dict[str, float]]:
-    """Legacy t0 map {cid: kW} or hour→{cid: kW}."""
     if not preset_powers_t0_or_by_slot:
         return {}
     sample_key = next(iter(preset_powers_t0_or_by_slot))
@@ -104,11 +97,6 @@ def _normalize_preset_by_slot(
 def _soc_clamp_percent(
     model: MilpHorizonModel, ess_id: str | None, min_soc: float, max_soc: float
 ) -> tuple[float, float]:
-    """SoC range of a plan: the limits, widened for a battery that starts outside them.
-
-    ``ess_id`` ``None`` is the primary battery. Also widened down to the lowest energy bound of
-    the plan: a held reserve floor sinks with the idle drain (``sink_bounds_with_idle_drain``).
-    """
     ess_ids = model.ess_ids or []
     key = ess_id
     if key is None and ess_ids:
@@ -132,11 +120,6 @@ def _lowest_bound_percent(model: MilpHorizonModel, key: str | None, default: flo
 
 
 def _plan_soc_range(model: MilpHorizonModel, battery_params: dict) -> tuple[float, float, float]:
-    """SoC range in % and capacity of the plan's SoC (``model.e_batt``).
-
-    One house battery: its limits, widened for a start outside them. Several: the plant battery
-    (``plant_soc_params``) with the energy range of all batteries, each widened the same way.
-    """
     from .milp_horizon import plant_soc_params
 
     params = plant_soc_params(model, battery_params)
@@ -165,7 +148,6 @@ def _plan_soc_range(model: MilpHorizonModel, battery_params: dict) -> tuple[floa
 
 
 def _planned_soc_by_ess_at(model: MilpHorizonModel, hour_index: int) -> dict[str, float]:
-    """End-of-slot SoC (%) per ESS from ``e_batt_by_ess`` (empty when single/legacy)."""
     ess_ids = getattr(model, "ess_ids", None) or []
     e_by = getattr(model, "e_batt_by_ess", None) or {}
     params_by = getattr(model, "battery_params_by_id", None) or {}
@@ -192,12 +174,7 @@ def _planned_soc_by_ess_at(model: MilpHorizonModel, hour_index: int) -> dict[str
 
 
 def raised_floor_soc_by_slot(model: MilpHorizonModel) -> list[float | None]:
-    """Primary battery's raised SoC floor (%) per slot; ``None`` where the reserve raises nothing.
-
-    The floor is the energy bound at the end of the slot (``reserve_floor_kwh``). That bound
-    also carries the device minimum SoC, so only the slots the reserve itself raises count
-    (``reserve_raised_slots``). The base is the configured min_soc under the reserve.
-    """
+    """Primary battery's raised SoC floor (%) per slot; ``None`` where nothing is raised."""
     horizon = int(model.horizon)
     floors = model.reserve_floor_kwh
     ess_ids = model.ess_ids or []
@@ -219,12 +196,7 @@ def raised_floor_soc_by_slot(model: MilpHorizonModel) -> list[float | None]:
 
 
 def discharge_floor_soc_by_slot(model: MilpHorizonModel) -> list[dict[str, float]]:
-    """SoC floor (%) of the primary battery per slot; empty where it is the configured min_soc.
-
-    The higher of the plan's own bound (virtual reserve, ``reserve_floor_kwh``) and the minimum
-    SoC the device holds (``set_ess_min_soc``). The slot simulation must stop a discharge there,
-    as the plan and the plant do; ``raised_floor_soc_by_slot`` only marks the paying slots.
-    """
+    """SoC floor (%) of the primary battery per slot; empty where it is the configured min_soc."""
     from .ess_min_soc import DEVICE_MIN_SOC_KEY
 
     horizon = int(model.horizon)
@@ -251,12 +223,7 @@ def extract_horizon_schedule(
     battery_params: dict,
     preset_powers_t0_or_by_slot: dict[str, float] | dict[int, dict[str, float]] | None = None,
 ) -> list[dict[str, Any]]:
-    """
-    Extrahiert den vollen MILP-Stundenplan (Batterie + Flex) nach einem Solve.
-
-    EV-Preset-Leistungen (außerhalb der MILP-Variablen) werden je Slot gemerged —
-    Live meist nur Slot 0; SE open-loop am günstigsten eligible Slot.
-    """
+    """Extrahiert den vollen MILP-Stundenplan (Batterie + Flex) nach einem Solve."""
     min_soc, max_soc, capacity = _plan_soc_range(model, battery_params)
     presets_by_slot = _normalize_preset_by_slot(preset_powers_t0_or_by_slot)
     raised_floors = raised_floor_soc_by_slot(model)

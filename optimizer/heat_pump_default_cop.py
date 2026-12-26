@@ -1,25 +1,4 @@
-"""Default COP curve of a heat pump by type and temperature (SUSI P7).
-
-Design: internal doc susi-p7-cop. A heat pump without its own ``cop_points`` gets a curve
-of the Carnot form, fitted to one norm point per heat pump type
-(``share/config/heat_source_defaults.json``, ``heat_pump_types.<type>.cop_norm_point``)::
-
-    COP(source, sink) = g · T_hot / (T_hot − T_cold)
-    T_hot  = sink + HEAT_EXCHANGER_OFFSET_K        (in K)
-    T_cold = source − HEAT_EXCHANGER_OFFSET_K      (in K)
-
-``g`` (Gütegrad) is chosen so that the curve passes through the norm point. Source
-temperature: the outdoor air for ``source = outdoor`` (air), held above
-``AIR_SOURCE_HOLD_ABOVE_C`` like SUSI's "constant above 12 °C"; the norm point's source
-temperature all year for ``source = fixed`` (brine, ground water).
-
-The curve is returned as a ``CopCurve`` grid (``optimizer.heat_pump_cop``), the same form
-as user-entered ``cop_points``, so every path that reads a curve takes the default too.
-
-``jaz_scale_factor`` scales a curve so that the seasonal performance factor over a year of
-heat demand equals the configured JAZ (``heat_source_efficiency``): the JAZ keeps the annual
-electricity, the curve distributes it over the hours.
-"""
+"""Default COP curve of a heat pump by type and temperature."""
 from __future__ import annotations
 
 import math
@@ -30,18 +9,17 @@ from optimizer.heat_pump_cop import CopCurve
 
 KELVIN = 273.15
 HEAT_EXCHANGER_OFFSET_K = 5.0
+# °C. Source: SUSI (Energieinstitut Vorarlberg).
 AIR_SOURCE_HOLD_ABOVE_C = 12.0
 SOURCE_OUTDOOR = "outdoor"
 SOURCE_FIXED = "fixed"
 
-# Flow temperature after SUSI: heating-surface power at the design outdoor temperature.
+# Source: SUSI (Energieinstitut Vorarlberg).
 FLOW_TEMP_PER_W_PER_M2 = 1.0 / 3.0
 FLOW_TEMP_OFFSET_C = 31.7
-# Sink of hot water preparation by the heat pump (SUSI).
+# °C. Source: SUSI (Energieinstitut Vorarlberg).
 HOT_WATER_SINK_C = 60.0
 
-# Grid of the default curve. Sources: every degree over the range where air pumps run;
-# outside it the edge value is held. Sinks: 5 K steps over every store and flow temperature.
 _AIR_SOURCE_GRID_C = tuple(float(t) for t in range(-25, int(AIR_SOURCE_HOLD_ABOVE_C) + 1))
 _SINK_GRID_C = tuple(float(t) for t in range(20, 81, 5))
 
@@ -54,7 +32,7 @@ class CopNormPoint:
 
 
 def flow_temperature_c(heating_surface_w_per_m2: float) -> float:
-    """Flow temperature of space heating after SUSI: W/m² / 3 + 31.7 °C."""
+    """Flow temperature [°C] of space heating."""
     value = float(heating_surface_w_per_m2)
     if not math.isfinite(value) or value <= 0.0:
         raise ValueError(f"Heizflächenleistung muss > 0 W/m² sein (ist {value:g}).")
@@ -62,7 +40,7 @@ def flow_temperature_c(heating_surface_w_per_m2: float) -> float:
 
 
 def carnot_cop(quality: float, source_c: float, sink_c: float) -> float:
-    """COP of the Carnot form with heat exchanger offsets on both sides."""
+    """COP for a source and sink temperature."""
     t_hot = float(sink_c) + HEAT_EXCHANGER_OFFSET_K + KELVIN
     t_cold = float(source_c) - HEAT_EXCHANGER_OFFSET_K + KELVIN
     lift = t_hot - t_cold
@@ -75,7 +53,7 @@ def carnot_cop(quality: float, source_c: float, sink_c: float) -> float:
 
 
 def quality_factor(norm: CopNormPoint) -> float:
-    """Gütegrad g so that the curve passes through the norm point."""
+    """Quality factor of a heat pump."""
     if norm.cop <= 0.0:
         raise ValueError(f"COP am Normpunkt muss > 0 sein (ist {norm.cop:g}).")
     return norm.cop / carnot_cop(1.0, norm.source_c, norm.sink_c)
@@ -120,12 +98,7 @@ def jaz_scale_factor(
     heat_kwh: Sequence[float],
     sink_c: Sequence[float],
 ) -> float:
-    """Factor on ``curve`` so that Σ heat / Σ (heat / COP) over the steps equals ``jaz``.
-
-    ``source_c``, ``heat_kwh`` and ``sink_c`` are one value per step (e.g. the hours of a
-    reference year, space heat and hot water as separate steps). Fails loud on a year
-    without heat, because the factor would be undefined.
-    """
+    """Scale factor of ``curve`` for the given ``jaz``."""
     if not (len(source_c) == len(heat_kwh) == len(sink_c)):
         raise ValueError("jaz_scale_factor: Quelle, Wärme und Senke brauchen gleich viele Werte.")
     if not math.isfinite(jaz) or jaz <= 0.0:
@@ -136,7 +109,7 @@ def jaz_scale_factor(
         heat = float(heat)
         if heat < 0.0:
             raise ValueError(f"jaz_scale_factor: negative Wärme ({heat:g} kWh).")
-        if heat <= 0.0:  # negatives raised above: only zero-heat steps are skipped
+        if heat <= 0.0:
             continue
         heat_total += heat
         electric_total += heat / curve.cop_at(float(src), float(sink))
@@ -146,19 +119,13 @@ def jaz_scale_factor(
     return float(jaz) / raw_spf
 
 
-# --- year model and Live: COP per hour ----------------------------------------------------
-
 SPEC_HP_TYPE = "heat_pump_type"
 SPEC_SURFACE = "heating_surface_w_per_m2"
 SPEC_COP_POINTS = "cop_points"
 
 
 def heat_pump_cop_spec(thermal: dict) -> dict | None:
-    """JSON-able COP inputs of a normalized ``thermal`` block; None for every other source.
-
-    ``{"heat_pump_type", "heating_surface_w_per_m2", "cop_points"?}``. A heat pump without
-    the heating-surface power fails loud (the migration step writes it).
-    """
+    """COP inputs of a normalized ``thermal`` block (JSON-able); None for every other source."""
     from house_config.heating_systems import HEATING_SURFACE_KEY
 
     heat_source = thermal["heat_source"]
@@ -186,11 +153,7 @@ def heat_pump_cop_spec(thermal: dict) -> dict | None:
 
 @dataclass(frozen=True)
 class HourlyCop:
-    """COP of one plant by outdoor temperature: space heat, hot water and both together.
-
-    ``scale`` is 1 for the user's own ``cop_points`` (absolute values, HeatControl P5) and
-    the JAZ scale factor for the default curve.
-    """
+    """COP of one plant by outdoor temperature."""
 
     curve: CopCurve
     fixed_source_c: float | None
@@ -211,7 +174,7 @@ class HourlyCop:
         return self.at(ambient_c, self.hot_water_sink_c)
 
     def mixed(self, ambient_c: float, space_kw: float, hot_water_kw: float) -> float:
-        """Heat-weighted COP of space heat and hot water from one store (harmonic mean)."""
+        """COP of space heat and hot water together."""
         space_kw = max(0.0, float(space_kw))
         hot_water_kw = max(0.0, float(hot_water_kw))
         total = space_kw + hot_water_kw
@@ -228,11 +191,7 @@ def space_heat_weights(
     target_temp_c: float,
     annual_space_heat_kwh: float,
 ) -> list[float]:
-    """Space heat [kWh] per hour before the simulation (design § 5).
-
-    ∝ (target − outdoor temperature) in the hours below the heating limit (the house loses
-    heat toward its target), scaled to the annual space heat; 0 in a year without such hours.
-    """
+    """Space heat [kWh] per hour."""
     degree_hours = [
         max(0.0, float(target_temp_c) - float(t)) if float(t) < float(heating_limit_c) else 0.0
         for t in ambient_c
@@ -250,13 +209,7 @@ def hourly_cop_profile(
     space_heat_kwh: Sequence[float],
     hot_water_kwh_per_hour: float,
 ) -> list[float]:
-    """COP of each hour for the heat that hour needs: space heat and hot water, weighted.
-
-    The plant's efficiency of an hour independent of whether the pump runs in it (the SE
-    store prices heat made in that hour with it, SUSI P7 stage 3): the harmonic mean of the
-    space and hot-water COP, weighted by ``space_heat_kwh`` (``space_heat_weights``) and the
-    constant hot water. An hour without space heat is pure hot water.
-    """
+    """COP of each hour."""
     if len(space_heat_kwh) != len(ambient_c):
         raise ValueError("hourly_cop_profile: Außentemperatur und Raumwärme brauchen gleich viele Stunden.")
     return [
@@ -280,10 +233,7 @@ def _unscaled_hourly_cop(spec: dict) -> HourlyCop:
 
 
 def scaled_hourly_cop(spec: dict, scale: float) -> HourlyCop:
-    """COP model of a plant with a known scale factor (Live: the reference year's factor).
-
-    Own ``cop_points`` are absolute: ``scale`` must be 1 for them.
-    """
+    """COP model of a plant with a known scale factor."""
     base = _unscaled_hourly_cop(spec)
     if spec.get(SPEC_COP_POINTS) and abs(float(scale) - 1.0) > 1e-12:
         raise ValueError("Eigene COP-Punkte sind absolut und werden nicht skaliert.")
@@ -308,13 +258,7 @@ def hourly_cop(
     annual_space_heat_kwh: float,
     hot_water_kwh_per_hour: float,
 ) -> HourlyCop:
-    """COP model of a plant over a reference year (``ambient_c`` one value per hour).
-
-    The default curve is scaled so that the SPF over the year equals ``jaz``; heat weights
-    before the simulation: space heat ∝ (target − outdoor temperature) in the hours below the
-    heating limit (the house loses heat toward its target), scaled to the annual space heat;
-    hot water constant (design § 5). Own ``cop_points`` stay absolute.
-    """
+    """COP model of a plant over a reference year (``ambient_c`` one value per hour)."""
     base = _unscaled_hourly_cop(spec)
     if spec.get(SPEC_COP_POINTS):
         return base

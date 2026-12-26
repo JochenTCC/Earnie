@@ -1,7 +1,4 @@
-"""Thermal flex basics: predicates, eligible slots, pulse limits.
-
-Split from ``thermal_flex_context`` (import facade).
-"""
+"""Thermal flex basics."""
 from __future__ import annotations
 
 import logging
@@ -21,10 +18,7 @@ logger = logging.getLogger(__name__)
 
 THERMAL_MAX_ON_HOURS = 4
 THERMAL_MAX_PULSES_PER_DAY = 4
-# Context key of the Live store plan (``LiveStorePlan``) of a heat pump with a store.
 LIVE_STORE_PLAN_KEY = "live_store_plan"
-# Context key of a Live heating rod beside a fuel source: heat [kWh] it may have added by the
-# end of each matrix slot (store room plus draw until then).
 ROD_HEAT_CAPS_BY_SLOT_KEY = "heat_cap_by_slot_kwh"
 
 
@@ -66,11 +60,7 @@ def consumer_thermal_eligible_indices(
 
 
 def live_pulse_budget(cid: str, max_pulses: int, *, continuing: bool, must_start: bool) -> int:
-    """Starts left today: the daily limit less the starts measured so far (HeatControl § 8.7).
-
-    ``must_start``: the store or the house is below its band. With the day's starts spent the
-    plan then keeps one more start instead of letting it cool down until midnight.
-    """
+    """Starts left today."""
     from optimizer.heat_pump_run_control import pulse_budget_today
     from runtime_store import heat_pump_run_store
     from runtime_store.planning_clock import planning_now
@@ -96,7 +86,7 @@ def keep_heat_pump_in_its_window(
     *,
     continuing: bool,
 ) -> None:
-    """No run outside ``thermal_flex_window``; one that is going at the plan start may finish."""
+    """Keep the runs inside ``thermal_flex_window``."""
     if thermal_flex_window(consumer) is None:
         return
     cid = consumer["id"]
@@ -121,11 +111,10 @@ def _indices_for_date(matrix: list, day: date) -> list[int]:
 
 
 def _max_on_hours(consumer: dict) -> int:
-    """Max consecutive ON slots (config ``max_on_quarterhours`` = real MILP slots)."""
     raw = consumer.get("max_on_quarterhours")
     if raw is not None:
         return max(1, int(raw))
-    return THERMAL_MAX_ON_HOURS * 4  # legacy default was hours; keep ~same wall-clock
+    return THERMAL_MAX_ON_HOURS * 4
 
 
 def _max_pulses_per_day(consumer: dict) -> int:
@@ -141,7 +130,6 @@ def _prorate_thermal_day_target_kwh(
     *,
     dt_h: float | None = None,
 ) -> float:
-    """Scale full-calendar HDD kWh to the fraction of the day present in the horizon."""
     from .slot_duration import DEFAULT_DT_H, slots_for_wall_hours, validate_dt_h
 
     if day_slots <= 0 or full_day_kwh <= 0.0:
@@ -160,18 +148,11 @@ def _max_on_slots_with_limits(
     max_pulses: int,
     follows_a_day: bool = False,
 ) -> int:
-    """Upper bound on ON hours under consecutive-ON and pulse caps.
-
-    ``follows_a_day``: the plan has a day before this one. A run may go on past midnight, so this
-    day can need one pause more.
-    """
     if day_slots <= 0 or max_hours < 1 or max_pulses < 1:
         return 0
     by_pulses = max_hours * max_pulses
     if day_slots <= max_hours:
         return min(day_slots - int(follows_a_day), by_pulses)
-    # Need ≥1 OFF between pulses; max ON in N slots with run-length ≤ H is
-    # N - N // (H + 1) (every window of H + 1 slots needs one OFF).
     gaps_needed = day_slots // (max_hours + 1) + int(follows_a_day)
     by_consecutive = day_slots - gaps_needed
     return min(day_slots, by_pulses, by_consecutive)
@@ -184,7 +165,7 @@ def add_max_on_duration_constraints(
     max_hours: int,
     prefix: str,
 ) -> None:
-    """Verbietet mehr als max_hours aufeinanderfolgende EIN-Slots."""
+    """Höchstdauer eines Laufs (Slots) setzen."""
     if max_hours < 1 or not on_vars:
         return
     horizon = len(on_vars)
@@ -204,7 +185,7 @@ def add_max_pulses_per_day_constraints(
     prefix: str,
     continuing: bool = False,
 ) -> None:
-    """Begrenzt Block-Starts pro Kalendertag (``max_pulses`` 0: keine neuen Starts)."""
+    """Begrenzt Block-Starts pro Kalendertag."""
     if max_pulses < 0 or not day_indices:
         return
     sorted_idx = sorted(day_indices)
@@ -215,8 +196,6 @@ def add_max_pulses_per_day_constraints(
         else:
             prev_slot = sorted_idx[position - 1]
             prev_on = on_vars[prev_slot] if prev_slot == slot - 1 else 0
-        # A Live on-variable relaxed in the far horizon (``live_thermal_binaries``) gets a
-        # continuous start: a share of a start, like the on-variable is a share of the slot.
         relaxed = is_relaxed_on_var(on_vars[slot])
         start_var = pulp.LpVariable(
             f"{prefix}_start_{slot}",

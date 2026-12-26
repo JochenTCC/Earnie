@@ -1,17 +1,9 @@
-"""Hard grid-export power ceilings (2.7.a).
-
-Effective cap = min of active sources; missing source = no cap from that source.
-When ``k_push_act < 0`` (user pays to export), that slot is hard-capped at 0 kW.
-"""
+"""Hard grid-export power ceilings."""
 from __future__ import annotations
 
 from typing import Sequence
 
-# ``set_grid_export_power_limit`` is a non-negative magnitude (W), like the ESS limits.
-# Unconstrained = the plant's physical export maximum (see ``physical_max_export_kw``)
-# so sticky backends (Loxone/HA) release the curtailment — never omit on sticky paths.
-# This 1 MW value is only the fallback when PV/ESS ratings are unknown; inbound values
-# at or above it also mean "no cap".
+# ``set_grid_export_power_limit`` is a non-negative magnitude (W).
 EXPORT_LIMIT_UNCONSTRAINED_W = 1_000_000.0
 
 
@@ -29,10 +21,7 @@ def coerce_optional_kw(value: object | None) -> float | None:
 
 
 def inbound_limit_w_to_kw(value_w: object | None) -> float | None:
-    """Convert EHAL inbound ``get_grid_export_power_limit`` (W) to kW.
-
-    Negative or ``>= EXPORT_LIMIT_UNCONSTRAINED_W`` = no inbound cap.
-    """
+    """Convert EHAL inbound ``get_grid_export_power_limit`` (W) to kW."""
     if value_w is None:
         return None
     try:
@@ -50,7 +39,7 @@ def effective_export_cap_kw(
     inbound_limit_kw: float | None = None,
     k_push_act: float | None = None,
 ) -> float | None:
-    """Min of active hard ceilings; None = unconstrained."""
+    """Active export ceiling (kW); None = unconstrained."""
     caps: list[float] = []
     hk = coerce_optional_kw(hk_max_export_kw)
     if hk is not None:
@@ -75,12 +64,7 @@ def clip_grid_kw_to_export_cap(
     k_push_act: object | None = None,
     export_cap_kw: float | None = None,
 ) -> float:
-    """Clip chart/grid power so export does not exceed the effective hard cap.
-
-    ``p_grid_kw``: positive = import, negative = export.
-    Pay-to-export (``k_push_act < 0``) or an explicit ``export_cap_kw`` of 0
-    removes export; a positive cap limits ``|export|``.
-    """
+    """Clip grid power to the export cap (kW; positive = import, negative = export)."""
     grid = float(p_grid_kw)
     cap = export_cap_kw
     if cap is None and k_push_act is not None:
@@ -128,13 +112,7 @@ def export_caps_for_horizon(
 def physical_max_export_kw(
     pv_kwp: float | None, force_discharge_kw: float | None
 ) -> float | None:
-    """Legacy plant export maximum: PV nameplate sum + force-discharge ESS sum.
-
-    Prefer :func:`physical_max_export_kw_from_inverters` when ``inverters[]``
-    topology is available (2.7.l). ``force_discharge_kw`` must only include
-    batteries that can be force-discharged into the grid. None when both parts
-    are unknown/zero.
-    """
+    """Plant export maximum (kW)."""
     total = max(0.0, float(pv_kwp or 0.0)) + max(0.0, float(force_discharge_kw or 0.0))
     return total if total > 0.0 else None
 
@@ -146,7 +124,6 @@ def _contrib_for_grid_tied_inverter(
     pv_kwp: float,
     force_discharge_kw: float,
 ) -> float:
-    """One grid-tied inverter's export contribution (kW)."""
     pv = max(0.0, float(pv_kwp))
     if max_pv_input_kw is not None and float(max_pv_input_kw) > 0.0:
         pv = min(pv, float(max_pv_input_kw))
@@ -157,7 +134,6 @@ def _contrib_for_grid_tied_inverter(
 
 
 def _grid_tied_inverter_id(inv: object) -> str | None:
-    """Id of a grid-tied inverter entry; None for non-dicts, entries without id and island inverters."""
     if not isinstance(inv, dict):
         return None
     inv_id = str(inv.get("id") or "").strip()
@@ -170,7 +146,6 @@ def _grid_tied_inverter_id(inv: object) -> str | None:
 
 
 def _optional_float(raw: object) -> float | None:
-    """float(raw); None when raw is None or not a number."""
     try:
         return float(raw) if raw is not None else None
     except (TypeError, ValueError):
@@ -183,13 +158,7 @@ def physical_max_export_kw_from_inverters(
     pv_kwp_by_inverter: dict[str, float],
     force_discharge_kw_by_inverter: dict[str, float],
 ) -> float | None:
-    """Plant export maximum from grid-tied inverters (2.7.l).
-
-    Per grid-tied inverter: ``min(max_ac_power_kw, PV kWp capped by
-    max_pv_input_kw + force-discharge kW)``; without ``max_ac_power_kw`` the
-    uncapped sum is used. Island inverters contribute nothing. None when the
-    total is zero/unknown.
-    """
+    """Plant export maximum from grid-tied inverters."""
     total = 0.0
     for inv in inverters:
         inv_id = _grid_tied_inverter_id(inv)
@@ -209,11 +178,7 @@ def physical_max_export_kw_from_inverters(
 def export_limit_setpoint_w(
     effective_cap_kw: float | None, *, unconstrained_kw: float | None = None
 ) -> float:
-    """Wire value for ``set_grid_export_power_limit`` (W, magnitude).
-
-    ``None`` (unconstrained) → ``unconstrained_kw`` (plant maximum, see
-    ``physical_max_export_kw``), else ``EXPORT_LIMIT_UNCONSTRAINED_W``.
-    """
+    """Wire value for ``set_grid_export_power_limit`` (W, magnitude)."""
     if effective_cap_kw is None:
         if unconstrained_kw is not None and float(unconstrained_kw) > 0.0:
             return min(float(unconstrained_kw) * 1000.0, EXPORT_LIMIT_UNCONSTRAINED_W)
@@ -224,7 +189,7 @@ def export_limit_setpoint_w(
 def export_limit_setpoint_kw(
     effective_cap_kw: float | None, *, unconstrained_kw: float | None = None
 ) -> float:
-    """Loxone Merker / status.json value (kW); same rules as ``export_limit_setpoint_w``."""
+    """Loxone Merker / status.json value (kW)."""
     return (
         export_limit_setpoint_w(effective_cap_kw, unconstrained_kw=unconstrained_kw)
         / 1000.0

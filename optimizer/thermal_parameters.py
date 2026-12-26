@@ -1,12 +1,4 @@
-"""ThermalHorizon P1 — thermal parameters from one reference-year simulation.
-
-The 8760 h year model runs only here, once per (thermal config, reference
-climate year). Live planning simulates the horizon and reads these
-parameters; it never needs a year series of its own.
-
-Reference year = ``last_full_archive_year()``. Archive years are complete
-and immutable, so the memo key does not include the climate cache file.
-"""
+"""Thermal parameters of a consumer."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -19,12 +11,9 @@ SOURCE_OVERRIDE = "override"
 class ThermalParameters:
     reference_year: int
     annual_electric_kwh: float
-    # Envelope H [kW/K]; None without Wohnfläche (legacy open-loop HDD path).
+    # kW/K
     house_heat_loss_kw_per_k: float | None
-    # Where H comes from: calibrated on the reference year, or a config override.
     house_heat_loss_source: str | None
-    # Heat pump without own COP points (SUSI P7): the factor that scales the default curve to
-    # the JAZ over the reference year; None for other sources, own points and no living area.
     heat_pump_cop_scale: float | None = None
 
 
@@ -60,25 +49,17 @@ def house_thermal_parameters(
 
     geo = thermal_with_geo(thermal, house_profile)
     if horizon_from_profile(geo) is None:
-        # Callers that pass a bare thermal block (Live, previews): the profile's horizon.
         copy_horizon_fields(house_profile, geo)
     year = reference_year if reference_year is not None else last_full_archive_year()
     profile = house_profile or {}
-    # The house profile only enters via timezone and collector surface; keying on
-    # those (not the whole profile) lets baseload and Live share one derivation.
     surface = collector_surface_from_thermal(
         geo, {**profile, "latitude": geo["latitude"], "longitude": geo["longitude"]}
     )
-    # Key on what the derivation reads (the year-model parameters incl. geo and
-    # solar gains), not on the whole consumer dict: ``label``, ``id``,
-    # ``ehal_bindings``, ``timezone_name`` … differ between the HK form, the
-    # saved profile and Live, and would derive the same numbers three times.
     key = (
         "house",
         fingerprint_json(heating_params_from_thermal(geo)),
         _planning_timezone_for_thermal(geo, profile),
         (surface.tilt_deg, surface.azimuth_deg),
-        # Shaded collector and window gains change the calibrated H (SUSI P3a).
         horizon_token(horizon_from_profile(geo)),
         year,
     )
@@ -112,7 +93,6 @@ def _derive_house_parameters(
         daily = daily_electric_kwh(**params, **climate)
         return ThermalParameters(year, round(sum(daily), 3), None, None)
     override = params.get("house_heat_loss_kw_per_k")
-    # H is the one the year simulation calibrated (with gains, SUSI P2) → Live uses the same.
     result = house_year_for_params(**params, **climate)
     return ThermalParameters(
         year,

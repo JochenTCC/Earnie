@@ -1,4 +1,3 @@
-# optimization_consistency.py
 """Interne Konsistenzprüfungen für 24h-Optimierungsläufe."""
 from __future__ import annotations
 

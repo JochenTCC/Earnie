@@ -5,7 +5,6 @@ import config
 
 
 def _default_battery_params() -> dict | list[dict]:
-    """Prefer multi-ESS list (2.7.c); fall back to singular snapshot."""
     get_list = getattr(config, "get_battery_params_list", None)
     if callable(get_list):
         batteries = get_list()

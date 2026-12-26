@@ -1,9 +1,6 @@
-"""MILP-Zeitfenster und Tagesziele für Haus-Wärme (thermal_annual / Thermals P1a).
+"""MILP-Zeitfenster und Tagesziele für Haus-Wärme.
 
-Import facade: basics live in ``thermal_flex_base``, the MILP constraints in
-``thermal_flex_milp`` / ``thermal_flex_store``; this module keeps the context resolution.
-A patch on this module reaches only code that still lives here: patch a moved name in the
-sibling that uses it (see ``.claude/rules/import-facades.md``).
+Import facade: patch a moved name in the sibling that uses it.
 """
 from __future__ import annotations
 
@@ -65,7 +62,7 @@ def thermal_daily_kwh_for_date(
     *,
     climate: ModeledClimateContext | None = None,
 ) -> float:
-    """Tages-WP-Strom (kWh) aus HDD/Klima für einen thermal_annual-Verbraucher."""
+    """Tages-WP-Strom (kWh) eines thermal_annual-Verbrauchers."""
     from data.heating_need import daily_electric_kwh
 
     return _thermal_daily_for_date(
@@ -80,11 +77,7 @@ def thermal_daily_heat_kwh_for_date(
     *,
     climate: ModeledClimateContext | None = None,
 ) -> float:
-    """Delivered heat (kWh) of the day from the year model.
-
-    A heat pump's COP follows the hour (SUSI P7), so the heat is the model's own day sum, not
-    the day's electricity × the JAZ.
-    """
+    """Delivered heat (kWh) of the day."""
     from data.heating_need import daily_heat_kwh
 
     return _thermal_daily_for_date(
@@ -139,7 +132,6 @@ def _slot_aligned_thermal_energy_kwh(
     *,
     climate: ModeledClimateContext | None = None,
 ) -> list[float]:
-    """Modeled thermal kWh per matrix slot (same basis as profile_spec)."""
     from data.consumption_profiles import modeled_consumer_kw_for_slots
     from optimizer.slot_duration import DEFAULT_DT_H, energy_kwh_from_kw, validate_dt_h
 
@@ -184,15 +176,7 @@ def resolve_thermal_flex_contexts(
     rod_store_start_kwh: dict[str, float] | None = None,
     hp_store_start_kwh: dict[str, float] | None = None,
 ) -> dict[str, dict]:
-    """Tagesziele je Kalendertag für thermal_annual-Flex-Verbraucher.
-
-    Slot-aligned to the horizon matrix (same energy basis as
-    ``planning_thermal_daily_targets`` / profile_spec), not full-calendar HDD.
-    Constraint builder sums only schedule-eligible slots so sunrise book
-    windows match book ``spec_flex_targets_kwh``. ``rod_store_start_kwh``: the SE's
-    carried store level per heating rod (``optimizer.rod_store``), ``hp_store_start_kwh`` the same
-    per heat pump (``optimizer.hp_store``).
-    """
+    """Kontexte der thermal_annual-Verbraucher."""
     if not house_profile or not matrix:
         return {}
     from house_config.planning_flex_bridge import _house_thermal_consumers
@@ -233,7 +217,6 @@ def resolve_thermal_flex_contexts(
 
 
 def _rod_context(run: dict, rod: dict, parent: dict) -> dict:
-    """Live: pulse limit / fuel cap of the rod; SE: the rod's store balance."""
     matrix, house_profile = run["matrix"], run["house_profile"]
     if run["is_live"]:
         return _live_rod_context(matrix, rod, parent, house_profile)
@@ -250,7 +233,6 @@ def _rod_context(run: dict, rod: dict, parent: dict) -> dict:
 
 
 def _heat_source_context(run: dict, consumer: dict, source: dict) -> dict:
-    """Day targets / slot energy of one thermal_annual consumer (Live: its horizon plan)."""
     from optimizer.absent_mode import thermal_source_with_live_absent
 
     matrix, house_profile, is_live = run["matrix"], run["house_profile"], run["is_live"]
@@ -263,10 +245,8 @@ def _heat_source_context(run: dict, consumer: dict, source: dict) -> dict:
         else None
     )
     if live_ctx is not None:
-        # Live + heat storage: horizon plan only, no year profile (ThermalHorizon P2).
         return live_ctx
     if is_live:
-        # Live without storage: house-only horizon plan (ThermalHorizon P4).
         slot_energy, plan = _live_house_slot_energy_kwh(matrix, source, house_profile)
         live_ctx = {
             "live_pulse_limit": True,
@@ -296,7 +276,6 @@ def _heat_source_context(run: dict, consumer: dict, source: dict) -> dict:
 
 
 def _building_store_inputs(source: dict, house_profile: dict) -> dict:
-    """H of the house and the heat pump's input power, only with the comfort band (P6)."""
     from optimizer.building_store import comfort_band
 
     thermal = source.get("thermal") or source
@@ -320,13 +299,6 @@ def _slot_aligned_cop(
     *,
     climate: ModeledClimateContext | None = None,
 ) -> list[float]:
-    """Heat per kWh of electricity per matrix slot, aligned like ``_slot_aligned_thermal_energy_kwh``.
-
-    A heat pump with the year model's COP by the hour gets that hour's COP (SUSI P7); every
-    other electric source, and a heat pump whose modeled electricity has no hourly COP
-    (profile CSV, HDD path), its constant efficiency. A slot without a time (no modeled
-    energy either) carries the constant efficiency too; it never moves heat.
-    """
     from data.consumption_profiles import modeled_heat_pump_cop_for_slots
 
     efficiency = _heat_source_efficiency(source)
@@ -353,7 +325,7 @@ def _heat_source_efficiency(source: dict) -> float:
 
 
 def live_rod_ready(rod: dict, parent: dict) -> bool:
-    """All Live signals of the rod are bound; logs the missing ones once per cycle."""
+    """All Live signals of the rod are bound."""
     from house_config.heating_rod_bindings import missing_live_signals
     from optimizer.live_cycle_scope import cycle_memo
 
@@ -373,15 +345,7 @@ def live_rod_ready(rod: dict, parent: dict) -> bool:
 
 
 def live_rod_heat_cap_kwh(parent: dict, house_profile: dict, matrix: list) -> float:
-    """Heat [kWh] the rod may add in Live over the horizon.
-
-    Beside an electric source the store level of the MILP caps the rod (HeatControl P4); this
-    is only the store's room over the horizon, so the rod gets planned at all. Beside a fuel
-    source it is the room up to the charge maximum plus the store's draw (and loss) over the
-    horizon; the MILP caps it per slot (``live_rod_heat_caps_by_slot_kwh``). The rod's heat
-    displaces the boiler's, so that draw is no floor to subtract but heat the rod may deliver.
-    Same plan and same absent-mode setback as the heat source itself.
-    """
+    """Heat [kWh] a rod may add in Live over the horizon."""
     from house_config.heat_source import consumer_heat_source, heat_source_is_electric
 
     plan = _live_rod_parent_plan(parent, house_profile, matrix)
@@ -409,21 +373,14 @@ def _live_rod_parent_plan(parent: dict, house_profile: dict, matrix: list):
 
 
 def live_rod_heat_caps_by_slot_kwh(parent: dict, house_profile: dict, matrix: list) -> list[float]:
-    """Beside a fuel source: heat [kWh] the rod may have added by the end of each slot.
-
-    The room up to the charge maximum plus the store's draw from the first slot's start until
-    the slot's end (the plan's hour 0 is the full hour of the first slot; the part of it before
-    the first slot does not count): the rod can never fill the store above its
-    maximum, however cheap one slot is, and it may replace the boiler's heat on every day of
-    the horizon.
-    """
+    """Heat [kWh] a rod may have added by the end of each slot."""
     plan = _live_rod_parent_plan(parent, house_profile, matrix)
     if not matrix:
         return []
     starts = [row.get("slot_datetime") for row in matrix]
     if not all(isinstance(moment, datetime) for moment in starts):
         raise ValueError("Heizstab-Grenze je Slot: Matrix-Zeile ohne slot_datetime.")
-    plan_start = matrix_slot_datetime(matrix, 0)  # the plan's hour 0: full hour of slot 0
+    plan_start = matrix_slot_datetime(matrix, 0)
     if len(starts) > 1:
         last_step = starts[-1] - starts[-2]
     else:
@@ -431,8 +388,6 @@ def live_rod_heat_caps_by_slot_kwh(parent: dict, house_profile: dict, matrix: li
 
         last_step = slot_step()
     ends = starts[1:] + [starts[-1] + last_step]
-    # A plan starting inside an hour: the draw of that hour before the first slot is past and
-    # no room for the rod (``within(0)`` is the room alone).
     offset_h = (starts[0] - plan_start).total_seconds() / 3600.0
     past_draw = plan.charge_room_heat_kwh_within(offset_h) - plan.charge_room_heat_kwh_within(0.0)
     return [
@@ -446,12 +401,6 @@ def live_rod_heat_caps_by_slot_kwh(parent: dict, house_profile: dict, matrix: li
 
 
 def _live_rod_context(matrix: list, rod: dict, parent: dict, house_profile: dict) -> dict:
-    """Live: pulse limit for a real switch; a fuel parent caps the rod here (no flex entry).
-
-    Beside an electric parent the store overlay of the parent already caps the rod
-    (``_add_live_store_consumer``). Beside a fuel parent the cap holds per slot over the whole
-    horizon (``live_rod_heat_caps_by_slot_kwh``).
-    """
     if not live_rod_ready(rod, parent):
         return {}
     ctx: dict = {"live_pulse_limit": True}
@@ -467,7 +416,6 @@ def _live_house_slot_energy_kwh(
     source: dict,
     house_profile: dict,
 ) -> tuple[list[float], LiveHousePlan]:
-    """Electricity per slot and the horizon plan it comes from."""
     from optimizer.thermal_live_store import (
         hourly_electric_to_slot_energy_kwh,
         live_house_plan_for_matrix,
@@ -487,12 +435,6 @@ def _live_store_flex_overlay(
     house_profile: dict,
     milp_consumer: dict,
 ) -> dict | None:
-    """Live + heat storage: the store level of the MILP (HeatControl P4, design § 8.6).
-
-    The plan carries readings, band and the normal-operation forecast; the constraint builder
-    turns it into the level (``_add_live_store_consumer``). Only a bottom sensor below the band
-    still forces the first hour, as before.
-    """
     from optimizer.thermal_live_store import (
         live_store_plan_for_matrix,
         map_forced_hours_to_slot_indices,
@@ -511,7 +453,5 @@ def _live_store_flex_overlay(
         "forced_indices": forced,
         "live_store_start_c": plan.start_temp_c,
         "live_store_temp_low_c": plan.temp_low_c,
-        # The store level and the charge target (HeatControl P3/P4) come from this plan.
         LIVE_STORE_PLAN_KEY: plan,
     }
-

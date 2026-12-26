@@ -1,4 +1,4 @@
-"""Virtual/physical single_use powerstation reserve logic (2.7.g)."""
+"""Powerstation reserves."""
 from __future__ import annotations
 
 import logging
@@ -54,7 +54,7 @@ def reserve_target_kwh(
 
 
 def protected_kwh_from_state(entry: dict[str, Any]) -> float:
-    """kWh that house loads must not draw from the multi-ESS pool."""
+    """Protected energy (kWh) of a reserve."""
     state = str(entry.get("state") or STATE_EMPTY)
     stored = max(0.0, float(entry.get("stored_kwh") or 0.0))
     target = max(0.0, float(entry.get("target_kwh") or 0.0))
@@ -68,7 +68,7 @@ def protected_kwh_from_state(entry: dict[str, Any]) -> float:
 
 
 def asap_charge_kwh_from_state(entry: dict[str, Any]) -> float:
-    """kWh still needed ASAP into the virtual carve-out."""
+    """Energy (kWh) still to charge into a reserve."""
     state = str(entry.get("state") or STATE_EMPTY)
     if state not in (STATE_EMPTY, STATE_CHARGING):
         return 0.0
@@ -83,10 +83,6 @@ def _group_reserve_appliances(
     *,
     warn: bool = True,
 ) -> dict[str, list[dict]]:
-    """powerstation_id → reserve appliances (single_use PS only).
-
-    ``warn=False`` for the 30 s wait-loop check: the cycle warns once per run.
-    """
     groups: dict[str, list[dict]] = {}
     for appliance in appliances:
         ps_id = _single_use_reserve_ps_id(appliance, ps_by_id, warn=warn)
@@ -101,7 +97,6 @@ def _single_use_reserve_ps_id(
     *,
     warn: bool,
 ) -> str | None:
-    """Powerstation id of a reserve appliance on a single_use pack, else None."""
     if str(appliance.get("mode") or "") != MODE_RESERVE:
         return None
     ps_id = str(appliance.get("powerstation_id") or "").strip()
@@ -127,7 +122,6 @@ def _reserve_target_for_group(
     ps: dict,
     learned_kwh: float | None,
 ) -> float:
-    """Sum per-appliance targets; cap by pack/carve-out capacity."""
     total = 0.0
     for appliance in appliances:
         total += reserve_target_kwh(
@@ -179,7 +173,6 @@ def _learned_reserve_kwh(
     states: dict[str, dict[str, Any]],
     ps_id: str,
 ) -> float | None:
-    """Caller's learned kWh of the pack, else the one stored in its reserve state."""
     learned_val = learned.get(ps_id)
     entry_preview = states.get(ps_id) or {}
     if learned_val is None and entry_preview.get("learned_kwh") is not None:
@@ -193,7 +186,6 @@ def _active_reserve_spec(
     group: list[dict],
     entry: dict[str, Any],
 ) -> dict[str, Any]:
-    """Runtime reserve spec of one powerstation from its state entry."""
     appliance_ids = [
         str(a.get("id") or "").strip()
         for a in group
@@ -240,15 +232,12 @@ def virtual_asap_charge_kwh(reserves: list[dict[str, Any]]) -> float:
 
 
 def virtual_reserve_kwh(reserves: list[dict[str, Any]]) -> float:
-    """kWh the virtual reserves need in the battery where they pay (Reserve P2).
-
-    Protected plus still missing energy: the target of every reserve that is not released.
-    """
+    """Energy (kWh) the virtual reserves need: protected plus still missing."""
     return virtual_protected_kwh(reserves) + virtual_asap_charge_kwh(reserves)
 
 
 def virtual_fill_basis(reserves: list[dict[str, Any]]) -> tuple[float, str] | None:
-    """Cheapest persisted fill basis (price, UTC timestamp) among the virtual reserves."""
+    """Cheapest persisted fill basis (price, UTC timestamp) of the virtual reserves; None without one."""
     best: tuple[float, str] | None = None
     for reserve in reserves:
         if reserve.get("backing") != BACKING_VIRTUAL:
@@ -272,12 +261,7 @@ def apply_virtual_reserve_floor(
     reserve_kwh: float,
     fill_basis: tuple[float, str] | None = None,
 ) -> dict | list[dict]:
-    """Mark the primary house ESS with the virtual reserve (price-aware floor, Reserve P2).
-
-    ``min_soc`` stays the configured value. The MILP raises the energy bound to
-    ``_virtual_reserve_floor_soc`` only in the slots where the reserve pays
-    (``optimizer.reserve_price_floor``).
-    """
+    """Mark the primary house ESS with the virtual reserve."""
     if isinstance(battery_params, list):
         if not battery_params:
             return battery_params
@@ -295,11 +279,7 @@ def prepare_battery_params_for_reserves(
     battery_params: dict | list[dict],
     reserves: list[dict[str, Any]],
 ) -> dict | list[dict]:
-    """Apply the virtual reserve and its fill basis for the live/MILP call.
-
-    The SoC reading resolution is handled per slot from the start energy
-    (Reserve P3, ``reserve_price_floor.banded_floor_kwh``).
-    """
+    """Apply the virtual reserve and its fill basis for the live/MILP call."""
     return apply_virtual_reserve_floor(
         battery_params,
         reserve_kwh=virtual_reserve_kwh(reserves),
@@ -309,7 +289,6 @@ def prepare_battery_params_for_reserves(
 
 _FLOOR_SOC_KEY = FLOOR_SOC_KEY
 _BASE_MIN_SOC_KEY = BASE_MIN_SOC_KEY
-# Read by the MILP: the configured min_soc below the virtual reserve floor.
 VIRTUAL_RESERVE_BASE_MIN_SOC_KEY = _BASE_MIN_SOC_KEY
 
 
@@ -326,17 +305,7 @@ def reserve_floor_discharge_cap_kw(
     dt_h: float,
     matrix: list[dict[str, Any]],
 ) -> float | None:
-    """Highest Automatik discharge power that keeps the virtual reserve for the current slot.
-
-    In Automatik the plant follows its own rule down to its own minimum SoC, so a large flex
-    load can drain the virtual reserve within one slot, and the next cycle refills it from the
-    grid. Capping the written discharge limit at the energy above the floor at the end of the
-    current slot (after the idle drain of the slot, AC side through the path efficiency)
-    prevents that. The floor is the MILP's (``effective_floor_kwh``): a reading inside the
-    tolerance band, also one step above the floor, gives no release (Reserve P3). ``None``
-    without a virtual reserve or when the reserve is not held in the current slot (Reserve P2:
-    no floor, no cap).
-    """
+    """Highest Automatik discharge power (kW) with a virtual reserve."""
     from .battery import idle_drain_soc_pct
     from .reserve_price_floor import effective_floor_kwh
 
@@ -356,7 +325,6 @@ def reserve_floor_discharge_cap_kw(
     from .ess_min_soc import device_holds_floor
 
     if device_holds_floor(bat, effective[0].floor_kwh[0]):
-        # The device's own minimum SoC (set_ess_min_soc) holds the floor: no cap needed.
         return None
     drain_kwh = idle_drain_soc_pct(soc, bat, dt_h=dt_h) / 100.0 * capacity
     above_kwh = max(0.0, e_init - drain_kwh - effective[1][0])
@@ -393,15 +361,8 @@ def advance_reserve_after_slot(
     discharged_kwh: float = 0.0,
     now: datetime | None = None,
 ) -> dict[str, Any]:
-    """Update stored energy / state after a planning slot (or trigger handoff).
-
-    A released reserve stays released while its appliance run continues
-    (``run_continues``: less than ``RESERVE_RUN_GAP_MIN`` since the last run signal), also
-    when the house discharge has used up its energy: a pause in the program is no run end.
-    After the gap the run is over and the reserve is empty (refill opens).
-    """
+    """Update stored energy / state after a planning slot (or trigger handoff)."""
     states = load_reserve_states()
-    # Preserve configured/learned target — never overwrite with placeholder 0.
     entry = get_or_init_state(
         states, powerstation_id, target_kwh=0.0, update_target=False
     )
@@ -412,14 +373,11 @@ def advance_reserve_after_slot(
     if state == STATE_DISCHARGING or entry.get("trigger_active"):
         stored = max(0.0, stored - max(0.0, discharged_kwh))
         if not entry.get("run_signal_at"):
-            # Released before the run stamp existed (update during a run): the run counts
-            # from now, so the update does not end it.
             stamp_run_signal(entry, now=now)
         if run_continues(entry, now=now):
             entry["state"] = STATE_DISCHARGING
             entry["stored_kwh"] = stored
         else:
-            # The run is over (gap since the last signal): the reserve is empty; energy still in the battery is free and the hold latch keeps what it shows.
             entry["state"] = STATE_EMPTY
             entry["stored_kwh"] = 0.0
             entry["trigger_active"] = False
@@ -448,12 +406,7 @@ def advance_reserve_after_slot(
 
 @reserve_update_lock()
 def set_physical_stored_energy(powerstation_id: str, pack: dict, soc_percent: float) -> None:
-    """Stored energy of a physical pack from its own SoC (released packs keep their run).
-
-    A full pack counts as filled even when the target is larger than what it can hold above
-    its minimum SoC. A filled reserve stays filled until ``STANDBY_DROP_SOC_PCT`` are missing,
-    so SoC steps do not switch the charger on and off.
-    """
+    """Stored energy of a physical pack from its own SoC (released packs keep their run)."""
     states = load_reserve_states()
     entry = states.get(powerstation_id)
     if entry is None or entry["state"] == STATE_DISCHARGING or entry.get("trigger_active"):
@@ -479,7 +432,7 @@ def detect_trigger_from_power(power_kw: float | None, *, threshold_kw: float = T
 
 
 def learn_energy_from_series(power_kw_series: list[float], *, dt_h: float) -> float | None:
-    """Sum kWh above trigger threshold; None if series empty / no run."""
+    """Energy (kWh) of a run; None without one."""
     if not power_kw_series or dt_h <= 0:
         return None
     energy = 0.0
@@ -501,7 +454,7 @@ def update_learned_target(
     *,
     dt_h: float,
 ) -> float | None:
-    """Persist learned kWh/run into reserve state; returns learned value or None."""
+    """Persist the reserve target; returns it or None."""
     learned = learn_energy_from_series(power_kw_series, dt_h=dt_h)
     if learned is None:
         return None

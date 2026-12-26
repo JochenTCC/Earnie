@@ -1,17 +1,4 @@
-"""The Live cycle's MILP solve: one run that stops on quality, then on time.
-
-Outside this scope (scenario runs, savings forecast, regression) ``cbc_solver`` solves in its two
-stages as before. Inside ``live_solve_limits`` HiGHS runs once and keeps what it has found:
-
-* until ``quality_after_sec`` it only stops on the proven optimum, so an easy model always gets
-  its best plan,
-* from then on a proven gap of ``quality_gap`` is enough,
-* from ``accept_after_sec`` on the gap of the former second stage (``gapRel``) is enough,
-* at ``hard_sec`` the best solution found so far is the plan, whatever its gap.
-
-The times are those of the reference device, multiplied by the solver index of this device
-(``optimizer.solver_index``). Measurements and reasons: internal doc ``milp-time-limits-plan``.
-"""
+"""The Live cycle's MILP solve."""
 from __future__ import annotations
 
 import logging
@@ -28,14 +15,11 @@ from optimizer.start_scheduler import LEAD_MAX_SEC
 
 logger = logging.getLogger(__name__)
 
-# Times on the reference device (solver index 1.0).
+# Seconds on the reference device.
 QUALITY_AFTER_SEC = 1.0
 ACCEPT_AFTER_SEC = 5.0
 HARD_LIMIT_SEC = 20.0
-# From ``QUALITY_AFTER_SEC`` on. Not from the start: 1 % is up to 5 ct per plan, also for models
-# that are solved to the optimum in 0.1 s (measured 2026-12-18).
 QUALITY_GAP = 0.01
-# Other phases of a cycle (reads, matrix) until the platform has measurements.
 BOOTSTRAP_OTHER_PHASES_SEC = 30.0
 
 STAGE_SINGLE_RUN = "single_run"
@@ -48,34 +32,24 @@ STOP_NO_RESULT = "no_result"
 
 @dataclass(frozen=True)
 class LiveSolveLimits:
-    """When the solves of one Live cycle may stop; seconds count from the start of a solve."""
+    """When the solves of one Live cycle may stop."""
 
     quality_after_sec: float
     accept_after_sec: float
     hard_sec: float
     solver_index: float
-    # True: the time before the tick, not the solver index, sets ``hard_sec``.
     capped_by_budget: bool = False
 
 
 _limits: ContextVar[LiveSolveLimits | None] = ContextVar("live_solve_limits", default=None)
-# Wall clock (``time.perf_counter``) at which the solves of this scope have to be finished.
+# ``time.perf_counter`` seconds.
 _deadline: ContextVar[float] = ContextVar("live_solve_deadline", default=math.inf)
 
 
 def limits_for_device(
     solver_index: float, *, other_phases_sec: float | None = None
 ) -> LiveSolveLimits:
-    """Limits for a device with ``solver_index``.
-
-    ``other_phases_sec``: what a cycle needs besides its solves (``None``: not measured yet).
-    Solves and other phases have to fit into the longest early start (``LEAD_MAX_SEC``), so the
-    hard limit is capped there. Not at the current lead: the lead follows the measured cycles,
-    a solve cut off at the lead could never ask for a longer one.
-
-    A device faster than the reference keeps the reference times: less time would only cost
-    plan quality.
-    """
+    """Limits for a device with ``solver_index``."""
     if not (math.isfinite(solver_index) and solver_index > 0):
         raise ValueError(f"solver_index must be a positive number, got {solver_index!r}")
     scale = max(1.0, solver_index)
@@ -93,8 +67,7 @@ def limits_for_device(
 
 @contextmanager
 def live_solve_limits(limits: LiveSolveLimits) -> Iterator[None]:
-    """Solves inside run once with ``limits``; all of them together end by ``hard_sec``,
-    except that each solve gets at least its ``accept_after_sec``."""
+    """Use ``limits`` for the solves inside."""
     limits_token = _limits.set(limits)
     deadline_token = _deadline.set(time.perf_counter() + limits.hard_sec)
     try:
@@ -109,7 +82,7 @@ def active_limits() -> LiveSolveLimits | None:
 
 
 def relative_gap(primal: float, bound: float) -> float | None:
-    """``|objective − best bound| / |objective|``; None while one of them is unknown."""
+    """Relative gap of a solution; None while unknown."""
     if not (math.isfinite(primal) and math.isfinite(bound)):
         return None
     diff = abs(primal - bound)
@@ -119,12 +92,6 @@ def relative_gap(primal: float, bound: float) -> float | None:
 
 
 class _StopRule:
-    """HiGHS interrupt callback: ends the run once the current gap is good enough.
-
-    Time is the solver's own clock, as for its time limit and for the solver index. PuLP builds
-    the model before the run; that can take a while on a slow device and must not count.
-    """
-
     def __init__(self, limits: LiveSolveLimits, gap_rel: float) -> None:
         self._limits = limits
         self._gap_rel = gap_rel
@@ -150,11 +117,6 @@ class _StopRule:
 
 
 def _limits_for_next_solve(limits: LiveSolveLimits, remaining_sec: float) -> LiveSolveLimits:
-    """Limits of one solve when ``remaining_sec`` are left for the cycle's solves.
-
-    The gap rules stay well before the hard limit, so a short solve can still end on a good
-    plan instead of on time.
-    """
     hard = max(limits.accept_after_sec, min(limits.hard_sec, remaining_sec))
     return replace(
         limits,

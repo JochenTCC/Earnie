@@ -1,17 +1,4 @@
-"""Pool constraints of dynamic EVs that are not assigned to a wallbox (multi-EV M4, D8).
-
-A dynamic EV that is not plugged in may charge at any free wallbox it may use
-(``house_config.wallboxes.pool_dynamic_ev_view``: :data:`VIEW_POOL_KEY`). Picking one
-wallbox per car would be a guess, so the MILP only keeps the plan physically possible:
-per slot, the charging cars must fit onto distinct free wallboxes.
-
-For a set ``U`` of free wallboxes, the cars that may use only wallboxes of ``U`` cannot
-charge more than ``|U|`` at a time (Hall's condition on the on-variables; it holds for every
-``U`` exactly when the charging cars of a slot can each get their own wallbox). Their summed
-power stays below the summed maximum power of ``U``. The constraints reuse the EVs' existing
-on-variables and add no binaries. Wallboxes are grouped by the cars that share them; each
-group enumerates its wallbox subsets, so a group is limited to :data:`MAX_POOL_WALLBOXES`.
-"""
+"""Constraints of EVs that are not assigned to a wallbox."""
 from __future__ import annotations
 
 import logging
@@ -39,7 +26,6 @@ def _pool_evs(model: MilpHorizonModel) -> list[dict[str, Any]]:
 
 
 def _groups(evs: list[dict[str, Any]]) -> list[tuple[list[dict[str, Any]], list[str]]]:
-    """Connected groups (EVs, wallbox ids) of EVs that share free wallboxes."""
     remaining = list(evs)
     out: list[tuple[list[dict[str, Any]], list[str]]] = []
     while remaining:
@@ -78,7 +64,6 @@ def _check_group_size(group: list[dict[str, Any]], boxes: list[str]) -> None:
 def _binding_subsets(
     group: list[dict[str, Any]], boxes: list[str]
 ) -> list[tuple[tuple[str, ...], list[dict[str, Any]]]]:
-    """Wallbox subsets of a group whose count or power constraint can bind, with their cars."""
     subsets: list[tuple[tuple[str, ...], list[dict[str, Any]]]] = []
     for size in range(1, len(boxes) + 1):
         for subset in combinations(boxes, size):
@@ -87,7 +72,6 @@ def _binding_subsets(
             if not members:
                 continue
             full = size == len(boxes)
-            # Count: only binding when more cars than wallboxes; power: whole group.
             if len(members) > size or (full and len(members) > 1):
                 subsets.append((subset, members))
     return subsets
@@ -100,7 +84,6 @@ def _add_slot_constraints(
     max_kw: dict[str, float],
     t: int,
 ) -> int:
-    """Count and power constraints of one group in slot ``t``; returns how many were added."""
     added = 0
     for subset, members in subsets:
         if len(members) > len(subset):
@@ -130,7 +113,7 @@ def _add_slot_constraints(
 
 
 def add_ev_pool_constraints(model: MilpHorizonModel) -> int:
-    """Add the D8 pool constraints for every slot; returns the number of constraints."""
+    """Add the pool constraints for every slot; returns the number of constraints."""
     evs = _pool_evs(model)
     if not evs:
         return 0

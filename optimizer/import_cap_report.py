@@ -1,26 +1,4 @@
-"""Report of the slots whose plan cannot hold the import cap (max-power tariff P6a, L4).
-
-Built after the solve from the slack of ``milp_import_cap`` (decision D6): a slot with slack names
-the overshoot and a cause read from the solved model, so the report never disagrees with the plan.
-
-Causes, checked in this order; the first that applies is the main cause, all that apply are kept:
-
-1. ``base_load``: load minus PV, without the flexible consumers the plan runs, stays above the
-   limit even with every battery discharging at its maximum power.
-2. ``battery_power``: the batteries discharge at their maximum power, or an inverter's AC limit
-   binds.
-3. ``battery_energy``: the batteries charge in the slot (reserve refill) or reach their floor
-   (``min_soc`` plus virtual reserve) before they charge again.
-4. ``consumer_target``: a flexible consumer that still has energy to deliver runs in the slot.
-5. ``none_detected``: none of the above; said as such, never filled in with a guess.
-
-Live adds two causes outside the plan: ``forecast`` (the plan held, the measured quarter hour did
-not) and ``not_planned`` (trivial window or Automatik, no plan held the cap).
-
-Every report names its ``mode`` (plan P6d, decision O1). In ``observe`` mode Live executes a plan
-without the cap and the report comes from a second, never executed plan with it (decision O2); its
-``observe`` block compares slot 0 of both plans and the extra energy cost of holding the cap.
-"""
+"""Report of the slots whose plan cannot hold the import cap."""
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
@@ -31,7 +9,7 @@ from house_config.import_cap import IMPORT_CAP_MODES, MODE_OBSERVE, MODE_OPTIMIZ
 from .import_power_limit import ImportCaps
 from .milp_horizon_types import MilpHorizonModel
 
-REPORT_SCHEMA = 2  # 2: ``mode`` and, in observe mode, ``observe`` (P6d)
+REPORT_SCHEMA = 2
 
 CAUSE_BASE_LOAD = "base_load"
 CAUSE_BATTERY_POWER = "battery_power"
@@ -60,7 +38,7 @@ CAUSE_LABELS_DE = {
 
 NOT_PLANNED_TRIVIAL = "trivial_window"
 NOT_PLANNED_AUTOMATIK = "automatik"
-NOT_PLANNED_SHADOW = "shadow_failed"  # observe mode: the plan with the cap did not solve
+NOT_PLANNED_SHADOW = "shadow_failed"
 NOT_PLANNED_REASONS = (NOT_PLANNED_TRIVIAL, NOT_PLANNED_AUTOMATIK, NOT_PLANNED_SHADOW)
 
 SLACK_TOLERANCE_KW = 0.01
@@ -75,14 +53,12 @@ def _value(var: Any) -> float:
 
 
 def _slot_iso(matrix: Sequence[Mapping[str, Any]], t: int) -> str:
-    """Quarter-hour start of slot ``t`` in the house's local time, as the caps were built."""
     slot = matrix[t]["slot_datetime"]
     slot = slot.replace(tzinfo=None) if slot.tzinfo else slot
     return slot.isoformat(timespec="minutes")
 
 
 def _ess_lists(model: MilpHorizonModel) -> tuple[list[list], list[list]]:
-    """Per battery: discharge variables and energy variables (aggregate when there is one ESS)."""
     if model.ess_ids and model.p_discharge_by_ess and model.e_batt_by_ess:
         return (
             [model.p_discharge_by_ess[eid] for eid in model.ess_ids],
@@ -96,7 +72,6 @@ def _max_discharge_kw(discharge: list[list], t: int) -> float:
 
 
 def _binding_inverter_slots(model: MilpHorizonModel) -> set[int]:
-    """Slots in which an inverter's AC discharge limit binds."""
     slots: set[int] = set()
     for constraint in model.prob.constraints():
         name = str(constraint.name or "")
@@ -118,7 +93,6 @@ def _energy_above_floor_kwh(energy: list[list], k: int) -> float:
 
 
 def _battery_energy_limited(model: MilpHorizonModel, energy: list[list], t: int) -> bool:
-    """Charging now (reserve refill), or empty before the next charge."""
     if _value(model.p_charge[t]) > _POWER_TOLERANCE_KW:
         return True
     for k in range(t, model.horizon):
@@ -156,8 +130,6 @@ def _slot_causes(
     flex_kw = _consumer_powers_at(model, t)[1]
     discharge_kw = _value(model.p_discharge[t])
     max_discharge = _max_discharge_kw(discharge, t)
-    # The balance gives load − PV of the slot without solving PV again: buy + discharge − sell
-    # − charge − curtail = load − PV + flex.
     base_net_kw = (
         _value(model.p_grid_buy[t])
         + discharge_kw
@@ -167,7 +139,6 @@ def _slot_causes(
         - flex_kw
     )
     consumers = _running_target_consumers(model, t, consumer_remaining_kwh)
-    # A house without battery power has no battery cause: nothing could have discharged.
     has_battery = max_discharge > _POWER_TOLERANCE_KW
     found = {
         CAUSE_BASE_LOAD: base_net_kw - max_discharge > limit_kw + SLACK_TOLERANCE_KW,
@@ -186,7 +157,6 @@ def _over_slots(
     caps: ImportCaps,
     consumer_remaining_kwh: Mapping[str, float] | None,
 ) -> list[tuple[int, dict[str, Any]]]:
-    """Slot index and report entry of every slot whose plan goes over its limit."""
     slack = model.import_cap_slack
     if slack is None:
         raise ValueError("Bezugsgrenzen-Bericht: das Modell hat keine Bezugsgrenze.")
@@ -227,19 +197,12 @@ def report_from_model(
     *,
     mode: str = MODE_OPTIMIZE,
 ) -> dict[str, Any]:
-    """The report of a solved model that was planned under ``caps``.
-
-    ``mode`` ``observe``: ``model`` is the shadow plan; ``observe_report`` adds the comparison.
-    """
+    """The report of a solved model that was planned under ``caps``."""
     slots = [entry for _t, entry in _over_slots(model, matrix, caps, consumer_remaining_kwh)]
     return _report(planned=True, reason=None, caps=caps, matrix=matrix, slots=slots, mode=mode)
 
 
-# --- observe mode (P6d) --------------------------------------------------------------------
-
-
 def _slot0_of(model: MilpHorizonModel) -> dict[str, Any]:
-    """What a plan does in slot 0: grid import, battery (discharge − charge) and consumers."""
     from .milp_consumer_vars import _consumer_powers_at
 
     powers, _total = _consumer_powers_at(model, 0)
@@ -253,11 +216,7 @@ def _slot0_of(model: MilpHorizonModel) -> dict[str, Any]:
 def plan_energy_cost_cent(
     model: MilpHorizonModel, matrix: Sequence[Mapping[str, Any]], fallback_k_push: float | None
 ) -> float:
-    """Grid cash flow of a solved plan over its horizon, as the objective prices it, in cent.
-
-    Without wear, curtail, credits and the cap penalty, so two plans of one matrix compare on
-    energy alone.
-    """
+    """Grid cash flow of a solved plan over its horizon, in cent."""
     from data.feed_in_prices import k_push_act_for_matrix_row
 
     return sum(
@@ -296,13 +255,7 @@ def observe_report(
     consumer_remaining_kwh: Mapping[str, float] | None,
     fallback_k_push: float | None,
 ) -> dict[str, Any]:
-    """Observe mode: the shadow plan's report plus slot 0 of both plans.
-
-    ``delta_import_kw`` = slot-0 import of the shadow plan − that of the executed plan; Live adds
-    it to the measured quarter hour for the hypothetical month peak (decision O3). The extra energy
-    cost is over the whole horizon, never slot 0 alone: a plan that discharges more now pays for
-    it with a recharge later (decision O4).
-    """
+    """Observe mode: the shadow plan's report plus slot 0 of both plans."""
     report = report_from_model(
         shadow_model, matrix, caps, consumer_remaining_kwh, mode=MODE_OBSERVE
     )
@@ -320,8 +273,6 @@ def observe_report(
     )
     return report
 
-
-# --- marks per plan slot, for the Scenario Explorer log (P6c) ------------------------------
 
 SLOT_LIMIT_KEY = "import_cap_limit"
 SLOT_CAUSE_KEY = "import_cap_cause"
@@ -346,7 +297,7 @@ def plan_slot_marks(
 
 
 def not_planned_slot_marks(caps: ImportCaps, slots: int) -> list[dict[str, Any] | None]:
-    """Trivial window or Automatik: every slot with a limit is marked as not planned."""
+    """Slot marks of a window without a plan."""
     return [
         None if limit is None else _mark(limit, CAUSE_NOT_PLANNED)
         for limit in caps.limits_kw[:slots]
@@ -354,7 +305,7 @@ def not_planned_slot_marks(caps: ImportCaps, slots: int) -> list[dict[str, Any] 
 
 
 def first_slot_mark(plan: Mapping[str, Any], caps: ImportCaps) -> dict[str, Any] | None:
-    """Mark of slot 0 from ``milp_optimizer``'s plan; used when the SE solves slot by slot."""
+    """Mark of slot 0 from ``milp_optimizer``'s plan."""
     limit = caps.limits_kw[0] if caps.limits_kw else None
     if limit is None:
         return None
@@ -363,7 +314,6 @@ def first_slot_mark(plan: Mapping[str, Any], caps: ImportCaps) -> dict[str, Any]
         raise ValueError("Bezugsgrenzen-Bericht fehlt im Plan, obwohl eine Grenze gilt.")
     if not report["planned"]:
         return _mark(limit, CAUSE_NOT_PLANNED)
-    # Slot 0 comes first, so its entry, if any, is the first one; the slack says whether it has one.
     over = float(plan.get("import_cap_slack_kw") or 0.0) > SLACK_TOLERANCE_KW
     if over and not report["slots"]:
         raise ValueError("Bezugsgrenzen-Bericht: Slot 0 über der Grenze, aber kein Eintrag.")
@@ -377,12 +327,7 @@ def not_planned_report(
     *,
     mode: str = MODE_OPTIMIZE,
 ) -> dict[str, Any]:
-    """Trivial window, Automatik or (observe mode) a failed shadow solve: no plan holds the cap.
-
-    In observe mode the ``observe`` block says what is known of slot 0: the trivial window has
-    nothing to steer, so a plan with the cap would import the same (delta 0); after Automatik or a
-    failed shadow solve the delta is unknown (``None``) and the quarter hour counts as missing.
-    """
+    """Report of a window without a plan."""
     if reason not in NOT_PLANNED_REASONS:
         raise ValueError(f"Bezugsgrenzen-Bericht: unbekannter Grund {reason!r}.")
     if reason == NOT_PLANNED_SHADOW and mode != MODE_OBSERVE:

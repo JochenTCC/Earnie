@@ -96,7 +96,7 @@ def compute_immediate_remaining_seconds(
     live_kw: float | None,
     max_kw: float,
 ) -> float | None:
-    """Restzeit Sofortladen: Energie-bis-Limit / Ladeleistung (kein Countdown-Merker)."""
+    """Restzeit Sofortladen (s)."""
     label = consumer.get("name") or consumer.get("id")
     capacity = ehal_live.resolve_consumer_battery_capacity_kwh(consumer)
     if capacity is None:
@@ -367,10 +367,7 @@ def apply_immediate_charge_chart_display(
     *,
     flex_live_kw: dict[str, float] | None = None,
 ) -> None:
-    """
-    Zeigt Sofort-Laden als Flex-Balken (Karo-Schraffur), Grundlast ohne E-Auto-Anteil.
-    Physik (Netzbezug) bleibt unverändert.
-    """
+    """Zeigt Sofort-Laden als Flex-Balken (Karo-Schraffur), Grundlast ohne E-Auto-Anteil."""
     from optimizer.targets import (
         consumer_column_name,
         consumer_immediate_charge_column_name,
@@ -486,7 +483,6 @@ def immediate_charging_labels_from_main_state(main_state: dict | None) -> list[s
 
 
 def _live_immediate_charging_labels(main_state: dict, consumer: dict, ctx: dict) -> list[str]:
-    """Label aus Live-Leistung bzw. Kontext, wenn der Kontext selbst kein Sofort-Laden zeigt."""
     cid = str(consumer["id"])
     flex_kw = flex_kw_lookup(main_state.get("flex_live_kw") or {}, consumer)
     threshold = charging_power_threshold_kw()

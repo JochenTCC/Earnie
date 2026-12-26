@@ -1,7 +1,4 @@
-"""House battery params for the MILP: list coercion and the plant battery over several batteries.
-
-Split out of ``optimizer.milp_horizon`` (still re-exported there).
-"""
+"""House battery params for the MILP."""
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -15,7 +12,7 @@ if TYPE_CHECKING:
 def coerce_battery_params_list(
     battery_params: dict | list[dict] | None,
 ) -> list[dict]:
-    """Normalize singular or list battery params for multi-ESS MILP (2.7.c)."""
+    """Normalize singular or list battery params for multi-ESS MILP."""
     if battery_params is None:
         return []
     if isinstance(battery_params, list):
@@ -26,14 +23,7 @@ def coerce_battery_params_list(
 
 
 def primary_battery_with_plant_power(batteries: list[dict]) -> dict:
-    """The first battery with the charge, discharge and standby power of all batteries.
-
-    Capacity, SoC limits, efficiency, ``control`` and the virtual reserve keys are those of the
-    first battery. The MILP's grid balance needs the power of all; the virtual reserve and the
-    trivial-window check refer to the first battery. It is not a model of the whole plant: the
-    plan's SoC (``model.e_batt``) is the plant's (``plant_soc_view``), and the simulation and the
-    charts use ``plant_battery_params``.
-    """
+    """The first battery with the charge, discharge and standby power of all batteries."""
     if not batteries:
         return {
             "battery_capacity_kwh": 0.0,
@@ -65,17 +55,7 @@ def primary_battery_with_plant_power(batteries: list[dict]) -> dict:
 
 
 def plant_battery_params(batteries: list[dict]) -> dict:
-    """One battery that stands for all of ``batteries`` (simulation and charts).
-
-    Power and standby are summed and the capacity is the sum. The SoC limits are the summed
-    energy limits as a share of that capacity, so the usable energy equals that of the single
-    batteries. The efficiency is capacity-weighted. With one battery the result is that of
-    ``primary_battery_with_plant_power``. Keys that describe one battery (``id``, ``label``,
-    virtual reserve) stay those of the first.
-
-    Raises ``ValueError`` when the batteries have different ``control`` modes: one battery
-    cannot stand for a plant that is only partly controllable.
-    """
+    """One battery that stands for all of ``batteries`` (simulation and charts)."""
     if len(batteries) >= 2:
         from house_config.battery_control import control_from_battery_params
 
@@ -97,7 +77,6 @@ def plant_energy_params(batteries: list[dict]) -> dict:
     total = sum(capacities)
     agg["battery_capacity_kwh"] = total
     if total <= 0.0:
-        # No energy to weight by: the limits of the first battery stay, they bound nothing.
         return agg
     for key in ("min_soc", "max_soc", "efficiency"):
         agg[key] = sum(cap * float(b[key]) for cap, b in zip(capacities, batteries)) / total
@@ -105,11 +84,7 @@ def plant_energy_params(batteries: list[dict]) -> dict:
 
 
 def plant_soc_percent(batteries: list[dict], soc_by_id: dict[str, float]) -> float:
-    """SoC of the plant battery (``plant_battery_params``): stored energy over total capacity.
-
-    Raises ``ValueError`` when a battery with capacity has no SoC in ``soc_by_id`` or the
-    batteries have no capacity at all.
-    """
+    """SoC (%) of the plant battery."""
     energy = 0.0
     total = 0.0
     for index, battery in enumerate(batteries):
@@ -129,14 +104,7 @@ def plant_soc_percent(batteries: list[dict], soc_by_id: dict[str, float]) -> flo
 
 
 def plant_soc_params(model: MilpHorizonModel, battery_params: dict) -> dict:
-    """Battery that the plan's SoC (``model.e_batt``) refers to.
-
-    ``battery_params`` with one house battery in the model. With several, ``model.e_batt`` is the
-    energy of all house batteries and the battery is the plant battery over the house batteries
-    of the model (``plant_battery_params`` without ``id`` and ``label``, so the plan values are
-    those of the plant; ``control``, ``ac_connection`` and the virtual reserve keys are those of
-    the first battery, the one the live cycle commands).
-    """
+    """Battery that the plan's SoC (``model.e_batt``) refers to."""
     ess_ids = list(model.ess_ids or [])
     if len(ess_ids) < 2:
         return battery_params
@@ -150,12 +118,7 @@ def plant_soc_params(model: MilpHorizonModel, battery_params: dict) -> dict:
 def plant_soc_view(
     model: MilpHorizonModel, current_soc: float, battery_params: dict
 ) -> tuple[float, dict]:
-    """Start SoC and battery that the plan's SoC (``model.e_batt``) refers to.
-
-    With one house battery in the model these are ``current_soc`` and ``battery_params``. With
-    several, the plant SoC at the plan start (from each battery's own start SoC; ``current_soc``
-    is not used) and ``plant_soc_params``.
-    """
+    """Start SoC and battery that the plan's SoC (``model.e_batt``) refers to."""
     params = plant_soc_params(model, battery_params)
     if params is battery_params:
         return float(current_soc), battery_params

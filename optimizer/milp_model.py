@@ -1,8 +1,4 @@
-"""MILP build and solve: horizon model with objective, flex side and SoC anchor constraints.
-
-Split out of ``optimizer.milp`` (still re-exported there). ``milp_optimizer`` and
-``milp_horizon_schedule`` call ``_solve_milp_to_model`` through ``optimizer.milp``.
-"""
+"""MILP build and solve."""
 from __future__ import annotations
 
 import logging
@@ -57,14 +53,6 @@ def _base_level_start(
     soc_hold_index: int | None,
     soc_hold_percent: float | None,
 ) -> tuple[int, float] | None:
-    """First slot the SoC base level tracks and the plant energy before it (``None`` when off).
-
-    The energy is that of all house batteries in the model, like the base level's target and held
-    energy. With a SoC hold the plan starts for real after the hold: the slots before it are not
-    replayed and only lead there; the hold percent is a plant SoC (``plant_capacity_kwh``). Without
-    a hold one battery starts at ``current_soc``; several need each one's SoC in
-    ``current_soc_by_id`` (``ValueError`` otherwise).
-    """
     if not base_level_enabled():
         return None
     if soc_hold_index is not None and soc_hold_percent is not None:
@@ -87,12 +75,6 @@ def _base_level_start(
 
 
 def _wear_cent_per_kwh_by_ess(model: MilpHorizonModel) -> dict[str, float]:
-    """Wear [ct/kWh throughput] of each house battery in the model, from its own ``battery_wear``.
-
-    Battery params from the house config carry ``battery_wear`` (``battery_params_from_planning``).
-    A single battery without the key (legacy flat params) takes the live scenario's wear, as
-    before. With several batteries each needs its own: one battery's wear does not price another.
-    """
     from .battery_wear import battery_wear_cent_per_kwh_from_config
 
     ess_ids = list(model.ess_ids or [])
@@ -116,13 +98,11 @@ def _wear_cent_per_kwh_by_ess(model: MilpHorizonModel) -> dict[str, float]:
 
 
 FREE_THROUGHPUT_CENT_PER_KWH = 1e-4
-"""Price of battery throughput without wear where PV may be curtailed: above the curtail cost."""
 
 
 def _export_cap_can_bind(
     matrix: list[dict[str, Any]], caps: list[float | None] | None
 ) -> bool:
-    """PV minus house load is above the export cap in at least one slot."""
     return any(
         cap is not None
         and float(row.get("expected_p_pv") or 0.0) - float(row["expected_p_act"]) > float(cap)
@@ -135,11 +115,6 @@ def _throughput_cent_per_kwh_by_ess(
     matrix: list[dict[str, Any]],
     caps: list[float | None] | None,
 ) -> dict[str, float]:
-    """Wear per battery, with a tiny floor when the export cap can bind.
-
-    Without wear, losses in the battery would otherwise be a free way to get rid of PV that has
-    to be curtailed: charging and discharging at once, or discharging while PV is curtailed.
-    """
     wear = _wear_cent_per_kwh_by_ess(model)
     if not _export_cap_can_bind(matrix, caps):
         return wear
@@ -163,7 +138,6 @@ def _build_milp_model_with_objective(
     soc_hold_index: int | None = None,
     soc_hold_percent: float | None = None,
 ) -> MilpHorizonModel:
-    """Horizontmodell samt Zielfunktion (Energiekosten + Batterie-Verschleiß)."""
     from .export_power_limit import export_caps_for_horizon
 
     caps = export_caps_kw
@@ -212,13 +186,6 @@ def _build_milp_model_with_objective(
 
 
 def _thermal_schedule_indices(matrix: list[dict[str, Any]], inputs: _MilpInputs) -> list[int]:
-    """Slots of the thermal consumers: the SE book, or in Live the whole horizon.
-
-    Without a book ``schedule_indices`` are the slots of the current calendar day; a store
-    level, day targets and rod caps cut there dropped every later day of the Live horizon.
-    A book-less solve outside Live (diagnosis scripts) keeps them, like the pool's Live store
-    (``is_live_thermal_rc_store``).
-    """
     from optimizer.live_cycle_scope import is_live_thermal_planning
 
     if inputs.book_indices is not None or not is_live_thermal_planning(matrix):
@@ -227,8 +194,6 @@ def _thermal_schedule_indices(matrix: list[dict[str, Any]], inputs: _MilpInputs)
 
 
 def _live_whole_window_ids(matrix: list[dict[str, Any]], inputs: _MilpInputs) -> tuple[str, ...]:
-    """Heat pumps and heating rods of a Live solve: ``_thermal_schedule_indices`` gives them the
-    whole horizon, and their remaining kWh is a need over it or only an upper bound (rod)."""
     from optimizer.live_cycle_scope import is_live_thermal_planning
     from optimizer.thermal_flex_base import is_heating_rod_consumer, is_thermal_flex_consumer
 
@@ -249,11 +214,9 @@ def _add_flex_side_constraints(
     consumer_continue_on: dict[str, bool] | None,
     thermal_flex_contexts: dict[str, dict] | None,
 ) -> None:
-    """Liefermengen, generische Flex-Rollfenster und thermische Randbedingungen."""
     from optimizer.live_thermal_binaries import relax_far_live_thermal_binaries
 
     block_flex_outside_book(model, inputs.book_indices)
-    # Before the thermal constraints: their pulse start variables copy the on-variable type.
     relax_far_live_thermal_binaries(model, matrix, inputs.book_indices)
     _add_consumer_delivery_constraints(
         model,
@@ -302,11 +265,6 @@ def _add_flex_side_constraints(
 
 
 def _reserve_build_before(model: MilpHorizonModel, sunrise_index: int) -> float:
-    """kWh the reserve floor (Reserve P2) needs above the start energy up to ``sunrise_index``.
-
-    Positive: the reserve has to be built (or held against the idle drain) before sunrise, so
-    the PV-only anchor would make the plan infeasible.
-    """
     floors = model.reserve_floor_kwh
     if not floors or model.reserve_start_kwh is None:
         return 0.0
@@ -318,8 +276,6 @@ def _reserve_build_before(model: MilpHorizonModel, sunrise_index: int) -> float:
     primary = model.ess_ids[0]
     params = model.battery_params_by_id[primary]
     base_kwh = base_min_soc(params) / 100.0 * float(params["battery_capacity_kwh"])
-    # Energy without charge or discharge: the start minus the idle drain the plan takes in the
-    # slots its bounds hold above the drain floor (as ``_add_slot_power_balance_and_soc``).
     e_vars = model.e_batt_by_ess[primary]
     energy = float(model.reserve_start_kwh)
     need = 0.0
@@ -339,14 +295,10 @@ def _add_sunrise_soc_anchor(
     sunrise_soc_min_index: int,
     verbose: bool,
 ) -> None:
-    """Sunrise anchor: PV-only charge up to sunrise unless the plan must recover or build."""
-    # Floor already via e_batt lowBound; do not force == SOC_min (residual dump).
     min_soc = float(soc_params["min_soc"])
     below_min = float(current_soc) < min_soc - 1e-9
     reserve_build_kwh = _reserve_build_before(model, sunrise_soc_min_index)
     if below_min:
-        # Plant already below SOC_min: PV-only would block grid recovery before
-        # sunrise and make the whole MILP Infeasible (empty EV/flex plan).
         if verbose:
             logger.warning(
                 "MILP SOC-Anker Sonnenaufgang: Slot %d — SoC %.1f%% < min %.1f%%; "
@@ -356,8 +308,6 @@ def _add_sunrise_soc_anchor(
                 min_soc,
             )
     elif reserve_build_kwh > 1e-9:
-        # Building the virtual reserve may need grid-side p_charge before sunrise;
-        # PV-only would make that hard constraint Infeasible → Automatik fallback.
         if verbose:
             logger.warning(
                 "MILP SOC-Anker Sonnenaufgang: Slot %d — virtual reserve floor needs "
@@ -386,13 +336,7 @@ def _add_soc_anchor_constraints(
     sunrise_soc_min_index: int | None,
     terminal_soc_percent: float | None,
 ) -> None:
-    """SOC-Anker in Vorrangfolge: Hold-Slot, PV-only bis Sonnenaufgang, End-SoC.
-
-    ``soc_hold_percent`` and ``terminal_soc_percent`` are plant SoC values: they bind the energy
-    of all house batteries (``plant_capacity_kwh``), not the first battery alone.
-    """
     battery_params = _primary_battery_params(battery_params)
-    # The sunrise check compares the plan's SoC: the plant's with several house batteries.
     current_soc, soc_params = plant_soc_view(model, current_soc, battery_params)
     if soc_hold_index is not None and soc_hold_percent is not None:
         e_hold = (float(soc_hold_percent) / 100.0) * plant_capacity_kwh(model)
@@ -445,7 +389,6 @@ def _solve_milp_to_model(
     pv_systems: list[dict] | None = None,
     import_caps: ImportCaps | None = None,
 ) -> tuple[MilpHorizonModel, dict[str, float], dict[str, float], list[int], dict, dict] | None:
-    """Baut und löst das MILP; None wenn nicht optimal / leere Matrix."""
     if not matrix:
         logger.error("MILP: Optimierungsmatrix ist leer.")
         return None

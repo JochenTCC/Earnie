@@ -1,22 +1,4 @@
-"""Early-start lead for regular Live cycles (EarlyStart P1).
-
-Pure functions over the punctuality records of ``runtime/cycle_stats.jsonl``
-(``runtime_store.cycle_duration_stats``): how many seconds before the
-quarter-hour tick the next regular cycle starts so its plan is ready at the
-tick. No clock, no I/O — the daemon loop in ``main.py`` loads the records and
-schedules the start.
-
-Goal: setpoints with minimal age at the tick, in both directions — a plan
-ready long before the tick is built on old telemetry, a plan ready after it
-leaves the slot on old setpoints. The lead that minimises the mean absolute
-gap |ready − tick| is the **median** time to plan, so:
-
-Lead = clamp(median(time to plan), 15 s, 90 s), i.e. the cycle starts
-between T−90 s and T−15 s; with fewer than ``MIN_SAMPLES`` records (new
-platform) the lead is 60 s. Above 90 s the start is not moved further forward
-(``capped``); the daemon warns.
-Spec: internal doc ``early-start-scheduling`` §5.
-"""
+"""Early-start lead for regular Live cycles."""
 from __future__ import annotations
 
 import math
@@ -29,13 +11,11 @@ EARLY_START_ENV = "EARNIE_EARLY_START"
 
 LEAD_MIN_SEC = 15.0
 LEAD_MAX_SEC = 90.0
-# A plan ready later than tick + this many seconds is warned about again.
 LATE_WARN_SEC = 90.0
 
-WINDOW_CYCLES = 96  # one day of regular cycles
-MIN_SAMPLES = 8  # below: bootstrap with BOOTSTRAP_LEAD_SEC
+WINDOW_CYCLES = 96
+MIN_SAMPLES = 8
 
-# Until the platform has measurements.
 BOOTSTRAP_LEAD_SEC = 60.0
 
 REASON_OFF = "off"
@@ -77,7 +57,7 @@ def _parse(value: str | None) -> datetime | None:
 
 
 def time_to_plan_sec(record: dict) -> float | None:
-    """Seconds from cycle start until the plan was ready (writes as proxy for old records)."""
+    """Time to plan (s) of a cycle record."""
     started = _parse(record.get("started_at"))
     ready = _parse(record.get("ready_at")) or _parse(record.get("writes_done_at"))
     if started is None or ready is None:
@@ -86,12 +66,7 @@ def time_to_plan_sec(record: dict) -> float | None:
 
 
 def plan_durations(records: list[dict], *, platform: str | None = None) -> list[float]:
-    """Time-to-plan of the last ``WINDOW_CYCLES`` regular cycles that wrote setpoints.
-
-    Records from another compute platform are ignored (a new host starts fresh).
-    ``cold_start`` records are ignored: their time to plan includes process
-    import and the power-archive load, not a steady cycle.
-    """
+    """Time to plan (s) of the last regular cycles."""
     out: list[float] = []
     for row in _steady_cycles(records, platform):
         value = time_to_plan_sec(row)
@@ -101,7 +76,6 @@ def plan_durations(records: list[dict], *, platform: str | None = None) -> list[
 
 
 def _steady_cycles(records: list[dict], platform: str | None) -> Iterator[dict]:
-    """Regular cycles that wrote setpoints on ``platform``, without cold starts."""
     for row in records:
         if row.get("trigger") != "quarter_hour" or row.get("outcome") != "ok":
             continue
@@ -112,10 +86,7 @@ def _steady_cycles(records: list[dict], platform: str | None) -> Iterator[dict]:
 
 
 def other_phases_sec(records: list[dict], *, platform: str | None = None) -> float | None:
-    """95 % value of the time to plan without its MILP solves; ``None`` below ``MIN_SAMPLES``.
-
-    Records without ``milp_sec`` (written before it existed) do not count.
-    """
+    """Time (s) of the other cycle phases; ``None`` below ``MIN_SAMPLES``."""
     values: list[float] = []
     for row in _steady_cycles(records, platform):
         total, milp = time_to_plan_sec(row), row.get("milp_sec")
@@ -138,7 +109,7 @@ def _median(values: list[float]) -> float:
 def decide_lead(
     records: list[dict], *, platform: str | None = None, enabled: bool = True
 ) -> LeadDecision:
-    """Lead for the next regular cycle from the recorded time-to-plan."""
+    """Lead for the next regular cycle."""
     if not enabled:
         return LeadDecision(0.0, REASON_OFF, None, 0)
     durations = plan_durations(records, platform=platform)
@@ -153,12 +124,7 @@ def decide_lead(
 
 
 def next_regular_start(now: datetime, lead_sec: float) -> tuple[datetime, datetime]:
-    """``(tick, start_at)`` of the next regular cycle.
-
-    ``tick`` is the next quarter-hour boundary after ``now``; ``start_at`` is
-    ``lead_sec`` before it, but never before ``now`` (a long previous cycle
-    that ends inside the lead window starts the next one at once).
-    """
+    """``(tick, start_at)`` of the next regular cycle."""
     from optimizer.schedule import QUARTER_HOUR_SECONDS, quarter_hour_slot_start
     from runtime_store.planning_clock import elapsed_sec, shift_elapsed
 
@@ -170,15 +136,7 @@ def next_regular_start(now: datetime, lead_sec: float) -> tuple[datetime, dateti
 def missed_slot_start(
     run_started_at: datetime, planned_tick: datetime | None, now: datetime
 ) -> datetime | None:
-    """Start of the current slot when the run that just ended planned an earlier one.
-
-    A run plans for ``planned_tick`` (early start) or else for the slot it started in. When
-    it ends after the next tick (an out-of-band run such as a reserve release started shortly
-    before the tick, or an overlong run), the current slot has no plan of its own yet:
-    ``next_regular_start`` would wait for the tick after it and leave the old slot's
-    setpoints in place for up to a quarter hour. The caller then starts a regular run at
-    once. ``None``: the run planned the current slot (or a later one).
-    """
+    """Start of the current slot when it was missed, else None."""
     from optimizer.schedule import quarter_hour_slot_start
     from runtime_store.planning_clock import elapsed_sec
 

@@ -1,4 +1,4 @@
-"""Regelauswertung für Soll/Ist-Abweichungen (Epic Soll-Ist)."""
+"""Regelauswertung für Soll/Ist-Abweichungen."""
 from __future__ import annotations
 
 import re
@@ -156,7 +156,6 @@ def _mode_is_forced_discharge(
 
 
 def _ist_charge_kw(battery_kw: float) -> float:
-    """Loxone: negatives Vorzeichen = Laden."""
     return max(0.0, -float(battery_kw))
 
 
@@ -171,13 +170,6 @@ def _battery_power_below_tolerance(
     tolerances: dict[str, float],
     params: dict[str, Any],
 ) -> bool:
-    """True when forced charge/discharge Soll is set but Ist is effectively zero.
-
-    Catalog S3/S6 and rule messages say \"nicht ausgeführt\" — not slight
-    underdelivery vs. setpoint (mean Ist can be a few 100 W short of Soll).
-    The shipped forced-charge rules grade by energy instead
-    (``battery_charge_energy_below_ratio``).
-    """
     tol = _power_tolerance(tolerances, params)
     battery = facts.battery
     if battery.soll_mode == bat.MODE_ZWANGS_LADEN:
@@ -205,11 +197,6 @@ def _require_energy_params(
 
 
 def _energy_below_target(soll_kw: float, ist_kw: float, params: dict[str, Any]) -> bool:
-    """Slot energy misses the target: ratio violated AND shortfall above the limit.
-
-    Both energies are slot-mean power × slot length, so the ratio equals
-    mean Ist / Soll and the shortfall is (Soll − Ist) × slot length.
-    """
     from optimizer.slot_duration import DEFAULT_DT_H
 
     if ist_kw >= float(params["max_ratio"]) * soll_kw:
@@ -224,12 +211,6 @@ def _battery_charge_energy_below_ratio(
     tolerances: dict[str, float],
     params: dict[str, Any],
 ) -> bool:
-    """Forced charge: slot charge energy below ``max_ratio`` × target energy
-    and more than ``min_shortfall_kwh`` short.
-
-    A decision-time sample is not energy: without the closed-interval mean
-    there is no verdict.
-    """
     _require_energy_params(rule, "battery_charge_energy_below_ratio", params)
     battery = facts.battery
     if battery.soll_mode != bat.MODE_ZWANGS_LADEN or not battery.ist_is_slot_mean:
@@ -248,12 +229,6 @@ def _power_energy_below_ratio(
     tolerances: dict[str, float],
     params: dict[str, Any],
 ) -> bool:
-    """Consumer: slot energy below ``max_ratio`` × target energy and more than
-    ``min_shortfall_kwh`` short.
-
-    Same grading as the forced-charge rules; without the consumer's
-    closed-interval mean there is no verdict.
-    """
     _require_energy_params(rule, "power_energy_below_ratio", params)
     flex = _flex_for_scope(facts, scope)
     if flex is None or not flex.ist_is_slot_mean:
@@ -271,12 +246,6 @@ def _power_energy_without_soll(
     tolerances: dict[str, float],
     params: dict[str, Any],
 ) -> bool:
-    """Consumer ran without enable: Soll within tolerance of 0, yet the slot
-    energy exceeds ``min_energy_kwh``.
-
-    Graded on the closed-interval mean like ``power_energy_below_ratio``; a
-    decision-time sample (compressor start, standby spike) gives no verdict.
-    """
     from optimizer.slot_duration import DEFAULT_DT_H
 
     if "min_energy_kwh" not in params:
@@ -344,7 +313,6 @@ def _power_ist_without_soll(
     tolerances: dict[str, float],
     params: dict[str, Any],
 ) -> bool:
-    """Ist-Leistung vorhanden, obwohl kein Soll geplant war (soll ≈ 0, ist > Toleranz)."""
     flex = _flex_for_scope(facts, scope)
     if flex is None:
         return False
@@ -359,11 +327,6 @@ def _slot_outside_native_filter_window(
     _tolerances: dict[str, float],
     _params: dict[str, Any],
 ) -> bool:
-    """True nur, wenn das native Fenster bekannt ist UND der Slot außerhalb liegt.
-
-    Konservativ: Bei fehlendem Fenster oder unbekanntem Slot-Zeitpunkt False —
-    ein legitimer nativer Lauf wird so nie fälschlich als Fehler markiert.
-    """
     window = facts.filter_windows.get(scope)
     if window is None or facts.slot_start is None:
         return False
@@ -381,7 +344,6 @@ def _ist_power_above_nominal(
     tolerances: dict[str, float],
     params: dict[str, Any],
 ) -> bool:
-    """Ist-Leistung über der Nennleistung (Toleranz) — Plausibilitätswarnung."""
     flex = _flex_for_scope(facts, scope)
     if flex is None or flex.nominal_power_kw is None:
         return False
@@ -419,7 +381,6 @@ def _consumer_display_name(scope: str) -> str:
 
 
 def _battery_message_kw(battery: Any) -> tuple[float, float]:
-    """Soll/Ist charge or discharge kW (both >= 0) for battery tooltips."""
     if battery.soll_mode == bat.MODE_ZWANGS_LADEN:
         return max(0.0, battery.soll_plan_kw), _ist_charge_kw(battery.ist_power_kw)
     if battery.soll_mode == bat.MODE_ZWANGS_ENTLADEN:
@@ -546,7 +507,7 @@ def evaluate_slot_deviations(
     facts: SlotDeviationFacts,
     rules_doc: dict[str, Any],
 ) -> list[DeviationEvent]:
-    """Wendet Regeln auf einen Slot an; leer wenn slot_quality != present."""
+    """Wendet Regeln auf einen Slot an."""
     if facts.slot_quality != SLOT_PRESENT:
         return []
 
@@ -574,7 +535,6 @@ def evaluate_slot_deviations(
 
 
 def _enabled_rules_by_scope(rules: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
-    """Enabled rules per scope (first-seen scope order), highest priority first."""
     enabled = [rule for rule in rules if rule.get("enabled", True)]
     by_scope: dict[str, list[dict[str, Any]]] = {}
     for rule in enabled:
@@ -591,7 +551,6 @@ def _fallback_events(
     tolerances: dict[str, float],
     categories: dict[str, dict[str, str]],
 ) -> list[DeviationEvent]:
-    """Fallback events for consumers below their setpoint that no rule classified."""
     events: list[DeviationEvent] = []
     for scope, flex in facts.consumers.items():
         if scope in matched_scopes:

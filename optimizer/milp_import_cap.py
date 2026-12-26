@@ -1,12 +1,4 @@
-"""Import cap in the MILP: ``p_grid_buy[t] <= limit[t] + slack[t]``, never a hard limit.
-
-A hard limit could make the model infeasible, and Live would then fall back to Automatik and lose
-the whole plan. Slack keeps it solvable and names the slots that cannot hold.
-
-Two penalties, because the bill counts only the month's highest quarter hour: one on the height of
-the overshoot per month, so one slot at +4 kW costs more than four at +1 kW, and one per slot, so
-slots below that height do not overshoot for free.
-"""
+"""Import cap in the MILP."""
 from __future__ import annotations
 
 import pulp
@@ -19,7 +11,7 @@ OVERSHOOT_PENALTY_CENT_PER_KW = 500.0
 
 
 def add_import_cap_constraints(model: MilpHorizonModel, caps: ImportCaps) -> None:
-    """Limit, slack and penalties on a model whose objective is already set."""
+    """Add the import cap to a model."""
     if len(caps.limits_kw) < model.horizon:
         raise ValueError(
             f"Bezugsgrenze: {len(caps.limits_kw)} Slots, das Modell hat {model.horizon}."

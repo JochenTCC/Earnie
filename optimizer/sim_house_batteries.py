@@ -1,14 +1,4 @@
-"""Per-battery SoC step of the horizon simulation with several house batteries.
-
-With one house battery the simulation books that battery (``sim_chart_rows``). With several it
-keeps a SoC per house battery: each battery gets its own control from its part of the MILP plan
-(``milp_plan["ess"][id]`` and its planned SoC), forced charge or discharge runs at that battery's
-power, and the batteries in Automatik or Entladesperre take the house residual (PV − load − flex)
-one after the other in configuration order, each up to its power and SoC limits. The chart row
-books the sum of their actions and, as its SoC, the plant SoC (stored energy over capacity,
-``plant_soc_percent``). The ``Steuerbefehl`` column is the first battery's command, the one the
-live cycle writes.
-"""
+"""Per-battery SoC step of the horizon simulation with several house batteries."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -46,7 +36,7 @@ def battery_id(battery: dict, index: int) -> str:
 def house_battery_start_socs(
     house: list[dict], current_soc_by_id: dict[str, float] | None
 ) -> dict[str, float]:
-    """Start SoC of each house battery; ``ValueError`` when one with capacity has none."""
+    """Start SoC of each house battery."""
     by_id = current_soc_by_id or {}
     out: dict[str, float] = {}
     missing: list[str] = []
@@ -74,7 +64,7 @@ def stepping_batteries(house: list[dict]) -> list[tuple[str, dict]]:
 
 
 def house_plant_soc(house: list[dict], soc_by_house: dict[str, float]) -> float:
-    """Plant SoC of the house batteries (energy-weighted)."""
+    """Plant SoC (%) of the house batteries."""
     return plant_soc_percent(house, soc_by_house)
 
 
@@ -89,14 +79,7 @@ def house_battery_controls(
     *,
     reserve_above_device: bool = False,
 ) -> tuple[HouseBatteryControl, ...]:
-    """Control of each house battery from its part of the plan.
-
-    A slot without a per-battery plan (Automatik fallback, trivial window) plans each battery to
-    stay where it is, as a slot without ``planned_soc_percent`` does with one battery. A plan
-    that lacks a battery raises.
-    ``reserve_above_device`` (``slot_reserve_above_device``) only concerns the primary battery, the
-    one with a device minimum SoC.
-    """
+    """Control of each house battery from its part of the plan."""
     controls: list[HouseBatteryControl] = []
     for ess_id, params in stepping_batteries(house):
         soc = soc_by_house[ess_id]
@@ -109,7 +92,6 @@ def house_battery_controls(
             planned = float(planned_soc_by_ess[ess_id])
         else:
             planned = soc
-        # The house load of the plant row carries the standby of all batteries.
         view = {**params, "standby_power_kw": float(plant.get("standby_power_kw") or 0.0)}
         mode, target_power, _ = bat.derive_control_from_milp_plan(
             milp_plan, row, total_flex, soc, planned, view, dt_h=DEFAULT_DT_H
@@ -134,12 +116,7 @@ def step_house_batteries(
     total_flex: float,
     discharge_floors: dict[str, float] | None = None,
 ) -> tuple[dict[str, float], float]:
-    """End SoC of each house battery after one slot and the summed battery action [kW].
-
-    Forced charge or discharge runs at the battery's target power. The other batteries take the
-    house residual one after the other, each as far as its power and SoC limits allow.
-    ``discharge_floors``: SoC (%) by battery where the plan stops the discharge in this slot.
-    """
+    """End SoC of each house battery after one slot and the summed battery action [kW]."""
     params_by_id = dict(stepping_batteries(house))
     residual = pv - con - total_flex
     end: dict[str, float] = dict(soc_by_house)
@@ -235,7 +212,7 @@ def finalize_house_row_energy(
     *,
     discharge_floors: dict[str, float] | None = None,
 ) -> dict[str, float]:
-    """Battery action and grid power of the final row (flex capped); returns the end SoCs."""
+    """Battery action and grid power of the final row; returns the end SoC (%) per battery."""
     end, total = step_house_batteries(
         controls,
         house,

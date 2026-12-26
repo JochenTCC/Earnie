@@ -18,7 +18,6 @@ from .generic_flex_context import (
     generic_flex_window,
 )
 def _min_on_hours(consumer: dict) -> int:
-    """Minimum consecutive ON slots (config key remains min_on_quarterhours)."""
     min_on_qh = int(consumer.get("min_on_quarterhours", 1) or 1)
     return max(1, min_on_qh)
 
@@ -58,7 +57,7 @@ def add_generic_block_start_guard(
     *,
     continuing: bool,
 ) -> None:
-    """Verhindert neuen Block-Start an t=0 ohne min_on zusammenhängende eligible Slots."""
+    """Start-Sperre für generic-Flex an t=0."""
     if continuing or min_hours <= 1 or not on_vars:
         return
     eligible_set = set(eligible_indices)
@@ -138,7 +137,6 @@ def _add_setpoint_power_variables(
     consumer_p_fixed: dict[str, list],
     consumer_pv_follow: dict[str, list],
 ) -> None:
-    """kW-Sollwert-Verbraucher: optional pv_follow (Überschuss) vs. feste Leistung."""
     cid = consumer["id"]
     min_kw, max_kw = power_limits_kw(consumer)
     big_m = max_kw + 1.0
@@ -168,7 +166,6 @@ def _add_setpoint_power_variables(
         p_t = consumer_p[cid][t]
         p_fix = consumer_p_fixed[cid][t]
         prob += pf_t <= on_t
-        # A wallbox cannot follow a surplus below its minimum power.
         if pv_est < min_kw:
             prob += pf_t == 0
         prob += p_t <= max_kw * on_t
@@ -209,8 +206,6 @@ def _add_consumer_power_variables(
         consumer_on[cid],
         consumer["min_on_quarterhours"],
         cid,
-        # A heat pump running at the plan start (HeatControl § 8.7) continues its run: its
-        # minimum run is not asked again; generic flex also forces slot 0.
         on_before_horizon=continue_on,
         force_on_at_start=generic_continuing,
     )
@@ -277,8 +272,6 @@ def _consumer_power_at(
 
 
 def _on_share(var) -> float:
-    """Share of the slot a consumer runs: 0/1 for a binary, the value for a relaxed Live
-    on-variable (``optimizer.live_thermal_binaries``)."""
     from optimizer.live_thermal_binaries import is_relaxed_on_var
 
     value = var.varValue

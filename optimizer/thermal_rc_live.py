@@ -1,11 +1,4 @@
-"""Live MILP store level of ``thermal_rc`` consumers (pool / SwimSpa).
-
-In Live there is no SE book, and the generic delivery constraint would only allow the slots
-of the current calendar day (``milp_inputs._day_indices``). For a pool whose RC target covers
-the whole horizon that forced the heat for the night before midnight. Here the pool instead
-keeps its water temperature in the band over the whole horizon (``add_store_level``), so the
-solver heats in the cheapest slots that hold the band, before or after midnight.
-"""
+"""Live MILP store level of ``thermal_rc`` consumers (pool / SwimSpa)."""
 from __future__ import annotations
 
 import logging
@@ -39,7 +32,7 @@ def add_thermal_rc_live_stores(
     filters: dict[str, dict],
     book_indices: list[int] | None,
 ) -> None:
-    """Store level over the whole horizon for every Live ``thermal_rc`` consumer of the plan."""
+    """Add the store level of every Live ``thermal_rc`` consumer."""
     from optimizer.filter_context import apply_slot_availability_constraints
     from optimizer.milp_consumer_delivery import (
         _delivery_energy_expr,
@@ -84,14 +77,6 @@ def add_thermal_rc_live_stores(
 def _add_recovery_floor(
     model: MilpHorizonModel, consumer: dict, store, level, eligible_set: set[int]
 ) -> list[Any]:
-    """Water below the band at the start: back into the band as fast as the heater can.
-
-    ``add_store_level`` lets a start below the band drift toward the band with the leak only,
-    which for a pool (time constant of days) would let the plan stay below it for the whole
-    horizon. Like ``plan_minimum_heating``, the floor here follows full heating on every
-    eligible slot until the band minimum is reached, then holds it; slack at the band's price.
-    Returns the slack variables (empty when the start is in or above the band).
-    """
     import pulp
 
     from optimizer.consumer_power import power_limits_kw
@@ -120,7 +105,7 @@ def _add_recovery_floor(
 
 
 def report_thermal_rc_slack(model: MilpHorizonModel) -> None:
-    """Warn when the plan cannot keep a pool in its band (never silent)."""
+    """Warn when the plan cannot keep a pool in its band."""
     for cid, (_store, level, recovery) in (model.thermal_rc_levels or {}).items():
         slack = max(
             [level.slack_kwh()]

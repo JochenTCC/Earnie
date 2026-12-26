@@ -1,8 +1,4 @@
-"""Import limit per slot for the max-power tariff: the cap, the ratchet and the active months.
-
-Pure except for ``import_caps_from_params``, which asks the grid area which months have a capacity
-charge. Plan: internal doc ``max-power-tariff-plan`` (P3, decisions D3 and D4).
-"""
+"""Import limit per slot for the max-power tariff."""
 from __future__ import annotations
 
 from collections.abc import Callable, Collection, Mapping, Sequence
@@ -24,7 +20,7 @@ class ImportCaps:
         return _caps_or_none(self.limits_kw[start:], self.months[start:])
 
     def only_at(self, indices: Collection[int]) -> ImportCaps | None:
-        """Keeps the limits of these slots, the others go free; ``None`` when none is left."""
+        """The limits of these slots only; ``None`` when none is left."""
         return _caps_or_none(
             tuple(limit if i in indices else None for i, limit in enumerate(self.limits_kw)),
             tuple(month if i in indices else None for i, month in enumerate(self.months)),
@@ -32,7 +28,6 @@ class ImportCaps:
 
 
 def _caps_or_none(limits: tuple[float | None, ...], months: tuple[str | None, ...]) -> ImportCaps | None:
-    """A plan without any limit gets no ``ImportCaps``, so the model has no extra variables."""
     return None if all(limit is None for limit in limits) else ImportCaps(limits, months)
 
 
@@ -42,12 +37,7 @@ def import_caps_for_slots(
     month_is_active: Callable[[date], bool],
     peak_by_month: Mapping[str, float],
 ) -> ImportCaps | None:
-    """Limit = larger of cap and the month's peak so far (the ratchet), less the margin.
-
-    ``peak_by_month`` holds the peak so far per ``YYYY-MM``; a month without an entry has no peak
-    yet, as in a horizon that crosses the month boundary. ``None`` when no slot has a limit, so a
-    plan outside the active months gets no extra variables.
-    """
+    """Import limits (kW) per slot."""
     limits: list[float | None] = []
     months: list[str | None] = []
     for slot in slots:

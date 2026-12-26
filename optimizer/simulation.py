@@ -1,9 +1,8 @@
 """Horizont-Simulation (optimiert, Baseline) und Kostenberechnung.
 
-Import facade: the slot loop lives in ``optimizer.sim_horizon_run`` and is re-exported here.
-The MILP callers (``milp_optimizer``, ``milp_horizon_schedule``, ``simulate_horizon`` ...) stay
-patch points on this module; patch any other moved name in ``optimizer.sim_horizon_run``
-(see ``.claude/rules/import-facades.md``).
+Import facade of ``optimizer.sim_horizon_run``. Patch points here: the MILP callers
+(``milp_optimizer``, ``milp_horizon_schedule``, ``simulate_horizon`` ...); patch any other
+moved name in the sibling.
 """
 from __future__ import annotations
 
@@ -106,7 +105,6 @@ logger = logging.getLogger(__name__)
 
 
 def _consumers_or_configured(flexible_consumers: list | None) -> list:
-    """The given consumers, an empty list included; the configured ones only for ``None``."""
     if flexible_consumers is not None:
         return flexible_consumers
     return config.get_flexible_consumers(optimizer_only=True)
@@ -133,7 +131,6 @@ def _simulate_single_hour_optimizer(
     soc_hold_percent: float | None = None,
     import_caps: ImportCaps | None = None,
 ) -> tuple[float, dict, int, float]:
-    """Simuliert eine einzelne Stunde im optimierten Pfad (Huawei-Logik für die Batterie)."""
     h = row["hour"]
     rel_sunrise = _relative_sunrise_index(
         sunrise_soc_min_index,
@@ -200,11 +197,6 @@ def _prepare_horizon_state(
     current_soc_by_id: dict[str, float] | None = None,
     fixed_schedule: bool = False,
 ) -> _HorizonSetup:
-    """Bereitet Matrix, Lade-/Filterkontexte, Flex-Horizontgrenzen und Terminal-SoC auf.
-
-    ``fixed_schedule``: the matrix is the control solve's, with the standby relief already in
-    it; the standby plans are only resolved for the chart's pack SoC.
-    """
     consumers_cfg = _consumers_or_configured(flexible_consumers)
     optimization_matrix, charging_contexts, consumer_daily_targets_kwh = (
         _matrix_and_charging_contexts(
@@ -231,8 +223,6 @@ def _prepare_horizon_state(
     filters = filter_contexts or resolve_filter_contexts(
         optimization_matrix, consumers_cfg
     )
-    # SE sunrise: the target belongs to the book window, so only native runs
-    # inside it are credited (the SA₀→SA₁ run is booked by the previous window).
     credit_indices = (
         _flex_indices_for_book_hours(
             len(optimization_matrix), 0, options.flex_book_hours, options.flex_book_start
@@ -243,8 +233,6 @@ def _prepare_horizon_state(
     horizon_limits = adjust_targets_for_native_filter(
         horizon_limits, consumers_cfg, optimization_matrix, filters, credit_indices
     )
-    # Continuous loads are booked as fixed load over the same slots (SE matrix);
-    # Live targets of such consumers are 0, so nothing changes there.
     horizon_limits = adjust_targets_for_continuous_load(
         horizon_limits,
         consumers_cfg,
@@ -253,7 +241,6 @@ def _prepare_horizon_state(
     if disable_horizon_soc_anchor:
         horizon_terminal_soc = None
     else:
-        # The MILP terminal anchor binds all house batteries: it needs the plant SoC.
         horizon_terminal_soc = (
             None
             if options.sunrise_soc_min_index is not None
@@ -266,8 +253,6 @@ def _prepare_horizon_state(
     if standby_plans and not fixed_schedule:
         from optimizer.powerstation_standby import apply_standby_load_relief
 
-        # Island relief + grid-pass-through charge must hit house MILP / Chart1
-        # energy balance (same as main.py live path).
         matrix = apply_standby_load_relief(optimization_matrix, standby_plans)
     return _HorizonSetup(
         matrix=matrix,
@@ -294,7 +279,6 @@ def _solve_slot_mpc(
     hour_index: int,
     slot_in: _SlotInputs,
 ) -> tuple[float, dict, int, float]:
-    """Slot-Neuoptimierung für ``commit_hours=1`` (Live-MPC)."""
     options = setup.options
     terminal_soc_percent = _terminal_soc_for_commit(
         options.commit_hours,
@@ -332,7 +316,6 @@ def _solve_slot_mpc_house(
     hour_index: int,
     slot_in: _SlotInputs,
 ) -> tuple[dict, tuple[HouseBatteryControl, ...], dict[str, float] | None]:
-    """Slot re-solve with several house batteries: the MILP plans each from its simulated SoC."""
     options = setup.options
     rel_sunrise = _relative_sunrise_index(
         options.sunrise_soc_min_index, hour_index, len(slot_in.remaining_slice)
@@ -389,7 +372,6 @@ def _refill_commit_buffer(
     slot_in: _SlotInputs,
     soc_by_house: dict[str, float],
 ) -> list[dict]:
-    """Open-Loop-MILP über die Restmatrix; liefert die festgeschriebenen Slots."""
     options = setup.options
     remaining_slice = slot_in.remaining_slice
     rel_sunrise = _relative_sunrise_index(
@@ -424,7 +406,6 @@ def _refill_commit_buffer(
         soc_hold_percent=(
             options.soc_hold_percent if rel_hold is not None else None
         ),
-        # The simulated SoC, not the run's start map (a refill starts inside the matrix).
         current_soc_by_id=_milp_soc_map(setup, soc_by_house),
         import_caps=options.import_caps_from(hour_index),
     )
@@ -443,7 +424,6 @@ def _solve_run_slot(
     hour_index: int,
     slot_in: _SlotInputs,
 ) -> _SlotOutcome:
-    """Chart row of one slot: MPC re-solve (``commit_hours=1``) or the next committed slot."""
     if setup.options.commit_hours <= 1 and state.several:
         chart_row, controls, planned_by = _solve_slot_mpc_house(
             setup, state.house, row, state.soc_by_house, hour_index, slot_in
@@ -484,12 +464,6 @@ def _run_horizon_slots(
     simulation_hour_offset: int | None,
     horizon_schedule: list[dict] | None = None,
 ) -> tuple[list[dict], float]:
-    """Läuft die Matrix Slot für Slot ab (MPC bzw. Open-Loop-Commit-Puffer).
-
-    With several house batteries every slot steps each battery (``sim_house_batteries``) and
-    ``sim_soc`` is their plant SoC. ``horizon_schedule`` fills the commit buffer once; it is
-    never refilled by a solve.
-    """
     chart_rows: list[dict] = []
     state = _init_run_state(setup, initial_soc)
     if horizon_schedule is not None:
@@ -516,7 +490,6 @@ def _validate_horizon_schedule(
     commit_hours: int,
     booking_matrix: list | None,
 ) -> None:
-    """A given plan must cover the matrix; it runs open-loop and never on SE booking rows."""
     if commit_hours <= 1:
         raise ValueError("horizon_schedule erfordert den Open-Loop-Pfad (commit_hours > 1).")
     if booking_matrix is not None:
@@ -553,26 +526,7 @@ def simulate_horizon(
     import_caps: ImportCaps | None = None,
     horizon_schedule: list[dict] | None = None,
 ) -> list:
-    """
-    Simuliert einen Optimierungshorizont über die gesamte Matrix.
-
-    commit_hours=1: re-solve every matrix slot (Live MPC).
-    Several house batteries: the run keeps a SoC per house battery in both paths
-    (``sim_house_batteries``); the SoC column is the plant SoC.
-    commit_hours=N (N>1): wall-clock hours → commit N/dt_h QH slots open-loop (SE).
-    disable_horizon_soc_anchor: keine Terminal-/Sonnenaufgangs-SOC_min-Gleichheit.
-    flex_book_hours / flex_book_start: Flex nur in Absolutstunden
-    [flex_book_start, flex_book_start + flex_book_hours).
-    soc_hold_*: optional hard SoC equality (SE SA₁ carry-in); survives disable_horizon_soc_anchor.
-    booking_matrix: SE forecast mode, the MILP plans on ``optimization_matrix`` and the schedule
-    is applied to these actual rows (open-loop only; internal doc ``se-forecast-mode``).
-    import_caps: SE import limit per matrix slot. A re-solve inside the matrix keeps these limits
-    and does not lift them by what it already booked (internal doc ``max-power-tariff-plan``, P4).
-    horizon_schedule: Live Chart 1, the control solve's plan (``milp_plan["horizon_schedule"]``)
-    on its own prepared matrix. The run applies it slot by slot and never solves: no refill, no
-    flex cap, no forced grid recharge at the horizon end, no second standby relief. A plan
-    shorter than the matrix raises ``ValueError``.
-    """
+    """Simuliert einen Optimierungshorizont über die gesamte Matrix."""
     if horizon_schedule is not None:
         _validate_horizon_schedule(
             horizon_schedule, optimization_matrix, commit_hours, booking_matrix
@@ -634,8 +588,6 @@ def simulate_horizon(
         )
     _finalize_chart_rows_for_display(chart_rows, setup.charging_contexts)
     if chart_rows and len(house_balance_batteries(setup.batteries)) > 1:
-        # Several house batteries: the end is their simulated plant SoC (the plant battery
-        # booked from the last row's start would not match the batteries' own limits).
         chart_rows[-1]["_horizon_end_soc"] = round(float(sim_soc), 1)
     elif chart_rows:
         chart_rows[-1]["_horizon_end_soc"] = horizon_end_soc_percent(

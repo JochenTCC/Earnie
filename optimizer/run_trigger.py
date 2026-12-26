@@ -11,10 +11,8 @@ logger = logging.getLogger(__name__)
 
 TRIGGER_QUARTER_HOUR = "quarter_hour"
 TRIGGER_REQUEST_OPTIMIZE = "request_optimize"
-# Reserve P1: an appliance of a filled virtual reserve started during the wait.
 TRIGGER_RESERVE_RELEASE = "reserve_release"
 
-# Same cadence as the power-interval sampler (``SAMPLE_INTERVAL_SEC``).
 RESERVE_CHECK_INTERVAL_SEC = 30.0
 
 
@@ -30,14 +28,7 @@ def wait_until_next_run(
     on_poll: Callable[[], str | None] | None = None,
     clock_fn: Callable[[], float] = time.monotonic,
 ) -> str | None:
-    """Wait until next quarter-hour, Earnie_Request_Optimize or an ``on_poll`` wake.
-
-    Returns ``TRIGGER_REQUEST_OPTIMIZE`` if woken by the request, the label
-    ``on_poll`` returned if it asked for a run, else ``None``.
-    ``on_poll`` runs each wait chunk (e.g. the EV assignment poll); its
-    runtime counts towards ``total_wait_sec`` (monotonic deadline via ``clock_fn``).
-    A non-empty string from ``on_poll`` ends the wait with that trigger label.
-    """
+    """Wait until next quarter-hour, Earnie_Request_Optimize or an ``on_poll`` wake."""
     woken: list[str] = []
 
     def _poll() -> None:
@@ -70,15 +61,7 @@ def reserve_release_poll(
     clock_fn: Callable[[], float] = time.monotonic,
     interval_sec: float = RESERVE_CHECK_INTERVAL_SEC,
 ) -> Callable[[], str | None]:
-    """``on_poll`` for the daemon wait that also releases virtual reserves (Reserve P1).
-
-    Runs ``base_poll`` (heartbeat, sampler) on every chunk. Every
-    ``interval_sec`` (first chunk included) and only before ``wake_until``
-    (monotonic: next regular start minus the expected run time) it calls
-    ``check_release``; ``True`` means a reserve was latched and the wait ends
-    with ``TRIGGER_RESERVE_RELEASE``. After ``wake_until`` the next regular
-    run comes first and picks the trigger up itself.
-    """
+    """``on_poll`` for the daemon wait that also releases virtual reserves."""
     last_check: list[float] = []
 
     def poll() -> str | None:

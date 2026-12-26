@@ -1,14 +1,4 @@
-"""Solver index: how much longer this device needs for a MILP than the reference device.
-
-1.0 = reference device (``solver_benchmark_set``), 2.0 = twice the time. It is the geometric mean
-over a fixed set of synthetic models solved with Earnie's own solver: generic CPU benchmarks do
-not predict the solver speed, and a single model does not either (ARM and x86 take different
-search paths). Measurements: internal doc ``milp-time-limits-plan``.
-
-The daemon measures it in the idle time after a cycle, once per compute platform
-(``cycle_duration_stats.platform_info``) and version of the set, and stores it in
-``runtime/solver_index.json``.
-"""
+"""Solver index: how much longer this device needs for a MILP than the reference device."""
 from __future__ import annotations
 
 import json
@@ -28,12 +18,8 @@ logger = logging.getLogger(__name__)
 
 INDEX_FILENAME = "solver_index.json"
 REFERENCE_INDEX = 1.0
-# A model not solved in this time counts with it: the index is then a lower bound.
 CASE_TIME_LIMIT_SEC = 30.0
-# Two rounds, the faster solve counts: another process on the device can only slow a solve down.
-# Slow devices stop after one round.
 SECOND_ROUND_MAX_SEC = 60.0
-# Idle time before the next cycle the measurement needs (worst case: every model at its limit).
 MIN_IDLE_SEC = len(CASES) * CASE_TIME_LIMIT_SEC + 60.0
 RETRY_AFTER = timedelta(hours=24)
 
@@ -54,7 +40,7 @@ def index_path() -> Path:
 
 
 def index_from_seconds(seconds: list[float]) -> float:
-    """Geometric mean of the solve times relative to the reference device."""
+    """Solver index from solve times (s)."""
     if len(seconds) != len(CASES):
         raise ValueError(f"{len(seconds)} times for {len(CASES)} benchmark models")
     logs = [math.log(sec / case.reference_sec) for sec, case in zip(seconds, CASES)]
@@ -62,7 +48,6 @@ def index_from_seconds(seconds: list[float]) -> float:
 
 
 def _solve_seconds(case: BenchmarkCase) -> float:
-    """Solver time of one model, without building it in Python."""
     from optimizer.cbc_solver import build_highs_solver_cmd
 
     prob = build_case(case)
@@ -78,7 +63,7 @@ def _solve_seconds(case: BenchmarkCase) -> float:
 
 
 def measure(platform: str) -> SolverIndex:
-    """Solve the set on this device (about 12 s on the reference device)."""
+    """Measure the solver index on this device."""
     seconds = [_solve_seconds(case) for case in CASES]
     if sum(seconds) <= SECOND_ROUND_MAX_SEC:
         seconds = [min(sec, _solve_seconds(case)) for sec, case in zip(seconds, CASES)]
@@ -127,10 +112,7 @@ def load(platform: str, path: Path | None = None) -> SolverIndex | None:
 
 
 def measure_if_due(start_at: datetime) -> SolverIndex | None:
-    """Measure in the idle time before ``start_at`` when this platform has no index yet.
-
-    After a failed measurement the next one waits for ``RETRY_AFTER``: it can take minutes.
-    """
+    """Measure before ``start_at`` when this platform has no index yet."""
     global _last_failure
     from optimizer.cbc_solver import resolve_milp_solver
     from runtime_store.cycle_duration_stats import platform_info

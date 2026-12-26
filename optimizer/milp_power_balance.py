@@ -1,7 +1,4 @@
-"""Per-slot power balance, grid/battery exclusivity and SoC recursion of the horizon MILP.
-
-Split out of ``optimizer.milp_horizon`` (still re-exported there).
-"""
+"""Power balance and SoC of the horizon MILP."""
 from __future__ import annotations
 
 from typing import Any
@@ -40,7 +37,6 @@ def _add_slot_power_balance_and_soc(
     inverter_params: dict | list[dict] | None = None,
     pv_systems: list[dict] | None = None,
 ) -> None:
-    """Energiebilanz, Exklusivität und SOC-Rekursion für einen Slot."""
     load_params = battery_params
     p_grid_buy = grid_vars.p_grid_buy
     p_grid_sell = grid_vars.p_grid_sell
@@ -64,7 +60,6 @@ def _add_slot_power_balance_and_soc(
         )
         for consumer in planned_consumers
     )
-    # Tie aggregates to per-ESS vars
     if len(grid_vars.ess_ids) > 1:
         prob += grid_vars.e_batt[t] == pulp.lpSum(
             grid_vars.e_batt_by_ess[eid][t] for eid in grid_vars.ess_ids
@@ -127,7 +122,6 @@ def _add_ess_slot_constraints(
     p_flex: Any,
     p_curtail: Any = None,
 ) -> None:
-    """Exclusivity, SOC recursion and control constraints of one ESS in slot ``t``."""
     bat = grid_vars.battery_params_by_id[eid]
     max_c = float(bat.get("max_charge_power_kw", bat.get("max_power_kw") or 0.0) or 0.0)
     max_d = float(
@@ -141,10 +135,6 @@ def _add_ess_slot_constraints(
     efficiency = float(bat.get("efficiency") or 1.0)
     e_batt = grid_vars.e_batt_by_ess[eid]
     prev_e = e_init_by_ess[eid] if t == 0 else e_batt[t - 1]
-    # Idle drain (Reserve P4) only where the slot's bounds hold the battery above the drain
-    # floor (reserve floor, device min SoC): there it is certain and a constant. Elsewhere
-    # the plan leaves it out (no binary per slot, decision 2026-11-24); the simulation keeps
-    # it (``apply_soc_change``).
     start_low = e_init_by_ess[eid] if t == 0 else e_batt[t - 1].lowBound
     drain_kwh = bat_mod.certain_idle_drain_kwh(
         bat, start_low, e_batt[t].lowBound, dt_h=dt_h
@@ -168,7 +158,6 @@ def _add_ess_slot_constraints(
         max_power=max_ess,
         big_m_grid=grid_vars.big_m_grid,
         suffix=str(eid).replace("-", "_"),
-        # Self-consumption pin is single-ESS only (multi would fight over grid).
         apply_self_consumption=len(grid_vars.ess_ids) == 1,
         p_curtail=p_curtail,
     )
@@ -179,15 +168,6 @@ def _initial_energy_by_ess(
     current_soc: float,
     current_soc_by_id: dict[str, float] | None,
 ) -> dict[str, float]:
-    """Stored energy [kWh] of each house battery at the plan start.
-
-    One battery takes its SoC from ``current_soc_by_id`` when present, else ``current_soc``.
-    Several batteries need each one's own SoC in ``current_soc_by_id``: one battery's SoC does
-    not stand for another. A battery without capacity stores nothing and needs no SoC (as in
-    ``plant_soc_percent``).
-
-    Raises ``ValueError`` naming the batteries without SoC and the ids that are present.
-    """
     by_id = current_soc_by_id or {}
     ess_ids = list(grid_vars.ess_ids)
     capacity_by_ess = {
@@ -227,11 +207,6 @@ def _add_power_balance_and_soc_dynamics(
     inverter_params: dict | list[dict] | None = None,
     pv_systems: list[dict] | None = None,
 ) -> dict[str, tuple[float, float]]:
-    """Energiebilanz, Netz-/Batterie-Exklusivität und SOC-Rekursion je Slot.
-
-    Returns the widened SoC range of batteries that start outside their limits
-    (``add_soc_recovery_constraints``).
-    """
     inverters = coerce_inverter_params_list(inverter_params)
     batteries = filter_house_balance_batteries(
         coerce_battery_params_list(battery_params), inverters

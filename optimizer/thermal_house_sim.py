@@ -1,4 +1,4 @@
-"""House RC year hour loop and climate rows (split from thermal_house)."""
+"""House RC year hour loop and climate rows."""
 from __future__ import annotations
 
 from optimizer.thermal_house_rc import (
@@ -46,13 +46,6 @@ def _step_hour_with_store(
     target_temp_c: float | None = None,
     cop=None,
 ) -> tuple[float, float, float, float, float]:
-    """One hour with store: (store_temp, house_temp, electric_kwh, space_heat_kwh, heat_kwh).
-
-    With ``cop`` (``HourlyCop``, SUSI P7) the heat pump's heat output and its efficiency
-    follow the outdoor temperature: the space draw is the pump's electric power × the space
-    COP of the hour, and the store's efficiency is the heat-weighted COP of space heat and hot
-    water. ``heat_kwh`` is the heat the generator put into the store.
-    """
     from optimizer.thermal_coupled import step_coupled_hour
 
     request = house_requests_heat(
@@ -93,7 +86,6 @@ def _step_hour_with_store(
 
 
 def _space_share(ww_electric_kw: float, wp_kw: float) -> float:
-    """Share of the nominal power left for the house beside the hot water."""
     return max(0.0, 1.0 - ww_electric_kw / wp_kw) if wp_kw > 0.0 else 0.0
 
 
@@ -110,11 +102,6 @@ def _step_hour_direct_wp(
     gain_kw: float = 0.0,
     target_temp_c: float | None = None,
 ) -> tuple[float, float]:
-    """One hour without store: returns (house_temp, electric_kwh).
-
-    The heat pump never takes more than its nominal power: hot water first, the rest of the hour
-    heats the house.
-    """
     request = house_requests_heat(
         house_temp,
         ambient_c,
@@ -150,7 +137,6 @@ def _climate_rows(
     solar_thermal_tilt_deg: float,
     solar_thermal_azimuth_deg: float,
 ) -> list[tuple[object, list[float], list[float]]]:
-    """(day, ambient[24], collector kW[24]) rows for either climate source."""
     from data.heating_need import daily_solar_thermal_kwh
     from optimizer.thermal_coupled import _group_hourly_by_day, _hourly_solar_from_daily
 
@@ -173,7 +159,6 @@ def _climate_rows(
 
 
 def _solar_gain_rows(hourly_solar_gain_kw, day_rows: list) -> list[float]:
-    """Window gain kW per simulated hour, aligned with ``day_rows`` by date and hour."""
     hours = 24 * len(day_rows)
     if hourly_solar_gain_kw is None:
         return [0.0] * hours
@@ -193,7 +178,6 @@ def _solar_gain_rows(hourly_solar_gain_kw, day_rows: list) -> list[float]:
 def _own_electric_kwh(
     result: HouseYearResult, *, heat_electric: bool, heating_booked: bool
 ) -> float:
-    """Electricity of the house's heating and cooling (not part of the Grundlast)."""
     heating = float(sum(result.daily_electric_kwh)) if heat_electric and heating_booked else 0.0
     return heating + float(sum(result.hourly_cooling_electric_kw))
 
@@ -201,10 +185,6 @@ def _own_electric_kwh(
 def _split_input_energy(
     result: HouseYearResult, *, heat_electric: bool, heating_booked: bool = True
 ) -> HouseYearResult:
-    """The simulation books input energy (heat / efficiency); a fuel source draws no power.
-
-    Heating not booked: both input series are 0 (the heating stays in the Grundlast).
-    """
     zeros = [0.0] * len(result.daily_electric_kwh)
     if not heating_booked:
         electric, fuel = zeros, list(zeros)
@@ -228,7 +208,6 @@ def _split_input_energy(
 def _init_store_state(
     storage: dict | None, start_store_temp_c: float | None
 ) -> tuple[float, float, float, object | None]:
-    """Initial (temp, capacity kWh/K, loss kW/K, band) of the heat store; zeros/None without store."""
     from optimizer.thermal_model import (
         ThermalBand,
         capacity_kwh_per_k_from_volume,
@@ -254,12 +233,6 @@ def _heat_hour(
     hour: int,
     gain: float,
 ) -> tuple[float, float, float, float, float]:
-    """One heating hour: (store_temp, house_temp, electric_kwh, space_heat_kwh, heat_kwh).
-
-    ``heat_kwh`` is the heat the source delivered (space heat and hot water, into the store
-    when there is one); with ``p["cop"]`` it is the electricity × the hour's COP (SUSI P7),
-    else the input energy × the constant efficiency.
-    """
     cop = p["cop"]
     if p["storage"] is not None and p["store_band"] is not None:
         return _step_hour_with_store(
@@ -298,7 +271,6 @@ def _heat_hour(
         gain_kw=gain,
         target_temp_c=p["target_temp_c"],
     )
-    # The heat pump ran this hour iff it drew more than the warm-water share.
     runs = electric > ww_electric + 1e-12
     space = max_heat * _space_share(ww_electric, p["wp_kw"]) if runs else 0.0
     return store_temp, house_temp, electric, space, space + p["ww_kw"]
@@ -322,12 +294,6 @@ def _simulate_rows(
     cooling: dict | None = None,
     cop=None,
 ) -> HouseYearResult:
-    """Hour loop over (day, ambient[24], collector kW[24]) rows with gains per hour.
-
-    With ``cooling`` the air conditioning takes the house back to its setpoint after each hour.
-    With ``cop`` (``HourlyCop``, SUSI P7) the heat pump's COP follows the outdoor temperature
-    each hour instead of the constant ``jaz``.
-    """
     ww_kw = ww_day / 24.0
     house_temp = float(
         start_house_temp_c if start_house_temp_c is not None else target_temp_c

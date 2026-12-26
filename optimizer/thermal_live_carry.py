@@ -1,13 +1,4 @@
-"""Carried house state of the Live heat plan: indoor temperature and hot water that is owed.
-
-Every Live cycle plans the house from its start temperature. Without a room sensor that was the
-target temperature in each cycle, so heat put off to a cheaper hour was forgotten and heat
-already delivered was planned again. The simulated temperature is now carried from cycle to cycle
-(``house_states`` in ``flexible_consumers_state.json``): the plan leaves its step model in the
-cycle scope, ``register_consumer_delivery`` steps it with the electricity of the slot.
-
-Order of the start temperature: mapped room sensor, carried state, target temperature.
-"""
+"""House state that Live carries from cycle to cycle."""
 from __future__ import annotations
 
 import logging
@@ -23,7 +14,6 @@ logger = logging.getLogger(__name__)
 
 STATE_KEY = "house_states"
 MAX_GAP = timedelta(hours=2)
-"""A state older than this is dropped: nothing is known about the heat of that time."""
 ROOM_TEMP_MIN_C = 5.0
 ROOM_TEMP_MAX_C = 40.0
 
@@ -36,8 +26,7 @@ _SCOPE_KEY = "live_house_step"
 
 @dataclass(frozen=True)
 class HouseState:
-    """``hot_water_owed_kwh``: heat for hot water the heat pump did not deliver yet (below 0:
-    delivered ahead). Only used without a heat store; the store holds the hot water otherwise."""
+    """``hot_water_owed_kwh``: heat for hot water not delivered yet (below 0: delivered ahead)."""
 
     temp_c: float
     hot_water_owed_kwh: float = 0.0
@@ -46,8 +35,7 @@ class HouseState:
 
 @dataclass(frozen=True)
 class HouseStep:
-    """Start state of a cycle's plan and how the house goes on from it: ``advance(state,
-    electric_kw, hours)`` with the weather of the plan's first hour."""
+    """Start state of a plan and its step function."""
 
     start_at: datetime
     start: HouseState
@@ -81,7 +69,6 @@ def _carried_state(cid: str, slot_start: datetime) -> HouseState | None:
     end_at = datetime.fromisoformat(entry["end_at"])
     at = slot_start.replace(tzinfo=None)
     if at == start_at:
-        # A second run in the same quarter hour plans from the same start again.
         return HouseState(entry["start_temp_c"], entry["start_owed_kwh"], SOURCE_CARRIED)
     if end_at <= at <= end_at + MAX_GAP:
         return HouseState(entry["end_temp_c"], entry["end_owed_kwh"], SOURCE_CARRIED)
@@ -98,7 +85,7 @@ def _carried_state(cid: str, slot_start: datetime) -> HouseState | None:
 def start_state(
     consumer: dict, *, slot_start: datetime, target_temp_c: float, room_temp_c: float | None
 ) -> HouseState:
-    """State the plan starts with: room sensor, carried state, else the target temperature."""
+    """State the plan starts with."""
     carried = _carried_state(str(consumer.get("id") or ""), slot_start)
     room = _plausible_room_temp(consumer, room_temp_c)
     if room is not None:
@@ -108,7 +95,7 @@ def start_state(
 
 
 def remember_step(consumer: dict, step: HouseStep) -> None:
-    """Keep the plan's step model for the booking at the end of this Live cycle."""
+    """Keep the plan's step for the end of this Live cycle."""
     from optimizer.live_cycle_scope import cycle_memo
 
     cycle_memo((_SCOPE_KEY, str(consumer.get("id") or "")), lambda: step)
@@ -131,7 +118,7 @@ def step_house(
     house_h: float,
     target_temp_c: float,
 ) -> float:
-    """The house after ``hours``; it is aired only when it would get warmer than the limit."""
+    """Indoor temperature [°C] after ``hours``."""
     next_hour = step_house_hour(
         temp_c,
         ambient_c,
@@ -146,7 +133,7 @@ def step_house(
 
 @dataclass(frozen=True)
 class DirectHeatPump:
-    """Heat pump without a store: its electricity makes hot water and heats the house."""
+    """Heat pump without a store."""
 
     hot_water_kw: float
     hot_water_cop: float
@@ -158,7 +145,7 @@ class DirectHeatPump:
     gain_kw: float
 
     def advance(self, state: HouseState, electric_kw: float, hours: float) -> HouseState:
-        """Hot water that is owed first; a warm house leaves room for a day's hot water ahead."""
+        """State after a slot."""
         electric = float(electric_kw) * float(hours)
         owed = state.hot_water_owed_kwh + self.hot_water_kw * float(hours)
         day_kwh = 24.0 * self.hot_water_kw
@@ -180,7 +167,7 @@ class DirectHeatPump:
 
 
 def hot_water_by_hour_kwh(owed_kwh: float, hourly_kwh: float, hours: int, max_kwh: float) -> list[float]:
-    """Hot water heat per hour: what is owed as early as possible, what is ahead left out."""
+    """Hot water heat (kWh) per hour."""
     out: list[float] = []
     open_kwh = float(owed_kwh)
     for _hour in range(hours):
@@ -192,7 +179,6 @@ def hot_water_by_hour_kwh(owed_kwh: float, hourly_kwh: float, hours: int, max_kw
 
 
 def _slot_power_kw(planned_kw: float, live_kw: float | None, last_planned_on: bool) -> float:
-    """Electricity of the slot: measured, except in the slot in which the release changes."""
     planned_on = planned_kw > 0.0
     if live_kw is None or planned_on != last_planned_on:
         return max(0.0, planned_kw)
@@ -206,7 +192,7 @@ def next_house_states(
     live_kw: dict[str, float | None],
     interval_h: float,
 ) -> dict[str, Any]:
-    """States for the next cycle from this cycle's plans; ids without a plan keep their entry."""
+    """States for the next cycle from this cycle's plans."""
     out = dict(states or {})
     for cid, planned in planned_kw.items():
         step = remembered_step(cid)

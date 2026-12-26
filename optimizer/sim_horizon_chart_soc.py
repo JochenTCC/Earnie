@@ -1,4 +1,4 @@
-"""Battery resolution and per-ESS chart SoC bookkeeping of the horizon simulation (split from simulation)."""
+"""Battery resolution and per-ESS chart SoC bookkeeping of the horizon simulation."""
 from __future__ import annotations
 
 import logging
@@ -19,10 +19,7 @@ from optimizer.sim_horizon_types import (
 
 
 def house_balance_batteries(batteries: list[dict]) -> list[dict]:
-    """The batteries the MILP plans in the house balance (island-bus batteries dropped).
-
-    A single battery is returned as is, as the simulation has always booked it.
-    """
+    """The batteries the MILP plans in the house balance (island-bus batteries dropped)."""
     if len(batteries) < 2:
         return list(batteries)
     from .milp_defaults import _default_inverter_params
@@ -38,11 +35,7 @@ def plant_start_soc(
     initial_soc: float,
     current_soc_by_id: dict[str, float] | None,
 ) -> float:
-    """Start SoC of the plant battery: ``initial_soc`` with one house battery, else energy-weighted.
-
-    With several house batteries ``initial_soc`` is the SoC of the first only, so the SoC of
-    each is required (``ValueError`` otherwise).
-    """
+    """Start SoC (%) of the plant battery."""
     house = house_balance_batteries(batteries)
     if len(house) < 2:
         return float(initial_soc)
@@ -52,7 +45,6 @@ def plant_start_soc(
 def _resolve_horizon_batteries(
     battery_params: dict | list[dict] | None,
 ) -> tuple[list[dict], dict]:
-    """Return (batteries list, plant battery) for MILP + chart SoC."""
     if battery_params is None:
         get_list = getattr(config, "get_battery_params_list", None)
         if callable(get_list):
@@ -69,7 +61,6 @@ def _resolve_horizon_batteries(
 
 
 def _resolve_chart_soc_entities(batteries: list[dict]) -> tuple[dict, ...]:
-    """House MILP batteries plus planning powerstations for Chart1 SoC columns."""
     from house_config.entity_resolution import battery_params_from_planning
     from optimizer.powerstation_soc_chart import chart_soc_entities
 
@@ -92,7 +83,6 @@ def _resolve_standby_chart_plans(
     matrix: list,
     current_soc_by_id: dict[str, float] | None,
 ) -> tuple[dict, dict]:
-    """Standby island/charge plan + pack meta for Chart1 physical PS SoC."""
     if not current_soc_by_id:
         return {}, {}
     try:
@@ -130,7 +120,6 @@ def _initial_soc_by_ess(
     setup: _HorizonSetup,
     initial_soc: float,
 ) -> dict[str, float]:
-    """Start SoC map for Chart1 columns (no primary substitute for missing house ESS)."""
     by_id = dict(setup.current_soc_by_id or {})
     entities = list(setup.chart_soc_entities) or [
         {
@@ -156,7 +145,6 @@ def _initial_soc_by_ess(
             out[ess_id] = float(by_id[ess_id])
         elif ess_id in house_ids and not multi_house:
             out[ess_id] = float(initial_soc)
-        # physical PS / second house: omit when missing — no silent primary fill
     return out
 
 
@@ -164,7 +152,6 @@ def _seed_virtual_soc_for_chart(
     setup: _HorizonSetup,
     soc_by_ess: dict[str, float],
 ) -> list[dict]:
-    """Seed virtual PS SoC into ``soc_by_ess``; return mutable sim entries."""
     from optimizer.powerstation_soc_chart import (
         initial_virtual_sim_entries,
         soc_percent_map_for_entities,
@@ -203,7 +190,6 @@ def _advance_single_house_soc(
     *,
     end_soc: float | None,
 ) -> None:
-    """Without plan SoCs: end-of-slot SoC of the only house battery (none for several)."""
     house_ids = [
         str(b.get("id") or "").strip()
         for b in setup.batteries
@@ -211,8 +197,6 @@ def _advance_single_house_soc(
     ]
     if len(house_ids) != 1:
         return
-    # End-of-slot SoC for the controlled ESS (Steuerbefehl / plant battery).
-    # COL_SOC is start-of-slot — never write it back here.
     if end_soc is not None:
         soc_by_ess[house_ids[0]] = float(end_soc)
     elif COL_SOC in chart_row and house_ids[0] not in soc_by_ess:
@@ -230,11 +214,6 @@ def _advance_chart_soc_after_slot(
     end_soc: float | None = None,
     house_soc: dict[str, float] | None = None,
 ) -> None:
-    """Update house / physical-standby / virtual SoC maps for the next Chart1 attach.
-
-    ``house_soc``: simulated end-of-slot SoC of each house battery (several house batteries);
-    it replaces the plan's ``planned_soc_by_ess``.
-    """
     from optimizer.powerstation_soc_chart import simulate_virtual_reserve_soc_after_slot
     from optimizer.powerstation_standby import advance_physical_standby_soc_after_slot
 

@@ -1,9 +1,4 @@
-"""Slot loop helpers of ``simulate_horizon``: slot inputs, run state, SoC holds, booking rows.
-
-Split out of ``optimizer.simulation`` (still re-exported there). The functions that call the
-MILP (``milp_optimizer`` / ``milp_horizon_schedule``) stay in ``optimizer.simulation``, so tests
-keep patching them there.
-"""
+"""Slot loop helpers of ``simulate_horizon``."""
 from __future__ import annotations
 
 import logging
@@ -60,7 +55,6 @@ def _matrix_and_charging_contexts(
     *,
     matrix_prepared: bool,
 ) -> tuple[list, dict[str, dict] | None, dict[str, float] | None]:
-    """Prepared matrix, charging contexts and daily targets (prepares unless already done)."""
     if not matrix_prepared:
         from .charge_immediate import prepare_optimization_matrix
 
@@ -86,7 +80,6 @@ def _slot_solve_inputs(
     delivered_horizon: dict[str, float],
     generic_flex_run: dict[str, dict],
 ) -> _SlotInputs:
-    """Restenergie, Restmatrix, offene min_on-Blöcke und Flex-Indizes für einen Slot."""
     remaining = {
         consumer["id"]: max(
             0.0,
@@ -110,19 +103,12 @@ def _slot_solve_inputs(
 
 
 def _milp_soc_map(setup: _HorizonSetup, soc_by_house: dict[str, float]) -> dict[str, float] | None:
-    """SoC map for a solve inside the run: the start map with the simulated house batteries."""
     if not soc_by_house:
         return setup.current_soc_by_id
     return {**(setup.current_soc_by_id or {}), **soc_by_house}
 
 
 def _soc_after_hold_slot(options: _HorizonOptions, slot_index: int, sim_soc: float) -> float:
-    """SE sunrise carry-in: the book starts at SA₁ with exactly ``soc_hold_percent``.
-
-    The MILP fixes the SoC at the end of ``soc_hold_index``; the slot simulation of
-    the unbooked SA₀→SA₁ part can drift from it (control mapping, solver fallback).
-    Without this anchor the booked SoC chain gains or loses that drift per window.
-    """
     hold = options.soc_hold_percent
     if options.soc_hold_index is None or hold is None or slot_index != options.soc_hold_index:
         return sim_soc
@@ -142,10 +128,6 @@ def _cap_flex_and_advance_run(
     delivered_horizon: dict[str, float],
     generic_flex_run: dict[str, dict],
 ) -> None:
-    """Kappt Flex auf das Horizontziel und schreibt den Run-State fort.
-
-    A given plan (``fixed_schedule``) is shown as it is: its solve already held the targets.
-    """
     if setup.fixed_schedule:
         _book_flex_delivery(chart_row, setup.consumers_cfg, delivered_horizon)
     else:
@@ -160,7 +142,6 @@ def _cap_flex_and_advance_run(
 def _book_flex_delivery(
     chart_row: dict, consumers_cfg: list, delivered_horizon: dict[str, float]
 ) -> None:
-    """Books the row's flex energy without a cap (a given plan is shown unchanged)."""
     for consumer in consumers_cfg:
         power = float(chart_row.get(consumer_column_name(consumer), 0.0) or 0.0)
         if power > 0:
@@ -169,7 +150,6 @@ def _book_flex_delivery(
 
 
 def _slot_limit_marks(slot: dict) -> dict:
-    """Import cap limit and cause of a schedule slot (empty when the slot has none)."""
     from .import_cap_report import SLOT_CAUSE_KEY, SLOT_LIMIT_KEY
 
     if SLOT_LIMIT_KEY not in slot:
@@ -179,7 +159,6 @@ def _slot_limit_marks(slot: dict) -> dict:
 
 @contextmanager
 def _own_cbc_event_collection():
-    """Collect CBC events for this run unless an outer collection is already active."""
     own_cbc_collection = not cbc_event_collection_active()
     if own_cbc_collection:
         begin_cbc_event_collection()
@@ -203,12 +182,6 @@ def _booking_rows(
     booking_matrix: list[dict],
     options: _HorizonOptions,
 ) -> list[dict]:
-    """Prepared plan rows with the actual prices and kW inside the book.
-
-    What the preparation added to the plan's kW (immediate charging, appliance plans, standby
-    relief) is added to the actuals too. Slots outside the book are never booked and keep the
-    plan's values, so the SoC hold at SA₁ stays reachable.
-    """
     if not len(raw_plan) == len(prepared_plan) == len(booking_matrix):
         raise ValueError(
             f"Buchungsmatrix passt nicht zum Plan: {len(booking_matrix)} Zeilen, Plan {len(prepared_plan)}."
@@ -229,7 +202,6 @@ def _booking_rows(
 
 
 def _book_actuals(row: dict, raw: dict, prepared: dict, actual: dict) -> None:
-    """Actual prices and kW into ``row``; the preparation's kW additions stay on top."""
     row.update({key: actual[key] for key in _BOOKED_PRICE_FIELDS if key in actual})
     for key in _BOOKED_KW_FIELDS:
         if key in actual:
@@ -244,11 +216,6 @@ def _house_soc_after_hold_slot(
     soc_by_house: dict[str, float],
     planned_soc_by_ess: dict[str, float] | None,
 ) -> dict[str, float]:
-    """``_soc_after_hold_slot`` with several house batteries: the plant SoC is exactly the hold.
-
-    Each battery takes its planned SoC (its own SoC when the slot has no plan per battery); all
-    are then shifted by the same SoC difference, which moves the plant SoC by exactly that much.
-    """
     hold = options.soc_hold_percent
     if options.soc_hold_index is None or hold is None or slot_index != options.soc_hold_index:
         return soc_by_house
@@ -269,11 +236,6 @@ def _house_soc_after_hold_slot(
 
 
 def _single_battery_soc_map(setup: _HorizonSetup, sim_soc: float) -> dict[str, float]:
-    """Simulated SoC of a single house battery for a refill solve (empty without a start map).
-
-    The MILP takes a single battery's start SoC from ``current_soc_by_id`` when it is there, so
-    a refill inside the matrix has to find the simulated SoC in the map, not the run's start.
-    """
     by_id = setup.current_soc_by_id or {}
     house = house_balance_batteries(setup.batteries)
     if len(house) != 1:
@@ -284,8 +246,6 @@ def _single_battery_soc_map(setup: _HorizonSetup, sim_soc: float) -> dict[str, f
 
 @dataclass
 class _RunState:
-    """State that ``_run_horizon_slots`` carries from slot to slot."""
-
     house: list[dict]
     several: bool
     soc_by_house: dict[str, float]
@@ -301,8 +261,6 @@ class _RunState:
 
 @dataclass
 class _SlotOutcome:
-    """Chart row of one slot and what its finish needs (house controls or battery command)."""
-
     chart_row: dict
     controls: tuple[HouseBatteryControl, ...] = ()
     planned_by: dict[str, float] | None = None
@@ -312,7 +270,6 @@ class _SlotOutcome:
 
 
 def _init_run_state(setup: _HorizonSetup, initial_soc: float) -> _RunState:
-    """Start state of the slot loop (several house batteries: one SoC per battery)."""
     house = house_balance_batteries(setup.batteries)
     several = len(house) > 1
     soc_by_house = (
@@ -336,7 +293,6 @@ def _init_run_state(setup: _HorizonSetup, initial_soc: float) -> _RunState:
 def _commit_slot_outcome(
     setup: _HorizonSetup, state: _RunState, booked_row: dict, slot: dict
 ) -> _SlotOutcome:
-    """Chart row of a committed open-loop schedule slot (applied to the booked row)."""
     if state.several:
         planned_by = slot.get("planned_soc_by_ess")
         chart_row, controls = house_chart_row(
@@ -368,12 +324,7 @@ def _commit_slot_outcome(
 def _finish_run_slot(
     setup: _HorizonSetup, state: _RunState, outcome: _SlotOutcome, slot_index: int
 ) -> None:
-    """Books the slot's energy, advances the SoC (per house battery) and the chart SoC maps."""
     chart_row = outcome.chart_row
-    # Attach start-of-slot per-ESS SoC (same timing as COL_SOC), then finalize
-    # end-of-slot plant SoC, then advance maps for the next attach. Writing
-    # COL_SOC (start) back into soc_by_ess lagged house columns by one slot
-    # vs aggregate / Steuerbefehl underlay.
     attach_ess_soc_columns(chart_row, state.soc_by_ess, state.chart_entities)
     _cap_flex_and_advance_run(
         setup, chart_row, state.delivered_horizon, state.generic_flex_run

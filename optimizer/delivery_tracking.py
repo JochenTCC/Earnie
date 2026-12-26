@@ -60,7 +60,7 @@ def session_still_needs_charge(
     charge_immediate_on: bool | None,
     session: dict | None = None,
 ) -> bool:
-    """True wenn trotz voller Buchung weiter geladen werden muss."""
+    """True wenn weiter geladen werden muss."""
     if ctx is None or not is_charging_session_context(consumer, ctx):
         return False
     if not ctx.get("plugged_in"):
@@ -72,7 +72,7 @@ def session_still_needs_charge(
     if charge_immediate_on is True:
         return True
     if ctx.get("soc_unknown"):
-        return False  # The power only shows that Earnie itself is charging, not a need.
+        return False
     threshold = charging_power_threshold_kw()
     return live_kw is not None and live_kw >= threshold
 

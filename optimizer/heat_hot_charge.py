@@ -1,19 +1,4 @@
-"""Live heat pump: charge above setpoint + boost only when it pays (HeatControl P5, design § 8.2).
-
-The sink segments of the store level keep heat in the hot segments while the efficient ones are
-recharged (``thermal_store_model``, fill order without binaries). The real store cools from the
-top, so such a plan books less electricity than the heat pump will need, and a hot charge looks
-cheaper than it is. The exact order needs binaries the Live solve has no time for.
-
-So a plan that charges above setpoint + ``boost_k`` is weighed against a second one whose band
-ends there. Both get the electricity of the physical fill order: heat that lifts the store from
-``T1`` to ``T2`` costs ``C · ∫ dT / COP(T)``. The plan with the lower corrected cost is executed.
-The solver's objective is part of that cost, so a capped plan that cannot hold the store in its
-band (few starts, little power) carries its slack penalty and loses.
-
-No second solve without a charge above the cap, for a forced charge (SG-Ready state 4), or while
-a run is held at a target above it (§ 8.7).
-"""
+"""Hot charges of a Live heat pump."""
 from __future__ import annotations
 
 import logging
@@ -35,15 +20,13 @@ logger = logging.getLogger(__name__)
 CHOSEN_FREE = "free"
 CHOSEN_CAPPED = "capped"
 
-# Planned store temperature above the cap by less than this is no hot charge.
 _CAP_TOLERANCE_K = 0.1
-# Step of the integral of 1 / COP over the store temperature.
 _COP_STEP_K = 0.5
 _HEAT_EPS_KWH = 1e-6
 
 
 def physical_charge_kwh(plan: LiveStorePlan, source_c: float, from_c: float, to_c: float) -> float:
-    """Electricity [kWh] that lifts the store from ``from_c`` to ``to_c`` at the COP on the way."""
+    """Electricity [kWh] that lifts the store from ``from_c`` to ``to_c``."""
     curve = plan.efficiency.curve
     if curve is None:
         raise ValueError("Nachrechnung der Ladung ohne COP-Kennlinie angefordert.")
@@ -58,7 +41,6 @@ def physical_charge_kwh(plan: LiveStorePlan, source_c: float, from_c: float, to_
 
 
 def _charges(model: MilpHorizonModel, cid: str) -> list[tuple[int, float, float]]:
-    """(slot, electricity, heat) [kWh] of the heat pump per slot in which it charges."""
     store, level = model.live_store_levels[cid]
     out: list[tuple[int, float, float]] = []
     for slot in sorted(level.segment_charge):
@@ -76,7 +58,6 @@ def _end_c(model: MilpHorizonModel, cid: str, slot: int) -> float:
 
 
 def _held_end_c(cid: str, plan: LiveStorePlan) -> float | None:
-    """End of the charge of a held run (§ 8.7); None without one."""
     from runtime_store import heat_pump_run_store
     from runtime_store.planning_clock import planning_now
 
@@ -85,7 +66,7 @@ def _held_end_c(cid: str, plan: LiveStorePlan) -> float | None:
 
 
 def hot_charge_caps_c(model: MilpHorizonModel, matrix: list[dict[str, Any]]) -> dict[str, float]:
-    """Heat pumps whose plan charges above setpoint + boost → that temperature [°C]."""
+    """Temperature cap [°C] per heat pump whose plan charges above it."""
     from optimizer.heat_storage_target import forced_charge_ids
     from optimizer.milp_result import _extract_milp_plan
 
@@ -119,11 +100,6 @@ def _extra_energy_cost_ct(
     extra_kwh: float,
     fallback_k_push: float | None,
 ) -> float:
-    """Cost [ct] of ``extra_kwh`` more (negative: less) in ``slot`` on top of the plan.
-
-    More energy takes curtailed PV first, then PV that would be fed in, then the grid; less
-    energy lowers the grid import first and is fed in beyond that.
-    """
     from data.feed_in_prices import k_push_act_for_matrix_row
 
     def kwh(variables: list | None) -> float:
@@ -147,7 +123,7 @@ def corrected_cost_ct(
     cids: list[str],
     fallback_k_push: float | None,
 ) -> float:
-    """Objective of the solved plan [ct] with the store charges at the physical fill order."""
+    """Cost [ct] of the solved plan with corrected store charges."""
     from optimizer.thermal_live_level import _slot_hours, _source_c_by_slot
 
     cost = float(pulp.value(model.prob.objective))
@@ -178,12 +154,7 @@ def solve_weighing_hot_charges(
     *,
     import_caps: ImportCaps | None,
 ) -> tuple[tuple | None, dict[str, Any]]:
-    """Solve; a plan with a charge above setpoint + boost competes with a capped one.
-
-    ``solve`` is ``optimizer.milp._solve_milp_to_model``. Returns its result for the plan to
-    execute and the arguments that gave it (the observe mode of the import cap solves with
-    them again).
-    """
+    """Solve with the hot charges weighed; returns the result and the arguments that gave it."""
     solved = solve(**solve_args, import_caps=import_caps)
     if solved is None:
         return None, solve_args

@@ -1,14 +1,4 @@
-"""COP of a heat pump by source and sink temperature (HeatControl P5, shared with SUSI P7).
-
-Design: internal doc heat-control-sg-ready § 8.2. The heating system stores COP points
-(``heat_source.cop_points``: source °C, sink °C, COP). They form a grid: every source
-temperature with every sink temperature. ``CopCurve.cop_at`` interpolates linearly in both
-directions and holds the edge value outside the grid, so a curve never extrapolates. A grid
-with one source temperature has no source dependence.
-
-The values are absolute (what the pump delivers at that point); nothing here scales them to
-the JAZ.
-"""
+"""COP of a heat pump by source and sink temperature."""
 from __future__ import annotations
 
 from bisect import bisect_right
@@ -27,7 +17,7 @@ class CopCurve:
     cop: tuple[tuple[float, ...], ...]
 
     def cop_at(self, source_c: float, sink_c: float) -> float:
-        """COP at the given temperatures; held at the grid's edge outside it."""
+        """COP at the given temperatures."""
         i0, i1, wi = _bracket(self.source_c, float(source_c))
         j0, j1, wj = _bracket(self.sink_c, float(sink_c))
         low = self.cop[i0][j0] + (self.cop[i0][j1] - self.cop[i0][j0]) * wj
@@ -44,7 +34,6 @@ class CopCurve:
 
 
 def _bracket(axis: tuple[float, ...], value: float) -> tuple[int, int, float]:
-    """Indices of the grid values around ``value`` and its weight between them."""
     if value <= axis[0]:
         return 0, 0, 0.0
     if value >= axis[-1]:
@@ -63,7 +52,6 @@ def _number(point: dict, key: str, where: str) -> float:
 
 
 def _cop_point_values(raw: list, label: str) -> dict[tuple[float, float], float]:
-    """COP per (source, sink) from the raw points; every point checked on its own."""
     values: dict[tuple[float, float], float] = {}
     for index, point in enumerate(raw):
         where = f"{label}: cop_points[{index}]"
@@ -131,11 +119,7 @@ def _check_cop_rises_with_source(
 
 
 def cop_curve_from_points(raw: Any, *, label: str) -> CopCurve:
-    """Validated curve from ``cop_points``; every inconsistency fails loud.
-
-    Rejected: an empty list, unknown keys, a COP ≤ 0, a point given twice, a grid with gaps,
-    a COP that rises with the sink temperature or falls with the source temperature.
-    """
+    """Validated curve from ``cop_points``; ``ValueError`` when inconsistent."""
     if not isinstance(raw, list) or not raw:
         raise ValueError(f"{label}: cop_points muss eine nicht leere Liste sein.")
     values = _cop_point_values(raw, label)

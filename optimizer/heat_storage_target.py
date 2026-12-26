@@ -1,15 +1,4 @@
-"""Store charge target from the planned energy (HeatControl P3, level 2).
-
-Design: internal doc heat-control-sg-ready § 6 (level 2), § 7 and § 8.6. Where the plan runs
-the heat pump in the present slot, the target is the store temperature at the end of that
-run, read from the store level of the MILP (HeatControl P4): band minimum + level / C. The
-target stays inside the charge band: at least the setpoint, at most
-``LiveStorePlan.charge_max_c`` (setpoint + boost capped by the reported maximum; with the
-COP curve of HeatControl P5 and the target mapped, the reported maximum). ``0`` means "no
-target" (the plan does not run the generator now).
-
-The deviation check compares the plan with the operating mode the controller reports.
-"""
+"""Store charge target."""
 from __future__ import annotations
 
 import logging
@@ -21,7 +10,6 @@ NO_TARGET_C = 0.0
 _SLOT_MINUTES = 15.0
 _RUN_EPS_KW = 1e-3
 
-# Operating modes (ehal.heat_fields.OPERATING_MODES) in which a planned run cannot happen.
 _BLOCKING_MODES: dict[int, str] = {4: "locked", 6: "fault"}
 
 
@@ -33,11 +21,7 @@ def store_temp_c(plan: Any, level_kwh: float) -> float:
 
 
 def store_charge_target_c(plan: Any, run_slots: int, level_after_run_kwh: float | None) -> float:
-    """End temperature of the run that starts now; ``NO_TARGET_C`` without a run.
-
-    ``plan`` is a ``LiveStorePlan``; ``run_slots`` the length of the present run (0 = none);
-    ``level_after_run_kwh`` the planned store level after its last slot.
-    """
+    """End temperature [°C] of the run that starts now; ``NO_TARGET_C`` without a run."""
     if run_slots <= 0:
         return NO_TARGET_C
     if level_after_run_kwh is None:
@@ -63,13 +47,7 @@ def planned_run_kw(model: Any, cid: str) -> list[float]:
 
 
 def forced_charge_ids(model: Any, matrix: list, curtail_kw: float) -> list[str]:
-    """Heat pumps whose present run is a forced charge (SG-Ready state 4, HeatControl P5).
-
-    Design § 7: the generator runs now while the buy price of the slot is negative or the
-    plan curtails PV surplus in it. Only with the user's own COP curve: without it the energy
-    above the setpoint is not priced, and state 4 would let the controller charge beyond the
-    plan; the default curve (SUSI P7, D3) is an estimate and does not open it either.
-    """
+    """Heat pumps whose present run is a forced charge."""
     plans = getattr(model, "live_store_plans", None) or {}
     if not matrix or not plans:
         return []
@@ -84,35 +62,24 @@ def forced_charge_ids(model: Any, matrix: list, curtail_kw: float) -> list[str]:
 
 
 def _level_after_run(levels: dict, cid: str, run: list[float]) -> float:
-    """Planned store level (kWh) at the end of the present run (the run starts at slot 0)."""
     if cid not in levels:
         raise ValueError(f"Ladeziel {cid}: Speicherstand fehlt im MILP.")
     level_vars = levels[cid][1]
-    last_slot = len(run) - 1  # the run starts at slot 0
+    last_slot = len(run) - 1
     if last_slot not in level_vars.levels:
         raise ValueError(f"Ladeziel {cid}: kein Speicherstand für Slot {last_slot}.")
     return level_vars.level_kwh(last_slot)
 
 
 def controller_target_c(plan: Any, end_c: float) -> float:
-    """Value sent for a charge that should end at ``end_c`` (design § 8.7).
-
-    The controller works with the band's hysteresis on its charge sensor: it requests heat
-    below setpoint − tolerance and ends the charge at setpoint + tolerance (``ThermalBand``).
-    So a charge ends at ``end_c`` when the controller gets ``end_c − tolerance``.
-    """
+    """Value sent for a charge that should end at ``end_c``."""
     if end_c <= NO_TARGET_C:
         return NO_TARGET_C
     return round(float(end_c) - float(plan.band.tolerance_c), 1)
 
 
 def heat_storage_targets(model: Any, forced: tuple[str, ...] | list[str] = ()) -> dict[str, float]:
-    """Target sent per heat pump with a Live store plan (empty outside Live).
-
-    The planned end of the present run, minus the controller's tolerance
-    (``controller_target_c``). A heat pump in ``forced`` (state 4) ends at the upper end of
-    its band.
-    """
+    """Target sent per heat pump with a Live store plan (empty outside Live)."""
     plans = getattr(model, "live_store_plans", None) or {}
     levels = getattr(model, "live_store_levels", None) or {}
     planned = {str(c["id"]) for c in model.planned_consumers}
@@ -140,11 +107,7 @@ def heat_storage_targets(model: Any, forced: tuple[str, ...] | list[str] = ()) -
 
 
 def store_level_report(model: Any) -> dict[str, dict]:
-    """Planned store temperature per slot and the slack of the band, per Live heat pump (P4).
-
-    Slack means the plan could not keep the store in its band (too little power, pulse limit,
-    window); it is logged as a warning, never silent.
-    """
+    """Planned store temperature per slot and the slack of the band, per Live heat pump."""
     from optimizer.thermal_store_model import STORE_SLACK_REPORT_KWH
 
     plans = getattr(model, "live_store_plans", None) or {}
@@ -179,12 +142,7 @@ def store_level_report(model: Any) -> dict[str, dict]:
 
 
 def operating_mode_deviation(planned_run: bool, operating_mode: float | None) -> str | None:
-    """Deviation of the reported operating mode from the plan; None when none is known.
-
-    Only a planned run in a mode that cannot run counts (locked, fault). The controller's
-    own runs (space heating, hot water) while Earnie plans none are normal operation, and a
-    hot-water run during a planned space-heating charge only moves heat between the two.
-    """
+    """Deviation of the reported operating mode from the plan; None when none is known."""
     if operating_mode is None or not planned_run:
         return None
     return _BLOCKING_MODES.get(int(operating_mode))
@@ -199,9 +157,7 @@ def attach_targets_to_observability(
     building_levels: dict[str, dict] | None = None,
     room_offsets: dict[str, float] | None = None,
 ) -> None:
-    """Add ``heat_control`` (target, planned run, deviation, planned store level, starts and
-    run lengths per day) to the heat-storage items; with a planned building level (HeatControl
-    P6) also the room offset sent and the planned room temperature."""
+    """Add ``heat_control`` to the heat-storage items."""
     from ehal.heat_fields import KIND_OPERATING_MODE
     from runtime_store import heat_pump_run_store
     from runtime_store.planning_clock import planning_now
@@ -228,7 +184,6 @@ def attach_targets_to_observability(
             "operating_mode": mode,
             "deviation": deviation,
             "store_level": (levels or {}).get(cid),
-            # HeatControl § 8.7: measured starts and runs (today so far, previous day).
             "runs": heat_pump_run_store.day_metrics(cid, now, _SLOT_MINUTES),
         }
         if cid in (building_levels or {}):

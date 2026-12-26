@@ -1,19 +1,4 @@
-"""Rule D4 „last writer wins“ for the Cockpit inputs E1–E3 (Cockpit P3).
-
-Pure functions on the state of ``runtime_store.cockpit_inputs``, no I/O. Design:
-internal doc ``cockpit-inputs`` § 5.
-
-- :func:`observe`: one daemon tick. Stores what the smarthome reported, detects smarthome
-  writes (a change of the normalized value), drops expired Cockpit entries.
-- :func:`winning_cockpit_value`: the Cockpit value of a signal if it wins now, else ``None``
-  (then the existing resolution applies: current smarthome value or house profile default).
-- :func:`follow_ready_by`: charge limit and „Jetzt laden“ end with the ready-by time in force.
-- :func:`overrides`: all winning Cockpit values, for the daemon overlay.
-- :func:`describe`: origin of the active value, for the Cockpit page.
-
-Absence (E4) is no part of the rule: it is an OR of the Cockpit period and the live value
-(§ 5.6), see ``optimizer.absent_mode``.
-"""
+"""Active value of the Cockpit inputs E1–E3."""
 from __future__ import annotations
 
 import logging
@@ -32,12 +17,7 @@ ORIGIN_HOUSE_PROFILE = "house_profile"
 
 @dataclass(frozen=True)
 class Reading:
-    """What the daemon read for one signal this tick.
-
-    ``bound``: a binding exists. ``value``: the normalized value (E1 an absolute deadline,
-    E2 / E3 whole percent), ``None`` when the read failed. ``no_alarm`` (E1): the smarthome
-    reported that no alarm is set, which is no failed read; the house profile's time applies.
-    """
+    """What the daemon read for one signal this tick."""
 
     bound: bool
     value: Any = None
@@ -80,29 +60,17 @@ def _loaded(kind: str, value: Any) -> Any:
     return value
 
 
-# A source may move its alarm on a few ticks after the deadline; within this time after the
-# deadline a move to a later day is still a roll-over, not a write.
 ROLL_OVER_GRACE = timedelta(hours=1)
 
 
 def _is_roll_over(kind: str, old: Any, new: Any, now: datetime, read_at: datetime) -> bool:
-    """E1: the alarm moved on to its next occurrence after the stored deadline passed.
-
-    Only a move to a later day, and only when the previous read was before that deadline
-    plus ``ROLL_OVER_GRACE``: a value that stayed on a passed deadline longer, or a change to
-    another time on the same day, was set by hand.
-    """
     if kind != store.KIND_READY_BY or not old <= now < new:
         return False
-    # In the new value's zone (the planning zone in the daemon): the stored deadline carries a
-    # fixed offset, which flips the date in a DST night.
     later_day = new.date() > old.astimezone(new.tzinfo).date()
     return later_day and read_at < old + ROLL_OVER_GRACE
 
 
 def _same(kind: str, old: Any, new: Any) -> bool:
-    """E1 compares instants: Python's ``==`` across time zones is always False for a time in
-    the repeated DST hour, even for the same instant (PEP 495)."""
     if kind == store.KIND_READY_BY:
         return old.timestamp() == new.timestamp()
     return old == new
@@ -117,18 +85,12 @@ def _drop_expired(signals: dict[str, Any], now: datetime, events: list[str]) -> 
 
 
 def _smarthome_value(kind: str, smarthome: dict[str, Any] | None) -> Any | None:
-    """The stored smarthome value in force; ``None`` when never read or while no alarm is set."""
     if smarthome is None or "no_alarm_since" in smarthome:
         return None
     return _loaded(kind, smarthome["value"])
 
 
 def _observe_no_alarm(qid: str, entry: dict[str, Any], now: datetime, events: list[str]) -> None:
-    """Mark the smarthome entry: no alarm is set.
-
-    No write of a time: a Cockpit value stays in force. The last alarm stays stored, so that the
-    next one is compared with it (§ 5.2): the same time again is no write, another one is.
-    """
     smarthome = entry["smarthome"]
     if smarthome is None:
         smarthome = {"value": None, "read_at": now.isoformat(), "changed_at": None}
@@ -139,9 +101,8 @@ def _observe_no_alarm(qid: str, entry: dict[str, Any], now: datetime, events: li
 
 
 def _is_write(kind: str, smarthome: dict[str, Any], new: Any, now: datetime) -> bool:
-    """Whether ``new`` is a smarthome write against the stored entry (§ 5.2)."""
     if smarthome["value"] is None:
-        return True  # no alarm was set at the first read: this one was set since
+        return True
     old = _loaded(kind, smarthome["value"])
     if _same(kind, old, new):
         return False
@@ -149,8 +110,6 @@ def _is_write(kind: str, smarthome: dict[str, Any], new: Any, now: datetime) -> 
     if off_since is not None:
         off_at = store.parse_ts(off_since, what="no_alarm_since")
         if off_at < old or now - off_at > ROLL_OVER_GRACE:
-            # Switched off before its deadline (it did not run), or without an alarm for longer
-            # than a source needs to move on to the next day: set by hand, no roll-over.
             return True
     read_at = store.parse_ts(smarthome["read_at"], what="read_at")
     return not _is_roll_over(kind, old, new, now, read_at)
@@ -159,7 +118,6 @@ def _is_write(kind: str, smarthome: dict[str, Any], new: Any, now: datetime) -> 
 def _observe_reading(
     qid: str, entry: dict[str, Any], reading: Reading, now: datetime, events: list[str]
 ) -> None:
-    """Store one reading in ``entry``; a changed normalized value is a smarthome write."""
     kind = store.signal_kind(qid)
     if not reading.bound:
         entry["smarthome"] = None
@@ -168,7 +126,7 @@ def _observe_reading(
         _observe_no_alarm(qid, entry, now, events)
         return
     if reading.value is None:
-        return  # failed read: no reading, neither a write nor a new stored value
+        return
     smarthome = entry["smarthome"]
     new_stored = _stored(kind, reading.value)
     if smarthome is None:
@@ -185,11 +143,7 @@ def _observe_reading(
 def observe(
     state: dict[str, Any], readings: dict[str, Reading], now: datetime
 ) -> tuple[dict[str, Any], list[str]]:
-    """One daemon tick: returns the new state and log lines (writes detected, entries dropped).
-
-    Only E1–E3 keys may appear in ``readings``; signals without a reading are left as they
-    are (an EV that was removed keeps its entries until they expire).
-    """
+    """One daemon tick."""
     if now.tzinfo is None:
         raise ValueError("observe: now braucht eine Zeitzone.")
     out = store.validate_state(state)
@@ -218,12 +172,12 @@ def winning_cockpit_value(state: dict[str, Any], qid: str, now: datetime) -> Any
     if smarthome is not None and smarthome["changed_at"] is not None:
         set_at = store.parse_ts(cockpit["set_at"], what="set_at")
         if set_at <= store.parse_ts(smarthome["changed_at"], what="changed_at"):
-            return None  # the smarthome wrote later (ties included, § 5.4)
+            return None
     return _loaded(kind, cockpit["value"])
 
 
 def default_ready_by(consumer: dict, now: datetime) -> datetime | None:
-    """E1 without a binding: the next ready-by time of the house profile, ``None`` without one."""
+    """Ready-by time of E1 without a binding."""
     from optimizer.charging_schedule import charging_deadline_after
 
     return charging_deadline_after(now, consumer)
@@ -232,13 +186,7 @@ def default_ready_by(consumer: dict, now: datetime) -> datetime | None:
 def follow_ready_by(
     state: dict[str, Any], ev_id: str, now: datetime, *, default: datetime | None
 ) -> tuple[dict[str, Any], list[str]]:
-    """E2 / E3 exceptions of ``ev_id`` end with the ready-by time in force (§ 5.5), with log lines.
-
-    In force is the winning Cockpit value, else the stored smarthome value, else ``default``
-    (house profile; the caller passes it for an unbound E1 or while no alarm is set). Without a ready-by time ahead
-    the exceptions keep their end. An expired one is never extended, so a ready-by time that
-    moves on to the next day at its deadline does not carry them along.
-    """
+    """``(state, log lines)``: E2 / E3 exceptions of ``ev_id`` expire at the ready-by time in force."""
     out = store.validate_state(state)
     events: list[str] = []
     ready_qid = store.ev_qid(ev_id, store.KIND_READY_BY)
@@ -285,11 +233,11 @@ class Origin:
     expires_at: datetime | None = None
     smarthome_value: Any = None
     smarthome_changed_at: datetime | None = None
-    no_alarm: bool = False  # E1 bound, no alarm set in the smarthome: the house profile applies
+    no_alarm: bool = False
 
 
 def describe(state: dict[str, Any], qid: str, now: datetime, *, bound: bool) -> Origin:
-    """Origin of the active value of an E1–E3 input (§ 3 of the design note)."""
+    """Origin of the active value of an E1–E3 input."""
     kind = store.signal_kind(qid)
     entry = state["signals"].get(qid) or {"cockpit": None, "smarthome": None}
     smarthome = entry["smarthome"]

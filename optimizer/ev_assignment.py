@@ -1,25 +1,4 @@
-"""Dynamic EV ↔ wallbox assignment: per-wallbox state machine (multi-EV M3, D4–D7).
-
-Pure logic without I/O; the live driver (``integrations.ev_assignment_live``) reads the
-sensors, calls :meth:`AssignmentEngine.step` and carries out the test charge writes.
-
-States per wallbox: ``free`` → ``plugged_unknown`` → (``testing``) → ``assigned`` → ``free``
-on unplug. Evidence, in order (D4; the vehicle ID step (a) is not built, Q2):
-
-- **plug match** (b): the wallbox reports a plug edge and, within ``match_window_sec``, exactly
-  one candidate car reports its own plug edge, and no other open wallbox could explain that
-  car's edge. Decided once the window after the wallbox's edge has passed.
-- **test charge** (c, D5): the wallbox gets its test current for at most
-  ``test_duration_sec``; positive when exactly one candidate's charge power reaches
-  ``test_power_threshold_w``. One wallbox at a time; not while a candidate requests
-  "Sofort laden"; only with at least one candidate that has a charge power sensor.
-- **user pick** (d): the Monitor page names the car for the current plug session.
-
-Nothing is guessed: without evidence the wallbox stays ``plugged_unknown`` and follows its
-``unknown_vehicle`` policy (D6). The engine starts empty; on daemon start every plugged
-wallbox begins as ``plugged_unknown`` without a plug edge (D7), so plug match cannot apply
-and the ladder continues with the test charge.
-"""
+"""Dynamic EV ↔ wallbox assignment."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
@@ -52,7 +31,6 @@ DEFAULT_SETTINGS = AssignmentSettings()
 @dataclass(frozen=True)
 class WallboxSpec:
     id: str
-    # Current of the test charge: the largest pair minimum over the cars that may use it.
     test_current_a: float
 
 
@@ -82,7 +60,7 @@ class Pick:
 
 @dataclass(frozen=True)
 class ProbeWrite:
-    """Setpoint the driver writes for a test charge: start (current > 0) or stop (0 A)."""
+    """Setpoint the driver writes for a test charge."""
 
     wallbox_id: str
     current_a: float
@@ -98,9 +76,7 @@ class WallboxState:
     ev_id: str | None = None
     evidence: str | None = None
     since: datetime | None = None
-    # Plug session: set when the wallbox becomes plugged; a pick names it.
     session: str | None = None
-    # Wallbox plug edge seen by the engine (None after a restart: plugged before start).
     plugged_at: datetime | None = None
     match_decided: bool = False
     test_done: bool = False
@@ -139,8 +115,6 @@ class AssignmentEngine:
         self._ev_plug: dict[str, bool | None] = {}
         self._ev_edge: dict[str, datetime] = {}
 
-    # ------------------------------------------------------------------ queries
-
     def assignments(self) -> dict[str, str]:
         """EV id → wallbox id of every assigned wallbox."""
         return {
@@ -150,12 +124,11 @@ class AssignmentEngine:
         }
 
     def free_wallboxes(self) -> list[str]:
-        """Wallboxes in state ``free`` (the pool of the EVs that are not assigned, M4 / D8)."""
+        """Wallboxes in state ``free``."""
         return sorted(wid for wid, s in self.states.items() if s.status == STATUS_FREE)
 
     def candidates(self, wallbox_id: str, ev_obs: dict[str, EvObservation]) -> list[str]:
-        """Cars that may be at ``wallbox_id``: allowed there, not assigned elsewhere, and not
-        reporting "not plugged" through their own plug sensor."""
+        """Cars that may be at ``wallbox_id``."""
         taken = {ev: wid for ev, wid in self.assignments().items() if wid != wallbox_id}
         out: list[str] = []
         for ev in self.evs.values():
@@ -188,8 +161,6 @@ class AssignmentEngine:
             )
         return rows
 
-    # ------------------------------------------------------------------ step
-
     def step(
         self,
         now: datetime,
@@ -199,8 +170,7 @@ class AssignmentEngine:
         *,
         allow_test: bool = True,
     ) -> StepResult:
-        """One step. ``allow_test=False`` (setpoints are not written, e.g. silent mode)
-        starts no test charge; the wallbox waits for the user's pick."""
+        """One step of the assignment."""
         before = {wid: replace(s) for wid, s in self.states.items()}
         before_assign = self.assignments()
         result = StepResult()
@@ -305,7 +275,6 @@ class AssignmentEngine:
             return
         other = self.assignments().get(pick.ev_id)
         if other is not None and other != pick.wallbox_id:
-            # The user's pick wins; the other wallbox does not know its car any more.
             moved = self.states[other]
             moved.status = STATUS_PLUGGED_UNKNOWN
             moved.ev_id = None
@@ -349,7 +318,6 @@ class AssignmentEngine:
         self._assign(now, wid, ev_id, EVIDENCE_PLUG_MATCH)
 
     def _same_time_wallbox(self, wid: str, ev_id: str, window: timedelta) -> str | None:
-        """Another undecided wallbox of the car plugged within the window of its edge (or at an unknown time)."""
         edge = self._ev_edge[ev_id]
         for other_id, other in self.states.items():
             if other_id == wid or other.status not in (STATUS_PLUGGED_UNKNOWN, STATUS_TESTING):

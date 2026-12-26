@@ -1,4 +1,4 @@
-"""E-Auto-MILP-Moduswahl: Modus A (power_setpoint) vs. Modus B (binär/Preset)."""
+"""MILP-Modus der E-Autos."""
 from __future__ import annotations
 
 from datetime import datetime
@@ -63,20 +63,15 @@ def validate_eauto_milp_params(raw: dict) -> dict[str, float]:
     }
 
 
-# Prefill of the Hauskonfigurator fields (shown and saved explicitly, never applied silently).
 SUGGESTED_TIE_BREAK_ON_EPSILON = 0.001
 SUGGESTED_TIE_BREAK_TIME_EPSILON = 0.0001
 
 
-# Smallest usual charging power (6 A, one phase); basis of the suggestion without own P_min.
 SUGGESTION_MIN_POWER_KW = 1.4
 
 
 def suggested_min_remaining_kwh(min_power_kw: float) -> float:
-    """Schema suggestion for ``live_modus_a_min_remaining_kwh``: 2 × P_min.
-
-    Without a positive ``min_power_kw`` the suggestion uses 1.4 kW (6 A, one phase).
-    """
+    """Suggestion (kWh) for ``live_modus_a_min_remaining_kwh``."""
     base = float(min_power_kw) if float(min_power_kw) > 0 else SUGGESTION_MIN_POWER_KW
     return round(2.0 * base, 3)
 
@@ -122,7 +117,7 @@ def ev_modus_a_active(
     remaining_kwh: float,
     params: dict[str, float],
 ) -> bool:
-    """Live Modus A: kontinuierlicher power_setpoint wenn remaining über Schwelle."""
+    """True, wenn Modus A in Live aktiv ist."""
     if not is_ev_milp_consumer(consumer) or is_logged_day_matrix(matrix):
         return False
     return remaining_kwh > params["live_modus_a_min_remaining_kwh"] + 1e-9
@@ -134,7 +129,7 @@ def ev_in_modus_b(
     remaining_kwh: float,
     params: dict[str, float] | None,
 ) -> bool:
-    """SE: small targets go through the preset path, see ``ev_modus_b_uses_milp``; Live wenn remaining ≤ Schwelle."""
+    """True, wenn das E-Auto in Modus B geplant wird."""
     if not is_ev_milp_consumer(consumer):
         return False
     if is_logged_day_matrix(matrix):
@@ -152,12 +147,7 @@ def milp_uses_power_setpoint(
     remaining_kwh: float,
     params: dict[str, float] | None,
 ) -> bool:
-    """True, wenn der MILP kontinuierliche kW-Variablen (power_setpoint) nutzt.
-
-    SE (logged_day / profile_spec): always continuous, so the plan holds the target exactly.
-    On / off at nominal power with min_on would plan up to a whole minimum run too much;
-    the booking drops that energy, and the plan's battery no longer matches the book.
-    """
+    """True, wenn der MILP kontinuierliche kW-Variablen (power_setpoint) nutzt."""
     if not uses_power_setpoint(consumer):
         return False
     if not is_ev_milp_consumer(consumer):
@@ -192,7 +182,7 @@ def ev_modus_b_uses_milp(
     *,
     dt_h: float = DEFAULT_DT_H,
 ) -> bool:
-    """True, wenn EV in Modus B über MILP (remaining > one slot at P_nom) geplant wird."""
+    """True, wenn EV in Modus B über das MILP geplant wird."""
     if not ev_in_modus_b(consumer, matrix, remaining_kwh, params):
         return False
     _, max_kw = power_limits_kw(consumer)
@@ -209,7 +199,7 @@ def ev_preset_charge_kw(
     *,
     dt_h: float = DEFAULT_DT_H,
 ) -> float:
-    """kW for one preset slot: clamp(remaining/dt_h, P_min, P_nom)."""
+    """Charging power (kW) of one preset slot."""
     min_kw, max_kw = power_limits_kw(consumer)
     dt = validate_dt_h(dt_h)
     need_kw = float(remaining_kwh) / dt
@@ -257,7 +247,6 @@ def _preset_must_charge_now(
     *,
     dt_h: float = DEFAULT_DT_H,
 ) -> bool:
-    """Preset-Fallback: Deadline-Druck statt nur günstigste Stunde (t=0)."""
     from .slot_duration import slots_for_wall_hours
 
     dt_h = validate_dt_h(dt_h)
@@ -274,7 +263,7 @@ def _preset_must_charge_now(
         return False
     now = matrix_slot_start(matrix, 0)
     if now >= deadline:
-        return False  # too late for the car; the MILP has no eligible slot here either
+        return False
     must_start = latest_start_datetime(deadline, remaining_kwh, max_kw)
     if now >= must_start:
         return True
@@ -304,13 +293,7 @@ def ev_preset_power_now(
     *,
     dt_h: float = DEFAULT_DT_H,
 ) -> float | None:
-    """
-    Preset-Leistung im aktuellen Slot (t=0).
-
-    None: E-Auto bleibt im MILP (Modus A oder Modus B mit remaining > one slot).
-    0.0: Preset-Modus, aber noch nicht der günstigste Slot.
-    >0: Preset-Laden jetzt mit clamp(remaining/dt_h, P_min, P_nom).
-    """
+    """Preset-Leistung im aktuellen Slot (t=0)."""
     dt_h = validate_dt_h(dt_h)
     if not ev_in_modus_b(consumer, matrix, remaining_kwh, params):
         return None
@@ -346,12 +329,7 @@ def ev_preset_horizon_placement(
     *,
     dt_h: float = DEFAULT_DT_H,
 ) -> tuple[int, float] | None:
-    """
-    Open-loop SE/logged_day: place Modus-B preset at cheapest eligible slot.
-
-    None → keep consumer in MILP. (slot, kw) → fixed flex outside MILP at slot.
-    Unlike Live ``ev_preset_power_now``, never returns a wait-at-t0 (0.0) drop.
-    """
+    """``(slot, kW)`` of the preset charging; None: the consumer stays in the MILP."""
     dt_h = validate_dt_h(dt_h)
     if not ev_in_modus_b(consumer, matrix, remaining_kwh, params):
         return None
@@ -389,7 +367,6 @@ def _logged_ev_stays_in_milp(
     *,
     dt_h: float,
 ) -> bool:
-    """Logged-day EV without horizon placement: False when Modus B runs outside the MILP."""
     if ev_in_modus_b(consumer, matrix, rem, params) and not ev_modus_b_uses_milp(
         consumer, matrix, rem, params, dt_h=dt_h
     ):
@@ -406,18 +383,7 @@ def split_eauto_preset(
     *,
     dt_h: float = DEFAULT_DT_H,
 ) -> tuple[dict[int, dict[str, float]], list]:
-    """
-    Trenne Preset-EV (außerhalb MILP) von MILP-Verbrauchern.
-
-    Returns
-    -------
-    preset_by_slot:
-        slot-index → {consumer_id: kW}. Live/rolling only fills slot 0 when
-        charging now; logged_day/profile_spec open-loop places at the cheapest
-        eligible slot so SE sunrise commit still delivers small EV targets.
-    milp_consumers:
-        consumers that stay inside the MILP.
-    """
+    """``({slot: {consumer_id: kW}}, MILP-Verbraucher)``: Preset-EVs und der Rest."""
     dt_h = validate_dt_h(dt_h)
     preset_by_slot: dict[int, dict[str, float]] = {}
     milp_consumers: list = []
@@ -428,7 +394,6 @@ def split_eauto_preset(
         rem = remaining.get(cid, 0.0)
         ctx = charging_contexts.get(cid)
         if is_pool_ev(consumer):
-            # Pool EVs (multi-EV M4): only the MILP sees the shared wallboxes (D8).
             milp_consumers.append(consumer)
             continue
         if logged and is_ev_milp_consumer(consumer):

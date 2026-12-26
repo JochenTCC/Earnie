@@ -1,4 +1,4 @@
-"""Normalisierte Slot-Fakten für Soll/Ist-Abweichungen (Epic Soll-Ist)."""
+"""Normalisierte Slot-Fakten für Soll/Ist-Abweichungen."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -19,8 +19,6 @@ class FlexPowerFacts:
     pv_follow_soll: int | None = None
     loxone_setpoint_kw: float | None = None
     nominal_power_kw: float | None = None
-    # True when ist_kw is this consumer's closed-interval slot mean; False for a
-    # decision-time sample or a live fallback, which say nothing about energy.
     ist_is_slot_mean: bool = False
 
 
@@ -46,8 +44,6 @@ class BatteryFacts:
     soll_plan_kw: float
     ist_power_kw: float
     control: str = "full"
-    # True when ist_power_kw is the closed-interval slot mean (energy / slot
-    # length); False for a decision-time sample, which says nothing about energy.
     ist_is_slot_mean: bool = False
 
 
@@ -123,8 +119,6 @@ def _loxone_setpoint_kw(
 ) -> float | None:
     if consumer is None or not uses_power_setpoint(consumer):
         return None
-    # ``set_evcs_max_current`` is logged in ampere — derive the kW setpoint from the plan
-    # instead of reading the sent Merker value.
     pv_follow = int((entry.get("consumer_pv_follow") or {}).get(consumer_id, 0) or 0)
     planned = _effective_planned_kw(entry, consumer_id)
     setpoint, _ = loxone_control_outputs(consumer, planned, pv_follow)
@@ -155,7 +149,6 @@ def _nominal_power_kw(consumer: dict | None) -> float | None:
 
 
 def _filter_windows(entry: dict[str, Any], consumer_ids: set[str]) -> dict[str, FilterWindowFacts]:
-    """Natives Filterfenster je Verbraucher aus dem geloggten filter_contexts-Block."""
     logged = entry.get("filter_contexts") or {}
     windows: dict[str, FilterWindowFacts] = {}
     for consumer_id in consumer_ids:

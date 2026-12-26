@@ -1,14 +1,4 @@
-"""Live heat-store band: the backend owns it where it reports it (HeatControl P1).
-
-With both ``get_temperature_heat_storage_setpoint`` and
-``get_temperature_heat_storage_tolerance`` mapped on the ``thermal_annual`` consumer
-(function ``heat_storage_band`` in ``ehal.functions``), Live plans with these values and
-not with ``heat_storage.setpoint_c`` / ``tolerance_c``. The values are read once per cycle
-and held over the horizon. Not mapped, or only one of the two: the configured band, as
-before. Mapped but without a value in this cycle (e.g. activated while the backend does not
-send it yet): the configured band with a warning per cycle, recorded as
-``BAND_SOURCE_CONFIG_NO_VALUE``. A negative tolerance is an error.
-"""
+"""Live heat-store band."""
 from __future__ import annotations
 
 import logging
@@ -27,7 +17,6 @@ logger = logging.getLogger(__name__)
 BAND_FUNCTION_ID = "heat_storage_band"
 BAND_SOURCE_BACKEND = "backend"
 BAND_SOURCE_CONFIG = "config"
-# Both mapped, but at least one sent no value this cycle: configured band, with a warning.
 BAND_SOURCE_CONFIG_NO_VALUE = "config_no_value"
 
 
@@ -83,7 +72,7 @@ def _warn_no_value_once(consumer: dict, unread: list[str]) -> None:
 
 
 def resolve_live_store_band(consumer: dict, configured: ThermalBand) -> LiveStoreBand:
-    """Band Live plans with: the backend's when both signals are mapped, else ``configured``."""
+    """Store band the Live plan uses, and its source."""
     state, missing = heat_storage_band_state(consumer)
     if state != "available":
         if state == "incomplete":

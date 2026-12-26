@@ -1,7 +1,4 @@
-"""Thermal flex MILP constraints: day delivery, pulse limits, rods.
-
-Split from ``thermal_flex_context`` (import facade).
-"""
+"""Thermal flex MILP constraints."""
 from __future__ import annotations
 
 import logging
@@ -49,11 +46,10 @@ def add_thermal_flex_constraints(
     *,
     consumer_continue_on: dict[str, bool] | None = None,
 ) -> None:
-    """Tages-Lieferung, max. Pulsdauer und max. Pulse/Tag für thermal_annual."""
+    """Thermische Nebenbedingungen setzen."""
     continue_on = consumer_continue_on or {}
 
     def running_day(consumer_id: str) -> date | None:
-        # Already running = ON before the plan's first slot: exempts only that day's first block.
         return matrix[0]["date"] if continue_on.get(consumer_id, False) and matrix else None
 
     rods = [c for c in model.planned_consumers if is_heating_rod_consumer(c)]
@@ -98,7 +94,6 @@ def _add_heat_source_constraints(
     rods: list[dict],
     rod_covered: dict[str, set[int]],
 ) -> None:
-    """One thermal_annual consumer: Live store level, or day delivery plus the SE store balance."""
     keep_heat_pump_in_its_window(
         model, matrix, consumer, schedule_indices, continuing=running_day is not None
     )
@@ -136,11 +131,7 @@ def _add_heat_source_constraints(
 logger = logging.getLogger(__name__)
 
 TOO_COLD_K = 1.0
-"""Below the comfort band by more than this, the heat pump runs now. The plan otherwise only has to
-deliver the day's heat by midnight; with prices falling day after day the house cooled to 18 °C."""
 TOO_COLD_END_K = 0.5
-"""A heat pump that runs goes on until the house is this close to the band. With one limit for both
-it switched on and off every quarter hour (20 starts a day in the simulation)."""
 COLD_HOUSE_CENT = 1000.0
 
 
@@ -150,11 +141,6 @@ def _house_is_too_cold(ctx: dict, *, running: bool) -> bool:
 
 
 def _heat_a_cold_house_now(model: MilpHorizonModel, consumer: dict) -> None:
-    """The house is far below its comfort band: run in this slot, whatever the price.
-
-    A price above every saving instead of a fixed on: the limits of the heat pump (longest run,
-    pause, time window) go first, and a hard rule against them would lose the whole plan.
-    """
     logger.warning(
         "Wärmepumpe %s: Das Haus liegt weit unter dem Komfortband; sie heizt jetzt, "
         "unabhängig vom Strompreis.",
@@ -175,7 +161,6 @@ def _add_rod_constraints(
     *,
     running_day: date | None,
 ) -> None:
-    """One heating rod: fuel-parent cap, store balance, off outside its slots, Live pulse limit."""
     if not rod["parent_heat_electric"]:
         _add_fuel_parent_rod_caps(model, matrix, schedule_indices, rod, ctx, covered)
     balance = ctx.get(STORE_BALANCE_CONTEXT_KEY)
@@ -187,7 +172,6 @@ def _add_rod_constraints(
 
 
 def _force_rod_off_outside(model: MilpHorizonModel, rod: dict, covered: set[int]) -> None:
-    """No heat demand (or outside the window / book) on a slot → the rod stays off."""
     on_vars = model.consumer_on[rod["id"]]
     for index in range(len(on_vars)):
         if index not in covered:
@@ -202,7 +186,6 @@ def _add_live_rod_pulse_limit(
     *,
     running_day: date | None,
 ) -> None:
-    """A real rod hangs on a relay: no 15-minute flicker (SE keeps its goldens unchanged)."""
     max_pulses = _max_pulses_per_day(rod)
     for day in sorted({matrix[index].get("date") for index in covered}):
         continuing = running_day is not None and day == running_day
@@ -227,7 +210,6 @@ def _thermal_day_want_kwh(
     day_indices: list[int],
     daily_targets: dict[date, float],
 ) -> float:
-    """Energy [kWh] the thermal consumer should deliver on ``day`` (before caps)."""
     slot_energy = list(ctx.get("slot_energy_kwh") or [])
     slot_aligned = bool(ctx.get("targets_slot_aligned")) and bool(slot_energy)
     if slot_aligned:
@@ -255,7 +237,6 @@ def _add_one_thermal_flex_consumer(
     rods: list[dict] | None = None,
     rod_covered: dict[str, set[int]] | None = None,
 ) -> dict[date, float]:
-    """Constraints of one thermal_annual consumer; returns the energy [kWh] it must deliver per day."""
     daily_targets: dict[date, float] = dict(ctx.get("daily_targets") or {})
     forced_indices = [int(i) for i in (ctx.get("forced_indices") or [])]
     if not daily_targets and not forced_indices:
@@ -263,8 +244,6 @@ def _add_one_thermal_flex_consumer(
     eligible_set = _thermal_on_setup(model, matrix, schedule_indices, consumer, forced_indices)
     hp_balance = ctx.get(HP_STORE_CONTEXT_KEY)
     day_run = {
-        # SE heat pump (SUSI P7): the day's floor is heat (electricity × the slot's COP), so a
-        # warm slot delivers the day's heat with less electricity.
         "hp_balance": hp_balance,
         "day_cops": (
             hp_day_cops(matrix, range(min(schedule_indices), max(schedule_indices) + 1), hp_balance)
@@ -294,16 +273,12 @@ def _thermal_on_setup(
     consumer: dict,
     forced_indices: list[int],
 ) -> set[int]:
-    """Max-on duration (without forced hours) and forced slots; returns the eligible slots."""
     cid = consumer["id"]
     on_vars = model.consumer_on[cid]
     if not forced_indices:
         add_max_on_duration_constraints(
             model.prob, on_vars, max_hours=_max_on_hours(consumer), prefix=cid
         )
-    # Sunrise: schedule_indices are book (SA1→SA2). Spec/plausibility WP is
-    # book-window energy — require delivery only on those slots, using the
-    # exact slot-aligned kWh (not calendar HDD × day_slots/96).
     eligible_set = set(
         consumer_thermal_eligible_indices(matrix, consumer, schedule_indices)
     )
@@ -312,7 +287,6 @@ def _thermal_on_setup(
 
 
 def _day_pulse_limit(cid: str, run: dict, day: date, first_day: date, continuing: bool) -> int:
-    """Starts the plan may use on ``day``; Live counts the ones of today (no store)."""
     if not run["ctx"].get("live_pulse_limit") or day != first_day:
         return run["max_pulses"]
     return live_pulse_budget(
@@ -331,7 +305,6 @@ def _add_thermal_day(
     eligible_set: set[int],
     run: dict,
 ) -> float:
-    """Delivery (and pulse limit) of one day; returns the day's energy [kWh] (≤ 1e-9: none)."""
     from optimizer.milp_consumers import _delivery_energy_expr
 
     cid = consumer["id"]
@@ -371,7 +344,6 @@ def _add_thermal_day(
         )
         floor = effective
     else:
-        # Heat: the pump's electricity × the slot's COP; the day's target × the day's COP.
         floor = effective * run["day_cops"][day]
         pump_heat = pulp.lpSum(
             _delivery_energy_expr(model, consumer, [index]) * balance.cop[index]
@@ -396,12 +368,7 @@ def thermal_effective_kwh_by_day(
     *,
     dt_h: float,
 ) -> dict[date, float]:
-    """Energy [kWh] per day a thermal consumer must deliver on ``schedule_indices`` (the book).
-
-    The same numbers ``_add_one_thermal_flex_consumer`` returns to L3's store balance, without a
-    model: the day's want on its eligible book slots, capped by what the consumer can run. L2's
-    store (``reference_ladder._rule_hp_stores``) scales its heat with them.
-    """
+    """Energy [kWh] per day a thermal consumer must deliver on ``schedule_indices`` (the book)."""
     daily_targets: dict[date, float] = dict(ctx.get("daily_targets") or {})
     forced = bool(ctx.get("forced_indices"))
     eligible = set(consumer_thermal_eligible_indices(matrix, consumer, schedule_indices))
@@ -429,10 +396,6 @@ def _thermal_day_effective_kwh(
     dt_h: float,
     runs: int | None = None,
 ) -> float:
-    """Energy [kWh] the consumer must deliver on ``day``: the want, capped by what it can run.
-
-    ``runs``: runs it may have that day (Live: starts left plus the run going on), else the limit.
-    """
     from optimizer.consumer_power import power_limits_kw
     from optimizer.milp_consumers import _max_deliverable_kwh
 
@@ -464,14 +427,7 @@ def _add_rod_day_heat(
     *,
     day_heat_kwh: float | None = None,
 ):
-    """Add the rods' heat to the day's delivery; each rod capped at the day's heat.
-
-    ``delivered`` is the source's electricity (``day_heat_kwh`` None: rod heat enters as
-    electricity at the parent's efficiency) or its heat (``day_heat_kwh``: the day's heat,
-    SE heat pump with a COP per slot; rod heat enters as heat).
-    """
     for rod in rods:
-        # Rod heat (η = 1) replaces heat-pump electricity × JAZ; capped at the day's heat.
         eff = float(rod["parent_heat_efficiency"])
         rod_indices = [
             index

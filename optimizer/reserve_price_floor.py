@@ -1,32 +1,4 @@
-"""Price-aware floor of the virtual powerstation reserve, per slot (Reserve P2).
-
-The reserve is held in slot ``t`` only where feeding from the battery is cheaper than the grid:
-
-    price[t] > fill_cost(t)
-
-``fill_cost(t)`` is the cheapest way to have the reserve in the battery at ``t``:
-
-- from a slot ``s < t`` of the horizon: ``price[s] / eta_rt + hold(s, t)``,
-- from energy already stored (the persisted fill basis, see
-  ``runtime_store.powerstation_reserves``): ``basis / eta_rt + hold(slot 0, t)``. The fill
-  price is paid and the hold time up to now is sunk; only the hold from now on counts.
-
-``eta_rt`` is the round trip of the battery, ``efficiency ** 2`` (the MILP applies
-``efficiency`` once on charge and once on discharge). ``hold`` is the idle drain over the hold
-time (``idle_drain_hold_kwh``), bought at the fill price through the charge path and spread
-over the reserve's kWh. Slot 0 has no slot before it: it only pays through the fill basis.
-
-The floor binds the stored energy at the start and the end of a paying slot. ``e_batt[k]`` is
-the energy at the end of slot ``k`` (start of ``k + 1``), so it carries the reserve when slot
-``k`` or slot ``k + 1`` pays. The cost objective then builds the reserve in the cheapest slots
-before the first paying slot, like an EV charging deadline.
-
-Tolerance at the floor (Reserve P3, ``banded_floor_kwh``): the plant reads the SoC in whole
-percent. In the paying slots from slot 0 on, a start energy inside the band below the floor or
-within one reading step above it is held where it is: the bound follows the idle drain, so the
-plan neither releases a discharge nor refills a gap at once. A start below the band is refilled
-in one block up to the floor.
-"""
+"""Floor of the virtual powerstation reserve per slot."""
 from __future__ import annotations
 
 import logging
@@ -40,21 +12,14 @@ from .battery import idle_drain_hold_kwh, idle_drain_kw
 
 logger = logging.getLogger(__name__)
 
-# Keys on the primary battery params, set by ``powerstation_reserve.apply_virtual_reserve_floor``.
 RESERVE_KWH_KEY = "_virtual_reserve_kwh"
 FLOOR_SOC_KEY = "_virtual_reserve_floor_soc"
 BASE_MIN_SOC_KEY = "_virtual_reserve_base_min_soc"
 BASIS_PRICE_KEY = "_virtual_reserve_basis_price"
 BASIS_AT_KEY = "_virtual_reserve_basis_at"
 
-# The plant reports the SoC in whole percent; a floor such as 12.33 % reads as 12 % or 13 %
-# although the true SoC sits on the floor.
 SOC_READING_RESOLUTION_PCT = 1.0
-# Refill band (Reserve P3): at least this many reading steps, so that one reading step of drain
-# never triggers a refill.
 BAND_MIN_READING_STEPS = 2
-# Refill band (Reserve P3): at least the idle drain over this many slots, so that one refill
-# block lasts that long before the next one.
 BAND_HOLD_SLOTS = 8
 
 _EPS = 1e-9
@@ -68,10 +33,8 @@ class ReserveFloorPlan:
     reserve_floor_kwh: float
     reserve_kwh: float
     pays: list[bool]
-    # Raw import price that justifies ``pays[t]`` and when that energy is (was) bought.
     fill_price: list[float | None]
     fill_at: list[datetime | None]
-    # Lower bound of the energy at the end of slot k (before the reachability cap).
     floor_kwh: list[float]
 
     @property
@@ -87,7 +50,7 @@ class ReserveFloorPlan:
 
 
 def slot_start(matrix: list[dict[str, Any]], index: int) -> datetime:
-    """Exact tz-aware start of matrix slot ``index``; a row without one fails loud."""
+    """Exact tz-aware start of matrix slot ``index``; ``ValueError`` without one."""
     slot = matrix[index].get("slot_datetime")
     if not isinstance(slot, datetime) or slot.tzinfo is None:
         raise ValueError(
@@ -106,7 +69,6 @@ def _parse_basis_at(raw: object) -> datetime:
 
 
 def _validated_efficiency(bat: dict, dt_h: float) -> float:
-    """``efficiency`` of ``bat`` in (0, 1]; fails loud on a bad ``dt_h`` or efficiency."""
     if dt_h <= 0.0:
         raise ValueError(f"reserve_price_floor: dt_h must be > 0, got {dt_h}")
     if "efficiency" not in bat:
@@ -128,7 +90,6 @@ def _fill_cost(
     reserve_kwh: float,
     floor_soc: float,
 ) -> float:
-    """Cost per reserve kWh of energy bought at ``price`` and held ``hold_h`` hours."""
     hold = 0.0
     if drain and price > 0.0:
         hold = (
@@ -147,17 +108,10 @@ def _cheapest_fill(
     dt_h: float,
     basis_price: object,
 ) -> tuple[float | None, float | None, int | None]:
-    """(cost, raw price, source slot) of the cheapest fill for slot ``t``.
-
-    Source slot ``None`` with a cost means the persisted basis.
-    """
     best_cost: float | None = None
     best_price: float | None = None
-    # Fill source: index of the horizon slot, or None for the persisted basis.
     best_slot: int | None = None
     if basis_price is not None:
-        # Energy already stored: fill price and past hold time are sunk, the hold
-        # from the start of slot 0 on is what keeping it costs from now.
         best_cost = cost(float(basis_price), t * dt_h)
         best_price = float(basis_price)
     for s in range(t):
@@ -177,8 +131,6 @@ def _fill_time(
         return None
     if best_slot is None:
         return basis_at
-    # The fill time becomes the persisted basis (update_reserve_fill_basis):
-    # validated here, before the model is built, not after the plan.
     return slot_start(matrix, best_slot)
 
 
@@ -245,13 +197,7 @@ def reserve_price_floor(
 
 
 def reserve_floor_band_soc_pct(bat: dict, *, dt_h: float) -> float:
-    """Width of the refill band below the reserve floor in SoC points (Reserve P3).
-
-    ``max(BAND_MIN_READING_STEPS · SOC_READING_RESOLUTION_PCT, drain over BAND_HOLD_SLOTS)``:
-    the idle drain (``idle_drain_hold_kwh``) of ``BAND_HOLD_SLOTS`` slots, so that one refill
-    block lasts that many slots, but never less than two reading steps. Without a configured
-    drain the band is the minimum.
-    """
+    """Width of the refill band in SoC points."""
     if dt_h <= 0.0:
         raise ValueError(f"reserve_floor_band_soc_pct: dt_h must be > 0, got {dt_h}")
     capacity = float(bat["battery_capacity_kwh"])
@@ -272,30 +218,7 @@ def banded_floor_kwh(
     e_init: float,
     dt_h: float,
 ) -> list[float]:
-    """``plan.floor_kwh`` with the tolerance at the floor applied (Reserve P3).
-
-    Only the paying run that starts at slot 0 (``floor_kwh[k]`` above the base from ``k = 0``
-    on) changes; later paying runs keep the full floor, which the plan builds up in the slots
-    before them as in P2. With ``F`` the reserve floor, ``s`` one reading step, ``B`` the band
-    (``reserve_floor_band_soc_pct``) and ``d`` the idle drain of one slot:
-
-    - ``e_init > F + s``: unchanged. The energy above the floor is free energy.
-    - ``F − B ≤ e_init ≤ F + s`` (inside the band): hold. The bound at the end of slot ``k`` is
-      ``e_init − d · (k + 1)``, the energy the drain alone leaves. The plan neither discharges
-      (no Automatik release one step above the floor) nor has to charge (no refill of a gap
-      inside the band). When the device's own minimum SoC covers ``F``
-      (``ess_min_soc.device_holds_floor``), a start above ``F`` is held from ``F`` instead:
-      the device stops at its floor by itself, so the energy above it is free.
-    - ``e_init < F − B`` (gap beyond the band): one block up to the floor. The bound is ``F`` at
-      the end of slot 0 and ``F − d · k`` after it, so the block is exactly the gap plus the
-      drain of slot 0, and nothing is topped up afterwards. ``reachable_floor_kwh`` spreads a
-      block the battery cannot charge in one slot over the next slots.
-
-    All bounds stay at or above the base ``min_soc``. In the run the bound follows the drain
-    and is not held at ``F − B``: the band is enforced by the next cycles, which see the
-    reading leave the band and refill. A bound held at ``F − B`` would make the plan top up the
-    drain in small charges, and with equal prices in slot 0.
-    """
+    """Floor (kWh) per slot with the tolerance."""
     floors = list(plan.floor_kwh)
     if not plan.held_now:
         return floors
@@ -311,9 +234,6 @@ def banded_floor_kwh(
 
     drain_kwh = idle_drain_kw(bat) * dt_h
     refill = start < bottom - _EPS
-    # The band keeps a whole-percent reading one step above the floor from releasing a
-    # discharge pulse. A device that holds the floor by its own minimum SoC stops there by
-    # itself, so the energy above the floor is free (design ess-min-soc-reserve-hold § 5).
     hold_from = start
     if not refill and start > floor and device_holds_floor(bat, plan.floor_kwh[0]):
         hold_from = floor
@@ -350,13 +270,7 @@ def reachable_floor_kwh(
     e_init: float,
     dt_h: float,
 ) -> list[float]:
-    """``floors`` (the plan's floor per slot) lowered where the battery cannot reach it from ``e_init``.
-
-    Reachable by the end of slot ``k``: ``e_init`` plus ``k + 1`` slots of full charge power
-    through the charge path, minus the idle drain. A floor above that is lowered to it (never
-    below the base) with a warning, as the refill shortfall rule of 2026-11-18: the reserve is
-    built as fast as possible, the plan stays feasible.
-    """
+    """Floor (kWh) per slot that the battery can reach from ``e_init``."""
     eff = float(bat["efficiency"])
     max_charge = float(bat.get("max_charge_power_kw", bat.get("max_power_kw") or 0.0) or 0.0)
     step = (max_charge * eff - idle_drain_kw(bat)) * dt_h
@@ -391,10 +305,7 @@ def effective_floor_kwh(
     e_init: float,
     dt_h: float,
 ) -> tuple[ReserveFloorPlan, list[float]] | None:
-    """Price-aware floor per slot with tolerance and reachability; ``None`` without a reserve.
-
-    The one place the MILP bound and the Automatik discharge cap take the floor from.
-    """
+    """``(plan, floor in kWh per slot)``; None without a reserve."""
     plan = reserve_price_floor(bat, matrix, horizon=horizon, dt_h=dt_h)
     if plan is None:
         return None

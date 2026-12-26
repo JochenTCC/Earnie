@@ -8,7 +8,6 @@ MODE_ZWANGS_LADEN = 1
 MODE_ENTLADESPERRE = 2
 MODE_ZWANGS_ENTLADEN = 3
 SOC_DELTA_THRESHOLD = 0.05
-# Battery key of the DC self-drain (kW) in optimizer params and components.json (Reserve P4).
 IDLE_DRAIN_KEY = "idle_drain_kw"
 
 
@@ -27,11 +26,7 @@ def standby_power_kw(battery_params: dict) -> float:
 
 
 def idle_drain_kw(battery_params: dict) -> float:
-    """DC self-drain of the house battery (kW taken from the stored energy, Reserve P4).
-
-    Not an AC load: it lowers the stored energy, not the house balance. It applies while the
-    SoC is above ``idle_drain_floor_soc``. Default 0 (key missing).
-    """
+    """DC self-drain (kW) of the house battery."""
     value = float(battery_params.get(IDLE_DRAIN_KEY) or 0.0)
     if value < 0.0:
         raise ValueError(f"{IDLE_DRAIN_KEY} must be >= 0 (got {value!r}).")
@@ -39,13 +34,7 @@ def idle_drain_kw(battery_params: dict) -> float:
 
 
 def idle_drain_floor_soc(battery_params: dict) -> float:
-    """SoC (%) down to which the idle drain applies: the minimum SoC the device holds.
-
-    That is the configured ``min_soc`` (under the reserve's base key when one is set; the
-    battery drains through a virtual reserve floor), or the device's own minimum SoC (``set_ess_min_soc``) when it is higher: there the
-    inverter holds the charge and takes its standby power from outside, the battery does not
-    drain further.
-    """
+    """SoC (%) down to which the idle drain applies."""
     from .ess_min_soc import DEVICE_MIN_SOC_KEY
     from .powerstation_reserve import VIRTUAL_RESERVE_BASE_MIN_SOC_KEY
 
@@ -58,18 +47,7 @@ def idle_drain_floor_soc(battery_params: dict) -> float:
 def sink_bounds_with_idle_drain(
     battery_params: dict, lower_kwh: list[float], *, start_kwh: float, dt_h: float
 ) -> list[float]:
-    """Lower energy bounds (kWh, end of each slot) that follow the idle drain while held.
-
-    A held bound never lies above the energy the battery keeps with neither charge nor
-    discharge: from the start energy ``start_kwh`` (run from slot 0) or from a bound that rises
-    (a floor the plan builds) the drain takes one slot's drain per slot. While the battery has
-    free energy above the bound, the drain takes that and the bound stays; once the drain alone
-    would bring the battery to the bound, the bound sinks with it (never below the drain floor
-    ``idle_drain_floor_soc``). So holding without any action is always within the bounds: the
-    plan never tops up the drain (decision 2026-11-29) and a battery that may not charge from
-    the grid (``limits_only`` / ``read_only``) is not made infeasible. Bounds that already sink
-    by the drain (tolerance band, Reserve P3) stay as they are.
-    """
+    """Lower energy bounds (kWh, end of each slot) with the idle drain."""
     drain_kwh = idle_drain_kw(battery_params) * float(dt_h)
     capacity = float(battery_params.get("battery_capacity_kwh") or 0.0)
     lows = [float(v) for v in lower_kwh]
@@ -78,13 +56,12 @@ def sink_bounds_with_idle_drain(
     floor_kwh = idle_drain_floor_soc(battery_params) / 100.0 * capacity
     out: list[float] = []
     prev_bound = float(start_kwh)
-    path: float | None = float(start_kwh)  # energy with only the drain, from the run's start
+    path: float | None = float(start_kwh)
     for value in lows:
         if value <= floor_kwh + 1e-9:
             out.append(value)
             path = None
         elif path is None or value > prev_bound + 1e-9:
-            # a floor to build: the plan reaches it at the end of this slot, the drain follows
             out.append(value)
             path = value
         else:
@@ -113,14 +90,7 @@ def certain_idle_drain_kwh(
     *,
     dt_h: float,
 ) -> float:
-    """Idle drain (kWh) of a MILP slot whose bounds keep the battery above the drain floor.
-
-    ``start_low_kwh`` / ``end_low_kwh`` are the lowest energies the plan allows at the start
-    and end of the slot (start: the start energy in the first slot). Only when both lie above
-    the floor (``idle_drain_floor_soc``) is the drain certain; it is capped by the room at the
-    start and taken from there as in the simulation (``apply_soc_change``). ``0.0`` otherwise
-    (a bound at the floor leaves the energy above it free), also without a bound (``None``).
-    """
+    """Idle drain (kWh) that is certain in a MILP slot; 0 otherwise."""
     drain_kw = idle_drain_kw(battery_params)
     capacity = float(battery_params.get("battery_capacity_kwh") or 0.0)
     if drain_kw <= 0.0 or capacity <= 0.0 or start_low_kwh is None or end_low_kwh is None:
@@ -135,17 +105,7 @@ def certain_idle_drain_kwh(
 
 
 def idle_drain_hold_kwh(battery_params: dict, hold_hours: float, *, held_soc: float) -> float:
-    """Energy (kWh) the idle drain takes from a battery held at ``held_soc`` for ``hold_hours``.
-
-    The hold cost of a reserve (Reserve P2) and the refill band (Reserve P3) read the drain
-    through this function. It is the value the plan and the simulation use
-    (``idle_drain_kw``); a learned value (``runtime_store.idle_drain_learner``) is only a
-    suggestion until it is configured. Where Earnie writes the device minimum SoC
-    (``set_ess_min_soc``), the inverter holds the charge there and takes its standby power from
-    outside: the drain stops at that value, so it is at most the energy between ``held_soc``
-    and the device value (nothing when the device covers the reserve, only the gap when the
-    reserve sits a little above it). Without a device value the full drain counts.
-    """
+    """Energy (kWh) the idle drain takes from a battery held at ``held_soc`` for ``hold_hours``."""
     from .ess_min_soc import DEVICE_MIN_SOC_KEY
 
     if hold_hours < 0.0:
@@ -184,11 +144,7 @@ def battery_plan_kw_from_control(
     *,
     automatik_discharge_cap_kw: float | None = None,
 ) -> float:
-    """Batterieplan für run_state – abgeleitet aus Steuermodus (Huawei-Logik vereinfacht).
-
-    ``automatik_discharge_cap_kw`` limits the discharge in Automatik (import cap, the plan's
-    partial discharge); the inverter gets the same value as its discharge limit.
-    """
+    """Batterieplan (kW) für run_state aus dem Steuermodus."""
     net_pv_surplus = p_pv - p_con - total_flex_power
     if mode == MODE_ZWANGS_LADEN:
         return round(clamp_power(target_power_kw, max_power_kw), 3)
@@ -205,7 +161,7 @@ def battery_plan_kw_from_control(
 
 
 def automatik_discharge_kw(net_pv_surplus: float, max_power_kw: float) -> float:
-    """Entladeleistung (kW, positiv) im Automatikmodus bei Lastdefizit ohne PV-Überschuss."""
+    """Entladeleistung (kW, positiv) im Automatikmodus."""
     if net_pv_surplus >= -power_threshold_kw(max_power_kw):
         return 0.0
     return round(min(-net_pv_surplus, max_power_kw), 3)
@@ -223,17 +179,7 @@ def apply_soc_change(
     idle_drain_kw: float = 0.0,
     idle_drain_floor_soc: float | None = None,
 ) -> tuple[float, float]:
-    """SoC after one slot of ``batt_action`` (kW, charging positive) and the power that fits.
-
-    The SoC limits cut the action, they never add to it: the returned power has the sign of
-    ``batt_action`` and at most its size. A start outside the limits (measured SoC below
-    ``min_soc`` or above ``max_soc``) stays where it is until an action moves it back in; it
-    does not jump to the limit, and an action that would move it further out is dropped.
-
-    ``idle_drain_kw`` (Reserve P4): DC self-drain taken from the stored energy after the
-    action, down to ``idle_drain_floor_soc`` at most; it does not change the returned power.
-    Pass both with ``idle_drain_kwargs(battery_params)``.
-    """
+    """(SoC after one slot of ``batt_action``, power that fits); kW, charging positive."""
     if battery_capacity_kwh <= 0.0:
         return old_soc, 0.0
     if batt_action >= 0:
@@ -247,7 +193,6 @@ def apply_soc_change(
     if new_soc > upper:
         new_soc = upper
         charged_kwh = ((upper - old_soc) / 100) * battery_capacity_kwh
-        # Reverse: energy = p * η * dt_h  →  p = energy / (η * dt_h)
         batt_action = charged_kwh / (efficiency * dt_h)
     elif new_soc < lower:
         new_soc = lower
@@ -280,13 +225,7 @@ def vendor_mode_step(
     *,
     dt_h: float,
 ) -> tuple[float, float]:
-    """One slot of the battery in vendor mode (self-consumption, no grid charging).
-
-    Charges the PV surplus and discharges on deficit, clamped to ``max_power_kw``
-    and to ``min_soc`` / ``max_soc``. ``net_pv_surplus_kw`` is PV minus the load the
-    battery sees (standby included by the caller). Returns ``(soc_next, batt_kw)``
-    with ``batt_kw`` positive while charging.
-    """
+    """One slot in vendor mode: ``(soc_next, batt_kw)``, ``batt_kw`` positive while charging."""
     batt_action = clamp_power(net_pv_surplus_kw, battery_params["max_power_kw"])
     return apply_soc_change(
         sim_soc,
@@ -377,17 +316,6 @@ def _milp_full_control_setpoint(
     threshold: float,
     drain_soc_pct: float = 0.0,
 ) -> tuple[int, float, float]:
-    """Pick forced charge / discharge / Entladesperre for ``control=full``.
-
-    The setpoint follows the plan's SoC also while the battery is outside its limits
-    (``milp_soc_recovery``): the limits are widened to the current SoC, so the power is the
-    plan's and not what would reach the limit within this slot.
-
-    ``drain_soc_pct``: SoC points the idle drain takes in this slot (Reserve P4). The power is
-    that of the plan's SoC plus the drain, so the battery lands on the plan's SoC after the
-    drain of the slot. In a slot where the plan drains itself (bounds above the drain floor)
-    this is the plan's own power; where it leaves the drain out, the power covers it.
-    """
     soc_floor = min(min_soc, current_soc)
     soc_ceiling = max(max_soc, current_soc) + drain_soc_pct
     if opt_charge > threshold and opt_grid_buy > threshold:
@@ -417,8 +345,6 @@ def _milp_full_control_setpoint(
             dt_h=dt_h,
         )
         automatik_power = automatik_discharge_kw(net_pv_surplus, max_power)
-        # Above the deficit the extra power is export: only when the plan sells. A SoC above plan
-        # (flex delivered less than the plan's on-slots) stays in the battery.
         if candidate_power > automatik_power + threshold and opt_grid_sell > threshold:
             return MODE_ZWANGS_ENTLADEN, candidate_power, candidate_soc
 
@@ -427,7 +353,6 @@ def _milp_full_control_setpoint(
         and opt_discharge < threshold
         and current_soc > (min_soc + 2.0)
     ):
-        # Ist-SOC: Huawei Register 47100=1 + Ziel 100 % würde sonst Netz-Trickelladen auslösen.
         return MODE_ENTLADESPERRE, 0.0, round(current_soc, 1)
 
     return MODE_AUTOMATIK, 0.0, 99.0
@@ -499,7 +424,6 @@ def derive_control_from_milp_plan(
         and float(ess_plan.get("p_discharge") or 0.0) < threshold
         and current_soc > (min_soc + 2.0)
     ):
-        # Same Entladesperre path as full-control fallthrough (limits_only etc.).
         mode, target_power, target_soc = (
             MODE_ENTLADESPERRE,
             0.0,
@@ -516,11 +440,6 @@ def derive_control_from_milp_plan(
 
 
 def _planned_import_kw(milp_plan: dict) -> float | None:
-    """Import the plan allows in this slot: its limit plus its slack; ``None`` without a limit.
-
-    Only a plan solved with the limit (``import_cap_mode: optimize``) carries it; observe mode
-    executes a plan without.
-    """
     limit = milp_plan.get("import_cap_limit_kw")
     if limit is None:
         return None
@@ -530,7 +449,6 @@ def _planned_import_kw(milp_plan: dict) -> float | None:
 def _charge_within_import_cap(
     target_power: float, milp_plan: dict, ess_plan: dict, deficit_kw: float
 ) -> float:
-    """Forced charge chasing the plan's SoC: no more than the limit leaves, never below the plan."""
     allowed = _planned_import_kw(milp_plan)
     if allowed is None:
         return target_power
@@ -545,12 +463,7 @@ def import_cap_discharge_cap_kw(
     total_flex_power: float,
     battery_params: dict,
 ) -> float | None:
-    """Discharge limit for Automatik in a slot with an import limit; ``None`` without one.
-
-    Under a limit the plan spreads the battery over the slots; Automatik alone would cover the
-    whole deficit and empty the battery early. The limit is the plan's discharge, raised to what
-    keeps the import at the plan's level when the load is above the forecast.
-    """
+    """Discharge limit (kW) for Automatik in a slot with an import limit."""
     allowed = _planned_import_kw(milp_plan)
     if allowed is None:
         return None
@@ -570,7 +483,6 @@ def _apply_control_overrides(
     setpoint: tuple[int, float, float],
     current_soc: float,
 ) -> tuple[int, float, float]:
-    """limits_only drops forced modes; island inverters never stay in Automatik."""
     from house_config.battery_control import BATTERY_CONTROL_LIMITS_ONLY
     from house_config.inverter import allows_automatik
 
@@ -585,7 +497,6 @@ def _apply_control_overrides(
             round(float(current_soc), 1),
         )
 
-    # Island inverter: never Automatik — map hold to standby (Entladesperre).
     if not allows_automatik(ac_connection) and mode == MODE_AUTOMATIK:
         mode, target_power, target_soc = (
             MODE_ENTLADESPERRE,
@@ -599,7 +510,6 @@ def _apply_control_overrides(
 def _ess_plan_for_battery(
     milp_plan: dict[str, float], battery_params: dict
 ) -> dict[str, float]:
-    """Plan values of this battery: merge ``milp_plan['ess'][id]`` over the plant plan."""
     if isinstance(milp_plan.get("ess"), dict):
         ess_id = str(battery_params.get("id") or "").strip()
         if ess_id and ess_id in milp_plan["ess"]:

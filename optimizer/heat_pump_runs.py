@@ -1,22 +1,4 @@
-"""Heat pump starts and run lengths per day, and the run state the Live plan needs (HeatControl).
-
-Design: internal doc heat-control-sg-ready § 8.7. A start is a closed slot whose measured mean
-power is above ``HP_RUN_THRESHOLD_KW`` after a slot below it (the definition of the reference
-plant check of 2026-12-11). Earnie's starts and the controller's own count alike: the measured
-power does not tell them apart, and the pulse limit is about the heat pump, not about Earnie.
-
-One entry per heat pump (plain dict, JSON-safe, kept by ``runtime_store.heat_pump_run_store``):
-
-- ``day``: calendar day (ISO) of the counted slots; ``starts``, ``run_slots`` (finished runs of
-  the day, in slots) and ``current_run_slots`` (the run still going at the last closed slot).
-- ``last_closed_on``: the last closed slot was a run slot.
-- ``running_now`` / ``run_started_at``: the heat pump's live power at the last cycle start, and
-  the cycle start at which the present run was first seen (the hold of § 8.7 is limited by it).
-- ``sent_target_c``: store target the last cycle sent (0 = none).
-
-A run that crosses midnight counts as a start on its first day; its length is booked on the day
-it ends.
-"""
+"""Heat pump starts and run lengths per day, and the run state the Live plan needs."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -24,12 +6,10 @@ from datetime import datetime
 from statistics import median
 from typing import Any
 
+# Mean kW of a closed slot
 HP_RUN_THRESHOLD_KW = 0.5
-"""Mean power of a closed slot [kW] above which the heat pump counts as running."""
 
 HOLD_MAX_MINUTES = 120.0
-"""Longest a started run holds the plan to its target (§ 8.7, item 1): a target the controller
-does not reach (hot-water priority, a wrong sensor) must not bind the plan for ever."""
 
 
 @dataclass(frozen=True)
@@ -56,7 +36,7 @@ class DaySummary:
 
 @dataclass(frozen=True)
 class PlanRunInputs:
-    """What the Live plan of one heat pump takes from the run state (§ 8.7, items 1 and 4)."""
+    """What the Live plan of one heat pump takes from the run state."""
 
     starts_today: int
     running_now: bool
@@ -89,11 +69,7 @@ def book_closed_slot(
     *,
     slot_end: datetime | None = None,
 ) -> tuple[dict[str, Any], DaySummary | None]:
-    """Book one closed slot; returns the updated entry and the summary of a day it closed.
-
-    Slots must come in time order; a slot of an earlier day than the entry's is an error.
-    ``slot_end`` (end of the closed slot) dates a run seen later but not yet closed.
-    """
+    """Book one closed slot; returns the updated entry and the summary of a day it closed."""
     if slot_minutes <= 0:
         raise ValueError(f"Slotdauer muss positiv sein ({slot_minutes:g} min).")
     closed: DaySummary | None = None
@@ -144,7 +120,7 @@ def day_summary(
 def mark_cycle_start(
     entry: dict[str, Any] | None, day: str, power_kw: float | None, now: datetime
 ) -> dict[str, Any]:
-    """Live power of the heat pump at the cycle start: whether it runs, since when."""
+    """Updated run entry (``running_now``, ``run_started_at``) at the cycle start."""
     current = dict(entry) if entry else new_entry(day)
     running = is_running(power_kw)
     if running and not current.get("running_now"):
@@ -162,13 +138,7 @@ def record_sent_target(entry: dict[str, Any] | None, day: str, target_c: float) 
 
 
 def plan_run_inputs(entry: dict[str, Any] | None, today: str, now: datetime) -> PlanRunInputs:
-    """Starts so far today, whether a run is going, and the target that run is held to.
-
-    A run seen at the cycle start but not yet in a closed slot (the slot is still open, or the
-    early start plans before it closes) is a start the closed slots lack. It counts for today
-    only if it lies in a slot of today: the slot after the last closed one (an early start at
-    23:59 plans the new day while the run started in the old day's last slot).
-    """
+    """Starts so far today, whether a run is going, and the target that run is held to."""
     if not entry:
         return PlanRunInputs(0, False, None, 0.0)
     running = bool(entry.get("running_now"))

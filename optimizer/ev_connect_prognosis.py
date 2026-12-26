@@ -1,7 +1,4 @@
-"""EV connect / coming-back prognosis phases (unplugged + forecast_when_absent).
-
-See internal doc ev-return-prognosis.
-"""
+"""Connect prognosis of an unplugged EV."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -16,7 +13,6 @@ from optimizer.charging_schedule import (
 )
 from optimizer.charging_urgent import latest_start_datetime
 
-# Extra connect buffer after last possible charge start (late return prognosis).
 LATE_RETURN_CONNECT_BUFFER_H = 1.0
 
 PHASE_OPEN_CYCLE = "open_cycle"
@@ -41,7 +37,6 @@ class ConnectPrognosis:
 
 
 def _today_connect_slot_missed(horizon_start: datetime, consumer: dict) -> bool:
-    """True when today's config car_available_from_hour is already before now."""
     today_from = _window_start_for_day(
         consumer, horizon_start.date(), reference=horizon_start
     )
@@ -57,10 +52,7 @@ def late_return_available_from(
     target_kwh: float,
     max_kw: float,
 ) -> datetime | None:
-    """
-    After a missed config connect slot (or next arrival after ReadyAt), use
-    ReadyAt − charge duration − 1h as internal available_from (clamped to now).
-    """
+    """Internal ``available_from`` after a missed connect time."""
     if scheduled_from is None:
         return None
     if scheduled_from <= horizon_start:
@@ -80,7 +72,6 @@ def _absent_availability_for_day_offset(
     day_offset: int,
     ready_raw: str | float | None,
 ) -> datetime | None:
-    """One (0, -1) day-offset candidate for overnight-open detection."""
     day = horizon_start.date() + timedelta(days=day_offset)
     window_start = _window_start_for_day(consumer, day, reference=horizon_start)
     if window_start is None or window_start > horizon_start:
@@ -100,9 +91,6 @@ def _absent_availability_for_day_offset(
     )
     if today_from is not None and horizon_start >= today_from:
         return None
-    # FertigUm parsed from yesterday's window_start can push the overnight
-    # deadline into daytime (e.g. "Morgen, 11:00" → 11:00). Only treat the
-    # overnight cycle as still open before the *config* ready_by.
     config_deadline = charging_deadline_after(window_start, consumer)
     if config_deadline is not None and horizon_start >= config_deadline:
         return None
@@ -113,7 +101,6 @@ def _open_cycle_keeps_available_now(
     horizon_start: datetime,
     open_cycle_deadline: datetime | None,
 ) -> bool:
-    """Brief same-day unplug before FertigUm keeps available_from=now."""
     from optimizer.charging_session import deadline_reached
 
     if open_cycle_deadline is None:
@@ -130,12 +117,7 @@ def resolve_absent_availability(
     ready_raw: str | float | None = None,
     open_cycle_deadline: datetime | None = None,
 ) -> datetime | None:
-    """
-    Baseline connect time when unplugged (no ReadyAt rewrite).
-
-    After today's connect slot passes, returns the next ``car_available_from_hour``.
-    Callers should prefer ``resolve_connect_prognosis`` for full late-return handling.
-    """
+    """Connect time when unplugged."""
     if _open_cycle_keeps_available_now(horizon_start, open_cycle_deadline):
         return horizon_start
     for day_offset in (0, -1):
@@ -153,7 +135,7 @@ def resolve_ready_at(
     *,
     ready_raw: str | float | None = None,
 ) -> tuple[datetime | None, str | None]:
-    """Live FertigUm, else config ready_by after horizon; else (None, None)."""
+    """``(ready_at, source)``; ``(None, None)`` without one."""
     live = parse_loxone_ready_by_time(ready_raw, horizon_start)
     if live is not None and live > horizon_start:
         return live, READY_AT_LIVE
@@ -214,12 +196,10 @@ def _scheduled_connect_phase(
     available_from: datetime,
     scheduled_from: datetime,
 ) -> str:
-    """Phase of a scheduled connect: before arrival, or late return when shifted."""
     missed = _today_connect_slot_missed(horizon_start, consumer)
     if not missed and available_from == scheduled_from and scheduled_from > horizon_start:
         return PHASE_BEFORE_ARRIVAL
     if available_from == scheduled_from and scheduled_from <= horizon_start:
-        # scheduled already "now" from overnight-style baseline (should be rare here)
         return PHASE_BEFORE_ARRIVAL
     return PHASE_LATE_RETURN
 
@@ -233,11 +213,7 @@ def resolve_connect_prognosis(
     target_kwh: float,
     max_kw: float,
 ) -> ConnectPrognosis:
-    """
-    Single connect-phase resolver for Loxone and config absent paths.
-
-    Requires ``target_kwh > 0`` and ``max_kw > 0`` for late-return math.
-    """
+    """Connect prognosis of an EV."""
     if target_kwh is None or float(target_kwh) <= 0:
         return _inactive("kein Ladeziel")
     if max_kw is None or float(max_kw) <= 0:

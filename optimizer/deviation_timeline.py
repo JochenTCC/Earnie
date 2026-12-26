@@ -1,4 +1,4 @@
-"""Soll/Ist-Abweichungen entlang der Chart-Historie (Epic Soll-Ist P2)."""
+"""Soll/Ist-Abweichungen entlang der Chart-Historie."""
 from __future__ import annotations
 
 import logging
@@ -36,12 +36,7 @@ def build_slot_deviation_series(
     rules_doc: dict[str, Any] | None = None,
     closed_by_interval: dict[datetime, dict[str, Any]] | None = None,
 ) -> tuple[tuple[DeviationEvent, ...], ...]:
-    """Pro Slot eine Event-Tuple; nur SLOT_PRESENT mit Log-Eintrag wird ausgewertet.
-
-    Prefer ``closed_by_interval`` built from the full replay entry list. Indexing only
-    ``by_slot.values()`` drops ``closed_interval`` blocks carried on overwritten
-    same-slot entries (false battery forced-mode errors).
-    """
+    """Pro Slot ein Tuple von Events."""
     from runtime_store.history_timeline import SLOT_PRESENT
     from runtime_store.slot_ist_powers import index_closed_intervals_by_start
 

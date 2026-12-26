@@ -1,7 +1,4 @@
-"""Physical standby_backup powerstation planning (2.7.h).
-
-Virtual floors are intentionally unsupported (savings study / backlog go/no-go).
-"""
+"""Physical standby_backup powerstation planning."""
 from __future__ import annotations
 
 import logging
@@ -25,7 +22,6 @@ SOURCE_BATTERY = 1
 
 
 def _appliance_continuous_kw(app: dict | None) -> float:
-    """Resolve continuous kW from appliance or consumer-shaped dict."""
     if not isinstance(app, dict):
         return 0.0
     raw = app.get("default_power_kw")
@@ -51,13 +47,11 @@ def attached_load_kw(ps: dict, appliances_by_id: dict[str, dict] | None = None) 
     if total > 0.0:
         return total
     if ids:
-        # Attached ids present but no usable power — do not invent a sizing load.
         logger.warning(
             "standby attached consumers %s have no default/nominal power_kw; load_kw=0",
             ids,
         )
         return 0.0
-    # No attached consumers: sizing hint from pack charge power.
     return max(0.05, float(ps.get("battery_max_charge_power_kw") or 0.15) * 0.25)
 
 
@@ -67,7 +61,7 @@ def reserve_target_kwh_for_standby(
     expensive_hours: float,
     capacity_kwh: float,
 ) -> float:
-    """Reserve sizing: power × expensive hours, capped by pack capacity."""
+    """Reserve target (kWh) of a standby pack."""
     raw = max(0.0, float(load_kw)) * max(0.0, float(expensive_hours))
     cap = max(0.0, float(capacity_kwh))
     if cap > 0.0:
@@ -76,7 +70,6 @@ def reserve_target_kwh_for_standby(
 
 
 def _hk_limits_from_powerstation(ps: dict) -> dict[str, Any]:
-    """Optimizer-shaped limit fields + ``limits_from_live`` for resolve."""
     return {
         "id": str(ps.get("id") or "").strip(),
         "max_charge_power_kw": float(
@@ -110,7 +103,6 @@ def _appliances_by_id(appliances: list[dict] | None) -> dict[str, dict]:
 
 
 def _physical_standby_id(ps: Any) -> str | None:
-    """Id of a physical ``standby_backup`` powerstation; None (virtual logged) otherwise."""
     if not isinstance(ps, dict) or not is_powerstation(ps):
         return None
     role = str(ps.get("role") or "").strip().lower()
@@ -133,7 +125,6 @@ def _physical_standby_id(ps: Any) -> str | None:
 def _scoped_ess_telemetry(
     ps_id: str, telemetry: dict[str, Any] | None
 ) -> dict[str, Any] | None:
-    """Entity-scoped live limit gets of one powerstation (never plant-flat house values)."""
     from ehal.ess_fields import ess_field
 
     if not isinstance(telemetry, dict):
@@ -161,7 +152,6 @@ def _standby_pack(
 
     load_kw = attached_load_kw(ps, apps_by_id)
     hk = _hk_limits_from_powerstation(ps)
-    # Powerstations: only entity-scoped live gets (never plant-flat house values).
     scoped = _scoped_ess_telemetry(ps_id, telemetry)
     effective = apply_effective_ess_limits(hk, telemetry=scoped)
     return {
@@ -185,10 +175,7 @@ def collect_standby_packs(
     appliances: list[dict] | None = None,
     telemetry: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
-    """Physical ``role: standby_backup`` packs only; virtual is skipped.
-
-    Charge/SOC caps use the same HK ∩ live resolve as house ESS (2.7.j).
-    """
+    """Physical ``role: standby_backup`` packs only."""
     items = _powerstation_items(powerstations)
     apps_by_id = _appliances_by_id(appliances)
     out: list[dict[str, Any]] = []
@@ -217,10 +204,7 @@ def plan_standby_horizon(
     current_soc_by_id: dict[str, float] | None = None,
     dt_h: float = DEFAULT_DT_H,
 ) -> dict[str, dict[str, Any]]:
-    """Per pack: MILP binary island schedule + charge kW series.
-
-    Returns ``{ps_id: {source_select: list[int], charge_kw: list[float], …}}``.
-    """
+    """Island schedule and charge power (kW) per pack."""
     validate_dt_h(dt_h)
     horizon = len(matrix)
     if horizon < 1 or not packs:
@@ -305,7 +289,6 @@ def _solve_one_pack(
 
 
 def _grid_only_plan(horizon: int, load_kw: float) -> dict[str, Any]:
-    """Plan without islanding or charging (grid pass-through for every slot)."""
     return {
         "source_select": [SOURCE_GRID] * horizon,
         "charge_kw": [0.0] * horizon,
@@ -323,7 +306,6 @@ def _build_standby_problem(
     energy_bounds: tuple[float, float, float],
     dt_h: float,
 ):
-    """Standby MILP; returns ``(problem, island_vars, charge_vars)``."""
     horizon = len(matrix)
     e_min, e_max, e0 = energy_bounds
     prob = pulp.LpProblem(f"standby_{ps_id}", pulp.LpMinimize)
@@ -339,14 +321,11 @@ def _build_standby_problem(
     prices = [_slot_price_buy(matrix[t]) for t in range(horizon)]
 
     for t in range(horizon):
-        # Charge only in grid pass-through; discharge = load when island.
         prob += p_charge[t] <= max_charge * (1 - island[t])
         prev = e0 if t == 0 else e_batt[t - 1]
         discharge = load_kw * island[t]
         prob += e_batt[t] == prev + (p_charge[t] * eta - discharge / eta) * dt_h
 
-    # Cost: grid energy for attached load when not islanding + charging energy.
-    # Prefer islanding expensive slots (high price × load when island=0).
     prob += pulp.lpSum(
         prices[t] * load_kw * (1 - island[t]) * dt_h
         + prices[t] * p_charge[t] * dt_h
@@ -358,7 +337,6 @@ def _build_standby_problem(
 def _slot_relief_and_charge_kw(
     plans: dict[str, dict[str, Any]], t: int
 ) -> tuple[float, float]:
-    """Slot ``t``: attached load served by islanding packs, charge of pass-through packs."""
     relief = 0.0
     charge_kw = 0.0
     for plan in plans.values():
@@ -379,12 +357,7 @@ def apply_standby_load_relief(
     matrix: list[dict[str, Any]],
     plans: dict[str, dict[str, Any]],
 ) -> list[dict[str, Any]]:
-    """Adjust house ``expected_p_act`` for standby island/charge (copy).
-
-    - Island (battery source): subtract attached ``load_kw`` (served by the pack).
-    - Grid pass-through with planned ``charge_kw``: add that charge so the house
-      MILP covers it from grid buy and/or house-battery discharge.
-    """
+    """Adjust house ``expected_p_act`` for standby island/charge (copy)."""
     if not plans or not matrix:
         return matrix
     out = [dict(row) for row in matrix]
@@ -415,7 +388,6 @@ def live_source_and_charge(
         if slot < len(selects):
             sources[ps_id] = int(selects[slot])
         if slot < len(chg):
-            # Only charge in grid pass-through
             if sources.get(ps_id, SOURCE_GRID) == SOURCE_GRID:
                 charges[ps_id] = max(0.0, float(chg[slot]))
             else:
@@ -426,7 +398,6 @@ def live_source_and_charge(
 def _slot_charge_discharge_kw(
     plan: dict[str, Any], selects: list, slot_index: int
 ) -> tuple[float, float]:
-    """(charge kW, discharge kW) of one pack in ``slot_index``; discharge = load when island."""
     charges = plan.get("charge_kw") or []
     island = int(selects[slot_index]) == SOURCE_BATTERY
     load_kw = max(0.0, float(plan.get("load_kw") or 0.0))
@@ -447,7 +418,6 @@ def _advanced_standby_soc(
     slot_index: int,
     dt_h: float,
 ) -> float | None:
-    """SoC after ``slot_index``; None when the pack has no capacity or the plan no slot."""
     capacity = max(0.0, float(pack.get("capacity_kwh") or 0.0))
     if capacity <= 1e-9:
         return None
@@ -474,11 +444,7 @@ def advance_physical_standby_soc_after_slot(
     slot_index: int,
     dt_h: float,
 ) -> None:
-    """Advance Chart1 physical standby SoC one slot from the standby plan.
-
-    Energy balance mirrors ``_solve_one_pack``:
-    ``E[t] = E[t-1] + (charge·η − discharge/η)·dt`` with discharge = load when island.
-    """
+    """Advance Chart1 physical standby SoC one slot from the standby plan."""
     validate_dt_h(dt_h)
     if not plans or not soc_by_ess:
         return

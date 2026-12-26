@@ -92,7 +92,6 @@ def apply_appliance_schedules_to_matrix(
 
 
 def _schedule_run(entry: Mapping[str, Any]) -> tuple[datetime, float, float] | None:
-    """(Start, kW, Laufzeit h) eines Plans; None ohne Start oder ohne Leistung/Laufzeit."""
     start_raw = entry.get("start_at")
     if not start_raw:
         return None
@@ -183,12 +182,7 @@ def apply_appliance_schedules_to_chart_rows(
     chart_rows: list[dict[str, Any]],
     schedules: dict[str, dict[str, Any]] | None = None,
 ) -> None:
-    """
-    Zeigt geplante manuelle Geräte als eigene Flex-Spuren (nicht in Grundlast).
-
-    Physik (Netzbezug vor dem Aufruf) bleibt unverändert; nur die Darstellung wird
-    aufgeteilt wie bei Sofort-Laden.
-    """
+    """Zeigt geplante manuelle Geräte als eigene Flex-Spuren (nicht in Grundlast)."""
     if not chart_rows:
         return
     if schedules is None:

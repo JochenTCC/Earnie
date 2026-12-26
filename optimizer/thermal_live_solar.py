@@ -1,4 +1,4 @@
-"""Live collector solar heat input for the store plan (split from thermal_live_store)."""
+"""Live collector solar heat input for the store plan."""
 from __future__ import annotations
 
 import logging
@@ -26,14 +26,7 @@ def resolve_live_collector_solar_kw(
     *,
     start: datetime | None = None,
 ) -> tuple[list[float], str]:
-    """Hourly collector heat into the store (kW_th ≈ kWh per hour) for Live, plus source.
-
-    Open-Meteo forecast irradiance on the collector surface (ThermalHorizon P3).
-    If the forecast fails: last full archive year at the same DOY/hour, with a
-    warning and source ``fallback_archive_year`` (owner decision 2026-10-15).
-    Zeros when ``solar_thermal_area_m2`` is not configured. Raises if area > 0
-    but lat/lon cannot be resolved.
-    """
+    """Hourly collector heat into the store (kW_th ≈ kWh per hour) for Live, plus source."""
     if horizon < 1:
         raise ValueError("horizon muss mindestens 1 sein")
     area_m2 = float(thermal.get("solar_thermal_area_m2", 0.0) or 0.0)
@@ -82,7 +75,6 @@ def resolve_live_collector_solar_kw(
             live._archive_year_collector_solar_kw(profile, surface, area_m2, start_dt, horizon),
             SOLAR_SOURCE_ARCHIVE_FALLBACK,
         )
-    # Same conversion and rounding as the archive bundle (thermal_kwh_at).
     return (
         [round(irradiance_wm2_to_thermal_kwh(value, area_m2), 6) for value in wm2],
         SOLAR_SOURCE_FORECAST,
@@ -111,7 +103,6 @@ def _archive_year_collector_solar_kw(
     start_dt: datetime,
     horizon: int,
 ) -> list[float]:
-    """Last full archive year at the same DOY/hour (pre-P3 behaviour, now fallback only)."""
     from data.modeled_climate import ModeledClimateContext
     from data.open_meteo_solar_archive import last_full_archive_year
 

@@ -6,13 +6,11 @@ from runtime_store.planning_clock import planning_now
 
 QUARTER_HOUR_MINUTES = 15
 QUARTER_HOUR_SECONDS = QUARTER_HOUR_MINUTES * 60
-# Wartezeit app.py auf main.py pro Viertelstunden-Slot: 15 s, dann ggf. 15 s Grace, danach Fallback.
 APP_MAIN_SYNC_INITIAL_WAIT_SECONDS = 15
 APP_MAIN_SYNC_EXTRA_GRACE_SECONDS = 15
 APP_MAIN_SYNC_MAX_WAIT_SECONDS = (
     APP_MAIN_SYNC_INITIAL_WAIT_SECONDS + APP_MAIN_SYNC_EXTRA_GRACE_SECONDS
 )
-# Persistierter Cockpit-Snapshot: Anzeige ohne main.py bis zu dieser Altersschwelle.
 PERSISTED_DISPLAY_MAX_AGE_SECONDS = 3600
 # Legacy-Namen (Doku/Kompatibilität)
 APP_REFRESH_DELAY_SECONDS = APP_MAIN_SYNC_INITIAL_WAIT_SECONDS
@@ -43,7 +41,7 @@ def quarter_hour_slot_start(now: datetime | None = None) -> datetime:
 
 
 def quarter_hour_slot_key(now: datetime | None = None) -> str:
-    """Eindeutiger Schlüssel für den aktuellen 15-Minuten-Slot (z. B. '2026-06-21T10:15')."""
+    """Eindeutiger Schlüssel für den aktuellen 15-Minuten-Slot."""
     return quarter_hour_slot_start(now).strftime("%Y-%m-%dT%H:%M")
 
 
@@ -67,7 +65,7 @@ def seconds_until_main_py_sync_ready(
 
 
 def seconds_until_app_refresh_ready(now: datetime | None = None) -> float:
-    """Alias für Countdown: verbleibende Sync-Wartezeit ohne run_state (Legacy-Name)."""
+    """Verbleibende Sync-Wartezeit (s) ohne run_state (Legacy-Name)."""
     return seconds_until_main_py_sync_ready(None, now)
 
 
@@ -120,7 +118,7 @@ def snapshot_age_seconds(
     completed_at: str | None,
     now: datetime | None = None,
 ) -> float | None:
-    """Alter eines Snapshots in Sekunden; None wenn Zeitstempel fehlt/ungültig."""
+    """Alter eines Snapshots in Sekunden; None ohne gültigen Zeitstempel."""
     if not completed_at:
         return None
     try:
@@ -138,15 +136,7 @@ def live_simulation_readiness(
     persisted_completed_at: str | None = None,
     daemon_alive: bool | None = None,
 ) -> tuple[bool, str, int, int, bool]:
-    """
-    Steuert, wann app.py den Cockpit-Snapshot anzeigen darf.
-
-    Rückgabe: (bereit, grund, ui_retry_sekunden, sync_warte_sekunden, persisted_fresh)
-    grund: main_synced | wait_main | main_down — kein automatischer UI-MILP-Fallback mehr.
-
-    When the sync window has expired but ``daemon_alive`` is True (main.lock / PID),
-    stay in ``wait_main`` so the UI does not claim main.py is inactive mid-cycle.
-    """
+    """``(bereit, grund, ui_retry_s, sync_wait_s, persisted_fresh)``; grund: main_synced, wait_main, main_down."""
     display_ts = persisted_completed_at or main_completed_at
     persisted_fresh = is_persisted_display_fresh(display_ts, now)
 

@@ -1,8 +1,4 @@
-"""Powerstation setpoint writes of the live cycle (Pattern-B ``ess.{slug}.set_*`` fields).
-
-Split out of ``optimizer.powerstation_live`` (still re-exported there, incl. the shared
-``_last_powerstation_sent`` dict).
-"""
+"""Powerstation setpoint writes of the live cycle (Pattern-B ``ess.{slug}.set_*`` fields)."""
 from __future__ import annotations
 
 import logging
@@ -16,21 +12,16 @@ logger = logging.getLogger("optimizer.powerstation_live")
 
 
 def _facade():
-    """``optimizer.powerstation_live``: tests patch ``_planning_powerstations`` and
-    ``_resolve_marker`` there, so the writers here look both up through it."""
+    # Patch point: optimizer.powerstation_live.
     from optimizer import powerstation_live
 
     return powerstation_live
 
 
 def _planning_powerstations() -> list[dict]:
-    """Planning powerstations, looked up through ``optimizer.powerstation_live``."""
     return _facade()._planning_powerstations()
 
 
-# Last written powerstation Merker values for Loxone status.json, keyed by
-# Pattern-B ``ess.{slug}.{kind}`` (incl. Quellenwahl). Never a flat house limit /
-# mode key — those belong to the house battery.
 _last_powerstation_sent: dict[str, float] = {}
 
 
@@ -39,7 +30,6 @@ def last_powerstation_sent() -> dict[str, float]:
 
 
 def _status_key(field_key: str, kind: str) -> str:
-    """Key under which a written powerstation value appears in ``status.json``."""
     from ehal.ess_fields import parse_ess_entity_scoped
 
     if parse_ess_entity_scoped(field_key):
@@ -48,7 +38,6 @@ def _status_key(field_key: str, kind: str) -> str:
 
 
 def _physical_powerstation_ids() -> list[str]:
-    """Ids of non-virtual powerstations (charge refresh targets)."""
     from house_config.powerstation import is_virtual_powerstation
 
     ids: list[str] = []
@@ -62,7 +51,6 @@ def _physical_powerstation_ids() -> list[str]:
 
 
 def _standby_backup_physical_ids() -> list[str]:
-    """Ids of physical ``standby_backup`` packs (source_select refresh targets)."""
     from house_config.powerstation import (
         BACKING_PHYSICAL,
         ROLE_STANDBY_BACKUP,
@@ -87,11 +75,7 @@ def cycle_powerstation_charge_kw(
     reserve_charges: dict[str, float],
     standby_charges: dict[str, float],
 ) -> dict[str, float]:
-    """Charge kW for every physical PS with a charge binding (idle → 0).
-
-    Ensures sticky Loxone Merkers are refreshed every optimize cycle, not only
-    when a reserve/standby plan is active.
-    """
+    """Charge kW for every physical PS with a charge binding (idle → 0)."""
     out: dict[str, float] = {}
     for ps_id in _physical_powerstation_ids():
         if _binding_for_ps(ps_id, "set_ess_charge_power_limit"):
@@ -125,7 +109,6 @@ def cycle_standby_source_selects(
 
 
 def _binding_for_ps(ps_id: str, kind: str) -> str:
-    """Resolve Merker/entity or qid from planning powerstation ehal_bindings (Q8)."""
     from ehal.ess_fields import binding_address, ess_field
     from ehal.qualified_ids import qualified_battery_id
 
@@ -149,7 +132,6 @@ def _binding_for_ps(ps_id: str, kind: str) -> str:
 
 
 def _resolve_marker(field_key: str) -> tuple[str, str]:
-    """Return (ehal_kind, merker_name) for a flat or Pattern-B field key."""
     from ehal.ess_fields import ess_field_kind, parse_ess_entity_scoped
 
     parsed = parse_ess_entity_scoped(field_key)
@@ -170,7 +152,6 @@ def _utc_ts() -> str:
 
 
 def _write_error_kinds(field_keys: list[str]) -> list[str]:
-    """Map Pattern-B / flat keys to plant-flat kinds (write_error.schema enum)."""
     from ehal.ess_fields import ess_field_kind, parse_ess_entity_scoped
 
     kinds: list[str] = []
@@ -190,7 +171,6 @@ def _persist_ps_write_error(
     failed_fields: list[str],
     message: str,
 ) -> None:
-    """Persist missing-binding / write failures for powerstation setpoints."""
     kinds = _write_error_kinds(failed_fields)
     if not kinds:
         return
@@ -219,7 +199,6 @@ def _ha_remap_powerstation_fields(
     fields: dict[str, float],
     entities: dict[str, str],
 ) -> tuple[dict[str, float], list[str]]:
-    """Map Pattern-B keys to HA entities; no plant-flat fallback."""
     remapped: dict[str, float] = {}
     missing: list[str] = []
     for key, value in fields.items():
@@ -256,7 +235,6 @@ def _write_powerstation_ha(fields: dict[str, float], ehal_live: Any) -> list:
 
 
 def _loxone_ps_wire_value(kind: str, value_w: float) -> float:
-    """EHAL W / mode → Loxone Merker number (kW for power fields)."""
     from ehal.field_registry import require_loxone_write
 
     if kind in (
@@ -302,7 +280,6 @@ def _write_powerstation_loxone(fields: dict[str, float]) -> list:
 
 
 def _write_powerstation_fields(fields: dict[str, float]) -> list:
-    """Write Pattern-B ESS fields; return Loxone write records (empty on HA/skip)."""
     if not fields:
         return []
     try:
@@ -327,11 +304,7 @@ def build_cycle_powerstation_fields(
     charge_kw_by_id: dict[str, float],
     source_by_id: dict[str, int] | None = None,
 ) -> dict[str, float]:
-    """All mapped ``ess.{slug}.set_*`` for physical packs (idle defaults).
-
-    Charge from ``charge_kw_by_id`` (kW); discharge/active → 0 W; mode → 0;
-    source_select from ``source_by_id`` (default grid). Unmapped kinds omitted.
-    """
+    """All mapped ``ess.{slug}.set_*`` for physical packs (idle defaults)."""
     sources = source_by_id or {}
     ids: set[str] = set(_physical_powerstation_ids())
     ids.update(str(k).strip() for k in (charge_kw_by_id or {}) if str(k).strip())
@@ -351,7 +324,6 @@ def _add_mapped_ps_fields(
     charge_w: float,
     sources: dict[str, int],
 ) -> None:
-    """Idle setpoints of one pack for each mapped ``set_*`` kind (in write order)."""
     from ehal.ess_fields import ess_field
 
     if _binding_for_ps(ps_id, "set_ess_charge_power_limit"):
@@ -389,7 +361,7 @@ def write_cycle_powerstation_setpoints(
     charge_kw_by_id: dict[str, float],
     source_by_id: dict[str, int] | None = None,
 ) -> list:
-    """Refresh every mapped PS ``set_*`` Merker; return Loxone write records."""
+    """Refresh every mapped PS ``set_*`` Merker."""
     fields = build_cycle_powerstation_fields(charge_kw_by_id, source_by_id)
     if fields:
         logger.info(

@@ -1,19 +1,4 @@
-"""The building as a store (HeatControl P6): comfort band, capacity and charge rate.
-
-Design: internal doc heat-control-sg-ready § 8.8. Shared by the Szenarien-Explorer
-(``optimizer.hp_store``) and Live (``optimizer.thermal_live_building``); the level itself is
-``optimizer.thermal_store_model.add_building_level``.
-
-- **Comfort band** (O3, decided 2026-12-15): ``comfort_below_k`` / ``comfort_above_k`` around
-  ``target_temp_c`` in the house's ``thermal`` block, constant over the day. Both 0 (the
-  default): no building level, everything as before.
-- **Participating rooms:** ``comfort_area_share`` of the living area takes part; capacity,
-  envelope loss, need and charge rate scale with it, the time constant ``C / H`` does not.
-- **Charge rate** (decided 2026-12-15): the heat into the participating rooms is capped by the
-  heat pump's heat power (input power × COP) × the share: the emitters are sized for that load.
-  ``building_charge_max_kw`` is the one place of the rule, so a tighter rate (a study, a later
-  calibration from the room sensor) replaces this function only.
-"""
+"""The building as a store."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -70,13 +55,13 @@ def building_capacity_kwh_per_k(thermal: dict, band: ComfortBand) -> float:
 
 
 def building_charge_max_kw(heat_power_kw: float, band: ComfortBand) -> float:
-    """Most heat [kW] the emitters put into the participating rooms: the heat pump's heat power."""
+    """Most heat [kW] the emitters put into the participating rooms."""
     return max(0.0, float(heat_power_kw)) * band.area_share
 
 
 def building_leak_per_slot(heat_loss_kw_per_k: float, capacity_kwh_per_k: float, dt_h: float,
                            band: ComfortBand) -> float:
-    """Leak per slot of the participating rooms: Δt × H × share / C (C is already scaled)."""
+    """Leak per slot of the participating rooms."""
     if heat_loss_kw_per_k <= 0.0:
         raise ValueError(
             "Gebäude als Speicher braucht den Wärmeverlust des Hauses H > 0 "

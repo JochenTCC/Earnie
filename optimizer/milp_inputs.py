@@ -1,8 +1,4 @@
-"""Eingabe-Auflösung und trivialer Fast Path für die MILP-Fenster.
-
-Ausgelagert aus `optimizer/milp.py` (Dateigrößen-Limit). Die Namen werden in
-`optimizer/milp.py` re-exportiert, damit Aufrufer und Tests stabil bleiben.
-"""
+"""Eingaben eines Solve-Fensters."""
 from __future__ import annotations
 
 import logging
@@ -42,7 +38,7 @@ _FALLBACK_SCHEDULE_SLOT = {
 
 
 def milp_trivial_fast_path_enabled() -> bool:
-    """Env gate: unset/1 = on; 0/false/off/no = always solve (A/B baseline)."""
+    """Env ``EARNIE_MILP_TRIVIAL_FAST_PATH``: on by default; ``0``, ``false``, ``off``, ``no``: off."""
     raw = os.environ.get(ENV_MILP_TRIVIAL_FAST_PATH)
     if raw is None or str(raw).strip() == "":
         return True
@@ -53,7 +49,7 @@ def is_trivial_milp_window(
     battery_params: dict,
     remaining_kwh: dict[str, float] | None,
 ) -> bool:
-    """True when no battery capacity and no remaining flex energy to schedule."""
+    """True when there is nothing to schedule."""
     capacity = float(battery_params.get("battery_capacity_kwh", 0.0) or 0.0)
     if capacity > 0.0:
         return False
@@ -62,7 +58,7 @@ def is_trivial_milp_window(
 
 
 def trivial_horizon_schedule(n: int) -> list[dict[str, Any]]:
-    """Automatik / empty-flex slots — no solver (2.3.c.1 trivial window)."""
+    """Schedule slots of a trivial window."""
     if n < 0:
         raise ValueError(f"trivial schedule length must be >= 0 (got {n})")
     return [dict(_FALLBACK_SCHEDULE_SLOT) for _ in range(n)]
@@ -75,10 +71,6 @@ def _try_trivial_milp_skip(
     consumer_remaining_kwh: dict[str, float] | None,
     spa_remaining_kwh: float | None,
 ) -> dict[str, float] | None:
-    """
-    If trivial fast path applies, return resolved remaining; else None.
-    Caller must not invoke the solver when this returns a dict.
-    """
     if not matrix or not milp_trivial_fast_path_enabled():
         return None
     active = _active_consumers(consumers)
@@ -92,7 +84,6 @@ def _try_trivial_milp_skip(
 
 
 def _day_indices(matrix: list[dict[str, Any]], horizon: int) -> list[int]:
-    """Stunden im Planungshorizont, die zum selben Kalendertag wie t=0 gehören."""
     ref_date = matrix[0].get("date")
     if ref_date is None:
         return list(range(horizon))
@@ -129,13 +120,11 @@ def _resolve_thermal_flex_contexts(
 ) -> dict[str, dict]:
     if thermal_flex_contexts is not None:
         return thermal_flex_contexts
-    # A rod beside a fuel source is the only thermal consumer of a gas house; it needs its store.
     if not any(
         is_thermal_flex_consumer(consumer) or is_heating_rod_consumer(consumer)
         for consumer in consumers
     ):
         return {}
-    # SE: the scenario's profile and climate (``planning_scenario_scope``); Live otherwise.
     settings = planning_runtime_settings()
     profile = settings.get("_house_profile")
     if not profile:
@@ -157,12 +146,6 @@ def _resolve_thermal_flex_contexts(
 
 @dataclass
 class _MilpInputs:
-    """Aufgelöste Eingaben eines Solve-Fensters (Verbraucher, Indizes, Kontexte).
-
-    ``book_indices``: explicit ``flex_indices`` (SE book slice) — hard allow-list
-    for every flex consumer, deadline consumers included; ``None`` without one.
-    """
-
     active: list
     remaining: dict[str, float]
     horizon: int
@@ -189,7 +172,6 @@ def _prepare_milp_inputs(
     *,
     dt_h: float,
 ) -> _MilpInputs:
-    """Restmengen, Planungsindizes, Filter und die Aufteilung E-Auto-Preset/MILP."""
     dt_h = validate_dt_h(dt_h)
     active = _active_consumers(consumers)
     remaining = _remaining_kwh_by_consumer(active, consumer_remaining_kwh, spa_remaining_kwh)

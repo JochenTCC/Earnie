@@ -1,9 +1,7 @@
 """MILP-Optimierung für Batterie und flexible Verbraucher.
 
-Import facade: model build and solve live in ``optimizer.milp_model`` and are re-exported
-here. ``_solve_milp_to_model`` and ``_try_trivial_milp_skip`` stay patch points on this
-module; patch any other moved name in ``optimizer.milp_model``
-(see ``.claude/rules/import-facades.md``).
+Import facade of ``optimizer.milp_model``. Patch points here: ``_solve_milp_to_model``,
+``_try_trivial_milp_skip``; patch any other moved name in the sibling.
 """
 from __future__ import annotations
 
@@ -95,29 +93,17 @@ from .milp_model import (  # noqa: F401  (re-exported; patch ``optimizer.milp._s
 logger = logging.getLogger(__name__)
 
 _AUTOMATIK_FALLBACK = (0, 0.0, 99.0, {}, {}, EMPTY_MILP_PLAN, {})
-# ``milp_plan`` key: heat pump id → store charge target °C, 0 = none (HeatControl P3).
 HEAT_STORAGE_TARGETS_KEY = "heat_storage_targets"
 HEAT_STORAGE_LEVELS_KEY = "heat_storage_levels"
-# ``milp_plan`` key: ids of the heat pumps in a forced charge now (HeatControl P5).
 HEAT_FORCED_CHARGE_KEY = "heat_forced_charge"
-# HeatControl P6: room offset per heat pump [K] and the planned building level.
 ROOM_OFFSETS_KEY = "room_offsets"
 BUILDING_LEVELS_KEY = "building_levels"
-# ``milp_plan`` key: ids of the consumers the plan runs over the whole Live window: heat
-# pumps (with or without a store), pools on their water band, heating rods. Their remaining
-# kWh is no today-only delivery for the MILP, so the savings baselines take the plan's
-# energy and window for them. Missing: no such consumer.
 HEAT_STORE_PLANNED_KEY = "heat_store_planned"
-# ``milp_plan`` key: the executed plan over the whole horizon (``extract_horizon_schedule``
-# slots), shown by Chart 1 and the savings forecast. Missing on the Automatik fallback
-# without an optimal solve: that cycle has no plan to show.
 HORIZON_SCHEDULE_KEY = "horizon_schedule"
 
 
 @dataclass
 class _OptimizerControls:
-    """Loxone-Stellgrößen plus die daraus abgeleiteten Verbraucher-Maps."""
-
     mode: int
     target_power: float
     target_soc: float
@@ -133,11 +119,6 @@ def _extract_optimizer_controls_from_model(
     current_soc: float,
     battery_params: dict,
 ) -> _OptimizerControls:
-    """Modus/Leistung/SoC für t=0 inkl. E-Auto-Preset-Leistung außerhalb des MILP.
-
-    With several house batteries the controls refer to the plant (``plant_soc_view``) and
-    ``milp_plan["planned_soc_by_ess"]`` holds each battery's planned SoC at the end of slot 0.
-    """
     milp_plan = _extract_milp_plan(model)
     current_soc, battery_params = plant_soc_view(model, current_soc, battery_params)
     planned_by_ess = _planned_soc_by_ess_at(model, 0)
@@ -168,10 +149,6 @@ def _extract_optimizer_controls_from_model(
 
 
 def _warn_import_cap_not_planned(import_caps: ImportCaps | None, reason: str, mode: str) -> None:
-    """Automatik and the trivial window plan nothing, so an import cap is not held by a plan.
-
-    Observe mode never holds the cap, so there is nothing to warn about.
-    """
     if import_caps is None or mode == MODE_OBSERVE:
         return
     limit = next(value for value in import_caps.limits_kw if value is not None)
@@ -185,7 +162,6 @@ def _with_not_planned_report(
     reason: str,
     mode: str,
 ) -> tuple:
-    """Automatik or trivial result; with a cap its plan says the cap was not planned."""
     if import_caps is None:
         return result
     plan = dict(result[5])
@@ -200,12 +176,7 @@ def shadow_import_cap_report(
     solve_args: dict[str, Any],
     fallback_k_push: float,
 ) -> dict[str, Any]:
-    """Observe mode (max-power plan P6d, decision O2): solve the same inputs again under the cap.
-
-    ``solve_args`` are the keyword arguments of ``_solve_milp_to_model`` that gave
-    ``executed_model`` (without ``import_caps``). The second plan is never executed; it only gives
-    the report. If it does not solve, the executed plan stands and the report says so.
-    """
+    """Import cap report in observe mode."""
     shadow = _solve_milp_to_model(**{**solve_args, "verbose": False}, import_caps=import_caps)
     if shadow is None:
         logger.warning(
@@ -221,10 +192,6 @@ def shadow_import_cap_report(
 def _trivial_optimizer_result(current_soc: float, n_slots: int) -> (
     tuple[int, float, float, dict[str, float], dict[str, int], dict[str, float], dict[str, dict]]
 ):
-    """Automatik-Stellgrößen des trivialen Fensters (kein Solve, SoC bleibt stehen).
-
-    The trivial window is a plan (Automatik, no flex) and carries it over the horizon.
-    """
     return (
         0,
         0.0,
@@ -264,14 +231,10 @@ def milp_optimizer(
     import_caps: ImportCaps | None = None,
     import_cap_observe: bool = False,
 ) -> tuple[int, float, float, dict[str, float], dict[str, int], dict[str, float], dict[str, dict]]:
-    """
-    Berechnet den optimalen Betriebsmodus und die Ziel-Leistung für den Loxone Miniserver.
-    Optimiert Batterie und alle konfigurierten flexible_consumers gemeinsam per MILP.
-    Rückgabe: (mode, target_power, target_soc, {consumer_id: leistung_kw},
-               {consumer_id: pv_follow 0|1}, milp_plan, urgent_observability)
+    """Berechnet den optimalen Betriebsmodus und die Ziel-Leistung für den Loxone Miniserver.
 
-    ``import_cap_observe``: observe mode of the import cap (P6d). The executed plan ignores
-    ``import_caps``; a second plan with them gives ``milp_plan["import_cap_report"]``.
+    ``(mode, target_power_kw, target_soc, {id: kW}, {id: pv_follow 0|1}, milp_plan,
+    urgent_observability)``.
     """
     cap_mode = MODE_OBSERVE if import_cap_observe else MODE_OPTIMIZE
     battery_params = (
@@ -339,7 +302,6 @@ def _solve_and_extract_controls(
     import_cap_observe: bool,
     cap_mode: str,
 ) -> tuple[int, float, float, dict[str, float], dict[str, int], dict[str, float], dict[str, dict]]:
-    """Solve of ``milp_optimizer`` and its controls (Automatik fallback without an optimal solve)."""
     matrix = solve_args["matrix"]
     current_soc = solve_args["current_soc"]
     verbose = solve_args["verbose"]
@@ -359,7 +321,6 @@ def _solve_and_extract_controls(
     controls = _extract_optimizer_controls_from_model(
         model, matrix, preset_by_slot, current_soc, primary
     )
-    # Chart 1 and the savings forecast show this plan instead of solving their own.
     controls.milp_plan[HORIZON_SCHEDULE_KEY] = extract_horizon_schedule(
         model, primary, preset_by_slot
     )
@@ -393,8 +354,6 @@ def _solve_and_extract_controls(
 def _add_heat_storage_plan(
     milp_plan: dict, model: MilpHorizonModel, matrix: list[dict[str, Any]]
 ) -> None:
-    """HeatControl P3/P4: charge target and planned store level per heat pump; P5: forced
-    charge (SG-Ready state 4) on a negative price or curtailed surplus."""
     from optimizer.heat_storage_target import (
         forced_charge_ids,
         heat_storage_targets,
@@ -414,7 +373,6 @@ def _add_heat_storage_plan(
 
 
 def _add_thermal_rc_plan(milp_plan: dict, model: MilpHorizonModel) -> None:
-    """Live pools on their water band: slack warning; BL Ziel delivers the plan's energy."""
     from optimizer.thermal_rc_live import report_thermal_rc_slack
 
     report_thermal_rc_slack(model)
@@ -428,7 +386,6 @@ def _add_whole_window_ids(milp_plan: dict, ids: Iterable[str]) -> None:
 
 
 def _optimizer_result_tuple(controls, urgent_observability: dict[str, dict]) -> tuple:
-    """Public ``milp_optimizer`` result from the extracted controls."""
     return (
         controls.mode,
         controls.target_power,
@@ -466,11 +423,7 @@ def milp_horizon_schedule(
     pv_systems: list[dict] | None = None,
     import_caps: ImportCaps | None = None,
 ) -> list[dict[str, Any]]:
-    """
-    Ein CBC-Solve über die Matrix; Rückgabe: Stundenplan-Slots für Open-Loop / commit-K.
-
-    Bei leerer Matrix oder nicht-optimalem Solve: ein Fallback-Slot (Automatik).
-    """
+    """Stundenplan-Slots aus einem Solve über die Matrix."""
     battery_params = (
         battery_params if battery_params is not None else _default_battery_params()
     )
@@ -531,7 +484,6 @@ def milp_horizon_schedule(
 def _with_slot_marks(
     schedule: list[dict[str, Any]], marks: list[dict[str, Any] | None]
 ) -> list[dict[str, Any]]:
-    """Schedule slots with the import cap's limit and cause (SE log, P6c); slots without a limit stay."""
     return [slot if mark is None else {**slot, **mark} for slot, mark in zip(schedule, marks)]
 
 

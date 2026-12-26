@@ -1,8 +1,4 @@
-"""Reference flex of the baseline: L1 shaped profile and L2 rule-based timing.
-
-Split out of ``optimizer.sim_baseline`` (still re-exported there). Spec
-internal doc ``rule-based-reference``.
-"""
+"""Reference flex of the baseline (L1, L2)."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -35,10 +31,6 @@ def _spread_with_power_cap(
     eligible: list[int],
     max_kw: float,
 ) -> tuple[dict[int, float], float]:
-    """Cap at ``max_kw``: excess moves to the next eligible slots, then to earlier ones.
-
-    Returns ``(kw_by_slot, undelivered_kw)``; both passes keep the slot's own energy first.
-    """
     out: dict[int, float] = {}
     carry = 0.0
     for t in eligible:
@@ -60,10 +52,6 @@ def _desired_shape_kw(
     shape_kw: list[float] | None,
     dt_h: float,
 ) -> tuple[dict[int, float], bool]:
-    """Desired kW per eligible slot from the shape scaled to ``target``; True = no shape energy.
-
-    Without shape energy the target starts at nominal at the first eligible slot.
-    """
     shape_sum = sum(max(0.0, float(shape_kw[t])) for t in eligible) if shape_kw else 0.0
     if target <= 0.0:
         return {}, False
@@ -80,12 +68,7 @@ def build_shaped_flex_kw_per_slot(
     shapes_kw: dict[str, list[float]],
     eligible_by_consumer: dict[str, list[int]],
 ) -> ShapedFlex:
-    """Reference timing per consumer: its real shape, scaled to the target, capped at nominal.
-
-    Target > 0 without shape energy in the eligible slots: nominal power from the start of
-    the eligible slots ("switch on and run"), reported in ``no_shape_ids``. A target the
-    eligible slots cannot deliver raises with the missing kWh. Pure.
-    """
+    """L1 reference flex (kW) per slot."""
     dt_h = float(DEFAULT_DT_H)
     per_slot: list[dict[str, float]] = [{} for _ in range(slot_count)]
     no_shape_ids: list[str] = []
@@ -121,12 +104,7 @@ _POWER_EPSILON_KW = 1e-9
 
 
 class RuleBasedFlex(NamedTuple):
-    """L2 flex of one window.
-
-    ``no_shape_ids``: as in ``ShapedFlex``. ``no_published_block_ids``: cheapest-block
-    consumers that kept their real timing because no start had all prices published.
-    ``truncated_lock_slots``: slots whose price lock ran on a horizon cut by the data's end.
-    """
+    """L2 reference flex of one window."""
 
     per_slot: list[dict[str, float]]
     no_shape_ids: list[str]
@@ -135,19 +113,12 @@ class RuleBasedFlex(NamedTuple):
 
 
 def _is_nonexistent_local_slot(slot_dt: datetime) -> bool:
-    """True inside the spring DST gap of the planning timezone."""
     tz = ZoneInfo(config.get_planning_timezone())
     round_trip = slot_dt.replace(tzinfo=tz).astimezone(timezone.utc).astimezone(tz)
     return round_trip.replace(tzinfo=None) != slot_dt
 
 
 def _price_before_spring_gap(slot_dt: datetime, price_series: dict[datetime, float]) -> float | None:
-    """Price of the last real slot before the spring DST gap, for a wall-clock slot inside it.
-
-    The SE grid keeps the four 02:xx slots of the spring day (wall-clock approximation) and the
-    market data fill them with the previous price (``data.market_prices``); a cycle placed over
-    them is priced the same way. None when no slot within the hour before has a price.
-    """
     step = timedelta(hours=float(DEFAULT_DT_H))
     current = slot_dt - step
     for _ in range(int(round(timedelta(hours=1) / step))):
@@ -158,7 +129,6 @@ def _price_before_spring_gap(slot_dt: datetime, price_series: dict[datetime, flo
 
 
 def _last_published_stop(slot_dt: datetime) -> datetime:
-    """End (exclusive) of the last day-ahead day published at ``slot_dt``."""
     from data.backtesting_prices import last_day_ahead_calendar_date
 
     return datetime.combine(
@@ -175,10 +145,7 @@ def available_slot_prices(
     slot_dt: datetime,
     price_series: dict[datetime, float],
 ) -> list[float]:
-    """End-customer prices known at ``slot_dt``: the slot up to its last published day-ahead day.
-
-    The range ends early only at the end of the series (spec § 4.2); a gap inside it raises.
-    """
+    """End-customer prices known at ``slot_dt``."""
     stop = _last_published_stop(slot_dt)
     last_known = max(price_series)
     step = timedelta(hours=float(DEFAULT_DT_H))
@@ -207,7 +174,6 @@ def _price_locked(
     price_series: dict[datetime, float],
     quantile: float,
 ) -> bool:
-    """Strictly above the quantile of the available prices: a flat tariff never locks."""
     prices = available_slot_prices(slot_dt, price_series)
     return prices[0] > float(np.quantile(prices, quantile)) + _PRICE_EPSILON_CENT
 
@@ -223,13 +189,11 @@ def _validated_rule_params(rule_params: dict) -> tuple[float, str]:
 
 
 def _is_ev_consumer(consumer: dict) -> bool:
-    """House-profile EVs carry the type, config consumers only the charging schedule."""
     schedule = consumer.get("charging_schedule") or {}
     return consumer.get("type") == "ev" or bool(schedule.get("enabled"))
 
 
 def _surplus_threshold_kw(consumer: dict, max_kw: float) -> float:
-    """Start threshold: the configured minimum, else an EV modulates and others run on/off."""
     min_kw = float(consumer.get("min_power_kw") or 0.0)
     if min_kw > 0.0:
         return min_kw
@@ -238,21 +202,7 @@ def _surplus_threshold_kw(consumer: dict, max_kw: float) -> float:
 
 @dataclass
 class RuleHpStore:
-    """A heat pump's store in L2: the MILP's own balance (``optimizer.hp_store``, spec § 4.8).
-
-    The pump's heat (electricity × the slot's COP) fills the level, the year model's heat and the
-    leak empty it, between 0 and the capacity. ``power_bounds_kw`` says what the pump may draw in
-    a slot so the level stays inside; ``book`` moves the level by what it drew. Call ``book`` for
-    every slot of the book, the store also empties while the pump is off.
-
-    Like L3: ``balance`` is the window's bound, its heat per day scaled to the day's target
-    (``thermal_flex_store._hp_drain_scaled_to_days``); ``carry_balance`` is the unscaled balance
-    the SE carries the level with (``anchor_step.hp_store_levels_after_window``).
-    ``next_window_level_kwh`` is what the next window starts from.
-
-    With the building beside the store (HeatControl P6, ``balance.house``) the house is a
-    second level: ``house_kwh`` / ``carry_house_kwh``, split by ``next_hp_levels_kwh``.
-    """
+    """A heat pump's store in L2."""
 
     balance: HpStoreBalance
     level_kwh: float
@@ -276,12 +226,11 @@ class RuleHpStore:
         return self.balance.after_leak_kwh(self.level_kwh) - self.balance.drain_kwh[t]
 
     def power_bounds_kw(self, t: int) -> tuple[float, float]:
-        """(least power that keeps the level ≥ 0, most power that keeps it ≤ the capacity)."""
+        """(least, most) power [kW] for the slot."""
         heat_per_kw = self.balance.cop[t] * float(DEFAULT_DT_H)
         if heat_per_kw <= 0.0:
             return 0.0, 0.0
         rest = self._level_without_heat_kwh(t)
-        # The building can take heat or give it back (HeatControl P6); 0 without one.
         _free, least, most = house_flow_bounds_kwh(self.balance, self.house_kwh, t)
         low = max(0.0, (least - rest) / heat_per_kw)
         high = max(0.0, (self.balance.capacity_kwh - rest + most) / heat_per_kw)
@@ -301,11 +250,6 @@ class RuleHpStore:
 
 @dataclass
 class _RuleConsumer:
-    """Deferral queue of one consumer: delivered + backlog + later planned = target.
-
-    ``store``: a heat pump's store bound (spec § 4.8); None for every other consumer.
-    """
-
     cid: str
     planned_kw: list[float]
     eligible: list[int]
@@ -323,7 +267,7 @@ class _RuleConsumer:
         return sum(self.planned_kw[s] for s in self.eligible if s > t) * float(DEFAULT_DT_H)
 
     def draw(self, kwh: float, t: int) -> None:
-        """Take delivered energy from the backlog, then from the back of the later profile."""
+        """Take delivered energy from the queue."""
         from_backlog = min(kwh, self.backlog_kwh)
         self.backlog_kwh -= from_backlog
         missing = kwh - from_backlog
@@ -336,11 +280,7 @@ class _RuleConsumer:
             missing -= taken
 
     def base_power_kw(self, t: int, locked: bool) -> float:
-        """Planned energy and backlog unless locked, and never below the deadline's need.
-
-        With a store: an empty store runs the pump through a lock, a full one holds back the
-        backlog; the deadline's need still wins over a full store (same energy, spec § 3.1).
-        """
+        """Base power (kW) of the slot."""
         dt_h = float(DEFAULT_DT_H)
         self.backlog_kwh += self.planned_kw[t] * dt_h
         self.planned_kw[t] = 0.0
@@ -361,7 +301,7 @@ class _RuleConsumer:
         return power_kw
 
     def surplus_extra_kw(self, t: int, power_kw: float, available_kw: float) -> float:
-        """Extra power from the surplus; ``min_on_slots`` holds a started run."""
+        """Extra power (kW) from the surplus."""
         if available_kw > _POWER_EPSILON_KW and available_kw >= self.threshold_kw:
             wanted_kw = min(self.max_kw, available_kw)
             self.hold_slots = self.min_on_slots - 1
@@ -381,12 +321,7 @@ class _RuleConsumer:
 
 @dataclass
 class SurplusRod:
-    """Heating rod beside a fuel source in L2: on / off on the export left at the meter (spec § 4.3).
-
-    It has no target and no deadline. ``balance``: the same store as the MILP's (η = 1), and like
-    there it never runs part of a slot. Call ``run_kw`` for every slot of the book, the store also
-    empties while the rod is off. ``level_kwh`` is what the next window starts from.
-    """
+    """Heating rod beside a fuel source in L2."""
 
     cid: str
     nominal_kw: float
@@ -420,7 +355,6 @@ def _contiguous_runs(indices: list[int]) -> list[list[int]]:
 
 
 def _block_slot_price(slot_dt: datetime, price_series: dict[datetime, float]) -> float:
-    """Price of one slot of a candidate block; inside the spring DST gap the price before it."""
     price = price_series.get(slot_dt)
     if price is None and _is_nonexistent_local_slot(slot_dt):
         price = _price_before_spring_gap(slot_dt, price_series)
@@ -452,7 +386,6 @@ def _published_block_costs(
     matrix: list[dict],
     price_series: dict[datetime, float],
 ) -> dict[int, float]:
-    """Cost per block start whose prices were all published when its window opened."""
     from data.backtesting_prices import last_day_ahead_calendar_date
 
     costs: dict[int, float] = {}
@@ -470,10 +403,6 @@ def _move_to_cheapest_block(
     matrix: list[dict],
     price_series: dict[datetime, float],
 ) -> bool:
-    """Move the cycle to its cheapest start, judged on the prices published at window opening.
-
-    Keeps the real start on a tie. Returns False when no start had all prices published.
-    """
     active = [t for t in eligible if planned_kw[t] > 0.0]
     if not active:
         return True
@@ -497,7 +426,6 @@ def _rule_consumer(
     planned_kw: list[float],
     eligible: list[int],
 ) -> _RuleConsumer:
-    """Rules per consumer type (spec § 4.1). Cheapest block and fixed load run as planned."""
     _, max_kw = power_limits_kw(consumer)
     fixed_timing = bool(consumer.get("continuous_load") or consumer.get("generic_flex_window"))
     thermal = consumer.get("type") in ("thermal_annual", "thermal_rc")
@@ -516,7 +444,6 @@ def _rule_consumer(
 
 
 def _export_left_kw(net_kw: float, soc: float, battery_params: dict) -> float:
-    """What goes to the grid after the battery took its part of ``net_kw``."""
     _, batt_kw = bat.vendor_mode_step(soc, net_kw, battery_params, dt_h=DEFAULT_DT_H)
     return max(0.0, net_kw - max(0.0, batt_kw))
 
@@ -529,7 +456,6 @@ def _available_surplus_kw(
     soc: float,
     battery_params: dict,
 ) -> float:
-    """Surplus the consumer sees, its own power included: before or after the battery."""
     if priority == SURPLUS_CONSUMER_FIRST:
         others_kw = sum(kw for cid, kw in slot_kw.items() if cid != consumer_id)
         return net_before_flex_kw - others_kw
@@ -545,7 +471,6 @@ def _rule_states(
     price_series: dict[datetime, float],
     hp_stores: Mapping[str, RuleHpStore],
 ) -> tuple[list[_RuleConsumer], list[str]]:
-    """Deferral queue per consumer (cheapest block moved first) and the ids without a block."""
     no_published_block_ids: list[str] = []
     states: list[_RuleConsumer] = []
     for consumer in consumers:
@@ -572,7 +497,6 @@ def _base_powers_for_slot(
     price_series: dict[datetime, float],
     quantile: float,
 ) -> tuple[list[_RuleConsumer], int]:
-    """Base power of every consumer eligible in slot ``t``; (running, truncated lock slots)."""
     locked: bool | None = None
     truncated_lock_slots = 0
     running: list[_RuleConsumer] = []
@@ -637,17 +561,7 @@ def build_rule_based_flex_kw_per_hour(
     surplus_rods: Sequence[SurplusRod] = (),
     hp_stores: Mapping[str, RuleHpStore] | None = None,
 ) -> RuleBasedFlex:
-    """L2: standard rules move the energy of the L1 profile, the total per consumer stays exact.
-
-    Spec internal doc ``rule-based-reference`` § 4. ``price_series``: end-customer price per
-    slot, up to the last published day-ahead day of the book's last slot or the end of the
-    data. An EV waits for the surplus or its deadline; other consumers equal
-    ``build_shaped_flex_kw_per_slot`` when no rule fires. ``surplus_rods`` come last in a slot
-    and only take what would be exported, so they change neither the others nor the battery.
-    ``hp_stores``: consumer id → the heat pump's store, which bounds what its rules move
-    (§ 4.8); its level follows every slot of the book. A missing price inside the series or an
-    undeliverable target raises.
-    """
+    """L2 reference flex (kW) per slot."""
     quantile, priority = _validated_rule_params(rule_params)
     hp_stores = hp_stores or {}
     shaped = build_shaped_flex_kw_per_slot(
