@@ -1,10 +1,7 @@
 #!/usr/bin/env python3
-"""Loxone-Umgebung prüfen (Installations- / Smoke-Test, nur lesend).
+"""Loxone-Umgebung prüfen (nur lesend).
 
-Aufruf:
-    python -m scripts.verify_loxone_setup
-
-Voraussetzungen: .env mit LOXONE_IP, LOXONE_USER, LOXONE_PASS und config.json
+python -m scripts.verify_loxone_setup
 """
 from __future__ import annotations
 

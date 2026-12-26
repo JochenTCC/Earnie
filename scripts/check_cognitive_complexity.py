@@ -35,7 +35,6 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 SONAR_PROPERTIES = REPO_ROOT / "sonar-project.properties"
 RULE_KEY = "python:S3776"
 DEFAULT_MAX = 15
-# Sonar excludes these from analysis; the quality gate still measures them.
 MEASURED_DESPITE_SONAR = ("**/runtime_store/**", "**/data/**")
 
 

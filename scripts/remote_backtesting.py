@@ -1,31 +1,10 @@
 #!/usr/bin/env python3
-"""
-remote_backtesting.py – Backtesting auf einem leistungsstärkeren PC im LAN.
+"""Backtesting auf einem zweiten PC im LAN (SMB-Share und SSH).
 
-Gemeinsame Datenbasis (empfohlen): SMB-Freigabe auf NAS/Server, z. B.
-  \\\\NAS\\EnergyOptimizer\\backtesting-sync\\
-    config\\           ← config.json, backtesting_scenarios.json
-    runtime\\          ← cons_data.csv
-    Historical-Data\\   ← Loxone-CSVs (wie in config.json referenziert)
-    results\\          ← backtesting_log.json, backtesting.csv
-
-Einrichtung:
-  1. Freigabe anlegen und von beiden PCs aus erreichbar machen
-  2. config/remote_backtesting.example.json → config/remote_backtesting.json
-  3. Auf dem Remote-PC: Repo klonen, Python-Abhängigkeiten installieren
-  4. SSH-Schlüssel für passwortlosen Login einrichten
-
-Aufruf (von diesem PC):
-  python -m scripts.remote_backtesting push
-  python -m scripts.remote_backtesting run -- --start-month 6 --end-month 7
-  python -m scripts.remote_backtesting pull
-  python -m scripts.remote_backtesting sync-run -- --start-month 6 --end-month 7
-
-Unterbefehle:
-  push      Lokale Sync-Dateien → Share
-  pull      Share/results → Repo-Root (für Streamlit-UI)
-  run       Remote: Share → Repo, run_backtesting, Ergebnisse → Share
-  sync-run  push + run + pull
+python -m scripts.remote_backtesting push
+python -m scripts.remote_backtesting pull
+python -m scripts.remote_backtesting run -- --start-month 6 --end-month 7
+python -m scripts.remote_backtesting sync-run -- --start-month 6 --end-month 7
 """
 from __future__ import annotations
 

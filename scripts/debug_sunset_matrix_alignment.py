@@ -150,7 +150,6 @@ def main() -> None:
     print(f"  sunset matrix sum expected_p_act: {_matrix_baseload_sum(sunset_matrix)}")
     print(f"  sunrise_index (raw): {sunrise_index_raw}, effective in build: {sunrise_idx}")
 
-    # Rohdaten: stored vs derived fuer step_slots
     baseload_stored, _, total_load, hourly_flex = cache.get_window_consumption(step_slots)
     _, derived_sum = resolve_hourly_baseload_kw(total_load, hourly_flex)
     print("\n--- CSV / derive ---")

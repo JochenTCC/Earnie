@@ -1,14 +1,10 @@
-"""Drive the HA contract testbed container (HA Testbed P3).
+"""Drive the HA contract testbed container.
 
   python -m scripts.ha_testbed up [--with-earnie]
   python -m scripts.ha_testbed install
   python -m scripts.ha_testbed status
   python -m scripts.ha_testbed down
   python -m scripts.ha_testbed reset --yes [--all]
-
-Inputs for HA come from ``scripts.ha_testbed_build --out <testbed>/homeassistant``.
-HA onboarding and adding the *Earnie House Simulator* integration stay manual
-(plan § WP5; the optional REST automation is not implemented).
 """
 from __future__ import annotations
 
@@ -61,10 +57,7 @@ def ha_dir(testbed_dir: Path) -> Path:
 
 
 def patch_configuration(text: str) -> tuple[str, bool]:
-    """Ensure ``homeassistant: packages: !include_dir_named packages``; returns (text, changed).
-
-    Raises ``ValueError`` when ``packages`` is already set to something else.
-    """
+    """(Text with the ``packages`` include, changed); ``ValueError`` if ``packages`` is set differently."""
     lines = text.splitlines()
     ha_idx = next((i for i, ln in enumerate(lines) if ln.rstrip() == "homeassistant:"), None)
     if ha_idx is None:
@@ -108,7 +101,6 @@ def cmd_install(testbed_dir: Path, *, run: Runner, restart: bool = True) -> int:
         raise FileNotFoundError(f"integration source missing: {INTEGRATION_SRC}")
     root = ha_dir(testbed_dir)
     config = root / "configuration.yaml"
-    # Validate the existing config before touching anything.
     original = config.read_text(encoding="utf-8") if config.is_file() else "default_config:\n"
     patched, changed = patch_configuration(original)
     root.mkdir(parents=True, exist_ok=True)

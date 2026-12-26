@@ -1,18 +1,10 @@
-# scripts/run_reference_ladder.py
-"""Study export: one SE run, then L0–L3 per day and scenario and the rule sensitivity as CSV.
+"""Study export of L0–L3 as CSV; internal doc ``rule-based-reference``, internal doc ``se-forecast-mode``.
 
-    python -m scripts.run_reference_ladder --scenario live --workers 8 --output-dir out \
-        --forecast-price-strategy mirror
-
-Spec: internal doc ``rule-based-reference`` §§ 4.7, 5; internal doc ``se-forecast-mode`` § 4. A
-second SE run in forecast mode goes to ``<output-dir>/forecast_mode``. Perfect foresight is the
-upper bound of L2 − L3, the forecast run the lower one; ``--skip-forecast`` leaves it out.
-Electricity, fuel and both are separate columns; ``*_with_fuel_*`` is the saving including fuel.
+python -m scripts.run_reference_ladder --workers 8 --output-dir out --forecast-price-strategy mirror
 """
 import os
 
 if __name__ == "__main__":
-    # Same as run_backtesting: only in the batch process, not on import.
     os.environ["EARNIE_OFFLINE"] = "1"
 
 import argparse
@@ -68,7 +60,6 @@ def _run_sensitivity_worker(
     scenario_params: dict,
     horizon_mode: str,
 ) -> tuple[str, dict, SensitivityRun]:
-    """Top-level worker for one L2 run with other rule parameters (Windows spawn)."""
     from data.cons_data_season_mirror import is_season_mirror_enabled
 
     start, end = pd.Timestamp(start_iso), pd.Timestamp(end_iso)
@@ -106,7 +97,6 @@ def _run_sensitivity(
     grid: list[dict],
     workers: int,
 ) -> dict[tuple[str, tuple[float, str]], SensitivityRun]:
-    """The grid without the default (the SE run has it), per setup: shared runs stay shared."""
     period = meta["period"]
     start, end = pd.Timestamp(period["start"]), pd.Timestamp(period["end"])
     owners: dict[str, dict] = {}
@@ -149,7 +139,6 @@ def _print_summary(summary: pd.DataFrame, sensitivity: pd.DataFrame | None) -> N
     has_forecast = "l3_forecast_eur" in summary.columns
     for row in summary.itertuples():
         share = f"{row.rule_share:.0%}" if pd.notna(row.rule_share) else "—"
-        # A rod beside an electric source stays at 0 kWh in L2 (spec § 3.1).
         rod = " · Heizstab: L2 − L3 zu hoch" if row.heating_rod and not row.fuel_carriers else ""
         print(
             f"  {row.scenario_label}: L0 {row.l0_eur:,.2f} € · L1 {row.l1_eur:,.2f} € · "

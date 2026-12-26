@@ -45,13 +45,6 @@ def _has_base_url_path_flag(argv: list[str]) -> bool:
 
 
 def _with_ingress_base_url_path(argv: list[str]) -> list[str]:
-    """Apply Streamlit baseUrlPath when the add-on entrypoint exported it.
-
-    Home Assistant Ingress strips the entry path before the request reaches the
-    add-on. Packaging ``run.sh`` therefore puts nginx in front (re-attaches the
-    path) and sets ``EARNIE_STREAMLIT_BASE_URL_PATH``. Auto-detecting the path
-    here without nginx made both Ingress and bare ``:8501`` return Not Found.
-    """
     if _has_base_url_path_flag(argv):
         return argv
     import os
@@ -65,7 +58,6 @@ def _with_ingress_base_url_path(argv: list[str]) -> list[str]:
 
 
 def _run_streamlit_cli(argv: list[str]) -> int:
-    """Streamlit im aktuellen Prozess starten (kompatibel mit VS-Code-Debugger)."""
     from streamlit.web import cli as stcli
 
     sys.argv = argv
@@ -82,7 +74,6 @@ def _run_streamlit_cli(argv: list[str]) -> int:
 
 
 def _maybe_auto_start_main() -> None:
-    """When EARNIE_AUTO_START_MAIN=1, start main.py if not already running."""
     from runtime_store.main_daemon import DaemonError, maybe_auto_start
 
     try:

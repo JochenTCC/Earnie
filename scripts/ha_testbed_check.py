@@ -1,20 +1,6 @@
-"""Automated check of a running HA contract testbed (HA Testbed P4).
+"""Automated check of a running HA contract testbed.
 
-  python -m scripts.ha_testbed_check --ha-token <long-lived token> [--config-dir <cfg>]
-
-Needs the bench from P1–P3 running (generated archetype installed and configured
-in HA, carrier package loaded, Earnie listening on :8541). Checks:
-
-1. HA reachable, every generated entity exists with the expected unit.
-2. Every activated read signal (and the heartbeat) is fresh in the Earnie push inbox.
-3. Setpoint round trip: publish in Earnie -> ``status.json`` -> sim ``number`` in HA.
-4. Negative cases: ``reject_writes`` -> ``hub_write_failed``; ``set_unavailable`` -> no
-   crash and recovery; a stopped push is never invented as 0, neither for a power (HA
-   pushes an explicit 0, so silence is a missing value) nor for an energy counter.
-
-Checks that need HA are reported as SKIP without ``--ha-token``. Exit code 1 on any
-FAIL (also on SKIP with ``--require-all``). The round-trip and negative cases change
-setpoints / switch automations / inject faults and restore them afterwards.
+Usage: ``python -m scripts.ha_testbed_check --ha-token <long-lived token> [--config-dir <cfg>]``
 """
 from __future__ import annotations
 
@@ -49,7 +35,6 @@ from scripts.ha_testbed import DEFAULT_TESTBED_DIR, ha_dir
 from scripts.ha_testbed_build import ARCHETYPES_RELPATH, DEFAULT_ARCHETYPE_NAME
 
 PASS, FAIL, SKIP = "PASS", "FAIL", "SKIP"
-# The inbox file is flushed at most once per second; add slack for it and clock jitter.
 FLUSH_SLACK_S = 2.0
 POLL_S = 1.0
 SIM_DOMAIN = "earnie_house_sim"
@@ -148,7 +133,7 @@ class Bench:
     monotonic: Callable[[], float] = time.monotonic
     now: Callable[[], datetime] = field(default=lambda: datetime.now(timezone.utc))
     log: Callable[[str], None] = field(default=lambda msg: None)
-    # Samples of Earnie's power sampler (``power_interval_sampler`` state), newest last.
+    # power sampler samples, newest last
     load_power_samples: Callable[[], list[dict[str, Any]]] = field(default=lambda: [])
 
     def wait_until(self, predicate: Callable[[], bool], timeout_s: float | None = None) -> bool:
@@ -180,7 +165,6 @@ def _last_value(row: dict[str, Any] | None) -> float | None:
 
 
 def _prefer_nonzero(rows: dict[str, dict[str, Any]], ids: list[str]) -> str | None:
-    """First id whose last pushed value is not 0, else the first id (None for no ids)."""
     return next((i for i in ids if _last_value(rows.get(i)) not in (None, 0.0)), None) or (ids[0] if ids else None)
 
 
@@ -190,7 +174,7 @@ def _need_ha(bench: Bench, name: str) -> Result | None:
     return None
 
 
-# --- 1. HA entities ----------------------------------------------------------
+# --- 1. HA entities
 
 
 def check_ha_entities(bench: Bench) -> list[Result]:
@@ -218,7 +202,7 @@ def check_ha_entities(bench: Bench) -> list[Result]:
     return [Result(name, PASS, f"{count} entities")]
 
 
-# --- 2. Earnie inbox ---------------------------------------------------------
+# --- 2. Earnie inbox
 
 
 def check_inbox(bench: Bench) -> list[Result]:
@@ -252,7 +236,7 @@ def check_inbox(bench: Bench) -> list[Result]:
     return results
 
 
-# --- 3. setpoint round trip --------------------------------------------------
+# --- 3. setpoint round trip
 
 
 @dataclass
@@ -324,11 +308,6 @@ def _restore(bench: Bench, case: SetpointCase, original: float | None) -> None:
 
 
 def _overwrite_note(bench: Bench, case: SetpointCase, expected_ehal: float) -> str:
-    """Explains a miss caused by Earnie itself rewriting the setpoint (optimizer cycle).
-
-    The first optimizer cycle after an Earnie start writes its own limits ~45 s after the
-    daemon answers HTTP; it overwrites the value this check published.
-    """
     try:
         got = bench.fetch_status().get(case.ehal_id)
     except (OSError, ValueError):
@@ -381,7 +360,7 @@ def check_setpoint_roundtrip(bench: Bench) -> list[Result]:
     return results
 
 
-# --- 4. negative cases -------------------------------------------------------
+# --- 4. negative cases
 
 
 def check_reject_writes(bench: Bench) -> list[Result]:
@@ -487,8 +466,6 @@ def check_stopped_push(bench: Bench) -> list[Result]:
         if field_kind(i).startswith("sens_") and "power" in field_kind(i) and "energy" not in field_kind(i)
     ]
     energy_ids = [i for i in bench.archetype.reads() if "energy" in field_kind(i)]
-    # A stopped push is only visible for a signal whose last value was not 0 (a fresh bench
-    # idles the battery at 0 W / 0 kWh while grid / PV values are live).
     rows = bench.load_inbox()
     power_id = _prefer_nonzero(rows, power_ids)
     energy_id = _prefer_nonzero(rows, energy_ids)
@@ -531,7 +508,7 @@ def check_stopped_push(bench: Bench) -> list[Result]:
     return results
 
 
-# --- orchestration -----------------------------------------------------------
+# --- orchestration
 
 
 def check_pack_unchanged(archetype: Archetype, config_dir: Path) -> Result:
@@ -543,25 +520,19 @@ def check_pack_unchanged(archetype: Archetype, config_dir: Path) -> Result:
 
 
 def _request_failure(exc: OSError) -> str:
-    """Readable detail for a failed HA / Earnie request (``HTTPError`` is an ``OSError``)."""
     if isinstance(exc, urllib.error.HTTPError):
         hint = " - check the HA long-lived token (HA_TESTBED_TOKEN)" if exc.code in (401, 403) else ""
         return f"HTTP {exc.code} {exc.reason} for {exc.url}{hint}"
     return f"request failed: {exc}"
 
 
-# --- consumer power in the slot log (Ledger P9e) ------------------------------
+# --- consumer power in the slot log
 
 _CONSUMER_POWER_KINDS = ("sens_power_act", "sens_evcs_active_power")
 
 
 def check_consumer_power_sampled(bench: Bench) -> list[Result]:
-    """A consumer power entity reaches the power sampler's ``flex_kw`` (the savings ledger's slot log).
-
-    The newest sample must hold a consumer value equal to the pushed one in kW (0.01
-    tolerance; a wallbox pushes W). The sample is keyed by consumer, the push by its EHAL ID,
-    so the check matches by value.
-    """
+    """Check that a pushed consumer power appears in the newest power sample ``flex_kw`` [kW]."""
     name = "consumer power reaches the power sampler (flex_kw)"
     reads = [i for i in bench.archetype.reads() if field_kind(i) in _CONSUMER_POWER_KINDS]
     if not reads:
@@ -587,7 +558,6 @@ def check_consumer_power_sampled(bench: Bench) -> list[Result]:
 
 
 def _guarded(name: str, check: Callable[[Bench], list[Result]], bench: Bench) -> list[Result]:
-    """A failing HA / Earnie request is a FAIL of that check, not a crash of the run."""
     try:
         return check(bench)
     except OSError as exc:
@@ -629,7 +599,6 @@ def format_table(results: list[Result]) -> str:
 def _make_bench(args: argparse.Namespace, archetype: Archetype) -> Bench:
     runtime_dir = args.runtime_dir
     os.environ["EARNIE_RUNTIME_PATH"] = str(runtime_dir)
-    # Imported after the runtime path is set: the ledger / inbox resolve it per call.
     from integrations import ehal_write
     from runtime_store import ehal_push_inbox
 

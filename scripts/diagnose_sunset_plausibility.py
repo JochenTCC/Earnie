@@ -1,4 +1,4 @@
-"""Schritt 2a–2c: Sunset-Plausibilität aufschlüsseln und mit fixed_24h vergleichen."""
+"""Sunset-Plausibilität aufschlüsseln und mit fixed_24h vergleichen."""
 from __future__ import annotations
 
 import json

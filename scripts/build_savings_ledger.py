@@ -1,20 +1,8 @@
 #!/usr/bin/env python3
-"""CLI: build the savings ledger from the production log (Ledger P6).
+"""CLI: build the savings ledger from the production log; stop the daemon before writing.
+internal doc ``savings-ledger``
 
-Replays ``optimization_history.jsonl`` and its rotated month files through the
-ledger engine (spec internal doc ``savings-ledger`` § 4) and prints one line per
-SA-day. Writes ``savings_ledger.jsonl``, ``savings_ledger_slots.jsonl`` and
-``savings_ledger_state.json`` next to the log; an existing ledger is only replaced
-with ``--rebuild`` (never merged with live rows). The daemon must be stopped while
-it writes: it keeps the state in memory and would overwrite the rebuilt one.
-
-``--slots-only`` leaves the ledger and the state alone and only writes the slot
-file, after checking that the replay adds up to every existing ledger row and has
-no other closed day. ``--since`` must then be the date the chain was built from.
-
-    python -m scripts.build_savings_ledger --since 2026-07-01 --dry-run
-    python -m scripts.build_savings_ledger --since 2026-07-01 --rebuild
-    python -m scripts.build_savings_ledger --since 2026-07-01 --slots-only
+Usage: ``python -m scripts.build_savings_ledger --since YYYY-MM-DD [--dry-run | --rebuild | --slots-only]``
 """
 from __future__ import annotations
 
@@ -45,21 +33,15 @@ LEDGER_FILENAME = "savings_ledger.jsonl"
 SLOTS_FILENAME = "savings_ledger_slots.jsonl"
 STATE_FILENAME = "savings_ledger_state.json"
 
-# Log fields the ledger reads; everything else is dropped while streaming (a
-# month file is ~100 MB, the slim entries of a year fit in memory).
 _KEPT_FIELDS = (
     "completed_at",
     "written_at",
-    # the instant: keeps the two passes of the repeated autumn hour apart and makes a rebuild
-    # on a machine in another zone read the slots the writing host meant
     "written_at_utc",
     "closed_interval",
     "market_price_cent",
     "epex_price_cent",
     "k_push_act",
-    # native filter window per cycle: the v2 day replay's filter timing
     "filter_contexts",
-    # plug state per EV per cycle: the v2 day replay charges an EV from plug-in
     "charging_contexts",
 )
 
@@ -99,7 +81,6 @@ def read_entries(
                 if not line.strip():
                     continue
                 try:
-                    # NUL bytes of a write cut off by a power loss; the entry behind them is whole.
                     entry = json.loads(line.lstrip("\0"))
                 except json.JSONDecodeError as exc:
                     bad.append(f"{path}:{number}: {exc}")
@@ -121,13 +102,7 @@ def build(
     day_bounds: sl.DayBounds,
     timezone_name: str,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], sl.LedgerState | None, int]:
-    """Run the engine over every closed slot from ``since`` as one chain (``backfill``).
-
-    Returns the closed-day rows, their slot records, the state with the open day
-    (``None`` without any slot that has a SoC) and the number of closed slots read.
-    ``batteries`` are the house-balance batteries; none: a house without battery (v2: shadow
-    plant without battery).
-    """
+    """(Day rows, slot records, state or None, closed slots read) from the slots at or after ``since``."""
     battery = sl.shadow_battery_params(batteries) if batteries else None
     inputs = [
         inp
@@ -137,7 +112,6 @@ def build(
     state: sl.LedgerState | None = None
     rows: list[dict[str, Any]] = []
     slot_records: list[dict[str, Any]] = []
-    # Same day close as the daemon: a v2 chain replays each day with the current configuration.
     day_flex = store.flex_day_provider(timezone_name)
     for inp in inputs:
         if state is None:
@@ -153,13 +127,9 @@ def build(
             rows.append(closed_day.row)
             slot_records.append(sl.day_slots_record(closed_day.closing))
     if state is not None and entries:
-        # The newest entry's own slot is not closed yet: keep its prices for the
-        # daemon, as its hook does after every cycle.
         def entry_moment(entry: dict[str, Any]) -> datetime:
             return store.host_planning_moment(store.log_entry_time(entry), timezone_name)
 
-        # An old naive entry inside the repeated autumn hour has no time (``read_entries``
-        # already leaves it out).
         timed = [entry for entry in entries if store.log_entry_time(entry) is not None]
         last = max(timed, key=entry_moment)
         slot = quarter_hour_slot_start(entry_moment(last))
@@ -205,7 +175,6 @@ def format_table(rows: list[dict[str, Any]]) -> list[str]:
 
 
 def _daemon_running(runtime_dir: str) -> bool:
-    """True when the daemon of this machine's runtime folder holds its lock."""
     from runtime_store import main_daemon
     from runtime_store.persist_paths_base import runtime_dir as default_runtime_dir
 
@@ -276,7 +245,6 @@ def main(argv: list[str] | None = None) -> int:
     if not paths:
         print(f"No {HISTORY_FILENAME} in {runtime_dir}.", file=sys.stderr)
         return 1
-    # The prices of the first slot come from the entry written in it.
     entries, bad = read_entries(paths, since - timedelta(minutes=15), timezone_name)
     rows, slot_records, state, slots_read = build(entries, since, batteries, day_bounds, timezone_name)
 

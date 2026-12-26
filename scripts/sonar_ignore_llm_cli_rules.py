@@ -1,12 +1,7 @@
 #!/usr/bin/env python3
-"""Ignore pythonsecurity S8707/S8705 (agentic LLM CLI taint) on Earnie.
+"""Set SonarCloud to ignore S8707/S8705 on Earnie (needs SONAR_TOKEN).
 
-Sets Project Analysis Scope → Ignore Issues on Multiple Criteria via the
-SonarCloud Web API. Requires SONAR_TOKEN with Administer permission.
-
-Usage:
-    set SONAR_TOKEN=...
-    python -m scripts.sonar_ignore_llm_cli_rules
+python -m scripts.sonar_ignore_llm_cli_rules
 """
 from __future__ import annotations
 

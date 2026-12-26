@@ -1,13 +1,7 @@
 #!/usr/bin/env python3
-"""A/B: SE trivial MILP fast path on vs off (2.3.c.1).
+"""A/B: SE trivial MILP fast path on vs off.
 
-Compares EARNIE_MILP_TRIVIAL_FAST_PATH=0 vs 1 on fixture days.
-Includes a no-battery / zero-flex scenario (where the skip applies) plus the
-normal fixture scenario (battery present — € must stay unchanged).
-
-Example:
-  python -m scripts.ab_se_trivial_fast_path
-  python -m scripts.ab_se_trivial_fast_path --days 2026-06-23,2026-06-25
+Usage: ``python -m scripts.ab_se_trivial_fast_path [--days 2026-06-23,2026-06-25]``
 """
 from __future__ import annotations
 

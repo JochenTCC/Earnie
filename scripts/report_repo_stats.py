@@ -27,7 +27,6 @@ DEFAULT_URL = "https://raw.githubusercontent.com/JochenTCC/repo-stats-public/mai
 
 
 def _safe_local_path(raw: str) -> Path:
-    """Resolve a CLI path and reject escapes outside the current working tree."""
     path = Path(raw).expanduser().resolve(strict=False)
     cwd = Path.cwd().resolve(strict=False)
     try:

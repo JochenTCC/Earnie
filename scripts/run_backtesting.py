@@ -1,9 +1,7 @@
-# scripts/run_backtesting.py
 import os
 import sys
 
 if __name__ == "__main__":
-    # Nur im Backtesting-Prozess — nicht beim Import aus der Streamlit-UI setzen.
     os.environ["EARNIE_OFFLINE"] = "1"
 
 import argparse
@@ -22,8 +20,6 @@ from simulation.run_exit_codes import aborted_exit
 try:
     config = load_config_or_exit()
 except SystemExit as _config_abort:
-    # As a process: a config that does not load or a pending migration is an abort (exit 2).
-    # Imported (UI, other scripts): unchanged.
     if __name__ == "__main__":
         raise aborted_exit(_config_abort) from None
     raise
@@ -101,7 +97,7 @@ from simulation.backtesting_labels import BACKTESTING_YEAR, HISTORICAL_REFERENCE
 
 
 def backtesting_base_year() -> int:
-    """Calendar year for --start-month/--end-month: year of cons_data max."""
+    """Year of the last cons_data entry; the current year without data."""
     _, data_max = profile_manager.get_cons_data_date_bounds()
     if data_max is not None:
         return data_max.year
@@ -123,11 +119,7 @@ def calendar_window_anchors(
     end: pd.Timestamp,
     horizon_mode: str,
 ) -> dict[str, str]:
-    """Calendar date → window anchor of this run (``window_anchor_for_date``).
-
-    Saved in the log, so the SE calendar maps its days as the run did, not as a later
-    charging plan would. Sunrise covers the dates of ``list_sunrise_step_anchors``.
-    """
+    """``{calendar date: window anchor}`` (ISO strings) for the days of this run."""
     first = start.normalize()
     last = end.normalize()
     if horizon_mode == SUNRISE_WINDOW:
@@ -146,7 +138,6 @@ def calendar_window_anchors(
 
 
 def _parse_month(value: str) -> pd.Timestamp:
-    """Parst ``JJJJ-MM`` oder eine Monatsnummer 1–12 (dann im cons_data-Basisjahr)."""
     text = value.strip()
     year_text, dash, month_text = text.partition("-")
     try:
@@ -168,11 +159,7 @@ def resolve_backtesting_window(
     end_month: pd.Timestamp | None,
     range_mode: str = "last_12_months",
 ) -> tuple[pd.Timestamp, pd.Timestamp]:
-    """
-    Ermittelt Start/Ende für die Simulation.
-    Mit start_month/end_month: erster Tag des Startmonats bis letzter Tag des Endmonats.
-    Ohne Angabe: month-aligned Fenster aus cons_data (resolve_simulation_window).
-    """
+    """(Start, Ende) aus den Monaten oder cons_data; ungültige Angaben enden mit SystemExit."""
     if start_month is None and end_month is None:
         return resolve_simulation_window(range_mode)
 
@@ -218,9 +205,9 @@ def resolve_backtesting_window(
     return start, end
 
 
-# Days of prices before the period start for perfect foresight (first window plans from SA₀).
+# [days] of prices before the period start
 PERFECT_PRICE_LOOKBACK_DAYS = 3
-# Upper bound of the local sunrise hour (SA₂) for the price load end.
+# local hour
 LATEST_SUNRISE_HOUR = 12
 
 
@@ -229,14 +216,6 @@ def _price_load_window(
     end: pd.Timestamp,
     price_strategy: str,
 ) -> tuple[pd.Timestamp, pd.Timestamp]:
-    """Preisabruf: Lookback für Spiegelung/Prognose, plus der Tag nach dem Ende.
-
-    Auch Perfect Foresight lädt Tage vor dem Start: das erste Sunrise-Fenster plant ab SA₀,
-    bis etwa zwei Tage vor dem Periodenstart. Die Preissperre der Standard-Regeln rangiert
-    am letzten Nachmittag auch den dann veröffentlichten Folgetag (Spec
-    ``rule-based-reference.md`` § 4.2). The last window plans to SA₂ (sunrise on that day,
-    before noon) plus the look-ahead, so a look-ahead past noon needs the days after it too.
-    """
     from optimizer.milp_horizon_extras import lookahead_hours
 
     extra_days = max(0, math.ceil((lookahead_hours() - (24 - LATEST_SUNRISE_HOUR)) / 24))
@@ -255,10 +234,7 @@ def scenarios_for_period(
     end: pd.Timestamp,
     horizon_mode: str,
 ) -> dict[str, dict]:
-    """First / last sunrise book reach over the period edges: book only the in-period part.
-
-    See ``BOOK_PERIOD_KEY``; this way no clip shifts energy.
-    """
+    """Scenarios with ``BOOK_PERIOD_KEY`` set to the run period in sunrise mode, else unchanged."""
     if horizon_mode != SUNRISE_WINDOW:
         return scenarios
     book_period = (
@@ -445,7 +421,6 @@ def _resolve_price_paths(args) -> tuple[Path | None, Path | None]:
 
 
 def _reference_feed_in_settings(scenario_params: dict | None):
-    """Feed-in settings an L0 series books with: its scenario's, else the global ones."""
     if scenario_params is None:
         return config.get_backtesting_feed_in_settings()
     return config.get_backtesting_feed_in_settings(runtime_override=scenario_params)
@@ -462,7 +437,6 @@ def _run_reference_worker(
     worker_key: str,
     horizon_mode: str,
 ) -> tuple[str, pd.DataFrame]:
-    """Top-Level-Worker für Referenzkosten (ProcessPoolExecutor, Windows spawn)."""
     from simulation.engine import compute_historical_reference_costs, HistoricalDataCache
 
     start = pd.Timestamp(start_iso)
@@ -508,7 +482,6 @@ def _run_ladder_worker(
     progress_label: str,
     horizon_mode: str,
 ) -> tuple[str, pd.DataFrame, dict]:
-    """Top-Level-Worker für L1 / L2 (ProcessPoolExecutor, Windows spawn)."""
     from data.cons_data_season_mirror import is_season_mirror_enabled
 
     start = pd.Timestamp(start_iso)
@@ -550,7 +523,6 @@ def _run_scenario_worker(
     progress_label: str | None = None,
     plan_forecast: tuple[str, ...] | None = None,
 ) -> tuple[str, pd.DataFrame, object, list[dict], list[dict]]:
-    """Top-Level-Worker für ProcessPoolExecutor (Windows spawn)."""
     from pathlib import Path
 
     from simulation.engine import run_simulation, HistoricalDataCache
@@ -698,12 +670,9 @@ def _run_parallel_backtesting(
                     cbc_events_by_scenario[result_name] = cbc_events
                     window_snapshots.extend(snapshots)
             except BacktestingCancelled:
-                # The other workers see the same marker and stop at their next hour.
                 pool.shutdown(wait=True, cancel_futures=True)
                 raise
             except Exception as exc:
-                # No log is written without this result: stop the others as a cancel does. The
-                # waiting ones first, or a worker the marker stops would start the next.
                 for waiting in futures:
                     waiting.cancel()
                 if progress_file:
@@ -730,7 +699,6 @@ _PROGRESS_REPLACE_RETRY_DELAY_SEC = 0.05
 
 
 def _atomic_replace_unavailable(exc: OSError) -> bool:
-    """True wenn tmp→Ziel nicht atomar ersetzt werden kann (Windows/SMB/UNC)."""
     if getattr(exc, "errno", None) in (13, 16):
         return True
     return getattr(exc, "winerror", None) == 5
@@ -772,12 +740,10 @@ def _make_progress_printer(
     phase: str = "simulation",
     result_id: str | None = None,
 ):
-    """Gibt eine Callback-Funktion für die Fortschrittsanzeige im Terminal zurück."""
     last_report_at = float("-inf")
 
     def progress(current: int, total: int) -> None:
         nonlocal last_report_at
-        # The UI cancels a run by a marker next to the worker snapshots; stop at this hour.
         if worker_cancel_requested(progress_file):
             raise BacktestingCancelled(f"{scenario_name}: abgebrochen bei {current}/{total} h")
         now = time.monotonic()
@@ -917,11 +883,7 @@ def print_ladder_summary(
     ladder_report: dict[str, dict],
     soc_correction: dict[str, dict],
 ) -> None:
-    """Earnie gegen Standard-Regeln (L2 − L3 mit SoC-Bewertung) über den gebuchten Zeitraum.
-
-    Dazu der Anteil der Regeln an der Gesamtersparnis; L0 hat keinen Speicher und bleibt
-    ohne SoC-Term. Ohne ``--rule-reference`` gibt es keine Leiter und keinen Block.
-    """
+    """Gibt je Szenario die Ersparnis L2 − L3 [€] aus; ohne Leiter keine Ausgabe."""
     if not ladder_by_scenario:
         return
     print("\n=== ERSPARNIS GEGEN STANDARD-REGELN ===")
@@ -947,7 +909,6 @@ def print_ladder_summary(
 
 
 def _warn_cons_data_balance(scenarios: dict, start, end) -> None:
-    """Log (not abort) when cons_data in the run window misses a profile's Jahresverbrauch."""
     from data import cons_data_store
     from data.cons_data_balance import cons_data_window_balance
 
@@ -960,7 +921,6 @@ def _warn_cons_data_balance(scenarios: dict, start, end) -> None:
         seen.add(profile.get("id"))
         from house_config.heating_systems import baseload_reference_profile
 
-        # cons_data is the real house: compare it with the installed heating system.
         balance = cons_data_window_balance(
             cons_df, baseload_reference_profile(profile), window=(start, end)
         )
@@ -977,11 +937,6 @@ def _warn_load_consistency(
     end: pd.Timestamp,
     cache: HistoricalDataCache,
 ) -> None:
-    """Log (not abort) when the optimisation load differs from the reference load.
-
-    Sunrise mode checks the scenario's own book chain (``list_sunrise_step_anchors``);
-    ``anchors`` are the fixed_24h ones.
-    """
     from data.modeled_climate import ModeledClimateContext
     from house_config.planning_flex_bridge import PROFILE_SPEC, resolve_consumption_source
     from simulation.load_consistency import (
@@ -1140,7 +1095,6 @@ def main(argv: list[str] | None = None):
 
     scenario_labels = config.get_scenario_labels()
     labels = _all_labels(scenario_labels)
-    # The Live scenario and the reference plan always see all scenarios; the run only the chosen.
     all_scenarios = scenarios_for_period(
         config.get_backtesting_scenarios(), start, end, horizon_mode
     )
@@ -1217,13 +1171,11 @@ def main(argv: list[str] | None = None):
     ladder_by_scenario = plan.ladder_by_scenario
     labels.update({ref_id: label for ref_id, _params, label in plan.l0_specs})
     labels.update({spec.ref_id: spec.label for spec in plan.ladder_specs})
-    # L0, L1 and L2 alike for what every result series needs (fees, fuel, invoices).
     all_ref_specs = plan.all_ref_specs
     params_by_ref_id = {
         **{ref_id: params for ref_id, params, _label in plan.l0_specs},
         **{spec.ref_id: spec.params for spec in plan.ladder_specs},
     }
-    # A gap in a grid area's capacity charge fails here, not after the run.
     for params in (
         *scenarios.values(),
         *(params for _ref_id, params, _label in all_ref_specs),
@@ -1231,7 +1183,6 @@ def main(argv: list[str] | None = None):
     ):
         check_capacity_coverage(params, start, end)
     ladder_report: dict[str, dict] = {}
-    # Only the series with flows of their own run; the others are booked from them afterwards.
     reference_specs: list[tuple[str, dict | None, str, str]] = [
         (ref_id, params, label, "_reference" if ref_id == HISTORICAL_REFERENCE_ID else ref_id)
         for ref_id, params, label in plan.computed_l0_specs
@@ -1443,8 +1394,6 @@ def main(argv: list[str] | None = None):
         sid: breakdown.total_monthly_eur
         for sid, breakdown in fee_breakdown_by_scenario.items()
     }
-    # Optimized series and scenario refs carry the battery standby in their load;
-    # only Historisch (assets stripped) has none.
     standby_kw_by_result = {
         sid: scenario_standby_power_kw(params) for sid, params in scenarios.items()
     }
@@ -1487,7 +1436,6 @@ def main(argv: list[str] | None = None):
     capacity = capacity_by_result(
         clipped_results,
         params_by_result,
-        # Only the optimized runs plan with the cap, the references carry the same params.
         {
             scenario_id: cap.cap_kw
             for scenario_id, params in scenarios.items()
@@ -1541,10 +1489,7 @@ if __name__ == "__main__":
     try:
         main()
     except SystemExit as abort:
-        # Every deliberate stop of the run (stale cons_data, bad arguments, tariff checks …)
-        # exits EXIT_ABORTED; a crash keeps Python's exit code 1.
         raise aborted_exit(abort) from None
     except BacktestingCancelled as cancelled:
-        # No log is written; the previous run's results stay as they were.
         print(f"\nSzenario-Explorer abgebrochen ({cancelled}). Kein Log geschrieben.", flush=True)
         sys.exit(EXIT_CANCELLED)

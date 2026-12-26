@@ -65,7 +65,6 @@ def _flex_snapshot(
 
 
 def _baseline_entry(index: int) -> dict:
-    """Neutraler Slot ohne Abweichungs-Event."""
     soc = 72.0 - index * 0.3
     return {
         "source": "seed_deviation_test_log.py",
@@ -161,7 +160,6 @@ def _scenario_s3_battery_forced_charge() -> dict:
         "consumer_powers_kw": {},
         "flex_live_kw": {"swimspa": 0.0, "ev": 0.0, "wp_heating": 0.0},
         "consumption_snapshot": _flex_snapshot(battery_kw=0.0),
-        # Forced charge is graded by slot energy, which needs the slot mean.
         "closed_interval": {"sample_count": 10, "battery_kw": 0.0},
         "thermal_observability": [],
         "scenario": SCENARIO_LABELS[2],
@@ -254,7 +252,6 @@ def _scenario_s5_wp_heating_hint() -> dict:
         "consumer_powers_kw": {"wp_heating": 1.5},
         "flex_live_kw": {"swimspa": 0.0, "ev": 0.0, "wp_heating": 0.0},
         "consumption_snapshot": _flex_snapshot(wp_heating=0.0),
-        # The heat-pump rule grades slot energy, which needs the slot mean.
         "closed_interval": {
             "sample_count": 10,
             "battery_kw": 0.0,
@@ -284,7 +281,6 @@ def build_deviation_test_entries(*, baseline_count: int) -> list[dict]:
 
 
 def _evaluate(row: dict, rules_doc: dict) -> list:
-    """Evaluate like the chart: a row's own ``closed_interval`` is its slot mean."""
     closed = row.get("closed_interval")
     if closed is None:
         return evaluate_entry_deviations(row, rules_doc=rules_doc)

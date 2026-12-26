@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """List, export and delete the stored results of the user test environment.
 
-    python -m scripts.user_test_results --root <folder> list [--csv <file>]
-    python -m scripts.user_test_results --root <folder> delete Testkandidat-2027-01-14-01
+python -m scripts.user_test_results --root <folder> list [--csv <file>]
+python -m scripts.user_test_results --root <folder> delete <id>
 """
 from __future__ import annotations
 
@@ -49,7 +49,6 @@ def _print_rows(rows: list[dict]) -> None:
 
 
 def _print_contacts(root: Path, results: list[dict]) -> None:
-    """Who wants the result by mail; only on the screen, never in the CSV."""
     contacts = [(result, contact_of(root, result)) for result in results]
     if any(contact for _result, contact in contacts):
         print("\nErgebnis per E-Mail gewünscht:")

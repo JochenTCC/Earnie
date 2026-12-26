@@ -20,7 +20,6 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-# Live-only SE: historisch + per-scenario ref + live scenario.
 _DEFAULT_PARALLEL_JOBS = 3
 
 
@@ -64,7 +63,6 @@ def _run_internal(
     *,
     workers: int,
 ) -> int:
-    """In-process: patch year, then call run_backtesting.main()."""
     output_dir.mkdir(parents=True, exist_ok=True)  # NOSONAR pythonsecurity:S8707
     import scripts.run_backtesting as rb
 

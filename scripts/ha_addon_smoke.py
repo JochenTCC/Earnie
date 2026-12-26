@@ -1,21 +1,7 @@
 #!/usr/bin/env python3
-"""
-ha_addon_smoke.py — Supervisor-free start test for a published HA add-on image.
+"""Supervisor-free start test for a published HA add-on image (needs Docker).
 
-Pre-gate check in release-publish.yml (runs before the manual release approval):
-starts ``ghcr.io/jochentcc/earnie-addon-{arch}:<version>`` the way the Supervisor
-would (``/data/options.json`` + ``addon_config`` on ``/config``, no
-SUPERVISOR_TOKEN → Streamlit directly on :8501) and fails if
-
-  - the container exits before Streamlit is healthy (e.g. missing module),
-  - ``/_stcore/health`` does not answer within ``--timeout``,
-  - ``config.json`` is not seeded under ``/config`` (addon_config path), or
-    lands in the legacy ``/data/earnie_env/config`` instead,
-  - the container dies shortly after becoming healthy.
-
-Usage (needs Docker; stdlib only):
-  python -m scripts.ha_addon_smoke --image ghcr.io/jochentcc/earnie-addon-amd64:2.6.0-alpha.7
-  python -m scripts.ha_addon_smoke --image ... --platform linux/arm64 --timeout 600
+Usage: ``python -m scripts.ha_addon_smoke --image <ref> [--platform linux/arm64] [--timeout 600]``
 """
 from __future__ import annotations
 
@@ -98,7 +84,7 @@ def docker_run_command(
 
 
 def check_seeded_config(data_dir: Path, config_dir: Path) -> list[str]:
-    """Errors if config.json is not under addon_config /config (alpha.6 regression)."""
+    """Errors if config.json is missing in ``config_dir`` or present under the legacy ``data_dir`` path."""
     errors: list[str] = []
     if not (config_dir / "config.json").is_file():
         errors.append("config.json not seeded under /config (addon_config)")
@@ -128,7 +114,6 @@ def health_check_url(host_port: int) -> str:
 
 
 def _safe_local_health_url(url: str) -> str:
-    """Allowlist scheme/host/path before urlopen (Sonar pythonsecurity:S8703)."""
     parsed = urlparse(url)
     if parsed.scheme != "http" or parsed.hostname not in _ALLOWED_HEALTH_HOSTS:
         raise ValueError(f"health URL not allowlisted: {url!r}")
@@ -149,7 +134,6 @@ def _health_ok(url: str) -> bool:
 
 
 def _wait_healthy(name: str, url: str, timeout_sec: float) -> str | None:
-    """None when healthy; otherwise an error message."""
     deadline = time.monotonic() + timeout_sec
     while time.monotonic() < deadline:
         if not _container_running(name):

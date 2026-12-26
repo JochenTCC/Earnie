@@ -1,4 +1,4 @@
-"""Shared helpers for SE calculation test matrix (2.3)."""
+"""Shared helpers for the SE calculation test matrix."""
 from __future__ import annotations
 
 import json
@@ -65,7 +65,6 @@ def _allowed_cell_json(target: Path) -> Path | None:
 
 
 def _allowed_write_target(path: Path) -> Path:
-    """Return a path reconstructed from constants, never the caller Path."""
     target = Path(path).resolve()
     for allowed in (DESCRIPTORS_PATH.resolve(), RESULTS_JSON.resolve()):
         if target == allowed:
@@ -186,7 +185,7 @@ def _known_with_csv_ids(profile: dict) -> list[str]:
 
 
 def apply_cell_to_profile(profile: dict, cell_id: str) -> dict:
-    """Mutate a deep-copied profile for the matrix cell. Returns metadata."""
+    """Adapt ``profile`` in place for the matrix cell; returns metadata, unknown cell raises."""
     meta: dict[str, Any] = {
         "cell": cell_id,
         "expected_baseload_path": "A",

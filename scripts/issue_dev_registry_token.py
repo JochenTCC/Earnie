@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
-"""Issue earnie_registry.json for a hardware fingerprint (2.4.q).
+"""Issue earnie_registry.json for a hardware fingerprint.
 
-Default: Ed25519 via ``EARNIE_REGISTRY_PRIVATE_KEY_PATH``.
-Fallback: HMAC via ``EARNIE_REGISTRY_DEV_SECRET`` when ``--hmac`` is set.
+Ed25519 key: ``EARNIE_REGISTRY_PRIVATE_KEY_PATH``; with ``--hmac``: ``EARNIE_REGISTRY_DEV_SECRET``.
 """
 from __future__ import annotations
 

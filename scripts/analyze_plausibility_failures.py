@@ -28,7 +28,6 @@ def _parse_window_end(value: str) -> datetime:
 
 
 def _infer_stack_from_log(log_path: Path) -> tuple[Path | None, Path | None]:
-    """z. B. greenfield/runtime/backtesting_log.json → greenfield/config + runtime."""
     runtime_dir = log_path.resolve().parent
     config_dir = runtime_dir.parent / "config"
     if (config_dir / "config.json").is_file():

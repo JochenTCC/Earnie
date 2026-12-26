@@ -33,7 +33,6 @@ from typing import Any
 SECTOR_BYTES = 512
 DAY_SEC = 86400.0
 
-# Proposed box acceptance criteria; not decided yet.
 MIN_LIFETIME_YEARS = 10.0
 MIN_MEM_AVAILABLE_FRACTION = 0.25
 MAX_SOLVE_P95_SEC = 3.0
@@ -229,7 +228,6 @@ def parse_pidstat(text: str, interval_sec: float) -> dict[str, float]:
             continue
         if columns is None:
             continue
-        # Index from the right: the time column may span two tokens ("10:00:00 AM").
         parts = line.split()
         offset = columns.index("kB_wr/s") - len(columns)
         if len(parts) < -offset:
@@ -294,7 +292,6 @@ def parse_utc_offset(text: str) -> timezone:
 
 
 def _window(report: StageReport, meta: dict[str, Any]) -> tuple[datetime, datetime, timezone]:
-    # The recorder writes naive local time of the Earnie container, not of the host.
     offset = meta.get("earnie_utc_offset")
     if not offset:
         raise MeasureError(
@@ -313,7 +310,6 @@ def _window(report: StageReport, meta: dict[str, Any]) -> tuple[datetime, dateti
 
 
 def _recorder_entries(report: StageReport, path: Path):
-    """Entries of one recorder file; a file cut off while Earnie appended ends with a note."""
     try:
         with gzip.open(path, "rt", encoding="utf-8") as fh:
             for line in fh:
@@ -323,16 +319,11 @@ def _recorder_entries(report: StageReport, path: Path):
         report.notes.append(f"{path.name}: truncated, read up to the cut ({exc})")
 
 
-# Solve records of the Live cycle since 8a4d7fbd: one HiGHS run (``optimizer.live_solve``).
 _SINGLE_RUN = "single_run"
 _SINGLE_RUN_EXACT_STOP = "optimal"
 _SINGLE_RUN_LIMIT_STOPS = ("limit", "no_result")
-# Two-stage records (``optimizer.cbc_solver``): strict, then gap or the kept incumbent;
-# ``strict_unlimited`` is the strict solve without a time limit (``EARNIE_CBC_STRICT=1``).
 _EXACT_TWO_STAGE = ("strict", "strict_unlimited")
 _TWO_STAGE = (*_EXACT_TWO_STAGE, "strict_incumbent", "gap")
-# ``final_status`` of a solve with a plan. A model proven infeasible also has the stop
-# "optimal" or the stage "strict", so these alone do not make a solve exact.
 _STATUS_WITH_PLAN = "Optimal"
 
 

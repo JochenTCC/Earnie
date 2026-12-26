@@ -1,6 +1,6 @@
-"""One-off Topology P1: house regulates_on + plant.grid_meter seed.
+"""Legacy entry (regulates_on, plant.grid_meter): runs all pending migration steps.
 
-Thin wrapper — prefer ``python -m scripts.migrate_config``.
+Prefer ``python -m scripts.migrate_config``.
 """
 from __future__ import annotations
 

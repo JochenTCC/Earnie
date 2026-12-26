@@ -55,7 +55,7 @@ def reset_unreleased(text: str) -> str:
 
 
 def finalize(version: str, *, approved: bool, repo: Path = _REPO_ROOT) -> Path:
-    channel = channel_of(version)  # rejects -dev and garbage
+    channel = channel_of(version)
     notes_dir = repo / _NOTES_REL
     draft_path = notes_dir / "drafts" / f"v{version}.draft.md"
     final_path = notes_dir / f"v{version}.md"

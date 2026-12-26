@@ -1,32 +1,6 @@
-"""Machine-wide FIFO queue for heavy test runs (pytest suite, regression suite).
+"""Machine-wide FIFO queue for heavy test runs (``EARNIE_TEST_QUEUE``, ``EARNIE_TEST_QUEUE_DIR``).
 
-Several agent sessions (and the git hooks) on one PC used to start the test
-suite in parallel. Each run spawns ``-n auto`` xdist workers, so concurrent
-runs overload the CPU: slow runs and timing-related false failures. This
-module serialises them across all checkouts and worktrees of the machine:
-
-* Every run drops a **ticket** into the queue directory; tickets are ordered by
-  creation time (FIFO). Only the oldest live ticket may start.
-* The run additionally holds an OS file lock (``run.lock``) while it executes.
-  The lock is the hard mutual-exclusion guarantee (the OS frees it when the
-  process dies); the ticket order only provides fairness and status output.
-* A heartbeat thread touches the ticket every few seconds. A ticket whose
-  process is gone or whose heartbeat is older than ``STALE_SECONDS`` is
-  removed by the next waiter, so crashed or killed runs never block the queue.
-* Child processes inherit ``EARNIE_TEST_QUEUE_HELD=1``; nested runs (a test or
-  hook that starts the wrapper again) do not queue a second time.
-
-Queue directory: ``$EARNIE_TEST_QUEUE_DIR``, default
-``%LOCALAPPDATA%\\earnie\\test-queue`` (Windows) or
-``$XDG_CACHE_HOME/earnie/test-queue`` (``~/.cache`` fallback). It lives outside
-any repository on purpose, so every worktree shares the same queue.
-
-``EARNIE_TEST_QUEUE=off`` disables queueing (one-off escape hatch, e.g. CI
-containers that run only one suite anyway).
-
-CLI::
-
-    python -m scripts.suite_queue status   # show running / waiting runs
+python -m scripts.suite_queue status
 """
 from __future__ import annotations
 
@@ -72,9 +46,7 @@ def queue_dir() -> Path:
     return Path(base) / "earnie" / "test-queue"
 
 
-# --------------------------------------------------------------------------- #
-# Process liveness
-# --------------------------------------------------------------------------- #
+# --- Process liveness
 
 
 def pid_alive(pid: int) -> bool:
@@ -94,7 +66,6 @@ def pid_alive(pid: int) -> bool:
 
 
 def _pid_alive_windows(pid: int) -> bool:  # pragma: no cover - Windows only
-    # os.kill(pid, 0) is NOT a probe on Windows (signal 0 == CTRL_C_EVENT).
     import ctypes
     from ctypes import wintypes
 
@@ -115,14 +86,10 @@ def _pid_alive_windows(pid: int) -> bool:  # pragma: no cover - Windows only
         kernel32.CloseHandle(handle)
 
 
-# --------------------------------------------------------------------------- #
-# File lock
-# --------------------------------------------------------------------------- #
+# --- File lock
 
 
 class _RunLock:
-    """Non-blocking exclusive lock on ``run.lock``; released by the OS on exit."""
-
     def __init__(self, path: Path) -> None:
         self._path = path
         self._fh: IO[bytes] | None = None
@@ -163,9 +130,7 @@ class _RunLock:
             fh.close()
 
 
-# --------------------------------------------------------------------------- #
-# Tickets
-# --------------------------------------------------------------------------- #
+# --- Tickets
 
 
 @dataclass(frozen=True)
@@ -219,7 +184,7 @@ def _is_stale(ticket: Ticket, now: float) -> bool:
 
 
 def live_tickets(directory: Path, *, prune: bool = True) -> list[Ticket]:
-    """Return live tickets in FIFO order; stale/unreadable ones are removed."""
+    """Live tickets in queue order; with ``prune`` stale ticket files are deleted."""
     if not directory.is_dir():
         return []
     now = time.time()
@@ -227,8 +192,6 @@ def live_tickets(directory: Path, *, prune: bool = True) -> list[Ticket]:
     for path in sorted(directory.glob(f"*{TICKET_SUFFIX}")):
         ticket = _read_ticket(path)
         if ticket is None:
-            # Unreadable: half-written by a dying process, or not ours. Remove
-            # only once it is old, a fresh one may still be in os.replace().
             try:
                 if prune and now - path.stat().st_mtime > STALE_SECONDS:
                     path.unlink(missing_ok=True)
@@ -288,10 +251,7 @@ def queued_slot(
     out: IO[str] | None = None,
     poll_seconds: float = POLL_SECONDS,
 ) -> Iterator[None]:
-    """Block until this process may run a heavy test job; hold the slot inside.
-
-    No-op when queueing is disabled or an outer process already holds the slot.
-    """
+    """Wait for the machine-wide test slot and hold it; no-op when disabled or already held."""
     if queue_disabled() or queue_held():
         yield
         return
@@ -321,7 +281,6 @@ def queued_slot(
             tickets = live_tickets(directory)
             names = [t.path.name for t in tickets]
             if ticket_path.name not in names:
-                # Pruned by someone (e.g. heartbeat hiccup): re-register in place.
                 _write_json_atomic(ticket_path, payload)
                 continue
             position = names.index(ticket_path.name)
@@ -365,9 +324,7 @@ def queued_slot(
             lock.release()
 
 
-# --------------------------------------------------------------------------- #
-# CLI
-# --------------------------------------------------------------------------- #
+# --- CLI
 
 
 def status_lines(directory: Path | None = None) -> list[str]:

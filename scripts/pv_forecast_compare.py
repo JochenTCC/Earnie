@@ -37,10 +37,10 @@ SOLCAST_URL = "https://api.solcast.com.au/rooftop_sites/{resource_id}/forecasts"
 OPEN_METEO_URL = "https://api.open-meteo.com/v1/forecast"
 OPEN_METEO_MODELS = ("icon_d2", "icon_seamless", "ecmwf_ifs025")
 
-# Solcast hobbyist: 10 calls per UTC day; 2 sites × 4 hours = 8, leaves 2 for manual tests.
+# Solcast hobbyist: 10 calls per UTC day
 DEFAULT_SOLCAST_HOURS = "5,8,11,14"
 DEFAULT_SOLCAST_DAILY_LIMIT = 10
-# forecast.solar free: 12 calls/h per public IP, shared with the production daemon.
+# forecast.solar free: 12 calls/h per public IP
 MIN_INTERVAL = {"forecast_solar": timedelta(minutes=55), "open_meteo": timedelta(minutes=55)}
 LEAD_BUCKETS = ((0, 6, "0-6 h"), (6, 24, "6-24 h"), (24, 48, "24-48 h"))
 DAYLIGHT_KWH = 0.01
@@ -55,9 +55,7 @@ class PvSystem:
     azimuth: float
 
 
-# ---------------------------------------------------------------------------
-# Slot mapping (pure functions, unit-tested)
-# ---------------------------------------------------------------------------
+# --- Slot mapping
 
 
 def _slot_key(slot_start_utc: datetime) -> str:
@@ -78,7 +76,7 @@ def _add_kwh(slots: dict[str, float], slot_start_utc: datetime, kwh: float) -> N
 
 
 def forecast_solar_period_slots(watt_hours_period: dict[str, float], tz: ZoneInfo) -> dict[str, float]:
-    """Energy of the period ending at each local key → clock hour that contains the period."""
+    """``watt_hours_period`` [Wh] as ``{clock-hour slot key: energy [kWh]}``."""
     slots: dict[str, float] = {}
     for key, wh in watt_hours_period.items():
         period_end = datetime.strptime(key, "%Y-%m-%d %H:%M:%S").replace(tzinfo=tz)
@@ -88,18 +86,18 @@ def forecast_solar_period_slots(watt_hours_period: dict[str, float], tz: ZoneInf
 
 
 def forecast_solar_earnie_slots(watts: dict[str, float], tz: ZoneInfo) -> dict[str, float]:
-    """``watts`` at the full-hour key taken as the mean power of that hour (``data/pv_forecast.py``)."""
+    """``watts`` [W] at full-hour keys as ``{clock-hour slot key: energy [kWh]}``."""
     slots: dict[str, float] = {}
     for key, w in watts.items():
         ts = datetime.strptime(key, "%Y-%m-%d %H:%M:%S").replace(tzinfo=tz)
         if ts.minute or ts.second:
-            continue  # sunrise / sunset keys never match a slot start in Earnie
+            continue
         _add_kwh(slots, ts, float(w) / 1000.0)
     return slots
 
 
 def solcast_slots(forecasts: list[dict[str, Any]]) -> dict[str, float]:
-    """Solcast mean power (kW) per period ending at ``period_end`` → clock hour energy."""
+    """Solcast PT30M rows [kW] as ``{clock-hour slot key: energy [kWh]}``; other periods raise."""
     slots: dict[str, float] = {}
     for row in forecasts:
         period_end = datetime.fromisoformat(str(row["period_end"]).replace("Z", "+00:00"))
@@ -114,18 +112,18 @@ def solcast_slots(forecasts: list[dict[str, Any]]) -> dict[str, float]:
 def open_meteo_slots(
     times: list[str], gti_w_m2: list[float | None], kwp: float, performance_ratio: float
 ) -> dict[str, float]:
-    """Hourly GTI is the mean of the preceding hour (UTC timestamps) → slot ``t - 1 h``."""
+    """Mean GTI [W/m²] of the hour ending at each UTC time as PV ``{slot key: kWh}``; None is skipped."""
     slots: dict[str, float] = {}
     for t, gti in zip(times, gti_w_m2):
         if gti is None:
-            continue  # beyond the model horizon (ICON-D2: 48 h)
+            continue
         end = datetime.fromisoformat(t).replace(tzinfo=timezone.utc)
         _add_kwh(slots, end - timedelta(hours=1), float(gti) / 1000.0 * kwp * performance_ratio)
     return slots
 
 
 def actual_slots(history_rows: Iterable[dict[str, Any]], tz: ZoneInfo) -> dict[str, float]:
-    """Measured PV energy per clock hour; only hours with all four quarter hours."""
+    """Measured PV energy [kWh] per clock hour; only hours with all four quarter hours."""
     by_interval: dict[datetime, float] = {}
     for row in history_rows:
         closed = row.get("closed_interval")
@@ -144,9 +142,7 @@ def actual_slots(history_rows: Iterable[dict[str, Any]], tz: ZoneInfo) -> dict[s
     return {key: round(sums[key], 4) for key in sums if counts[key] == 4}
 
 
-# ---------------------------------------------------------------------------
-# fetch
-# ---------------------------------------------------------------------------
+# --- fetch
 
 
 def _load_state(path: str) -> dict[str, Any]:
@@ -349,9 +345,7 @@ def cmd_fetch(args: argparse.Namespace) -> int:
     return 1 if failures else 0
 
 
-# ---------------------------------------------------------------------------
-# evaluate
-# ---------------------------------------------------------------------------
+# --- evaluate
 
 
 def _read_jsonl(paths: Iterable[str]) -> Iterable[dict[str, Any]]:
@@ -378,7 +372,7 @@ def _history_paths(args_history: list[str] | None) -> list[str]:
 
 
 def plant_runs(records: Iterable[dict[str, Any]], system_ids: set[str]) -> dict[str, list[tuple[datetime, dict[str, float]]]]:
-    """Per source: list of (fetched_at, plant kWh per slot); slots only where every system has a value."""
+    """Per source ``(fetched_at, {slot: plant energy [kWh]})``; only runs and slots with all systems."""
     grouped: dict[tuple[str, str], dict[str, dict[str, float]]] = defaultdict(dict)
     for record in records:
         grouped[(record["source"], record["run_id"])][record["system_id"]] = record["kwh"]
@@ -397,7 +391,7 @@ def plant_runs(records: Iterable[dict[str, Any]], system_ids: set[str]) -> dict[
 def latest_in_bucket(
     runs: list[tuple[datetime, dict[str, float]]], lo_h: int, hi_h: int
 ) -> dict[str, float]:
-    """Per slot the forecast with the shortest lead time inside [lo_h, hi_h)."""
+    """Per slot the forecast [kWh] with the shortest lead time inside [lo_h, hi_h) [h]."""
     best: dict[str, tuple[datetime, float]] = {}
     for fetched_at, plant in runs:
         for key, kwh in plant.items():
@@ -410,7 +404,7 @@ def latest_in_bucket(
 
 
 def metrics(pairs: list[tuple[float, float]]) -> dict[str, float]:
-    """pairs = (forecast, actual) kWh."""
+    """Error metrics of ``(forecast, actual)`` pairs [kWh]; needs at least one pair."""
     n = len(pairs)
     mean_actual = sum(a for _, a in pairs) / n
     mae = sum(abs(f - a) for f, a in pairs) / n
@@ -435,11 +429,7 @@ def daily_day_ahead(
     lat: float,
     lon: float,
 ) -> float | None:
-    """Daily kWh of ``day`` from the latest run fetched before local midnight.
-
-    The run must cover every daylight hour of the day (see :func:`_is_daylight_hour`); hours
-    it leaves out at night count as 0 (forecast.solar sends no keys before sunrise).
-    """
+    """Day-ahead forecast of ``day`` [kWh] from the last run before local midnight; None if incomplete."""
     midnight = datetime.combine(day, datetime.min.time(), tzinfo=tz)
     candidates = [(t, plant) for t, plant in runs if t < midnight]
     if not candidates:
@@ -462,12 +452,6 @@ def _day_slot_keys(day: date, tz: ZoneInfo) -> list[str]:
 
 
 def _is_daylight_hour(key: str, lat: float, lon: float) -> bool:
-    """The sun is above the horizon for the whole hour (at its start and its end).
-
-    Site position instead of a fixed 06–19 window: in November forecast.solar has no key
-    for 06:00, and the Earnie mapping (watts at the slot start) none for the sunrise hour.
-    Hours with sunrise or sunset inside may be missing in a run and then count as 0.
-    """
     from data.solar_horizon import sun_position
 
     start = _parse_slot_key(key)

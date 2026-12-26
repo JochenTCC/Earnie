@@ -1,19 +1,6 @@
-"""Run earnie_env SE backtesting at commit_hours=K=24 for 12 months.
+"""SE backtests with commit_hours = 24, ``fixed_24h`` against ``sunrise_window``.
 
-Default period: last 12 *complete* calendar months in cons_data
-(`resolve_simulation_window`) — not months 1–12 of the incomplete current year
-(e.g. 2026 clipped to July).
-
-Compares `fixed_24h` vs `sunrise_window` at the same K.
-
-Does not mutate earnie_env: each run gets a temp scenarios JSON with only
-commit_hours (and optional scenario filter) changed.
-
-Example:
-  python -m scripts.run_commit_hours_backtests
-  python -m scripts.run_commit_hours_backtests --workers 2
-  python -m scripts.run_commit_hours_backtests --start-month 1 --end-month 12
-  python -m scripts.run_commit_hours_backtests --skip-runs
+python -m scripts.run_commit_hours_backtests
 """
 from __future__ import annotations
 
@@ -116,7 +103,6 @@ def _run_one(
         "--log-file",
         str(output_dir / f"run_k{commit_hours}.log"),
     ]
-    # Omit months → run_backtesting uses last 12 complete cons_data months.
     if start_month is not None and end_month is not None:
         cmd.extend(
             ["--start-month", str(start_month), "--end-month", str(end_month)]
@@ -193,7 +179,6 @@ def _compare_horizon_modes(
     horizon_modes: list[str],
     baseline_mode: str,
 ) -> None:
-    """Write Markdown + CSV comparing horizon modes at fixed K."""
     run_dirs = _discover_mode_runs(
         output_root,
         commit_hours=commit_hours,

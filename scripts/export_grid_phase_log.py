@@ -101,7 +101,7 @@ def _median_intervals(pushes: list[FeedPush]) -> dict[str, float]:
 
 
 def drop_cycle_snapshots(pushes: list[FeedPush]) -> tuple[list[FeedPush], int]:
-    """Remove inbox-snapshot rows (same raw, closer than half the median interval)."""
+    """(Pushes without the cycle snapshot rows, number of rows dropped)."""
     medians = _median_intervals(pushes)
     kept: list[FeedPush] = []
     previous: dict[str, FeedPush] = {}

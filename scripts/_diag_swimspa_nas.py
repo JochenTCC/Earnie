@@ -1,4 +1,4 @@
-"""Diagnose SwimSpa Soll: Chart vs Tabelle (nur NAS-Produktiv-Log)."""
+"""Diagnose SwimSpa Soll: Chart vs Tabelle im Produktiv-Log."""
 from __future__ import annotations
 
 import math
@@ -50,7 +50,6 @@ def _require_nas_runtime() -> str:
 
 
 def _load_nas_sim_rows(now: datetime) -> list[dict]:
-    """MILP-Zeilen aus NAS-Debug, falls vorhanden."""
     from runtime_store.live_optimization_debug import load_debug_snapshot
 
     rows = (load_debug_snapshot() or {}).get("simulation_rows") or []
@@ -67,9 +66,7 @@ def _swimspa_chart_bars(
     history_slot_count: int,
     col: str,
 ) -> dict[str, float | None]:
-    """Plotly SwimSpa-Balken: Uhrzeit -> y-Wert (wie Chart-Hover)."""
     plot_df = _mask_missing_log_slots(df, slot_qualities)
-    # tz-aware slot_datetime: Plotly-Pfad braucht UTC für pandas
     plot_df = plot_df.copy()
     if "slot_datetime" in plot_df.columns:
         plot_df["slot_datetime"] = pd.to_datetime(plot_df["slot_datetime"], utc=True)
@@ -175,7 +172,6 @@ def main() -> None:
         ist = ((entry.get("consumption_snapshot") or {}).get("flex_kw") or {}).get("swimspa")
         print(f"  {slot.strftime('%H:%M')}  soll={soll}  ist={ist}  written={str(entry.get('written_at',''))[:19]}")
 
-    # Check for MILP bleed into history zone
     print()
     print("=== Slots mit quality=milp aber Uhrzeit in 09-12? ===")
     for i, row in enumerate(disp.rows):

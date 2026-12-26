@@ -94,7 +94,6 @@ def _meta_from_manifest(manifest: dict[str, Any]) -> dict[str, Any]:
 
 def _replay_history(root: Path, manifest: dict[str, Any]) -> int:
     history_path = root / "runtime" / "optimization_history.jsonl"
-    # Fixture promotion / extracted flat layout may place history at root.
     if not history_path.is_file():
         alt = root / "optimization_history.jsonl"
         if alt.is_file():

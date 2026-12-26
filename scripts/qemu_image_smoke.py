@@ -1,12 +1,7 @@
 #!/usr/bin/env python3
-"""
-qemu_image_smoke.py — Import + tiny HiGHS smoke under constrained CPU (H2 / 2.6.k).
+"""Import and tiny HiGHS smoke test, run inside a container image.
 
-Intended to run *inside* a container image (app or add-on wrapper) with
-OPENBLAS_NUM_THREADS=1. CI wraps this with qemu-user + -cpu kvm64-v1 / cortex-a72.
-
-Usage (inside image):
-  OPENBLAS_NUM_THREADS=1 python -m scripts.qemu_image_smoke
+python -m scripts.qemu_image_smoke
 """
 from __future__ import annotations
 
@@ -29,7 +24,6 @@ def _small_highs_solve() -> None:
 
     h = highspy.Highs()
     h.setOptionValue("output_flag", False)
-    # min x; 0 <= x <= 1
     h.addVar(0.0, 1.0)
     h.changeColCost(0, 1.0)
     h.run()

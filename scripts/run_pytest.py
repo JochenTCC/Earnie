@@ -1,19 +1,6 @@
-"""Thin wrapper: run pytest with the active interpreter (pre-commit / agent entry point).
+"""Run pytest with the active interpreter in the machine-wide test queue (``--queue``, ``--no-queue``).
 
-When pytest-xdist is installed and the caller did not already choose a worker
-count, defaults to ``-n auto`` for multi-CPU runs. Pass ``-n 0`` or ``-n 1``
-for sequential execution (debugging, --dead-fixtures, mutmut).
-
-Runs go through the machine-wide test queue (``scripts.suite_queue``): parallel
-agent sessions and git hooks wait for each other instead of overloading the CPU.
-
-* **Queued** (default): no explicit target, any directory target (``tests``),
-  or anything the wrapper cannot classify.
-* **Fast lane** (no queue, ``-n 2`` default): at most ``FAST_LANE_MAX_TARGETS``
-  explicit test files / node ids (``tests/test_x.py``, ``tests/test_x.py::test_y``)
-  and no directory. ``--collect-only`` / ``--dead-fixtures`` also skip the queue.
-* ``--queue`` forces queueing, ``--no-queue`` skips it (wrapper flags, not
-  passed to pytest). ``EARNIE_TEST_QUEUE=off`` disables the queue entirely.
+python -m scripts.run_pytest
 """
 from __future__ import annotations
 
@@ -33,7 +20,7 @@ _SEQUENTIAL_FLAGS = frozenset(
 FAST_LANE_MAX_TARGETS = 3
 FAST_LANE_WORKERS = "2"
 
-# pytest options whose value is a separate argv entry (so it is not a target).
+# pytest options that take a separate value
 _OPTIONS_WITH_VALUE = frozenset(
     {
         "-k",
@@ -72,7 +59,6 @@ def _has_numprocesses_flag(args: list[str]) -> bool:
         if arg in ("-n", "--numprocesses"):
             return True
         if arg.startswith("-n") and arg != "-n":
-            # -nauto / -n4
             return True
         if arg.startswith("--numprocesses="):
             return True
@@ -92,7 +78,6 @@ def _should_default_parallel(args: list[str]) -> bool:
 
 
 def _targets(args: list[str]) -> list[str]:
-    """Positional pytest arguments (paths / node ids), skipping option values."""
     targets: list[str] = []
     skip_next = False
     for arg in args:
@@ -108,7 +93,6 @@ def _targets(args: list[str]) -> list[str]:
 
 
 def _is_fast_lane(args: list[str], root: Path = ROOT) -> bool:
-    """True for a small, explicit selection of test files / node ids."""
     targets = _targets(args)
     if not targets or len(targets) > FAST_LANE_MAX_TARGETS:
         return False
@@ -120,7 +104,6 @@ def _is_fast_lane(args: list[str], root: Path = ROOT) -> bool:
 
 
 def _split_queue_flags(args: list[str]) -> tuple[list[str], bool | None]:
-    """Strip wrapper-only ``--queue`` / ``--no-queue``; return (args, forced)."""
     forced: bool | None = None
     rest: list[str] = []
     for arg in args:

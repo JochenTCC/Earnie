@@ -1,10 +1,7 @@
 #!/usr/bin/env python3
-"""
-generate_cons_data.py – Erzeugt cons_data.csv aus dem Hausprofil des Ist-Szenarios.
+"""Erzeugt cons_data.csv aus dem Hausprofil des Ist-Szenarios.
 
-Einmaliger Migrations-Job; laufende Pflege erfolgt über main.py (cons_data_store).
-
-Aufruf: python -m scripts.generate_cons_data
+Aufruf: ``python -m scripts.generate_cons_data``
 """
 from __future__ import annotations
 
@@ -39,7 +36,7 @@ build_hour_row_from_measurements = cons_data_store.build_hour_row_from_measureme
 
 
 def build_from_loxone() -> pd.DataFrame | None:
-    """Legacy one-shot: raw Loxone path pair removed (v3). Use main.py / house CSVs."""
+    """Print a warning that there is no Loxone source; returns None."""
     print(
         "[WARN] build_from_loxone: path_consumption/path_production wurden entfernt. "
         "cons_data pflegt main.py; Hausprofil-CSVs im Hauskonfigurator."
@@ -72,9 +69,7 @@ def build_synthetic(
     )
     floor_message = profile_baseload_floor_message(house_profile)
     if floor_message is not None:
-        print(f"[WARN] {floor_message}")  # a warning only: the baseline is generated
-    # Every PV system with its own tilt, azimuth and losses, as the simulation models them.
-    # No PV system in the live scenario means no PV in the data.
+        print(f"[WARN] {floor_message}")
     climate = ModeledClimateContext.from_scenario(
         {
             "_house_profile": house_profile,
@@ -113,8 +108,7 @@ def generate(
     synthetic_end: date | None = None,
     progress: SynthesisProgress | None = None,
 ) -> pd.DataFrame:
-    """``progress``: see :func:`build_synthetic_dataframe_from_house_profile` (synthesis
-    only; Loxone reports nothing)."""
+    """Build cons_data from ``source`` (auto, loxone, synthetic), keep measured rows, save and return it."""
     output = output or get_output_path()
 
     if source == "auto":
@@ -132,7 +126,6 @@ def generate(
         raise SystemExit(f"Unbekannte Quelle: {source}")
 
     floor_message = df.attrs.get(_FLOOR_MESSAGE_ATTR)
-    # Read right before writing: main.py appends measured hours to the same file.
     existing = load_cons_data(output)
     df = cons_data_store.keep_measured_rows(df, existing)
     measured = int((df["source"] != SOURCE_SYNTHETIC).sum()) if not df.empty else 0
@@ -143,7 +136,6 @@ def generate(
 
 
 def _warn_if_unbalanced(df: pd.DataFrame) -> None:
-    """Print a warning when Σ cons_data in the SE window misses the Jahresverbrauch."""
     from data.cons_data_balance import cons_data_window_balance
 
     profile = resolve_runtime_house_profile()

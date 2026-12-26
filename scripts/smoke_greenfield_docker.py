@@ -1,14 +1,7 @@
 #!/usr/bin/env python3
-"""
-Greenfield Docker stack smoke test — Earnie rename / compose verification.
+"""Smoke test of the greenfield Docker stack.
 
-Prepares greenfield/config + greenfield/runtime, starts docker/compose/greenfield.yml,
-and checks container name, bootstrap files, daemon log, and Streamlit on :8502.
-
-Usage:
-  python -m scripts.smoke_greenfield_docker --prepare-only
-  python -m scripts.smoke_greenfield_docker
-  python -m scripts.smoke_greenfield_docker --reset
+python -m scripts.smoke_greenfield_docker [--prepare-only | --reset]
 """
 from __future__ import annotations
 

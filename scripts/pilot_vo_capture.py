@@ -36,8 +36,6 @@ class _CaptureHandler(BaseHTTPRequestHandler):
         now = time.time()
         length = int(self.headers.get("Content-Length") or 0)
         body = self.rfile.read(length).decode("utf-8", "replace") if length > 0 else ""
-        # Signal key = path without the last segment (the value), so the interval is
-        # comparable even when every push carries a different value.
         key = self.path.rsplit("/", 1)[0] if "/" in self.path.lstrip("/") else self.path
         delta = now - _last_seen[key] if key in _last_seen else None
         _last_seen[key] = now

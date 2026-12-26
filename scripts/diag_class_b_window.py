@@ -1,9 +1,6 @@
-"""Re-solve one sunrise SE window and print flex delivery vs profile_spec (Class B dig).
+"""Re-solve one sunrise SE window and print flex delivery vs profile_spec.
 
-Example (local earnie_env, Class B anchor)::
-
-    $env:PYTHONIOENCODING='utf-8'; $env:PYTHONUTF8='1'
-    .venv\\Scripts\\python.exe -m scripts.diag_class_b_window --anchor 2025-10-14T07:00:00
+Usage: ``python -m scripts.diag_class_b_window --anchor YYYY-MM-DDTHH:MM:SS``
 """
 from __future__ import annotations
 
@@ -108,7 +105,6 @@ def main() -> int:
     rows_full = snap.get("chart_rows_full") or []
     rows_book = snap.get("chart_rows_24h") or rows_full
     consumers = step_meta.get("_flexible_consumers") or []
-    # Per-consumer from full horizon (EV foresight); plausibility uses book rows + stash.
     delivered = _delivered_flex_kwh_from_rows(
         rows_full or rows_book, flexible_consumers=consumers
     )

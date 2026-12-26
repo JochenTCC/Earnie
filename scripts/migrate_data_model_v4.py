@@ -1,10 +1,8 @@
-"""Migrate Earnie config directory from earnie_data_model 3 → 4 (2.7.c).
+"""Legacy entry (earnie_data_model 3 → 4): runs all pending migration steps.
 
-Thin wrapper — prefer ``python -m scripts.migrate_config``.
+Prefer ``python -m scripts.migrate_config``.
 
-Usage:
-  python -m scripts.migrate_data_model_v4 --config-dir earnie_env/config
-  python -m scripts.migrate_data_model_v4 --config-dir PATH --dry-run
+Usage: ``python -m scripts.migrate_data_model_v4 --config-dir PATH [--dry-run]``
 """
 from __future__ import annotations
 

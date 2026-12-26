@@ -66,7 +66,6 @@ def _remap_entries(
     entries: list[dict],
     anchor: datetime,
 ) -> list[dict]:
-    """Legt Einträge fortlaufend auf 15-Min-Slots bis anchor - 15 min."""
     end_slot = quarter_hour_slot_start(anchor) - timedelta(minutes=QUARTER_HOUR_MINUTES)
     start_slot = end_slot - timedelta(minutes=QUARTER_HOUR_MINUTES * (len(entries) - 1))
     remapped: list[dict] = []

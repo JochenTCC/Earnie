@@ -1,4 +1,4 @@
-"""Research: plausibility per window with fresh initial_soc (no carry-over)."""
+"""Study: plausibility per backtesting window with a fresh initial SoC in each window."""
 from __future__ import annotations
 
 import json
