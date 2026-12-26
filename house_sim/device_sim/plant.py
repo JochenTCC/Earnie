@@ -1,7 +1,6 @@
 """True physics of a house with a DC-coupled hybrid inverter.
 
-Signs: battery power + = discharge, grid power + = import. The plant only knows the
-control window the device derived from its registers, never Earnie or the backend.
+Signs: battery power + = discharge, grid power + = import.
 """
 from __future__ import annotations
 
@@ -14,7 +13,7 @@ from .sim_config import TruePlantConfig
 
 
 def sun_elevation_deg(moment: datetime, latitude: float, longitude: float) -> float:
-    """Solar elevation without refraction; good to about one degree."""
+    """Solar elevation [°] without refraction; a moment without time zone raises."""
     if moment.tzinfo is None:
         raise ValueError("moment needs a time zone")
     utc = moment.astimezone(timezone.utc)
@@ -79,7 +78,6 @@ class Plant:
         return dc_w * eff if dc_w >= 0 else dc_w / eff
 
     def _battery_bounds(self, window: ControlWindow, dt_s: float) -> tuple[float, float]:
-        """Physical charge/discharge limits (negative, positive) for this step."""
         cfg, hours = self.config, dt_s / 3600
         stored_wh = cfg.capacity_wh * self.state.soc_pct / 100
         usable_wh = max(0.0, stored_wh - cfg.capacity_wh * window.min_soc_pct / 100)
@@ -131,7 +129,6 @@ class Plant:
         state.load_w = cfg.load_w_by_hour[now.hour] + self.extra_load_w
         state.battery_w = self._battery_power(window, dt_s)
         dc_limit = self._ac_to_dc(window.ac_limit_w)
-        # Above the AC limit the PV is curtailed first, then the discharge.
         state.pv_w = max(0.0, min(state.pv_available_w, dc_limit - state.battery_w))
         state.battery_w = min(state.battery_w, dc_limit - state.pv_w)
         state.ac_w = self._dc_to_ac(state.pv_w + state.battery_w)

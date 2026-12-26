@@ -90,6 +90,5 @@ class HouseSimSensor(CoordinatorEntity[HouseSimCoordinator], SensorEntity):
         if value is None:
             return None
         if isinstance(value, str):
-            # Text states from the wallbox model (vehicle name, vendor car status).
             return value
         return float(value)

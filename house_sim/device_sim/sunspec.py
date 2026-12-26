@@ -1,7 +1,6 @@
 """SunSpec register map: model layouts, encoding, scale factors.
 
-Point order and lengths follow the public SunSpec information models. Addresses are
-wire addresses: the marker "SunS" starts at 40000, the first model at 40002.
+Source: public SunSpec information models. Wire addresses: marker SunS at 40000, first model at 40002.
 """
 from __future__ import annotations
 
@@ -13,7 +12,7 @@ BASE_ADDRESS = 40000
 _MARKER = [0x5375, 0x6E53]
 _END = [0xFFFF, 0]
 
-# type -> (registers, value for "not implemented")
+# type → (registers, value for not implemented)
 _TYPES: dict[str, tuple[int, list[int]]] = {
     "u16": (1, [0xFFFF]),
     "i16": (1, [0x8000]),

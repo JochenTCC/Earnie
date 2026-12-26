@@ -1,9 +1,4 @@
-"""Thin HouseSim → Earnie push client (Binding P5d).
-
-Pushes contract entity states to ``GET /ehal/telemetry/<id>/<v>`` and applies
-``status.json`` setpoints onto HouseSim ``number.*`` entities. Earnie-facing;
-keeps ``house_sim/core`` free of Earnie imports.
-"""
+"""Thin HouseSim → Earnie push client."""
 from __future__ import annotations
 
 import json
@@ -79,7 +74,7 @@ def _numeric_state(store: StateStore, entity_id: str) -> float:
 
 
 def push_reads(bundle: ContractBundle, client: PushClient) -> list[tuple[str, int]]:
-    """Push every activated read signal from the contract store."""
+    """Push every read signal and a heartbeat; returns ``(id, HTTP status)`` pairs."""
     results: list[tuple[str, int]] = []
     for sig in bundle.read_signals:
         entity_id = bundle.entity_by_ehal[sig.ehal_id]
@@ -182,7 +177,7 @@ class PushLoop:
 
 
 def sleep_interruptible(seconds: float, stop: threading.Event | None = None) -> None:
-    """Sleep helper for CLI (tests can patch)."""
+    """Sleep ``seconds``; returns early when ``stop`` is set."""
     if stop is None:
         time.sleep(seconds)
         return

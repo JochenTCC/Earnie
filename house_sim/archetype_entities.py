@@ -1,7 +1,4 @@
-"""Entity construction of the archetype generator: static values and the entity registry.
-
-Split out of ``house_sim/archetype_gen.py``; that module re-exports the names it uses.
-"""
+"""Static values and entity registry of the archetype generator."""
 from __future__ import annotations
 
 import math
@@ -22,11 +19,9 @@ STATIC_WRITE_INITIAL = "0.0"
 @dataclass(frozen=True)
 class StaticSpec:
     value: str
-    unit: str | None = None  # only for kinds without an EHAL quantity
+    unit: str | None = None
 
 
-# Explicit static values for non-physical reads, by field kind. Unknown kinds
-# abort unless ``static_overrides`` supplies a value.
 STATIC_READ_VALUES: dict[str, StaticSpec] = {
     "sens_inv_power_ac": StaticSpec("0.0"),
     "sens_power_consumers": StaticSpec("0.0"),
@@ -48,7 +43,6 @@ STATIC_READ_VALUES: dict[str, StaticSpec] = {
     "get_temperature_tolerance_c": StaticSpec("2.0", "K"),
     "sens_temperature_heat_storage": StaticSpec("45.0", "°C"),
     "sens_temperature_heat_storage_low": StaticSpec("35.0", "°C"),
-    # Level 3 feedback (HeatControl P1): fixed values of an idle plant, no controller model.
     "sens_temperature_heat_storage_top": StaticSpec("50.0", "°C"),
     "get_temperature_heat_storage_setpoint": StaticSpec("50.0", "°C"),
     "get_temperature_heat_storage_tolerance": StaticSpec("5.0", "K"),
@@ -68,7 +62,7 @@ STATIC_READ_VALUES: dict[str, StaticSpec] = {
     "sens_energy_total": StaticSpec("0.0", "kWh"),
 }
 
-# Battery limits come from the pack (kind → (components key, factor to EHAL unit)).
+# kind → (components key, factor to EHAL unit)
 _BATTERY_DERIVED_STATIC: dict[str, tuple[str, float]] = {
     "get_ess_soc_min": ("battery_min_soc", 1.0),
     "get_ess_soc_max": ("battery_max_soc", 1.0),
@@ -110,7 +104,6 @@ def _static_read(
     components: dict[str, Any],
     overrides: dict[str, str],
 ) -> tuple[str, str | None, str]:
-    """(state, unit or None, source) for a non-physical read."""
     kind = field_kind(ehal_id)
     parsed = parse_qualified_id(ehal_id)
     if ehal_id in overrides:
@@ -151,8 +144,6 @@ def _limit_w(battery: dict[str, Any], key: str, ehal_id: str) -> float:
 
 @dataclass
 class _EntityRegistry:
-    """Generated HA entities, indexed by EHAL id and by device."""
-
     entities: list[dict[str, Any]] = field(default_factory=list)
     by_ehal: dict[str, str] = field(default_factory=dict)
     device_members: dict[str, list[str]] = field(default_factory=dict)
@@ -198,7 +189,6 @@ def _register_static_read(
 ) -> None:
     state, unit, source = _static_read(ehal_id, components, overrides)
     _unit_check(ehal_id, unit)
-    # S4 serves static values only from number entities (seeded from the fixture state).
     obj = _ha_state_object(ehal_id, write=True)
     obj["state"] = state
     if unit:
@@ -244,7 +234,7 @@ def _register_writes(
         ehal_id, kind = sig.ehal_id, field_kind(sig.ehal_id)
         obj = _ha_state_object(ehal_id, write=True)
         if ehal_id in model_roles:
-            obj["state"] = "0.0"  # wallbox current setpoint (A): no charge until Earnie writes
+            obj["state"] = "0.0"
         elif ehal_id in physical_ids and kind == "set_ess_active_power":
             obj["state"] = "0.0"
         elif ehal_id in physical_ids:
@@ -259,7 +249,6 @@ def _register_writes(
 
 
 def _with_entity_ids(items: list[dict[str, Any]], entity_by_ehal: dict[str, str]) -> list[dict[str, Any]]:
-    """Model wallboxes / EVs with their role entities resolved from EHAL id to entity id."""
     return [
         {**item, "entities": {role: entity_by_ehal[eid] for role, eid in item["entities"].items()}}
         for item in items

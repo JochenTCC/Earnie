@@ -1,42 +1,8 @@
-"""Wallbox and EV physics (HouseSim wallbox write-back, W1).
+"""Wallbox and EV physics of HouseSim. internal doc multi-ev-wallbox-plan
 
-Limits are currents on both devices (decision D2 of
-internal doc ``multi-ev-wallbox-plan``). For a pair, the minimum current is the
-larger of the two minimums, the maximum current the smaller of the two
-maximums, the phases the smaller count. A wallbox charges the EV plugged into
-it with ``I × U × phases``, where ``I`` is the wallbox setpoint capped at the
-pair's maximum (0 below the pair's minimum); the energy left to 100 % caps the
-result. The EV's SoC counts the AC energy charged (no charge losses here).
-
-Parameters come from ``house_params``::
-
-    "wallboxes": [{"id": "lp1", "voltage_v": 230, "phases": 3,
-                   "min_current_a": 6, "max_current_a": 16,
-                   "read_only": false, "initial_ev_id": "car_a"}],
-    "evs": [{"id": "car_a", "capacity_kwh": 60, "initial_soc_pct": 40,
-             "min_current_a": 6, "max_current_a": 16, "phases": 3,
-             "vehicle_id": "Car A"}]
-
-``read_only`` (optional, default ``false``) marks a wallbox that takes no
-setpoints (e.g. KEBA without write access): it charges at the pair's maximum.
-``initial_ev_id`` and ``vehicle_id`` are optional.
-
-Optional ``entities`` connect the model to vendor entities (W2)::
-
-    wallbox "entities": {
-      "max_current": "number.evcc_loadpoint_1_max_current",      # setpoint, A
-      "enable": {"entity_id": "switch.evcc_loadpoint_1_enable",  # charges unless
-                 "off_states": ["off"]},                         # in an off state
-      "power": "sensor.evcc_loadpoint_1_charge_power",
-      "energy": "sensor.keba_p30_total_energy",                  # counter
-      "plugged": "binary_sensor.evcc_loadpoint_1_connected",     # on / off
-      "status": {"entity_id": "sensor.goe_x_car",                # vendor states
-                 "states": {"none": "1", "charging": "2",
-                            "connected": "3", "complete": "4"}},
-      "vehicle": "sensor.evcc_loadpoint_1_vehicle_name"}         # vehicle_id or ""
-    EV "entities": {"soc": ..., "plugged": ..., "power": ...}
-
-No Earnie imports: this module is copied into the S4 HA integration.
+``house_params`` keys: ``wallboxes[]`` (id, voltage_v, phases, min_current_a, max_current_a, read_only,
+initial_ev_id, entities) and ``evs[]`` (id, capacity_kwh, initial_soc_pct, min_current_a,
+max_current_a, phases, vehicle_id, entities). Currents [A].
 """
 from __future__ import annotations
 
@@ -44,7 +10,7 @@ from dataclasses import dataclass, field, replace
 from typing import Any, Callable, Mapping
 
 
-# Car status of a wallbox, mapped onto vendor states by ``entities.status``.
+# car status of a wallbox
 STATUS_NONE = "none"  # no car plugged in
 STATUS_CONNECTED = "connected"  # car plugged in, not charging, not full
 STATUS_CHARGING = "charging"
@@ -105,11 +71,7 @@ class EvParams:
 
 @dataclass(frozen=True)
 class WallboxSetpoints:
-    """Setpoints of one wallbox for one tick.
-
-    ``enabled``: the vendor's enable / force-on state. A wallbox without such an
-    entity has no way to be switched off, so its setpoints carry ``True``.
-    """
+    """Setpoints of one wallbox for one tick: current [A] and enabled."""
 
     max_current_a: float
     enabled: bool = True
@@ -262,13 +224,6 @@ def _entity_id(value: Any, where: str) -> str | None:
 
 
 def _parse_wallbox_entities(raw: Any, where: str) -> WallboxEntities:
-    """``entities`` of a wallbox.
-
-    ``enable`` is ``{"entity_id": ..., "off_states": [...]}``: the wallbox charges
-    unless the entity is in one of the off states (evcc switch: ``["off"]``;
-    go-e ``frc``: ``["1"]``). ``status`` is ``{"entity_id": ..., "states":
-    {"none": ..., "connected": ..., "charging": ..., "complete": ...}}``.
-    """
     if raw is None:
         return WallboxEntities()
     if not isinstance(raw, dict):
@@ -401,11 +356,7 @@ def wallbox_setpoints_from_lookup(
     numeric: Callable[[str], float | None],
     text: Callable[[str], str | None],
 ) -> dict[str, WallboxSetpoints]:
-    """Setpoints from the vendor entities: current in A, enable by off states.
-
-    A writable wallbox without a ``max_current`` entity, or whose entity has no
-    value, gets no setpoints; charging a car there then raises in the step.
-    """
+    """Wallbox id → setpoints [A]; read-only wallboxes and missing current values are left out."""
     out: dict[str, WallboxSetpoints] = {}
     for wallbox in wallboxes:
         ents = wallbox.entities
@@ -443,7 +394,6 @@ def _wallbox_telemetry(
     evs: tuple[EvParams, ...],
     evs_by_id: dict[str, EvParams],
 ) -> list[tuple[str, str, float | str]]:
-    """Telemetry rows of one wallbox (power, energy, plug, status, vehicle)."""
     ents = wallbox.entities
     ev_id = state.ev_at_wallbox.get(wallbox.id)
     power_w = float(state.wallbox_power_w.get(wallbox.id, 0.0))
@@ -464,7 +414,6 @@ def _wallbox_telemetry(
 
 
 def _ev_telemetry(state: EvcsState, ev: EvParams) -> list[tuple[str, str, float | str]]:
-    """Telemetry rows of one EV (SoC, plug, charge power)."""
     ents = ev.entities
     wallbox_id = state.wallbox_of_ev(ev.id)
     out: list[tuple[str, str, float | str]] = []
@@ -484,11 +433,7 @@ def evcs_telemetry(
     wallboxes: tuple[WallboxParams, ...],
     evs: tuple[EvParams, ...],
 ) -> list[tuple[str, str, float | str]]:
-    """``(entity_id, quantity, value)`` for every mapped wallbox / EV entity.
-
-    ``quantity`` is ``power`` (W), ``energy`` (kWh), ``percent`` or ``text``
-    (written as is: plug ``on`` / ``off``, vendor status, vehicle name or ``""``).
-    """
+    """``(entity_id, quantity, value)`` per mapped entity; power [W], energy [kWh], percent or text."""
     evs_by_id = {ev.id: ev for ev in evs}
     out: list[tuple[str, str, float | str]] = []
     for wallbox in wallboxes:
@@ -499,7 +444,6 @@ def evcs_telemetry(
 
 
 def _check_plug(connected: dict[str, str], wallbox_id: str, ev_id: str) -> None:
-    """Raise when the wallbox holds another EV or the EV sits at another wallbox."""
     occupant = connected.get(wallbox_id)
     if occupant is not None and occupant != ev_id:
         raise ValueError(f"Wallbox {wallbox_id!r} already has EV {occupant!r} plugged in")
@@ -509,7 +453,6 @@ def _check_plug(connected: dict[str, str], wallbox_id: str, ev_id: str) -> None:
 
 
 def _event_soc_pct(event: EvcsEvent) -> float | None:
-    """SoC (%) carried by a plug event, validated to 0..100; ``None`` when absent."""
     if event.soc_pct is None:
         return None
     value = float(event.soc_pct)
@@ -547,7 +490,7 @@ def apply_events(
 
 
 def pair_current_range(wallbox: WallboxParams, ev: EvParams) -> tuple[float, float]:
-    """Current range (A) of a wallbox–EV pair; raises when the ranges do not overlap."""
+    """(min, max) current [A] of a wallbox–EV pair; raises when the ranges do not overlap."""
     min_a = max(wallbox.min_current_a, ev.min_current_a)
     max_a = min(wallbox.max_current_a, ev.max_current_a)
     if min_a > max_a:
@@ -567,7 +510,7 @@ def charge_power_w(
     setpoints: WallboxSetpoints | None,
     dt_h: float,
 ) -> float:
-    """AC charge power (W) of ``wallbox`` into ``ev`` for one tick of ``dt_h`` hours."""
+    """AC charge power [W] of ``wallbox`` into ``ev`` for one tick of ``dt_h`` hours."""
     if dt_h <= 0:
         raise ValueError("dt_h must be > 0")
     min_a, max_a = pair_current_range(wallbox, ev)

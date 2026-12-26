@@ -101,7 +101,7 @@ class _Handler(socketserver.BaseRequestHandler):
             while self._serve_one():
                 pass
         except OSError:
-            return  # client closed the connection
+            return
 
     def _serve_one(self) -> bool:
         header = self._receive(7)
@@ -124,11 +124,7 @@ class _Handler(socketserver.BaseRequestHandler):
 
 
 class ModbusTcpServer(socketserver.ThreadingTCPServer):
-    """Serves several unit IDs on one port.
-
-    While ``is_online()`` is false every connection is closed without an answer,
-    like a device that lost its network.
-    """
+    """Serves several unit IDs on one port; closes connections while ``is_online()`` is false."""
 
     allow_reuse_address = True
     daemon_threads = True

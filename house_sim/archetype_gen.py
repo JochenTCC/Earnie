@@ -1,25 +1,6 @@
-"""HouseSim archetype generator — Earnie pack → S4 archetype directory (HA Testbed P1).
+"""HouseSim archetype generator: Earnie pack → archetype directory. internal doc ha-contract-testbed
 
-From the activated ``ehal_bindings`` keys of ``house_profiles.json`` +
-``components.json`` it writes an archetype in the layout ``load_archetype`` reads
-(``entities.json``, ``ehal.ha.entities.json``, ``house_params.json``,
-``pv_series.json``) plus ``placeholders.json`` (``ehal_id`` → ``entity_id``, the
-single source for filling the carrier YAML) and ``meta.json``.
-
-Design (internal doc ha-contract-testbed §3b):
-
-* Physics looks up *flat* field names; the generator emits flat keys for the
-  physical subset, so ``house_sim/core`` stays untouched and ``ehal``-free.
-* Only grid, PV (one inverter), one house battery and the wallboxes are physical.
-  With ``components.wallboxes`` (data model 6) every wallbox with activated
-  ``evcs.<id>.*`` signals and every EV run on the wallbox / EV model of
-  ``house_sim/core/evcs.py``; an older pack keeps one flat wallbox power.
-  Every other signal gets an explicit static value, listed in ``meta.json``.
-  S4 serves static values only from numbers, so static *reads* are ``number``
-  entities seeded from the fixture state.
-* The pack must be canonical (PV per inverter, ``ess.<id>.sens_ess_power`` for
-  grid-tied house batteries). Missing required inputs abort; nothing is
-  defaulted silently.
+Import facade of ``archetype_entities`` and ``archetype_wallbox``.
 """
 from __future__ import annotations
 
@@ -54,7 +35,7 @@ from integrations.ha_units import field_quantity
 
 GENERATOR_VERSION = 1
 HOURS_PER_YEAR = 8760.0
-# Synthetic PV day: sin² bell, peak = fraction × installed kWp.
+# peak of the synthetic PV day as share of installed kWp
 PV_PEAK_FRACTION = 0.8
 DEFAULT_PV_POINTS = 48
 DEFAULT_INITIAL_SOC_PCT = 50.0
@@ -69,7 +50,6 @@ ARCHETYPE_FILES = (
     "meta.json",
 )
 
-# Physics flat key ← plant/grid kinds (same name on both sides).
 _GRID_PHYSICAL = frozenset(
     {"sens_grid_power_active", "sens_grid_energy_import", "sens_grid_energy_export"}
 )
@@ -113,7 +93,7 @@ class GeneratedArchetype:
 
 
 def load_pack(config_dir: Path) -> tuple[dict[str, Any], dict[str, Any]]:
-    """Read ``house_profiles.json`` + ``components.json`` (as ``ha_carrier_yaml_gen``)."""
+    """(house, components) parsed from the two JSON files in ``config_dir``."""
     house = json.loads((config_dir / "house_profiles.json").read_text(encoding="utf-8"))
     components = json.loads((config_dir / "components.json").read_text(encoding="utf-8"))
     return house, components
@@ -129,7 +109,7 @@ def pack_sha256(house: dict[str, Any], components: dict[str, Any]) -> str:
     return hashlib.sha256(blob.encode("utf-8")).hexdigest()
 
 
-# --- canonical pack checks ---------------------------------------------------
+# --- canonical pack checks
 
 
 def _check_canonical(bundle: ContractBundle) -> None:
@@ -175,7 +155,7 @@ def _check_house_battery_signals(components: dict[str, Any], read_ids: set[str])
                 )
 
 
-# --- physical selection ------------------------------------------------------
+# --- physical selection
 
 
 def _house_batteries(components: dict[str, Any]) -> list[dict[str, Any]]:
@@ -243,7 +223,6 @@ def _pv_series(components: dict[str, Any], points: int) -> tuple[list[float], fl
 
 
 def _pv_signal_ids(reads: list[Signal], kwp: float) -> list[str]:
-    """The one activated inverter PV signal (or none without PV systems)."""
     pv_ids = [s.ehal_id for s in reads if field_kind(s.ehal_id) == "sens_inv_power_pv"]
     if len(pv_ids) > 1:
         raise ValueError(
@@ -258,7 +237,6 @@ def _pv_signal_ids(reads: list[Signal], kwp: float) -> list[str]:
 def _physical_target(
     ehal_id: str, pv_ids: list[str], phys_bid: str | None, evcs_ids: list[str]
 ) -> tuple[str, str] | None:
-    """``("physical", flat key)`` / ``("battery_energy", direction)`` or ``None`` (static)."""
     kind = field_kind(ehal_id)
     parsed = parse_qualified_id(ehal_id)
     ns = parsed.namespace if parsed else None
@@ -281,7 +259,6 @@ def _physical_target(
 def _physical_signals(
     signals: list[Signal], pv_ids: list[str], phys_bid: str | None, evcs_ids: list[str]
 ) -> tuple[dict[str, str], dict[str, str]]:
-    """Physical flat key → ehal_id and battery charge/discharge → ehal_id."""
     targets: dict[str, dict[str, str]] = {"physical": {}, "battery_energy": {}}
     for sig in signals:
         target = _physical_target(sig.ehal_id, pv_ids, phys_bid, evcs_ids)
@@ -298,7 +275,6 @@ def _physical_signals(
 def _self_consumption_params(
     battery: dict[str, Any] | None, physical: dict[str, str]
 ) -> dict[str, Any]:
-    """ESS fallback params when the battery has no active power setpoint (empty otherwise)."""
     if battery is None or "set_ess_active_power" in physical:
         return {}
     params: dict[str, Any] = {"ess_fallback": "self_consumption"}
@@ -360,8 +336,6 @@ def generate_archetype(
         {s.ehal_id for s in reads + writes},
         ev_initial_soc_pct,
     )
-    # Without a wallbox model (pack before data model 6) the first wallbox power is the
-    # flat physics field, as before.
     evcs_ids = (
         []
         if model_wallboxes

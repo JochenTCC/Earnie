@@ -1,14 +1,4 @@
-"""Bridge between contract entities and a vendor archetype (HouseSim W3).
-
-In a real Home Assistant the carrier automations copy Earnie's setpoints onto
-vendor entities and vendor telemetry onto the entities Earnie reads. In tests the
-contract store (``sensor.earnie_*`` / ``number.earnie_*``) and a vendor store
-(e.g. ``evcc_en``) are separate, so this bridge plays that role: setpoints go
-contract → vendor, telemetry goes vendor → contract.
-
-Earnie-facing like :mod:`house_sim.push_harness`; ``house_sim/core`` stays free
-of Earnie imports.
-"""
+"""Bridge between contract entities and a vendor archetype."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -22,11 +12,7 @@ PLUG_TO_NUMBER = {"on": 1.0, "off": 0.0}
 
 @dataclass(frozen=True)
 class Link:
-    """One copied value between a qualified EHAL ID and a vendor entity.
-
-    ``convert`` maps the source state string to the target state string; the
-    default copies numbers unchanged.
-    """
+    """One copied value between a qualified EHAL ID and a vendor entity."""
 
     ehal_id: str
     vendor_entity_id: str

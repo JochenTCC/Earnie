@@ -143,7 +143,6 @@ class HouseSimCoordinator(DataUpdateCoordinator[PhysicsState]):
         )
         self._restore_saved_evcs(raw.get("evcs"))
         self._restore_saved_controls(raw)
-        # Do not integrate downtime as one jump after restart.
         self._last_tick_monotonic = None
 
     def _restore_saved_evcs(self, saved_evcs: Any) -> None:
@@ -166,7 +165,6 @@ class HouseSimCoordinator(DataUpdateCoordinator[PhysicsState]):
         )
 
     def _restore_saved_controls(self, raw: dict[str, Any]) -> None:
-        """Switch, select and setpoint values from the saved document."""
         for key, value in dict(raw.get("switch_states") or {}).items():
             self.switch_states[str(key)] = bool(value)
         for key, value in dict(raw.get("select_states") or {}).items():
@@ -257,7 +255,7 @@ class HouseSimCoordinator(DataUpdateCoordinator[PhysicsState]):
         return pv_kw_from_weather(pv_kwp, float(cloud), elevation)
 
     def entity_state_value(self, fixture_entity_id: str) -> Any:
-        """Current native value for a fixture entity (after projection)."""
+        """Current value of a fixture entity in its own unit; None if unavailable or not known."""
         ha_id = ha_entity_id(fixture_entity_id)
         if ha_id in self.unavailable_until:
             if dt_util.utcnow().timestamp() < self.unavailable_until[ha_id]:
@@ -318,7 +316,6 @@ class HouseSimCoordinator(DataUpdateCoordinator[PhysicsState]):
         dt_h = (now_mono - self._last_tick_monotonic) / 3600.0
         if dt_h <= 0:
             return self.physics
-        # Cap a single tick so a stalled loop cannot skip hours of energy.
         dt_h = min(dt_h, 0.25)
         try:
             pv_override = self._pv_kw()

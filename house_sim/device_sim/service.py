@@ -13,7 +13,7 @@ from .web import WebServer
 
 
 def load_schedule(path: Path) -> list[tuple[float, dict]]:
-    """``[{"after_s": 600, "event": {"type": ...}}, ...]``, sorted by time."""
+    """``(after_s, event)`` pairs sorted by time, from a JSON list of ``{after_s, event}``."""
     raw = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(raw, list):
         raise ValueError("schedule: list expected")

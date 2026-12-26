@@ -1,8 +1,6 @@
 """Simulator configuration: installed devices and the true plant.
 
-Independent of the Earnie configuration on purpose: Earnie plans with what the user
-entered, the simulator runs with the values given here. Every field is required;
-unknown and missing fields are errors.
+Every field is required; unknown and missing fields are errors.
 """
 from __future__ import annotations
 
@@ -13,9 +11,9 @@ from pathlib import Path
 from typing import Any
 
 
-# Extra load an event may add.
+# [W], extra load an event may add
 MAX_EXTRA_LOAD_W = 15_000
-# Power registers are signed 16 bit with a resolution of 1 W; some room for measuring noise.
+# [W]
 _MAX_POWER_W = 32_000
 
 
@@ -69,7 +67,7 @@ class DeviceConfig:
 
 @dataclass(frozen=True)
 class TruePlantConfig:
-    """Physical values of the house; Earnie has to live with them."""
+    """Physical values of the simulated house."""
 
     latitude: float
     longitude: float

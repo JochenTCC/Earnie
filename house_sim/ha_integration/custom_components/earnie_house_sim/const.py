@@ -14,13 +14,11 @@ PV_SOURCE_SYNTHETIC = "synthetic"
 DEFAULT_UPDATE_INTERVAL_S = 10
 DEFAULT_PV_KWP = 10.0
 
-# Generated archetypes (HA Testbed): <config>/earnie_house_sim/archetypes/<name>/
+# <config>/earnie_house_sim/archetypes/<name>/
 EXTERNAL_ARCHETYPES_PARTS = ("earnie_house_sim", "archetypes")
 
 STORAGE_VERSION = 1
 STORAGE_KEY = f"{DOMAIN}_physics"
 
-# Fixture domains that must register as HA number (custom integrations
-# cannot own input_number).
 INPUT_NUMBER_DOMAIN = "input_number"
 NUMBER_DOMAIN = "number"

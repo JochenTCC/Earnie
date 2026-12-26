@@ -62,7 +62,7 @@ class Simulator:
         self.device.publish(self.plant.state)
         self._note("Simulator gestartet")
 
-    # --- time ------------------------------------------------------------------------
+    # --- time
 
     def step(self, now: datetime, dt_s: float) -> None:
         with self._lock:
@@ -77,7 +77,7 @@ class Simulator:
                 self._note("Zeitlimit der Sollwerte abgelaufen, Gerät regelt wieder selbst")
             self.device.publish(self.plant.step(now, dt_s, self.device.control_window()))
 
-    # --- Modbus server hooks ---------------------------------------------------------
+    # --- Modbus server hooks
 
     def is_online(self) -> bool:
         return self._elapsed_s >= self._offline_until_s
@@ -85,7 +85,7 @@ class Simulator:
     def response_delay_s(self) -> float:
         return self._delay_s
 
-    # --- events ----------------------------------------------------------------------
+    # --- events
 
     def trigger(self, event: Any) -> None:
         """Apply one event, e.g. ``{"type": "set_soc", "soc_pct": 20}``."""
@@ -141,7 +141,7 @@ class Simulator:
         self._delay_s = _number(event, "seconds", 0, 30)
         self._note(f"Antwortverzögerung {self._delay_s:g} s")
 
-    # --- view ------------------------------------------------------------------------
+    # --- view
 
     def _note(self, text: str) -> None:
         self._log.append({"time": self.now.isoformat(timespec="seconds"), "text": text})

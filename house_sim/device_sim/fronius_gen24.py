@@ -1,12 +1,7 @@
 """Simulated Fronius GEN24 with a battery and a Fronius Smart Meter (Modbus TCP, int+SF).
 
-The register layout is the public SunSpec one in the model order of the device
-(1, 103, 120-123, 160, 124): the storage control registers land on the published
-addresses 40348, 40355, 40356 and 40358. Not checked against real hardware:
-
-- the reaction to an expired revert timer (here: back to self-consumption),
-- the behaviour with ``ChaGriSet`` = PV (here: no charging from the grid),
-- the values of state and event registers beyond normal operation.
+Register layout: public SunSpec models 1, 103, 120-123, 160, 124; storage control at 40348, 40355,
+40356 and 40358. Not checked against real hardware.
 """
 from __future__ import annotations
 
@@ -35,7 +30,6 @@ _WRITABLE = {
     (124, "ChaGriSet"): (0, 1),
     (123, "WMaxLimPct"): (0, 10000),
     (123, "WMaxLim_Ena"): (0, 1),
-    # Timers of the power limit are not simulated: only 0 (= not used) is accepted.
     (123, "WMaxLimPct_WinTms"): (0, 0),
     (123, "WMaxLimPct_RvrtTms"): (0, 0),
     (123, "WMaxLimPct_RmpTms"): (0, 0),
@@ -78,7 +72,7 @@ class FroniusGen24:
         self._set_nameplate()
         self.restart()
 
-    # --- Modbus side -----------------------------------------------------------------
+    # --- Modbus side
 
     def units(self) -> dict[int, "_Unit"]:
         return {
@@ -104,7 +98,6 @@ class FroniusGen24:
             if self.reject_writes:
                 raise ModbusError(DEVICE_FAILURE, "writes are rejected")
             accepted = self._checked_writes(address, values)
-            # Backends repeat unchanged values every cycle; only changes are of interest.
             self.writes.extend(
                 (name, value) for name, value in accepted.items() if self._control[name] != value
             )
@@ -123,7 +116,7 @@ class FroniusGen24:
             taken, self.writes = self.writes, []
         return taken
 
-    # --- control ---------------------------------------------------------------------
+    # --- control
 
     def restart(self) -> None:
         """Power cycle: volatile control registers return to their start values."""
@@ -162,7 +155,7 @@ class FroniusGen24:
             return dict(self._control)
 
     def control_window(self) -> ControlWindow:
-        """Limits from the registers; a negative limit forces the opposite direction."""
+        """ControlWindow (battery limits [W], AC limit [W], grid charging, min SoC) from the registers."""
         control = self.control()
         rated = self._config.battery.rated_power_w
         low, high = -rated, rated
@@ -179,7 +172,7 @@ class FroniusGen24:
             ac_limit_w=self._config.rated_power_w * share,
         )
 
-    # --- registers -------------------------------------------------------------------
+    # --- registers
 
     def _set_nameplate(self) -> None:
         cfg, battery = self._config, self._config.battery
@@ -277,8 +270,6 @@ class FroniusGen24:
 
 
 class _Unit:
-    """Modbus view of one register map of the device."""
-
     def __init__(self, device: FroniusGen24, registers: SunSpecMap, *, writable: bool) -> None:
         self._device = device
         self._registers = registers
