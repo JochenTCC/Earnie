@@ -185,6 +185,7 @@ def build_command(
     revision: str | None = None,
     version: str | None = None,
     shadow_client_dir: Path | None = None,
+    ui: str = "streamlit",
 ) -> list[str]:
     if not tags:
         raise ValueError("Mindestens ein Image-Tag ist erforderlich.")
@@ -206,6 +207,8 @@ def build_command(
     if version:
         # Read back by the LoxBerry plugin (update check against :latest / :next).
         build_arg.extend(["--label", f"org.opencontainers.image.version={version}"])
+    if ui != "streamlit":
+        build_arg.extend(["--build-arg", f"EARNIE_IMAGE_UI={ui}"])
     if shadow_client_dir is not None:
         build_arg.extend(["--build-context", f"{SHADOW_CLIENT_STAGE}={shadow_client_dir}"])
 
@@ -286,6 +289,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         action="store_true",
         help="Image(s) nach Registry pushen (bei --target all implizit im buildx-Lauf)",
     )
+    parser.add_argument(
+        "--ui",
+        choices=("streamlit", "web"),
+        default="streamlit",
+        help="web: Image ohne Streamlit, Altair, Plotly und pyarrow (nur mit --tag)",
+    )
     parser.add_argument("--no-cache", action="store_true", help="Docker-Build ohne Cache")
     parser.add_argument(
         "--versioned-only",
@@ -315,6 +324,9 @@ def main(argv: list[str] | None = None) -> int:
             return exc.returncode or 1
         print(f"Promoted: {', '.join(floating_tags())}")
         return 0
+    if args.ui == "web" and not args.tags:
+        print("Fehler: --ui web braucht ein eigenes --tag, die Standard-Tags gehören zum Image mit Streamlit.", file=sys.stderr)
+        return 1
     tags = args.tags or (versioned_tags() if args.versioned_only else default_tags())
     try:
         if args.push:
@@ -336,6 +348,7 @@ def main(argv: list[str] | None = None) -> int:
                 revision=args.revision,
                 version=normalize_for_image_build(__version__),
                 shadow_client_dir=shadow_client_dir,
+                ui=args.ui,
             )
             run_build(cmd)
         if args.push and not is_multiarch(platform):

@@ -74,6 +74,7 @@ tail -f memory-web.csv
 | 9 | Analysis: open it with a year of log (see above), switch to 28 days, then open the house configurator | time of the first visit; highest `earnie_mb` of the whole test |
 | 10 | Leave it running for 24 hours | lowest `available_mb`, `swap_used_mb`, `throttled` other than `0x0` |
 | 11 | For comparison: the same with `EARNIE_UI=streamlit` in front of the command, `memory-streamlit.csv` | difference |
+| 12 | Optional: the [image without Streamlit](web-ui.md#image-without-streamlit), `-f docker/compose/earnie-box.web-slim.yml` as the third file for `build` and `up -d`, `memory-slim.csv`; steps 3, 8 and 9 again | difference to step 3, 8 and 9; about 25 MB less in the editor process |
 
 Passed: no process ended for lack of memory (`dmesg | grep -i oom` is empty), no missed quarter hour, and `available_mb` stays above 100 all the time.
 

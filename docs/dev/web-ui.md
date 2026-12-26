@@ -40,7 +40,7 @@ The web UI listens before the daemon waits for the first values of the smart hom
 | 9 | Tariffs (`page_tariffs`) with the embedded Earnie-TarEd editor, both run unchanged on `ui/web/editor/` | done 2026-12-26 |
 | 10 | Scenario configurator (`page_scenario_editor`), runs on `ui/web/editor/` in its form without the Scenario Explorer | done 2026-12-26 |
 | 11 | Analysis of consumption and costs (`page_consumer_analysis`), runs unchanged on `ui/web/editor/` | done 2026-12-26 |
-| 12 | Packaging: image without Streamlit, Altair, Plotly and `pyarrow` (Earnie pins `earnie-tared[ui]`, which brings the first two); Home Assistant ingress | open |
+| 12 | Packaging: [image without Streamlit](#image-without-streamlit), Altair, Plotly and `pyarrow`; Home Assistant Ingress | built and tested on the PC 2026-12-26; open: Raspberry Pi, a real Home Assistant, release workflow |
 
 Memory after page 1 (PC lab, started with `EARNIE_UI=web`, right after a browser pass): 180 MB PSS for all of Earnie, 359 MB with Streamlit in the POC comparison.
 
@@ -86,6 +86,41 @@ Decided 2026-12-26: a page that needs too much memory and is not tied to the run
 | Monitor (expert version only) | no | in the daemon, about 25 MB more, stay until the restart |
 
 All editor pages share one process: 85 to 105 MB with one of the configuration pages, 145 to 220 MB with the analysis (it keeps a year of quarter hours; how much that is depends on the log), 225 MB at most. It ends 15 minutes after the last input and is the first to go when memory runs out. Nothing is moved before the test on the Pi has shown what is free. If it is too much, the analysis goes first, then the house configurator and the setup assistant; the configuration pack already carries a configuration prepared elsewhere to the box. The monthly price and the choice of tariff then still need a small form in the daemon.
+
+## Image without Streamlit
+
+`docker/Dockerfile` builds two images from the build argument `EARNIE_IMAGE_UI`. `streamlit` (default) is the released image with the same packages as before. `web` leaves out `streamlit`, `starlette` and `plotly`, takes `earnie-tared` without its extra `ui` (`docker/image_deps.py`), and so loses everything these bring along: Altair, `pyarrow`, pydeck, Pillow, protobuf and others.
+
+```bash
+python -m scripts.build_container --ui web --tag earnie-web:test
+```
+
+- `--ui web` needs its own `--tag`; the default tags belong to the image with Streamlit. The release workflow does not build the web image.
+- The browser's `plotly.min.js` comes from the same Plotly version range, as a file in `ui/web/static/`. Without the file, `server.py` takes it from the installed package (development), and without both it stops the start.
+- `EARNIE_UI` is preset to the UI of the image. `EARNIE_UI=streamlit` in the web image ends with an error.
+- `tests/test_web_ui_image.py` imports the daemon, all web pages and all editor pages while the left-out packages cannot be imported.
+
+Measured on the PC (amd64, 2026-12-26):
+
+| | with Streamlit | web |
+| --- | --- | --- |
+| Files in the container | 823 MB | 446 MB |
+| Compressed image | 254 MB | 145 MB |
+| Editor process, house configurator (PSS) | 156 MB | 126 MB |
+| Editor process, tariffs (PSS) | 137 MB | 110 MB |
+
+pandas loads `pyarrow` whenever it is installed; that is what the editor process saves. The daemon stays at about 115 MB.
+
+### Home Assistant add-on
+
+The add-on wraps the image; its build argument `EARNIE_IMAGE` takes another base image for local tests. When the base image presets `EARNIE_UI=web`, `run.sh` starts the web UI on 8501 without nginx and base path, because all its addresses are relative.
+
+- Home Assistant passes on the browser's `Host`, with remote access a public name. The host check therefore accepts requests from the Supervisor (172.30.32.2), but only in the add-on (`EARNIE_INSTALL_CONTEXT=homeassistant_addon`). Everyone else still needs a name of the home network.
+- `auto_start_main: false` stops the start with an error: UI and optimizer are one process, so the option cannot be kept. To decide before a release: drop the option, or a switch that pauses the optimizer.
+- nginx also showed the page „Earnie startet noch“. Without it Home Assistant shows its own 502 page until the web UI listens (2 seconds on the PC).
+- `ingress_stream` must stay off: the server needs `Content-Length`, which the Supervisor only sends when it reads the whole body first.
+
+Tested with the add-on image behind a stand-in for both proxies of Home Assistant (headers filtered as in `homeassistant/components/hassio/ingress.py`): all pages on desktop and phone width in a frame, charts, download, import with restart. Start test of the add-on image: `python -m scripts.ha_addon_smoke --image <image> --ui web`.
 
 ## Rules for a page
 

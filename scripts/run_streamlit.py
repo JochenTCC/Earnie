@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import sys
 from pathlib import Path
 
@@ -112,6 +113,12 @@ def main(argv: list[str] | None = None) -> int:
 
     if run_web.web_ui_selected():
         return run_web.main()
+    if importlib.util.find_spec("streamlit") is None:
+        print(
+            f"Abbruch: Dieses Image enthält kein Streamlit. {run_web.UI_ENV}=web setzen oder das Image mit Streamlit verwenden.",
+            flush=True,
+        )
+        return 1
     bootstrap.run()
 
     plan = plan_for_active_config()

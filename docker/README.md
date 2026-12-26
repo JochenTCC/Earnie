@@ -16,6 +16,8 @@ python -m scripts.build_container --target all --push
 .\docker\build-container.ps1 --target synology --push
 ```
 
+Image ohne Streamlit, Altair, Plotly und pyarrow (in Arbeit, nur für Tests, eigenes `--tag` nötig): `python -m scripts.build_container --ui web --tag earnie-web:test`, Details in [`docs/dev/web-ui.md`](../docs/dev/web-ui.md#image-without-streamlit).
+
 Dockerfile: `docker/Dockerfile` · Entrypoint: `docker/entrypoint.sh`
 
 Dev-Image bauen und per SSH auf die NAS laden (VS-Code-Tasks und einmalige Einrichtung): [`DEVELOPER.md`](../DEVELOPER.md), Abschnitt „Dev build and transfer to the NAS“.

@@ -36,6 +36,7 @@ ADDON_CONFIG_YAML = REPO_ROOT / "packaging" / "homeassistant-addon" / "earnie" /
 CONTAINER_UI_PORT = 8501
 HEALTH_HOST = "127.0.0.1"
 HEALTH_PATH = "/_stcore/health"
+WEB_HEALTH_PATH = "/app.js"  # image without Streamlit
 _ALLOWED_HEALTH_HOSTS = frozenset({"127.0.0.1", "localhost"})
 LEGACY_CONFIG_JSON = Path("earnie_env") / "config" / "config.json"
 
@@ -118,13 +119,13 @@ def _container_running(name: str) -> bool:
     return result.returncode == 0 and result.stdout.strip() == "true"
 
 
-def health_check_url(host_port: int) -> str:
-    """Build the local Streamlit health URL from a validated host port only."""
+def health_check_url(host_port: int, path: str = HEALTH_PATH) -> str:
+    """Build the local health URL of the UI from a validated host port only."""
     if isinstance(host_port, bool) or not isinstance(host_port, int):
         raise ValueError(f"host port must be int, got {type(host_port).__name__}")
     if not (1 <= host_port <= 65535):
         raise ValueError(f"host port out of range: {host_port}")
-    return f"http://{HEALTH_HOST}:{host_port}{HEALTH_PATH}"
+    return f"http://{HEALTH_HOST}:{host_port}{path}"
 
 
 def _safe_local_health_url(url: str) -> str:
@@ -132,7 +133,7 @@ def _safe_local_health_url(url: str) -> str:
     parsed = urlparse(url)
     if parsed.scheme != "http" or parsed.hostname not in _ALLOWED_HEALTH_HOSTS:
         raise ValueError(f"health URL not allowlisted: {url!r}")
-    if parsed.path != HEALTH_PATH:
+    if parsed.path not in (HEALTH_PATH, WEB_HEALTH_PATH):
         raise ValueError(f"health URL path not allowed: {url!r}")
     if parsed.username or parsed.password or parsed.query or parsed.fragment:
         raise ValueError(f"health URL must not carry credentials/query/fragment: {url!r}")
@@ -161,7 +162,13 @@ def _wait_healthy(name: str, url: str, timeout_sec: float) -> str | None:
 
 
 def run_smoke(
-    *, image: str, platform: str | None, host_port: int, timeout_sec: float, settle_sec: float
+    *,
+    image: str,
+    platform: str | None,
+    host_port: int,
+    timeout_sec: float,
+    settle_sec: float,
+    health_path: str = HEALTH_PATH,
 ) -> int:
     name = f"earnie-addon-smoke-{host_port}"
     work = Path(tempfile.mkdtemp(prefix="earnie-addon-smoke-"))
@@ -189,7 +196,7 @@ def run_smoke(
         if started.returncode != 0:
             errors.append(f"docker run failed (exit {started.returncode})")
         else:
-            url = health_check_url(host_port)
+            url = health_check_url(host_port, health_path)
             failure = _wait_healthy(name, url, timeout_sec)
             if failure:
                 errors.append(failure)
@@ -221,6 +228,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--port", type=int, default=18501, help="host port for the UI (default 18501)")
     parser.add_argument("--timeout", type=float, default=240.0, help="seconds until healthy (default 240)")
     parser.add_argument("--settle", type=float, default=15.0, help="seconds to stay up after healthy")
+    parser.add_argument("--ui", choices=("streamlit", "web"), default="streamlit", help="UI of the image")
     return parser.parse_args(argv)
 
 
@@ -232,6 +240,7 @@ def main(argv: list[str] | None = None) -> int:
         host_port=args.port,
         timeout_sec=args.timeout,
         settle_sec=args.settle,
+        health_path=WEB_HEALTH_PATH if args.ui == "web" else HEALTH_PATH,
     )
 
 

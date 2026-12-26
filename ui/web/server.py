@@ -43,6 +43,7 @@ _STATIC = {
     "/editor.js": ("editor.js", "text/javascript; charset=utf-8"),
     "/style.css": ("style.css", "text/css; charset=utf-8"),
 }
+SUPERVISOR_IP = "172.30.32.2"  # fixed, developers.home-assistant.io "Ingress"
 _LOCAL_SUFFIXES = (".local", ".lan", ".home", ".home.arpa", ".fritz.box")
 _SECURITY_HEADERS = {
     "Content-Security-Policy": (
@@ -85,8 +86,21 @@ def is_local_host(header: str | None) -> bool:
         return "." not in name or name.endswith(_LOCAL_SUFFIXES)
 
 
+def is_home_assistant_ingress(client_ip: str) -> bool:
+    """The Supervisor's proxy in front of the add-on: Home Assistant has checked the login.
+
+    It passes on the browser's ``Host``, which is a public name with remote access.
+    """
+    from runtime_store.install_context import detect_install_context
+
+    return client_ip == SUPERVISOR_IP and detect_install_context() == "homeassistant_addon"
+
+
 def plotly_js_path() -> Path:
-    """``plotly.min.js`` of the installed package, found without importing it."""
+    """``plotly.min.js``: a file of the image without Plotly, else of the installed package (not imported)."""
+    shipped = STATIC_DIR / "plotly.min.js"
+    if shipped.is_file():
+        return shipped
     spec = importlib.util.find_spec("plotly")
     if spec is None or not spec.submodule_search_locations:
         raise RuntimeError("Paket plotly fehlt: ohne plotly.min.js zeigt die Weboberfläche keine Charts.")
@@ -352,7 +366,7 @@ class Handler(BaseHTTPRequestHandler):
         self._guarded(lambda: self.builder.run_raw(self._request({}), lambda: backup.package_path(name)), send)
 
     def _host_ok(self) -> bool:
-        if is_local_host(self.headers.get("Host")):
+        if is_local_host(self.headers.get("Host")) or is_home_assistant_ingress(self.client_address[0]):
             return True
         self._error(403, "Diese Adresse gehört nicht zum Heimnetz.")
         return False

@@ -4,8 +4,19 @@
 # Stage 1: Dependency-Liste aus pyproject.toml ziehen. Der Layer-Cache der Folgestufe hängt
 # nur am Inhalt von deps.txt — Versions-/Code-/Entry-Point-Änderungen invalidieren ihn nicht.
 FROM python:3.14-slim AS deps-list
-COPY pyproject.toml /tmp/pyproject.toml
-RUN python -c "import tomllib; d = tomllib.load(open('/tmp/pyproject.toml','rb'))['project']['dependencies']; open('/tmp/deps.txt','w').write('\n'.join(d)+'\n')"
+# streamlit (default) or web: the image without Streamlit, Altair, Plotly and pyarrow.
+ARG EARNIE_IMAGE_UI=streamlit
+COPY pyproject.toml docker/image_deps.py /tmp/
+RUN python /tmp/image_deps.py /tmp/pyproject.toml "$EARNIE_IMAGE_UI" > /tmp/deps.txt
+
+# The web image has no Plotly package, only its browser file. Empty for the Streamlit image.
+FROM deps-list AS ui-files
+RUN --mount=type=cache,target=/root/.cache/pip \
+    mkdir -p /ui-files/ui/web/static && \
+    if [ "$EARNIE_IMAGE_UI" = web ]; then \
+        pip install --no-deps --target /tmp/plotly "$(python /tmp/image_deps.py /tmp/pyproject.toml --plotly)" \
+        && cp /tmp/plotly/plotly/package_data/plotly.min.js /ui-files/ui/web/static/; \
+    fi
 
 # A dev build replaces this stage: scripts/build_container.py passes
 # --build-context shadow-client=<dir> for -dev versions. Release and CI images stay without
@@ -57,6 +68,7 @@ COPY live_cycle/ live_cycle/
 COPY setup_assistant/ setup_assistant/
 COPY logger_config.py app.py main.py config.py ./
 COPY --from=shadow-client / ./
+COPY --from=ui-files /ui-files/ ./
 RUN mkdir -p earnie_env/runtime
 COPY earnie_env/runtime/local_settings.example.json earnie_env/runtime/
 COPY .env.example ./
@@ -72,6 +84,10 @@ RUN printf '%s' "$BUILD_DATE" > docker/BUILD_DATE \
 RUN mkdir -p share/config \
     && cp earnie_env/runtime/local_settings.example.json share/config/local_settings.example.json \
     && cp .env.example share/config/.env.example
+
+# The UI that starts. The web image has only one; EARNIE_UI=streamlit ends there with an error.
+ARG EARNIE_IMAGE_UI=streamlit
+ENV EARNIE_UI=${EARNIE_IMAGE_UI}
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
     CMD /bin/sh docker/healthcheck.sh

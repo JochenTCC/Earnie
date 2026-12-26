@@ -192,6 +192,18 @@ _guard_sibling_not_running
 
 cd /app
 
+# Image without Streamlit (EARNIE_UI=web in the base image): the web UI only uses relative
+# addresses, so it serves Ingress and the LAN port itself on 8501, without nginx and base path.
+if [ "${EARNIE_UI:-}" = "web" ]; then
+    if [ "$AUTO_START_MAIN" = "false" ]; then
+        echo "earnie-addon: FEHLER — auto_start_main=false gibt es mit dieser Oberfläche nicht: Oberfläche und Optimierer sind ein Prozess. Bitte die Option einschalten." >&2
+        exit 1
+    fi
+    export EARNIE_UI_STREAMLIT_PORT=8501
+    echo "earnie-addon: web UI on :8501 (Ingress and LAN, no nginx)"
+    exec /bin/sh docker/entrypoint.sh python -m scripts.run_streamlit
+fi
+
 # Resolve Ingress entry (e.g. /api/hassio_ingress/<token>) for Streamlit baseUrlPath
 # and nginx rewrite. Empty → fall back to Streamlit directly on 8501 (no nginx).
 INGRESS_ENTRY="$(python - <<'PY'
