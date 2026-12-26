@@ -480,6 +480,28 @@ def merge_user_tariffs(normalized: dict, user_path: str) -> None:
     )  # fmt: skip
 
 
+def user_tariff_refusal(kind: str, raw: dict) -> str | None:
+    """Why Earnie could not load ``raw`` as a user tariff (German), or ``None``.
+
+    The same check as in ``merge_user_tariffs``: one refused entry makes the whole tariff
+    document unreadable, so the editor asks before it writes.
+    """
+    build = _import_tariff_spec if kind == "import_tariffs" else _export_tariff_spec
+    try:
+        build(raw, 0)
+    except ValueError as exc:
+        for row in raw.get("monthly_rates") or []:
+            if float(row["tariff_cent_kwh"]) <= 0.0:
+                return (
+                    f"Der Monatspreis für {row['month']:02d}/{row['year']} muss über 0 ct/kWh "
+                    "liegen. So lässt sich der Tarif in Earnie nicht speichern."
+                )
+        if "land" not in raw:
+            return "Bitte ein Land wählen. Ohne Land kann Earnie den Tarif nicht verwenden."
+        return f"Earnie kann diesen Tarif nicht verwenden: {exc}"
+    return None
+
+
 def _validate_monthly_rate_args(
     *,
     side: str,

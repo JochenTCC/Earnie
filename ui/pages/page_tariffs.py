@@ -9,12 +9,19 @@ exchange client and no contribution transport.
 """
 from __future__ import annotations
 
+import logging
+from collections.abc import Mapping
+from dataclasses import fields
+from functools import lru_cache
 from pathlib import Path
+from typing import Any
 
 import streamlit as st
 
 from ui.help_hint import render_page_title_with_help
 from ui.label_select import label_select_choices, resolve_label_select
+
+logger = logging.getLogger(__name__)
 
 _HELP = (
     "Eigene Tarife (Benutzertarife) anlegen, bearbeiten, aus dem Katalog kopieren oder als "
@@ -112,6 +119,27 @@ def _delete_guard(direction: str, tariff_id: str) -> str | None:
         "Nach dem Löschen meldet die Tarif-Prüfung diese Szenarien, bis du dort im "
         "Szenarienkonfigurator einen anderen Tarif wählst."
     )
+
+
+def _save_guard(direction: str, raw: Mapping[str, Any]) -> str | None:
+    """Refuse a tariff that would make Earnie's tariff files unreadable."""
+    from house_config.tariffs_store import user_tariff_refusal
+
+    return user_tariff_refusal(f"{direction}_tariffs", dict(raw))
+
+
+@lru_cache(maxsize=1)  # one warning per process, not per rerun
+def _save_guard_option(config_class: type) -> dict[str, Any]:
+    """``save_guard`` for the editor; the pinned Earnie-TarEd up to v0.1.19 has no such hook.
+
+    Remove this together with the pin raise and pass ``save_guard`` directly.
+    """
+    if "save_guard" in {field.name for field in fields(config_class)}:
+        return {"save_guard": _save_guard}
+    logger.warning(
+        "Earnie-TarEd ohne save_guard: die Tarifseite prüft Tarife erst nach dem Speichern."
+    )
+    return {}
 
 
 def _on_change(_action: str, _direction: str, _tariff_id: str) -> None:
@@ -228,6 +256,7 @@ def render() -> None:
             on_change=_on_change,
             contribution_transport=exchange.transport,
             exchange=exchange.client,
+            **_save_guard_option(UiConfig),
         ),
         # Earnie: nothing is selected for sharing until the user ticks it, even with consent.
         share_default=ShareDefault.OPT_IN,
