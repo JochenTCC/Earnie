@@ -150,6 +150,8 @@ Earnie ist **Source-Available**, nicht Open Source im Sinne der OSI: Der Quellco
 
 Vollständige Bedingungen: **[LICENSE.md](LICENSE.md)**.
 
+**Daten:** Wetterdaten von [Open-Meteo.com](https://open-meteo.com/) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), Börsenpreise und EU-Stromerzeugung u. a. von [Energy-Charts](https://energy-charts.info) (Fraunhofer ISE). Einzelheiten: [Datenquellen und Lizenzen](docs/user-manual/Benutzer-Handbuch-Earnie.md#datenquellen-und-lizenzen).
+
 ## Für Entwickler
 
 Wir freuen uns sehr über Ihre Unterstützung, vor allem bei der Einbindung weiterer Systeme und beim Ausprobieren – vielen Dank!

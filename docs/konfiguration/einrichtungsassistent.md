@@ -27,6 +27,7 @@ Das Haus lässt sich auf der Karte genau markieren: Karte mit der Maus oder dem 
 
 - Die Suche findet Orte und manche Postleitzahlen, aber keine Straßenadressen. Wählen Sie den Ort und markieren Sie das Haus danach auf der Karte.
 - Für die Suche sendet Earnie nur den Suchtext und das Land an den Ortsdienst von [Open-Meteo](https://open-meteo.com/). Die Kartenbilder lädt der Browser von [OpenStreetMap](https://www.openstreetmap.org/copyright); der Dienst sieht dabei Ihre IP-Adresse und den gezeigten Ausschnitt, also ungefähr, wo Ihr Haus liegt, aber nicht den genauen Punkt. Ihre übrigen Antworten schickt der Assistent an keinen der beiden Dienste.
+- Die Ortsdaten stammen von [GeoNames](https://www.geonames.org/) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), siehe [Datenquellen und Lizenzen](../user-manual/Benutzer-Handbuch-Earnie.md#datenquellen-und-lizenzen).
 - Ist der Dienst nicht erreichbar, zeigt der Schritt eine Fehlermeldung. Geben Sie dann Breiten- und Längengrad von Hand ein. Earnie setzt nie eine Standard-Position ein.
 
 ### PV-Felder

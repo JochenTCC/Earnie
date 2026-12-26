@@ -249,6 +249,7 @@ Sind PV, Netz, Batterie und Haus alle exakt 0 kW, zeichnet Earnie keinen Sankey,
 | **Datenbasis** | Expander: eingeklappt der Pfad zum Produktiv-Log; ausgeklappt Runtime, Merge-Pfad und Flex-Soll |
 | **Optimierungs-Takt** | Viertelstunden; letzter Lauf von main.py bzw. App |
 | **Nächster main.py-Takt** | Countdown und **?** (Erklärung zur Synchronisation) |
+| **Quellenzeile** | Nachweis für Wetterdaten (Open-Meteo.com, CC BY 4.0) und Strommarktdaten; auf allen Seiten, die solche Daten zeigen ([Datenquellen und Lizenzen](../user-manual/Benutzer-Handbuch-Earnie.md#datenquellen-und-lizenzen)) |
 
 ## Analyse Verbrauch & Kosten (Betrieb)
 

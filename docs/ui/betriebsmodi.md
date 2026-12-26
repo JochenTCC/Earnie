@@ -109,6 +109,8 @@ Die Beschriftung lautet z. B. „SA₀→SA₂ (Live)“ am Desktop bzw. „SA�
 | Vergangenheit (grau) | Produktiv-Log, 15-Min-Slots |
 | Ab Jetzt (neutral: veröffentlichte Preise, grün: extrapolierte Preise) | Produktiv-Snapshot in Viertelstunden bis zum Fensterrand SA₁ bzw. SA₂ (Overlay bereits in `main.py` angewendet) |
 
+Prognose und Plan beruhen u. a. auf Wetterdaten von [Open-Meteo.com](https://open-meteo.com/) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), siehe [Datenquellen und Lizenzen](../user-manual/Benutzer-Handbuch-Earnie.md#datenquellen-und-lizenzen).
+
 Der Plan ab Jetzt stammt aus dem **Produktiv-Durchlauf** (`main.py` → `live_optimization_debug.json.gz`). Fehlende Log-Slots bleiben **leer** und sind orange markiert; der letzte Wert wird nicht fortgeschrieben.
 
 **Wenn `main.py` nicht läuft:** Ist der Snapshot höchstens 1 h alt, zeigt die Seite ihn mit einem Hinweis an. Bei älteren Snapshots ist optional eine **einmalige** UI-Simulation möglich (opt-in, im Normalbetrieb ohne forecast.solar). Ihr Ergebnis gilt nur in der eigenen Browser-Sitzung; Cockpit und Geräte zeigen es nicht als Plan des Dienstes.

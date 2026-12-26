@@ -2,6 +2,14 @@
 
 Archive of completed work. Open todos → [Backlog.md](Backlog.md) · Bugfixes → [Backlog-Bugfixes.md](Backlog-Bugfixes.md).
 
+### Weather and market data credit in the UI and docs (2026-12-26)
+
+- [x] **Weather data credit in the UI and docs** `[fix]` *(found 2026-12-23)*: Open-Meteo data are CC BY 4.0 and need a visible credit where they are shown; neither the UI nor the user docs carried one with link and licence.
+  - **UI:** one caption at the end of the page, appended by `ui/navigation.py` (`with_data_credit`), texts and pages in `ui/data_credit.py` (`PAGE_CREDITS`). Cockpit, Monitor, Manuelle Geräte, Analyse Verbrauch & Kosten, Preis-Prognose and Szenario-Explorer name Open-Meteo (DWD ICON, ECMWF, Copernicus) and Energy-Charts; Einrichtung and Hauskonfigurator name Open-Meteo, Einrichtung also GeoNames for the place search. No line in the Cockpit's demo house (invented data).
+  - **Decision (2026-12-26, maintainer):** Energy-Charts is credited in the same line. „u. a.“, because live prices can also come from ENTSO-E or aWATTar and the price cache mixes the sources.
+  - **Docs:** section „Datenquellen und Lizenzen“ in the user manual, short credits with a link to it in the README and the pages on PV, flexible consumers, prices, setup assistant, charts and operating modes.
+  - **Tests:** `tests/apptest/test_data_credit_apptest.py`; a new page without an entry in `PAGE_CREDITS` fails there.
+
 ### Monitor — two expanders removed (2026-12-25)
 
 - [x] **Monitor: expanders „Simulations-Details“ and „Energievergleich Baseline vs. Optimierung“ removed** without replacement (maintainer's decision). The tables and their code are gone (`ui/simulation_results.py`, `ui/simulation_table_view.py`); the debug dump still contains the slot rows (`table_rows`), the main.py snapshot still contains `energy_comparison`.

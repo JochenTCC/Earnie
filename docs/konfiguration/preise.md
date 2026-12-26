@@ -253,7 +253,7 @@ Die Berechnung macht Earnie-TarEd (Anbindung in [`data/tared_slot_prices.py`](..
 | DE | DE-LU | Energy-Charts (`bzn=DE-LU`) |
 | CH | CH | Energy-Charts |
 
-Day-Ahead-Daten: [Energy-Charts](https://energy-charts.info) (Fraunhofer ISE), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+Day-Ahead-Daten: [Energy-Charts](https://energy-charts.info) (Fraunhofer ISE), Preise von Bundesnetzagentur | SMARD.de, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 **DACH-Katalog importieren:** `tools/convert_dach_tariffs.py` aus `stromtarife_dach_kombiniert.json` + `einspeisetarife_dach_erweitert.json` – seit 2.8 nur noch für Korrekturen bestehender Einträge (siehe *Basiskatalog ohne neue Einträge*).
 
@@ -308,6 +308,8 @@ Wenn keine Preisquelle der Kaskade (Cache, ENTSO-E, Energy-Charts, aWATTar) für
   Antwortet Energy-Charts für ein Land auch nach mehreren Versuchen nur mit „zu viele Anfragen“ oder einem Serverfehler, nutzt Earnie ebenfalls die Spiegelung und meldet das Land im Log. Im Backtesting und beim Training braucht Earnie immer alle zwölf Länder mit Werten für jede Stunde ihres eigenen Kalendertags.
 
 Im Backtesting mit `price_strategy=forecast` berechnet Earnie den Bias aus denselben Trainings-Features wie die Prognose (48 Stunden, ±12 Cent/kWh) und ruft dafür keine Daten bei Energy-Charts ab.
+
+Wetterdaten der Preisprognose: [Open-Meteo.com](https://open-meteo.com/) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)); EU-Stromerzeugung: [Energy-Charts](https://energy-charts.info) (Fraunhofer ISE). Siehe [Datenquellen und Lizenzen](../user-manual/Benutzer-Handbuch-Earnie.md#datenquellen-und-lizenzen).
 
 Prognose und Spiegelung füllen höchstens 72 Stunden ab dem ersten fehlenden Börsenpreis. Fehlen mehr, bricht die Preisberechnung mit einer Fehlermeldung ab, statt weiter in die Zukunft zu raten.
 

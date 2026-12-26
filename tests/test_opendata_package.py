@@ -203,6 +203,8 @@ HOST_NAMED_OUTSIDE_OPENDATA = {
     "data/tared_live_market.py",
     # Standalone dev logger: compares raw provider forecasts, not part of the daemon.
     "scripts/pv_forecast_compare.py",
+    # Credit line under the pages (CC BY 4.0): links for the reader, no request.
+    "ui/data_credit.py",
 }
 # Records the pre-P6 behaviour on purpose (parity golden).
 GOLDEN_SCRIPT = "scripts/opendata_golden.py"

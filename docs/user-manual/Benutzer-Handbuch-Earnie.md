@@ -661,6 +661,16 @@ Für alle, die Konfiguration und Wartung nicht selbst übernehmen möchten, sind
 
 Vollständige Bedingungen: [LICENSE.md](../../LICENSE.md).
 
+### Datenquellen und Lizenzen
+
+Earnie rechnet mit frei verfügbaren Daten, deren Lizenz eine Nennung der Quelle verlangt. Seiten, die solche Daten oder daraus berechnete Werte zeigen, nennen die Quellen in einer kleinen Zeile am Seitenende. Das Beispielhaus im Cockpit hat erfundene Daten und deshalb keine solche Zeile.
+
+- **Wetterdaten:** [Open-Meteo.com](https://open-meteo.com/), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Earnie rechnet daraus z. B. PV-Ertrag, Wärmebedarf und Preisprognose.
+  - **Prognose:** Open-Meteo wählt das Wettermodell nach dem Standort. In Mitteleuropa ist das vor allem ICON des Deutschen Wetterdienstes (DWD), ergänzt um globale Modelle, u. a. von ECMWF. Für die Preisprognose fragt Earnie Punkte in zwölf Ländern Europas ab. Dort kommen auch Modelle anderer Wetterdienste dazu, z. B. von Météo-France, KNMI, DMI und MET Norway.
+  - **Archiv:** Vergangene Jahre stammen aus Wettermodellen von ECMWF und aus ERA5 des Copernicus-Klimadienstes. Enthält veränderte Informationen des Copernicus Climate Change Service (2026). Weder die Europäische Kommission noch ECMWF sind für die Verwendung dieser Informationen verantwortlich.
+- **Börsenpreise und EU-Stromerzeugung:** u. a. [Energy-Charts](https://energy-charts.info) (Fraunhofer ISE), Preise von Bundesnetzagentur | SMARD.de, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Earnie rechnet daraus Strompreise und Preisprognose. Weitere Preisquellen im Live-Betrieb: [Preise](../konfiguration/preise.md).
+- **Ortssuche im Einrichtungsassistenten:** [GeoNames](https://www.geonames.org/) über [Open-Meteo.com](https://open-meteo.com/), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
 ### Banner der Wahrheit
 
 Ein kurzes Attributions-Banner kennzeichnet Earnie und seine Nutzungsbedingungen: Name, Hinweis auf die nicht-kommerzielle Nutzung, Link zum offiziellen Repository und Version. Es erscheint in der Sidebar unter **Info / About** (unten) und zusätzlich am unteren Ende des Hauptbereichs.

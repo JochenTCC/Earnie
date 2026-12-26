@@ -74,6 +74,18 @@ def wrap_offline_stub(
     return _wrapped
 
 
+def with_data_credit(spec: PageSpec) -> Callable[[], None]:
+    """``spec.render`` plus the credit line of the page's data sources (``ui/data_credit.py``)."""
+
+    def _render() -> None:
+        from ui.data_credit import render_data_credit
+
+        spec.render()
+        render_data_credit(spec.url_path)
+
+    return _render
+
+
 def _konfiguration_core_specs(
     *, house_config_default: bool, setup_default: bool = False
 ) -> list[PageSpec]:
@@ -445,7 +457,7 @@ def build_navigation(enabled_mode_keys: list[str]):
     )
     for spec in specs:
         page = st.Page(
-            spec.render,
+            with_data_credit(spec),
             title=spec.title,
             icon=spec.icon,
             url_path="" if spec.default else spec.url_path,
