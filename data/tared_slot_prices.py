@@ -301,6 +301,28 @@ def _entry_by_id(items: Any, entry_id: str) -> Any:
     return None
 
 
+def _tariff_digest_parts(ref: dict[str, Any]) -> dict[str, Any]:
+    """The raw catalog and user entries of both tariffs, for :func:`pricing_digest`."""
+    from runtime_store.persist_paths import user_tariffs_path_for
+
+    docs = [
+        _read_json_or_empty(ref.get("tariffs_path")),
+        _read_json_or_empty(user_tariffs_path_for(ref["tariffs_path"])),
+    ]
+    parts: dict[str, Any] = {}
+    for direction, key, section in (
+        (eb.IMPORT, "import_tariff_id", "import_tariffs"),
+        (eb.EXPORT, "export_tariff_id", "export_tariffs"),
+    ):
+        tariff_id = ref.get(key)
+        if not tariff_id or tariff_id == eb.USER_FIXED_ID:
+            continue
+        parts[key] = [_entry_by_id(doc.get(section), tariff_id) for doc in docs]
+        if any(parts[key]) and eb.needs_exchange_rate(tariff(ref, direction)):
+            parts[f"{key}_market"] = "EUR converted to CHF"  # results from before are one to one
+    return parts
+
+
 def pricing_digest(ref: dict[str, Any]) -> str:
     """Hash of everything a price depends on: the reference, the raw tariff entries, the grid
     area with its rule set and its levy set (from catalog and user files).
@@ -311,23 +333,13 @@ def pricing_digest(ref: dict[str, Any]) -> str:
     import hashlib
     import json
 
-    from runtime_store.persist_paths import user_grid_fees_path_for, user_tariffs_path_for
+    from runtime_store.persist_paths import user_grid_fees_path_for
 
     # File paths are left out: the same content in another directory prices the same.
     payload: dict[str, Any] = {
         "ref": {k: v for k, v in ref.items() if k not in ("tariffs_path", "grid_fees_path")}
     }
-    tariff_docs = [
-        _read_json_or_empty(ref.get("tariffs_path")),
-        _read_json_or_empty(user_tariffs_path_for(ref["tariffs_path"])),
-    ]
-    for key, section in (("import_tariff_id", "import_tariffs"), ("export_tariff_id", "export_tariffs")):
-        tariff_id = ref.get(key)
-        if tariff_id and tariff_id != eb.USER_FIXED_ID:
-            payload[key] = [_entry_by_id(doc.get(section), tariff_id) for doc in tariff_docs]
-            direction = eb.IMPORT if key == "import_tariff_id" else eb.EXPORT
-            if any(payload[key]) and eb.needs_exchange_rate(tariff(ref, direction)):
-                payload[f"{key}_market"] = "EUR converted to CHF"  # results from before are one to one
+    payload.update(_tariff_digest_parts(ref))
     area_id = (ref.get("netznutzung") or {}).get("area_id")
     if area_id and ref.get("grid_fees_path"):
         grid_docs = [
