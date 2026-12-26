@@ -116,7 +116,7 @@ pandas loads `pyarrow` whenever it is installed; that is what the editor process
 The add-on wraps the image; its build argument `EARNIE_IMAGE` takes another base image for local tests. When the base image presets `EARNIE_UI=web`, `run.sh` starts the web UI on 8501 without nginx and base path, because all its addresses are relative.
 
 - Home Assistant passes on the browser's `Host`, with remote access a public name. The host check therefore accepts requests from the Supervisor (172.30.32.2), but only in the add-on (`EARNIE_INSTALL_CONTEXT=homeassistant_addon`). Everyone else still needs a name of the home network.
-- `auto_start_main: false` stops the start with an error: UI and optimizer are one process, so the option cannot be kept. To decide before a release: drop the option, or a switch that pauses the optimizer.
+- The option `auto_start_main` is dropped without a replacement (decided 2026-12-26): UI and optimizer are one process, so the optimizer always runs. A saved `false` only gives a line in the log. The add-on with Streamlit still uses the option; when the add-on moves to the web image, remove it from `config.yaml`, `translations/`, `DOCS.md`, `run.sh` and `docs/einrichtung/homeassistant-addon.md`, and name it in the release notes.
 - nginx also showed the page „Earnie startet noch“. Without it Home Assistant shows its own 502 page until the web UI listens (2 seconds on the PC).
 - `ingress_stream` must stay off: the server needs `Content-Length`, which the Supervisor only sends when it reads the whole body first.
 

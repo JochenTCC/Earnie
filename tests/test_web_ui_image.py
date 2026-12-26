@@ -158,10 +158,9 @@ def test_add_on_start_of_the_web_ui(addon, ui, auto_start) -> None:
     )
     if ui == "streamlit":
         assert done.stdout == "WEITER\n", "the Streamlit image starts as before"
-    elif auto_start == "false":
-        assert done.returncode == 1 and "START" not in done.stdout and "auto_start_main=false" in done.stderr
     else:
         assert "START 8501 docker/entrypoint.sh python -m scripts.run_streamlit" in done.stdout
+        assert ("auto_start_main=false" in done.stdout) is (auto_start == "false"), "dropped option: only a note"
 
 
 # --- build and smoke scripts ---

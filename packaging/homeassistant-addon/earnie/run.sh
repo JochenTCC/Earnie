@@ -196,8 +196,8 @@ cd /app
 # addresses, so it serves Ingress and the LAN port itself on 8501, without nginx and base path.
 if [ "${EARNIE_UI:-}" = "web" ]; then
     if [ "$AUTO_START_MAIN" = "false" ]; then
-        echo "earnie-addon: FEHLER — auto_start_main=false gibt es mit dieser Oberfläche nicht: Oberfläche und Optimierer sind ein Prozess. Bitte die Option einschalten." >&2
-        exit 1
+        echo "earnie-addon: Hinweis — auto_start_main=false gilt mit dieser Oberfläche nicht mehr: Oberfläche und Optimierer sind ein Prozess, der Optimierer läuft mit."
+        export EARNIE_AUTO_START_MAIN=1
     fi
     export EARNIE_UI_STREAMLIT_PORT=8501
     echo "earnie-addon: web UI on :8501 (Ingress and LAN, no nginx)"
