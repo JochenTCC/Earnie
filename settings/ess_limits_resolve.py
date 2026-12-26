@@ -1,4 +1,4 @@
-"""Resolve effective ESS SOC / power ceilings (HK vs live get_ess_*, 2.7.j)."""
+"""Effective ESS SoC and power limits from house configuration and live ``get_ess_*``."""
 from __future__ import annotations
 
 from typing import Any
@@ -43,7 +43,6 @@ def telemetry_for_ess(
 
 
 def _telemetry_power_kw(telemetry: dict[str, Any] | None, field: str) -> float | None:
-    """EHAL ``get_ess_max_*`` is W; return kW magnitude or None if absent/invalid."""
     if not isinstance(telemetry, dict) or field not in telemetry:
         return None
     watts = _as_float(telemetry.get(field))
@@ -62,7 +61,7 @@ def _telemetry_soc_percent(telemetry: dict[str, Any] | None, field: str) -> floa
 
 
 def hk_ess_limits_from_battery_params(battery_params: dict[str, Any]) -> dict[str, float]:
-    """HK ceilings from ``battery_params`` / snapshot (kW / %)."""
+    """Configured limits: ``min_soc`` / ``max_soc`` [%] and charge, discharge, max power [kW]."""
     charge = _as_float(battery_params.get("max_charge_power_kw"))
     discharge = _as_float(battery_params.get("max_discharge_power_kw"))
     legacy = _as_float(battery_params.get("max_power_kw"))
@@ -82,13 +81,6 @@ def hk_ess_limits_from_battery_params(battery_params: dict[str, Any]) -> dict[st
 
 
 def _writes_device_min_soc(ess_id: str | None, battery_params: dict[str, Any]) -> bool:
-    """Earnie writes this battery's device minimum SoC itself (``set_ess_min_soc`` active).
-
-    Then ``get_ess_soc_min`` (often the same register) is only a read-back of Earnie's own
-    value. Taking it as a limit would raise ``min_soc`` to the reserve floor, and the floor
-    would be added on top again on every cycle. Where the channel is not active (silent,
-    shadow, ``read_only``, OpenEMS, not the primary battery) the live value stays a limit.
-    """
     from integrations.ehal_live_ess_min_soc import writes_device_min_soc
 
     return writes_device_min_soc(ess_id, battery_params)
@@ -97,7 +89,7 @@ def _writes_device_min_soc(ess_id: str | None, battery_params: dict[str, Any]) -
 def live_power_limits_kw(
     battery_params: dict[str, Any], *, telemetry: dict[str, Any] | None
 ) -> tuple[float | None, float | None]:
-    """``(charge, discharge)`` limits read live for the battery (kW); ``None`` where not read."""
+    """``(charge, discharge)`` limits read live for the battery [kW]; ``None`` where not read."""
     tel = telemetry_for_ess(telemetry, str(battery_params.get("id") or "").strip() or None)
     return (
         _telemetry_power_kw(tel, "get_ess_max_charge_power"),
@@ -110,15 +102,7 @@ def resolve_effective_ess_limits(
     *,
     telemetry: dict[str, Any] | None = None,
 ) -> dict[str, float]:
-    """Effective SOC + charge/discharge caps for MILP / setpoints / export.
-
-    When ``limits_from_live`` is false: always HK.
-
-    When true: use mapped ``get_ess_*`` when present, but never loosen beyond HK
-    (``min`` for charge/discharge/max_soc, ``max`` for min_soc). Missing live
-    fields fall back to HK. Entity-scoped ``ess.{id}.*`` keys are preferred when
-    ``battery_params['id']`` is set.
-    """
+    """SoC [%] and power [kW] limits; live values apply only with ``limits_from_live``."""
     hk = hk_ess_limits_from_battery_params(battery_params)
     if not bool(battery_params.get("limits_from_live", False)):
         return hk

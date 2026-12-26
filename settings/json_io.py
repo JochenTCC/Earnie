@@ -10,7 +10,7 @@ import time
 
 
 def read_json_dict(path: str) -> dict:
-    """Liest JSON mit UTF-8; Fallback cp1252 (häufig bei manueller Bearbeitung auf Windows/Synology)."""
+    """Liest JSON als UTF-8, ersatzweise cp1252; ungültiges JSON oder andere Kodierung: ``ValueError``."""
     last_decode_error: UnicodeDecodeError | None = None
     for encoding in ("utf-8-sig", "utf-8", "cp1252"):
         try:
@@ -19,7 +19,6 @@ def read_json_dict(path: str) -> dict:
         except UnicodeDecodeError as e:
             last_decode_error = e
         except json.JSONDecodeError as e:
-            # from None: avoid debugger/cause-chain focus on stdlib JSONDecodeError
             raise ValueError(
                 f"Kritischer Konfigurationsfehler: '{path}' enthält ungültiges JSON "
                 f"(Zeile {e.lineno}, Spalte {e.colno}): {e.msg}"
@@ -31,7 +30,6 @@ def read_json_dict(path: str) -> dict:
 
 
 def _is_tariff_track_path(path: str) -> bool:
-    """True when ``path`` is a tariff-track file or template (no earnie_data_model stamp)."""
     from pathlib import Path
 
     from runtime_store.data_model import is_tariff_track_file
@@ -59,7 +57,6 @@ def refuse_shadow_config_write(path: str) -> None:
         except ConfigReadOnlyError:
             raise
         except Exception:
-            # If path resolution fails, still refuse config-dir writes by string check
             cfg = config_dir().replace("\\", "/").rstrip("/")
             norm = str(path).replace("\\", "/")
             if norm == cfg or norm.startswith(cfg + "/"):
@@ -69,8 +66,6 @@ def refuse_shadow_config_write(path: str) -> None:
 
 
 def _read_umask() -> int:
-    # os.umask can only be read by setting it; done once at import (no thread race later).
-    # Probe with the most restrictive mask (0o777) so no file can be created permissively meanwhile.
     umask = os.umask(0o777)
     os.umask(umask)
     return umask
@@ -80,7 +75,6 @@ _NEW_FILE_MODE = 0o666 & ~_read_umask()
 
 
 def _target_mode(path: str) -> int:
-    """Mode of the existing file, else the default of a new file (0o666 minus umask)."""
     try:
         return stat.S_IMODE(os.stat(path).st_mode)
     except FileNotFoundError:
@@ -89,9 +83,6 @@ def _target_mode(path: str) -> int:
 
 logger = logging.getLogger(__name__)
 
-# Windows: a reader that has the target open (daemon, second UI session, virus scanner)
-# makes ``os.replace`` fail with PermissionError until it closes the file. Readers hold it
-# for milliseconds, so retry briefly before the error goes up.
 REPLACE_RETRIES = 10
 REPLACE_RETRY_SEC = 0.05
 
@@ -111,11 +102,7 @@ def replace_with_retry(tmp_path: str, path: str) -> None:
 
 
 def write_bytes_atomic(path: str, content: bytes) -> None:
-    """Replace ``path`` with ``content``: temp file next to it, ``fsync``, rename.
-
-    A crash, a power cut or a full disk leaves the old file or the new one, never a part
-    of it. The mode of an existing file is kept.
-    """
+    """Replace ``path`` with ``content`` atomically; the mode of an existing file is kept."""
     directory = os.path.dirname(os.path.abspath(path))
     fd, tmp_path = tempfile.mkstemp(
         prefix=f".{os.path.basename(path)}.", suffix=".tmp", dir=directory
@@ -125,7 +112,6 @@ def write_bytes_atomic(path: str, content: bytes) -> None:
             f.write(content)
             f.flush()
             os.fsync(f.fileno())
-        # mkstemp creates 0600; keep the mode an open(path, "w") would have given.
         os.chmod(tmp_path, _target_mode(path))
         replace_with_retry(tmp_path, path)
     except BaseException:

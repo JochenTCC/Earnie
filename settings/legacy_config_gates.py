@@ -1,4 +1,4 @@
-"""Fail-fast gates for removed config.json blocks (2.0 / 1.26.0 P6)."""
+"""Fail-fast gates for removed config.json blocks."""
 from __future__ import annotations
 
 from settings import appliances as appliance_settings

@@ -1,4 +1,4 @@
-"""Static and runtime attribute loaders extracted from config.Config."""
+"""Static and runtime attribute loaders of ``config.Config``."""
 from __future__ import annotations
 
 import json
@@ -87,7 +87,6 @@ def load_system_and_ui_params(
             raw_config, local_settings, local_settings_path
         ),
         "EHAL_HTTP_PORT": system_settings.load_ehal_http_port(raw_config),
-        # Legacy alias key kept for callers still reading EHAL_LOXONE_HTTP_PORT.
         "EHAL_LOXONE_HTTP_PORT": system_settings.load_ehal_http_port(raw_config),
         "UI_FRAGMENT_REFRESH_CHARTS_SEC": system_settings.load_ui_fragment_refresh_sec(
             raw_config, "fragment_refresh_charts_sec", 60
@@ -123,15 +122,7 @@ def load_system_and_ui_params(
 
 
 def load_ehal_params(raw_config: dict) -> dict[str, Any]:
-    """Optional ehal block; missing/empty/none backend defaults to Loxone-EHAL.
-
-    HA URL/token live in ``.env`` (``EHAL_HA_*`` via ``load_env_vars``, 2.6.i).
-    ``EHAL_HA_ENTITIES`` remains for legacy fallback only — entity-scoped bindings
-    live in ``plant`` / ``consumers[].ehal_bindings`` (2.6.g).
-
-    HA is push-only (Binding P5e): leftover ``ehal.ha.transport`` fails loud.
-    ``EHAL_HA_TRANSPORT`` stays ``push`` for callers that still read it.
-    """
+    """``EHAL_*`` attributes from the optional ``ehal`` block; no backend set means Loxone."""
     ehal = raw_config.get("ehal")
     if not isinstance(ehal, dict):
         ehal = {}
@@ -163,7 +154,6 @@ def load_ehal_params(raw_config: dict) -> dict[str, Any]:
         "EHAL_OPENEMS_USERNAME": str(openems.get("username") or "x"),
         "EHAL_OPENEMS_PASSWORD": str(openems.get("password") or "admin"),
         "EHAL_OPENEMS_ESS_COMPONENT": str(openems.get("ess_component") or "ess0"),
-        # Deprecated: prefer house_profiles plant/consumer ehal_bindings.
         "EHAL_HA_ENTITIES": {
             str(key): str(value).strip()
             for key, value in entities.items()
@@ -243,10 +233,6 @@ def should_defer_runtime_params(
         needs_planning_onboarding_from_profiles,
     )
 
-    # Empty live entity refs must not abort config load (cloud demo skips seed;
-    # greenfield/offline UI still needs to open for house/scenario setup).
-    # Do not rely on is_planning_ready_for alone: house profiles with Loxone
-    # wiring can look "ready" while battery/tariff IDs are still empty.
     if live_scenario_refs_incomplete(
         scenarios_path=backtesting_scenarios_path,
     ):
@@ -317,7 +303,6 @@ def load_full_runtime_params(
     config_path: str,
 ) -> dict[str, Any]:
     attrs: dict[str, Any] = {
-        # Only a fixed export tariff has one; ``None`` otherwise (rows carry ``k_push_act``).
         "K_PUSH_CENT": (
             None if resolved.get("k_push_cent") is None else float(resolved["k_push_cent"])
         ),

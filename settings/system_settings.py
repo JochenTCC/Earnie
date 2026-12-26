@@ -44,7 +44,7 @@ def load_silent_mode(raw_config: dict, local_settings: dict, local_settings_path
 
 
 def silent_mode_switched_on(local_settings_path: str) -> bool:
-    """Silent mode as saved right now; ``CONFIG`` only reloads it at the start of a cycle."""
+    """Silent mode as currently saved in local_settings.json; False when not set there."""
     document = load_local_settings_document(local_settings_path)
     return bool(_read_silent_mode_from_mapping(document, local_settings_path))
 
@@ -76,11 +76,7 @@ def write_silent_mode_to_local_settings(local_settings_path: str, silent: bool) 
 
 
 def load_ehal_http_port(raw_config: dict) -> int:
-    """Daemon port for Request Optimize / telemetry / status.json (default 8541).
-
-    Prefers ``system.ehal_http_port``; falls back to legacy
-    ``system.ehal_loxone_http_port`` (Binding Lx3).
-    """
+    """Daemon HTTP port for request optimize, telemetry and status.json (default 8541)."""
     system = raw_config.get("system") if isinstance(raw_config.get("system"), dict) else {}
     raw = system.get("ehal_http_port")
     if raw is None:
@@ -124,13 +120,13 @@ def load_ui_fragment_refresh_sec(raw_config: dict, key: str, default: int) -> in
     return value
 
 
-# Width:height of the Monitor charts on desktop and tablet (``ui.chart_aspect_ratios``).
+# Monitor charts with a width:height setting (``ui.chart_aspect_ratios``).
 UI_CHART_ASPECT_IDS = ("chart1", "chart2", "sankey")
 DEFAULT_UI_CHART_ASPECT_RATIO = 3.0
 
 
 def load_ui_chart_aspect_ratios(raw_config: dict) -> dict[str, float]:
-    """``ui.chart_aspect_ratios`` per chart (> 0, at most 10); an absent chart → 3.0."""
+    """Width:height per Monitor chart (``ui.chart_aspect_ratios``), defaults filled in; invalid raises."""
     raw = raw_config.get("ui", {}).get("chart_aspect_ratios")
     if raw is None:
         raw = {}
@@ -183,7 +179,6 @@ _warned_removed_debug_dump_sources: set[str] = set()
 
 
 def _warn_once(source: str, message: str, *args: object) -> None:
-    """Config is reloaded on every UI rerun; one warning per process is enough."""
     if source in _warned_removed_debug_dump_sources:
         return
     _warned_removed_debug_dump_sources.add(source)
@@ -195,12 +190,7 @@ def reject_removed_debug_dump_flag(
     local_settings: dict,
     local_settings_path: str,
 ) -> None:
-    """The Debug-Dump switch is gone; the support package is always available.
-
-    ``config.json`` is a pack file: a leftover key means the migration
-    ``dm6.debug_dump_flag_removal`` did not run, so fail loud. ``local_settings.json``
-    and the env var are machine-local and never block the daemon; they only warn.
-    """
+    """Raise on the removed debug-dump key in config.json; local settings and env var only warn."""
     ui = raw_config.get("ui")
     if isinstance(ui, dict) and _REMOVED_DEBUG_DUMP_KEY in ui:
         raise ValueError(
@@ -264,7 +254,7 @@ def load_recorder_enabled(
     local_settings: dict,
     local_settings_path: str,
 ) -> bool:
-    """Cycle recorder (Regression R-Rec); default on."""
+    """Whether the cycle recorder is on (default True)."""
     if "recorder_enabled" not in local_settings:
         return True
     return _validate_ui_bool(
@@ -325,8 +315,7 @@ def load_ui_chart_debug_capture_dir(raw_config: dict) -> str:
     return path
 
 
-# Start page of the UI (Cockpit P1): ``ui.start_page`` in config.json, else the
-# packaging default ``EARNIE_DEFAULT_START_PAGE``, else the Monitor.
+# Allowed values of ``ui.start_page``.
 START_PAGES = ("cockpit", "monitor")
 _START_PAGE_ENV = "EARNIE_DEFAULT_START_PAGE"
 
@@ -342,11 +331,7 @@ def _validate_start_page(raw: object, source: str) -> str:
 
 
 def load_ui_start_page(raw_config: dict, environ: dict | None = None) -> str:
-    """Effective start page: the user's choice, else the packaging default, else Monitor.
-
-    An invalid environment value is an error even when the user chose a page, so a broken
-    packaging setting does not stay hidden until the choice is reset.
-    """
+    """Start page: ``ui.start_page``, else ``EARNIE_DEFAULT_START_PAGE``, else monitor; invalid raises."""
     env = os.environ if environ is None else environ
     raw_env = str(env.get(_START_PAGE_ENV) or "").strip()
     packaging_default = (

@@ -99,10 +99,7 @@ def normalize_scenario(raw: dict, index: int) -> dict:
 
 
 def get_backtesting_cbc_gap_rel(backtesting_scenarios_path: str) -> float:
-    """
-    Relativer CBC-MIP-Gap für Backtesting aus backtesting_scenarios.json.
-    Fehlt der Schlüssel, gilt optimizer.cbc_solver.DEFAULT_CBC_GAP_REL.
-    """
+    """Relativer CBC-MIP-Gap für Backtesting; Default, wenn ``cbc_gap_rel`` fehlt."""
     from optimizer.cbc_solver import DEFAULT_CBC_GAP_REL
 
     doc = load_backtesting_scenarios_document(backtesting_scenarios_path)
@@ -118,17 +115,11 @@ def get_backtesting_cbc_gap_rel(backtesting_scenarios_path: str) -> float:
     return gap
 
 
-# SE default: open-loop over a typical 24 h window (Live savings keep simulate_horizon K=1).
 DEFAULT_BACKTESTING_COMMIT_HOURS = 24
 
 
 def get_backtesting_commit_hours(backtesting_scenarios_path: str) -> int:
-    """
-    Commit-K für SE/Backtesting: alle N Stunden neu lösen (1 = stündliches MPC).
-
-    Fehlt der Schlüssel, gilt DEFAULT_BACKTESTING_COMMIT_HOURS (24 = open-loop).
-    Für stündliches Re-Opt explizit 1 setzen.
-    """
+    """Neu-Lösen im Backtesting alle N Stunden (``commit_hours``), mindestens 1; Default 24."""
     doc = load_backtesting_scenarios_document(backtesting_scenarios_path)
     raw = doc.get("commit_hours")
     if raw is None:
@@ -143,11 +134,7 @@ def get_backtesting_commit_hours(backtesting_scenarios_path: str) -> int:
 
 
 def get_backtesting_cbc_strict_time_limit_sec(backtesting_scenarios_path: str) -> float:
-    """
-    Zeitlimit (Sekunden) für den Strict-CBC-Versuch vor gapRel-Fallback.
-    Fehlt der Schlüssel, gilt optimizer.cbc_solver.DEFAULT_CBC_STRICT_TIME_LIMIT_SEC.
-    0 = Strict-Stufe überspringen.
-    """
+    """Zeitlimit [s] des Strict-CBC-Versuchs (0 = überspringen); Default, wenn der Schlüssel fehlt."""
     from optimizer.cbc_solver import DEFAULT_CBC_STRICT_TIME_LIMIT_SEC
 
     doc = load_backtesting_scenarios_document(backtesting_scenarios_path)
@@ -164,12 +151,7 @@ def get_backtesting_cbc_strict_time_limit_sec(backtesting_scenarios_path: str) -
 
 
 def get_backtesting_milp_solver(backtesting_scenarios_path: str) -> str:
-    """
-    MILP backend for SE/backtesting: ``highs`` (default) or ``cbc``.
-
-    Optional top-level ``milp_solver`` in backtesting_scenarios.json.
-    Env ``EARNIE_MILP_SOLVER`` still wins at solve time when set.
-    """
+    """MILP backend for backtesting from ``milp_solver``: ``highs`` (default) or ``cbc``."""
     from optimizer.cbc_solver import DEFAULT_MILP_SOLVER, VALID_MILP_SOLVERS
 
     doc = load_backtesting_scenarios_document(backtesting_scenarios_path)
@@ -187,12 +169,7 @@ def get_backtesting_milp_solver(backtesting_scenarios_path: str) -> str:
 
 
 def get_backtesting_disable_horizon_soc_anchor(backtesting_scenarios_path: str) -> bool:
-    """
-    Trial: drop terminal end-SoC and sunrise SOC_min equality (keep min/max only).
-
-    Optional top-level ``disable_horizon_soc_anchor`` in backtesting_scenarios.json.
-    Default False (product behaviour unchanged).
-    """
+    """Value of ``disable_horizon_soc_anchor`` (default False)."""
     doc = load_backtesting_scenarios_document(backtesting_scenarios_path)
     return bool(doc.get("disable_horizon_soc_anchor", False))
 

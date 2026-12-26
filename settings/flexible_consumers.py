@@ -73,7 +73,7 @@ def normalize_day_schedule(block: dict | None) -> dict:
 
 
 def charging_efficiency(sched: dict) -> float:
-    """Lade-Wirkungsgrad (Netz-/Zählerenergie → Akku); Default 0,95 wenn nicht gesetzt."""
+    """Lade-Wirkungsgrad (Netz-/Zählerenergie → Akku) in (0, 1]; ohne Angabe 0,90."""
     raw = sched.get("charging_efficiency")
     if raw is None:
         return 0.90
@@ -93,7 +93,7 @@ def target_kwh_from_rest_soc(
     capacity_kwh: float | None,
     limit_soc_percent: float | None = None,
 ) -> float | None:
-    """Ladeziel (kWh) aus Ist-/Rest-SOC (%), Limit-SOC, Kapazität und Wirkungsgrad."""
+    """Ladeziel [kWh ab Netz/Zähler] aus Rest-SoC und Limit-SoC [%]; ``None`` ohne SoC oder Kapazität."""
     if rest_soc_percent is None:
         return None
     if capacity_kwh is None:
@@ -117,7 +117,7 @@ def target_kwh_from_day_schedule(
     *,
     capacity_kwh: float | None,
 ) -> float | None:
-    """Ladeziel (kWh) aus daily_rest_soc des passenden Wochentags in charging_schedule."""
+    """Ladeziel [kWh] aus ``daily_rest_soc`` von Werktag/Wochenende; ``None`` ohne aktiven Plan."""
     sched = consumer.get("charging_schedule")
     if not sched or not sched.get("enabled"):
         return None
@@ -127,9 +127,8 @@ def target_kwh_from_day_schedule(
 
 
 def _schedule_has_rest_soc(sched: dict) -> bool:
-    """A battery capacity and a ``daily_rest_soc`` on weekdays or weekends."""
     capacity = float(sched.get("battery_capacity_kwh", 0.0) or 0.0)
-    if not capacity > 0:  # NaN counts as no capacity
+    if not capacity > 0:
         return False
     return any(
         (sched.get(day_key) or {}).get("daily_rest_soc") is not None
@@ -138,7 +137,6 @@ def _schedule_has_rest_soc(sched: dict) -> bool:
 
 
 def _schedule_daily_target(consumer: dict, target_source: str) -> bool | None:
-    """Answer from an enabled ``charging_schedule``; ``None`` = decide by the other rules."""
     sched = consumer.get("charging_schedule")
     if not (sched and sched.get("enabled")):
         return None
@@ -171,13 +169,7 @@ def load_flexible_consumers(
     optimizer_only: bool = False,
     raw_dynamic: bool = False,
 ) -> list:
-    """Flexible Verbraucher aus dem Hausprofil (``_planning_flex_consumers``).
-
-    Im Daemon ersetzt die Live-Zuordnung (``runtime_store.ev_assignments``) dynamisch
-    zugeordnete E-Autos durch ihr Paar mit der Wallbox oder lässt sie weg, solange sie
-    keiner Wallbox zugeordnet sind (multi-EV M3). ``raw_dynamic`` liefert die Ladersicht
-    ohne Live-Zuordnung (für die Zuordnung selbst).
-    """
+    """Flexible Verbraucher aus dem Hausprofil; ``raw_dynamic`` ohne Live-Zuordnung der E-Autos."""
     planning = resolved.get("_planning_flex_consumers") or []
     seen: set[str] = set()
     for consumer in planning:
