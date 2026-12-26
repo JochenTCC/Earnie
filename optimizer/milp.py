@@ -53,6 +53,7 @@ from .milp_horizon import (  # noqa: F401  (partly re-exported)
     plant_soc_view,
 )
 from .milp_horizon_extras import BASE_LEVEL_ENV, base_level_enabled, plant_capacity_kwh  # noqa: F401
+from .heat_hot_charge import solve_weighing_hot_charges
 from .import_power_limit import ImportCaps
 from .milp_ev_pool import add_ev_pool_constraints  # noqa: F401
 from .milp_import_cap import add_import_cap_constraints  # noqa: F401
@@ -343,8 +344,10 @@ def _solve_and_extract_controls(
     current_soc = solve_args["current_soc"]
     verbose = solve_args["verbose"]
     fallback_k_push = solve_args["k_push"]
-    solved = _solve_milp_to_model(
-        **solve_args, import_caps=None if import_cap_observe else import_caps
+    solved, solve_args = solve_weighing_hot_charges(
+        _solve_milp_to_model,
+        solve_args,
+        import_caps=None if import_cap_observe else import_caps,
     )
     if solved is None:
         _warn_import_cap_not_planned(import_caps, "no optimal solve, Automatik", cap_mode)

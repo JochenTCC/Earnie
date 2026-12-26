@@ -172,6 +172,9 @@ def store_level_report(model: Any) -> dict[str, dict]:
             ),
             "band_slack_kwh": round(slack, 3),
         }
+        check = (getattr(model, "hot_charge_checks", None) or {}).get(cid)
+        if check is not None:
+            out[cid]["hot_charge_check"] = check
     return out
 
 

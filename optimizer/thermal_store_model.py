@@ -28,7 +28,8 @@ would keep the hot segments full and cycle the cheap ones, which the real store 
 (it cools from the top), so a segment may never be fuller than the one below it
 (``s_k+1 / cap_k+1 ≤ s_k / cap_k``). That bounds the error without binaries: the plan can
 hold at most the same fill fraction in a hot segment as in the one below while it recharges
-the lower one at its COP.
+the lower one at its COP. What is left of the error favours hot charges, so Live weighs a plan
+with one against a capped plan at the physical fill order (``heat_hot_charge``).
 
 The building as a second level (HeatControl P6, design § 8.1 and § 8.8): beside a store the
 house is a level of its own, ``add_building_level``. It holds the heat [kWh] above the bottom
@@ -91,6 +92,9 @@ class StoreLevelModel:
     # heat and the content already there may lie above it. Empty, or an entry at or above the
     # capacity = no limit on that slot.
     charge_limit_kwh: list[float] = field(default_factory=list)
+    # Level up to which the generator may charge on every slot (the comparison plan of
+    # ``heat_hot_charge``); the band, its segments and the terminal level stay. None = none.
+    charge_cap_kwh: float | None = None
     # HeatControl P6: the leak acts only on the level above ``leak_ref_kwh`` (the building:
     # below its target it would lose less heat, a lower room temperature and not a shift).
     leak_above_ref_only: bool = False
@@ -105,6 +109,11 @@ class StoreLevelModel:
         if self.efficiency <= 0:
             raise ValueError(f"Wirkungsgrad muss > 0 sein ({self.efficiency:g}).")
         self._check_segments()
+
+    @property
+    def limits_charge(self) -> bool:
+        """The generator may not charge up to the capacity on every slot."""
+        return bool(self.charge_limit_kwh) or self.charge_cap_kwh is not None
 
     def _check_segments(self) -> None:
         if not self.segments:
@@ -412,7 +421,7 @@ def add_store_level(
     With ``store.segments`` the generator comes separately: ``generator_kwh_at(slot)`` is its
     electricity [kWh] (0 where it may not run) and ``heat_kwh_at`` only the other heat (rods).
 
-    With ``store.charge_limit_kwh``, ``generator_on_at(slot)`` is the generator's on-variable
+    With ``store.limits_charge``, ``generator_on_at(slot)`` is the generator's on-variable
     (0/1) of the slot.
 
     ``house_flows_at(slot)``: the building level's (less, extra) of the slot (HeatControl P6,
@@ -428,6 +437,7 @@ def add_store_level(
     levels: dict[int, Any] = {}
     slack: dict[int, tuple[Any, Any]] = {}
     penalty = pulp.LpAffineExpression()
+    reach: float | None = store.start_kwh
     for step, slot in enumerate(book):
         lower, upper, over = _bounds(store, step)
         spill_max = store.spill_max_kwh[slot] if slot < len(store.spill_max_kwh) else 0.0
@@ -457,6 +467,11 @@ def add_store_level(
         model.prob += next_level >= lower - below, f"{name}_floor_{slot}"
         model.prob += next_level <= upper + above, f"{name}_cap_{slot}"
         _add_charge_limit(model, name, store, slot, next_level, upper, above, generator_on_at)
+        if store.charge_cap_kwh is not None:
+            reach = _reach_without_charge(store, slot, reach, upper, other_heat, house_less)
+            _add_charge_cap(
+                model, name, store, slot, next_level, upper, above, generator_on_at, reach
+            )
         penalty += STORE_SLACK_PENALTY_CENT_PER_KWH * (below + above)
         levels[slot] = next_level
         slack[slot] = (below, above)
@@ -532,7 +547,7 @@ def _check_generator_inputs(
             f"Speicher {name}: COP der Segmente reicht nicht bis Slot {book[-1]} "
             f"(nur {len(store.segments[0].cop)} Slots)."
         )
-    if store.charge_limit_kwh and generator_on_at is None:
+    if store.limits_charge and generator_on_at is None:
         raise ValueError(f"Speicher {name}: Ladegrenze braucht die Ein-Variable des Erzeugers.")
 
 
@@ -554,6 +569,52 @@ def _add_charge_limit(
             next_level <= upper - (upper - limit) * generator_on_at(slot) + above,
             f"{name}_charge_limit_{slot}",
         )
+
+
+def _reach_without_charge(
+    store: StoreLevelModel,
+    slot: int,
+    reach: float | None,
+    upper: float,
+    other_heat: Any,
+    house_less: Any,
+) -> float | None:
+    """Highest level after ``slot`` under the charge cap: the cap, or what an earlier level
+    keeps after leak and drain. None (for good) once it is unknown or the band's top is near.
+
+    ``reach`` is the value of the slot before.
+    """
+    if reach is None or not _is_zero(other_heat):
+        return None
+    less = house_less if isinstance(house_less, (int, float)) else house_less.upBound
+    leak = store.leak_per_slot
+    kept = (1.0 - leak) * reach + leak * store.leak_ref_kwh - store.drain_kwh[slot] + float(less)
+    highest = max(float(store.charge_cap_kwh), kept)
+    return highest if highest < upper else None
+
+
+def _add_charge_cap(
+    model: Any,
+    name: str,
+    store: StoreLevelModel,
+    slot: int,
+    next_level: Any,
+    upper: float,
+    above: Any,
+    generator_on_at: Callable[[int], Any],
+    reach: float | None,
+) -> None:
+    """Generator on → the level ends at or below the cap; off → at most ``reach``.
+
+    ``reach`` follows from the cap and removes no plan, but without it the solver often does not
+    close the gap in time, and a capped plan far from its optimum loses the comparison.
+    """
+    cap = float(store.charge_cap_kwh)
+    highest = upper if reach is None else reach
+    model.prob += (
+        next_level <= highest - (highest - cap) * generator_on_at(slot) + above,
+        f"{name}_charge_cap_{slot}",
+    )
 
 
 def _segment_free_and_removal(

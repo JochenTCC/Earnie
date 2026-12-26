@@ -70,7 +70,7 @@ def _slot_hours(matrix: list, n_hours: int) -> list[int]:
 def live_store_level_model(matrix: list, plan: LiveStorePlan, dt_h: float) -> StoreLevelModel:
     """Store level of the Live MILP (HeatControl P4): kWh above the band minimum.
 
-    Capacity up to ``charge_max_c``; start from the plan start (bottom sensor, else ``T_eq``);
+    Capacity up to ``band_max_c``; start from the plan start (bottom sensor, else ``T_eq``);
     drain = net draw plus the
     loss at the band minimum; collector surplus may be spilled; leak ``Δt · H / C``.
     """
@@ -82,7 +82,7 @@ def live_store_level_model(matrix: list, plan: LiveStorePlan, dt_h: float) -> St
     t_min = float(plan.band.min_c)
     draw = _draw_with_building_need(plan, plan.hourly_draw_at_min_kw())
     hours = _slot_hours(matrix, len(draw))
-    capacity = c * (plan.charge_max_c - t_min)
+    capacity = c * (plan.band_max_c - t_min)
     drain = [draw[hour] * dt_h for hour in hours]
     return StoreLevelModel(
         capacity_kwh=capacity,
@@ -94,6 +94,7 @@ def live_store_level_model(matrix: list, plan: LiveStorePlan, dt_h: float) -> St
         spill_max_kwh=[max(0.0, -float(plan.draw_kw_by_hour[hour])) * dt_h for hour in hours],
         segments=_live_store_segments(plan, hours, capacity),
         charge_limit_kwh=_collector_charge_limits(plan, drain, dt_h, capacity),
+        charge_cap_kwh=_charge_cap_kwh(plan),
     )
 
 
@@ -118,6 +119,12 @@ def _draw_with_building_need(plan: LiveStorePlan, draw_kw: list[float]) -> list[
     ]
 
 
+def _source_c_by_slot(plan: LiveStorePlan, hours: list[int]) -> list[float]:
+    """Source temperature per slot: the held signal, else the outside forecast."""
+    held = plan.efficiency.source_temp_c
+    return [float(plan.ambient_c[hour]) if held is None else float(held) for hour in hours]
+
+
 def _live_store_segments(
     plan: LiveStorePlan, hours: list[int], capacity_kwh: float
 ) -> tuple[StoreSegment, ...]:
@@ -125,14 +132,24 @@ def _live_store_segments(
     if not plan.efficiency.by_temperature or capacity_kwh <= 0:
         return ()
     c = float(plan.capacity_kwh_per_k)
-    edges = segment_edges_c(float(plan.band.min_c), float(plan.band.setpoint_c), plan.charge_max_c)
-    held = plan.efficiency.source_temp_c
-    source = [float(plan.ambient_c[hour]) if held is None else float(held) for hour in hours]
-    cops = segment_cops(plan.efficiency, edges, source)
+    edges = segment_edges_c(float(plan.band.min_c), float(plan.band.setpoint_c), plan.band_max_c)
+    cops = segment_cops(plan.efficiency, edges, _source_c_by_slot(plan, hours))
     return tuple(
         StoreSegment(capacity_kwh=c * (edges[index + 1] - edges[index]), cop=cops[index])
         for index in range(len(edges) - 1)
     )
+
+
+def _charge_cap_kwh(plan: LiveStorePlan) -> float | None:
+    """Level at the cap of the comparison plan (``heat_hot_charge``); None without one.
+
+    The cap limits the generator's charge, not the band: capacity, segments, COPs and terminal
+    level stay those of the free plan, so the capped plan only restricts it and their costs
+    compare.
+    """
+    if plan.charge_cap_c is None:
+        return None
+    return float(plan.capacity_kwh_per_k) * (plan.charge_max_c - float(plan.band.min_c))
 
 
 def _collector_charge_limits(
@@ -175,7 +192,7 @@ def live_store_terminal_kwh(matrix: list, plan: LiveStorePlan, last_slot: int, d
         raise ValueError("Speicherplan ohne Temperaturverlauf: kein Endstand möglich.")
     c = float(plan.capacity_kwh_per_k)
     t_min = float(plan.band.min_c)
-    cap = c * (plan.charge_max_c - t_min)
+    cap = c * (plan.band_max_c - t_min)
     hours = _slot_hours(matrix, len(plan.store_temp_c))
     first = max(0, last_slot + 1 - int(round(TERMINAL_WINDOW_H / dt_h)))
     levels = [

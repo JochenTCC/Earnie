@@ -423,6 +423,31 @@ balance, so it needs no separate model.
   a partly drained hot store is priced somewhat too low, never as if the store were cold.
   The exact order needs one binary per slot and segment boundary, which the solve times of
   the Live MILP do not allow at present.
+- **Hot charge against a capped plan (2026-12-26, `optimizer/heat_hot_charge.py`).** The
+  remaining error of the fill order favours hot charges: on a synthetic 24 h case (store and COP
+  points like the reference plant, spot prices of one day with the spread stretched 2.5 times,
+  1.5 kW load) the released band booked 214 ct against 219 ct with a cap at setpoint + boost, but
+  needed 247 ct against 234 ct in the physical order; the exact optimum was 228 ct. With the
+  recorded spread the prices alone caused no charge above the cap. The exact order took 3 to
+  44 s in that small model.
+  - A plan that charges above setpoint + `boost_k` is therefore solved a second time with a
+    limit on the generator: it may not run on a slot whose level ends above that temperature
+    (`LiveStorePlan.charge_cap_c`, `StoreLevelModel.charge_cap_kwh`). Band, segments, COPs,
+    minimum start heat and terminal level stay those of the free plan, so the capped plan only
+    restricts it; heat already in the store may lie above the cap. Both objectives are corrected by the
+    electricity of the physical order, `C · ∫ dT / COP(T)` over the temperatures a charge
+    passes, priced per slot (curtailed PV, then feed-in, then grid). The cheaper plan is executed.
+  - A capped plan that cannot hold the band (few starts, little power) carries its slack penalty
+    and loses, so a hot charge that the start limit needs stays.
+  - No comparison for a forced charge (state 4), while a run is held at a target above the cap
+    (§ 8.7), or without a released band. If the capped plan does not solve, the hot plan stands
+    and `earnie.log` warns.
+  - The second solve shares the time limit of the cycle's solves (`live_solve_limits`).
+  - Recorded in `heat_control.store_level.hot_charge_check` (`chosen`, `cap_c`, both costs); the
+    regression replay takes the same path (`recorder_replay`).
+  - Not covered: the same error between the setpoint and the cap, and charges a raised setpoint
+    causes. A setpoint raised for a time window (wall heating) is held over the whole horizon and
+    raises band and cap with it.
 - **Band:** without COP points nothing changes (setpoint + `boost_k`, JAZ). With points, the
   store target mapped and `get_temperature_heat_storage_max` read, the band reaches the
   reported maximum (`LiveStorePlan.band_released`); without the target or the maximum it

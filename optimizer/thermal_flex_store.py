@@ -285,7 +285,7 @@ def _add_live_store_consumer(
         rod_covered.setdefault(str(rod["id"]), set()).update(
             consumer_thermal_eligible_indices(matrix, rod, schedule_indices)
         )
-    on_at = (lambda slot: on_vars[slot]) if store.charge_limit_kwh else None
+    on_at = (lambda slot: on_vars[slot]) if store.limits_charge else None
     house_flows_at = _add_live_building_level(model, matrix, plan, cid, book)
     level = _add_live_store_level(
         model, matrix, schedule_indices, consumer, rods, store, book, on_at, house_flows_at

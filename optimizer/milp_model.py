@@ -292,6 +292,7 @@ def _add_flex_side_constraints(
     )
     from optimizer.thermal_flex_context import LIVE_STORE_PLAN_KEY
 
+    model.thermal_contexts = thermal_contexts
     model.live_whole_window_ids = _live_whole_window_ids(matrix, inputs)
     model.live_store_plans = {
         str(cid): ctx[LIVE_STORE_PLAN_KEY]

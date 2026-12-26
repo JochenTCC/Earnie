@@ -348,6 +348,7 @@ def _run_milp_replay(
     verbose: bool,
     sunrise_soc_min_index: int | None,
 ) -> ReplayResult:
+    from optimizer.heat_hot_charge import solve_weighing_hot_charges
     from optimizer.milp import (
         _extract_optimizer_controls_from_model,
         _primary_battery_params,
@@ -378,8 +379,10 @@ def _run_milp_replay(
         "inverter_params": ctx.inverter_params,
         "pv_systems": ctx.pv_systems,
     }
-    solved = _solve_milp_to_model(
-        **solve_args, import_caps=None if ctx.import_cap_observe else ctx.import_caps
+    solved, solve_args = solve_weighing_hot_charges(
+        _solve_milp_to_model,
+        solve_args,
+        import_caps=None if ctx.import_cap_observe else ctx.import_caps,
     )
     primary = _primary_battery_params(ctx.battery_params)
     if solved is None:

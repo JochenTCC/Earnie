@@ -139,6 +139,8 @@ class LiveStorePlan:
     # None keeps the house passive. ``building_source``: why (``BUILDING_SOURCE_*``).
     building: Any = None
     building_source: str = "off"
+    # Upper end [°C] of the capped comparison plan (``heat_hot_charge``); None: the full band.
+    charge_cap_c: float | None = None
     # Space heat per hour [kW] of the normal-operation simulation (part of ``draw_kw_by_hour``);
     # with a building level the store's drain takes the house's need in its place.
     space_kw_by_hour: list[float] = field(default_factory=list)
@@ -152,7 +154,15 @@ class LiveStorePlan:
 
     @property
     def charge_max_c(self) -> float:
-        """Upper end of an Earnie charge.
+        """Upper end of an Earnie charge: ``band_max_c``, or the lower cap of the comparison plan."""
+        upper = self.band_max_c
+        if self.charge_cap_c is None:
+            return upper
+        return max(min(upper, float(self.charge_cap_c)), float(self.band.setpoint_c))
+
+    @property
+    def band_max_c(self) -> float:
+        """Upper end of the band an Earnie charge may use.
 
         Levels 0 and 1: setpoint + boost, capped by the reported maximum. With the COP curve
         and the store target mapped (HeatControl P5) the band reaches the reported maximum;
