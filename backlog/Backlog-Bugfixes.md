@@ -23,6 +23,10 @@ Fix is **implemented** (code + tests + optional PATCH in `version.py`), but **pr
 
 ## Bugfix Verifications Pending (Do not remove this chapter — even if empty) + Testing Todos
 
+- [ ] **Bugfix — Cockpit picture shows a held battery as discharging** *(found 2026-12-26 in the Cockpit; fixed 2026-12-26, live check open)*: the status said „Earnie hält die Batterie für später voll“, the battery tile said „gibt 15%“ with 0,1 kW and a moving line. The status ignores battery power up to 0.1 kW, the picture only below 0.05 kW, so the battery's own consumption counted as a discharge.
+  - **Fixed:** `ui/cockpit_hexfield.py` uses the threshold of the status sentence (`POWER_EPS_KW`) for the battery, in both directions: up to 0.1 kW the tile says „wartet“, 0,0 kW, without a moving line. The house is still the remainder of the figures shown.
+  - **Tests:** `tests/test_cockpit_battery_idle_regression.py`.
+  - **Live check:** Cockpit during a discharge block: status „hält die Batterie …“ and tile „wartet“.
 - [ ] **Bugfix — LoxBerry never removes old Earnie images** *(found 2026-12-25 in the code review, from reading; fixed 2026-12-26, live check open)*: `do_pull` in `packaging/loxberry/bin/earnie_ctl.sh` pulls and recreates, the replaced image stays, so the SD card fills with every update.
   - **Decided (maintainer, 2026-12-26):** delete only the replaced Earnie image after a successful update, never another image of the LoxBerry.
   - **Fixed:** `earnie_ctl.sh` removes the image the Earnie container ran before (stopped service: the image recorded in `/var/lib/earnie/last_image`; without a record nothing is removed), only after `compose pull` and `compose up` succeeded and only from the Earnie repository, without `--force`. The plugin installer updates through the same script. Images left by earlier updates stay. The plugin compose file also restarts with `unless-stopped` now, like the other productive compose files.
