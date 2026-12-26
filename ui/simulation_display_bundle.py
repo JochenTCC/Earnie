@@ -71,6 +71,8 @@ class OptimizationDisplayBundle:
     # Monitor only: the ledger's shadow SoC per display slot; None draws the anchored line.
     slot_shadow_soc: tuple[float | None, ...] | None = None
     baseline_soc_hint: str | None = None
+    # Scenario Explorer: the window was computed after the run, not booked by it.
+    window_recalculated: bool = False
 
 
 HINT_NO_SHADOW_CHAIN = (

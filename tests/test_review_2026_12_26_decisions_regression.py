@@ -5,6 +5,7 @@ from datetime import datetime, timedelta
 from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 
+import pandas as pd
 import pytest
 
 from ui.consumption_display.period import PeriodKind, TimeWindow
@@ -124,3 +125,48 @@ def test_several_batteries_get_a_note_instead_of_a_recommendation(monkeypatch):
 def test_one_battery_keeps_its_recommendation(monkeypatch):
     text = _battery_caption(monkeypatch, [_battery("a", 5.0)])
     assert "Empfehlung für HK" in text and "Keine Empfehlung" not in text
+
+
+# --- Scenario Explorer: a window computed after the run says so -------------------------------
+
+
+@pytest.mark.parametrize("kind", ["on_demand", "strict_slow"])
+def test_recalculated_window_shows_a_note(monkeypatch, kind):
+    from ui import backtesting_deviation_list as dl
+    from ui import backtesting_display_bundle as bundle_mod
+    from ui.simulation_display_bundle import OptimizationDisplayBundle
+
+    fields = dict.fromkeys(OptimizationDisplayBundle.__dataclass_fields__)
+    fields.update(savings_info={}, window_recalculated=False)
+    monkeypatch.setattr(
+        bundle_mod, "build_optimization_display_bundle", lambda *a, **k: OptimizationDisplayBundle(**fields)
+    )
+    row = {"slot_datetime": "2026-06-25T00:00:00", "Simulierter SoC (%)": 50.0}
+    monkeypatch.setattr(bundle_mod, "_build_backtesting_savings_info", lambda *a, **k: {})
+    monkeypatch.setattr(bundle_mod, "build_backtesting_chart_context", lambda *a, **k: None)
+    monkeypatch.setattr(bundle_mod, "_battery_params_from_snapshot", lambda s: {})
+    monkeypatch.setattr(bundle_mod, "flex_consumers_from_snapshot", lambda s: [])
+    snapshot = {
+        "window_anchor": "2026-06-25T00:00:00",
+        "scenario_id": "live",
+        "kind": kind,
+        "chart_rows_24h": [row],
+        "matrix_24h": [dict(row)],
+    }
+    monkeypatch.setattr(
+        dl,
+        "resolve_backtesting_display_bundle",
+        lambda *a, **k: bundle_mod.build_backtesting_display_bundle(snapshot),
+    )
+    notes: list[str] = []
+    monkeypatch.setattr(dl, "st", SimpleNamespace(info=notes.append, caption=lambda *_: None))
+    monkeypatch.setattr(dl, "render_optimization_chart1", lambda *a, **k: None)
+    monkeypatch.setattr(dl, "render_optimization_chart2", lambda *a, **k: None)
+    monkeypatch.setattr(dl, "standard_rules_caption", lambda info: None)
+    monkeypatch.setattr(dl, "_resolve_chart_view", lambda *a, **k: ("24h", 0))
+    dl._render_deviation_charts(
+        "2026-06-25T00:00:00", "live", {}, "log", pd.DataFrame(), segment_toggle=""
+    )
+    assert bool(notes) is (kind == "on_demand")
+    if notes:
+        assert notes[0].startswith("Nachrechnung:")

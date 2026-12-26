@@ -45,6 +45,12 @@ from ui.simulation_results import (
 )
 
 _DASH = "—"
+RECALCULATED_WINDOW_NOTE = (
+    "Nachrechnung: Für dieses Fenster hat der Lauf keinen Plan gespeichert, Earnie hat es "
+    "einzeln neu gerechnet. Übernommen wird nur der Ladestand der Batterie, nicht der "
+    "Wärmespeicherstand und nicht die Bezugsspitze des Monats. Das Chart kann deshalb von "
+    "den gebuchten Kosten des Laufs abweichen."
+)
 
 KIND_LABELS: dict[str, str] = {
     "consumption_tolerance": "Verbrauchstoleranz",
@@ -254,6 +260,8 @@ def _render_deviation_charts(
         )
         return
 
+    if bundle.window_recalculated:
+        st.info(RECALCULATED_WINDOW_NOTE)
     chart_suffix = f"{view_mode}_{segment_index}_{scenario_id}"
     render_optimization_chart1(
         bundle,

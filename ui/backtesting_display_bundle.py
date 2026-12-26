@@ -1,6 +1,7 @@
 """OptimizationDisplayBundle für Backtesting-Abweichungsfenster (1.25.f)."""
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date, datetime, timedelta
 import os
 
@@ -339,7 +340,7 @@ def build_backtesting_display_bundle(
         view_mode=view_mode,
         segment_index=segment_index,
     )
-    return build_optimization_display_bundle(
+    bundle = build_optimization_display_bundle(
         savings_info,
         optimized_df,
         baseline_df,
@@ -353,6 +354,7 @@ def build_backtesting_display_bundle(
         flex_consumers=tuple(flex),
         baseline_label=STANDARD_RULES_LABEL if standard_rules is not None else None,
     )
+    return replace(bundle, window_recalculated=snapshot.get("kind") == "on_demand")
 
 
 def snapshot_horizon_matches_log(snapshot: dict, log_horizon_mode: str) -> bool:
