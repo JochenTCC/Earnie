@@ -86,6 +86,21 @@ def test_files_with_a_horizon_are_cleaned_up_too(fetch_year, monkeypatch):
     }
 
 
+@pytest.mark.parametrize("cached_before", [False, True])
+def test_the_file_of_a_pinned_run_stays(fetch_year, monkeypatch, cached_before):
+    """EARNIE_OPEN_METEO_AS_OF promises a stable file, also when a normal run shares the cache."""
+    fetch, folder = fetch_year
+    if cached_before:
+        fetch(date(2026, 3, 1))
+    monkeypatch.setenv("EARNIE_OPEN_METEO_AS_OF", "2026-03-01")
+    fetch(date(2026, 3, 1))
+    monkeypatch.delenv("EARNIE_OPEN_METEO_AS_OF")
+    for day in (2, 3):
+        fetch(date(2026, 3, day))
+    stem = "47.5000_9.5000_2026-01-01_2026-03-{}_Europe-Vienna_18.0_0.0.json"
+    assert {n for n in _names(folder) if n.endswith(".json")} == {stem.format("01"), stem.format("03")}
+
+
 def test_settled_year_replaces_its_provisional_file(tmp_path):
     stem = "47.5000_9.5000_2026-01-01_2026-12-31_Europe-Vienna_18.0_0.0"
     for name in (f"{stem}_provisional.json", f"{stem.replace('12-31', '12-30')}.json"):

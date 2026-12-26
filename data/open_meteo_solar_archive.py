@@ -409,6 +409,19 @@ def _write_cache_file(path: Path, text: str) -> None:
 
 
 _PROVISIONAL_SUFFIX = "_provisional.json"
+_PINNED_SUFFIX = ".pinned"
+
+
+def _mark_pinned(path: Path) -> None:
+    """Keep the file of a run with ``EARNIE_OPEN_METEO_AS_OF`` from the cleanup of other runs."""
+    marker = path.with_name(path.name + _PINNED_SUFFIX)
+    if marker.exists():
+        return
+    try:
+        marker.parent.mkdir(parents=True, exist_ok=True)
+        marker.touch()
+    except OSError as exc:
+        logger.warning("Open-Meteo cache: %s nicht als fixiert markiert: %s", path, exc)
 
 
 def _cache_name_parts(name: str) -> tuple[str, str, str] | None:
@@ -427,7 +440,8 @@ def _remove_superseded_year_files(path: Path) -> None:
 
     The file of the running year has its last day in the name, so every day adds one. Only
     files of the same site, start day, zone and surfaces that end earlier (or hold the
-    provisional full year) go. Call after ``path`` is written.
+    provisional full year) go; files a pinned run uses stay (:func:`_mark_pinned`). Call after
+    ``path`` is written.
     """
     new = _cache_name_parts(path.name)
     if new is None:
@@ -439,6 +453,8 @@ def _remove_superseded_year_files(path: Path) -> None:
             continue
         # ISO days compare as text; an equal end is the other of the two full-year names.
         if parts[1][:4] != new_end[:4] or parts[1] > new_end:
+            continue
+        if old.with_name(old.name + _PINNED_SUFFIX).exists():
             continue
         try:
             old.unlink(missing_ok=True)
@@ -644,6 +660,12 @@ def build_open_meteo_climate_bundle(
             f"(letzter Archivtag: {archive_latest_complete_date().isoformat()})."
         )
     unique_surfaces = _unique_surfaces(surfaces)
+    if use_cache and whole_year and read_env("OPEN_METEO_AS_OF"):
+        _mark_pinned(
+            open_meteo_cache_path(
+                lat, lon, timezone, start, end, unique_surfaces, cache_dir=cache_dir, horizon=horizon
+            )
+        )
     if horizon is not None:
         return _build_shaded_bundle(
             start,
