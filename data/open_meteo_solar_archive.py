@@ -6,6 +6,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 import json
+import logging
 import os
 import threading
 
@@ -57,6 +58,8 @@ DNI_VAR_DAY1_FORECAST = f"{DNI_VAR}_previous_day1"
 ClimateFetchBudgetExceeded = FetchBudgetExceeded
 climate_fetch_budget = fetch_budget
 
+
+logger = logging.getLogger(__name__)
 
 # Process-wide mem-cache: disk JSON → bundle; invalidate on file mtime change.
 _BUNDLE_MEM_MAX = 16
@@ -405,6 +408,44 @@ def _write_cache_file(path: Path, text: str) -> None:
         tmp.unlink(missing_ok=True)
 
 
+_PROVISIONAL_SUFFIX = "_provisional.json"
+
+
+def _cache_name_parts(name: str) -> tuple[str, str, str] | None:
+    """(site and start day, end day, zone and surfaces) of a cache file name, else None."""
+    parts = name.split("_", 4)
+    if len(parts) != 5 or not name.endswith(".json"):
+        return None
+    lat, lon, start, end, rest = parts
+    if rest.endswith(_PROVISIONAL_SUFFIX):
+        rest = f"{rest.removesuffix(_PROVISIONAL_SUFFIX)}.json"
+    return f"{lat}_{lon}_{start}", end, rest
+
+
+def _remove_superseded_year_files(path: Path) -> None:
+    """Delete the older files of the calendar year that ``path`` holds now.
+
+    The file of the running year has its last day in the name, so every day adds one. Only
+    files of the same site, start day, zone and surfaces that end earlier (or hold the
+    provisional full year) go. Call after ``path`` is written.
+    """
+    new = _cache_name_parts(path.name)
+    if new is None:
+        raise ValueError(f"Open-Meteo cache: unerwarteter Dateiname {path.name}.")
+    site, new_end, rest = new
+    for old in path.parent.glob(f"{site}_*.json"):
+        parts = _cache_name_parts(old.name)
+        if old.name == path.name or parts is None or parts[0] != site or parts[2] != rest:
+            continue
+        # ISO days compare as text; an equal end is the other of the two full-year names.
+        if parts[1][:4] != new_end[:4] or parts[1] > new_end:
+            continue
+        try:
+            old.unlink(missing_ok=True)
+        except OSError as exc:
+            logger.warning("Open-Meteo cache: %s nicht gelöscht: %s", old, exc)
+
+
 def _save_bundle_to_cache(
     bundle: OpenMeteoClimateBundle,
     lat: float,
@@ -415,6 +456,7 @@ def _save_bundle_to_cache(
     surfaces: list[TiltedSurface],
     *,
     cache_dir: Path | None = None,
+    whole_year: bool = False,
 ) -> None:
     path = open_meteo_cache_path(
         lat,
@@ -426,6 +468,8 @@ def _save_bundle_to_cache(
         cache_dir=cache_dir,
     )
     _write_cache_file(path, _bundle_to_frame(bundle).to_json(orient="split", date_format="iso"))
+    if whole_year:
+        _remove_superseded_year_files(path)
     _store_bundle_mem(path, bundle)
 
 
@@ -506,8 +550,12 @@ def _load_raw_from_cache(path: Path) -> dict[str, dict] | None:
     return doc["payloads"]
 
 
-def _save_raw_to_cache(path: Path, payloads: dict[str, dict]) -> None:
+def _save_raw_to_cache(
+    path: Path, payloads: dict[str, dict], *, whole_year: bool = False
+) -> None:
     _write_cache_file(path, json.dumps({"version": RAW_CACHE_VERSION, "payloads": payloads}))
+    if whole_year:
+        _remove_superseded_year_files(path)
 
 
 def _build_shaded_bundle(
@@ -521,6 +569,7 @@ def _build_shaded_bundle(
     use_cache: bool,
     cache_dir: Path | None,
     horizon: HorizonProfile,
+    whole_year: bool,
 ) -> OpenMeteoClimateBundle:
     """Bundle with a horizon: the weather is fetched once per site, the mask per horizon.
 
@@ -546,7 +595,7 @@ def _build_shaded_bundle(
     if payloads is None:
         payloads = _fetch_raw_payloads(start, end, lat=lat, lon=lon, surfaces=surfaces)
         if use_cache:
-            _save_raw_to_cache(path, payloads)
+            _save_raw_to_cache(path, payloads, whole_year=whole_year)
     bundle = _bundle_from_raw(
         payloads,
         start,
@@ -587,6 +636,7 @@ def build_open_meteo_climate_bundle(
     With ``horizon`` every surface series is shaded (SUSI P3a). The cache file then holds the
     unshaded data with DNI and is the same for every horizon.
     """
+    whole_year = (start, end) == (date(end.year, 1, 1), date(end.year, 12, 31))
     end = _cap_inclusive_end(end)
     if end < start:
         raise ValueError(
@@ -605,6 +655,7 @@ def build_open_meteo_climate_bundle(
             use_cache=use_cache,
             cache_dir=cache_dir,
             horizon=horizon,
+            whole_year=whole_year,
         )
     if use_cache:
         cached = _load_bundle_from_cache(
@@ -650,6 +701,7 @@ def build_open_meteo_climate_bundle(
             end,
             unique_surfaces,
             cache_dir=cache_dir,
+            whole_year=whole_year,
         )
     return bundle
 

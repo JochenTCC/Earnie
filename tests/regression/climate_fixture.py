@@ -83,7 +83,10 @@ def frozen_climate_fixture(fixture_dir: Path = CLIMATE_FIXTURE_DIR) -> Iterator[
             ))
         return bundle
 
-    def _tracking_save(bundle, lat, lon, timezone, start, end, surfaces, *, cache_dir=None):
+    # ``whole_year`` is not passed on: recording must not delete committed fixture files.
+    def _tracking_save(
+        bundle, lat, lon, timezone, start, end, surfaces, *, cache_dir=None, whole_year=False
+    ):
         previous_save(bundle, lat, lon, timezone, start, end, surfaces, cache_dir=cache_dir)
         used.add(archive.open_meteo_cache_path(
             lat, lon, timezone, start, end, surfaces, cache_dir=cache_dir
@@ -96,7 +99,7 @@ def frozen_climate_fixture(fixture_dir: Path = CLIMATE_FIXTURE_DIR) -> Iterator[
             used.add(path)
         return payloads
 
-    def _tracking_raw_save(path, payloads):
+    def _tracking_raw_save(path, payloads, *, whole_year=False):
         previous_raw_save(path, payloads)
         used.add(path)
 
