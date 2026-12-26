@@ -11,6 +11,8 @@ COMPOSE_DIR="REPLACELBPDATADIR/docker"
 PLUGIN_ENV="REPLACELBPCONFIGDIR/plugin.env"
 CONTAINER="earnie-productive"
 IMAGE_REPO="ghcr.io/jochentcc/earnie-energy"
+# Outside the plugin folders, which LoxBerry replaces on an upgrade. Also written by preroot.sh.
+STATE_DIR="/var/lib/earnie"
 
 env_val() {
   local key="$1"
@@ -30,13 +32,20 @@ running_image() {
   esac
 }
 
-configured_image() {
-  # Local image id of the configured tag (used when the service is stopped: no container then).
-  local tag=""
-  if [ -f "$COMPOSE_DIR/.env" ]; then
-    tag=$(grep -E '^EARNIE_IMAGE_TAG=' "$COMPOSE_DIR/.env" | tail -1 | cut -d= -f2- | tr -d '[:space:]')
+record_image() {
+  # Remember the image for an update of a stopped service: "compose down" removes the container,
+  # and the configured tag may already be another one by then.
+  local image
+  image="$(running_image)"
+  if [ -n "$image" ]; then
+    mkdir -p "$STATE_DIR" && printf '%s\n' "$image" > "$STATE_DIR/last_image"
   fi
-  /usr/bin/docker image inspect -f '{{.Id}}' "$IMAGE_REPO:${tag:-latest}" 2>/dev/null || true
+}
+
+last_image() {
+  if [ -f "$STATE_DIR/last_image" ]; then
+    tr -d '[:space:]' < "$STATE_DIR/last_image"
+  fi
 }
 
 remove_replaced_image() {
@@ -65,12 +74,13 @@ do_pull() {
     cd "$COMPOSE_DIR" || exit 1
     old_image="$(running_image)"
     if [ -z "$old_image" ]; then
-      old_image="$(configured_image)"
+      old_image="$(last_image)"
     fi
     /usr/bin/docker compose pull
     # Replaces the container only when the image or the compose file changed.
     if /usr/bin/docker compose up -d --remove-orphans; then
       remove_replaced_image "$old_image"
+      record_image
     fi
   fi
 }
@@ -80,6 +90,7 @@ case "$ACTION" in
     systemctl start "$SERVICE"
     ;;
   stop)
+    record_image
     systemctl stop "$SERVICE"
     ;;
   restart)

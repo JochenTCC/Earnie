@@ -88,7 +88,7 @@ def test_both_addon_channels_use_the_same_start_script() -> None:
 
 _REPO = "ghcr.io/jochentcc/earnie-energy"
 # Stub of the Docker CLI. State files: "container" (reference and image id of the Earnie
-# container, absent when stopped), "local" (image id of the configured tag).
+# container, absent when stopped), "local" (image id of the tag on disk).
 _DOCKER = r"""
 echo "docker $*" >> "$S/calls"
 case "$1 $2" in
@@ -100,17 +100,22 @@ esac
 """
 
 
-def _run_ctl(tmp_path: Path, action: str, *, new: str = "sha256:new") -> list[str]:
-    """Run the control script against the stub; returns the calls that change something."""
+def _run_script(tmp_path: Path, source: Path, *args: str, new: str = "sha256:new") -> None:
     _stub(tmp_path / "bin", "docker", _DOCKER)
     _stub(tmp_path / "bin", "systemctl", 'echo "systemctl $*" >> "$S/calls"')
-    script = CTL.read_text(encoding="utf-8").replace("/usr/bin/docker", "docker")
+    script = source.read_text(encoding="utf-8").replace("/usr/bin/docker", "docker")
+    script = script.replace("/var/lib/earnie", str(tmp_path / "state"))
     script = script.replace("REPLACELBPDATADIR", str(tmp_path)).replace("REPLACELBPCONFIGDIR", str(tmp_path))
     (tmp_path / "docker").mkdir(exist_ok=True)
-    ctl = tmp_path / "ctl.sh"
-    ctl.write_text(script, encoding="utf-8")
+    copy = tmp_path / source.name
+    copy.write_text(script, encoding="utf-8")
     env = {"PATH": f"{tmp_path / 'bin'}:{os.environ['PATH']}", "S": str(tmp_path), "REPO": _REPO, "NEW": new}
-    subprocess.run(["bash", str(ctl), action], env={**os.environ, **env}, check=True)
+    subprocess.run(["bash", str(copy), *args], env={**os.environ, **env}, check=True)
+
+
+def _run_ctl(tmp_path: Path, action: str, *, new: str = "sha256:new") -> list[str]:
+    """Run the control script against the stub; returns the calls that change something."""
+    _run_script(tmp_path, CTL, action, new=new)
     lines = (tmp_path / "calls").read_text(encoding="utf-8").splitlines()
     return [line for line in lines if "inspect" not in line]
 
@@ -131,8 +136,26 @@ def test_update_removes_only_the_replaced_earnie_image(tmp_path) -> None:
     assert _run_ctl(tmp_path, "auto-pull") == [*_UPDATE, "docker image rm sha256:old"]
 
 
-def test_update_of_a_stopped_earnie_removes_the_old_image_of_the_tag(tmp_path) -> None:
-    (tmp_path / "local").write_text("sha256:old\n", encoding="utf-8")
+def test_update_of_a_stopped_earnie_removes_the_image_it_ran_last(tmp_path) -> None:
+    """The local image of the new tag is not the one Earnie ran (channel changed while stopped)."""
+    (tmp_path / "container").write_text(f"{_REPO}:latest sha256:old\n", encoding="utf-8")
+    assert _run_ctl(tmp_path, "stop") == ["systemctl stop earnie"]
+    (tmp_path / "container").unlink()  # compose down
+    (tmp_path / "local").write_text("sha256:stale-next\n", encoding="utf-8")
+    (tmp_path / "calls").unlink()
+    assert _run_ctl(tmp_path, "auto-pull") == [*_UPDATE, "docker image rm sha256:old"]
+
+
+def test_update_of_a_stopped_earnie_without_a_record_removes_nothing(tmp_path) -> None:
+    (tmp_path / "local").write_text("sha256:stale-next\n", encoding="utf-8")
+    assert _run_ctl(tmp_path, "auto-pull") == _UPDATE
+
+
+def test_plugin_upgrade_remembers_the_image_before_it_stops_earnie(tmp_path) -> None:
+    (tmp_path / "container").write_text(f"{_REPO}:latest sha256:old\n", encoding="utf-8")
+    _run_script(tmp_path, CTL.parents[1] / "preroot.sh")
+    (tmp_path / "container").unlink()
+    (tmp_path / "calls").unlink()
     assert _run_ctl(tmp_path, "auto-pull") == [*_UPDATE, "docker image rm sha256:old"]
 
 
