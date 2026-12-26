@@ -85,6 +85,8 @@ def page(monkeypatch):
     def _set(appliances: list[dict], snapshot: dict | None = None) -> AppTest:
         monkeypatch.setattr(page_devices.config, "get_appliances", lambda: list(appliances))
         monkeypatch.setattr(page_devices, "load_live_display_snapshot", lambda: snapshot)
+        # The matrix starts at the full hour: keep the page in its first slot.
+        monkeypatch.setattr(page_devices, "planning_now", lambda tz=None: _matrix_start())
         return AppTest.from_file(str(_SCRIPT), default_timeout=_TIMEOUT).run()
 
     return _set

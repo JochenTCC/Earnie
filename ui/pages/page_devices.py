@@ -6,6 +6,8 @@ zu Einspeisetarif, Rest zu Bezugspreis) im konfigurierten Empfehlungshorizont er
 """
 from __future__ import annotations
 
+from datetime import timedelta
+
 import streamlit as st
 
 import config
@@ -16,6 +18,7 @@ from optimizer.appliance_recommendation import (
     DEFAULT_HORIZON_H,
     ApplianceRecommendation,
     StarThresholdSettings,
+    drop_ended_slots,
     recommend_start_times,
 )
 from runtime_store import appliance_schedules
@@ -26,6 +29,7 @@ from runtime_store.live_display_loader import (
     snapshot_age_seconds,
     snapshot_completed_at,
 )
+from runtime_store.planning_clock import planning_now
 from ui.chart_colors import COLOR_COST_SAVINGS, COLOR_COST_SAVINGS_NEGATIVE
 from ui.help_hint import render_page_title_with_help
 from ui.number_format import format_decimal, format_euro, format_general
@@ -147,7 +151,18 @@ def _load_planning_matrix() -> list | None:
             f"(>{optimization_schedule.PERSISTED_DISPLAY_MAX_AGE_SECONDS // 3600} h). "
             "Empfehlungen basieren auf dem letzten bekannten Plan."
         )
-    return matrix
+    upcoming = drop_ended_slots(
+        matrix,
+        now=planning_now().astimezone(),
+        timezone_name=config.get_planning_timezone(),
+    )
+    if not upcoming:
+        st.warning(
+            "Der letzte Plan ist vollständig abgelaufen — keine Start-Empfehlung möglich, "
+            "bis main.py wieder läuft."
+        )
+        return None
+    return upcoming
 
 
 def _star_threshold_settings() -> StarThresholdSettings:
@@ -468,6 +483,12 @@ def _on_plan_checkbox_change(
     key = _plan_checkbox_key(appliance_id, index)
     try:
         if st.session_state.get(key):
+            run_end = rec.options[index].start_datetime + timedelta(hours=runtime_h)
+            if run_end.timestamp() <= planning_now().timestamp():
+                # Page left open: the plan would expire at once and vanish without a word.
+                st.session_state[key] = False
+                st.warning("Diese Startzeit ist bereits vorbei. Bitte eine neue wählen.")
+                return
             for other_index in range(len(rec.options)):
                 if other_index != index:
                     st.session_state[_plan_checkbox_key(appliance_id, other_index)] = False

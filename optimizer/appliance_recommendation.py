@@ -20,6 +20,7 @@ import math
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
+from data.planning_window import align_to_planning_timezone
 from optimizer.slot_duration import DEFAULT_DT_H
 
 STAR_MIN = 1
@@ -109,6 +110,22 @@ def _infer_slot_dt_h(slots: list) -> float:
                 return delta_h
         prev = moment
     return DEFAULT_DT_H
+
+
+def drop_ended_slots(slots: list, *, now: datetime, timezone_name: str) -> list:
+    """Slots, die bei ``now`` noch laufen oder kommen; leer, wenn der Plan ganz vorbei ist.
+
+    Der Plan stammt vom letzten Zyklus. Steht der Dienst, liegt sein Anfang in der
+    Vergangenheit und taugt nicht als „sofort“. Naive Zeiten gelten in ``timezone_name``.
+    """
+    slot_s = _infer_slot_dt_h(slots) * 3600.0
+    now_ts = align_to_planning_timezone(now, timezone_name).timestamp()
+    return [
+        slot
+        for slot in slots
+        if align_to_planning_timezone(slot["slot_datetime"], timezone_name).timestamp() + slot_s
+        > now_ts
+    ]
 
 
 def _horizon_end(slots: list, horizon_h: int) -> datetime:

@@ -137,6 +137,7 @@ def test_devices_callback_calls_invalidate(monkeypatch):
         lambda *args, **kwargs: {},
     )
     start = datetime(2026, 7, 8, 18, 0, tzinfo=_TZ)
+    monkeypatch.setattr(page_devices, "planning_now", lambda tz=None: start)
     option = StartOption(
         start_datetime=start,
         cost_eur=1.0,
