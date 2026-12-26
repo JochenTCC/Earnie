@@ -106,6 +106,59 @@ def _identity(kind: str, key: Any, parts: Iterable[Any]) -> str:
     return widget_id(kind, digest)
 
 
+def _starts_empty(key: Any) -> bool:
+    return key is not None and _active().session.state.is_empty(str(key))
+
+
+def _start_number(key: Any, value: Any, low: Real | None, whole: bool) -> Real | None:
+    if _starts_empty(key):
+        return None
+    if value != "min":
+        return value
+    if low is not None:
+        return low
+    return 0 if whole else 0.0
+
+
+def _option_at(label: str, choices: list[Any], index: int | None) -> Any:
+    if index is None or not choices:
+        return None
+    if not 0 <= index < len(choices):
+        raise ValueError(f"{label}: index {index} is outside the {len(choices)} options")
+    return choices[index]
+
+
+def _is_whole(label: str, given: list[Any]) -> bool:
+    """Streamlit's rule for ``number_input``: all int or all float; nothing given means float."""
+    numbers = [item for item in given if item is not None and not isinstance(item, str)]
+    whole = [isinstance(item, Integral) for item in numbers]
+    if any(whole) and not all(whole):
+        raise TypeError(f"{label}: int and float mixed: {given}")
+    return any(whole)
+
+
+@dataclass(frozen=True)
+class _Limits:
+    label: str
+    low: Real | None
+    high: Real | None
+    whole: bool
+
+    def exclude(self, number: Real | None) -> bool:
+        if number is None:
+            return False
+        return (self.low is not None and number < self.low) or (self.high is not None and number > self.high)
+
+    def read(self, raw: Any, default: Real | None) -> Real | None:
+        """Input of the browser; outside the limits it counts as the default."""
+        if raw is None:
+            return default
+        if isinstance(raw, bool) or not isinstance(raw, (int, float)):
+            raise ValueError(f"{self.label}: Zahl erwartet.")
+        number = int(raw) if self.whole else float(raw)
+        return default if self.exclude(number) else number
+
+
 class Elements:
     """The calls that ``st`` and every container share."""
 
@@ -305,7 +358,7 @@ class Elements:
     ) -> str | None:
         if type != "default":
             raise NotImplementedError("st.text_input: a password must not go to the browser")
-        if _active().session.state.is_empty(None if key is None else str(key)):
+        if _starts_empty(key):
             value = None
 
         def read(raw: Any) -> str | None:
@@ -331,34 +384,18 @@ class Elements:
         placeholder: str | None = None, disabled: bool = False, label_visibility: str = "visible",
     ) -> Real | None:
         given = [min_value, max_value, value, step]
-        whole = all(isinstance(item, (Integral, type(None), str)) for item in given)
-        if not whole and not all(isinstance(item, (float, type(None), str)) for item in given):
-            raise TypeError(f"{label}: int and float mixed: {given}")
-        if _active().session.state.is_empty(None if key is None else str(key)):
-            value = None
-        if whole and all(item in (None, "min") for item in given):
-            whole = False  # nothing says otherwise: a float
-        if value == "min":
-            value = min_value if min_value is not None else (0 if whole else 0.0)
-        for limit, wrong in ((min_value, lambda v, m: v < m), (max_value, lambda v, m: v > m)):
-            if value is not None and limit is not None and wrong(value, limit):
-                raise ValueError(f"{label}: value {value} is outside {min_value} … {max_value}")
-
-        def outside(number: Real) -> bool:
-            return (min_value is not None and number < min_value) or (max_value is not None and number > max_value)
-
-        def read(raw: Any) -> Real | None:
-            if raw is None:
-                return value
-            if isinstance(raw, bool) or not isinstance(raw, (int, float)):
-                raise ValueError(f"{label}: Zahl erwartet.")
-            number = int(raw) if whole else float(raw)
-            return value if outside(number) else number
-
-        widget = Widget(read=read, disabled=disabled, on_change=on_change, args=tuple(args or ()), kwargs=kwargs)
+        whole = _is_whole(label, given)
+        value = _start_number(key, value, min_value, whole)
+        limits = _Limits(label, min_value, max_value, whole)
+        if limits.exclude(value):
+            raise ValueError(f"{label}: value {value} is outside {min_value} … {max_value}")
+        widget = Widget(
+            read=lambda raw: limits.read(raw, value), disabled=disabled, on_change=on_change, args=tuple(args or ()),
+            kwargs=kwargs,
+        )
         parts = [label, *given, format, help, placeholder]
         wid, current = self._widget("number", key, parts, value, widget)
-        if current is not None and outside(current):
+        if limits.exclude(current):
             current = self._correct(wid, key, value)
         self._field(
             "number", wid, label, current, help=help, disabled=disabled, label_visibility=label_visibility,
@@ -376,11 +413,9 @@ class Elements:
         """One of the options. The browser sends the text of an option, as Streamlit's does."""
         choices = list(options)
         shown = [_text(format_func(option)) for option in choices]
-        if _active().session.state.is_empty(None if key is None else str(key)):
+        if _starts_empty(key):
             index = None
-        if index is not None and choices and not 0 <= index < len(choices):
-            raise ValueError(f"{label}: index {index} is outside the {len(choices)} options")
-        default = choices[index] if index is not None and choices else None
+        default = _option_at(label, choices, index)
 
         def read(raw: Any) -> Any:
             if raw is None:
