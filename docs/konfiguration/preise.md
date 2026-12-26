@@ -239,6 +239,12 @@ Die Berechnung macht Earnie-TarEd (Anbindung in [`data/tared_slot_prices.py`](..
 
 **Abrechnung vs. Plan:** Earnie plant alle Lieferanten auf derselben QH-Matrix, sowohl solche mit Viertelstunden-EPEX (z. B. VKW, Tibber) als auch solche mit Stundenprodukt (z. B. aWATTar HOURLY). Stündliche Marktdaten (CH auf Energy-Charts, aWATTar-Fallback, Historie vor ~2025-10) expandiert Earnie auf vier gleiche QH-Preise. Tarife mit `settlement_mtu: 60min` rechnen mit dem Mittel der vier Viertelstunden **der echten Stunde**. Beginnt oder endet der Planungshorizont mitten in einer Stunde, holt Earnie die fehlenden Viertelstunden-Börsenpreise dieser Stunde dazu (Day-Ahead, sonst Spiegelung bzw. Prognose wie im Horizont), statt nur die vorhandenen zu mitteln. In der Herbst-Zeitumstellung zählen die beiden 02:00-Stunden getrennt.
 
+**Ausfall der Preisquellen:** Fallen ENTSO-E und Energy-Charts aus, rechnet Earnie ersatzweise mit den Stundenpreisen von aWATTar und fragt stündlich weiter nach den Viertelstundenpreisen. Das Cockpit zeigt eine Warnung,
+
+- solange für kommende Viertelstunden nur Stundenpreise vorliegen (nur bei Tarifen mit Viertelstundenabrechnung),
+- wenn Preise für heute fehlen oder die Preise für morgen um 14:00 Uhr noch nicht da sind,
+- wenn keine Quelle Preise liefert; Earnie kann dann nicht neu planen.
+
 **Fehlender Folgemonat:** Fehlt in `monthly_rates` der Monat eines Planungsslots (typisch der **nächste Kalendermonat**), nutzt Earnie vorübergehend denselben Monat im Vorjahr, sonst den Vormonat, und schreibt eine Warnung ins Log.
 
 - Ein UI-Hinweis (Sidebar und Eingabeformular im **Szenarienkonfigurator**) erscheint erst in den **letzten zwei Kalendertagen** des Monats. Erst dann kann der ~48h-Planungshorizont in den Folgemonat reichen.

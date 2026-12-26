@@ -130,9 +130,9 @@ def _save_guard(direction: str, raw: Mapping[str, Any]) -> str | None:
 
 @lru_cache(maxsize=1)  # one warning per process, not per rerun
 def _save_guard_option(config_class: type) -> dict[str, Any]:
-    """``save_guard`` for the editor; the pinned Earnie-TarEd up to v0.1.19 has no such hook.
+    """``save_guard`` for the editor; the pinned Earnie-TarEd up to v0.1.20 has no such hook.
 
-    Remove this together with the pin raise and pass ``save_guard`` directly.
+    Remove this once the pinned release has the hook and pass ``save_guard`` directly.
     """
     if "save_guard" in {field.name for field in fields(config_class)}:
         return {"save_guard": _save_guard}
