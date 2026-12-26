@@ -1,4 +1,3 @@
-# app.py
 from runtime_store.dotenv_loader import load_app_dotenv
 
 load_app_dotenv(override=True)
@@ -18,7 +17,6 @@ ensure_cloud_session_env()
 
 from runtime_store import bootstrap
 
-# Unreadable config file (invalid JSON): shown in the UI like every other load error.
 _config_error: str | None = None
 try:
     bootstrap.run_or_raise()
@@ -45,8 +43,6 @@ if _shadow_refusal:
     raise SystemExit(1)
 
 config = None
-# Config load error under Streamlit: shown in the UI instead of SystemExit (which
-# would kill the script thread and leave the browser spinning without a message).
 if not _migration_mode and _config_error is None:
     from runtime_store.config_load import load_config_for_ui
     from runtime_store.shadow.hooks import refuse_shadow_startup_or_exit
@@ -80,7 +76,6 @@ if not _migration_mode and _config_error is None and is_shadow_mode():
 
 
 def _render_config_error_page(message: str) -> None:
-    """Config does not load: show why and keep the config-pack import usable."""
     from ui.config_pack import render_config_pack_import_sidebar
 
     st.error(f"Die Konfiguration kann nicht geladen werden:\n\n{message}")
@@ -92,7 +87,6 @@ def _render_config_error_page(message: str) -> None:
 
 
 def _render_restore_notice() -> None:
-    """An interrupted migration or import was undone at the start (any process); shown once."""
     from runtime_store.config_write import consume_restore_notice
 
     notice = consume_restore_notice() or st.session_state.get("config_restore_notice")
@@ -140,10 +134,7 @@ def main() -> None:
 
     _render_restore_notice()
 
-    # After a successful run the plan is empty, so ``_migration_mode`` is already
-    # False; the report (backup, to-dos, daemon state) still has to be shown once.
     if _migration_mode or report_pending():
-        # No full sidebar (config pack export would touch live files).
         render_migration(_migration_plan)
         st.stop()
 
@@ -222,9 +213,8 @@ def main() -> None:
     if prev_on_se and not now_on_se:
         arm_scenario_explorer_review_prompt()
     st.session_state[SESSION_SE_WAS_ACTIVE_KEY] = now_on_se
-    if not user_test:  # the test environment reports nothing to a server
+    if not user_test:
         maybe_prompt_scenario_explorer_review()
-    # After nav: Banner der Wahrheit at page bottom; Info / About at sidebar bottom.
     render_truth_banner(where="main")
     render_info_sidebar()
 

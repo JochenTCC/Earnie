@@ -1,4 +1,3 @@
-# logger_config.py
 import logging
 import os
 import sys
@@ -24,7 +23,7 @@ def _daemon_stdio_capture_enabled() -> bool:
 
 
 def configure_utf8_stdio() -> None:
-    """Setzt stdout/stderr auf UTF-8 (relevant unter Windows und bei Shell-Umleitung)."""
+    """Setzt stdout/stderr auf UTF-8."""
     for stream in (sys.stdout, sys.stderr):
         if stream is None:
             continue
@@ -38,8 +37,6 @@ def configure_utf8_stdio() -> None:
 
 
 class _TeeStream:
-    """Schreibt parallel in Original-Stream und UTF-8-Logdatei."""
-
     def __init__(self, original: TextIO, log_file: TextIO) -> None:
         self._original = original
         self._log_file = log_file
@@ -70,7 +67,7 @@ def attach_utf8_log_file(path: str) -> TextIO:
 
 
 class MonthRotatingFileHandler(TimedRotatingFileHandler):
-    """Rotate at local month start; rename with copy+truncate fallback. No size trigger."""
+    """Log file handler that rotates at the start of each local month."""
 
     def __init__(
         self,
@@ -82,7 +79,6 @@ class MonthRotatingFileHandler(TimedRotatingFileHandler):
         utc: bool = False,
         atTime=None,
     ) -> None:
-        # Parent requires a when= value; computeRollover/shouldRollover are overridden.
         super().__init__(
             filename,
             when="midnight",
@@ -134,47 +130,34 @@ class MonthRotatingFileHandler(TimedRotatingFileHandler):
         return f"{dfn}.{n}"
 
 
-# Backward-compatible alias (former size+weekly handler name).
 SizeAndTimeRotatingFileHandler = MonthRotatingFileHandler
 
 
 def setup_logging(log_file="earnie.log", level=logging.INFO):
-    """
-    Konfiguriert das globale Logging-System für das gesamte Projekt.
-    Erzeugt eine saubere Ausgabe auf der Konsole und schreibt rotierende
-    Details in eine Log-Datei (monatlich, bis zu 12 Archive).
-    """
+    """Richtet den Root-Logger mit monatlich rotierender Log-Datei und Konsole ein; ersetzt Handler."""
     configure_utf8_stdio()
 
-    # Absolute path: relative names would follow cwd (wrong under daemon spawn).
     log_file = os.path.abspath(os.fspath(log_file))
 
-    # Verzeichnis für Logfile erstellen, falls Pfade genutzt werden
     log_dir = os.path.dirname(log_file)
     if log_dir and not os.path.exists(log_dir):
         os.makedirs(log_dir, exist_ok=True)
 
-    # Root-Logger holen und Grundeinstellung setzen
     root_logger = logging.getLogger()
     root_logger.setLevel(level)
 
-    # Falls der Logger bereits Handler hat (z.B. bei Re-Importen), diese säubern
     if root_logger.handlers:
         root_logger.handlers.clear()
 
-    # --- FORMATIERUNG ---
-    # Datei-Format: Sehr detailliert für Fehlersuche (Zeit, Level, Modul, Zeile, Nachricht)
     file_formatter = logging.Formatter(
         '%(asctime)s [%(levelname)s] (%(name)s:%(lineno)d) - %(message)s',
         datefmt='%Y-%m-%d %H:%M:%S'
     )
-    # Konsolen-Format: Schlank für den schnellen Blick im Terminal
     console_formatter = logging.Formatter(
         '%(asctime)s [%(levelname)s] %(message)s',
         datefmt='%H:%M:%S'
     )
 
-    # --- 1. FILE HANDLER (monatlich, max. 12 Archive) ---
     file_handler = MonthRotatingFileHandler(
         log_file,
         backupCount=_DEFAULT_BACKUP_COUNT,
@@ -184,7 +167,6 @@ def setup_logging(log_file="earnie.log", level=logging.INFO):
     file_handler.setFormatter(file_formatter)
     root_logger.addHandler(file_handler)
 
-    # --- 2. CONSOLE HANDLER (Terminal only; skip when stderr is main_stdio capture) ---
     if not _daemon_stdio_capture_enabled():
         console_handler = logging.StreamHandler()
         console_handler.setLevel(level)
