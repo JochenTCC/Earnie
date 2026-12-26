@@ -35,6 +35,16 @@ def live_battery_id() -> str:
     return str(config.get_battery_params().get("id") or "").strip()
 
 
+def live_battery_ids() -> frozenset[str] | None:
+    """Ids of all house batteries of the Live scenario; ``None`` without a resolved scenario."""
+    import config
+
+    planning = config.get("_planning_batteries", default=None)
+    if not isinstance(planning, list):
+        return None
+    return frozenset(str(bat.get("id") or "").strip() for bat in planning) - {""}
+
+
 def live_battery_first(batteries: list[dict]) -> list[dict]:
     """``batteries`` with the one of the Live scenario in front.
 

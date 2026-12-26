@@ -327,8 +327,16 @@ class LoxoneAdapter:
     def _sum_ess_power_w(
         self, batteries: list[dict], inverters: list[dict]
     ) -> float:
-        """Σ grid-tied house ESS power [W] from per-battery Loxone reads."""
-        from integrations.plant_balance import sum_grid_tied_house_ess_power_w
+        """Σ grid-tied house ESS power [W] of the Live scenario, read per battery."""
+        from integrations.plant_balance import plant_batteries, sum_grid_tied_house_ess_power_w
+
+        spec = loxone_spec("sens_ess_power")
+        try:
+            batteries = plant_batteries(
+                batteries, inverters, to_w=lambda raw: apply_loxone_read(raw, spec)
+            )
+        except ValueError as exc:
+            raise LoxoneAdapterError(str(exc)) from exc
 
         bat_by_id = {
             str(b.get("id") or "").strip(): b

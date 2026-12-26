@@ -285,7 +285,7 @@ Das Skript setzt `regulates_on: grid` für jede Hausbatterie und legt `plant.gri
 
 **Live-Bilanz:**
 
-- **Speicherleistung:** Das Anlagen-`sens_ess_power` ist die Summe der gemappten `ess.{id}.sens_ess_power` aller netzgekoppelten Hausbatterien. Ein fehlendes Binding führt zu einem Fehler.
+- **Speicherleistung:** Das Anlagen-`sens_ess_power` ist die Summe der gemappten `ess.{id}.sens_ess_power` aller netzgekoppelten Hausbatterien des Ist-Szenarios. Fehlt dort ein Binding oder ein Wert, ist das ein Fehler. Eine Batterie, die nur zum Vergleich in den Komponenten steht, zählt nicht mit. Meldet sie trotzdem Leistung, schreibt Earnie einmal eine Warnung ins Log, weil diese Leistung sonst als Hauslast erscheint.
 - **PV bei mehreren Wechselrichtern:** Bei mehreren netzgekoppelten Wechselrichtern mit PV bildet Earnie die Anlagen-PV immer als Summe der gemappten `inv.*`/`pv.*`-Leistungen (× η_inv). Ein flaches Anlagen-PV-Mapping wird in diesem Fall nicht verwendet; unvollständige Mappings führen zu einem Fehler.
 - **Abgeleitete Hauslast:** Eine negative Restbilanz unterhalb der Toleranz (`plant.balance_tolerance_pct` / `balance_tolerance_w`, Defaults 5 % / 100 W) gilt als Telemetrie-Fehler. Earnie setzt sie nicht stillschweigend auf `0`.
 
