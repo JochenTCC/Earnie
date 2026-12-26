@@ -463,6 +463,13 @@
           "type": "number",
           "minimum": 0,
           "description": "Fester Boost (K) über dem Soll, den die Regelung bei Freigabe 1 bzw. SG-Ready-Zustand 3 anfährt (HeatControl P2). 0 = Ladung nur bis zum Soll."
+        },
+        "low_sensor_share": {
+          "default": 1.0,
+          "type": "number",
+          "minimum": 0.05,
+          "maximum": 1,
+          "description": "Anteil des Speichers, für den der unterste Fühler steht: Änderung von T_eq je 1 K Änderung am untersten Fühler. Wirkt nur in Live mit gemessenem T_eq und T_low. 1 = beide ändern sich gleich schnell."
         }
       }
     },
@@ -860,7 +867,7 @@
         "enabled": {
           "default": false,
           "type": "boolean",
-          "description": "true = Einstrahlung durch die Fenster heizt das Haus mit (verschiebt Heizbedarf aus sonnigen Stunden; H wird so kalibriert, dass die Jahres-Heizwärme beim HWB bleibt)."
+          "description": "true = Einstrahlung durch die Fenster heizt das Haus mit (verschiebt Heizbedarf aus sonnigen Stunden; die Jahres-Heizwärme bleibt beim HWB)."
         },
         "window_area_m2": {
           "type": "object",

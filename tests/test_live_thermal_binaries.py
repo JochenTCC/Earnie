@@ -52,10 +52,10 @@ def _live(monkeypatch, value: bool) -> None:
     monkeypatch.setattr("optimizer.live_cycle_scope.is_live_thermal_planning", lambda _m: value)
 
 
-def test_binary_window_is_twelve_hours_of_slots():
-    assert LIVE_THERMAL_BINARY_HOURS == 12.0
-    assert live_thermal_binary_slots(0.25) == 48
-    assert live_thermal_binary_slots(1.0) == 12
+def test_binary_window_is_three_hours_of_slots():
+    assert LIVE_THERMAL_BINARY_HOURS == 3.0
+    assert live_thermal_binary_slots(0.25) == 12
+    assert live_thermal_binary_slots(1.0) == 3
 
 
 def test_live_relaxes_far_thermal_slots_only(monkeypatch, thermal_kinds):
@@ -65,8 +65,8 @@ def test_live_relaxes_far_thermal_slots_only(monkeypatch, thermal_kinds):
     assert sorted(relaxed) == ["pool", "wp"]
     for cid in ("wp", "pool"):
         cats = [var.cat for var in model.consumer_on[cid]]
-        assert set(cats[:48]) == {pulp.LpInteger}
-        assert set(cats[48:]) == {pulp.LpContinuous}
+        assert set(cats[:12]) == {pulp.LpInteger}
+        assert set(cats[12:]) == {pulp.LpContinuous}
         assert all(var.upBound == 1 and var.lowBound == 0 for var in model.consumer_on[cid])
     assert {var.cat for var in model.consumer_on["ev"]} == {pulp.LpInteger}
 
@@ -84,10 +84,10 @@ def test_live_relaxes_far_pv_follow_of_a_relaxed_consumer_and_logs_it(
     with caplog.at_level("DEBUG", logger="optimizer.live_thermal_binaries"):
         assert relax_far_live_thermal_binaries(model, [{}] * 96, None) == ["wp"]
     cats = [var.cat for var in model.consumer_pv_follow["wp"]]
-    assert set(cats[:48]) == {pulp.LpInteger}
-    assert set(cats[48:]) == {pulp.LpContinuous}
+    assert set(cats[:12]) == {pulp.LpInteger}
+    assert set(cats[12:]) == {pulp.LpContinuous}
     assert {var.cat for var in model.consumer_pv_follow["ev"]} == {pulp.LpInteger}
-    assert "wp" in caplog.text and "48" in caplog.text
+    assert "wp" in caplog.text and "12" in caplog.text
 
 
 @pytest.mark.parametrize(("is_live", "book"), [(False, None), (True, [0, 1, 2])])

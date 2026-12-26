@@ -471,6 +471,23 @@ def _render_thermal_storage_fields(
             ratios=WIDE_LABEL_RATIOS,
             key=_scoped_key(session_scope, f"hc_storage_boost_{index}"),
         ),
+        "low_sensor_share": labeled_number_input(
+            "Wärmespeicher Anteil am untersten Fühler",
+            min_value=0.05,
+            max_value=1.0,
+            value=float(
+                existing.get("low_sensor_share", heat_storage_default("low_sensor_share"))
+            ),
+            step=0.05,
+            help=(
+                "Um wie viel K sich die äquivalente Speichertemperatur ändert, wenn der "
+                "unterste Fühler um 1 K fällt oder steigt. Beispiel: Fühler −2 K, Speicher "
+                "−0,8 K ergibt 0,4. 1 = beide ändern sich gleich schnell. Wirkt nur im "
+                "Live-Betrieb, wenn beide Temperaturen gemessen werden."
+            ),
+            ratios=WIDE_LABEL_RATIOS,
+            key=_scoped_key(session_scope, f"hc_storage_low_share_{index}"),
+        ),
     }
 
 

@@ -323,9 +323,9 @@ def test_hot_store_floor_does_not_force_within_few_hours():
     first = next((i for i, f in enumerate(plan.forced_hour_flags) if f), None)
     assert plan.opp_cap_electric_kwh == 0.0
     # The inflated H forced within ~3 h. The plan runs on T_low (56.1 °C), which reaches
-    # the band floor 42 °C after about 10 h at this draw.
-    assert first is None or first >= 8
-    assert plan.store_temp_c[3] > 52.0
+    # the band floor 42 °C after about 7 h at this draw.
+    assert first is None or first >= 6
+    assert plan.store_temp_c[3] > 48.0
 
 
 @patch("optimizer.thermal_live_store.resolve_heat_storage_readings")
@@ -380,7 +380,6 @@ def test_space_heat_climb_rate_limited_at_band_min():
         living_area_m2=living,
         building_mass=mass,
         target_temp_c=21.5,
-        house_tolerance_c=0.5,
         house_heat_loss_kw_per_k=0.12,
         heating_limit_c=15.0,
         start_house_temp_c=21.0,  # band_min

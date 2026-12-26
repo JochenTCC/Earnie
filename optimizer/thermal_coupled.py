@@ -37,6 +37,9 @@ def normalize_heat_storage(raw: dict | None) -> dict | None:
     boost = float(raw.get("boost_k", heat_storage_default("boost_k")) or 0.0)
     if boost < 0.0:
         raise ValueError(f"heat_storage.boost_k darf nicht negativ sein (ist {boost:g} K).")
+    share = float(raw.get("low_sensor_share", heat_storage_default("low_sensor_share")))
+    if not 0.05 <= share <= 1.0:
+        raise ValueError(f"heat_storage.low_sensor_share muss zwischen 0,05 und 1 liegen (ist {share:g}).")
     # 0 is a valid loss (loss-free store); only a missing value takes the default.
     loss_raw = raw.get("heat_loss_kw_per_k")
     loss = loss_default if loss_raw in (None, "") else float(loss_raw)
@@ -48,6 +51,7 @@ def normalize_heat_storage(raw: dict | None) -> dict | None:
         # HeatControl P2: on levels 0 and 1 a charge (enable 1 / state 3) ends at
         # setpoint + boost; normal operation ends at the setpoint.
         "boost_k": boost,
+        "low_sensor_share": share,
     }
 
 

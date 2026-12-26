@@ -8,10 +8,14 @@ from optimizer.thermal_store_model import StoreLevelModel, StoreSegment
 
 if TYPE_CHECKING:
     from optimizer.thermal_live_store import LiveStorePlan
+    from optimizer.thermal_model import ThermalBand
 
 TERMINAL_WINDOW_H = 24.0
 """The terminal level is the mean level of normal operation over the last day of the book, so it
 does not depend on where in a charge cycle the simulation happens to end (design § 8.6 D2)."""
+
+START_MARGIN_MAX_K = 2.0
+START_MARGIN_CENT_PER_K_AND_HOUR = 2.0
 
 COLLECTOR_LOOKAHEAD_H = 24.0
 """The generator leaves the room above the setpoint free for the collector surplus forecast for
@@ -89,22 +93,24 @@ def live_store_level_model(matrix: list, plan: LiveStorePlan, dt_h: float) -> St
         start_kwh=c * (float(plan.start_temp_c) - t_min),
         efficiency=float(plan.jaz),
         drain_kwh=drain,
-        leak_per_slot=dt_h * float(plan.heat_loss_kw_per_k) / c,
+        leak_per_slot=dt_h * float(plan.heat_loss_kw_per_k) * float(plan.capacity_share) / c,
         leak_ref_kwh=0.0,
         spill_max_kwh=[max(0.0, -float(plan.draw_kw_by_hour[hour])) * dt_h for hour in hours],
         segments=_live_store_segments(plan, hours, capacity),
         charge_limit_kwh=_collector_charge_limits(plan, drain, dt_h, capacity),
         charge_cap_kwh=_charge_cap_kwh(plan),
+        reserve_kwh=c * start_margin_k(plan.band) if plan.target_mapped else 0.0,
+        reserve_cent_per_kwh=START_MARGIN_CENT_PER_K_AND_HOUR * dt_h / c,
     )
 
 
-def _draw_with_building_need(plan: LiveStorePlan, draw_kw: list[float]) -> list[float]:
-    """With a building level (HeatControl P6) the store gives the participating rooms their
-    need of the building level, not the normal-operation simulation's space heat.
+def start_margin_k(band: ThermalBand) -> float:
+    """Margin [K] of the plan above the band minimum (internal doc heat-control-sg-ready § 8.9)."""
+    return min(START_MARGIN_MAX_K, 0.5 * float(band.tolerance_c))
 
-    The two differ by hour (the simulation lets the house coast inside its hysteresis); with
-    both in the plan the house could hand the store back heat the store never gave it.
-    """
+
+def _draw_with_building_need(plan: LiveStorePlan, draw_kw: list[float]) -> list[float]:
+    """Store draw [kW] per hour with the participating rooms at the need of the building level."""
     building = getattr(plan, "building", None)
     if building is None:
         return draw_kw

@@ -30,7 +30,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 # Hours from the plan start in which a Live thermal consumer switches on/off (binary).
-LIVE_THERMAL_BINARY_HOURS = 12.0
+LIVE_THERMAL_BINARY_HOURS = 3.0
 
 
 def live_thermal_binary_slots(dt_h: float) -> int:

@@ -22,6 +22,8 @@ Fix is **implemented** (code + tests + optional PATCH in `version.py`), but **pr
 
 ## Bugfix Verifications Pending (Do not remove this chapter — even if empty) + Testing Todos
 
+- [ ] **Bugfix — the heat pump starts on its own because the plan expects the store to cool too slowly** *(found by the maintainer 2026-12-26 on the production install, 2.9.0-dev.14; fixed 2026-12-26, live check open)*: the control started the heat pump although Earnie had not planned a run. Earnie now expects a realistic cooling at the lowest sensor (new field, default as before) and recharges before the control does.
+  - **Live check:** set „Wärmespeicher Anteil am untersten Fühler“ on the install (reference plant: 0.4), comfort band off. Over three days: planned and measured temperature of the lowest sensor differ by less than 2 K two hours ahead, and fewer than a third of the starts are the controller's own.
 - [ ] **Bugfix — Chart 1 showed the planned SoC far below the reserve floor it marks** *(found by the maintainer 2026-12-26 on the production install, 2.9.0-dev.13; fixed 2026-12-26, live check open)*: the plan held the battery at the reserve, but the SoC line fell below it and was then force-charged. Display and expected costs of the plan only; the control was not affected.
   - **Live check:** with a virtual reserve in standby the SoC line of the next night stays at or above the floor where the band is drawn, and no band lies on a forced charge.
   - **Note (2026-12-26, production install):** no band on a forced charge; in five hold slots of the next evening the line still stood just below the marked floor (19.0 % against 19.2 to 19.7 %). Cause open.
@@ -89,6 +91,8 @@ Fix is **implemented** (code + tests + optional PATCH in `version.py`), but **pr
 - [ ] **PV forecast comparison run** `[dev]`: compare the PV forecast sources with the measured yield over autumn and winter, repeat in March–May 2027, then decide the default source.
 
 ## New Bugs (Do not remove this chapter — even if empty)
+
+- [ ] **Bug — a house heated well above its target is still planned with its full heat demand** *(found 2026-12-26 in the code review, from reading; size not measured)*: Live with a heat store. After a sunny day the store can be recharged earlier than needed.
 
 - **Note (2026-11-30) — bug groups G1–G8 done** (one session per group, each in its own worktree and branch, merged into `main` 2026-11-30; see `Backlog-Erledigt.md`). The four open maintainer decisions were made on 2026-12-23 (see Verifications Pending).
 

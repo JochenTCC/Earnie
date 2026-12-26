@@ -5,9 +5,7 @@ from optimizer.thermal_coupled import (
     step_coupled_hour,
 )
 from optimizer.thermal_house import (
-    DEFAULT_HOUSE_TOLERANCE_C,
     house_capacity_kwh_per_k,
-    house_requests_heat,
     step_house_hour,
     vent_house_temp,
 )
@@ -25,7 +23,6 @@ class _HouseLiveParams:
     use_house: bool
     house_c: float
     house_h: float
-    house_band_min: float
     house_temp: float
     max_heat: float
     house_target_c: float
@@ -37,7 +34,6 @@ def _resolve_house_live_params(
     living_area_m2: float,
     building_mass: str | None,
     target_temp_c: float,
-    house_tolerance_c: float | None,
     house_heat_loss_kw_per_k: float | None,
     heating_limit_c: float,
     start_house_temp_c: float | None,
@@ -51,7 +47,7 @@ def _resolve_house_live_params(
     use_house = float(living_area_m2) > 0.0
     if not use_house:
         return _HouseLiveParams(
-            False, 0.0, 0.0, target, house_temp, max_heat, target, limit
+            False, 0.0, 0.0, house_temp, max_heat, target, limit
         )
     if house_heat_loss_kw_per_k is None or float(house_heat_loss_kw_per_k) <= 0.0:
         # H comes from ThermalParameters (reference-year calibration); a short
@@ -60,16 +56,10 @@ def _resolve_house_live_params(
             "Live-Speicherplan mit Wohnfläche braucht house_heat_loss_kw_per_k "
             "(optimizer.thermal_parameters.house_thermal_parameters)."
         )
-    tol = (
-        DEFAULT_HOUSE_TOLERANCE_C
-        if house_tolerance_c is None
-        else max(0.05, float(house_tolerance_c))
-    )
     return _HouseLiveParams(
         True,
         house_capacity_kwh_per_k(living_area_m2, building_mass),
         float(house_heat_loss_kw_per_k),
-        target - tol,
         house_temp,
         max_heat,
         target,
@@ -90,6 +80,8 @@ def _space_heat_demand_kw(
 ) -> float:
     """Store draw for space heat: envelope hold / rate-limited climb — not WP dump.
 
+    See internal doc heat-control-sg-ready § 8.9.
+
     Using ``max_heat`` as continuous demand emptied a hot buffer (e.g. 67 °C) in
     ~3 h and forced Freigabe while T_eq was still far above setpoint. Pulling
     ``C·(target−T)`` in one hour (leicht Bauweise) caused the same early drain.
@@ -98,16 +90,8 @@ def _space_heat_demand_kw(
         return 0.0
     if float(ambient) >= house.heating_limit_c - 1e-9:
         return 0.0
-    if not house_requests_heat(
-        house_temp,
-        ambient,
-        capacity_kwh_per_k=house.house_c,
-        heat_loss_kw_per_k=house.house_h,
-        band_min_c=house.house_band_min,
-        gain_kw=gain_kw,
-    ):
-        return 0.0
-    loss = house.house_h * (float(house_temp) - float(ambient))
+    held_c = min(float(house_temp), house.house_target_c)
+    loss = house.house_h * (held_c - float(ambient))
     delta_k = max(0.0, house.house_target_c - float(house_temp))
     climb = min(delta_k, _MAX_HOUSE_CLIMB_K_PER_H) * house.house_c
     return min(house.max_heat, max(0.0, loss + climb - float(gain_kw)))

@@ -98,8 +98,15 @@ class StoreLevelModel:
     # HeatControl P6: the leak acts only on the level above ``leak_ref_kwh`` (the building:
     # below its target it would lose less heat, a lower room temperature and not a shift).
     leak_above_ref_only: bool = False
+    reserve_kwh: float = 0.0
+    reserve_cent_per_kwh: float = 0.0
 
     def __post_init__(self) -> None:
+        if self.reserve_kwh < 0 or self.reserve_cent_per_kwh < 0:
+            raise ValueError(
+                f"Reserve und ihr Preis dürfen nicht negativ sein ({self.reserve_kwh:g} kWh, "
+                f"{self.reserve_cent_per_kwh:g} ct/kWh)."
+            )
         if self.leak_above_ref_only and self.segments:
             raise ValueError("Leck nur über dem Bezug ist mit Speichersegmenten nicht vorgesehen.")
         if self.capacity_kwh < 0:
@@ -402,6 +409,17 @@ def _add_segment_fill(
     return content
 
 
+def _reserve_penalty(
+    model: Any, name: str, store: StoreLevelModel, slot: int, next_level: Any
+) -> Any:
+    """Cost [ct] of the level below ``store.reserve_kwh`` at the end of ``slot``."""
+    if store.reserve_kwh <= 1e-9:
+        return 0.0
+    short = pulp.LpVariable(f"{name}_reserve_{slot}", lowBound=0.0)
+    model.prob += next_level >= store.reserve_kwh - short, f"{name}_reserve_def_{slot}"
+    return store.reserve_cent_per_kwh * short
+
+
 def add_store_level(
     model: Any,
     name: str,
@@ -473,6 +491,7 @@ def add_store_level(
                 model, name, store, slot, next_level, upper, above, generator_on_at, reach
             )
         penalty += STORE_SLACK_PENALTY_CENT_PER_KWH * (below + above)
+        penalty += _reserve_penalty(model, name, store, slot, next_level)
         levels[slot] = next_level
         slack[slot] = (below, above)
         level = next_level

@@ -132,9 +132,9 @@ class LiveStorePlan:
     efficiency: LiveEfficiency = field(default_factory=LiveEfficiency)
     # The store target signal (level 2) is mapped: Earnie doses the charge itself.
     target_mapped: bool = False
-    # T_eq − T_low at the start (K, ≥ 0), held over the horizon: plan temperature + this offset
-    # is T_eq (heat content, ``q_sim_kwh``). 0 without a measured T_low or T_eq.
+    # T_eq − T_low at the start (K, ≥ 0). 0 without a measured T_low or T_eq.
     stratification_k: float = 0.0
+    capacity_share: float = 1.0
     # HeatControl P6: the building as a store beside this one (``thermal_live_building``);
     # None keeps the house passive. ``building_source``: why (``BUILDING_SOURCE_*``).
     building: Any = None
@@ -333,7 +333,6 @@ def plan_live_store_horizon(
     living_area_m2: float = 0.0,
     building_mass: str | None = None,
     target_temp_c: float = 21.5,
-    house_tolerance_c: float | None = None,
     house_heat_loss_kw_per_k: float | None = None,
     heating_limit_c: float = 15.0,
     persons: int = 2,
@@ -343,14 +342,15 @@ def plan_live_store_horizon(
     gain_kw_by_hour: list[float] | None = None,
     boost_k: float = 0.0,
     store_max_c: float | None = None,
+    low_sensor_share: float = 1.0,
 ) -> LiveStorePlan:
     """Bang-bang floor on the bottom sensor plus T_low near-term force; opp headroom.
 
     ``start_temp_c`` is the measured T_eq. The controller switches on the bottom sensor, so
     with T_eq and T_low measured the whole plan (floor, headroom, level model, charge target)
-    runs on T_low: the start is T_low and the stratification ``T_eq − T_low`` is held over the
-    horizon; only the heat content (``q_sim_kwh``) adds it back. Without a measured T_low (or
-    T_eq) the plan runs on T_eq. The floor simulates normal operation (charge ends at the
+    runs on T_low. Without a measured T_low (or
+    T_eq) the plan runs on T_eq. ``low_sensor_share``: K at T_eq per K at T_low, in (0, 1]
+    (internal doc heat-control-sg-ready § 8.9). The floor simulates normal operation (charge ends at the
     setpoint). The opportunistic headroom reaches setpoint + ``boost_k``: an Earnie charge
     (enable 1 / SG-Ready state 3) ends there on levels 0 and 1 (HeatControl P2).
     """
@@ -366,23 +366,27 @@ def plan_live_store_horizon(
         living_area_m2=living_area_m2,
         building_mass=building_mass,
         target_temp_c=target_temp_c,
-        house_tolerance_c=house_tolerance_c,
         house_heat_loss_kw_per_k=house_heat_loss_kw_per_k,
         heating_limit_c=heating_limit_c,
         start_house_temp_c=start_house_temp_c,
         max_heat=wp_kw * jaz_f,
     )
+    if not 0.0 < float(low_sensor_share) <= 1.0:
+        raise ValueError(f"low_sensor_share muss in (0, 1] liegen (ist {low_sensor_share:g}).")
     stratification_k = 0.0
+    capacity_share = 1.0
     if used_measured_eq and temp_low_c is not None:
         stratification_k = max(0.0, float(start_temp_c) - float(temp_low_c))
+        capacity_share = float(low_sensor_share)
     plan_start_c = float(start_temp_c) - stratification_k
+    plan_capacity = float(capacity_kwh_per_k) * capacity_share
     hot_water_kw = _ww_kw(persons)
     forced, electric_by_hour, floor_electric, store_temps, draw_kw = _simulate_store_floor_hours(
         start_temp_c=plan_start_c,
         ambient_forecast_c=ambient_forecast_c,
         solar=solar,
         band=band,
-        capacity_kwh_per_k=capacity_kwh_per_k,
+        capacity_kwh_per_k=plan_capacity,
         heat_loss_kw_per_k=heat_loss_kw_per_k,
         wp_kw=wp_kw,
         jaz_f=jaz_f,
@@ -403,10 +407,13 @@ def plan_live_store_horizon(
     charge_max = band.setpoint_c + float(boost_k)
     if store_max_c is not None:
         charge_max = max(band.setpoint_c, min(charge_max, float(store_max_c)))
-    fill_thermal = max(0.0, (charge_max - plan_start_c) * capacity_kwh_per_k)
+    fill_thermal = max(0.0, (charge_max - plan_start_c) * plan_capacity)
     opp_cap = max(0.0, fill_thermal / jaz_f - floor_electric)
     q_sim = [
-        heat_content_kwh(temp_c + stratification_k, capacity_kwh_per_k) for temp_c in store_temps
+        heat_content_kwh(
+            float(start_temp_c) + capacity_share * (temp_c - plan_start_c), capacity_kwh_per_k
+        )
+        for temp_c in store_temps
     ]
     return LiveStorePlan(
         forced_hour_flags=forced,
@@ -423,7 +430,8 @@ def plan_live_store_horizon(
         q_sim_kwh=q_sim,
         boost_k=float(boost_k),
         store_max_c=None if store_max_c is None else float(store_max_c),
-        capacity_kwh_per_k=float(capacity_kwh_per_k),
+        capacity_kwh_per_k=plan_capacity,
+        capacity_share=capacity_share,
         heat_loss_kw_per_k=float(heat_loss_kw_per_k),
         jaz=jaz_f,
         ambient_c=[float(v) for v in ambient_forecast_c],
@@ -531,7 +539,6 @@ def plan_live_store_for_thermal_consumer(
         building_mass=thermal.get("building_mass"),
         target_temp_c=target,
         start_house_temp_c=house.temp_c,
-        house_tolerance_c=thermal.get("house_tolerance_c"),
         house_heat_loss_kw_per_k=house_h,
         heating_limit_c=float(thermal.get("heating_limit_c", 15.0) or 15.0),
         persons=int(thermal.get("persons", 2) or 2),
@@ -540,6 +547,7 @@ def plan_live_store_for_thermal_consumer(
         gain_kw_by_hour=gains,
         boost_k=float(storage["boost_k"]),
         store_max_c=feedback.get(KIND_STORE_MAX),
+        low_sensor_share=float(storage["low_sensor_share"]),
     )
     from settings.ehal_marker_resolve import marker_set_store_target
 

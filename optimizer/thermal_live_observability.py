@@ -71,6 +71,7 @@ def build_heat_storage_observability(
         "model": {
             "capacity_kwh_per_k": round(capacity, 4),
             "volume_liters": float(storage["volume_liters"]),
+            "capacity_share": plan.capacity_share,
             "heat_loss_kw_per_k": float(storage["heat_loss_kw_per_k"]),
         },
         "used_measured_eq": plan.used_measured_eq,
