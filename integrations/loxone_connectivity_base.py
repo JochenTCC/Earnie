@@ -1,4 +1,4 @@
-"""Check record, read-check primitive and consumer predicates (split from loxone_connectivity)."""
+"""Check record, read-check primitive and consumer predicates."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -19,7 +19,6 @@ class LoxoneCheck:
 
 
 def _check_counts_as_ok(item: LoxoneCheck) -> bool:
-    """True wenn die Prüfung den Gesamtstatus nicht negativ beeinflusst."""
     return item.passed or item.severity == "warning"
 
 
@@ -52,7 +51,6 @@ def _read_check(
 def _read_ready_by_check(
     label: str, io_name: str, *, warn_if_missing: bool
 ) -> LoxoneCheck:
-    # FertigUm / ready-by: push inbox only (Q7 — Merker / SpecialState10 poll retired).
     raw = loxone_client.fetch_loxone_ready_by_time(io_name)
     if raw is None:
         detail = "Wert leer (Push-Inbox — noch kein Termin gepusht)"
@@ -84,7 +82,6 @@ _EXPORT_HINT = "Signalliste → Export"
 
 
 def _never_received_warning(label: str, io_name: str, *, state: str | None) -> LoxoneCheck:
-    """Activated binding without VO push yet (Binding Lx2) — soft warning."""
     base = "Kein frischer Push-Inbox-Wert"
     if state:
         base = f"{base} ({state})"
@@ -119,7 +116,6 @@ def _read_push_inbox_check(label: str, io_name: str) -> LoxoneCheck:
         if value is None:
             return _never_received_warning(label, io_name, state=state)
         if state == STATE_ZERO_ASSUMED_NEVER:
-            # Soft: value assumed 0 because never pushed; still warn + export hint.
             return LoxoneCheck(
                 label,
                 io_name,
@@ -130,12 +126,9 @@ def _read_push_inbox_check(label: str, io_name: str) -> LoxoneCheck:
             )
         return LoxoneCheck(label, io_name, True, f"Wert={value}", state=state)
 
-    # Activated empty keys use the qualified EHAL ID as io_name; treat that as
-    # "never received" (Lx2), not a hard Merker-poll error.
     if is_valid_ehal_id(io_name):
         return _never_received_warning(label, io_name, state=None)
 
-    # Q7: no Merker HTTP fallback — only push inbox (handled above) counts.
     return LoxoneCheck(
         label,
         io_name,
@@ -173,7 +166,6 @@ def _has_evcs_binding(consumer: dict) -> bool:
 
 
 def _is_ev_consumer(consumer: dict) -> bool:
-    """True for EV — ``type`` may be missing after planning→MILP bridge."""
     if consumer.get("type") == "ev":
         return True
     sched = consumer.get("charging_schedule") or {}
@@ -216,7 +208,6 @@ def _consumer_has_live_read_marker(consumer: dict) -> bool:
 
 
 def _has_thermal_annual_read_marker(consumer: dict) -> bool:
-    """True when any heat pump / heat store read kind has an address."""
     from ehal.heat_fields import THERMAL_ANNUAL_READ_KINDS
     from settings.ehal_marker_resolve import marker_thermal_annual_read
 
@@ -226,7 +217,6 @@ def _has_thermal_annual_read_marker(consumer: dict) -> bool:
 
 
 def _profile_consumers_with_live_reads() -> dict[str, dict]:
-    """House-profile consumers with a live-read marker, by id."""
     by_id: dict[str, dict] = {}
     resolved = config.CONFIG.get_resolved_runtime_settings()
     profile = resolved.get("_house_profile") if isinstance(resolved, dict) else None
@@ -242,11 +232,6 @@ def _profile_consumers_with_live_reads() -> dict[str, dict]:
 
 
 def _consumers_for_live_reads() -> list[dict]:
-    """House-profile consumers first (keep ``ehal_bindings``), then flex-only rows.
-
-    Planning→MILP bridge drops ``type`` / ``ehal_bindings``; Live-Lesen must use
-    the house-profile record when both exist (e.g. greenfield EV mappings).
-    """
     by_id = _profile_consumers_with_live_reads()
     for consumer in config.get_flexible_consumers():
         cid = str(consumer.get("id") or "").strip()
@@ -269,7 +254,6 @@ def _append_io_check(
 
 
 def _read_control_receipt_check(label: str, io_name: str) -> LoxoneCheck:
-    """Live-Lesen row for rare daemon HTTP receipts (no zero-assumption)."""
     from runtime_store.loxone_push_inbox import read_control_receipt
 
     value, state, _last_ts = read_control_receipt(label)
@@ -298,7 +282,6 @@ def _is_filter_consumer(consumer: dict) -> bool:
 
 
 def _is_thermal_consumer(consumer: dict) -> bool:
-    """True for Pool/SwimSpa thermal_rc (or water-temp EHAL bindings)."""
     if str(consumer.get("type") or "") == "thermal_rc":
         return True
     from settings.ehal_marker_resolve import (
@@ -317,7 +300,6 @@ def _is_thermal_consumer(consumer: dict) -> bool:
 
 
 def _is_thermal_annual_consumer(consumer: dict) -> bool:
-    """True for heat-pump thermal_annual (or heat-storage EHAL bindings)."""
     if str(consumer.get("type") or "") == "thermal_annual":
         return True
     return _has_thermal_annual_read_marker(consumer)

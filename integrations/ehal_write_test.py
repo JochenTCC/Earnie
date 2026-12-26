@@ -1,7 +1,7 @@
-"""Bounded EHAL write-test helpers (EHAL-Com Schreibtest).
+"""Bounded EHAL write test (EHAL-Com Schreibtest).
 
-Safe probes and optional tiny ``set_ess_active_power`` with clamps, silent gate,
-read-after-write roundtrip, and restore to Automatik / EVCS 0 A.
+Import facade of ``ehal_write_test_bounds``, ``ehal_write_probes`` and ``ehal_write_readback``.
+Patch points here: ``mapped_write_targets``, ``ehal_live``; calls within a sibling: patch the sibling.
 """
 from __future__ import annotations
 
@@ -57,7 +57,6 @@ from integrations.ehal_write_readback import (  # noqa: F401  (re-exported)
 
 logger = logging.getLogger(__name__)
 
-# Re-export bounds API for callers / tests.
 __all__ = [
     "ACTIVE_POWER_MAX_ABS_W",
     "DEFAULT_EVCS_PROBE_CAP_A",
@@ -126,7 +125,7 @@ class WriteTestSilentError(RuntimeError):
 
 
 def writes_allowed() -> bool:
-    """True when Silent mode is off (same gate as daemon southbound writes)."""
+    """True when Silent mode is off."""
     return not bool(config.is_silent_mode())
 
 
@@ -288,11 +287,6 @@ def _write_wait_read_back(
     max_power_kw: float,
     ev_nominal_a: float | None,
 ) -> BatchRoundtripResult:
-    """Clamp + write the batch → wait → per-field read-back (no restore).
-
-    Raises ``WriteTestClampError`` / ``WriteTestBatchError`` before anything is written;
-    any other exception may come after a write.
-    """
     error, clamped = write_probes(
         values,
         force_ess_active=force_ess_active,
@@ -330,7 +324,6 @@ def _write_wait_read_back(
 
 
 def _restore_after_abort(exc: BaseException) -> None:
-    """Restore safe setpoints while ``exc`` propagates; a failing restore never hides ``exc``."""
     logger.warning(
         "Write-test aborted (%s: %s) — restoring safe setpoints (Automatik / EVCS 0 A).",
         type(exc).__name__,
@@ -348,7 +341,6 @@ def _restore_after_abort(exc: BaseException) -> None:
 
 
 def _roundtrip_read_back(field: str, written: Any) -> tuple[Any | None, RoundtripResult]:
-    """Ein Feld zurücklesen und als (Echo, RoundtripResult) bewerten."""
     echo: Any | None = None
     try:
         echo = read_back(field)
@@ -389,7 +381,6 @@ def _roundtrip_read_back(field: str, written: Any) -> tuple[Any | None, Roundtri
 
 
 def _batch_overall_status(field_results: list[RoundtripResult]) -> RoundtripStatus:
-    """Gesamtstatus in Vorrangfolge FAIL → PARTIAL → PASS."""
     statuses = {row.status for row in field_results}
     if RoundtripStatus.FAIL in statuses:
         return RoundtripStatus.FAIL
@@ -407,12 +398,7 @@ def roundtrip_batch(
     max_power_kw: float | None = None,
     ev_nominal_a: float | None = None,
 ) -> BatchRoundtripResult:
-    """Write many fields in one setpoint → wait → per-field read-back → optional restore.
-
-    With ``restore=True`` the safe setpoints are restored once a write may have happened —
-    also when the write, the wait or the read-back raises (incl. Streamlit
-    ``StopException`` / ``RerunException``); that exception still propagates.
-    """
+    """Write, wait, read back all fields; with ``restore`` the safe setpoints are restored, also on exceptions."""
     if not writes_allowed():
         return BatchRoundtripResult(
             status=RoundtripStatus.SILENT,
@@ -434,11 +420,11 @@ def roundtrip_batch(
             ev_nominal_a=ev_nominal_a,
         )
     except WriteTestClampError as exc:
-        return _clamp_fail_result(values, exc)  # raised before any write: no restore
+        return _clamp_fail_result(values, exc)
     except WriteTestSilentError:
-        raise  # Silent switched on before the write: nothing written, restore must not write
+        raise
     except WriteTestBatchError:
-        raise  # batch rejected by up-front validation: nothing written, no restore
+        raise
     except BaseException as exc:
         if restore:
             _restore_after_abort(exc)
@@ -449,11 +435,7 @@ def roundtrip_batch(
 
 
 def restore_safe_setpoints() -> None:
-    """Push Automatik + EVCS 0 A and the neutral heat pump, enable and target SoC values.
-
-    Does not re-check Silent (caller already gated). The neutral values go out first: they
-    only need the publish ledger, so a hub error in the push does not leave them set.
-    """
+    """Publish the neutral values, then push the safe startup setpoints."""
     restore_neutral_setpoints()
     if ehal_live.is_ehal_network_backend():
         ehal_live._push_safe_setpoints_network()

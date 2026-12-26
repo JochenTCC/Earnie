@@ -1,9 +1,4 @@
-"""HA cumulative energy via push inbox for slot-Ist ΔkWh overlay (2.6.c / Binding P5e).
-
-Side channel only — does not extend EHAL telemetry. Readings use the same
-``{total[, total_neg]}`` shape as the Loxone VO-push reader so
-``overlay_counter_on_closed`` can reuse import / export.
-"""
+"""HA cumulative energy from the push inbox."""
 from __future__ import annotations
 
 import logging
@@ -29,10 +24,7 @@ ENERGY_OPTIONAL = (
 def parse_ha_energy_kwh(
     state: str, *, unit: str | None, field: str = FIELD_PV_ENERGY
 ) -> float:
-    """Parse an energy state string into kWh (Wh / kWh / MWh).
-
-    Kept for unit tests and Jinja-side documentation; live reads use the push inbox.
-    """
+    """Energy state string in kWh (from Wh / kWh / MWh); ``ValueError`` if not numeric."""
     text = str(state).strip().replace(",", ".")
     if text.lower() in ("", "unavailable", "unknown", "none"):
         raise ValueError(f"HA energy state is not numeric: {state!r}")
@@ -85,7 +77,7 @@ def read_plant_energy_readings(
     *,
     entities: dict[str, str] | None = None,
 ) -> dict[str, dict[str, float]]:
-    """Read PV / grid cumulative kWh from the push inbox; omit incomplete maps."""
+    """Cumulative PV / grid energy [kWh] from the push inbox; ``{}`` when the bindings are incomplete."""
     mapped = plant_energy_entity_ids(
         entities if entities is not None else adapter.cfg.entities
     )
@@ -106,7 +98,7 @@ def read_ha_plant_energy(
     *,
     get_adapter: Callable[[], Any] | None = None,
 ) -> dict[str, dict[str, float]] | None:
-    """Live HA plant energy for the power_interval_sampler side channel."""
+    """Cumulative HA plant energy [kWh]; None on another backend, on errors or without readings."""
     try:
         from integrations import ehal_live
 

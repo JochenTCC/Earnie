@@ -1,7 +1,4 @@
-"""Home Assistant adapter core: config, errors, constants and pure helpers.
-
-Split out of ``integrations.ha_adapter`` (public names are re-exported there).
-"""
+"""Home Assistant adapter core: config, errors, constants and helpers."""
 from __future__ import annotations
 
 import logging
@@ -12,11 +9,9 @@ from typing import Any
 from ehal.ess_fields import ess_field, is_plant_flat_ess_field, parse_ess_entity_scoped
 from integrations.ha_units import to_ehal
 
-# Keep the historic logger name so log filters keep working after the split.
 logger = logging.getLogger("integrations.ha_adapter")
 
-# Boolean/enum invert for fields where HA ON/high does not match EHAL polarity.
-# Modes: "ehal" (identity) or "invert" (flip 0↔1 / on↔off). Separate from numeric sign.
+# Modes: ehal (identity) or invert (0↔1, on↔off)
 BOOLEAN_INVERT_FIELDS = frozenset({"set_ess_source_select"})
 _NONNEG_TELEMETRY = frozenset(
     {
@@ -31,13 +26,10 @@ _NONNEG_TELEMETRY = frozenset(
 
 @dataclass
 class _HaWriteOutcome:
-    """Fehlfelder, Meldungen und übersprungene Felder eines Setpoint-Schreibvorgangs."""
-
     failed: list[str] = field(default_factory=list)
     messages: list[str] = field(default_factory=list)
     hub_status: str | None = None
     skipped: list[str] = field(default_factory=list)
-    # Never activated (not an incomplete mapping): nothing was written, no record.
     unconfigured: list[str] = field(default_factory=list)
 
 
@@ -48,15 +40,13 @@ class HaConfig:
     adapter_id: str
     entities: dict[str, str] = field(default_factory=dict)
     sign: dict[str, str] = field(default_factory=dict)
-    # Per-field boolean/enum polarity: "ehal" (default) or "invert" (0↔1).
+    # per field: ehal (default) or invert (0↔1)
     boolean_invert: dict[str, str] = field(default_factory=dict)
     timeout_sec: float = 10.0
     ha_ess_force: dict[str, Any] | None = None
-    # Binding P5e: push-only; ``transport`` kept for call-site compatibility (ignored).
     transport: str = "push"
     push_read_qids: dict[str, str] = field(default_factory=dict)
     setpoint_qids: dict[str, str] = field(default_factory=dict)
-    # Battery of the Live scenario: bare ESS kinds (``set_ess_mode``) belong to it only.
     live_battery_id: str = ""
 
     def battery_field(self, kind: str) -> str:
@@ -64,7 +54,7 @@ class HaConfig:
         if (
             not self.live_battery_id
             or kind in self.entities
-            or kind == "set_ess_source_select"  # a powerstation's field
+            or kind == "set_ess_source_select"
             or not is_plant_flat_ess_field(kind)
         ):
             return kind
@@ -114,11 +104,7 @@ def _parse_ha_number(state: str) -> float:
 
 
 def parse_ha_field_value(field_name: str, state: str, *, unit: str | None) -> float:
-    """Parse HA state for an EHAL field; convert entity unit → EHAL base unit.
-
-    Raises ``UnitMismatchError`` (a ``ValueError``) if the entity's unit belongs
-    to another physical quantity (e.g. kWh bound to a power field).
-    """
+    """HA state in the EHAL base unit; ``UnitMismatchError`` if the unit is of another quantity."""
     return to_ehal(field_name, _parse_ha_number(state), unit)
 
 

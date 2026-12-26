@@ -9,11 +9,7 @@ _BINARY_FALSE = frozenset({"off", "false", "home", "0", "no"})
 
 
 def parse_binary_value(raw) -> bool | None:
-    """Convert a live backend value to True/False; None on read/parse failure.
-
-    Accepts numeric 0/1 (Loxone/OpenEMS) and common HA state strings
-    (on/off, true/false, home/away), case-insensitive.
-    """
+    """Live value (number or on/off style text) → True/False; None when unreadable."""
     if raw is None:
         return None
     if isinstance(raw, bool):
@@ -26,7 +22,6 @@ def parse_binary_value(raw) -> bool | None:
     text = str(raw).strip()
     if not text:
         return None
-    # Strip trailing unit suffixes (e.g. Loxone "1.0").
     lowered = text.lower()
     if lowered in _BINARY_TRUE:
         return True
@@ -39,7 +34,7 @@ def parse_binary_value(raw) -> bool | None:
 
 
 def parse_text_value(raw) -> str | None:
-    """Normalize a Loxone text value; None on read failure."""
+    """Stripped text of a value; None for None or empty."""
     if raw is None:
         return None
     text = str(raw).strip()
@@ -47,7 +42,7 @@ def parse_text_value(raw) -> str | None:
 
 
 def parse_analog_value(raw) -> float | None:
-    """Convert a Loxone measurement to float; None on read/parse failure."""
+    """Finite float rounded to two decimals; None on read/parse failure."""
     if raw is None:
         return None
     try:

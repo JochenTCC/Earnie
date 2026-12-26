@@ -1,20 +1,7 @@
 """LAN discovery for smarthome backends (Loxone / Home Assistant / OpenEMS).
 
-Suggestions only — nothing here writes config or connects to a backend; callers
-(the Smarthome-Backend UI page) must get explicit user confirmation before
-persisting a result. See internal doc ``SB-Identification-Draft`` for the design
-and internal doc ``smarthome-backend-page`` for how this module is used.
-
-Passive methods (mDNS for Home Assistant, SSDP/UPnP for Loxone) are verified
-against real hardware (Home Assistant 2026.8, Loxone Miniserver-Gen2). The
-active OpenEMS port scan is unverified against a real OpenEMS Edge — its Felix
-console signature check is best-effort corroboration; both ports open already
-counts as a hit per the design draft.
-
-The proprietary Loxone UDP broadcast discovery (port 7070, used internally by
-Loxone Config) is intentionally NOT implemented: its wire format could not be
-reverse-engineered against a real Miniserver (no response to several plausible
-payloads), while SSDP was confirmed working and covers the same passive case.
+Suggestions only: nothing here writes config or connects to a backend.
+See internal doc ``SB-Identification-Draft`` and internal doc ``smarthome-backend-page``.
 """
 from __future__ import annotations
 
@@ -35,7 +22,6 @@ _SSDP_MULTICAST_ADDR = ("239.255.255.250", 1900)
 _OPENEMS_PORTS: tuple[int, ...] = (8080, 8085)
 _OPENEMS_FELIX_PATH = "/system/console"
 _LAN_SUBNET_ENV = "EARNIE_LAN_SUBNET"
-# Docker default bridge / swarm / HA hassio range sit in 172.16.0.0/12.
 _DOCKER_BRIDGE_OCTET1 = 172
 _DOCKER_BRIDGE_OCTET2_MIN = 16
 _DOCKER_BRIDGE_OCTET2_MAX = 31
@@ -53,13 +39,10 @@ class DiscoveredBackend:
     extra: dict = field(default_factory=dict)
 
 
-# --------------------------------------------------------------------------
-# Home Assistant — Supervisor proxy (add-on) then passive mDNS
-# --------------------------------------------------------------------------
+# --- Home Assistant
 
 
 def _ha_service_info_to_backend(info) -> DiscoveredBackend | None:
-    """Pure mapping from a zeroconf ``ServiceInfo`` (duck-typed) to a hit."""
     addresses = list(getattr(info, "addresses", None) or [])
     if not addresses:
         return None
@@ -141,9 +124,7 @@ def discover_home_assistant(*, timeout_sec: float = 4.0) -> list[DiscoveredBacke
     return list(by_host.values())
 
 
-# --------------------------------------------------------------------------
-# Loxone — passive SSDP/UPnP
-# --------------------------------------------------------------------------
+# --- Loxone SSDP
 
 _SSDP_REQUEST = (
     "M-SEARCH * HTTP/1.1\r\n"
@@ -156,7 +137,6 @@ _SSDP_REQUEST = (
 
 
 def _parse_ssdp_headers(raw: bytes) -> dict[str, str]:
-    """HTTP/1.1-style SSDP response → lower-cased header dict (status line dropped)."""
     headers: dict[str, str] = {}
     for line in raw.decode("utf-8", "replace").split("\r\n")[1:]:
         if ":" not in line:
@@ -167,7 +147,6 @@ def _parse_ssdp_headers(raw: bytes) -> dict[str, str]:
 
 
 def _ssdp_response_to_backend(host: str, headers: dict[str, str]) -> DiscoveredBackend | None:
-    """Pure classification: is this SSDP response a Loxone Miniserver?"""
     server = headers.get("server", "")
     if "loxone" not in server.lower():
         return None
@@ -190,13 +169,6 @@ def _ssdp_response_to_backend(host: str, headers: dict[str, str]) -> DiscoveredB
 
 
 def _bind_ssdp_socket(sock: socket.socket) -> str | None:
-    """Bind UDP socket to the LAN IPv4 so unicast SSDP replies are receivable.
-
-    On Windows an unbound datagram socket does not receive SSDP responses to an
-    M-SEARCH (verified live: 0 replies unbound vs. Miniserver hit when bound to
-    the local interface). ``0.0.0.0`` also fails to receive on Windows; use the
-    concrete local IPv4 from :func:`local_ipv4_address`.
-    """
     local_ip = local_ipv4_address()
     if not local_ip:
         return None
@@ -221,11 +193,10 @@ def _bind_ssdp_socket(sock: socket.socket) -> str | None:
 
 
 def discover_loxone(*, timeout_sec: float = 3.0) -> list[DiscoveredBackend]:
-    """SSDP M-SEARCH broadcast; Miniservers answer with a ``Loxone`` SERVER header."""
+    """Loxone Miniservers found on the LAN; empty when none or on a socket error."""
     import time
 
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    # Short recv timeout; overall window is ``deadline`` (same as OpenEMS-style loops).
     sock.settimeout(min(0.4, timeout_sec))
     sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 2)
     found: dict[str, DiscoveredBackend] = {}
@@ -250,13 +221,10 @@ def discover_loxone(*, timeout_sec: float = 3.0) -> list[DiscoveredBackend]:
     return list(found.values())
 
 
-# --------------------------------------------------------------------------
-# OpenEMS — active port scan (opt-in only)
-# --------------------------------------------------------------------------
+# --- OpenEMS port scan
 
 
 def _looks_like_felix_console(headers: dict[str, str], body: str) -> bool:
-    """Best-effort corroboration only — not verified against a real OpenEMS Edge."""
     www_auth = headers.get("www-authenticate", "")
     if "felix" in www_auth.lower():
         return True
@@ -307,7 +275,7 @@ def is_docker_bridge_ipv4(ip: str) -> bool:
 
 
 def local_ipv4_address() -> str | None:
-    """Best-effort local IPv4 via UDP routing trick (no packets sent)."""
+    """Best-effort local IPv4 address, or None."""
     probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
         probe.connect(("8.8.8.8", 80))
@@ -365,12 +333,7 @@ def is_bridge_network_without_lan_subnet() -> bool:
 
 
 def resolve_scan_hosts() -> list[str] | None:
-    """Hosts for an active LAN scan, or ``None`` when scanning would hit a Docker net.
-
-    Resolution order: ``EARNIE_LAN_SUBNET`` → Supervisor host IP (HA add-on) →
-    local ``/24`` when not a Docker-bridge address. ``None`` means the UI must
-    ask for a CIDR / IP instead of scanning blindly.
-    """
+    """Hosts for an active LAN scan; None in a Docker network without LAN subnet; [] without local IP."""
     from_env = parse_lan_subnet_cidr(configured_lan_subnet())
     if from_env:
         return hosts_from_ipv4_prefix(from_env)
@@ -392,15 +355,7 @@ def resolve_scan_hosts() -> list[str] | None:
 
 
 def local_ipv4_hosts_for_scan(*, subnet_size: int = 24) -> list[str]:
-    """Candidate hosts on the local /24 (home-LAN assumption, same as elsewhere in Earnie).
-
-    Determines the local IPv4 address without sending traffic (UDP "connect" to a
-    public IP only resolves routing, per the standard socket trick), then assumes a
-    /24 subnet. Excludes the network address, broadcast address and own IP.
-
-    Prefer :func:`resolve_scan_hosts` for discovery — this helper ignores
-    ``EARNIE_LAN_SUBNET`` and the Docker-bridge gate (kept for unit tests).
-    """
+    """Hosts of the local /24 without the own IP; [] without IP; other sizes raise."""
     if subnet_size != 24:
         raise ValueError("only /24 is supported for now")
     local_ip = local_ipv4_address()
@@ -415,11 +370,7 @@ def discover_openems(
     *,
     timeout_sec: float = 0.5,
 ) -> list[DiscoveredBackend]:
-    """Active TCP scan for ports 8080 (Felix)/8085 (UI websocket). Opt-in only.
-
-    ``hosts`` defaults to :func:`resolve_scan_hosts`. When that returns ``None``
-    (Docker bridge without ``EARNIE_LAN_SUBNET``), no scan runs.
-    """
+    """OpenEMS hits of a TCP scan (ports 8080/8085, opt-in); [] when there are no hosts to scan."""
     if hosts is not None:
         candidates = list(hosts)
     else:
@@ -457,9 +408,7 @@ def discover_openems(
     return found
 
 
-# --------------------------------------------------------------------------
-# Dispatch
-# --------------------------------------------------------------------------
+# --- Dispatch
 
 
 def scan_for_backends(
@@ -468,16 +417,7 @@ def scan_for_backends(
     only_kinds: Sequence[BackendKind] | None = None,
     timeout_sec: float | None = None,
 ) -> list[DiscoveredBackend]:
-    """Run the discovery methods implied by ``mode``, optionally filtered by kind.
-
-    - ``targeted``: only the kind(s) in ``only_kinds`` (from install-context
-      detection). Falls back to ``full_passive`` behaviour if ``only_kinds`` is
-      empty/omitted — there is nothing to target without it.
-    - ``full_passive``: mDNS (Home Assistant) + SSDP (Loxone). No network writes
-      beyond standard discovery broadcasts.
-    - ``full_active``: ``full_passive`` plus the OpenEMS port scan. Callers must
-      only reach this mode after explicit user consent (firewall/IDS risk).
-    """
+    """Hits for ``mode`` ``targeted``, ``full_passive`` or ``full_active`` (adds OpenEMS; needs consent)."""
     from runtime_store.shadow.hooks import assert_not_shadow_backend
 
     assert_not_shadow_backend("integration_scanner")

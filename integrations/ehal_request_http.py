@@ -1,4 +1,4 @@
-"""Minimal hub → Earnie HTTP (Request Optimize, status.json, telemetry push)."""
+"""Hub → Earnie HTTP: request optimize, status.json, telemetry push."""
 from __future__ import annotations
 
 import hmac
@@ -23,7 +23,6 @@ _STATUS_PATHS = frozenset(
         STATUS_PATH_CANONICAL,
     }
 )
-# Backend-neutral telemetry push.
 TELEMETRY_PREFIX = "/ehal/telemetry/"
 PUSH_TOKEN_ENV = "EARNIE_PUSH_TOKEN"
 PUSH_TOKEN_ENV_LEGACY = "EARNIE_PILOT_PUSH_TOKEN"
@@ -31,7 +30,7 @@ PUSH_TOKEN_HEADER = "X-Earnie-Token"
 
 
 def push_token() -> str:
-    """Prefer ``EARNIE_PUSH_TOKEN``; fall back to ``EARNIE_PILOT_PUSH_TOKEN``."""
+    """``EARNIE_PUSH_TOKEN``, else ``EARNIE_PILOT_PUSH_TOKEN``, else ``""``."""
     return str(
         os.getenv(PUSH_TOKEN_ENV) or os.getenv(PUSH_TOKEN_ENV_LEGACY) or ""
     ).strip()
@@ -102,8 +101,6 @@ class _LoxoneRequestHandler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:  # noqa: N802
         prefix_token, route = split_token_prefix(self.path)
         if prefix_token is not None:
-            # Token in the address (``http://host:8541/t/<token>``): only the telemetry
-            # endpoint is reachable this way.
             if match_telemetry_prefix(route) is not None:
                 self._handle_telemetry_push(route, prefix_token)
             else:
@@ -130,13 +127,6 @@ class _LoxoneRequestHandler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def _handle_telemetry_push(self, route: str, prefix_token: str | None) -> None:
-        """``GET /ehal/telemetry/<EHAL-ID>/<value>`` — pilot inbox (no control effect).
-
-        When ``EARNIE_PUSH_TOKEN`` (or legacy ``EARNIE_PILOT_PUSH_TOKEN``) is set, the token
-        must come in the ``X-Earnie-Token`` header, as a ``/t/<token>`` address prefix, or as
-        ``?t=`` query parameter (checked in this order; the first one present must match).
-        When unset, telemetry is accepted without a token (open LAN push).
-        """
         expected = push_token()
         parsed = urlparse(route)
         matched = match_telemetry_prefix(parsed.path)
@@ -164,7 +154,7 @@ class _LoxoneRequestHandler(BaseHTTPRequestHandler):
             self.send_response(204)
             self.end_headers()
             return
-        # bad_id / bad_raw → 400, full → 507; never echo the input back.
+        # bad_id / bad_raw → 400, full → 507
         self.send_error(507 if result == "full" else 400)
 
     def do_POST(self) -> None:  # noqa: N802
@@ -201,7 +191,7 @@ def start_ehal_request_http(
     *,
     host: str = "0.0.0.0",
 ) -> ThreadingHTTPServer:
-    """Start daemon HTTP listener; idempotent if already running on same port."""
+    """Start the listener thread or return the running one; None in Shadow mode."""
     from runtime_store.shadow.mode import is_shadow_mode
 
     if is_shadow_mode():
@@ -256,7 +246,6 @@ def _run_on_poll(on_poll: Callable[[], None] | None) -> None:
 
 
 def _clear_fired_event(ev: threading.Event, *, own_event: bool) -> None:
-    """Reset the fired Event: a caller-owned one directly, the global via its helper."""
     if own_event:
         ev.clear()
     else:
@@ -273,15 +262,7 @@ def wait_for_optimize_or_timeout(
     clock_fn: Callable[[], float] | None = None,
     stop_fn: Callable[[], bool] | None = None,
 ) -> bool:
-    """Sleep until timeout or optimize Event; return True if Event fired.
-
-    The wait runs against a monotonic deadline (``clock_fn``, default
-    ``time.monotonic``), so time spent in ``on_poll`` counts towards
-    ``total_wait_sec`` instead of extending the wait.
-
-    ``stop_fn`` (checked after each ``on_poll``) ends the wait early without the
-    Event; the result is then ``False`` and the caller knows why it stopped.
-    """
+    """Wait for timeout or optimize request; True on a request, False on timeout or ``stop_fn``."""
     import time
 
     sleep = sleep_fn or time.sleep
@@ -305,6 +286,5 @@ def wait_for_optimize_or_timeout(
         sleep(min(poll, remaining))
 
 
-# Binding Lx3 — legacy names
 start_loxone_request_http = start_ehal_request_http
 stop_loxone_request_http = stop_ehal_request_http

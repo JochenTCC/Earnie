@@ -1,8 +1,4 @@
-"""
-loxone_log_import.py – Einlesen historischer Loxone-CSV-Logs (nur Migration / Tests).
-
-Nicht für main.py oder profile_manager; nutzen: scripts/generate_cons_data.py.
-"""
+"""loxone_log_import.py – historische Loxone-CSV-Logs einlesen (nur Migration / Tests)."""
 from __future__ import annotations
 
 import os
@@ -20,11 +16,7 @@ def load_and_resample_csv(
     *,
     timezone_name: str,
 ) -> pd.Series:
-    """Lädt eine Loxone-CSV und aggregiert auf 1-Stunden-Mittelwerte.
-
-    ``timezone_name``: zone of the log's wall clock; an invalid zone fails loud (not swallowed
-    by the per-file warning below).
-    """
+    """Stundenreihe einer Loxone-CSV; leer bei fehlender oder defekter Datei, ungültige Zone wirft."""
     require_timezone(timezone_name)
     if not filepath or not os.path.exists(filepath):
         return pd.Series(dtype=float)
@@ -89,7 +81,7 @@ def build_flexible_consumer_dataframe(s_total: pd.Series) -> pd.DataFrame:
 
 
 def compute_baseload(df: pd.DataFrame) -> pd.DataFrame:
-    """Subtrahiert flexible Verbraucher von der Gesamtlast."""
+    """Ergänzt ``df`` in place um die Spalte BaseLoad (Gesamt ohne flexible Verbraucher, ≥ 0)."""
     flex_cols = [c["name"] for c in config.get_flexible_consumers()]
     if flex_cols:
         df["BaseLoad"] = df["Total"] - df[flex_cols].sum(axis=1)

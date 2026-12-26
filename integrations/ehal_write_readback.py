@@ -1,4 +1,4 @@
-"""Per-backend read-back of written probes (split from ehal_write_test)."""
+"""Read-back of written probes per backend."""
 from __future__ import annotations
 
 from integrations.ehal_write_test_ref import live
@@ -15,7 +15,6 @@ from integrations.ehal_write_probes import (
 
 
 def _read_back_ha(field: str) -> Any | None:
-    """HA is push-only (Binding P5e): read back from published status.json."""
     return _read_back_ha_push(field)
 
 
@@ -50,10 +49,6 @@ def _read_back_ha_push(field: str) -> Any | None:
 
 
 def _read_back_loxone(field: str) -> Any | None:
-    """Q7 callback-only: published ledger value once the Miniserver has fetched.
-
-    No Merker HTTP echo. True VO value-echo is deferred to 2.+1.
-    """
     from integrations.ehal_write import load_published_records, published_fetched_at
 
     if not published_fetched_at():
@@ -80,7 +75,6 @@ def _read_back_loxone(field: str) -> Any | None:
 
 
 def _coerce_evcs_mode_echo(raw: Any) -> str | None:
-    """Published ``set_evcs_mode`` code → mode name (``None`` for an unknown code)."""
     try:
         code = int(float(raw))
     except (TypeError, ValueError):
@@ -92,7 +86,6 @@ def _coerce_evcs_mode_echo(raw: Any) -> str | None:
 
 
 def _loxone_kw_echo(kind: str, numeric: float) -> float:
-    """Ledger stores the wire (kW) value from publish; probe compares in W."""
     from ehal.field_registry import apply_loxone_read, loxone_spec
 
     spec = loxone_spec(kind)

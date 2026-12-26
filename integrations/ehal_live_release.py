@@ -1,23 +1,4 @@
-"""Release of the published setpoints when nobody plans any more (Loxone and Home Assistant).
-
-Both hubs poll ``status.json`` and keep the last value, so a forced charge stays in place for
-as long as Earnie serves it. Two cases need a release while the daemon runs:
-
-- **Silent:** the user switched to Silent mode. The last setpoints are released once; on Home
-  Assistant ``status.json`` then serves the heartbeat only.
-- **No cycle:** no setpoints were dispatched for ``MAX_HOLD_SEC`` (e.g. no SoC, repeated
-  errors). The setpoints are released once; the next completed cycle takes over again.
-
-Released means: battery Automatik without forced power, limits at their maximum, no
-curtailment, heat pump in normal operation (the values of the HA package's watchdog,
-``MODE_FAIL_SAFE_VALUES``). EV setpoints, the enables and the battery's minimum SoC stay as
-they are: a charging EV goes on, and heating is not blocked. OpenEMS drops held setpoints by
-itself (``openems_setpoint_hold``).
-
-``release_not_renewed`` does the same for a battery that a completed cycle no longer controls
-(now ``read_only``, a binding removed, another battery in the Live scenario): released once, and
-taken out of ``status.json`` after the hub fetched it.
-"""
+"""Release of the published setpoints in Silent mode or without a planning cycle (Loxone, HA)."""
 from __future__ import annotations
 
 import json
@@ -35,10 +16,9 @@ from integrations.openems_setpoint_hold import MAX_HOLD_SEC
 logger = logging.getLogger("integrations.ehal_live")
 
 RELEASE_FILENAME = "setpoint_release.json"
-# A failed release is tried again after this time.
+# [s]
 RETRY_SEC = 60.0
-# Home Assistant polls every 10 s by default. The released values stay readable for at least
-# this long and this many polls before ``status.json`` drops them in Silent mode.
+# [s]
 SERVE_MIN_SEC = 60.0
 SERVE_MIN_POLLS = 4
 
@@ -71,7 +51,6 @@ def _marker_path() -> str:
 
 
 def _load_marker() -> dict[str, Any]:
-    """Last release; empty when there was none or the file is damaged (then release again)."""
     try:
         with open(_marker_path(), encoding="utf-8") as handle:
             data = json.load(handle)
@@ -94,15 +73,13 @@ def _save_marker(marker: dict[str, Any]) -> None:
 
 
 def _published_after(released_at: str) -> bool:
-    """Whether a setpoint was published after ``released_at`` (empty: any setpoint at all)."""
     from integrations.ehal_write import load_published_records
 
-    # Both stamps are UTC ISO texts of the same format.
     return any(rec["published_at"] > released_at for rec in load_published_records().values())
 
 
 class SetpointRelease:
-    """Decides when to release; ``tick`` runs in the signal thread, ``dispatching`` in the cycle."""
+    """Decides when the published setpoints are released."""
 
     def __init__(self, *, clock: Callable[[], float] = time.monotonic) -> None:
         self._clock = clock
@@ -158,7 +135,7 @@ class SetpointRelease:
         marker = _load_marker()
         released_at = marker.get("released_at", "")
         if not released_at or _published_after(released_at):
-            return True  # the release is still to come
+            return True
         if marker.get("delivered"):
             return False
         self._served += 1
@@ -169,7 +146,7 @@ class SetpointRelease:
 
 
 def release_setpoints(reason: str) -> None:
-    """Publish the safe values once for every setpoint that was published before."""
+    """Publish the safe battery, export, inverter and mode values for the setpoints published before."""
     from ehal.qualified_ids import field_kind
     from integrations.ehal_write import load_published
 
@@ -179,7 +156,6 @@ def release_setpoints(reason: str) -> None:
         reason,
     )
     published = load_published()
-    # The fixed values first: they need neither live limits nor a complete config.
     _release_modes(published)
     kinds = {field_kind(qid) for qid in published}
     if kinds & {*_LIMIT_KINDS, _EXPORT_KIND}:
@@ -198,7 +174,6 @@ def _release_modes(published: dict[str, float]) -> None:
     from optimizer.powerstation_writes import _physical_powerstation_ids
 
     invert = ha_boolean_invert() if live.is_ha_backend() else {}
-    # Idle powerstation: no charging (the value of every cycle without a plan for it).
     idle_charge = {
         ess_field(ps_id, "set_ess_charge_power_limit") for ps_id in _physical_powerstation_ids()
     }
@@ -211,7 +186,6 @@ def _release_modes(published: dict[str, float]) -> None:
 
 
 def _release_battery_limits(*, export: bool) -> None:
-    """House battery Automatik with its full limits, as the daemon start writes it."""
     from integrations.ehal_live_startup import StartupEssLimitsMissing
     from settings.ess_limits_resolve import apply_effective_ess_limits
 
@@ -227,7 +201,6 @@ def _release_battery_limits(*, export: bool) -> None:
         if error is not None:
             raise RuntimeError(f"ESS-Sollwerte nicht freigegeben: {error}")
         return
-    # Target SoC 99 as the optimizer's Automatik; 0 would ask to discharge to empty.
     live.write_huawei_modbus_states(
         0,
         0.0,
@@ -238,10 +211,7 @@ def _release_battery_limits(*, export: bool) -> None:
 
 
 def release_not_renewed(cycle_mark: str) -> None:
-    """Release battery setpoints this cycle did not write again, then drop them.
-
-    ``cycle_mark``: UTC ISO time at which the cycle began to write.
-    """
+    """Release and then drop battery setpoints not rewritten since ``cycle_mark`` (UTC ISO)."""
     from ehal.ess_fields import parse_ess_entity_scoped
     from integrations.ehal_write import (
         load_published_records,
@@ -257,7 +227,7 @@ def release_not_renewed(cycle_mark: str) -> None:
         if kind not in _LIMIT_KINDS or record["published_at"] >= cycle_mark:
             continue
         if battery_id in _physical_powerstation_ids():
-            continue  # written before the cycle mark, every cycle
+            continue
         if batteries is None:
             batteries = _batteries_by_id()
         neutral = _neutral_battery_value(kind, batteries.get(battery_id))
@@ -280,7 +250,6 @@ def _batteries_by_id() -> dict[str, dict]:
 
 
 def _neutral_battery_value(kind: str, battery: dict | None) -> float | None:
-    """Value that releases ``kind``; ``None`` for a limit of a battery that no longer exists."""
     from ehal.field_registry import require_loxone_write
 
     if kind in ("set_ess_mode", "set_ess_active_power"):
@@ -293,5 +262,4 @@ def _neutral_battery_value(kind: str, battery: dict | None) -> float | None:
     return max_w if live.is_ha_backend() else float(require_loxone_write(kind, max_w))
 
 
-# One instance per process: the cycle, the signal thread and the HTTP server share it.
 RELEASE = SetpointRelease()

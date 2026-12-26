@@ -76,7 +76,6 @@ def _values_match(expected: float, actual: float, tolerance: float) -> bool:
 
 
 def _restore_via_publish(io_name: str, expected_value: float) -> bool:
-    """Re-publish setpoint (2.7.q Q5); no hub HTTP restore."""
     from integrations.ehal_debug_mapping import build_loxone_setpoint_io_index
     from integrations.loxone_writes import _publish_setpoint_traced
 
@@ -94,10 +93,7 @@ def _restore_via_publish(io_name: str, expected_value: float) -> bool:
 def verify_and_restore_loxone_states(
     expected: dict[str, float],
 ) -> list[LoxoneMismatch]:
-    """Compare Soll to the publish ledger + Miniserver callback (Q7).
-
-    No hub HTTP reads. Missing callback or ledger drift → re-publish.
-    """
+    """Compare expected values with the publish ledger, re-publish drift; returns the mismatches."""
     from integrations.ehal_write import load_published_records, published_fetched_at
 
     mismatches: list[LoxoneMismatch] = []
@@ -151,7 +147,6 @@ def verify_and_restore_loxone_states(
 
 
 def _qualified_id_for_watchdog_key(io_name: str) -> str:
-    """Map a loxone_sent key (hub address or qualified ID) to the publish ledger ID."""
     from integrations.ehal_debug_mapping import build_loxone_setpoint_io_index
 
     field = str(build_loxone_setpoint_io_index().get(io_name) or "").strip()

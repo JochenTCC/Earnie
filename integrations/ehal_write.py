@@ -1,9 +1,4 @@
-"""Publish EHAL write setpoints into the status.json ledger (2.7.q Q5).
-
-``write_field`` records ``(qualified_id, value, published_at)`` only — it does not
-call ``/dev/sps/io``. Loud Loxone writes use this ledger; the Miniserver VI polls
-``status.json`` (push-only after Q5 cutover).
-"""
+"""Ledger of the EHAL setpoints published in status.json."""
 from __future__ import annotations
 
 import json
@@ -23,7 +18,6 @@ PUBLISH_FILENAME = "ehal_published.json"
 _lock = threading.Lock()
 _published: dict[str, dict[str, Any]] = {}
 _loaded = False
-# mtime of ``ehal_published.json`` as last merged / written by this process.
 _disk_mtime_ns: int | None = None
 
 
@@ -81,7 +75,6 @@ def _load_from_disk() -> dict[str, dict[str, Any]]:
 
 
 def _sync_from_disk_unlocked() -> None:
-    """Merge entries another process wrote (UI Schreibtest vs. daemon ``status.json``)."""
     global _disk_mtime_ns
     path = _publish_path()
     try:
@@ -98,7 +91,6 @@ def _sync_from_disk_unlocked() -> None:
 
 
 def _ensure_loaded() -> None:
-    """Load the ledger once and pick up later changes written by other processes."""
     global _loaded
     with _lock:
         _sync_from_disk_unlocked()
@@ -139,7 +131,7 @@ def _persist_unlocked() -> None:
 
 
 def write_field(qualified_id: str, value: float) -> PublishRecord:
-    """Publish a setpoint into the status snapshot ledger (no Merker HTTP)."""
+    """Publish a setpoint into the status.json ledger; ``published`` False for an empty id."""
     qid = str(qualified_id or "").strip()
     published_at = datetime.now(timezone.utc).isoformat()
     if not qid:
@@ -191,10 +183,7 @@ def load_published_records() -> dict[str, dict[str, Any]]:
 
 
 def published_fetched_at() -> str | None:
-    """Last hub fetch of ``status.json`` (``status_json_ts``), or ``None``.
-
-    A heartbeat push alone is no proof that the setpoints were polled.
-    """
+    """Time of the last hub fetch of ``status.json``, or None."""
     from runtime_store.loxone_callback_status import load_loxone_callback_status
 
     status = load_loxone_callback_status()

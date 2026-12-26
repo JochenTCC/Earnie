@@ -1,11 +1,12 @@
 """Loxone write helpers: setpoints, ESS, flexible consumer outputs.
 
-Import facade: the ESS C1 setpoint math lives in ``integrations.loxone_ess_setpoints``
-and the flexible consumer output values in ``integrations.loxone_flex_outputs``; both
-are re-exported here. Publishing (``_publish_setpoint_traced``) and the send paths stay
-in this module, so patches on ``integrations.loxone_writes.<name>`` reach them. A name that
-moved to a sibling is looked up there: patch it in the sibling (see
-``.claude/rules/import-facades.md``).
+Import facade of ``loxone_ess_setpoints`` and ``loxone_flex_outputs``. Patch points here:
+``_publish_setpoint_traced``, ``send_huawei_modbus_states``, ``send_flexible_consumer_states``,
+``send_flexible_consumer_enables``, ``build_sent_loxone_snapshot``, ``write_inv_ac_power_limits``,
+``map_ess_setpoints``, ``ess_target_soc_percent``, ``_effective_consumer_power_kw``,
+``ess_c1_kind_values``, ``_ess_battery_params``, ``_ess_c1_exchange_field``,
+``_export_cap_marker_and_value``, ``_write_flexible_consumer_output``; calls within a sibling:
+patch the sibling.
 """
 from __future__ import annotations
 
@@ -70,7 +71,6 @@ def _publish_setpoint_traced(
     *,
     io_name: str = "",
 ) -> LoxoneWriteRecord:
-    """Publish a setpoint into the status.json ledger (2.7.q Q5; no Merker HTTP)."""
     from integrations.ehal_write import write_field
     from runtime_store.shadow.hooks import block_write_if_shadow
 
@@ -104,7 +104,6 @@ def _publish_setpoint_traced(
 
 
 def _flex_output_marker_kinds(consumer: dict) -> tuple[tuple[str, str], ...]:
-    """(Merker, field kind) of a consumer's flex/EV outputs, in match priority order."""
     return (
         (marker_set_evcs_max_current(consumer), "set_evcs_max_current"),
         (marker_set_evcs_mode(consumer), "set_evcs_mode"),
@@ -116,7 +115,6 @@ def _flex_output_marker_kinds(consumer: dict) -> tuple[tuple[str, str], ...]:
 
 
 def _flex_output_kind(name: str, marker_kinds: tuple[tuple[str, str], ...]) -> str:
-    """Field kind of the first non-empty Merker equal to ``name``; ``""`` if none."""
     for marker, kind in marker_kinds:
         if marker and name == marker:
             return kind
@@ -129,10 +127,6 @@ def _publish_flexible_consumer_outputs(
     *,
     kinds: frozenset[str] | None = None,
 ) -> list[LoxoneWriteRecord]:
-    """Publish qualified IDs for flex/EV outputs (2.7.q Q5 push-only).
-
-    ``kinds`` restricts the publish to those field kinds (``None`` = all).
-    """
     from ehal.qualified_ids import qualified_consumer_id
     from integrations.ehal_debug_mapping import _consumer_type_for_qualified_id
 
@@ -169,7 +163,6 @@ def _write_flexible_consumer_output(
     heat_forced_charge: frozenset[str] | None = None,
     room_offsets: dict[str, float] | None = None,
 ) -> list[LoxoneWriteRecord]:
-    """Publishes Freigabe/Strom-Sollwert/Modus via status.json and/or snapshot."""
     values = _flexible_consumer_output_values(
         consumer,
         consumer_powers,
@@ -190,7 +183,6 @@ def _write_flexible_consumer_output(
 
 
 def _ess_snapshot_send_value(kind: str, value: float | None) -> float | None:
-    """Ledger value of one ESS C1 kind; ``None`` = not sent (active power sends 0.0)."""
     if value is not None:
         return float(value)
     if kind == "set_ess_active_power":
@@ -210,11 +202,7 @@ def build_sent_loxone_snapshot(
     automatik_discharge_cap_kw: float | None = None,
     battery_params: dict | None = None,
 ) -> dict[str, float]:
-    """Alle an Loxone gesendeten Steuerwerte: Merkername → Zahl.
-
-    ``battery_params``: same effective params as ``send_huawei_modbus_states`` got in
-    this cycle, so the ledger matches what was sent (see ``_ess_battery_params``).
-    """
+    """Alle Steuerwerte dieses Zyklus als ``{Merkername oder ID: Zahl}``, ohne zu senden."""
     battery_params = _ess_battery_params(battery_params, config)
     contexts = charging_contexts or {}
     snapshot: dict[str, float] = {}
@@ -240,8 +228,6 @@ def build_sent_loxone_snapshot(
         ) or wired
         snapshot[key] = send_value
 
-    # Same gate as send_huawei_modbus_states: read_only (no ESS values) sends no
-    # export cap either, so the ledger must not expect one.
     if kind_values and export_cap_kw is not _OMIT_EXPORT_CAP:
         export = _export_cap_marker_and_value(export_cap_kw)
         if export is not None:
@@ -264,11 +250,7 @@ def send_huawei_modbus_states(
     automatik_discharge_cap_kw: float | None = None,
     battery_params: dict | None = None,
 ) -> list[LoxoneWriteRecord]:
-    """Übersetzt Optimierungsmodi und schreibt ESS-Steuerwerte (Design C1) an Loxone.
-
-    ``battery_params``: the effective params the plan used (live limits applied);
-    ``None`` uses the house config limits (see ``_ess_battery_params``).
-    """
+    """Schreibt die ESS-Steuerwerte und gibt die Schreib-Records zurück; [] bei read-only."""
     from integrations import loxone_client as lc
 
     battery_params = _ess_battery_params(battery_params, lc.config)
@@ -312,7 +294,6 @@ def send_huawei_modbus_states(
 def _publish_ess_c1_setpoints(
     kind_values: tuple[tuple[str, float | None], ...],
 ) -> list[LoxoneWriteRecord]:
-    """Publish each wired ESS setpoint (kind, value) into the status.json ledger."""
     from house_config.ess_bindings import resolve_primary_ess_binding
     from integrations.ehal_debug_mapping import (
         build_loxone_setpoint_io_index,
@@ -329,7 +310,6 @@ def _publish_ess_c1_setpoints(
         if not wired:
             continue
         if value is None:
-            # Sticky VI: still refresh Sollleistung with 0 under Automatik/Entladesperre.
             if kind != "set_ess_active_power" or not active_wired:
                 continue
             send_value = 0.0
@@ -343,13 +323,12 @@ def _publish_ess_c1_setpoints(
                 "ESS C1: no EHAL field for binding %s — skip publish", wired
             )
             continue
-        # Trace/Live-Schreiben key = exchange id (entity-scoped when batteries exist).
         records.append(_publish_setpoint_traced(field, send_value, io_name=field))
     return records
 
 
 def write_inv_ac_power_limits(fields_w: dict[str, float]) -> list[LoxoneWriteRecord]:
-    """Publish ``inv.{id}.set_inv_ac_power_limit`` (EHAL W → Loxone kW) to status.json."""
+    """Publish ``inv.{id}.set_inv_ac_power_limit`` [EHAL W → Loxone kW]; returns the write records."""
     from ehal.field_registry import require_loxone_write
     from ehal.inverter_fields import inv_field_kind
 
@@ -372,12 +351,7 @@ def send_flexible_consumer_states(
     heat_forced_charge: frozenset[str] | None = None,
     room_offsets: dict[str, float] | None = None,
 ) -> list[LoxoneWriteRecord]:
-    """Sendet Freigabe (0/1), set_evcs_max_current (A) und set_evcs_mode an Loxone.
-
-    ``heat_storage_targets``: store charge target per heat pump (HeatControl P3); ``None``
-    writes no target, a missing heat pump in the dict gets 0 (no target). ``room_offsets``:
-    room offset per heat pump (HeatControl P6), same rule (missing = 0 K).
-    """
+    """Sendet Freigabe (0/1), Strom [A], Modus und Wärme-Sollwerte; gibt die Schreib-Records zurück."""
     contexts = charging_contexts or {}
     records: list[LoxoneWriteRecord] = []
     for consumer in config.get_flexible_consumers(optimizer_only=True):
@@ -406,13 +380,7 @@ def send_flexible_consumer_enables(
     heat_forced_charge: frozenset[str] | None = None,
     room_offsets: dict[str, float] | None = None,
 ) -> list[LoxoneWriteRecord]:
-    """Publish only the flex ``set_enable`` (heat pump, pool, generic consumers), the
-    heat pump's ``set_sg_ready_state`` (HeatControl P2) and its store charge target (P3).
-
-    For the HA backend: the EV current is written through the EVCS adapter
-    (``ehal_live.write_evcs_max_current_from_consumers``), so it is not published a
-    second time here.
-    """
+    """Publish only enables, SG-ready state and heat targets of flex consumers (no EV current)."""
     contexts = charging_contexts or {}
     records: list[LoxoneWriteRecord] = []
     for consumer in config.get_flexible_consumers(optimizer_only=True):

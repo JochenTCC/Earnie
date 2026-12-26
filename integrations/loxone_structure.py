@@ -1,8 +1,7 @@
-"""Miniserver structure scan for Loxone → EHAL mapping (2.4.f / 2.4.n).
+"""Miniserver structure scan for Loxone → EHAL mapping (LoxAPP3, name probe, MCP 17.1).
 
-Research mode (default): LoxAPP3 + candidate-name presence against LoxAPP3
-(source id ``http_probe``) + optional MCP 17.1, then compare results.
-A single preferred source may be selected later once lab data decides the winner.
+Import facade of ``loxone_mcp_probe`` and ``loxone_mcp_transport``. Patch points here:
+``requests``, ``obtain_access_token``, ``_resolve_mcp_broad_controls``.
 """
 from __future__ import annotations
 
@@ -262,7 +261,6 @@ def _http_probe_candidate_names(
     *,
     extra_names: list[str] | None = None,
 ) -> list[str]:
-    """Device-map Earnie_* names, configured bindings, plus optional LoxAPP3 Earnie_*."""
     from integrations.loxone_greenfield_import import (
         device_map_marker_names,
         load_device_map,
@@ -303,10 +301,7 @@ def probe_http_markers(
     timeout_sec: float = 15.0,
     loxapp3_doc: dict[str, Any] | None = None,
 ) -> StructureScanResult:
-    """Classify known Merker names against LoxAPP3 control names (no Merker HTTP).
-
-    Source id stays ``http_probe`` for UI compare; presence is LoxAPP3 membership.
-    """
+    """Which known Merker names exist in LoxAPP3 (source ``http_probe``); errors are in the result."""
     from integrations.loxone_greenfield_import import probe_marker_names
 
     names = _http_probe_candidate_names(configured_names, extra_names=extra_names)
@@ -357,7 +352,6 @@ def probe_http_markers(
 def _scan_loxapp3_variant(
     *, host: str, username: str, password: str, timeout_sec: float
 ) -> tuple[StructureScanResult, dict[str, Any] | None]:
-    """LoxAPP3.json variant and the parsed document (None when the fetch failed)."""
     try:
         loxapp3_doc = fetch_loxapp3_json(
             host=host,
@@ -450,12 +444,7 @@ def scan_structure(
     sources: tuple[str, ...] | None = None,
     selected_source: str = SOURCE_UNION,
 ) -> StructureCompareResult:
-    """Probe structure sources and return a comparison (default: all variants).
-
-    Default variants: LoxAPP3.json, candidate presence against that file
-    (source id ``http_probe``), and optional MCP 17.1. ``selected_source`` only
-    affects which item set feeds mapping dropdowns (``union`` = merge all names).
-    """
+    """Probe the structure sources (default: all) and return their comparison."""
     from runtime_store.shadow.hooks import assert_not_shadow_backend
 
     assert_not_shadow_backend("loxone_structure.scan_structure")
@@ -523,7 +512,6 @@ def _safe_loxapp3(
         )
 
 
-# Re-Exports für API-Stabilität
 __all__ = [
     "ALL_SOURCES",
     "LoxoneStructureError",

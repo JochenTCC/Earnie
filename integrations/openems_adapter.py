@@ -36,8 +36,7 @@ class OpenemsConfig:
     password: str
     adapter_id: str
     ess_component: str = "ess0"
-    # One row per charger: (Kennung in ``evcs.<Kennung>.*``, component, write channel),
-    # from the wallbox binding ``set_evcs_max_current`` = ``<component>/<channel>``.
+    # per charger: (Kennung in evcs.<Kennung>.*, component, write channel)
     evcs_channels: tuple[tuple[str, str, str], ...] = ()
     timeout_sec: float = 10.0
 
@@ -50,8 +49,6 @@ class OpenemsHttpError(RuntimeError):
 
 @dataclass
 class _OpenemsWriteOutcome:
-    """Fehlfelder und Meldungen eines Setpoint-Schreibvorgangs."""
-
     failed: list[str] = field(default_factory=list)
     messages: list[str] = field(default_factory=list)
     hub_status: str | None = None
@@ -69,19 +66,12 @@ def _utc_ts() -> str:
 
 
 def openems_grid_to_ehal_w(openems_grid_w: float) -> float:
-    """OpenEMS ``_sum/GridActivePower``: + = buy-from-grid, − = sell-to-grid.
-
-    EHAL uses the same convention (+ = import), so the role ``openems`` block keeps the sign.
-    """
+    """OpenEMS grid power → EHAL [W], + = import in both."""
     return openems_read_to_ehal("sens_grid_power_active", openems_grid_w)
 
 
 def openems_read_to_ehal(field: str, raw: float) -> float:
-    """Convert a read OpenEMS channel value with the role ``openems`` block of ``field``.
-
-    Sign and lower bound live in ``share/ehal/roles/*.json``, never in the adapter; a field
-    without a block is a programming error and raises.
-    """
+    """Read channel value → EHAL value of ``field``; a field without OpenEMS conversion raises."""
     from ehal.field_registry import apply_openems_read, openems_spec
 
     spec = openems_spec(field)
@@ -91,12 +81,6 @@ def openems_read_to_ehal(field: str, raw: float) -> float:
 
 
 def _check_plant_ess_power(value_w: float, batteries: list[dict]) -> None:
-    """Bound the plant ESS power by the batteries behind it (same rule as the HA push).
-
-    OpenEMS reports one ESS component for the plant, so the reference is the sum of the
-    grid-tied house batteries. Without a configured power for every battery nothing is
-    checked (no reference to bound by).
-    """
     from integrations.power_plausibility import (
         ImplausiblePowerError,
         battery_reference_kw,
@@ -118,14 +102,14 @@ def _check_plant_ess_power(value_w: float, batteries: list[dict]) -> None:
 
 
 def ehal_charge_limit_to_openems(charge_limit_w: float) -> float:
-    """EHAL charge magnitude (W) → SetActivePowerGreaterOrEquals value."""
+    """Charge limit [W, magnitude] → SetActivePowerGreaterOrEquals value."""
     from ehal.field_registry import require_openems_write
 
     return require_openems_write("set_ess_charge_power_limit", float(charge_limit_w))
 
 
 def ehal_discharge_limit_to_openems(discharge_limit_w: float) -> float:
-    """EHAL discharge magnitude (W) → SetActivePowerLessOrEquals value."""
+    """Discharge limit [W, magnitude] → SetActivePowerLessOrEquals value."""
     from ehal.field_registry import require_openems_write
 
     return require_openems_write(
@@ -138,7 +122,6 @@ def evcs_amps_to_watts(amps: float, *, voltage_v: float, phases: int) -> float:
 
 
 def _components_inverters() -> list:
-    """``inverters`` of the components document; empty without a path or on a load error."""
     try:
         from house_config.components_store import load_components_document
         from runtime_store.persist_paths import resolve_components_json_path
@@ -154,7 +137,6 @@ def _components_inverters() -> list:
 
 
 def _split_channel_address(addr: str) -> tuple[str, str] | None:
-    """``component/channel`` → stripped parts; ``None`` without both."""
     if not addr or "/" not in addr:
         return None
     component, channel = addr.split("/", 1)
@@ -166,7 +148,6 @@ def _split_channel_address(addr: str) -> tuple[str, str] | None:
 
 
 def _openems_inv_limit_channels() -> dict[str, tuple[str, str]]:
-    """``inv.{id}.set_inv_ac_power_limit`` → (component, channel) from components."""
     from ehal.inverter_fields import binding_address, inv_field
 
     out: dict[str, tuple[str, str]] = {}
@@ -187,10 +168,8 @@ def _openems_inv_limit_channels() -> dict[str, tuple[str, str]]:
     return out
 
 
-# ESS setpoint fields without an OpenEMS channel (see ``_report_unwired_ess_fields``).
 _OPENEMS_SKIPPED_ESS_FIELDS = ("set_grid_export_power_limit",)
 _OPENEMS_UNCONFIGURED_ESS_FIELDS = ("set_ess_target_soc", "set_ess_min_soc")
-# Live-trace reason for skipped ESS fields (German: shown in the UI).
 _OPENEMS_SKIPPED_ESS_MESSAGES = {
     "set_grid_export_power_limit": (
         "Übersprungen: kein OpenEMS-Kanal für die Einspeisegrenze angebunden "
@@ -216,19 +195,12 @@ class OpenemsAdapter:
         self._hold = SetpointHold()
         self._auth = HTTPBasicAuth(cfg.username, cfg.password)
         self._base = cfg.base_url.rstrip("/")
-        # One kept-alive connection instead of one per value: the Edge accepts only about 10
-        # new connections per 5 s and lets the next one wait (measured with 2026.12.0). It
-        # also serves at most 5 at a time, so each adapter keeps only one open.
         self._session = requests.Session()
         for scheme in ("http://", "https://"):
             self._session.mount(scheme, HTTPAdapter(pool_connections=1, pool_maxsize=1))
 
     @staticmethod
     def _send(method: Callable[..., requests.Response], url: str, **kwargs: Any):
-        """One request; a second try when the Edge had closed the idle connection.
-
-        Reads and setpoints may be sent twice. Timeouts and refused connections raise.
-        """
         try:
             return method(url, **kwargs)
         except requests.ConnectionError as exc:
@@ -308,18 +280,12 @@ class OpenemsAdapter:
         """Write one channel; a value OpenEMS accepted is repeated until it is replaced."""
         target = (component, channel)
         with self._hold.lock:
-            # A failed write must not leave the value of the previous plan in the repeat.
             self._hold.drop(target)
             if self._post_channel(component, channel, value):
                 self._hold.note(target, value)
 
     def refresh_setpoints(self) -> int:
-        """Send the held setpoints again (signal thread); returns how many were sent.
-
-        OpenEMS drops a REST setpoint after ``apiTimeout``. Raises the first error after
-        trying the others; without any answer from the Edge it stops at once, so a cycle
-        waits for one HTTP timeout at most. Failed values stay held for the next repeat.
-        """
+        """Send the held setpoints again; returns the number sent, raises the first write error."""
         sent = 0
         first_error: OpenemsHttpError | None = None
         with self._hold.lock:
@@ -343,11 +309,7 @@ class OpenemsAdapter:
         return self._hold.mark()
 
     def withdraw_not_renewed(self, mark: int, *, keep_chargers: Collection[str] = ()) -> None:
-        """Take back every held value the cycle since ``mark`` did not write again.
-
-        The plan no longer covers it (battery now read-only, binding removed), so the repeat
-        must not go on. ``keep_chargers``: wallboxes someone else controls (test charge).
-        """
+        """Withdraw held values not written since ``mark``, except those of ``keep_chargers``."""
         keep = {self._evcs_channels[c] for c in keep_chargers if c in self._evcs_channels}
         with self._hold.lock:
             for target in self._hold.not_written_since(mark):
@@ -362,7 +324,6 @@ class OpenemsAdapter:
                 self._withdraw(target)
 
     def _withdraw(self, target: tuple[str, str]) -> None:
-        """Stop repeating one held value and clear it in OpenEMS at once (``null``)."""
         if not self._hold.drop(target):
             return
         try:
@@ -376,17 +337,11 @@ class OpenemsAdapter:
             )
 
     def _release_omitted_ess_values(self, doc: dict[str, Any]) -> None:
-        """Take back held ESS values the new setpoint omits (Automatik: the active power).
-
-        Left alone, the last repeat keeps the old value for up to ``apiTimeout``, and an old
-        ``SetActivePowerEquals`` wins over the new limits. ``null`` withdraws it at once.
-        """
         for field_name, channel in _ESS_WRITE_CHANNELS.items():
             if field_name not in doc:
                 self._withdraw((self.cfg.ess_component, channel))
 
     def _post_channel(self, component: str, channel: str, value: float | None) -> bool:
-        """POST one value (``None`` withdraws it); ``False`` when Shadow blocked it."""
         from runtime_store.shadow.hooks import block_write_if_shadow
 
         target = f"{component}/{channel}"
@@ -417,7 +372,7 @@ class OpenemsAdapter:
         return True
 
     def read_ess_soc_pct(self) -> float | None:
-        """Primary ESS SoC from OpenEMS channels (not on plant telemetry doc)."""
+        """SoC [%] of the ESS component, else of ``_sum``; None when both are missing."""
         soc = self.read_channel(self.cfg.ess_component, "Soc")
         if soc is None:
             soc = self.read_channel("_sum", "EssSoc")
@@ -430,8 +385,6 @@ class OpenemsAdapter:
             raise OpenemsHttpError("OpenEMS telemetry missing required channel value(s)")
 
         grid_w = openems_grid_to_ehal_w(grid_raw)
-        # Plant AC PV from _sum (already AC); not a telemetry document field. Converted with
-        # the pv role block (lower bound 0: a standby draw is no negative production).
         plant_pv_w = openems_read_to_ehal("sens_pv_production_active", pv_raw)
         doc: dict[str, Any] = {
             "schema_version": EHAL_SCHEMA_VERSION,
@@ -449,13 +402,11 @@ class OpenemsAdapter:
         }
         silent = sorted(c for c, power in evcs_powers.items() if power is None)
         if evcs_powers and not silent:
-            # Plant total of all chargers (one component per wallbox).
             doc["sens_evcs_active_power"] = sum(
                 openems_read_to_ehal("sens_evcs_active_power", power)
                 for power in evcs_powers.values()
             )
         elif len(silent) < len(evcs_powers):
-            # A silent charger is no 0 W charger: leave the plant total missing.
             logger.warning(
                 "OpenEMS charger power missing adapter_id=%s components=%s: "
                 "sens_evcs_active_power not reported",
@@ -511,7 +462,6 @@ class OpenemsAdapter:
         raw: dict[str, Any],
         exc: EhalValidationError,
     ) -> EhalWriteError:
-        """Write-Error für ein Setpoint-Dokument, das die Validierung nicht besteht."""
         known = [
             k
             for k in (
@@ -531,8 +481,6 @@ class OpenemsAdapter:
             retryable=False,
         )
 
-    # ESS-path fields OpenEMS has no channel for. Class-level immutable defaults; the
-    # ESS write rebinds them per instance (``__init__`` stays untouched).
     _last_unconfigured: tuple[str, ...] = ()
     _warned_unwired: frozenset[str] = frozenset()
 
@@ -549,13 +497,6 @@ class OpenemsAdapter:
         return list(self._last_unconfigured)
 
     def _report_unwired_ess_fields(self, doc: dict[str, Any]) -> None:
-        """Report ESS fields without an OpenEMS channel instead of dropping them silently.
-
-        ``set_grid_export_power_limit``: skipped (trace row "Übersprungen") — the plan
-        assumes a feed-in cap that nothing on OpenEMS enforces. ``set_ess_target_soc``:
-        unconfigured (no row) — ignoring it is documented Design C1 behaviour.
-        ``set_ess_mode`` stays out of both: Design C1 encodes it in active power + limits.
-        """
         skipped = [f for f in _OPENEMS_SKIPPED_ESS_FIELDS if f in doc]
         unconfigured = [f for f in _OPENEMS_UNCONFIGURED_ESS_FIELDS if f in doc]
         self._last_skipped = skipped
@@ -581,11 +522,6 @@ class OpenemsAdapter:
         doc: dict[str, Any],
         outcome: _OpenemsWriteOutcome,
     ) -> None:
-        """Design C1: active_power → Equals; limits → Greater/Less; set_ess_mode ignored.
-
-        Fields without an OpenEMS channel are reported via
-        :meth:`_report_unwired_ess_fields` (skipped / unconfigured), never as written.
-        """
         self._report_unwired_ess_fields(doc)
         if "set_ess_active_power" in doc and self._supports_ess_write:
             ok, status, msg = self._try_ess_write(
@@ -625,11 +561,7 @@ class OpenemsAdapter:
         voltage_v: float,
         phases: int,
     ) -> EhalWriteError | None:
-        """EVCS current limit as active power on this charger's component.
-
-        A failed write is reported for this charger only and retried on the next
-        cycle. ``set_evcs_mode`` has no channel.
-        """
+        """Write the current limit of one charger as power [W]; None on success or nothing to write."""
         raw = dict(setpoint)
         try:
             doc = validate_setpoint(raw)
@@ -659,10 +591,7 @@ class OpenemsAdapter:
         self,
         setpoint: EhalSetpoint | dict[str, Any],
     ) -> EhalWriteError | None:
-        """Write ESS setpoints; on failure return write_error (retried next cycle).
-
-        Charger setpoints go through :meth:`write_evcs_setpoints`.
-        """
+        """Write ESS setpoints; None on success, else the write error. EVCS setpoints raise."""
         raw = dict(setpoint)
         try:
             doc = validate_setpoint(raw)
@@ -700,7 +629,6 @@ class OpenemsAdapter:
 
         outcome = _OpenemsWriteOutcome()
         self._last_skipped = []
-        # Refresh channel map each write (bindings may change without adapter rebuild).
         self._inv_limit_channels = _openems_inv_limit_channels()
         self._supports_inv_power_limit = bool(self._inv_limit_channels)
 
@@ -744,13 +672,6 @@ class OpenemsAdapter:
         return f"{self._base}/rest/channel/{comp}/{chan}"
 
     def _ess_battery_power_w(self) -> float | None:
-        """Battery power (``+`` = discharge).
-
-        On a hybrid inverter ``ActivePower`` of the ESS is the AC output of PV and battery
-        together; the battery alone is ``DcDischargePower``. Only a hybrid ESS has that
-        channel (HTTP 404 otherwise). Any other failure raises: falling back to
-        ``ActivePower`` would count the PV twice in the house load.
-        """
         try:
             return self.read_channel(self.cfg.ess_component, "DcDischargePower")
         except OpenemsHttpError as exc:
@@ -808,8 +729,6 @@ class OpenemsAdapter:
         hub_status: str | None,
         retryable: bool,
     ) -> EhalWriteError:
-        # Capabilities stay as configured: a failed write is reported on every cycle
-        # and retried on the next one instead of disabling control for the process.
         payload: dict[str, Any] = {
             "schema_version": EHAL_SCHEMA_VERSION,
             "ts": _utc_ts(),

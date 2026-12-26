@@ -1,4 +1,4 @@
-"""Probe selection, clamping and write dispatch (split from ehal_write_test)."""
+"""Probe selection, clamping and write dispatch of the EHAL write test."""
 from __future__ import annotations
 
 from integrations.ehal_write_test_ref import live
@@ -24,11 +24,7 @@ from integrations.ehal_write_test_soft_fields import heat_setpoint_kind
 
 
 class WriteTestBatchError(ValueError):
-    """The probe batch is invalid (unknown charger, unbound flex field).
-
-    Raised by the up-front validation in ``_dispatch_probe_writes`` before anything is
-    written, so callers know no restore is needed.
-    """
+    """The probe batch is invalid (unknown charger, unbound flex field)."""
 
 
 def _openems_mapped_targets() -> dict[str, str]:
@@ -58,8 +54,6 @@ def _ha_mapped_targets() -> dict[str, str]:
         addr = str(entities.get(field) or "").strip()
         if addr:
             out[field] = addr
-    # Push transport stores activation keys only (empty values): the target is the
-    # qualified EHAL ID published on ``status.json``.
     for qid in adapter.cfg.setpoint_qids.values():
         out.setdefault(qid, qid)
     return out
@@ -77,12 +71,8 @@ def _loxone_mapped_targets() -> dict[str, str]:
 
 
 def allowed_probe_fields(*, force_ess_active: bool = False) -> list[str]:
-    """All mapped Live-Schreiben fields (incl. ``set_ess_active_power``).
-
-    ``force_ess_active`` is kept for callers; listing no longer hides active power —
-    Schreibtest still requires Force to *send* those rows (clamp + UI).
-    """
-    del force_ess_active  # listing is independent of Force unlock
+    """All mapped Live write fields; ``force_ess_active`` is ignored."""
+    del force_ess_active
     from integrations.ehal_debug_mapping import expected_live_write_fields
 
     mapped = live.mapped_write_targets()
@@ -106,7 +96,7 @@ def allowed_probe_fields(*, force_ess_active: bool = False) -> list[str]:
 
 
 def default_ev_nominal_a() -> float | None:
-    """Best-effort EV nominal current (A) from first EV consumer, else None."""
+    """Nominal current [A] of the first EV consumer with a power rating, else None."""
     from integrations.ehal_debug_mapping import _all_live_consumers, _consumer_is_ev
     from settings.ev_power import ev_nominal_power_conversion, kw_to_ampere
 
@@ -125,7 +115,6 @@ def default_ev_nominal_a() -> float | None:
 
 
 def _is_consumer_setpoint(name: str) -> bool:
-    """Published by its qualified ID: flex ``set_enable`` and the heat pump setpoints."""
     from ehal.flex_fields import flex_field_kind
 
     return bool(flex_field_kind(name) or heat_setpoint_kind(name))
@@ -138,7 +127,7 @@ def build_probe_setpoint(field: str, value: Any, *, adapter_id: str) -> dict[str
 def build_probes_setpoint(
     values: dict[str, Any], *, adapter_id: str
 ) -> dict[str, Any]:
-    """Plant-flat / EV setpoint document (no entity-scoped / flex keys)."""
+    """Setpoint document of the values, without per-battery, flex and heat pump fields."""
     from ehal.ess_fields import is_ess_entity_scoped_field
 
     ts = datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
@@ -181,7 +170,6 @@ def clamp_probe_values(
 def _partition_probe_fields(
     clamped: dict[str, Any],
 ) -> tuple[dict[str, float], dict[str, float], dict[str, Any], dict[str, Any]]:
-    """Split a probe batch into (entity-scoped, flex, EVCS, adapter) fields."""
     from ehal.ess_fields import is_ess_entity_scoped_field
     from ehal.inverter_fields import is_inv_entity_scoped_field
 
@@ -205,8 +193,6 @@ def _partition_probe_fields(
 def _validate_probe_batch(
     evcs_fields: dict[str, Any], flex_fields: dict[str, float]
 ) -> _EvcsPlan | None:
-    """Validate the whole batch before the first publish: a bad charger id or an unbound
-    flex field must fail before any (e.g. forced ESS) setpoint is on the wire."""
     try:
         evcs_plan = _plan_evcs_probes(evcs_fields) if evcs_fields else None
         if flex_fields:
@@ -219,7 +205,6 @@ def _validate_probe_batch(
 
 
 def _write_adapter_probe_values(adapter_values: dict[str, Any]) -> EhalWriteError | None:
-    """Plant setpoints through the backend adapter (skipped when the payload is empty)."""
     adapter = live.ehal_live.get_adapter()
     setpoint = build_probes_setpoint(
         adapter_values, adapter_id=str(adapter.cfg.adapter_id)
@@ -253,16 +238,12 @@ def _dispatch_probe_writes(clamped: dict[str, Any]) -> EhalWriteError | None:
 
 
 def _check_flex_bindings(fields: dict[str, float]) -> None:
-    """HA: every flex field needs an activated push binding (the rule of
-    ``write_published_fields``), checked before anything is written."""
     if not live.ehal_live.is_ha_backend():
         return
     live.ehal_live.get_ha_adapter().check_published_bindings(fields)
 
 
 def _probe_charger_id(field: str) -> str:
-    """Charger Kennung of an EVCS probe: ``evcs.<Kennung>.<kind>`` or ``<EV id>:<kind>``
-    (the EV's wallbox, multi-EV M4)."""
     from ehal.qualified_ids import charger_id_of_ev, evcs_field_kind
 
     raw = str(field or "").strip()
@@ -283,8 +264,6 @@ _EvcsPlan = list[tuple[str, dict, dict[str, Any]]]
 
 
 def _plan_evcs_probes(fields: dict[str, Any]) -> _EvcsPlan | None:
-    """Network backends: resolve every EVCS probe to (charger id, EV, values) or raise
-    ``ValueError``; writes nothing. ``None`` for Loxone (published by marker)."""
     if not live.ehal_live.is_ehal_network_backend():
         return None
     from ehal.qualified_ids import charger_id_of_ev
@@ -305,17 +284,13 @@ def _plan_evcs_probes(fields: dict[str, Any]) -> _EvcsPlan | None:
 def _write_evcs_probes(
     fields: dict[str, Any], *, plan: _EvcsPlan | None = None
 ) -> EhalWriteError | None:
-    """One ``write_evcs_setpoints`` call per charger (network backends), else Loxone publish.
-
-    ``plan`` is the result of ``_plan_evcs_probes`` when the caller validated up front.
-    """
     if not live.ehal_live.is_ehal_network_backend():
         return _write_loxone_mapped_probes(fields)
     from settings.ev_power import ev_nominal_power_conversion
 
     if plan is None:
         plan = _plan_evcs_probes(fields)
-    assert plan is not None  # network backend always yields a plan
+    assert plan is not None
     adapter = live.ehal_live.get_network_adapter()
     error: EhalWriteError | None = None
     for charger_id, ev, values in plan:
@@ -373,7 +348,6 @@ def _loxone_probe_wire_value(field: str, value: Any) -> float:
 
 
 def _consumer_probe_publish_id(raw: str) -> str:
-    """Qualified ID for a ``<consumer id>:<kind>`` probe field."""
     from ehal.qualified_ids import field_kind, qualified_consumer_id
     from integrations.ehal_debug_mapping import (
         _consumer_type_for_qualified_id,
@@ -398,7 +372,6 @@ def _consumer_probe_publish_id(raw: str) -> str:
 
 
 def _publish_id_for_probe(field: str) -> str:
-    """Qualified EHAL ID for a Schreibtest probe field (plant / entity-scoped / consumer)."""
     from ehal.ess_fields import parse_ess_entity_scoped
     from ehal.qualified_ids import NAMESPACES, field_kind, qualified_plant_id
     from integrations.ehal_debug_mapping import PLANT_LIVE_WRITE_FIELDS
@@ -426,7 +399,6 @@ def _write_loxone_mapped_probes(fields: dict[str, Any]) -> EhalWriteError | None
         qid = _publish_id_for_probe(str(field))
         if not qid:
             continue
-        # Activation key may have an empty Merker (Q8); publish still goes out.
         marker = _marker_for_probe_field(field, targets) or qid
         wire = _loxone_probe_wire_value(field, value)
         _publish_setpoint_traced(qid, wire, io_name=marker)

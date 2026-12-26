@@ -1,4 +1,4 @@
-"""Loxone Miniserver markers → EHAL documents (schema_version 3 / §C Design C1)."""
+"""Loxone Miniserver markers → EHAL documents (schema_version 3)."""
 from __future__ import annotations
 
 import logging
@@ -39,7 +39,7 @@ logger = logging.getLogger(__name__)
 
 
 def primary_ess_id_for_plant_read() -> str:
-    """Primary house battery id for ESS kinds → entity-scoped exchange IDs."""
+    """Id of the primary house battery, empty when there is none."""
     try:
         from house_config.components_store import load_components_document
         from house_config.ess_bindings import live_battery_first
@@ -73,11 +73,7 @@ def primary_ess_id_for_plant_read() -> str:
 
 
 def exchange_id_for_plant_read(field: str) -> str | None:
-    """Exchange QID for a plant telemetry kind; ESS → ``ess.<primary>.<kind>``.
-
-    Returns ``None`` when an ESS kind has no primary house battery (optional
-    fields omit; required fields raise in ``_require_field``).
-    """
+    """Qualified ID of a plant field (ESS: primary battery); None for an empty field or without battery."""
     kind = str(field or "").strip()
     if not kind:
         return None
@@ -90,7 +86,6 @@ def exchange_id_for_plant_read(field: str) -> str | None:
 
 
 def _components_inverters() -> list:
-    """``inverters`` of the components document; empty without a path or on a load error."""
     try:
         from house_config.components_store import load_components_document
         from runtime_store.persist_paths import resolve_components_json_path
@@ -106,7 +101,6 @@ def _components_inverters() -> list:
 
 
 def _inverter_limit_write_map() -> dict[str, str]:
-    """Entity-scoped ``inv.{id}.set_inv_ac_power_limit`` → Merker (capability + P5 writes)."""
     from ehal.inverter_fields import binding_address, inv_field
 
     out: dict[str, str] = {}
@@ -129,19 +123,14 @@ def _inverter_limit_write_map() -> dict[str, str]:
 
 @dataclass(frozen=True)
 class LoxoneConfig:
-    """Write-activation flags (non-empty = wired).
-
-    Plant ESS write flags come from primary-battery entity-scoped
-    (``ess.{id}.set_*`` / Q8). EV/export may be Merker titles or qualified
-    EHAL IDs. Reads use qualified IDs + the field registry.
-    """
+    """Marker names per write field (non-empty = wired)."""
 
     adapter_id: str
     charge_power_name: str = ""
     discharge_power_name: str = ""
     active_power_name: str = ""
     control_cmd_name: str = ""
-    # One row per charger: (Kennung in ``evcs.<Kennung>.*``, current marker, mode marker).
+    # per charger: (Kennung in evcs.<Kennung>.*, current marker, mode marker)
     evcs_markers: tuple[tuple[str, str, str], ...] = ()
     grid_export_limit_out_name: str = ""
     ess_source_select_name: str = ""
@@ -153,7 +142,6 @@ class LoxoneAdapterError(RuntimeError):
 
 
 def _dict_items(components: dict, key: str) -> list[dict]:
-    """Dict entries of ``components[key]`` (non-dict entries dropped)."""
     return [item for item in (components.get(key) or []) if isinstance(item, dict)]
 
 
@@ -163,7 +151,6 @@ def _attribute_plant_pv(
     inverters: list[dict],
     pv_systems: list[dict],
 ) -> tuple[dict[str, Any], float]:
-    """Merge scoped inv/pv Loxone reads; return (working doc, plant AC PV W)."""
     from integrations.pv_attribution import (
         collect_scoped_pv_live_from_bindings,
         derive_plant_pv_ac_w,
@@ -196,7 +183,7 @@ def _utc_ts() -> str:
 
 
 def loxone_battery_kw_to_ehal_w(battery_kw: float) -> float:
-    """Loxone battery Merker (kW, ``+`` = discharge) → EHAL sens_ess_power (W, same sign)."""
+    """Battery marker [kW, + = discharge] → EHAL sens_ess_power [W, same sign]; raises without value."""
     spec = loxone_spec("sens_ess_power")
     if spec is None:
         raise KeyError("no loxone conversion for sens_ess_power")
@@ -207,11 +194,10 @@ def loxone_battery_kw_to_ehal_w(battery_kw: float) -> float:
 
 
 class LoxoneAdapter:
-    """Push inbox / markers ↔ EHAL (§C wire names); reads are registry-driven."""
+    """Push inbox / markers ↔ EHAL; reads are registry-driven."""
 
     def __init__(self, cfg: LoxoneConfig) -> None:
         self.cfg = cfg
-        # A function is only usable when all its fields are mapped (ehal.functions).
         write_map = {
             "set_ess_active_power": cfg.active_power_name,
             "set_ess_charge_power_limit": cfg.charge_power_name,
@@ -223,7 +209,6 @@ class LoxoneAdapter:
             "set_grid_export_power_limit": cfg.grid_export_limit_out_name,
         }
         write_map.update(_inverter_limit_write_map())
-        # Write-side still uses non-empty names as wired flags.
         functions = available_functions(write_map)
         self._supports_ess_write = "ess_limits" in functions
         self._supports_ess_active = "ess_active" in functions
@@ -243,12 +228,10 @@ class LoxoneAdapter:
         return self._last_write_error
 
     def last_skipped_fields(self) -> list[str]:
-        """Setpoint fields of the last write dropped because a function is incomplete."""
+        """Setpoint fields of the last write dropped from a half-mapped function."""
         return list(self._last_skipped)
 
     def _skip(self, field_name: str) -> None:
-        # Live trace only for a half-mapped function. Never-configured fields
-        # (and unmapped modes) are still not written, but not shown as Übersprungen.
         if field_name in self._incomplete_fields:
             self._last_skipped.append(field_name)
         if field_name not in self._warned_skips:
@@ -285,7 +268,6 @@ class LoxoneAdapter:
         batteries = _dict_items(components, "batteries")
         inverters = _dict_items(components, "inverters")
         pv_systems = _dict_items(components, "pv_systems")
-        # sens_ess_power comes from Σ ess.{id} (Topology P2), not primary-only.
         required = tuple(
             f for f in PLANT_REQUIRED_READ_FIELDS if f != "sens_ess_power"
         )
@@ -314,7 +296,6 @@ class LoxoneAdapter:
             value = self._read_optional_field(field)
             if value is not None:
                 doc[field] = value
-        # Drop entity-scoped keys before schema validate (additionalProperties false).
         plant_doc = {
             k: v
             for k, v in doc.items()
@@ -327,7 +308,6 @@ class LoxoneAdapter:
     def _sum_ess_power_w(
         self, batteries: list[dict], inverters: list[dict]
     ) -> float:
-        """Σ grid-tied house ESS power [W] of the Live scenario, read per battery."""
         from integrations.plant_balance import plant_batteries, sum_grid_tied_house_ess_power_w
 
         spec = loxone_spec("sens_ess_power")
@@ -357,7 +337,6 @@ class LoxoneAdapter:
             raise LoxoneAdapterError(str(exc)) from exc
 
     def _read_ess_power_w_for_battery(self, battery: dict) -> float | None:
-        """Read one ``ess.{id}.sens_ess_power`` (W); None if binding/value missing."""
         from house_config.ess_bindings import resolve_battery_ess_binding
 
         spec = loxone_spec("sens_ess_power")
@@ -387,10 +366,7 @@ class LoxoneAdapter:
         setpoint: EhalSetpoint | dict[str, Any],
         **_kwargs: Any,
     ) -> EhalWriteError | None:
-        """Write ESS / plant setpoints to Loxone markers.
-
-        Charger setpoints go through :meth:`write_evcs_setpoints` (one call per charger).
-        """
+        """Write ESS setpoints; None on success, else the write error. EVCS setpoints raise."""
         raw = dict(setpoint)
         try:
             doc = validate_setpoint(raw)
@@ -437,7 +413,6 @@ class LoxoneAdapter:
         failed: list[str],
         messages: list[str],
     ) -> None:
-        """Publish one setpoint; on failure record ``name`` and the message."""
         ok, msg = self._try_marker_write(marker_name, value, field=field)
         if not ok:
             failed.append(name)
@@ -528,13 +503,10 @@ class LoxoneAdapter:
         voltage_v: float,
         phases: int,
     ) -> EhalWriteError | None:
-        """Current and mode of one charger (``evcs.<charger_id>.*``) via status.json.
-
-        A failed publish is reported for this charger only and retried on the next cycle.
-        """
+        """Publish current [A] and mode of one charger; None on success, else the write error."""
         from ehal.qualified_ids import qualified_charger_id
 
-        del voltage_v, phases  # Loxone takes the current in A
+        del voltage_v, phases
         raw = dict(setpoint)
         try:
             doc = validate_setpoint(raw)
@@ -589,7 +561,6 @@ class LoxoneAdapter:
             failed.append("set_evcs_mode")
             messages.append(f"Unsupported set_evcs_mode: {doc['set_evcs_mode']!r}")
         else:
-            # Publish ``set_evcs_mode`` (off=0, pv=1, now=2) via status.json.
             self._write_or_fail(
                 mode_marker,
                 EVCS_MODE_VALUES[mode_l],
@@ -638,11 +609,6 @@ class LoxoneAdapter:
     def _try_marker_write(
         self, marker_name: str, value: float, *, field: str = ""
     ) -> tuple[bool, str]:
-        """Publish setpoint via status.json (2.7.q Q5).
-
-        ``field`` is the qualified EHAL id. ``marker_name`` is display-only and may
-        be empty after Q8 (falls back to ``field``).
-        """
         from integrations.loxone_writes import _publish_setpoint_traced
 
         qid = str(field or "").strip()
@@ -677,8 +643,6 @@ class LoxoneAdapter:
         hub_status: str | None,
         retryable: bool,
     ) -> EhalWriteError:
-        # Capabilities stay as configured: a failed write is reported on every cycle
-        # and retried on the next one instead of disabling control for the process.
         payload: dict[str, Any] = {
             "schema_version": EHAL_SCHEMA_VERSION,
             "ts": _utc_ts(),

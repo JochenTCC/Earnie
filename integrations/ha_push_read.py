@@ -1,4 +1,4 @@
-"""HA push-transport read helpers (inbox + qualified IDs; wire = canonical EHAL units)."""
+"""HA push read helpers (inbox and qualified ids; values in EHAL units)."""
 from __future__ import annotations
 
 from typing import Any
@@ -17,7 +17,7 @@ from runtime_store.loxone_push_inbox import (
 
 _BindingEntry = tuple[str, str, str, str, str]
 
-# ``components`` list key → binding entity kind (order = entry order).
+# components list key → binding entity kind, in entry order
 _COMPONENT_BINDING_KINDS: tuple[tuple[str, str], ...] = (
     ("batteries", "battery"),
     ("inverters", "inverter"),
@@ -32,7 +32,6 @@ def _bindings_entries(
 
 
 def _profile_binding_entries(profile: dict) -> list[_BindingEntry]:
-    """Consumer bindings of one profile, then its rod entries."""
     entries: list[_BindingEntry] = []
     for consumer in profile.get("consumers", []):
         cid = str(consumer.get("id") or "")
@@ -47,14 +46,13 @@ def _profile_binding_entries(profile: dict) -> list[_BindingEntry]:
 
 
 def binding_entries(house: dict, components: dict) -> list[tuple[str, str, str, str, str]]:
-    """``entity_kind, entity_id, consumer_type, field_key, entity_id_or_empty``."""
+    """Tuples (entity_kind, entity_id, consumer_type, field_key, HA entity_id or empty)."""
     entries: list[_BindingEntry] = _bindings_entries(
         "plant", "plant", "", (house.get("plant") or {}).get("ehal_bindings") or {}
     )
     profiles = house.get("profiles") or {}
     for profile in profiles.values() if isinstance(profiles, dict) else profiles:
         entries.extend(_profile_binding_entries(profile))
-    # Wallboxes open to dynamic EVs: ``evcs.<Wallbox>.*`` (multi-EV M3).
     from house_config.wallboxes import dynamic_charger_consumers
 
     for charger in dynamic_charger_consumers(house, components):
@@ -84,13 +82,10 @@ def setpoint_qualified_ids(house: dict, components: dict) -> dict[str, str]:
     """``{binding_field_key: qualified_ehal_id}`` for activated ``set_*`` bindings."""
     out: dict[str, str] = {}
     for kind, eid, ctype, field, _name in binding_entries(house, components):
-        # Entity-scoped keys (``ess.<id>.set_*``, ``inv.<id>.set_*``) end in the kind.
         if not str(field).rsplit(".", 1)[-1].startswith("set_"):
             continue
         qid = pilot_id(kind, eid, field, ctype)
         if qid:
-            # Charger keys are often stored bare (``set_evcs_max_current``): keyed by the
-            # qualified ID so that several EV ↔ wallbox pairs do not overwrite each other.
             key = qid if kind == "consumer" and ctype == "ev" else str(field)
             out[key] = qid
     return out
@@ -152,7 +147,7 @@ def apply_push_sign(value: float, *, sign: dict[str, str], adapter_field: str) -
 
 
 def read_push_energy_kwh(qualified_id: str) -> float | None:
-    """Fresh cumulative kWh from inbox (no REST); ``None`` when missing/stale."""
+    """Fresh cumulative energy [kWh] from the push inbox; None when missing or stale."""
     return read_push_counter(qualified_id)
 
 
@@ -205,7 +200,7 @@ def resolve_setpoint_qid(field: str, index: dict[str, str]) -> str:
     if key in index:
         return index[key]
     kind = ess_field_kind(key) or inv_field_kind(key) or pv_field_kind(key)
-    if kind == key:  # a qualified key names its device, never another one of the same kind
+    if kind == key:
         for bind_key, qid in index.items():
             if (
                 ess_field_kind(bind_key) == kind

@@ -1,4 +1,4 @@
-"""EHAL field ↔ loxone_blocks mapping helpers + optional Ollama propose (2.4.f)."""
+"""EHAL field ↔ loxone_blocks mapping helpers and optional Ollama proposals."""
 from __future__ import annotations
 
 import json
@@ -20,7 +20,6 @@ logger = logging.getLogger(__name__)
 EHAL_MAP_FIELDS = STATIC_HUB_MAP_FIELDS
 EXTRAS_FIELDS: tuple[str, ...] = ("sens_inv_power_pv",)
 
-# Canonical §C → loxone_blocks role keys.
 EHAL_TO_BLOCKS: dict[str, str] = {
     "sens_ess_soc": "soc_name",
     "sens_inv_power_pv": "pv_power_name",
@@ -42,7 +41,6 @@ EHAL_TO_BLOCKS: dict[str, str] = {
     "get_ess_max_discharge_power": "ess_max_discharge_power_name",
 }
 
-# Prefer ehal.profiles (2.4.g); keep local fallback if import fails in odd envs.
 try:
     from ehal.profiles import role_field_labels as _role_field_labels
 
@@ -82,7 +80,6 @@ _HINTS: dict[str, tuple[str, ...]] = {
     "set_ess_mode": ("steuerbefehl", "control_cmd", "huawei", "modbus cmd", "ess mode"),
     "set_ess_target_soc": ("ziel soc", "ziel-soc", "zielsoc", "soll soc", "target soc"),
     "set_ess_min_soc": ("min-soc soll", "soll min soc", "set min soc", "min soc setpoint", "earnie_min_soc"),
-    # set_ess_source_select: manual only (standby_backup) — see MANUAL_ONLY_FIELDS
     "get_grid_export_power_limit": (
         "einspeisegrenze",
         "export limit",
@@ -168,7 +165,6 @@ _HINTS: dict[str, tuple[str, ...]] = {
 }
 
 
-# Opt-in plant fields: never auto-propose / leave unbound until the operator maps them.
 MANUAL_ONLY_FIELDS = frozenset({"set_ess_source_select"})
 
 
@@ -177,11 +173,7 @@ def heuristic_propose(
     *,
     fields: tuple[str, ...] = EHAL_MAP_FIELDS + EXTRAS_FIELDS,
 ) -> dict[str, dict[str, Any]]:
-    """Name-hint matching without LLM; confidence 0.35–0.75.
-
-    Retired from EHAL-Com UI in 2.7.q Q7 (Signal list). Kept for unit tests /
-    optional scripts; do not wire into Streamlit again.
-    """
+    """Name-hint proposals ``{field: {marker_name, confidence, source}}``; not used by the UI."""
     proposals: dict[str, dict[str, Any]] = {}
     lowered = [(n, n.lower()) for n in names if str(n).strip()]
     for field in fields:

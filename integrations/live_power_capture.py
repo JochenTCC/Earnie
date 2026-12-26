@@ -1,8 +1,6 @@
-"""Debug-dump snapshot of the Live power read (same path as the Live Sankey).
+"""Debug-dump snapshot of the Live power read.
 
-The dump stores ``live_power`` exactly as ``ehal_live.read_live_power_kw`` returns
-it (kW; grid ``+`` = import, battery ``+`` = discharge) and, next to it, why the
-read failed and the push-inbox state of every power-flow signal at capture time.
+``live_power`` in [kW]; grid + = import, battery + = discharge.
 """
 from __future__ import annotations
 
@@ -11,7 +9,6 @@ from typing import Any
 
 from ehal.qualified_ids import field_kind
 
-# Signals that feed the Live power dict (plant grid, ESS, inverter / PV production).
 POWER_FLOW_KINDS: frozenset[str] = frozenset(
     {
         "sens_grid_power_active",
@@ -32,11 +29,7 @@ def _bound_power_flow_ids() -> set[str]:
 
 
 def push_signal_status(*, now: datetime | None = None) -> list[dict[str, Any]]:
-    """Push-inbox state per power-flow signal (bound or received), without side effects.
-
-    Uses ``derive_state`` (pure) instead of ``read_push_value`` so the capture does
-    not touch the last-known hold or the replay recorder.
-    """
+    """Push-inbox state, value and age [s] per power-flow signal (bound or received); no side effects."""
     from runtime_store import ehal_push_inbox as inbox
 
     ref = now if now is not None else datetime.now(timezone.utc)
@@ -64,11 +57,7 @@ def push_signal_status(*, now: datetime | None = None) -> list[dict[str, Any]]:
 
 
 def capture_live_power(*, now: datetime | None = None) -> dict[str, Any]:
-    """``{"live_power", "live_power_capture"}`` for ``manifest.chart``.
-
-    ``live_power`` is ``None`` only when the EHAL read failed; the error text is
-    then in ``live_power_capture.error``.
-    """
+    """``{live_power, live_power_capture}``; ``live_power`` is None when the EHAL read failed."""
     from integrations import ehal_live
     from runtime_store.ehal_setup import active_ehal_backend
 
@@ -92,7 +81,6 @@ def capture_live_power(*, now: datetime | None = None) -> dict[str, Any]:
         "read_at": ref.replace(microsecond=0).isoformat().replace("+00:00", "Z"),
         "backend": backend,
         "error": error,
-        # None for pull backends (OpenEMS) or when push_signals_error is set.
         "push_signals": push_signals,
         "push_signals_error": push_error,
     }

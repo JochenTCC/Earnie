@@ -1,19 +1,4 @@
-"""Live write path of the device minimum SoC (``set_ess_min_soc``, design ess-min-soc).
-
-The value is stored in the inverter's flash, so it is written only when it really changes
-and at most ``plant.ess_min_soc_max_writes_per_day`` times per local day. One cycle:
-
-1. ``plan_cycle`` (before the MILP solve): target value, write decision, value the device
-   holds afterwards (``MinSocCycle.held_pct``, goes to the plan as ``_device_min_soc``).
-2. The write stage publishes ``MinSocCycle.write_pct`` — Loxone via ``publish_loxone``,
-   HA inside the ESS setpoint document (``write_ess_setpoints_from_control(min_soc_pct=…)``)
-   followed by ``finish_cycle``.
-3. ``finish_cycle`` persists the result (``runtime_store.ess_min_soc_state``).
-
-The channel is active only where Earnie really writes: not on OpenEMS (no channel), not in
-silent or shadow mode, not for a ``read_only`` battery, and not after the state file could not
-be saved in this process (a lost write count could repeat flash writes every cycle).
-"""
+"""Live write path of the device minimum SoC ``set_ess_min_soc``. internal doc ``ess-min-soc``"""
 from __future__ import annotations
 
 import logging
@@ -27,11 +12,9 @@ logger = logging.getLogger("integrations.ehal_live_ess_min_soc")
 
 KIND = "set_ess_min_soc"
 MAX_WRITES_KEY = "ess_min_soc_max_writes_per_day"
-# Read-back difference (%) that counts as "the device did not take the value".
+# [% SoC]
 READ_BACK_TOLERANCE_PCT = 0.1
-# A read-back that still differs this long after the write is a warning (the device did not
-# take the value, or the hub lost the write). Until then the device may still be applying it:
-# a Huawei behind Loxone took a new value 11 min after the write (NAS log 2026-12-02).
+# [s]
 READ_BACK_CONFIRM_S = 1200.0
 
 
@@ -55,7 +38,6 @@ _warned_secondary: set[str] = set()
 
 
 def _warn_secondary_mappings() -> None:
-    """The reserves sit on the primary house battery; a mapping elsewhere is not written."""
     from house_config.ess_bindings import (
         mappable_batteries,
         primary_battery,
@@ -78,12 +60,11 @@ def _warn_secondary_mappings() -> None:
             )
 
 
-# Set when the state file could not be saved: the channel stays off until the restart.
 _state_failure: str | None = None
 
 
 def earnie_writes_setpoints() -> bool:
-    """Earnie writes to the device in this process: not silent, not shadow."""
+    """True when neither Silent nor Shadow mode is on."""
     from runtime_store.shadow import mode as shadow_mode
 
     if shadow_mode.is_shadow_mode():
@@ -92,11 +73,10 @@ def earnie_writes_setpoints() -> bool:
 
 
 def _mapped_binding() -> str:
-    """Binding where Earnie writes the field (backend, not silent / shadow); ``""`` otherwise."""
     if live.is_ehal_network_backend() and not live.is_ha_backend():
-        return ""  # OpenEMS: no channel
+        return ""
     if not earnie_writes_setpoints():
-        return ""  # silent / shadow: nothing is written, the old reserve hold applies
+        return ""
     from house_config.ess_bindings import resolve_primary_ess_binding
 
     _warn_secondary_mappings()
@@ -107,10 +87,7 @@ _state_failure_logged = False
 
 
 def channel_binding() -> str:
-    """Binding of ``set_ess_min_soc`` on the primary house battery; ``""`` when inactive.
-
-    Inactive also after a failed state save (until the restart); the error is logged once.
-    """
+    """``set_ess_min_soc`` binding of the primary battery; ``""`` when inactive or after a failed state save."""
     global _state_failure_logged
     binding = _mapped_binding()
     if binding and _state_failure is not None:
@@ -126,12 +103,7 @@ def channel_binding() -> str:
 
 
 def writes_device_min_soc(ess_id: str | None, battery_params: dict) -> bool:
-    """Earnie holds this battery's minimum SoC itself (it writes the field for it).
-
-    Stays true after a failed state save: the device still holds Earnie's last value, so
-    ``get_ess_soc_min`` (often the same register) is still Earnie's own floor and must not
-    become the base ``min_soc`` (the reserve would be added on top again).
-    """
+    """True when ``set_ess_min_soc`` is Earnie's for this battery, also after a failed state save."""
     from house_config.battery_control import (
         BATTERY_CONTROL_READ_ONLY,
         control_from_battery_params,
@@ -147,7 +119,7 @@ def writes_device_min_soc(ess_id: str | None, battery_params: dict) -> bool:
 
 
 def max_writes_per_day() -> int:
-    """``plant.ess_min_soc_max_writes_per_day`` (house config), default from the schema."""
+    """``plant.ess_min_soc_max_writes_per_day`` or the schema default; ``ValueError`` unless an int >= 1."""
     from house_config.profile_schema_defaults import schema_default
     from optimizer.live_export_limit import load_house_doc
 
@@ -186,15 +158,6 @@ def _primary(battery_params: dict | list[dict]) -> dict | None:
 def _device_pct(
     entry: dict[str, Any], battery_id: str, telemetry: dict[str, Any] | None, now: datetime
 ) -> float | None:
-    """Minimum SoC the device holds: the read-back when it contradicts the written value.
-
-    Without ``get_ess_soc_min`` it is the last written value. A read-back that differs by more
-    than ``READ_BACK_TOLERANCE_PCT`` wins at once, so the plan holds what the device does not
-    (yet) hold with Entladesperre / discharge cap. Within ``READ_BACK_CONFIRM_S`` after the
-    write the device may still be applying the value, so no warning; after that a warning once
-    per written value (the device refused it, e.g. outside its cutoff range, or the hub lost
-    the write). No rewrite: the same value would be refused again and cost a flash write.
-    """
     from settings.ess_limits_resolve import _telemetry_soc_percent, telemetry_for_ess
 
     last = entry.get("last_written_pct")
@@ -205,11 +168,9 @@ def _device_pct(
         return float(last)
     read_back = _telemetry_soc_percent(telemetry_for_ess(telemetry, battery_id), "get_ess_soc_min")
     if read_back is None:
-        # No stale device value on the Live page once the device stops reporting.
         entry.pop("device_read_pct", None)
         entry.pop("device_read_at", None)
         return float(last)
-    # For the Live page: what the device reports, next to what Earnie wrote.
     entry["device_read_pct"] = float(read_back)
     entry["device_read_at"] = now.isoformat(timespec="seconds")
     if abs(read_back - float(last)) <= READ_BACK_TOLERANCE_PCT + 1e-9:
@@ -241,10 +202,7 @@ def plan_cycle(
     startup: bool = False,
     now: datetime | None = None,
 ) -> MinSocCycle | None:
-    """Decide this cycle's ``set_ess_min_soc`` write; ``None`` when the channel is inactive.
-
-    ``None`` in silent / shadow mode as well (``channel_binding``).
-    """
+    """This cycle's write decision; None when inactive, read-only or, at startup, on a changed reserve state."""
     from house_config.battery_control import (
         BATTERY_CONTROL_READ_ONLY,
         control_from_battery_params,
@@ -280,9 +238,6 @@ def plan_cycle(
         if previous_states.get(ps_id) not in (None, state)
     ]
     if startup and stale:
-        # The startup reads the stored reserve states without the cycle's trigger sync from
-        # telemetry: during an appliance run the slot advance books a released reserve empty,
-        # and the next cycle releases it again. A state change is the first cycle's to decide.
         logger.info(
             "set_ess_min_soc: beim Start %s seit dem letzten Lauf — der erste Zyklus entscheidet "
             "nach dem Abgleich der Gerätesignale",
@@ -336,11 +291,7 @@ def finish_cycle(
     success: bool | None,
     now: datetime | None = None,
 ) -> None:
-    """Persist the cycle: latches always; the write (``success`` not ``None``) and its count.
-
-    Reserve states are taken over only when no change is pending, so a change the cap blocked
-    stays a state change (step threshold) on the next cycles.
-    """
+    """Persist the cycle result; ``success`` None = nothing written."""
     from runtime_store.ess_min_soc_state import save_min_soc_entry
 
     decision = cycle.decision
@@ -385,8 +336,6 @@ def finish_cycle(
     try:
         save_min_soc_entry(cycle.battery_id, entry)
     except (OSError, ValueError) as exc:
-        # The other setpoints of the cycle must still go out; without a saved count the next
-        # cycles could repeat the write, so the channel goes off (``channel_binding``).
         _state_failure = f"{type(exc).__name__}: {exc}"
         logger.exception(
             "set_ess_min_soc ess.%s: Zustand nicht gespeichert — Kanal bis zum Neustart aus",
@@ -395,11 +344,7 @@ def finish_cycle(
 
 
 def publish_loxone(cycle: MinSocCycle) -> list[dict[str, Any]]:
-    """Loxone: publish the decided value into status.json; trace rows (empty without write).
-
-    Never raises: it runs between the other setpoint writes of the cycle, which must still go
-    out. A failure is logged as an error.
-    """
+    """Publish the decided value to status.json; returns trace rows, empty without write or on error."""
     try:
         return _publish_loxone(cycle)
     except Exception:
@@ -426,10 +371,7 @@ def _publish_loxone(cycle: MinSocCycle) -> list[dict[str, Any]]:
 
 
 def finish_from_ha_records(cycle: MinSocCycle, records: list[dict[str, Any]]) -> None:
-    """HA: the value went out with the ESS setpoint document; take the result from its rows.
-
-    Never raises (runs between the other setpoint writes); a failure is logged as an error.
-    """
+    """Take the HA write result from the ESS trace rows and persist it; errors are only logged."""
     try:
         _finish_from_ha_records(cycle, records)
     except Exception:
@@ -446,8 +388,6 @@ def _finish_from_ha_records(cycle: MinSocCycle, records: list[dict[str, Any]]) -
         return
     rows = [r for r in records if str(r.get("field") or "") == KIND]
     if not rows:
-        # Nothing went out (e.g. the ESS write returned early): nothing is counted or taken
-        # over, the next cycle decides again.
         logger.error(
             "set_ess_min_soc ess.%s: Wert %.1f %% entschieden, aber nicht im HA-Sollwertdokument "
             "gesendet — nicht gezählt, der nächste Zyklus entscheidet neu",
@@ -459,7 +399,7 @@ def _finish_from_ha_records(cycle: MinSocCycle, records: list[dict[str, Any]]) -
 
 
 def status_text(battery_id: str | None = None) -> str | None:
-    """One line for the Live page: held value and today's writes; ``None`` when inactive."""
+    """Live page line with held value and today's writes; None when inactive."""
     from house_config.ess_bindings import primary_battery
     from runtime_store.ess_min_soc_state import load_min_soc_entry
 
@@ -488,7 +428,6 @@ def _local_hhmm(iso: str) -> str:
 
 
 def _written_and_device(entry: dict[str, Any]) -> str:
-    """Written value (with time) and the device's read-back, marking a refused value."""
     last = entry.get("last_written_pct")
     if last is None:
         return "noch nicht geschrieben"
@@ -505,7 +444,6 @@ def _written_and_device(entry: dict[str, Any]) -> str:
             datetime.fromisoformat(str(read_at)) - datetime.fromisoformat(str(written_at))
         ).total_seconds()
     if written_at and (age_s is None or age_s <= 0):
-        # Read before (or in the cycle of) the last write: no answer to the new value yet.
         return text + " · Gerät: noch keine Rückmeldung zum neuen Wert"
     text += f" · Gerät meldet {float(device):.1f} %"
     if abs(float(device) - float(last)) > READ_BACK_TOLERANCE_PCT + 1e-9:
@@ -523,10 +461,7 @@ def _written_and_device(entry: dict[str, Any]) -> str:
 
 
 def held_device_min_soc_pct(battery_id: str | None = None) -> float | None:
-    """Minimum SoC the primary battery's device holds now; ``None`` without the channel.
-
-    The device's read-back when it was read after the last write, else the written value.
-    """
+    """Minimum SoC [%] the primary battery's device holds; None when inactive or never written."""
     from house_config.ess_bindings import primary_battery
     from runtime_store.ess_min_soc_state import load_min_soc_entry
 
@@ -554,10 +489,7 @@ def held_device_min_soc_pct(battery_id: str | None = None) -> float | None:
 
 
 def min_soc_hold_note(battery_id: str | None = None) -> str | None:
-    """Write-table text for ``set_ess_min_soc`` in a run without a write; ``None`` if inactive.
-
-    The field is written only on a change (flash limit), so most runs have no write row.
-    """
+    """Write table text for a run without a write; None when inactive or never written."""
     from house_config.ess_bindings import primary_battery
     from runtime_store.ess_min_soc_state import load_min_soc_entry
 
@@ -578,12 +510,7 @@ def min_soc_hold_note(battery_id: str | None = None) -> str | None:
 
 
 def plan_startup_cycle() -> MinSocCycle | None:
-    """Startup: the target from the persisted reserve states, written once when it differs.
-
-    The device keeps its value across a restart, so an unchanged persisted value is not
-    written again (every deploy restarts Earnie). ``None`` when the channel is inactive or no
-    SoC is readable yet (the first cycle decides then).
-    """
+    """Write decision at startup; None when inactive or no SoC is readable."""
     from optimizer.absent_mode import resolve_absent_status
     from optimizer.powerstation_live import (
         load_active_reserves,

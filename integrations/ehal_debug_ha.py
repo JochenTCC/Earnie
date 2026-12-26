@@ -1,8 +1,4 @@
-"""HA / OpenEMS mapping helpers for the EHAL Live tables (split from ``ehal_debug_mapping``).
-
-Names stay importable from ``integrations.ehal_debug_mapping``; helpers that still live
-there (consumer/battery enumeration, field canonicalisation) are resolved at call time.
-"""
+"""HA / OpenEMS mapping helpers of the EHAL Live tables."""
 from __future__ import annotations
 
 from typing import Any
@@ -22,7 +18,7 @@ def _m():
 
 
 def ha_telemetry_mapping(entities: dict[str, str] | None) -> dict[str, str]:
-    """EHAL field → HA entity_id (or derived / empty)."""
+    """``{EHAL field: HA entity_id}`` of the entities with a non-empty id."""
     ents = entities if isinstance(entities, dict) else {}
     out: dict[str, str] = {}
     for field, entity_id in ents.items():
@@ -37,11 +33,7 @@ def openems_telemetry_mapping(
     ess_component: str = "ess0",
     evcs_channels: tuple[tuple[str, str, str], ...] = (),
 ) -> dict[str, str]:
-    """Canonical OpenEMS channel labels for Live-Lesen Mapping column.
-
-    ``evcs_channels``: (charger Kennung, component, write channel) per wallbox; the
-    telemetry ``sens_evcs_active_power`` is the sum of their ``ActivePower``.
-    """
+    """``{field: OpenEMS channel label}``; ``evcs_channels``: (charger id, component, write channel) per wallbox."""
     ess = str(ess_component or "ess0").strip() or "ess0"
     out = {
         "sens_grid_power_active": "_sum/GridActivePower",
@@ -95,7 +87,6 @@ def _binding_map(raw: object) -> dict[str, str]:
 
 
 def _consumers_from_house_doc(house_doc: dict) -> list[dict]:
-    """All consumers across profiles in a house_profiles document."""
     profiles = house_doc.get("profiles")
     out: list[dict] = []
     if isinstance(profiles, dict):
@@ -117,7 +108,6 @@ def _consumers_from_house_doc(house_doc: dict) -> list[dict]:
 
 
 def _ha_live_consumers(house_doc: dict | None) -> list[dict]:
-    """Live consumers with house bindings; house_doc-only when ids do not overlap."""
     live: list[dict] = []
     try:
         live = _m()._all_live_consumers()
@@ -135,13 +125,11 @@ def _ha_live_consumers(house_doc: dict | None) -> list[dict]:
     }
     live_ids = {str(c.get("id") or "").strip() for c in live if str(c.get("id") or "").strip()}
     if by_id and not (live_ids & set(by_id)):
-        # Unit tests / fixtures whose consumer ids differ from ambient Live profile.
         return house_consumers
     return [by_id.get(str(c.get("id") or "").strip()) or c for c in live]
 
 
 def _consumer_binding_mapping(consumers: list[dict], out: dict[str, str]) -> None:
-    """Consumer bindings → qualified Live-Lesen / Live-Schreiben IDs (into ``out``)."""
     for consumer in consumers:
         if not str(consumer.get("id") or "").strip():
             continue
@@ -153,7 +141,6 @@ def _consumer_binding_mapping(consumers: list[dict], out: dict[str, str]) -> Non
 
 
 def _entity_binding_mapping(entities: list[dict], out: dict[str, str]) -> None:
-    """Entity-scoped bindings (inverters / PV systems) keep their binding key."""
     for entity in entities:
         bindings = entity.get("ehal_bindings")
         if not isinstance(bindings, dict):
@@ -163,7 +150,7 @@ def _entity_binding_mapping(entities: list[dict], out: dict[str, str]) -> None:
 
 
 def ha_entity_scoped_live_mapping(house_doc: dict | None = None) -> dict[str, str]:
-    """Entity-centric EHAL-Feld → HA entity_id (exchange IDs for Live tables)."""
+    """``{qualified EHAL id: HA entity_id}`` of plant, EVs and other consumers, inverters and PV systems."""
     if house_doc is None:
         from house_config.live_profile import load_house_profiles
 
@@ -181,7 +168,6 @@ def ha_entity_scoped_live_mapping(house_doc: dict | None = None) -> dict[str, st
 
 
 def _alias_grid_telemetry(flat: dict[str, Any], out: dict[str, Any]) -> None:
-    """Grid kinds move to their qualified plant ID; the flat wire key is dropped."""
     from ehal.qualified_ids import GRID_KINDS, field_kind, qualified_plant_id
 
     for name, value in flat.items():
@@ -193,7 +179,6 @@ def _alias_grid_telemetry(flat: dict[str, Any], out: dict[str, Any]) -> None:
 
 
 def _live_ev_consumers(house_doc: dict | None) -> list[dict]:
-    """Live consumers with an id that are EVs (in ``_ha_live_consumers`` order)."""
     return [
         consumer
         for consumer in _ha_live_consumers(house_doc)
@@ -223,7 +208,6 @@ def _expand_ha_write_row(
     ev_consumer: dict | None,
     qualified: Any,
 ) -> dict[str, Any]:
-    """One write row with its field rewritten to the qualified Live-Schreiben ID."""
     from integrations.ha_push_read import resolve_setpoint_qid
 
     row = dict(entry)
@@ -231,7 +215,6 @@ def _expand_ha_write_row(
     if ev_consumer is not None and field in EV_LIVE_WRITE_FIELDS:
         row["field"] = _m().live_write_consumer_field(ev_consumer, field)
         return row
-    # Entity-scoped setpoints (``ess.<id>.set_*``) are recorded under the bare name.
     qid = resolve_setpoint_qid(field, qualified) if field and "." not in field else ""
     canon = qid or _m().canonicalize_live_display_field(field)
     if canon:

@@ -1,8 +1,7 @@
-"""Home Assistant ↔ EHAL adapter (push transport only; Binding P5e).
+"""Home Assistant ↔ EHAL adapter (push transport).
 
-Implementation is split across sibling modules:
-``ha_adapter_core`` (config, errors, helpers), ``ha_adapter_telemetry`` (reads),
-``ha_adapter_write`` (setpoints via status.json). Public names stay importable here.
+Import facade of ``ha_adapter_core``, ``ha_adapter_telemetry`` and ``ha_adapter_write``.
+Patch point here: ``apply_sign``; calls within a sibling: patch the sibling.
 """
 from __future__ import annotations
 
@@ -47,7 +46,7 @@ from runtime_store.ehal_setup import HA_TRANSPORT_PUSH
 
 
 class HaAdapter(HaTelemetryMixin, HaWriteMixin):
-    """Home Assistant ↔ EHAL adapter (push inbox + status.json; no REST pull)."""
+    """Home Assistant ↔ EHAL adapter (push inbox and status.json)."""
 
     def __init__(self, cfg: HaConfig) -> None:
         from house_config.ha_ess_force import (
@@ -55,7 +54,6 @@ class HaAdapter(HaTelemetryMixin, HaWriteMixin):
             normalize_ha_ess_force,
         )
 
-        # Binding P5e: always push; ignore leftover transport on HaConfig.
         entities = canonicalize_ha_entity_keys(dict(cfg.entities), keep_empty=True)
         sign = canonicalize_ha_entity_keys(dict(cfg.sign))
         boolean_invert = canonicalize_ha_entity_keys(dict(cfg.boolean_invert))
@@ -78,7 +76,6 @@ class HaAdapter(HaTelemetryMixin, HaWriteMixin):
             live_battery_id=cfg.live_battery_id,
         )
         self._push = True
-        # Activation = key presence (empty entity_id values).
         functions = available_functions(
             self.cfg.live_battery_entities(),
             vendor_ess_active=vendor_ess_active,

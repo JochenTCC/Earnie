@@ -1,8 +1,4 @@
-"""HA adapter telemetry read paths (push transport only) as a mixin.
-
-Split out of ``integrations.ha_adapter``; ``HaAdapter`` inherits these methods.
-Binding P5e removed the REST pull branch.
-"""
+"""Telemetry reads of ``HaAdapter`` as a mixin."""
 from __future__ import annotations
 
 from typing import Any
@@ -19,11 +15,9 @@ from integrations.ha_adapter_core import (
 
 
 _NOT_READ = object()
-"""Marker: optional push field not activated or unreadable (skip it)."""
 
 
 def _scoped_pv_references(components: dict) -> dict[str, tuple[float | None, str]]:
-    """field → (reference kW, label) for the plausibility bound (F21)."""
     from ehal.inverter_fields import inv_field
     from ehal.pv_fields import pv_field
     from integrations.power_plausibility import (
@@ -51,13 +45,12 @@ def _scoped_pv_references(components: dict) -> dict[str, tuple[float | None, str
 
 
 class HaTelemetryMixin:
-    """Telemetry reads and Topology P2 balance for ``HaAdapter`` (push-only)."""
+    """Telemetry reads and power balance of ``HaAdapter``."""
 
     def read_telemetry(self) -> EhalTelemetry:
         return self._read_telemetry_push()
 
     def _entity_key_for_kind(self, kind: str) -> str | None:
-        """Entity key of ``kind``: ``ess.<id>.*`` names its battery, a bare kind the live one."""
         from integrations.ha_push_read import adapter_key_for_kind
 
         qualified = is_ess_entity_scoped_field(kind)
@@ -65,7 +58,6 @@ class HaTelemetryMixin:
         return adapter_key_for_kind(entities, kind)
 
     def _push_qid_for_kind(self, kind: str) -> tuple[str, str] | None:
-        """Return ``(adapter_field_key, qualified_id)`` when push-read is activated."""
         key = self._entity_key_for_kind(kind)
         if not key:
             return None
@@ -122,7 +114,6 @@ class HaTelemetryMixin:
         return validate_telemetry(plant_doc)
 
     def _read_push_optional_value(self, field_name: str) -> Any:
-        """Push-read one optional field; ``_NOT_READ`` when not activated or unreadable."""
         from integrations.ha_push_read import PushReadError, read_push_ehal_value
 
         resolved = self._push_qid_for_kind(field_name)
@@ -139,7 +130,6 @@ class HaTelemetryMixin:
             return _NOT_READ
 
     def _read_push_optional_fields(self, doc: dict[str, Any]) -> None:
-        """Add optional push-read telemetry fields to ``doc`` (skip unreadable)."""
         for field_name in TELEMETRY_OPTIONAL:
             if field_name == "sens_ess_power":
                 continue
@@ -151,7 +141,6 @@ class HaTelemetryMixin:
             doc[field_name] = value
 
     def _scoped_pv_live(self, components: dict) -> dict:
-        """Entity-scoped PV live values via push inbox."""
         from integrations.pv_attribution import collect_scoped_pv_live_from_bindings
 
         references = _scoped_pv_references(components)
@@ -163,7 +152,6 @@ class HaTelemetryMixin:
     def _read_push_scoped_pv(
         self, field: str, references: dict[str, tuple[float | None, str]]
     ) -> float | None:
-        """One entity-scoped PV value (≥ 0) from the push inbox, plausibility-checked."""
         from integrations.ha_push_read import PushReadError, read_push_ehal_value
         from integrations.power_plausibility import ImplausiblePowerError, check_power_w
 
@@ -198,7 +186,6 @@ class HaTelemetryMixin:
         inverters: list[dict],
         plant: dict,
     ) -> None:
-        """Σ grid-tied ESS power of the Live scenario; derive ``sens_power_consumers`` when not measured."""
         from integrations.plant_balance import (
             balance_tolerances_from_plant,
             derive_sens_power_consumers_w,
@@ -253,7 +240,6 @@ class HaTelemetryMixin:
         house: dict,
         components: dict,
     ) -> dict[str, Any]:
-        """PV coverage, Σ ESS power, derived load with tolerance (Topology P2)."""
         from integrations.pv_attribution import (
             derive_plant_pv_ac_w,
             scoped_pv_live_from_telemetry,
@@ -300,7 +286,6 @@ class HaTelemetryMixin:
         *,
         eligible_count: int,
     ) -> float | None:
-        """Read ``ess.{id}.sens_ess_power`` via push; legacy plant-flat for single ESS."""
         from ehal.ess_fields import ess_field
 
         from integrations.power_plausibility import (

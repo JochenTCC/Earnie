@@ -80,18 +80,12 @@ def _consumer_is_pool_heat(consumer: Mapping[str, Any]) -> bool:
 
 
 def _live_consumers() -> list[dict]:
-    """Profile + flex consumers for status payload."""
     from integrations.ehal_debug_mapping import _all_live_consumers
 
     return _all_live_consumers()
 
 
 def _unconstrained_export_limit_kw() -> float:
-    """Default for ``set_grid_export_power_limit`` when nothing was sent yet.
-
-    ``0`` would mean Einspeisesperre, so fall back to the same "unconstrained" value
-    the Live write path sends.
-    """
     from optimizer.export_power_limit import (
         EXPORT_LIMIT_UNCONSTRAINED_W,
         export_limit_setpoint_kw,
@@ -113,8 +107,6 @@ def _plant_status_keys(
 ) -> dict[str, float]:
     from ehal.qualified_ids import field_kind, qualified_plant_id
 
-    # ``set_ess_mode`` is the battery's Steuerbefehl: an unbound ``0.0`` would look like
-    # a real Automatik command, so the flat key exists only when a battery binds it.
     mode_bound = any(
         field_kind(str(field or "")) == ESS_MODE_KIND for field in io_to_field.values()
     )
@@ -140,7 +132,6 @@ def _flex_enable_status_key(
     enable_marker: str,
     consumer: Mapping[str, Any] | None = None,
 ) -> str | None:
-    """VI Check key for Freigabe (Pool Titles stay bare ``Earnie_Pool_*``)."""
     marker = str(enable_marker or "").strip()
     if not marker:
         return None
@@ -152,7 +143,6 @@ def _flex_enable_status_key(
         return POOL_FILTER_ENABLE_KEY
     if _consumer_is_pool_heat(as_dict) or _marker_looks_like_pool_heat(marker):
         return POOL_HEAT_ENABLE_KEY
-    # pool_swimspa / pool heat ids (greenfield)
     if cid in ("pool_swimspa", "pool"):
         return POOL_HEAT_ENABLE_KEY
     if not cid:
@@ -168,7 +158,6 @@ def _sent_enable_value(
     primary_marker: str,
     status_key: str,
 ) -> float | None:
-    """Value for status Freigabe — Merker, qid key, or Pool title in the snapshot."""
     name = str(primary_marker or "").strip()
     if name and name in loxone_sent:
         return float(loxone_sent[name])
@@ -179,7 +168,6 @@ def _sent_enable_value(
 
 
 def _status_consumer_type(consumer: Mapping[str, Any]) -> str:
-    """Type for ``qualified_consumer_id`` (prefer stored type; infer EV/pool)."""
     ctype = str(consumer.get("type") or "").strip()
     if ctype:
         return ctype
@@ -196,7 +184,6 @@ def _emit_qualified_peer(
     kind: str,
     value: float,
 ) -> None:
-    """Emit qualified EHAL ID next to a legacy status key (2.7.q Q2)."""
     from ehal.qualified_ids import qualified_consumer_id
 
     cid = str(consumer.get("id") or "").strip()
@@ -211,7 +198,6 @@ def _emit_ev_status_keys(
     consumer: dict[str, Any],
     loxone_sent: Mapping[str, float],
 ) -> None:
-    """EV: sent charge current / mode Merker → qualified EVCS IDs."""
     a_marker = marker_set_evcs_max_current(consumer)
     mode_marker = marker_set_evcs_mode(consumer)
     if a_marker and a_marker in loxone_sent:
@@ -230,7 +216,6 @@ def _emit_flex_enable_status_key(
     cid: str,
     loxone_sent: Mapping[str, float],
 ) -> None:
-    """Flex consumer: sent Freigabe → qualified ``set_enable``."""
     enable = marker_flex_enable(consumer)
     enable_key = _flex_enable_status_key(cid, enable, consumer)
     if not enable_key:
@@ -244,7 +229,6 @@ def _consumer_status_keys(
     loxone_sent: Mapping[str, float],
     consumers: Sequence[Mapping[str, Any]],
 ) -> dict[str, float]:
-    """Qualified Check keys only (Q8 dual-emit cutover — no legacy Merker peers)."""
     payload: dict[str, float] = {}
     for consumer in consumers:
         if not isinstance(consumer, Mapping):
@@ -261,7 +245,6 @@ def _consumer_status_keys(
 
 
 def _pool_keys_from_snapshot(loxone_sent: Mapping[str, float]) -> dict[str, float]:
-    """Pool Freigabe as qualified IDs only (Q8 — bare Earnie_Pool_* peers dropped)."""
     from ehal.qualified_ids import POOL_FILTER_ID, qualified_consumer_id
 
     out: dict[str, float] = {}
@@ -274,8 +257,6 @@ def _pool_keys_from_snapshot(loxone_sent: Mapping[str, float]) -> dict[str, floa
                 value
             )
         else:
-            # Heat Freigabe is attached via consumer row when present; bare snapshot
-            # still maps filter above. Heat without a consumer uses pool_swimspa slug.
             out[qualified_consumer_id("pool_swimspa", "thermal_rc", "set_enable")] = value
     return out
 
@@ -284,7 +265,6 @@ def _merge_published_into_payload(
     payload: dict[str, float | int],
     consumers: Sequence[Mapping[str, Any]],
 ) -> None:
-    """Overlay ``write_field`` ledger (qualified IDs only — Q8, no legacy peers)."""
     _ = consumers
     try:
         from ehal.qualified_ids import GRID_KINDS, field_kind, qualified_plant_id
@@ -306,15 +286,6 @@ def _merge_published_into_payload(
 
 
 def _ha_status_payload(heartbeat: int) -> dict[str, float | int]:
-    """Home Assistant: the heartbeat and the setpoints Earnie really published.
-
-    The HA package takes every key it finds as a command in the HA unit (W, A) and asserts
-    it again every few seconds. The Loxone view of the payload does not fit there: its
-    placeholders are kW (a 9 kW export cap would become 9 W), and ``loxone_sent`` holds the
-    planned values of a Silent cycle too. A missing key means "no setpoint", and the
-    generated automations then write nothing. In Silent mode the setpoints go away once Home
-    Assistant had time to fetch the released ones.
-    """
     from ehal.push_signals import HEARTBEAT_WRITE_ID
 
     from integrations.ehal_live_release import RELEASE
@@ -326,7 +297,6 @@ def _ha_status_payload(heartbeat: int) -> dict[str, float | int]:
 
 
 def _silent_status_payload(heartbeat: int) -> dict[str, float | int]:
-    """Loxone in Silent mode: the heartbeat and what Earnie really sent before (released)."""
     from ehal.push_signals import HEARTBEAT_WRITE_ID
 
     payload: dict[str, float | int] = {HEARTBEAT_WRITE_ID: heartbeat}
@@ -335,11 +305,6 @@ def _silent_status_payload(heartbeat: int) -> dict[str, float | int]:
 
 
 def _merge_powerstation_writes(payload: dict[str, float | int]) -> None:
-    """2.7.h / 2.7.g physical powerstation writes cached by live hooks.
-
-    Pattern-B ``ess.{slug}.{kind}`` only (incl. Quellenwahl). Flat limit / mode keys stay
-    the house battery's and are never overwritten by a powerstation.
-    """
     try:
         from ehal.ess_fields import parse_ess_entity_scoped
         from optimizer.powerstation_live import last_powerstation_sent
@@ -358,12 +323,7 @@ def build_loxone_status_payload(
     plant_io_index: Mapping[str, str] | None = None,
     now_ts: float | None = None,
 ) -> dict[str, float | int]:
-    """Build VI status JSON (kW / A / 0|1 / mode; ``heartbeat_earnie`` Unix seconds).
-
-    On the HA backend only published setpoints are served (see ``_ha_status_payload``); on
-    Loxone the same holds in Silent mode. There a signal Earnie never sent is missing instead
-    of planned (``loxone_sent`` of a Silent cycle) or 0, which would switch enables off.
-    """
+    """Status JSON (Loxone [kW, A], HA [W, A]; 0|1, mode), ``heartbeat_earnie`` [Unix s]; may omit signals."""
     from integrations.ehal_live import is_ha_backend
     from integrations.ehal_live_release import silent_now
 

@@ -1,12 +1,6 @@
 """Home Assistant Core access via the Supervisor proxy (HA add-on only).
 
-When Earnie runs as a Supervisor add-on with ``homeassistant_api: true``, the
-Supervisor injects ``SUPERVISOR_TOKEN`` and exposes Core at
-``http://supervisor/core``. That path does not need mDNS or a manually created
-long-lived access token.
-
-Do **not** persist ``SUPERVISOR_TOKEN`` into ``config.json`` — it is ephemeral
-and Supervisor-owned.
+Never persist ``SUPERVISOR_TOKEN`` into ``config.json``.
 """
 from __future__ import annotations
 
@@ -29,7 +23,6 @@ _SUPERVISOR_CORE_API = f"{SUPERVISOR_CORE_BASE_URL}/api/"
 _SUPERVISOR_ADDON_SELF_INFO = "http://supervisor/addons/self/info"
 _SUPERVISOR_NETWORK_INFO = "http://supervisor/network/info"
 _PROBE_TIMEOUT_SEC = 3.0
-# Host interfaces whose names imply Docker / hassio, not the LAN.
 _SKIP_INTERFACE_NAME_FRAGMENTS = ("hassio", "docker", "veth", "br-")
 
 
@@ -46,11 +39,7 @@ def supervisor_proxy_available() -> bool:
 
 
 def fetch_ingress_entry(*, timeout_sec: float = _PROBE_TIMEOUT_SEC) -> str:
-    """Return Supervisor ``ingress_entry`` (e.g. ``/api/hassio_ingress/<token>``).
-
-    Uses ``GET /addons/self/info`` (available without ``hassio_api: true``).
-    Empty when not an add-on, token missing, or Ingress not configured.
-    """
+    """Supervisor ``ingress_entry`` path; empty when not an add-on, without token or on failure."""
     token = supervisor_token()
     if not token or not is_homeassistant_addon_context():
         return ""
@@ -78,11 +67,7 @@ def fetch_ingress_entry(*, timeout_sec: float = _PROBE_TIMEOUT_SEC) -> str:
 
 
 def streamlit_base_url_path(*, timeout_sec: float = _PROBE_TIMEOUT_SEC) -> str:
-    """Streamlit ``--server.baseUrlPath`` value (no leading slash), or empty.
-
-    Prefer ``EARNIE_STREAMLIT_BASE_URL_PATH`` (set by the add-on ``run.sh`` when
-    nginx Ingress proxy is active). Falls back to Supervisor ``ingress_entry``.
-    """
+    """Streamlit ``--server.baseUrlPath`` without leading slash, or empty."""
     override = str(os.environ.get("EARNIE_STREAMLIT_BASE_URL_PATH") or "").strip()
     if override:
         return override.lstrip("/")
@@ -91,7 +76,7 @@ def streamlit_base_url_path(*, timeout_sec: float = _PROBE_TIMEOUT_SEC) -> str:
 
 
 def resolve_ha_base_url(configured: str) -> str:
-    """Config URL, or Supervisor Core proxy when running as the HA add-on."""
+    """The configured URL, else the Supervisor Core proxy (add-on), else empty."""
     value = str(configured or "").strip()
     if value:
         return value
@@ -132,13 +117,7 @@ def wait_for_supervisor_core(
     interval_sec: float = 2.0,
     probe_timeout_sec: float = _PROBE_TIMEOUT_SEC,
 ) -> bool:
-    """Poll Core API until ready or ``max_wait_sec`` elapses (add-on H7).
-
-    Returns True when a probe succeeds. On timeout logs a warning and returns
-    False so the daemon/UI can continue (later EHAL cycles may still succeed).
-    Returns True immediately when not in add-on context. Returns False when
-    add-on context lacks ``SUPERVISOR_TOKEN``.
-    """
+    """True when Core answers in time or outside the add-on; False on timeout or without token."""
     if not is_homeassistant_addon_context():
         return True
     if not supervisor_token():
@@ -169,7 +148,6 @@ def wait_for_supervisor_core(
 
 
 def _ipv4_from_address_entry(entry: object) -> str | None:
-    """Parse ``192.168.1.10/24`` or bare ``192.168.1.10`` → host IPv4 string."""
     raw = str(entry or "").strip()
     if not raw:
         return None
@@ -191,7 +169,6 @@ def _interface_should_skip(iface: dict) -> bool:
 
 
 def _ipv4_from_interface(iface: dict) -> str | None:
-    """Extract first usable IPv4 from a Supervisor interface dict."""
     from integrations.integration_scanner import is_docker_bridge_ipv4
 
     ipv4 = iface.get("ipv4")
@@ -203,7 +180,6 @@ def _ipv4_from_interface(iface: dict) -> str | None:
             host = _ipv4_from_address_entry(entry)
             if host and not is_docker_bridge_ipv4(host):
                 return host
-    # Older docs used a single ``ip_address`` field.
     host = _ipv4_from_address_entry(iface.get("ip_address"))
     if host and not is_docker_bridge_ipv4(host):
         return host
@@ -211,7 +187,6 @@ def _ipv4_from_interface(iface: dict) -> str | None:
 
 
 def _pick_host_lan_ipv4(interfaces: list) -> str | None:
-    """Prefer primary connected interface; skip Docker-named / Docker-range IPs."""
     ranked: list[tuple[int, str]] = []
     for item in interfaces:
         if not isinstance(item, dict) or _interface_should_skip(item):
@@ -229,11 +204,7 @@ def _pick_host_lan_ipv4(interfaces: list) -> str | None:
 
 
 def supervisor_host_lan_ipv4(*, timeout_sec: float = _PROBE_TIMEOUT_SEC) -> str | None:
-    """Host LAN IPv4 from Supervisor ``GET /network/info`` (HA add-on, ``hassio_api``).
-
-    Returns ``None`` when not an add-on, token missing, request fails, or no
-    suitable non-Docker host address is found.
-    """
+    """Host LAN IPv4 from the Supervisor; None outside the add-on, on failure or when none is found."""
     token = supervisor_token()
     if not token or not is_homeassistant_addon_context():
         return None
@@ -258,7 +229,6 @@ def supervisor_host_lan_ipv4(*, timeout_sec: float = _PROBE_TIMEOUT_SEC) -> str 
         return None
     interfaces = data.get("interfaces")
     if isinstance(interfaces, dict):
-        # Docs example keyed by name; live API returns a list.
         iface_list = [
             {**value, "interface": key}
             if isinstance(value, dict)

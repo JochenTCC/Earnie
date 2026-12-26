@@ -1,31 +1,4 @@
-"""Per-consumer power on the HA backend for the slot log (Ledger P9e, plan savings-ledger-v2-plan.md § 3.1).
-
-On Loxone the power sampler logs each measured consumer's power (``closed_interval.flex_kw``);
-on network backends it logged none, so every consumer fell under D6 (logged timing) in the
-savings ledger. This reader gives the HA backend the same: measured consumers only, from the
-push inbox.
-
-Per flex consumer, the first that applies:
-
-- an EV: its wallbox's ``sens_evcs_active_power``;
-- ``sens_power_act`` when bound;
-- a consumer without power setpoint (on/off): ``sens_consumer_active`` × nominal power.
-
-Units: the HA carrier pushes a field with an EHAL quantity in its canonical unit
-(``ehal_base_unit``: ``sens_evcs_active_power`` and ``sens_power_act`` in W, converted from the
-entity's W / kW / MW), converted here to kW. A carrier package generated before
-``sens_power_act`` had a unit pushes the entity's number as it is: generate it again.
-
-A value counts only when it was measured: inbox state ``OK`` or an explicitly pushed 0
-(``0 (gehalten)``), and for the digital run state also the held edge (``Digital (gehalten)``).
-A missing, stale, last-known or assumed-zero value gives **no key**, never 0, so the ledger
-treats the consumer as not metered (D6) instead of as idle. Two consumers that resolve to the
-same push signal (one wallbox for two EVs) cannot be told apart and get no key either.
-
-Used by the slot log, Chart 1 "Ist", the planning snapshot and ``cons_data``. In the last two a
-measured consumer leaves the base load like on Loxone; without a measured value its power stays
-in the base load (``read_ha_measured_flex_kw`` warns).
-"""
+"""Measured power per consumer on the HA backend."""
 from __future__ import annotations
 
 import logging
@@ -61,14 +34,13 @@ def _is_ev(consumer: dict) -> bool:
 
 
 def pushed_power_kw(value: float, qid: str) -> float:
-    """Pushed power of ``qid`` in kW: from its EHAL base unit, or as is without one."""
+    """Pushed power of ``qid`` [kW]; a value without EHAL base unit is returned as is."""
     if ehal_base_unit(qid) is None:
         return value
     return from_ehal(field_kind(qid), value, "kW")
 
 
 def _binding_qid(consumer: dict, kind: str) -> tuple[str, str] | None:
-    """``(binding_key, push_qid)`` of the consumer's binding of ``kind``, as the push contract names it."""
     cid = str(consumer.get("id") or "").strip()
     ctype = str(consumer.get("type") or "")
     for key in consumer.get("ehal_bindings") or {}:
@@ -81,7 +53,6 @@ def _binding_qid(consumer: dict, kind: str) -> tuple[str, str] | None:
 
 
 def _source(consumer: dict) -> tuple[str, str, str] | None:
-    """``(kind, binding_key, qid)`` the consumer's power is read from, or ``None`` without one."""
     if _is_ev(consumer):
         found = _binding_qid(consumer, KIND_EVCS_POWER)
         return (KIND_EVCS_POWER, *found) if found else None
@@ -96,7 +67,6 @@ def _source(consumer: dict) -> tuple[str, str, str] | None:
 
 
 def _shared_qids(sources: dict[str, tuple[str, str, str]]) -> dict[str, list[str]]:
-    """Push signals read by more than one consumer (warned: they get no power)."""
     by_qid: dict[str, list[str]] = {}
     for cid, (_kind, _key, qid) in sources.items():
         by_qid.setdefault(qid, []).append(cid)
@@ -116,7 +86,6 @@ def _measured_kw(
     read_value: ReadValue,
     apply_sign: ApplySign,
 ) -> float | None:
-    """kW of one consumer from its source, ``None`` without a measured value."""
     kind, key, qid = source
     value, state = read_value(qid)
     if value is None:
@@ -136,11 +105,7 @@ def read_ha_flex_chart_kw(
     read_value: ReadValue,
     apply_sign: ApplySign,
 ) -> dict[str, float]:
-    """kW per measured consumer (``closed_interval.flex_kw`` sample); see the module docstring.
-
-    ``read_value(qid)`` returns ``(value, inbox state)`` (``ehal_push_inbox.read_push_value``);
-    ``apply_sign(value, binding_key)`` applies ``ehal.ha.sign`` like the plant reads.
-    """
+    """``{consumer id: kW}`` of consumers with a measured value and an unshared push signal."""
     sources: dict[str, tuple[str, str, str]] = {}
     for consumer in consumers:
         source = _source(consumer)
@@ -159,7 +124,6 @@ def read_ha_flex_chart_kw(
 
 
 def _live_readers() -> tuple[ReadValue, ApplySign]:
-    """The push inbox and the adapter's sign map (``ehal.ha.sign``)."""
     from integrations.ehal_live import get_ha_adapter
     from integrations.ha_push_read import apply_push_sign
     from runtime_store.ehal_push_inbox import read_push_value
@@ -169,7 +133,7 @@ def _live_readers() -> tuple[ReadValue, ApplySign]:
 
 
 def read_ha_flex_chart_kw_live() -> dict[str, float]:
-    """``read_ha_flex_chart_kw`` with the configured consumers, the push inbox and the adapter's sign map."""
+    """``read_ha_flex_chart_kw`` with the configured consumers, push inbox and sign map."""
     import config
 
     read_value, apply_sign = _live_readers()
@@ -184,11 +148,7 @@ def read_ha_measured_flex_kw(
     read_value: ReadValue,
     apply_sign: ApplySign,
 ) -> dict[str, float]:
-    """``read_ha_flex_chart_kw`` for the planning snapshot and ``cons_data``.
-
-    A consumer with a power or run-state binding but no measured value gets no key and a
-    warning: its power then stays in the base load.
-    """
+    """Like ``read_ha_flex_chart_kw``, with a warning for bound consumers without value."""
     out = read_ha_flex_chart_kw(consumers, read_value=read_value, apply_sign=apply_sign)
     missing = [
         str(consumer["id"])

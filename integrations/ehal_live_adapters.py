@@ -1,8 +1,4 @@
-"""Cached EHAL adapter factories (OpenEMS / HA / Loxone), split from ``ehal_live``.
-
-Late-bound through ``integrations.ehal_live`` (``live``) so patches applied to
-the façade (``config``, adapters, backend checks, ...) stay effective.
-"""
+"""Cached EHAL adapter factories (OpenEMS / HA / Loxone)."""
 from __future__ import annotations
 
 import logging
@@ -14,14 +10,11 @@ from integrations.loxone_adapter import LoxoneAdapter, LoxoneConfig
 from integrations.ehal_live_ref import live
 from integrations.openems_adapter import OpenemsAdapter, OpenemsConfig
 
-# Keep the historic logger name so log filters keep working after the split.
 logger = logging.getLogger("integrations.ehal_live")
 
 _openems_adapter: OpenemsAdapter | None = None
 _ha_adapter: HaAdapter | None = None
 _loxone_adapter: LoxoneAdapter | None = None
-# The signal thread reads live values while the cycle reads and writes: both get the same
-# cached adapter, never one each (the cycle reads write results back from its instance).
 _factory_lock = threading.RLock()
 
 
@@ -51,20 +44,14 @@ def get_openems_adapter() -> OpenemsAdapter:
 
 
 def refresh_openems_setpoints() -> int:
-    """Repeat the setpoints held for OpenEMS; returns how many were sent.
-
-    Silent mode releases them instead: the plant then goes back to its own control, and
-    ending silent mode does not bring an old plan back.
-    """
+    """Repeat the held OpenEMS setpoints, returns their count; releases them in Silent mode or other backend."""
     from settings.system_settings import silent_mode_switched_on
 
     if not live.is_openems_backend():
         if _openems_adapter is not None:
-            # Backend switched: coming back must not bring the old plan back.
             _openems_adapter.release_setpoints()
         return 0
     adapter = live.get_openems_adapter()
-    # The saved switch too: the daemon's config sees it only in the next cycle.
     if live.config.is_loxone_silent_mode() or silent_mode_switched_on(
         live.config.LOCAL_SETTINGS_JSON_PATH
     ):
@@ -74,11 +61,6 @@ def refresh_openems_setpoints() -> int:
 
 
 def _resolve_ha_credentials() -> tuple[str, str]:
-    """HA base URL and token when configured (add-on: Supervisor proxy), else empty.
-
-    HA runs push-only: Home Assistant calls Earnie (``/ehal/telemetry``, ``status.json``)
-    and Earnie never calls the HA API, so neither value is required (HA testbed F1).
-    """
     from integrations.ha_supervisor import resolve_ha_base_url, resolve_ha_token
 
     base_url = resolve_ha_base_url(str(live.config.get("EHAL_HA_BASE_URL") or ""))
@@ -87,7 +69,6 @@ def _resolve_ha_credentials() -> tuple[str, str]:
 
 
 def _ha_entities(house) -> dict:
-    """Activated HA binding keys from house profiles; legacy flat map when empty."""
     from house_config.ha_ehal_bindings import aggregate_ha_entities
 
     aggregated = aggregate_ha_entities(house)
@@ -98,7 +79,6 @@ def _ha_entities(house) -> dict:
 
 
 def _config_dict(key: str) -> dict:
-    """Config value that must be a mapping; anything else counts as empty."""
     value = live.config.get(key) or {}
     return value if isinstance(value, dict) else {}
 
@@ -162,7 +142,6 @@ def get_ha_adapter() -> HaAdapter:
 
 
 def _components_batteries() -> list | None:
-    """``batteries`` of the components document; ``None`` without a path or on a load error."""
     try:
         from house_config.components_store import load_components_document
         from runtime_store.persist_paths import resolve_components_json_path
@@ -178,7 +157,6 @@ def _components_batteries() -> list | None:
 
 
 def _standby_battery_merker(bat: dict) -> str:
-    """Quellenwahl Merker of one physical standby_backup powerstation, else empty."""
     from ehal.ess_fields import binding_address
     from house_config.powerstation import (
         BACKING_PHYSICAL,
@@ -204,7 +182,6 @@ def _standby_battery_merker(bat: dict) -> str:
 
 
 def _standby_source_select_merker() -> str:
-    """Entity-scoped Quellenwahl Merker from the physical standby_backup battery."""
     from house_config.powerstation import ehal_mappable_batteries
 
     raw = _components_batteries()
@@ -225,7 +202,6 @@ def get_loxone_adapter() -> LoxoneAdapter:
 
     house = load_house_doc()
     export_out = resolve_plant_binding(house, "set_grid_export_power_limit")
-    # Capability / residual flat write_setpoints: entity-scoped standby Merker only.
     ess_source_select = _standby_source_select_merker()
     cfg = LoxoneConfig(
         adapter_id=str(live.config.get("EHAL_ADAPTER_ID") or "loxone-home"),
@@ -253,11 +229,7 @@ def get_loxone_adapter() -> LoxoneAdapter:
 
 
 def ev_charger_openems_channels() -> tuple[tuple[str, str, str], ...]:
-    """(charger Kennung, component, channel) of every live EV with an OpenEMS address.
-
-    The address is the wallbox binding ``set_evcs_max_current`` = ``<component>/<channel>``
-    (like the inverter limits); an EV whose wallbox has none is not written.
-    """
+    """(charger id, component, channel) of every live charger with an OpenEMS current address."""
     from ehal.qualified_ids import charger_id_of_ev, field_kind
 
     out: list[tuple[str, str, str]] = []
@@ -279,7 +251,7 @@ def ev_charger_openems_channels() -> tuple[tuple[str, str, str], ...]:
 
 
 def ev_charger_markers() -> tuple[tuple[str, str, str], ...]:
-    """(charger Kennung, current marker, mode marker) of every live charger (M2, M3)."""
+    """(charger id, current marker, mode marker) of every live charger."""
     from ehal.qualified_ids import charger_id_of_ev
     from settings.ehal_marker_resolve import (
         marker_set_evcs_max_current,

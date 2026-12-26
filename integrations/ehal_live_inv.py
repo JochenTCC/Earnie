@@ -1,8 +1,4 @@
-"""Per-inverter AC power limit writes (split from ``ehal_live``).
-
-Late-bound through ``integrations.ehal_live`` (``live``) so patches applied to
-the façade (``config``, adapters, backend checks, ...) stay effective.
-"""
+"""AC power limit writes per inverter."""
 from __future__ import annotations
 
 import logging
@@ -12,7 +8,6 @@ from typing import Any
 from ehal import EhalWriteError
 from integrations.ehal_live_ref import live
 
-# Keep the historic logger name so log filters keep working after the split.
 logger = logging.getLogger("integrations.ehal_live")
 
 
@@ -41,7 +36,6 @@ def _planning_pv_systems() -> list[dict]:
 
 
 def _mapped_inv_limit_ids() -> set[str]:
-    """Inverter ids with a non-empty ``set_inv_ac_power_limit`` binding."""
     from ehal.inverter_fields import binding_address, inv_field
 
     mapped: set[str] = set()
@@ -77,7 +71,6 @@ def _inv_limit_fields_w(
     matrix_row: dict[str, Any] | None,
     milp_plan: dict[str, Any] | None,
 ) -> dict[str, float]:
-    """Qualified ``inv.{id}.set_inv_ac_power_limit`` → EHAL W for writable inverters."""
     from ehal.inverter_fields import inv_field
     from optimizer.inv_ac_power_limit import (
         allocate_inv_ac_limits_kw,
@@ -118,12 +111,11 @@ def _inv_limit_fields_w(
     }
 
 
-# Inverters whose last written AC limit is below their rating. Not kept over a restart: the start releases them.
 _curtailed_ids: frozenset[str] = frozenset()
 
 
 def curtailed_inverter_ids() -> frozenset[str]:
-    """Inverters Earnie holds below their rating since the last write."""
+    """Inverters whose last written AC limit is below their rating."""
     return _curtailed_ids
 
 
@@ -141,7 +133,7 @@ def write_inv_ac_limits_from_plan(
     matrix_row: dict[str, Any] | None = None,
     milp_plan: dict[str, Any] | None = None,
 ) -> tuple[EhalWriteError | None, list[dict[str, Any]]]:
-    """Write per-inverter AC limits (P5 curtail-only sticky loop)."""
+    """Write the AC limit of each inverter; returns (error or None, trace rows)."""
     fields_w = _inv_limit_fields_w(
         plant_curtail_kw=plant_curtail_kw,
         matrix_row=matrix_row,

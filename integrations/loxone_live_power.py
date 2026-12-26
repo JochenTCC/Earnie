@@ -45,12 +45,7 @@ def fetch_filter_native_start_hour(io_name: str):
 
 
 def resolve_consumer_nominal_power_kw(consumer: dict) -> float:
-    """Nennleistung (kW) aus live ``get_evcs_nominal_current`` (A) via push inbox.
-
-    The marker resolves only the nominal *current* fields (bare or qualified, e.g.
-    ``evcs.<Wallbox>.get_evcs_nominal_current`` on a fixed pair's view), so the value is
-    always in amperes and is converted with the pair's voltage and phases.
-    """
+    """Nennleistung [kW] aus ``get_evcs_nominal_current``; sonst ``nominal_power_kw`` (oder 0)."""
     fallback = float(consumer.get("nominal_power_kw", 0.0) or 0.0)
     io_name = marker_get_evcs_nominal_current(consumer)
     if not io_name:
@@ -82,7 +77,7 @@ def resolve_consumer_nominal_power_kw(consumer: dict) -> float:
 
 
 def resolve_consumer_battery_capacity_kwh(consumer: dict) -> float | None:
-    """Akkukapazität (kWh): Hausprofil-Bridge oder live sens_evcs_bat_capacity."""
+    """Akkukapazität [kWh] aus Hausprofil oder sens_evcs_bat_capacity; sonst None."""
     direct = consumer.get("battery_capacity_kwh")
     if direct is not None and float(direct) > 0:
         return float(direct)
@@ -125,7 +120,6 @@ def consumers_with_live_nominal_power(consumers: list | None = None) -> list:
 
 
 def _consumer_power_io_name(consumer: dict) -> str:
-    """Live power Merker: EHAL bindings first, legacy ``loxone_inputs.power_name`` fallback."""
     sched = consumer.get("charging_schedule") or {}
     bindings = ehal_bindings(consumer)
     is_ev = consumer.get("type") == "ev" or (
@@ -149,12 +143,6 @@ def _binary_meter_kw(
     primary_io_name: str = "",
     alternate_io_name: str = "",
 ) -> float | None:
-    """Binärer Verbraucher: 0/1-Merker × Nennleistung.
-
-    Optional alternate binary Merker (z. B. natives Filter-Relais neben
-    Gesamt-Filterstatus) — läuft, wenn mindestens ein Merker ≥ 0,5 ist.
-    Alternate-only is valid when no primary power Merker is configured.
-    """
     io_name = str(primary_io_name or inputs.get("power_name", "")).strip()
     alt_name = str(
         alternate_io_name or inputs.get("alternate_binary_power_name", "")
@@ -174,12 +162,6 @@ def _binary_meter_kw(
 
 
 def _read_consumer_meter_kw(consumer: dict) -> float | None:
-    """Reine Zähler-Messung (kW) ohne Fallback.
-
-    None, wenn der Merker fehlt oder Loxone nicht antwortet — so lässt sich
-    „gemessen" von „Fallback verwendet" unterscheiden.
-    binary: Merker 0/1 × Nennleistung; power: direkter kW-Wert (≥ 0).
-    """
     from settings.ehal_marker_resolve import marker_sens_filter_active
 
     inputs = consumer.get("loxone_inputs") or {}
@@ -188,7 +170,6 @@ def _read_consumer_meter_kw(consumer: dict) -> float | None:
     signal_type = str(inputs.get("signal_type") or consumer.get("signal_type", "power")).lower()
     nominal = float(consumer.get("nominal_power_kw", 0.0) or 0.0)
     if consumer.get("daily_target_source") == "heating_rod" and not io_name:
-        # A rod without its own meter: the run state × nominal power (planned as binary).
         return _binary_meter_kw(
             inputs, nominal, primary_io_name=marker_sens_consumer_active(consumer)
         )
@@ -213,7 +194,6 @@ def _read_consumer_meter_kw(consumer: dict) -> float | None:
 
 
 def _hub_power_kw(raw: float, kind: str) -> float | None:
-    """Hub power reading → kW (≥ 0); unit and lower bound come from the role file."""
     from ehal.field_registry import apply_loxone_read, loxone_spec
 
     spec = loxone_spec(kind)
@@ -230,10 +210,7 @@ def resolve_consumer_live_power_kw(
     *,
     fallback_kw: float | None = None,
 ) -> float | None:
-    """
-    Aktuelle Leistung (kW) eines flexiblen Verbrauchers live aus Loxone.
-    binary: Merker 0/1 × Nennleistung; power: direkter kW-Wert (≥ 0).
-    """
+    """Gemessene Leistung [kW] eines flexiblen Verbrauchers, sonst ``fallback_kw``."""
     measured = _read_consumer_meter_kw(consumer)
     if measured is not None:
         return measured
@@ -288,7 +265,6 @@ def _slot_in_native_filter_window(
 
 
 def _shared_meter_heating_ids(consumers: list, filter_id: str) -> list[str]:
-    """Heating/runtime ids whose shared meter lists ``filter_id`` under subtract."""
     found: list[str] = []
     for consumer in consumers:
         subtract_ids = (consumer.get("loxone_inputs") or {}).get(
@@ -301,7 +277,6 @@ def _shared_meter_heating_ids(consumers: list, filter_id: str) -> list[str]:
             found.append(cid)
     if found:
         return found
-    # Legacy Fall B default when subtract_consumer_ids was never wired.
     if any(item.get("id") == SWIMSPA_HEATING_ID for item in consumers):
         return [SWIMSPA_HEATING_ID]
     return []
@@ -315,7 +290,6 @@ def _apply_native_filter_inference(
     filter_contexts: dict[str, dict] | None,
     slot_datetime: datetime | None,
 ) -> None:
-    """Filter-Ist aus Gesamtzähler, wenn Binär-Merker 0 sind aber natives Fenster + Last passt."""
     if slot_datetime is None:
         return
     if not _slot_in_native_filter_window(
@@ -360,14 +334,6 @@ def _subtract_shared_meter_loads(
     consumers: list,
     measured_ids: set[str],
 ) -> dict[str, float]:
-    """Zieht bei gemeinsamer Leistungsmessung enthaltene Verbraucher-Anteile ab.
-
-    Misst der ``power_name`` eines Verbrauchers die Gesamtleistung mehrerer Lasten
-    am selben Zähler (z. B. SwimSpa-Heizung inkl. Filter), listet er die enthaltenen
-    IDs unter ``loxone_inputs.subtract_consumer_ids``. Der Abzug wird nur angewandt,
-    wenn der Gesamtwert tatsächlich vom Zähler stammt (nicht aus dem Fallback) —
-    sonst würde ein bereits filterfreier Fallback-Sollwert doppelt gekürzt.
-    """
     corrected = dict(result)
     for consumer in consumers:
         subtract_ids = (consumer.get("loxone_inputs") or {}).get("subtract_consumer_ids") or []
@@ -392,7 +358,6 @@ def _subtract_shared_meter_loads(
 
 
 def _house_profile_power_consumers() -> list[dict]:
-    """House-profile consumers with a resolvable live power Merker (known/manual)."""
     resolved = config.CONFIG.get_resolved_runtime_settings()
     profile = resolved.get("_house_profile") if isinstance(resolved, dict) else None
     if not isinstance(profile, dict):
@@ -411,7 +376,6 @@ def _house_profile_power_consumers() -> list[dict]:
 
 
 def _default_live_power_consumers() -> list[dict]:
-    """MILP flex plus house-profile loads that have a live power Merker."""
     from integrations import loxone_client as lc
 
     flex = list(lc.config.get_flexible_consumers())
@@ -443,12 +407,7 @@ def resolve_flexible_consumers_live_power(
     filter_contexts: dict[str, dict] | None = None,
     slot_datetime: datetime | None = None,
 ) -> LiveFlexPowerResult:
-    """
-    Live-Leistungen aller flexiblen Verbraucher.
-
-    ``kw`` enthält Fallbacks für cons_data/Delivery; ``chart_kw`` nur gemessene
-    (und inferierte) Werte — ohne MILP-Soll — für Chart/Log-Ist.
-    """
+    """Live-Leistungen [kW] aller flexiblen Verbraucher: ``kw`` mit Fallback, ``chart_kw`` ohne."""
     from integrations import loxone_client as lc
 
     fallbacks = fallbacks or {}
@@ -509,10 +468,7 @@ def fetch_flexible_consumers_live_kw(
     filter_contexts: dict[str, dict] | None = None,
     slot_datetime: datetime | None = None,
 ) -> dict[str, float]:
-    """
-    Live-Leistungen aller flexiblen Verbraucher für cons_data.
-    Fallback (z. B. Optimizer-Sollwerte) wenn Merker fehlt oder Loxone nicht antwortet.
-    """
+    """Live-Leistungen [kW] je Verbraucher für cons_data, mit Fallback."""
     return resolve_flexible_consumers_live_power(
         fallbacks,
         consumers,
@@ -522,7 +478,6 @@ def fetch_flexible_consumers_live_kw(
 
 
 def _load_live_components() -> dict:
-    """Components document for live power; empty dict when it cannot be loaded."""
     try:
         from house_config.components_store import load_components_document
         from runtime_store.persist_paths import resolve_components_json_path
@@ -534,7 +489,6 @@ def _load_live_components() -> dict:
 
 
 def _live_house_ess_power_w(components: dict, ess_spec) -> float | None:
-    """Σ grid-tied house ESS power [W] of the Live scenario; None when it is incomplete."""
     from ehal.field_registry import apply_loxone_read
     from house_config.ess_bindings import resolve_battery_ess_binding
     from integrations.plant_balance import plant_batteries, sum_grid_tied_house_ess_power_w
@@ -578,7 +532,6 @@ def _live_house_ess_power_w(components: dict, ess_spec) -> float | None:
 
 
 def _live_inv_pv_scoped_w(components: dict, inv_spec, plant: dict) -> dict[str, float]:
-    """Read mapped ``inv.*.sens_inv_power_pv`` values from Loxone (EHAL W)."""
     from ehal.field_registry import apply_loxone_read
     from ehal.inverter_fields import inv_field
     from integrations.pv_attribution import (
@@ -612,12 +565,7 @@ def _live_inv_pv_scoped_w(components: dict, inv_spec, plant: dict) -> dict[str, 
 
 
 def fetch_loxone_live_power() -> Optional[dict]:
-    """
-    Holt Echtzeit-Leistungswerte aus Loxone (hub kW → EHAL W → return kW).
-
-    Plant AC PV is derived from mapped ``inv.*.sens_inv_power_pv`` (bare plant PV
-    retired).
-    """
+    """``{pv, house, battery, grid}`` [kW; grid + = import, battery + = discharge] oder None."""
     from ehal.field_registry import apply_loxone_read, loxone_spec
     from house_config.ehal_bindings import resolve_plant_binding
     from integrations.plant_balance import (

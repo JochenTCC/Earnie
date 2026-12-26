@@ -54,7 +54,6 @@ def _mcp_broad_query_candidates(seed_queries: list[str] | None) -> list[dict[str
             query_candidates.extend(
                 [{"query": seed}, {"name": seed}, {"text": seed}]
             )
-    # Avoid empty/wildcard queries — they tend to return EFM "Rest" meters.
     if not query_candidates:
         for token in ("Ernie", "Earnie", "Status", "Leistung", "SoC", "SOC"):
             query_candidates.append({"query": token})
@@ -195,7 +194,6 @@ def _resolve_mcp_endpoint_and_token(
     password: str,
     timeout_sec: float,
 ) -> tuple[str, str, StructureScanResult | None]:
-    """Resolve the MCP endpoint and OAuth bearer token, or an early error result."""
     base = str(mcp_base_url or "").strip()
     if not base:
         return "", "", StructureScanResult(
@@ -310,7 +308,6 @@ def _resolve_tools_list_response(
     bearer_token: str,
     timeout_sec: float,
 ) -> tuple[requests.Response | None, StructureScanResult | None]:
-    """Handle non-2xx ``tools/list`` responses, including the 422 initialize+retry path."""
     if response.status_code < 400:
         return response, None
     if int(response.status_code) == 422:
@@ -392,14 +389,7 @@ def probe_mcp17(
     configured_names: list[str] | None = None,
     seed_names: list[str] | None = None,
 ) -> StructureScanResult:
-    """Probe official Loxone 17.1 MCP and resolve control names for mapping.
-
-    Auth uses Miniserver credentials via headless OAuth 2.1 on the relay
-    (``connect.loxonecloud.com`` → 307 → dyndns relay). After ``tools/list``,
-    discovery prefers ``control_find`` / ``control_describe`` for configured
-    marker names, then falls back to broad ``control_find`` queries. Tool-call
-    payloads unwrap MCP ``content`` / ``structuredContent``.
-    """
+    """Scan result of the Loxone 17.1 MCP plugin with resolved control names; errors are in the result."""
     from runtime_store.shadow.hooks import assert_not_shadow_backend
 
     assert_not_shadow_backend("loxone_mcp_probe.probe_mcp17")
@@ -437,9 +427,7 @@ def probe_mcp17(
         )
         if configured_result is not None:
             return configured_result
-        # Fall through to broad discovery with seeds.
 
-    # Broad discovery when configured resolve found 0 / no configured names yet.
     broad_result = _broad_discovery_scan_result(
         endpoint,
         bearer_token=bearer_token,
@@ -486,7 +474,6 @@ def _has_structure_tool(tool_names: list[str]) -> bool:
 
 
 def _items_from_mcp_tools_meta(tool_names: list[str]) -> list[StructureItem]:
-    """No standard Loxone structure payload wired yet — listing deferred to lab."""
     del tool_names
     return []
 
