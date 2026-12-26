@@ -10,11 +10,15 @@ Exceptions expire: „Fertig um“ at the deadline, charge limit and „Jetzt la
 ready-by time in force (also when it changes later), absence at the return date. Below each EV the
 permanent weekly plan (P4, ``ui/cockpit_week_plan_panel.py``, house profile).
 
+Switching „Jetzt laden“ off asks the daemon for a run at once, so that the car does not charge
+on until the next quarter hour. The other inputs take effect with the next regular run.
+
 Demo mode (P7, ``ui/cockpit_demo.py``): the same inputs act on a state in the browser
 session instead of the file, at the demo clock; no input is bound to a smarthome there.
 """
 from __future__ import annotations
 
+import logging
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
@@ -26,7 +30,10 @@ from runtime_store import cockpit_inputs as store
 from ui import cockpit_demo as demo
 from ui.pv_snow_panel import fmt_moment
 
+logger = logging.getLogger(__name__)
+
 _ERROR_KEY = "cockpit_inputs_error"
+_RUN_NOTICE_KEY = "cockpit_inputs_run_notice"
 _KEY = "cockpit_input::"
 _LIMIT_STEPS = list(range(20, 101, 5))
 
@@ -133,13 +140,28 @@ def next_deadline(clock: time, now: datetime) -> datetime:
     return first + timedelta(days=1)
 
 
-def _write(change) -> None:
-    """Load fresh, apply ``change(state, now)``, save; errors go to the panel."""
+def _write(change) -> bool:
+    """Load fresh, apply ``change(state, now)``, save; errors go to the panel. True when saved."""
     try:
         _save_state(change(read_state(), _now()))
         st.session_state.pop(_ERROR_KEY, None)
     except (ValueError, OSError) as exc:
         st.session_state[_ERROR_KEY] = str(exc)
+        return False
+    return True
+
+
+def _run_after_charge_now_off(ev: dict) -> None:
+    """Ask the daemon for a run now; if it does not answer, the panel says when the change applies."""
+    if demo.active():
+        return
+    from runtime_store.optimize_request import OptimizeRequestError, request_optimize
+
+    try:
+        request_optimize()
+    except OptimizeRequestError as exc:
+        logger.warning("Cockpit: no early run after switching charge now off: %s", exc)
+        st.session_state[_RUN_NOTICE_KEY] = str(ev["id"])
 
 
 def _cycle_deadline(state: dict, ev: dict, now: datetime) -> datetime:
@@ -213,17 +235,23 @@ def _on_charge_now(ev: dict) -> None:
             state, qid, floor, now=now, expires_at=_cycle_deadline(state, ev, now)
         )
 
-    _write(change)
+    if _write(change) and not on:
+        _run_after_charge_now_off(ev)
 
 
 def _on_reset_ev(ev: dict) -> None:
+    was_on = False
+
     def change(state, now):
-        del now
+        nonlocal was_on
+        floor, origin = active_input(state, ev, store.KIND_SOC_MIN_IMMEDIATE, now)
+        was_on = origin.origin == rule.ORIGIN_COCKPIT and bool(floor)
         for kind in store.EV_INPUT_KINDS:
             state = store.clear_cockpit(state, store.ev_qid(str(ev["id"]), kind))
         return state
 
-    _write(change)
+    if _write(change) and was_on:
+        _run_after_charge_now_off(ev)
 
 
 def _return_moment(day: date, now: datetime) -> datetime:
@@ -313,6 +341,12 @@ def _render_charge_now(state: dict, ev: dict, now: datetime, *, limit) -> rule.O
     if floor and not on:
         label = f"Bis mindestens {int(floor)} % lädt Earnie immer sofort · {label}"
     st.caption(label)
+    if st.session_state.get(_RUN_NOTICE_KEY) == str(ev["id"]):
+        del st.session_state[_RUN_NOTICE_KEY]
+        st.warning(
+            "Ausgeschaltet. Der Optimierer-Dienst ist gerade nicht erreichbar, deshalb gilt die "
+            "Änderung erst ab seinem nächsten Lauf."
+        )
     return origin
 
 

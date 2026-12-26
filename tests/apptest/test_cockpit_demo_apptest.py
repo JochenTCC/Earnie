@@ -157,7 +157,9 @@ def test_an_input_plans_the_day_again(files):
     _untouched(files)
 
 
-def test_charge_now_starts_charging_and_can_be_withdrawn(files):
+def test_charge_now_starts_charging_and_can_be_withdrawn(files, monkeypatch):
+    runs = []
+    monkeypatch.setattr("runtime_store.optimize_request.request_optimize", lambda: runs.append(1))
     at = _cockpit()
     key = f"cockpit_input::{_EV}::now"
     at.toggle(key=key).set_value(True).run(timeout=30)
@@ -165,6 +167,7 @@ def test_charge_now_starts_charging_and_can_be_withdrawn(files):
     assert "Das Auto lädt gerade" in _texts(at)
     at.toggle(key=key).set_value(False).run(timeout=30)
     assert "Die Batterie versorgt gerade das Haus" in _texts(at)
+    assert runs == []  # the demo never asks the real daemon
     _untouched(files)
 
 

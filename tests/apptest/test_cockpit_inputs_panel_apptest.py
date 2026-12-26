@@ -45,7 +45,20 @@ def panel(tmp_path, monkeypatch):
     )
     # The EV here is not in the house profile: the weekly plan (P4) has its own AppTest.
     monkeypatch.setattr("ui.cockpit_week_plan_panel.render_week_plan", lambda _ev: None)
+    monkeypatch.setattr("runtime_store.optimize_request.request_optimize", lambda: None)
     return path
+
+
+@pytest.fixture
+def runs(panel, monkeypatch) -> list[object]:
+    """Early runs asked for, each with the stored charge-now value the daemon would read."""
+    asked: list[object] = []
+    qid = store.ev_qid("e_golf", store.KIND_SOC_MIN_IMMEDIATE)
+    monkeypatch.setattr(
+        "runtime_store.optimize_request.request_optimize",
+        lambda: asked.append(store.load_state()["signals"][qid]["cockpit"]),
+    )
+    return asked
 
 
 def _run() -> AppTest:
@@ -246,3 +259,54 @@ def test_smarthome_limit_off_the_step_grid_can_be_chosen_again(panel, monkeypatc
         assert not at.exception
         assert store.load_state()["signals"][qid]["cockpit"]["value"] == value
         assert at.select_slider(key="cockpit_input::e_golf::limit").value == value
+
+
+def test_switching_charge_now_off_asks_for_a_run_at_once(runs):
+    """Without it the car charges on until the next quarter hour. The change is saved first."""
+    at = _run()
+    at.toggle(key="cockpit_input::e_golf::now").set_value(True).run()
+    assert runs == []
+    at.toggle(key="cockpit_input::e_golf::now").set_value(False).run()
+    assert not at.exception
+    assert runs == [None]
+    assert not at.warning
+
+
+def test_ending_exceptions_asks_for_a_run_only_if_charge_now_was_on(runs):
+    at = _run()
+    at.select_slider(key="cockpit_input::e_golf::limit").set_value(60).run()
+    at.button(key="cockpit_input::e_golf::reset").click().run()
+    assert runs == []
+    at.toggle(key="cockpit_input::e_golf::now").set_value(True).run()
+    at.button(key="cockpit_input::e_golf::reset").click().run()
+    assert not at.exception
+    assert runs == [None]
+
+
+def test_switching_off_without_the_daemon_is_saved_and_says_when_it_applies(panel, monkeypatch):
+    from runtime_store.optimize_request import OptimizeRequestError
+
+    def unreachable():
+        raise OptimizeRequestError("nicht erreichbar")
+
+    monkeypatch.setattr("runtime_store.optimize_request.request_optimize", unreachable)
+    at = _run()
+    at.toggle(key="cockpit_input::e_golf::now").set_value(True).run()
+    at.toggle(key="cockpit_input::e_golf::now").set_value(False).run()
+    assert not at.exception
+    assert store.load_state()["signals"][store.ev_qid("e_golf", store.KIND_SOC_MIN_IMMEDIATE)]["cockpit"] is None
+    assert any("nächsten Lauf" in w.value for w in at.warning)
+    at.run()
+    assert not at.warning
+
+
+def test_failed_write_asks_for_no_run(runs, monkeypatch):
+    at = _run()
+    at.toggle(key="cockpit_input::e_golf::now").set_value(True).run()
+
+    def full_disk(_state):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(store, "save_state", full_disk)
+    at.toggle(key="cockpit_input::e_golf::now").set_value(False).run()
+    assert runs == []
