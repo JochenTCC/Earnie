@@ -3,11 +3,9 @@ from __future__ import annotations
 
 import json
 import os
-from dataclasses import fields
 from datetime import date
 from pathlib import Path
 
-import pytest
 from streamlit.testing.v1 import AppTest
 
 from tests.apptest.helpers import select_table_rows
@@ -281,16 +279,6 @@ def _open_monthly_export(cent: float) -> tuple[AppTest, bytes]:
     return at, before
 
 
-def _editor_has_save_guard() -> bool:
-    from tared.ui.config import UiConfig
-
-    return "save_guard" in {field.name for field in fields(UiConfig)}
-
-
-@pytest.mark.skipif(
-    not _editor_has_save_guard(),
-    reason="Earnie-TarEd v0.1.20 has no save_guard; runs once the pinned release has it",
-)
 def test_a_monthly_feed_in_rate_of_zero_is_refused_before_saving():
     """It was saved, and then no page that reads the tariffs loaded any more."""
     at, before = _open_monthly_export(0.0)
