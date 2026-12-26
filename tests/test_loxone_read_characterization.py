@@ -74,6 +74,8 @@ def _primary_ess_id(monkeypatch: pytest.MonkeyPatch) -> None:
         "integrations.loxone_adapter.primary_ess_id_for_plant_read",
         lambda: _PRIMARY_ESS,
     )
+    # The made-up components do not belong to the Live scenario of the test config.
+    monkeypatch.setattr("house_config.ess_bindings.live_battery_ids", lambda: None)
     monkeypatch.setattr(
         "integrations.pv_attribution.load_components_for_attribution",
         _components_doc,

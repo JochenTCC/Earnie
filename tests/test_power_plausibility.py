@@ -58,6 +58,8 @@ def _reset_inbox():
 def _adapter(monkeypatch: pytest.MonkeyPatch, components: dict, table: dict[str, float]) -> HaAdapter:
     house = {"plant": {"ehal_bindings": {"sens_grid_power_active": ""}}, "profiles": {}}
     monkeypatch.setattr("integrations.pv_attribution.load_house_for_attribution", lambda: house)
+    # The made-up components do not belong to the Live scenario of the test config.
+    monkeypatch.setattr("house_config.ess_bindings.live_battery_ids", lambda: None)
     monkeypatch.setattr(
         "integrations.pv_attribution.load_components_for_attribution", lambda: components
     )
