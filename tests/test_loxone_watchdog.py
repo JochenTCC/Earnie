@@ -124,3 +124,53 @@ class TestVerifyAndRestore:
         mock_pub.assert_called_once_with(
             "set_ess_charge_power_limit", 2.0, io_name="Earnie_Ziel_LadeLeistung"
         )
+
+
+class TestRunWatchdogCycle:
+    LIMIT = "ess.house.set_ess_charge_power_limit"
+
+    @pytest.fixture
+    def cycle(self, tmp_path, monkeypatch):
+        """Run one check of a 4 kW limit; returns the mismatches and the ledger value afterwards."""
+        from integrations import ehal_write
+
+        monkeypatch.setenv("EARNIE_RUNTIME_PATH", str(tmp_path))
+        real_get = wd.config.get
+        backend = {"name": ""}
+
+        def get(key, *args, **kwargs):
+            return backend["name"] if key == "EHAL_BACKEND" else real_get(key, *args, **kwargs)
+
+        monkeypatch.setattr(wd.config, "get", get)
+        monkeypatch.setattr(wd.config, "reload_config", lambda: None)
+        monkeypatch.setattr(wd.config, "get_flexible_consumers", lambda **_kw: [])
+        monkeypatch.setattr(
+            "integrations.ehal_debug_mapping.build_loxone_setpoint_io_index",
+            lambda **_kw: {self.LIMIT: self.LIMIT},
+        )
+        monkeypatch.setattr(
+            wd.run_state,
+            "load_run_state",
+            lambda: {"success": True, "loxone_sent": {self.LIMIT: 4.0}},
+        )
+
+        def run(name: str, published: float):
+            backend["name"] = name
+            ehal_write.write_field(self.LIMIT, published)
+            return wd.run_watchdog_cycle(), ehal_write.load_published()[self.LIMIT]
+
+        ehal_write.clear_published_for_tests()
+        yield run
+        ehal_write.clear_published_for_tests()
+
+    @pytest.mark.parametrize("backend", ["ha", "openems", "mqtt"])
+    def test_a_limit_in_watts_is_not_overwritten_with_kilowatts(self, cycle, backend, caplog):
+        with caplog.at_level("INFO"):
+            assert cycle(backend, 4000.0) == ([], 4000.0)
+        assert "nur mit dem Backend Loxone" in caplog.text
+
+    @pytest.mark.parametrize("backend", ["loxone", ""])
+    def test_loxone_drift_is_still_corrected(self, cycle, backend):
+        mismatches, value = cycle(backend, 2.0)
+        assert [(m.expected, m.actual, m.corrected) for m in mismatches] == [(4.0, 2.0, True)]
+        assert value == 4.0

@@ -2,6 +2,10 @@
 
 Completed work since version 2.8.0, newest on top. Earlier versions: [release notes](../.github/release-notes/). Open work → [Backlog.md](Backlog.md) · Bugfixes → [Backlog-Bugfixes.md](Backlog-Bugfixes.md).
 
+### Bugfix — Loxone check script on other smarthome backends (2026-12-27)
+
+- [x] **Bugfix — the Loxone check script writes wrong powers with Home Assistant** *(found and fixed 2026-12-27)*: `scripts.watch_loxone_states`, which is only started by hand, set battery limits a thousand times too small. It now does nothing unless the backend is Loxone.
+
 ### Cockpit picture „Energie gerade“ — power in W or kW and outdoor temperature (2026-12-27)
 
 - [x] **Cockpit picture „Energie gerade“ shows power in W or kW** `[feat]` *(2026-12-27, maintainer)*: every power in the picture has at most three digits, in W below 1 kW and in kW from there on.

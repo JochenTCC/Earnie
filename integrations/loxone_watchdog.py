@@ -155,10 +155,17 @@ def _qualified_id_for_watchdog_key(io_name: str) -> str:
 
 def run_watchdog_cycle() -> list[LoxoneMismatch]:
     """Ein Prüfdurchlauf: run_state laden, vergleichen, ggf. korrigieren."""
+    from integrations.ehal_live import is_loxone_backend
     from runtime_store.shadow.hooks import assert_not_shadow_backend
 
     assert_not_shadow_backend("loxone_watchdog")
     config.reload_config()
+    if not is_loxone_backend():
+        logger.info(
+            "Backend %s: keine Prüfung, der Watchdog arbeitet nur mit dem Backend Loxone.",
+            config.get("EHAL_BACKEND"),
+        )
+        return []
     state = run_state.load_run_state()
     expected = expected_loxone_snapshot_from_run_state(state or {})
     if not expected:
