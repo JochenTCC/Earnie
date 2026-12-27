@@ -142,9 +142,27 @@ def _sync_from_disk_unlocked() -> bool:
     return True
 
 
-def ledger_readable() -> bool:
-    """Load the ledger file; False when it exists but cannot be read now."""
+def _is_corrupt(path: str) -> bool:
+    try:
+        with open(path, encoding="utf-8") as handle:
+            return not isinstance(json.load(handle), dict)
+    except OSError:
+        return False
+    except ValueError:
+        return True
+
+
+def open_ledger() -> bool:
+    """Load the ledger file, replace a corrupt one; False when it cannot be read now."""
+    global _generation
     with _lock:
+        if _sync_from_disk_unlocked():
+            return True
+        if not _is_corrupt(_publish_path()):
+            return False
+        logger.warning("%s ist beschädigt und wird neu angelegt.", PUBLISH_FILENAME)
+        _generation += 1
+        _persist_unlocked()
         return _sync_from_disk_unlocked()
 
 

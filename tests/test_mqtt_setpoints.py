@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import time
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 
 import pytest
 
@@ -500,12 +501,32 @@ def test_no_link_and_no_snapshot_while_the_ledger_of_before_cannot_be_read(plant
     monkeypatch.setattr(ehal_write, "_disk_mtime_ns", None)
     monkeypatch.setattr(ehal_write, "READ_RETRY_S", 0.0)
     with monkeypatch.context() as locked:
+        locked.setattr("runtime_store.main_daemon.status", lambda: SimpleNamespace(state="running", pid=1))
+        LinkReport(None).state("connected")
         locked.setattr(ehal_write, "_read_ledger_file", lambda _path: None)
         ehal_transport.sync_ehal_transport()
         assert opened == [] and ehal_transport._ledger_at_start is None
+        assert not ehal_transport.broker_connected()
+        assert "ehal_published.json ist gesperrt" in ehal_transport.setpoint_link_error()
     ehal_transport.sync_ehal_transport()
     assert opened == [1] and POWER in ehal_transport._ledger_at_start
     assert ehal_transport._publisher.current() == {}
+
+
+@pytest.mark.parametrize("content", ["", '{"ess.house.set_ess', "[]"])
+def test_a_corrupt_ledger_is_replaced_also_when_nothing_is_written(plant, tmp_path, monkeypatch, content):
+    _transport(monkeypatch)
+    opened = []
+    monkeypatch.setattr(ehal_transport, "_sync_link", lambda: opened.append(1))
+    monkeypatch.setattr(ehal_write, "READ_RETRY_S", 0.0)
+    plant["silent"] = True
+    path = tmp_path / ehal_write.PUBLISH_FILENAME
+    path.write_text(content, encoding="utf-8")
+    ehal_transport.sync_ehal_transport()
+    assert opened == [1] and ehal_transport._ledger_at_start == {}
+    assert isinstance(json.loads(path.read_text(encoding="utf-8")), dict)
+    write_field(LIMIT, 100.0)
+    assert set(ehal_transport._publisher.current()) == {LIMIT}
 
 
 def test_an_unreadable_configuration_drops_no_setpoint(plant, monkeypatch):

@@ -11,6 +11,7 @@ from integrations.mqtt_status import (
     STATE_CONFIG_ERROR,
     STATE_CONNECTED,
     STATE_CONNECTING,
+    STATE_ERROR,
     STATE_STOPPED,
     LinkReport,
     load_mqtt_status,
@@ -64,13 +65,23 @@ def sync_ehal_transport() -> None:
         if _shut_down:
             return
         if mqtt and not mqtt_deselected() and not is_shadow_mode():
-            if _ledger_at_start is not None:
+            if _ledger_at_start is None:
+                _report_locked_ledger()
+            else:
                 _setpoint_publisher().observe()
                 _sync_link()
         else:
             _stop_link()
             if not is_shadow_mode():
                 _report_no_link()
+
+
+def _report_locked_ledger() -> None:
+    from integrations.ehal_write import PUBLISH_FILENAME
+
+    reason = f"{PUBLISH_FILENAME} ist gesperrt, neuer Versuch in einer Minute"
+    if load_mqtt_status().get("reason") != reason:
+        LinkReport(None).state(STATE_ERROR, reason)
 
 
 def _report_no_link() -> None:
@@ -85,12 +96,12 @@ def _sync_ledger() -> None:
         adopt_unmarked_setpoints,
         drop_setpoints_of,
         drop_setpoints_of_other_backends,
-        ledger_readable,
         load_published_records,
+        open_ledger,
     )
 
     if _ledger_at_start is None:
-        if not ledger_readable():
+        if not open_ledger():
             return
         adopt_unmarked_setpoints()
         _ledger_at_start = {
