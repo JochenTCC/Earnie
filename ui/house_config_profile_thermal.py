@@ -13,6 +13,7 @@ from house_config.profile_schema_defaults import consumer_default, thermal_rc_de
 from house_config.thermal_labels import (
     CONSUMER_TYPE_LABELS,
 )
+from runtime_store.capacity_peak_store import planning_now
 from ui.form_layout import (
     WIDE_LABEL_RATIOS,
     labeled_checkbox,
@@ -269,16 +270,40 @@ def _grid_parts_text(fee) -> str:
     return " · ".join(parts)
 
 
-def _show_nne_spec_caption(config: dict) -> None:
-    fee = _resolved_grid_fee(config)
-    if fee is None:
-        return
+def _grid_price_text(fee) -> str:
     parts = _grid_parts_text(fee)
-    st.caption(
+    return (
         f"Basis-Arbeitspreis: **{format_cent_kwh(fee.base_cent_kwh)}** netto · "
         + _grid_rules_text(fee)
         + (f" · {parts}" if parts else "")
     )
+
+
+def _show_nne_spec_caption(config: dict) -> None:
+    from house_config.tared_tariffs import cached_grid_fees, grid_area_overdue_since, grid_fee_on
+    from runtime_store.persist_paths import resolve_grid_fees_json_path
+
+    fee = _resolved_grid_fee(config)
+    if fee is None:
+        return
+    today = planning_now().date()
+    try:
+        current = grid_fee_on(fee, today)
+        checked_at = grid_area_overdue_since(
+            cached_grid_fees(resolve_grid_fees_json_path()), config["area_id"], today
+        )
+    except ValueError as exc:
+        st.error(str(exc))
+    else:
+        st.caption(_grid_price_text(current))
+        if checked_at is not None:
+            st.warning(
+                f"Netzpreise zuletzt am {checked_at:%d.%m.%Y} geprüft: Earnie rechnet damit "
+                "weiter, bis neue Preise für diesen Netzbereich eingespielt sind."
+            )
+    following = fee.next_version(today)
+    if following is not None:
+        st.caption(f"Ab {following.valid_from:%d.%m.%Y}: {_grid_price_text(following)}")
 
 
 def _show_own_area_caption(config: dict, catalog: dict, session_scope: str) -> None:

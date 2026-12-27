@@ -272,7 +272,7 @@ def _profile_load_errors(
 
 
 def grid_area_view(grid_fees_path: str) -> dict[str, Any]:
-    """Grid areas by id: label, land, regions (empty = whole land), ``base_cent_kwh`` [ct/kWh by metering], rule_set."""
+    """Grid areas by id: label, land, regions (empty = whole land); ``base_cent_kwh`` [ct/kWh by metering] and rule_set, ``None`` with several validity versions."""
     catalog = cached_grid_fees(grid_fees_path)
     return {
         "areas": {
@@ -280,8 +280,8 @@ def grid_area_view(grid_fees_path: str) -> dict[str, Any]:
                 "label": area.label,
                 "land": area.land,
                 "regions": list(area.regions),
-                "base_cent_kwh": dict(area.base_cent_kwh),
-                "rule_set": area.rule_set,
+                "base_cent_kwh": None if area.periods else dict(area.base_cent_kwh),
+                "rule_set": None if area.periods else area.rule_set,
             }
             for area_id, area in catalog.areas.items()
         }
@@ -310,6 +310,25 @@ def profile_grid_fee(profile_id: str, profile: dict, catalog: api.GridFeeCatalog
         return api.resolve_grid_fee(config, catalog)
     except api.TaredError as exc:
         raise TaredLoadError(f"Hausprofil '{profile_id}' (netznutzung)", exc) from exc
+
+
+def grid_fee_on(fee: api.GridFee, day: date) -> api.GridFee:
+    """The validity version of ``fee`` on ``day`` (house time); a day without one raises."""
+    try:
+        return fee.at(day)
+    except api.TaredError as exc:
+        raise TaredLoadError(f"Netzbereich '{fee.area_id}'", exc) from exc
+
+
+def grid_area_overdue_since(catalog: api.GridFeeCatalog, area_id: str, today: date) -> date | None:
+    """Day of the last check when the area's prices on ``today`` need a new one, else ``None``."""
+    try:
+        check = catalog.areas[area_id].at(today).check
+    except api.TaredError as exc:
+        raise TaredLoadError(f"Netzbereich '{area_id}'", exc) from exc
+    if check is None or not api.check_overdue(check.state, check.checked_at, today, grid_fee=True):
+        return None
+    return check.checked_at
 
 
 def capacity_charge_for_month(fee: api.GridFee, month: date) -> api.CapacityCharge | None:

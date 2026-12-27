@@ -261,11 +261,25 @@ def _read_json_or_empty(path: str | None) -> dict[str, Any]:
     return doc if isinstance(doc, dict) else {}
 
 
-def _entry_by_id(items: Any, entry_id: str) -> Any:
-    for item in items if isinstance(items, list) else []:
-        if isinstance(item, dict) and str(item.get("id", "")).strip() == entry_id:
-            return item
-    return None
+def _entries_by_id(items: Any, entry_id: str) -> Any:
+    found = [
+        item
+        for item in (items if isinstance(items, list) else [])
+        if isinstance(item, dict) and str(item.get("id", "")).strip() == entry_id
+    ]
+    return found if len(found) > 1 else next(iter(found), None)
+
+
+def _set_contents(areas: list[Any], docs: list[dict[str, Any]], key: str, section: str) -> Any:
+    versions = [
+        version
+        for entry in areas
+        for version in (entry if isinstance(entry, list) else [entry])
+        if isinstance(version, dict)
+    ]
+    set_ids = list(dict.fromkeys(version[key] for version in versions if version.get(key)))
+    contents = [[(doc.get(section) or {}).get(set_id) for doc in docs] for set_id in set_ids]
+    return contents if len(contents) > 1 else next(iter(contents), None)
 
 
 def _tariff_digest_parts(ref: dict[str, Any]) -> dict[str, Any]:
@@ -283,7 +297,7 @@ def _tariff_digest_parts(ref: dict[str, Any]) -> dict[str, Any]:
         tariff_id = ref.get(key)
         if not tariff_id or tariff_id == eb.USER_FIXED_ID:
             continue
-        parts[key] = [_entry_by_id(doc.get(section), tariff_id) for doc in docs]
+        parts[key] = [_entries_by_id(doc.get(section), tariff_id) for doc in docs]
         if any(parts[key]) and eb.needs_exchange_rate(tariff(ref, direction)):
             parts[f"{key}_market"] = "EUR converted to CHF"
     return parts
@@ -306,11 +320,11 @@ def pricing_digest(ref: dict[str, Any]) -> str:
             _read_json_or_empty(ref["grid_fees_path"]),
             _read_json_or_empty(user_grid_fees_path_for(ref["grid_fees_path"])),
         ]
-        areas = [_entry_by_id(doc.get("areas"), area_id) for doc in grid_docs]
+        areas = [_entries_by_id(doc.get("areas"), area_id) for doc in grid_docs]
         payload["grid_area"] = areas
         for key, section in (("rule_set", "rule_sets"), ("levy_set", "levy_sets")):
-            set_id = next((a.get(key) for a in areas if isinstance(a, dict)), None)
-            if set_id:
-                payload[key] = [(doc.get(section) or {}).get(set_id) for doc in grid_docs]
+            contents = _set_contents(areas, grid_docs, key, section)
+            if contents:
+                payload[key] = contents
     raw = json.dumps(payload, sort_keys=True, ensure_ascii=False, default=str)
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()

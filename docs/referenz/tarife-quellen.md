@@ -128,7 +128,7 @@ Grundpauschale, Förderbeitrag on the Grundpauschale and Erneuerbaren-Förderpau
 
 `annual amount / 12 × (1 + vat_percent/100)`
 
-**Example:** The Austrian catalog areas carry 54.00 + 3.796 + 19.02 = 76.816 € net per year. With 20 % VAT this gives 7.68 € per month, i.e. 92.18 € per year. Without a grid area on the scenario, this line item is omitted.
+**Example:** The Austrian catalog areas carry 54.00 + 3.796 + 19.02 = 76.816 € net per year. With 20 % VAT this gives 7.68 € per month, i.e. 92.18 € per year. Without a grid area on the scenario, this line item is omitted. If the grid area has prices from a date, each month counts with the amounts valid in it, and the invoice lists both price periods.
 
 ### Common rules
 

@@ -10,7 +10,7 @@ import pandas as pd
 
 from data.tariff_parameter_preview import tariff_parameter_rows
 from simulation.capacity_charge import CapacityResult
-from simulation.monthly_fees import GridFixedPart, ScenarioFeeBreakdown
+from simulation.monthly_fees import ScenarioFeeBreakdown
 from simulation.period_clip import clip_results_to_period
 from simulation.se_invoice_format import (  # noqa: F401  (re-exported)
     _fmt_cent,
@@ -26,8 +26,8 @@ from simulation.se_invoice_format import (  # noqa: F401  (re-exported)
 from simulation.se_invoice_netznutzung import (  # noqa: F401  (re-exported)
     _NetznutzungComponent,
     InvoiceGridFee,
+    UsedGridVersion,
     _grid_fee_from_params,
-    _netznutzung_ap_gross_cent,
     _netz_part_lines,
     _netznutzung_components,
     _netznutzung_section_lines,
@@ -182,13 +182,14 @@ def _year_summary_lines(
     consumption_kwh_year: float,
     standby_kwh_year: float,
     fees: ScenarioFeeBreakdown,
-    month_count: int,
+    months: list[str],
     total_year: float,
     netznutzung_ap_eur: float = 0.0,
     netz_parts_eur: float = 0.0,
     capacity_eur: float = 0.0,
 ) -> list[str]:
     nne = max(0.0, min(float(netznutzung_ap_eur), float(import_year)))
+    month_count = len(months)
     parts = max(0.0, min(float(netz_parts_eur), float(import_year) - nne))
     lieferant_eur = float(import_year) - nne - parts
     lines = [
@@ -222,7 +223,7 @@ def _year_summary_lines(
     lines.extend(
         [
             f"| Lieferant-Grundpreis | {_fmt_eur(fees.supplier_monthly_eur * month_count)} |",
-            f"| Feste Netzbeträge | {_fmt_eur(fees.grid_monthly_eur * month_count)} |",
+            f"| Feste Netzbeträge | {_fmt_eur(fees.grid_eur(months))} |",
             f"| Messstellengebühr | {_fmt_eur(fees.metering_monthly_eur * month_count)} |",
             f"| Sonstige Fixkosten | {_fmt_eur(fees.other_monthly_eur * month_count)} |",
             f"| **Gesamt** | **{_fmt_eur(total_year)}** |",
@@ -292,18 +293,20 @@ class _InvoiceYearContext:
     consumption_kwh_year: float
     standby_kwh_year: float
     total_year: float
-    ap_net_cent: float
-    ap_gross_cent: float
+    grid_versions: tuple[UsedGridVersion, ...]
+    import_spec: dict | None
     netznutzung_ap_eur: float
     netznutzung_components: list[_NetznutzungComponent]
     netz_parts: list[_NetznutzungComponent]
-    netz_fixed: tuple[GridFixedPart, ...]
-    netznutzung_skipped: list[dict]
     capacity: CapacityResult
 
     @property
-    def month_count(self) -> int:
-        return len(self.months)
+    def has_work_price(self) -> bool:
+        return any(used.version.base_cent_kwh > 0.0 for used in self.grid_versions)
+
+    @property
+    def has_fixed_amounts(self) -> bool:
+        return any(used.version.fixed for used in self.grid_versions)
 
 
 def _build_invoice_year_context(
@@ -324,7 +327,6 @@ def _build_invoice_year_context(
         k_push_act,
     ) = _invoice_energy_series(df)
     months = _month_keys(df)
-    month_count = len(months)
     import_year = float(import_cost.sum()) if not df.empty else 0.0
     export_year = float(export_earn.sum()) if not df.empty else 0.0
     import_kwh_year = float(import_kwh.sum()) if not df.empty else 0.0
@@ -332,13 +334,11 @@ def _build_invoice_year_context(
     consumption_kwh_year = float(booked_consumption["consumption_kwh"])
     standby_kwh_year = float(booked_consumption["standby_kwh"])
     total_year = (
-        import_year - export_year + fees.total_monthly_eur * month_count + capacity.gross_eur
+        import_year - export_year + fees.total_eur(months) + capacity.gross_eur
     )
     components = _netznutzung_components(
         df, grid_fee=grid_fee, import_spec=import_spec
     )
-    ap_net = float(grid_fee.base_cent_kwh) if grid_fee else 0.0
-    ap_gross = _netznutzung_ap_gross_cent(ap_net, import_spec)
     nne_eur = sum(comp.eur for comp in components)
     if nne_eur > import_year:
         nne_eur = import_year
@@ -357,13 +357,11 @@ def _build_invoice_year_context(
         consumption_kwh_year=consumption_kwh_year,
         standby_kwh_year=standby_kwh_year,
         total_year=total_year,
-        ap_net_cent=ap_net,
-        ap_gross_cent=ap_gross,
+        grid_versions=grid_fee.used_in(months) if grid_fee else (),
+        import_spec=import_spec,
         netznutzung_ap_eur=nne_eur,
         netznutzung_components=components,
         netz_parts=_netz_part_lines(df, grid_fee=grid_fee, import_spec=import_spec),
-        netz_fixed=grid_fee.fixed if grid_fee else (),
-        netznutzung_skipped=list(grid_fee.skipped) if grid_fee else [],
         capacity=capacity,
     )
 
@@ -382,25 +380,22 @@ def _invoice_summary_lines(
             consumption_kwh_year=ctx.consumption_kwh_year,
             standby_kwh_year=ctx.standby_kwh_year,
             fees=fees,
-            month_count=ctx.month_count,
+            months=ctx.months,
             total_year=ctx.total_year,
             netznutzung_ap_eur=ctx.netznutzung_ap_eur,
             netz_parts_eur=sum(part.eur for part in ctx.netz_parts),
             capacity_eur=ctx.capacity.gross_eur,
         )
     )
-    if ctx.ap_net_cent > 0.0 or ctx.netz_fixed or ctx.capacity.months or ctx.capacity.skipped:
+    if ctx.has_work_price or ctx.has_fixed_amounts or ctx.capacity.months or ctx.capacity.skipped:
         lines.extend(
             _netznutzung_section_lines(
-                ap_net_cent=ctx.ap_net_cent,
-                ap_gross_cent=ctx.ap_gross_cent,
+                versions=ctx.grid_versions,
+                import_spec=ctx.import_spec,
                 import_kwh_year=ctx.import_kwh_year,
                 netznutzung_ap_eur=ctx.netznutzung_ap_eur,
                 components=ctx.netznutzung_components,
                 parts=ctx.netz_parts,
-                fixed=ctx.netz_fixed,
-                skipped=ctx.netznutzung_skipped,
-                month_count=ctx.month_count,
                 capacity=ctx.capacity,
             )
         )
@@ -489,7 +484,7 @@ def render_scenario_invoice_markdown(
     ]
     lines.extend(_invoice_summary_lines(ctx, fees))
     lines.extend(_invoice_month_table_lines(ctx))
-    lines.extend(_hinweise_lines(has_netznutzung_ap=ctx.ap_net_cent > 0.0))
+    lines.extend(_hinweise_lines(has_netznutzung_ap=ctx.has_work_price))
     lines.extend(_invoice_catalog_lines(import_spec, export_spec))
     return "\n".join(lines)
 

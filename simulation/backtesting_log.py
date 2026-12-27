@@ -123,8 +123,10 @@ def _build_summary(
     results: dict[str, pd.DataFrame],
     monthly_fee_by_scenario: dict[str, float] | None = None,
     capacity_by_scenario: dict[str, CapacityResult] | None = None,
+    fee_by_month_by_scenario: dict[str, dict[str, float]] | None = None,
 ) -> dict:
     fees = monthly_fee_by_scenario or {}
+    dated_fees = fee_by_month_by_scenario or {}
     capacity = capacity_by_scenario or {}
     total_eur: dict[str, float] = {}
     monthly_by_id: dict[str, dict[str, float]] = {}
@@ -132,16 +134,21 @@ def _build_summary(
         fee = float(fees.get(scenario_id, 0.0) or 0.0)
         capacity_result = capacity.get(scenario_id) or CapacityResult()
         capacity_by_month = capacity_result.gross_by_month
-        month_count = 0
+        fee_by_month = dated_fees.get(scenario_id)
+        month_keys: list[str] = []
         volumetric_total = float(df["sim_cost"].sum()) if not df.empty else 0.0
         for period, value in df["sim_cost"].resample("ME").sum().items():
             month_key = pd.Timestamp(period).strftime("%Y-%m")
-            month_count += 1
+            month_keys.append(month_key)
+            month_fee = fee_by_month[month_key] if fee_by_month else fee
             monthly_by_id.setdefault(month_key, {})[scenario_id] = round(
-                float(value) + fee + capacity_by_month.get(month_key, 0.0), 4
+                float(value) + month_fee + capacity_by_month.get(month_key, 0.0), 4
             )
+        fee_total = (
+            sum(fee_by_month[key] for key in month_keys) if fee_by_month else fee * len(month_keys)
+        )
         total_eur[scenario_id] = round(
-            volumetric_total + fee * month_count + capacity_result.gross_eur, 4
+            volumetric_total + fee_total + capacity_result.gross_eur, 4
         )
     return {"total_eur": total_eur, MONTHLY_BY_SCENARIO_KEY: monthly_by_id}
 
@@ -436,6 +443,7 @@ def _fee_and_summary_parts(
     monthly_fee_by_scenario: dict[str, float] | None,
     fee_breakdown_by_scenario: dict[str, dict[str, float]] | None,
     capacity_by_scenario: dict[str, CapacityResult] | None = None,
+    fee_by_month_by_scenario: dict[str, dict[str, float]] | None = None,
 ) -> dict:
     capacity_part = (
         {CAPACITY_KEY: {sid: item.as_dict() for sid, item in capacity_by_scenario.items()}}
@@ -447,6 +455,7 @@ def _fee_and_summary_parts(
             results,
             monthly_fee_by_scenario=monthly_fee_by_scenario,
             capacity_by_scenario=capacity_by_scenario,
+            fee_by_month_by_scenario=fee_by_month_by_scenario,
         ),
         **capacity_part,
         "monthly_fee_by_scenario": {
@@ -590,6 +599,7 @@ def save_backtesting_log(
     booked_consumption: dict[str, dict],
     heat_fuel: dict[str, dict] | None = None,
     capacity_by_scenario: dict[str, CapacityResult] | None = None,
+    fee_by_month_by_scenario: dict[str, dict[str, float]] | None = None,
 ) -> str:
     """Schreibt Metadaten (JSON) und Stundenwerte (CSV). Gibt den JSON-Pfad zurück."""
     target_dir = _default_log_dir() if log_dir is None else log_dir
@@ -617,6 +627,7 @@ def save_backtesting_log(
             monthly_fee_by_scenario,
             fee_breakdown_by_scenario,
             capacity_by_scenario,
+            fee_by_month_by_scenario,
         ),
         config_fingerprint=config_fingerprint,
         booked_consumption=booked_consumption,

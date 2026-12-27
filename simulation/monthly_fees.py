@@ -1,7 +1,12 @@
 """Scenario Explorer fixed standing charges (post-aggregation only)."""
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, replace
+from collections.abc import Sequence
+from dataclasses import asdict, dataclass, field, replace
+from datetime import date
+from typing import Any
+
+import pandas as pd
 
 
 @dataclass(frozen=True)
@@ -18,9 +23,10 @@ class ScenarioFeeBreakdown:
     """Fixed fees [EUR/month] of one SE result scenario."""
 
     supplier_monthly_eur: float = 0.0
-    grid_monthly_eur: float = 0.0  # [EUR/month], the grid area's fixed amounts
+    grid_monthly_eur: float = 0.0  # [EUR/month], the grid area's fixed amounts; mean with ``grid_by_month``
     metering_monthly_eur: float = 0.0
     other_monthly_eur: float = 0.0
+    grid_by_month: dict[str, float] = field(default_factory=dict)  # YYYY-MM → [EUR], with validity versions only
 
     @property
     def total_monthly_eur(self) -> float:
@@ -31,8 +37,30 @@ class ScenarioFeeBreakdown:
             + self.other_monthly_eur
         )
 
+    def grid_eur(self, months: Sequence[str]) -> float:
+        """The grid area's fixed amounts [EUR] of these months (YYYY-MM)."""
+        if not self.grid_by_month:
+            return self.grid_monthly_eur * len(months)
+        missing = [month for month in months if month not in self.grid_by_month]
+        if missing:
+            raise ValueError(f"Feste Netzbeträge fehlen für {', '.join(missing)}.")
+        return sum(self.grid_by_month[month] for month in months)
+
+    def total_eur(self, months: Sequence[str]) -> float:
+        """All fixed fees [EUR] of these months (YYYY-MM)."""
+        if not self.grid_by_month:
+            return self.total_monthly_eur * len(months)
+        others = self.supplier_monthly_eur + self.metering_monthly_eur + self.other_monthly_eur
+        return others * len(months) + self.grid_eur(months)
+
+    @property
+    def total_by_month(self) -> dict[str, float]:
+        """YYYY-MM → all fixed fees [EUR]; empty when every month costs ``total_monthly_eur``."""
+        return {month: self.total_eur([month]) for month in self.grid_by_month}
+
     def as_dict(self) -> dict[str, float]:
         payload = asdict(self)
+        del payload["grid_by_month"]
         payload["total_monthly_eur"] = self.total_monthly_eur
         return {key: float(value) for key, value in payload.items()}
 
@@ -121,22 +149,43 @@ def monthly_fee_eur_from_params(params: dict | None) -> float:
     return fee_breakdown_from_params(params).total_monthly_eur
 
 
-def grid_fixed_parts(params: dict | None) -> tuple[GridFixedPart, ...]:
-    """Fixed amounts of the scenario's grid area; empty without a pricing reference or ``netznutzung``."""
-    from data.tared_slot_prices import TARED_PRICING_KEY, grid_fee, tariff
+def fixed_parts_of(fee: Any, ref: dict) -> tuple[GridFixedPart, ...]:
+    """Fixed amounts of one validity version, with the VAT of the reference's import tariff."""
+    from data.tared_slot_prices import tariff
     from house_config.tared_tariffs import IMPORT
 
-    ref = params.get(TARED_PRICING_KEY) if isinstance(params, dict) else None
-    if not isinstance(ref, dict):
-        return ()
-    fee = grid_fee(ref)
-    if fee is None or not fee.fixed:
+    if not fee.fixed:
         return ()
     factor = 1.0 + float(tariff(ref, IMPORT).vat_percent) / 100.0
     return tuple(
         GridFixedPart(part.label, float(part.value), float(part.value) / 12.0 * factor)
         for part in fee.fixed
     )
+
+
+def _grid_fixed_eur(params: dict, months: Sequence[str]) -> tuple[float, dict[str, float]]:
+    from data.tared_slot_prices import TARED_PRICING_KEY, grid_fee
+    from house_config.tared_tariffs import grid_fee_on
+
+    ref = params.get(TARED_PRICING_KEY)
+    fee = grid_fee(ref) if isinstance(ref, dict) else None
+    if fee is None:
+        return 0.0, {}
+    if not fee.periods:
+        return sum(part.gross_monthly_eur for part in fixed_parts_of(fee, ref)), {}
+    if not months:
+        raise ValueError(
+            f"Netzbereich '{fee.area_id}' hat Preise mit Stichtag: "
+            "Feste Netzbeträge brauchen die Monate der Auswertung."
+        )
+    by_month = {
+        month: sum(
+            part.gross_monthly_eur
+            for part in fixed_parts_of(grid_fee_on(fee, date.fromisoformat(f"{month}-01")), ref)
+        )
+        for month in months
+    }
+    return sum(by_month.values()) / len(by_month), by_month
 
 
 def _can_export(params: dict) -> bool:
@@ -156,16 +205,31 @@ def _export_spec_for_fees(params: dict) -> dict | None:
     return {**spec, "monthly_fee_eur": 0.0}
 
 
-def fee_breakdown_from_params(params: dict | None) -> ScenarioFeeBreakdown:
+def fee_breakdown_from_params(
+    params: dict | None, months: Sequence[str] = ()
+) -> ScenarioFeeBreakdown:
+    """Fixed fees of resolved scenario params; ``months`` (YYYY-MM) are needed for a grid area with validity versions."""
     if not isinstance(params, dict):
         return ScenarioFeeBreakdown()
+    grid_monthly, grid_by_month = _grid_fixed_eur(params, months)
     return replace(
         fee_breakdown_from_specs(
             params.get("_import_tariff_spec"),
             _export_spec_for_fees(params),
         ),
-        grid_monthly_eur=sum(part.gross_monthly_eur for part in grid_fixed_parts(params)),
+        grid_monthly_eur=grid_monthly,
+        grid_by_month=grid_by_month,
     )
+
+
+def result_months(results: dict[str, pd.DataFrame]) -> list[str]:
+    """All calendar months (YYYY-MM) from the first to the last slot of the results."""
+    frames = [df for df in results.values() if not df.empty]
+    if not frames:
+        return []
+    first = min(f"{df.index.min():%Y-%m}" for df in frames)
+    last = max(f"{df.index.max():%Y-%m}" for df in frames)
+    return [str(period) for period in pd.period_range(first, last, freq="M")]
 
 
 def monthly_fees_by_result_id(
@@ -193,13 +257,14 @@ def fee_breakdowns_by_result_id(
     historical_params: dict | None,
     historical_id: str,
     extra_ref_specs: list[tuple[str, dict | None, str]] | None = None,
+    months: Sequence[str] = (),
 ) -> dict[str, ScenarioFeeBreakdown]:
     """Map SE result IDs → fee breakdown."""
     fees: dict[str, ScenarioFeeBreakdown] = {
-        historical_id: fee_breakdown_from_params(historical_params),
+        historical_id: fee_breakdown_from_params(historical_params, months),
     }
     for scenario_id, params in scenarios.items():
-        fees[scenario_id] = fee_breakdown_from_params(params)
+        fees[scenario_id] = fee_breakdown_from_params(params, months)
     for ref_id, params, _label in extra_ref_specs or ():
-        fees[ref_id] = fee_breakdown_from_params(params)
+        fees[ref_id] = fee_breakdown_from_params(params, months)
     return fees

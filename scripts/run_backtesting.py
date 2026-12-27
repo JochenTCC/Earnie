@@ -34,7 +34,7 @@ from simulation.period_clip import clip_results_map_to_period
 from simulation.reference_costs import reference_standby_power_kw
 from house_config.import_cap import parse_import_cap
 from simulation.capacity_charge import capacity_by_result, check_capacity_coverage
-from simulation.monthly_fees import fee_breakdowns_by_result_id
+from simulation.monthly_fees import fee_breakdowns_by_result_id, result_months
 from simulation.se_invoice_markdown import write_se_invoices
 from data.data_loader import resolve_simulation_window
 from data.tared_market_range import load_market_prices
@@ -1384,16 +1384,6 @@ def main(argv: list[str] | None = None):
     heating_hints = heating_result_hints_by_scenario(scenarios)
     if heating_hints:
         period_meta["heating_hints_by_scenario"] = heating_hints
-    fee_breakdown_by_scenario = fee_breakdowns_by_result_id(
-        scenarios=scenarios,
-        historical_params=reference_params,
-        historical_id=HISTORICAL_REFERENCE_ID,
-        extra_ref_specs=all_ref_specs,
-    )
-    monthly_fee_by_scenario = {
-        sid: breakdown.total_monthly_eur
-        for sid, breakdown in fee_breakdown_by_scenario.items()
-    }
     standby_kw_by_result = {
         sid: scenario_standby_power_kw(params) for sid, params in scenarios.items()
     }
@@ -1406,6 +1396,17 @@ def main(argv: list[str] | None = None):
     clipped_results = clip_results_map_to_period(
         sim_results, period_meta["start"], period_meta["end"]
     )
+    fee_breakdown_by_scenario = fee_breakdowns_by_result_id(
+        scenarios=scenarios,
+        historical_params=reference_params,
+        historical_id=HISTORICAL_REFERENCE_ID,
+        extra_ref_specs=all_ref_specs,
+        months=result_months(clipped_results),
+    )
+    monthly_fee_by_scenario = {
+        sid: breakdown.total_monthly_eur
+        for sid, breakdown in fee_breakdown_by_scenario.items()
+    }
     period_meta["ladder_soc_correction"] = {
         scenario_id: ladder_soc_correction(
             sim_results, scenario_id, steps, scenarios[scenario_id], period_meta["end"]
@@ -1459,6 +1460,11 @@ def main(argv: list[str] | None = None):
         booked_consumption=booked_consumption,
         heat_fuel=heat_fuel,
         capacity_by_scenario=capacity,
+        fee_by_month_by_scenario={
+            sid: breakdown.total_by_month
+            for sid, breakdown in fee_breakdown_by_scenario.items()
+            if breakdown.total_by_month
+        },
     )
     from runtime_store.usage_ping import note_scenarios_calculated
 
