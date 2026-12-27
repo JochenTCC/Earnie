@@ -401,12 +401,12 @@ Ein fertiges vollständiges Paket lässt sich direkt aus Earnie an den Support �
 
 1. Beim Support einen **Upload-Code** anfordern. Er gilt für einen Support-Fall, standardmäßig 14 Tage und für drei Pakete.
 2. Den Code eingeben, der Übertragung zustimmen und **Verschlüsselt senden** wählen.
-3. Die angezeigte **Upload-ID** notieren. Sie ist für Rückfragen und für den Widerruf nötig.
+3. Die angezeigte **Upload-ID** notieren. Sie ist für Rückfragen und für den Widerruf nötig und steht auch im Log. Während der Übertragung lässt sich Earnie normal weiter bedienen.
 
 - **Verschlüsselung:** Earnie verschlüsselt das Paket vor dem Senden. Lesen kann es nur der Support, nicht der Server.
 - **Speicherdauer:** Auf dem Server in Österreich liegt das Paket höchstens 7 Tage. Spätestens sechs Monate nach Abschluss der Anfrage wird es überall gelöscht.
 - **Widerruf:** jederzeit per E-Mail mit der Upload-ID an support@earnie-hems.com.
-- **Fehler:** Earnie zeigt den Grund an, z. B. einen abgelaufenen Code oder einen nicht erreichbaren Server. Das Paket bleibt lokal gespeichert, ein fehlgeschlagener Versuch verbraucht den Code nicht.
+- **Fehler:** Earnie zeigt den Grund an, z. B. einen abgelaufenen Code oder einen nicht erreichbaren Server. Das Paket bleibt lokal gespeichert, ein abgelehntes Paket verbraucht den Code nicht. Bricht die Verbindung erst nach dem Senden ab, kann das Paket trotzdem angekommen sein; der Support sieht das am Upload.
 - **Ohne Earnie-Oberfläche:** Mit demselben Code nimmt die Seite `https://cloudserver.earnie-hems.com/upload` auch Konfigurationen und Log-Dateien an. Sie verschlüsselt im Browser und braucht eine aktuelle Version von Firefox, Chrome, Edge oder Safari.
 
 Übertragene Daten im Detail: [Support upload](../workflow/support-upload.md) (Englisch).

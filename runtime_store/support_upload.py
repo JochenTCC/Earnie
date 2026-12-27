@@ -2,10 +2,12 @@
 from __future__ import annotations
 
 import hashlib
+import logging
 import os
 import tempfile
+import threading
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import BinaryIO
 
@@ -28,12 +30,15 @@ MAGIC = b"EARNSUP1"
 INFO = b"earnie-support-upload/v1"
 CHUNK_BYTES = 1024 * 1024
 TIMEOUT_SEC = (10, 120)
+_REFUSALS_AFTER_CHECK = frozenset({"closed", "code_expired", "consent_version", "rate_limited", "storage_full"})
+
+logger = logging.getLogger(__name__)
 
 Progress = Callable[[float], None]
 
 
 class SupportUploadError(RuntimeError):
-    """Failed upload; ``code`` is a reason of the contract, ``offline`` or ``http_<status>``."""
+    """Failed upload; ``code`` is a reason of the contract or of the transport."""
 
     def __init__(self, code: str) -> None:
         super().__init__(code)
@@ -97,6 +102,10 @@ class _ProgressBody:
         self._sent = 0
         self._progress = progress
 
+    @property
+    def complete(self) -> bool:
+        return self._sent >= self._size
+
     def __len__(self) -> int:
         return self._size
 
@@ -114,7 +123,11 @@ class _ProgressBody:
 def _post(url: str, headers: dict[str, str], body: _ProgressBody | None, expected: int) -> dict[str, object]:
     try:
         response = requests.post(url, headers=headers, data=body, timeout=TIMEOUT_SEC, allow_redirects=False)
+    except requests.exceptions.SSLError as exc:
+        logger.error("Support-Upload: certificate error: %s", exc)
+        raise SupportUploadError("certificate") from exc
     except requests.RequestException as exc:
+        logger.warning("Support-Upload: transport failed: %s", exc)
         raise SupportUploadError("offline") from exc
     try:
         answer = response.json()
@@ -124,6 +137,28 @@ def _post(url: str, headers: dict[str, str], body: _ProgressBody | None, expecte
         return answer
     code = answer.get("error") if isinstance(answer, dict) else None
     raise SupportUploadError(str(code or f"http_{response.status_code}"))
+
+
+def _check(url: str, code: str, size: int) -> None:
+    _post(
+        url,
+        {
+            "X-Earnie-Upload-Code": code,
+            "X-Earnie-Size": str(size),
+            "X-Earnie-Consent-Version": str(CONSENT_TEXT_VERSION),
+        },
+        None,
+        200,
+    )
+
+
+def _reason_of_lost_upload(check_url: str, code: str, size: int, *, body_sent: bool) -> str:
+    try:
+        _check(check_url, code, size)
+    except SupportUploadError as exc:
+        if exc.code in _REFUSALS_AFTER_CHECK:
+            return exc.code
+    return "unconfirmed" if body_sent else "incomplete"
 
 
 def send_support_package(
@@ -143,12 +178,12 @@ def send_support_package(
     check_url, upload_url = (
         url_for(route) if base_url is None else base_url + route for route in (PATH_CHECK, PATH_UPLOADS)
     )
-    with tempfile.TemporaryFile() as sealed:
+    with tempfile.TemporaryFile(dir=path.parent) as sealed:
         with path.open("rb") as source:
             sha256 = encrypt_file(source, sealed, file_name=path.name, recipient=recipient)
         size = sealed.seek(0, os.SEEK_END)
         sealed.seek(0)
-        _post(check_url, {"X-Earnie-Upload-Code": code, "X-Earnie-Size": str(size)}, None, 200)
+        _check(check_url, code, size)
         headers = {
             "Content-Type": "application/octet-stream",
             "X-Earnie-Upload-Code": code,
@@ -157,5 +192,46 @@ def send_support_package(
             "X-Earnie-Client-Version": __version__,
             "X-Earnie-Consent-Version": str(CONSENT_TEXT_VERSION),
         }
-        answer = _post(upload_url, headers, _ProgressBody(sealed, size, progress), 201)
-    return UploadReceipt(str(answer["upload_id"]), str(answer["server_delete_after"]))
+        body = _ProgressBody(sealed, size, progress)
+        try:
+            answer = _post(upload_url, headers, body, 201)
+        except SupportUploadError as exc:
+            if exc.code not in ("offline", "http_502"):
+                raise
+            reason = _reason_of_lost_upload(check_url, code, size, body_sent=body.complete)
+            raise SupportUploadError(reason) from exc
+    if not {"upload_id", "server_delete_after"} <= answer.keys():
+        raise SupportUploadError("unconfirmed")
+    receipt = UploadReceipt(str(answer["upload_id"]), str(answer["server_delete_after"]))
+    logger.info("Support-Paket gesendet: %s, Upload-ID %s", path.name, receipt.upload_id)
+    return receipt
+
+
+@dataclass
+class UploadJob:
+    """One upload in a background thread."""
+
+    zip_path: str
+    share: float = 0.0
+    receipt: UploadReceipt | None = None
+    error: Exception | None = None
+    done: threading.Event = field(default_factory=threading.Event)
+
+    def _report(self, share: float) -> None:
+        self.share = share
+
+    def _run(self, code: str) -> None:
+        try:
+            self.receipt = send_support_package(self.zip_path, code=code, progress=self._report)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Support-Upload fehlgeschlagen: %s", exc, exc_info=not isinstance(exc, SupportUploadError))
+            self.error = exc
+        finally:
+            self.done.set()
+
+
+def start_upload(zip_path: str, *, code: str) -> UploadJob:
+    """Start sending a support package; the returned job carries progress and result."""
+    job = UploadJob(zip_path)
+    threading.Thread(target=job._run, args=(code,), name="support-upload", daemon=True).start()
+    return job

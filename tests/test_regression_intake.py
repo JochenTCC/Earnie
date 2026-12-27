@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 import yaml
 
+from scripts.intake_retention import collect_items
 from tests.regression.intake import IntakeError, intake_debug_dump
 from tests.regression.loader import (
     ENV_PRIVATE_CASES_DIR,
@@ -275,3 +276,14 @@ def test_intake_cycle_index(tmp_path):
     with (case_dir / "case.yaml").open(encoding="utf-8") as handle:
         meta = yaml.safe_load(handle)
     assert meta["recorder"]["cycle_index"] == 0
+
+
+def test_a_case_from_an_upload_keeps_the_deletion_date(tmp_path):
+    zip_path = _make_dump_zip(tmp_path)
+    (tmp_path / "upload.json").write_text('{"delete_after": "2027-03-27"}', encoding="utf-8")
+    case_dir = intake_debug_dump(
+        zip_path, case_id="REG-7-upload", seed_anchor=SEED, cycle_index=None, private=True,
+        private_cases_dir=tmp_path / "cases",
+    )
+    items = collect_items(tmp_path)
+    assert [(item.path, str(item.delete_after)) for item in items] == [(case_dir, "2027-03-27")]

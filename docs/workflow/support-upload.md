@@ -17,7 +17,7 @@ This page says what is sent when a support package is uploaded, how it is encryp
 ## 3. Upload code
 
 - 12 characters in three groups, for example `XXXX-XXXX-XXXX`. Upper and lower case, spaces and dashes do not matter.
-- Bound to one support case, with an expiry date (default 14 days), a maximum size (at most 200 MB) and a number of uploads (default 3). A failed upload does not count.
+- Bound to one support case, with an expiry date (default 14 days), a maximum size (at most 200 MB) and a number of uploads (default 3). A refused or incomplete upload does not count.
 - The server stores only a hash of the code.
 
 ## 4. Requests
@@ -26,12 +26,13 @@ Base: `https://cloudserver.earnie-hems.com`. Every answer is JSON.
 
 ### `POST /support/v1/check`
 
-Asks whether an upload would be accepted. No body.
+Asks whether an upload would be accepted. No body. A refusal during `POST /support/v1/uploads` can reach the sender as a broken connection; asking again gives the reason.
 
 | Header | Meaning |
 |---|---|
 | `X-Earnie-Upload-Code` | upload code |
 | `X-Earnie-Size` | size of the encrypted file in bytes |
+| `X-Earnie-Consent-Version` | version of the consent text (§6) |
 
 Answer `200`: `{"expires_at": "…", "max_bytes": 209715200, "uploads_left": 3}`
 

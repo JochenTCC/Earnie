@@ -1,13 +1,9 @@
 """Send a finished support package to the Earnie support (code, consent, progress, result)."""
 from __future__ import annotations
 
-import logging
-
 import streamlit as st
 
-from runtime_store.support_upload import SupportUploadError, send_support_package, upload_available
-
-logger = logging.getLogger("app")
+from runtime_store.support_upload import SupportUploadError, UploadJob, start_upload, upload_available
 
 CONSENT_TEXT = (
     "Ich stimme zu, dass die Datei verschlüsselt an das Earnie-Projekt übertragen und zur Bearbeitung "
@@ -28,9 +24,18 @@ _ERROR_TEXTS = {
     "checksum": "Das Paket kam beschädigt an. Bitte erneut senden.",
     "incomplete": "Die Übertragung wurde abgebrochen. Bitte erneut senden.",
     "closed": "Der Support-Upload ist derzeit nicht geöffnet.",
+    "unconfirmed": (
+        "Die Verbindung brach nach dem Senden ab. Das Paket ist möglicherweise angekommen; "
+        "bitte beim Support nachfragen oder erneut senden."
+    ),
+    "certificate": (
+        "Die sichere Verbindung zum Server kam nicht zustande (Zertifikat). "
+        "Bitte Datum und Uhrzeit des Geräts prüfen."
+    ),
     "offline": "Der Server ist nicht erreichbar. Bitte die Internetverbindung prüfen und erneut senden.",
 }
-_SESSION_SENT = "support_upload_sent"
+_SESSION_JOB = "support_upload_job"
+_POLL_SEC = 0.5
 
 
 def error_text(code: str) -> str:
@@ -38,15 +43,35 @@ def error_text(code: str) -> str:
     return _ERROR_TEXTS.get(code, f"Der Server hat das Paket abgelehnt ({code}).")
 
 
+def _error_message(error: Exception) -> str:
+    if isinstance(error, SupportUploadError):
+        return error_text(error.code)
+    return f"Das Paket konnte nicht gesendet werden: {error}"
+
+
+@st.fragment(run_every=_POLL_SEC)
+def _render_running(job: UploadJob) -> None:
+    if job.done.is_set():
+        st.rerun()
+    percent = int(job.share * 100)
+    text = f"Paket wird gesendet … {percent} %" if percent else "Paket wird verschlüsselt …"
+    st.progress(percent, text=text)
+
+
 def render_send_support_package(zip_path: str) -> None:
     """Controls that send the package at ``zip_path``; nothing when this version cannot upload."""
     if not upload_available():
         return
     st.markdown("**An Earnie senden**")
-    sent = st.session_state.get(_SESSION_SENT)
-    if sent and sent["path"] == zip_path:
-        st.success(f"Gesendet, vielen Dank! Upload-ID: `{sent['upload_id']}`")
+    job: UploadJob | None = st.session_state.get(_SESSION_JOB)
+    if job is not None and not job.done.is_set():
+        _render_running(job)
         return
+    if job is not None and job.zip_path == zip_path:
+        if job.receipt is not None:
+            st.success(f"Gesendet, vielen Dank! Upload-ID: `{job.receipt.upload_id}`")
+            return
+        st.error(_error_message(job.error))
     st.caption(
         "Überträgt das Support-Paket verschlüsselt an den Support. Nur der Support kann es lesen. "
         "Den Upload-Code gibt es vom Support."
@@ -61,26 +86,5 @@ def render_send_support_package(zip_path: str) -> None:
     if not consent:
         st.error("Zum Senden ist die Zustimmung nötig.")
         return
-    bar = st.progress(0.0, text="Paket wird gesendet …")
-    shown = 0
-
-    def progress(share: float) -> None:
-        nonlocal shown
-        percent = int(share * 100)
-        if percent > shown:
-            shown = percent
-            bar.progress(percent, text=f"Paket wird gesendet … {percent} %")
-
-    try:
-        receipt = send_support_package(zip_path, code=code, progress=progress)
-    except SupportUploadError as exc:
-        logger.warning("Support-Upload fehlgeschlagen: %s", exc.code)
-        st.error(error_text(exc.code))
-    except (OSError, ValueError) as exc:
-        logger.exception("Support-Upload fehlgeschlagen")
-        st.error(f"Das Paket konnte nicht gesendet werden: {exc}")
-    else:
-        st.session_state[_SESSION_SENT] = {"path": zip_path, "upload_id": receipt.upload_id}
-        st.rerun()
-    finally:
-        bar.empty()
+    st.session_state[_SESSION_JOB] = start_upload(zip_path, code=code)
+    st.rerun()

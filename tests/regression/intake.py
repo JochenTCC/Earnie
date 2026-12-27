@@ -1,6 +1,7 @@
 """Intake: schema-v3 debug-dump ZIP → private L1 regression case."""
 from __future__ import annotations
 
+import json
 import re
 import shutil
 import tempfile
@@ -113,6 +114,9 @@ def intake_debug_dump(
             issue=issue,
             title=title,
         )
+        upload_meta = zip_path.parent / "upload.json"
+        if upload_meta.is_file():
+            meta["delete_after"] = json.loads(upload_meta.read_text(encoding="utf-8"))["delete_after"]
         validate_case_meta(meta, case_dir_name=case_id)
         with (case_dir / "case.yaml").open("w", encoding="utf-8") as handle:
             yaml.safe_dump(meta, handle, sort_keys=False, allow_unicode=True)

@@ -4,11 +4,13 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import socket
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
+import requests
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey, X25519PublicKey
@@ -58,6 +60,9 @@ def server():
             return
 
         def do_POST(self):  # noqa: N802
+            if self.path == "/support/v1/uploads" and self.server.drop:
+                self.server.drop(self)
+                return
             body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
             self.server.seen.append((self.path, dict(self.headers), body))
             status, answer = self.server.answers[self.path]
@@ -69,6 +74,7 @@ def server():
 
     httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     httpd.seen = []
+    httpd.drop = None
     httpd.answers = {
         "/support/v1/check": (200, {"uploads_left": 1}),
         "/support/v1/uploads": (201, {"upload_id": "20261227-100000-1a2b3c4d", "server_delete_after": "2027-01-03T09:00:00Z"}),
@@ -112,6 +118,7 @@ def test_send_checks_the_code_first_and_sends_only_the_encrypted_file(server, pa
     assert receipt.upload_id == "20261227-100000-1a2b3c4d"
     (check_path, check, _), (path, headers, body) = server.seen
     assert (check_path, path) == ("/support/v1/check", "/support/v1/uploads")
+    assert check["X-Earnie-Consent-Version"] == "1"
     assert check["X-Earnie-Size"] == headers["Content-Length"] == str(len(body))
     assert headers["X-Earnie-Upload-Code"] == "ABCD-EFGH-JKLM"
     assert headers["X-Earnie-Kind"] == "dump"
@@ -149,6 +156,89 @@ def test_an_unreachable_server_is_reported(package, key):
     assert raised.value.code == "offline"
 
 
+@pytest.mark.parametrize(
+    ("later_check", "read_body", "code"),
+    [
+        ((400, {"error": "consent_version"}), False, "consent_version"),
+        ((429, {"error": "rate_limited"}), False, "rate_limited"),
+        ((200, {}), False, "incomplete"),
+        ((200, {}), True, "unconfirmed"),
+        ((403, {"error": "code_exhausted"}), True, "unconfirmed"),
+    ],
+)
+def test_a_lost_connection_during_the_upload_names_the_reason(server, package, key, monkeypatch, later_check, read_body, code):
+    package.write_bytes(bytes(8_000_000))
+
+    def drop(handler):
+        if read_body:
+            handler.rfile.read(int(handler.headers["Content-Length"]))
+        handler.server.answers["/support/v1/check"] = later_check
+        handler.connection.shutdown(socket.SHUT_RDWR)
+        handler.close_connection = True
+
+    server.drop = drop
+    with pytest.raises(SupportUploadError) as raised:
+        _send(server, package)
+    assert raised.value.code == code
+
+
+def test_a_bad_gateway_is_asked_for_its_reason(server, package, key):
+    def refuse(handler):
+        handler.rfile.read(int(handler.headers["Content-Length"]))
+        handler.server.answers["/support/v1/check"] = (503, {"error": "storage_full"})
+        handler.send_response(502)
+        handler.send_header("Content-Length", "0")
+        handler.end_headers()
+
+    server.drop = refuse
+    with pytest.raises(SupportUploadError, match="storage_full"):
+        _send(server, package)
+
+
+def test_an_answer_without_an_id_is_unconfirmed(server, package, key):
+    server.answers["/support/v1/uploads"] = (201, {"ok": True})
+    with pytest.raises(SupportUploadError, match="unconfirmed"):
+        _send(server, package)
+
+
+def test_a_certificate_error_is_named_and_logged(package, key, monkeypatch, caplog):
+    def fail(*_args, **_kwargs):
+        raise requests.exceptions.SSLError("not yet valid")
+
+    monkeypatch.setattr(support_upload.requests, "post", fail)
+    with pytest.raises(SupportUploadError, match="certificate"):
+        send_support_package(package, code="X", progress=lambda _share: None, public_key_path=package.parent / "pub.pem")
+    assert "not yet valid" in caplog.text
+
+
+def test_the_encrypted_copy_stays_on_the_disk_of_the_package(server, package, key, monkeypatch):
+    folders = []
+    real = support_upload.tempfile.TemporaryFile
+
+    def temporary(*args, **kwargs):
+        folders.append(kwargs.get("dir"))
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(support_upload.tempfile, "TemporaryFile", temporary)
+    _send(server, package)
+    assert folders == [package.parent]
+    assert sorted(path.name for path in package.parent.iterdir()) == [package.name, "pub.pem"]
+
+
+def test_a_job_keeps_result_or_error(monkeypatch):
+    receipt = support_upload.UploadReceipt("id", "later")
+    monkeypatch.setattr(support_upload, "send_support_package", lambda _path, *, code, progress: progress(1.0) or receipt)
+    job = support_upload.start_upload("a.zip", code="X")
+    assert job.done.wait(5) and (job.receipt, job.error, job.share) == (receipt, None, 1.0)
+
+    def fail(*_args, **_kwargs):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(support_upload, "send_support_package", fail)
+    job = support_upload.start_upload("a.zip", code="X")
+    assert job.done.wait(5) and job.receipt is None and str(job.error) == "boom"
+
+
 @pytest.mark.parametrize("code", ["", "  ", "ÄBC", "A\nB"])
 def test_a_code_that_cannot_be_sent_is_invalid(server, package, key, code):
     with pytest.raises(SupportUploadError, match="code_invalid"):
@@ -174,6 +264,6 @@ def test_contract_names_the_consent_text_and_every_refusal():
     contract = CONTRACT.read_text(encoding="utf-8")
     assert CONSENT_TEXT in contract
     assert f"Consent text, version {support_upload.CONSENT_TEXT_VERSION}" in contract
-    for code in _ERROR_TEXTS.keys() - {"offline", "http_413"}:
+    for code in _ERROR_TEXTS.keys() - {"offline", "http_413", "unconfirmed", "certificate"}:
         assert f"`{code}`" in contract
     assert "bad_request" in error_text("bad_request")

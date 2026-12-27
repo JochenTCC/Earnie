@@ -8,9 +8,11 @@ import argparse
 import json
 import os
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
+from typing import Any
 
 import yaml
 
@@ -31,6 +33,8 @@ class RetentionItem:
 
 
 def _to_date(value: object, source: Path) -> date | None:
+    if isinstance(value, datetime):
+        return value.date()
     if value is None or isinstance(value, date):
         return value
     try:
@@ -39,17 +43,25 @@ def _to_date(value: object, source: Path) -> date | None:
         raise ValueError(f"{source}: delete_after is not a date: {value!r}") from exc
 
 
+def _delete_after(meta: Path, parse: Callable[[str], Any]) -> date | None:
+    try:
+        document = parse(meta.read_text(encoding="utf-8"))
+    except (ValueError, yaml.YAMLError) as exc:
+        raise ValueError(f"{meta}: not readable: {exc}") from exc
+    if not isinstance(document, dict):
+        raise ValueError(f"{meta}: not a mapping")
+    return _to_date(document.get("delete_after"), meta)
+
+
 def _intake_item(folder: Path) -> RetentionItem:
     meta = folder / "upload.json"
     if not meta.is_file():
         return RetentionItem(folder, None)
-    document = json.loads(meta.read_text(encoding="utf-8"))
-    return RetentionItem(folder, _to_date(document.get("delete_after"), meta))
+    return RetentionItem(folder, _delete_after(meta, json.loads))
 
 
 def _case_item(meta: Path) -> RetentionItem:
-    document = yaml.safe_load(meta.read_text(encoding="utf-8"))
-    return RetentionItem(meta.parent, _to_date(document.get("delete_after"), meta))
+    return RetentionItem(meta.parent, _delete_after(meta, yaml.safe_load))
 
 
 def collect_items(data_dir: Path) -> list[RetentionItem]:
@@ -79,6 +91,10 @@ def main(argv: list[str] | None = None, *, today: date | None = None) -> int:
     for item in due if args.due else dated:
         mark = "DUE " if item in due else "    "
         print(f"{mark}{item.delete_after}  {item.path.relative_to(args.data_dir).as_posix()}")
+    if not args.due:
+        for item in items:
+            if item.delete_after is None:
+                print(f"    no date     {item.path.relative_to(args.data_dir).as_posix()}")
     print(f"{len(due)} due, {len(dated) - len(due)} later, {len(items) - len(dated)} without delete_after")
     return 1 if due else 0
 
