@@ -38,6 +38,7 @@ _OPTIONAL_RUNTIME = (
     "flexible_consumers_state.json",
     "pv_counter_state.json",
     "powerstation_reserves.json",
+    "cockpit_inputs.json",
     "capacity_peaks.json",
     "capacity_peaks_observe.json",
     "capacity_peaks_observe_measured.json",

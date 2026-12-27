@@ -4,9 +4,10 @@ from __future__ import annotations
 import json
 import os
 import threading
+from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
 
 FILENAME = "cockpit_inputs.json"
 SCHEMA_VERSION = 1
@@ -263,6 +264,54 @@ def ev_override(consumer: dict, kind: str) -> Any | None:
 def overlay_absence_until() -> datetime | None:
     with _lock:
         return None if _overlay is None else _overlay["absence_until"]
+
+
+def overlay_record() -> dict[str, Any] | None:
+    """This tick's Cockpit values as JSON for the cycle recorder; ``None`` without an overlay."""
+    with _lock:
+        if _overlay is None:
+            return None
+        until = _overlay["absence_until"]
+        return {
+            "overrides": {
+                qid: value.isoformat() if isinstance(value, datetime) else value
+                for qid, value in _overlay["overrides"].items()
+            },
+            "absence_until": None if until is None else until.isoformat(),
+        }
+
+
+def _overlay_from_record(record: Any) -> dict[str, Any] | None:
+    if record is None:
+        return None
+    if not isinstance(record, dict) or set(record) != {"overrides", "absence_until"}:
+        raise ValueError("start_state.cockpit_inputs: 'overrides' and 'absence_until' expected.")
+    if not isinstance(record["overrides"], dict):
+        raise ValueError("start_state.cockpit_inputs: 'overrides' must be an object.")
+    overrides: dict[str, Any] = {}
+    for qid, value in record["overrides"].items():
+        kind = signal_kind(qid)
+        what = f"start_state.cockpit_inputs {qid!r}"
+        _validate_value(kind, value, what=what)
+        overrides[qid] = parse_ts(value, what=what) if kind == KIND_READY_BY else value
+    until = record["absence_until"]
+    if until is not None:
+        until = parse_ts(until, what="start_state.cockpit_inputs absence_until")
+    return {"overrides": overrides, "absence_until": until}
+
+
+@contextmanager
+def recorded_overlay(record: dict[str, Any] | None) -> Iterator[None]:
+    """Use the Cockpit values of ``overlay_record`` inside the block."""
+    global _overlay
+    recorded = _overlay_from_record(record)
+    with _lock:
+        previous, _overlay = _overlay, recorded
+    try:
+        yield
+    finally:
+        with _lock:
+            _overlay = previous
 
 
 def absence_until(state: dict[str, Any], now: datetime) -> datetime | None:

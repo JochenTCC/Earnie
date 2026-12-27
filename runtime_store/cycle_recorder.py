@@ -214,7 +214,7 @@ def _collect_start_state(
         heat_pump_runs_file,
         pv_counter_state_file,
     )
-    from runtime_store import run_state
+    from runtime_store import cockpit_inputs, run_state
 
     return {
         "soc_percent": soc_percent,
@@ -227,6 +227,7 @@ def _collect_start_state(
         "targets": _json_safe(targets or {}),
         "ev_limit_soc_percent": _collect_ev_limit_soc(),
         "thermal_readings": _collect_thermal_readings(),
+        "cockpit_inputs": cockpit_inputs.overlay_record(),
     }
 
 

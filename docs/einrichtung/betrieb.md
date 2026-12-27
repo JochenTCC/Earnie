@@ -219,6 +219,7 @@ Standardverzeichnis: `earnie_env/runtime/`. Es lässt sich mit `EARNIE_RUNTIME_P
 | `appliance_schedules.json`      | Geplante Laufzeiten manueller Geräte.                                                        |
 | `powerstation_reserves.json`    | Reserve-Zustand virtueller/physischer Powerstations (stored/target kWh, Trigger).            |
 | `ev_assignments.json`           | Zuordnung Auto ↔ Wallbox bei dynamischer Wallbox-Zuordnung, mit Beleg; vom Optimierer-Dienst bei jeder Änderung geschrieben. Nur Anzeige und Protokoll: Nach einem Neustart beginnt jede Zuordnung von vorn. |
+| `cockpit_inputs.json`           | Eingaben im Cockpit (Fertig um, Ladeziel, Jetzt laden, Abwesenheit mit Rückkehrdatum) und die zuletzt gelesenen Smarthome-Werte dazu. |
 | `ev_assignment_picks.json`      | Auswahl eines Autos im Monitor (Abschnitt **Wallboxen**); der Optimierer-Dienst übernimmt sie nur für dieselbe Steckung. |
 | `backtesting_log.json`          | Ergebnis von Szenario-Explorer / `run_backtesting`.                                          |
 | `usage_ping.json`               | Zustimmung und Zustand der optionalen Nutzungsstatistik (siehe [Nutzungsstatistik](#nutzungsstatistik)). |
@@ -263,7 +264,7 @@ Dieselben Werte stehen in `runtime/cycle_stats.jsonl` (rollierend 7 Tage). Eine 
 
 ### Cycle-Recorder
 
-Earnie speichert die Eingaben jedes Optimierungszyklus in einem lokalen Ringpuffer unter `runtime/recorder/`. Die Dateien enthalten **Lastprofile**, bleiben lokal und werden nicht hochgeladen. Die Config-Snapshots enthalten keine Passwörter, Tokens und Benutzernamen, auch nicht in Adressen der Form `http://benutzer:passwort@…`. Schneidet ein Stromausfall eine Aufzeichnung ab, fehlt im Support-Paket nur dieser eine Zyklus.
+Earnie speichert die Eingaben jedes Optimierungszyklus in einem lokalen Ringpuffer unter `runtime/recorder/`. Die Dateien enthalten **Lastprofile** und die gerade geltenden Eingaben im Cockpit samt Rückkehrdatum einer Abwesenheit, bleiben lokal und werden nicht hochgeladen. Die Config-Snapshots enthalten keine Passwörter, Tokens und Benutzernamen, auch nicht in Adressen der Form `http://benutzer:passwort@…`. Schneidet ein Stromausfall eine Aufzeichnung ab, fehlt im Support-Paket nur dieser eine Zyklus.
 
 - **Standard:** an. Abschalten mit `recorder_enabled: false` in `runtime/local_settings.json`.
 - **Aufbewahrung:** `recorder_retention_days` (Standard 7 Tage).
@@ -418,7 +419,7 @@ Das vollständige Paket enthält die Optimierungshistorie der Recorder-Tage (wie
 | Inhalt | Pflicht / optional |
 | ------ | ------------------ |
 | `runtime/optimization_history.jsonl` | Pflicht. Standard: nur die Zeilen der Recorder-Tage (auch aus Monatsarchiven); mit Häkchen vollständig samt Monatsarchiven (`manifest.history`) |
-| `optimizer_run_state.json`, `live_optimization_debug.json.gz`, `flexible_consumers_state.json`, `pv_counter_state.json`, `powerstation_reserves.json`, `capacity_peaks.json`, `capacity_peaks_observe.json`, `capacity_peaks_observe_measured.json`, `import_cap_report.json`, `cycle_stats.jsonl`, `daemon_heartbeat.json` | Optional, falls vorhanden |
+| `optimizer_run_state.json`, `live_optimization_debug.json.gz`, `flexible_consumers_state.json`, `pv_counter_state.json`, `powerstation_reserves.json`, `cockpit_inputs.json`, `capacity_peaks.json`, `capacity_peaks_observe.json`, `capacity_peaks_observe_measured.json`, `import_cap_report.json`, `cycle_stats.jsonl`, `daemon_heartbeat.json` | Optional, falls vorhanden |
 | `earnie.log`, `main_stdio.log` | Optional, falls vorhanden (aktueller Monat) |
 | `recorder/` (Cycle-Recorder-Ringpuffer inkl. Config-Snapshots) | Optional. Fenster = Retention (Default 7 Tage); enthält Lastprofile. Die Config-Snapshots liegen platzsparend in `recorder/configs.pack.json` (gleiche Zeilen nur einmal), die Zyklen als `recorder/cycles_<Datum>.jsonl.xz` (xz statt gzip). |
 | `anhaenge/*` | Optional: hochgeladene Anhänge (`manifest.attachments`) |
@@ -426,7 +427,7 @@ Das vollständige Paket enthält die Optimierungshistorie der Recorder-Tage (wie
 | `manifest.recorder` | Optional (`from` / `to` / `cycle_count` / `config_hashes`) |
 | Titel / Symptom | Optional (`manifest.meta`) |
 
-> **Datenschutz:** Das vollständige Paket kann Lastprofile aus dem Cycle-Recorder enthalten – so viele Tage, wie `recorder_retention_days` vorgibt (Standard 7) – und die Logs. Es nur an den Maintainer weitergeben und nicht in öffentliche Issues hochladen. Recorder abschalten: `recorder_enabled: false` in `local_settings.json` (siehe [Cycle-Recorder](#cycle-recorder)).
+> **Datenschutz:** Das vollständige Paket kann Lastprofile aus dem Cycle-Recorder enthalten – so viele Tage, wie `recorder_retention_days` vorgibt (Standard 7) – und die Logs. Es enthält auch die Eingaben im Cockpit: Fertig-Zeiten der E-Autos und bei eingeschalteter Abwesenheit das **Rückkehrdatum**, also bis wann das Haus leer steht. Es nur an den Maintainer weitergeben und nicht in öffentliche Issues hochladen. Recorder abschalten: `recorder_enabled: false` in `local_settings.json` (siehe [Cycle-Recorder](#cycle-recorder)).
 
 Gemeinsam in jedem vollständigen Paket:
 
