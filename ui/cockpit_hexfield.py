@@ -117,23 +117,29 @@ class EnergyNow:
         """House power without the consumers that have a reading of their own [kW, ≥ 0]."""
         sources = [*self.pv_kw, self.grid_kw, self.battery_flow_kw]
         loads = [c.kw or 0.0 for c in shown_consumers(self.consumers)]
-        return max(0.0, round(sum(map(_shown, sources)) - sum(map(_shown, loads)), 2))
+        return max(0.0, sum(map(_shown, sources)) - sum(map(_shown, loads)))
 
 
 def _shown(kw: float) -> float:
-    return round(kw, 2) if abs(kw) >= ACTIVE_KW else 0.0
+    return kw if abs(kw) >= ACTIVE_KW else 0.0
 
 
-def _watts(kw: float) -> str:
-    return f"{round(abs(kw) * 100) * 10} W"
+def _power(kw: float) -> str:
+    from ui.number_format import format_decimal
+
+    watts = round(abs(kw) * 1000)
+    if watts < 1000:
+        return f"{watts} W"
+    digits = 2 if watts < 9995 else 1 if watts < 99950 else 0
+    return f"{format_decimal(watts / 1000, digits)} kW"
 
 
 def _house_value(now: EnergyNow) -> str:
-    return _watts(now.rest_kw) if now.house_known else "unklar"
+    return _power(now.rest_kw) if now.house_known else "unklar"
 
 
 def _grid_value(now: EnergyNow) -> str:
-    return f"{'ca. ' if now.grid_estimated else ''}{_watts(_shown(now.grid_kw))}"
+    return f"{'ca. ' if now.grid_estimated else ''}{_power(_shown(now.grid_kw))}"
 
 
 def shown_consumers(consumers: tuple[Consumer, ...]) -> tuple[Consumer, ...]:
@@ -522,7 +528,7 @@ def _add_pv(out: _Layers, now: EnergyNow) -> None:
     for column, kw, name, title in zip(row_columns(len(now.pv_kw)), now.pv_kw, names, titles, strict=True):
         x, y = column * _W, -_PITCH
         out.branch(x, y, _BUS_PV, -kw, _SUN)
-        out.device(x, y, _draw_pv(x, y + _DEVICE_DY), name, title, _watts(kw) if kw >= ACTIVE_KW else "aus")
+        out.device(x, y, _draw_pv(x, y + _DEVICE_DY), name, title, _power(kw) if kw >= ACTIVE_KW else "aus")
 
 
 def grid_x(consumers: int) -> float:
@@ -606,12 +612,12 @@ def _add_batteries(out: _Layers, now: EnergyNow, source: str) -> None:
         out.line(count * _W, 0, -now.battery_flow_kw, color)
     for i, soc in enumerate(now.battery_socs, start=1):
         level = "?" if soc is None else f"{soc:.0f}%"
-        label = (f"{verb} {level}", _watts(now.battery_flow_kw)) if count == 1 else (level,)
+        label = (f"{verb} {level}", _power(now.battery_flow_kw)) if count == 1 else (level,)
         drawing = _draw_battery(i * _W, _DEVICE_DY, soc, single_kw)
         name = now.battery_names[i - 1] if now.battery_names else "Batterie"
         out.device(i * _W, 0, drawing, name, *label)
     if count > 1:
-        out.labels.append(_label((count + 1) / 2 * _W, _LABEL_DY + _LINE_H, f"{verb} {_watts(now.battery_flow_kw)}"))
+        out.labels.append(_label((count + 1) / 2 * _W, _LABEL_DY + _LINE_H, f"{verb} {_power(now.battery_flow_kw)}"))
 
 
 def _consumer_value(consumer: Consumer) -> str:
@@ -619,7 +625,7 @@ def _consumer_value(consumer: Consumer) -> str:
         return "frei"
     if consumer.kw is None:
         return "kein Wert"
-    return _watts(consumer.kw) if abs(consumer.kw) >= ACTIVE_KW else "aus"
+    return _power(consumer.kw) if abs(consumer.kw) >= ACTIVE_KW else "aus"
 
 
 def _level(consumer: Consumer) -> str:
@@ -677,9 +683,9 @@ def field_svg(now: EnergyNow) -> str:
 
 def alt_text(now: EnergyNow) -> str:
     """The figures as a sentence for screen readers."""
-    parts = [f"PV {_watts(sum(map(_shown, now.pv_kw)))}", f"Netz {'Einspeisung' if now.grid_kw < 0 else 'Bezug'} {_grid_value(now)}"]
+    parts = [f"PV {_power(sum(map(_shown, now.pv_kw)))}", f"Netz {'Einspeisung' if now.grid_kw < 0 else 'Bezug'} {_grid_value(now)}"]
     if now.battery_socs:
-        parts.append(f"Batterie {_battery_verb(now.battery_flow_kw)} {_watts(now.battery_flow_kw)}")
+        parts.append(f"Batterie {_battery_verb(now.battery_flow_kw)} {_power(now.battery_flow_kw)}")
     parts.append(f"Haus {_house_value(now)}")
     parts += [_consumer_alt(c) for c in now.consumers]
     if now.outdoor_c is not None:

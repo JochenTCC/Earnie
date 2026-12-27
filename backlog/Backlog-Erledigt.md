@@ -2,9 +2,9 @@
 
 Completed work since version 2.8.0, newest on top. Earlier versions: [release notes](../.github/release-notes/). Open work → [Backlog.md](Backlog.md) · Bugfixes → [Backlog-Bugfixes.md](Backlog-Bugfixes.md).
 
-### Cockpit picture „Energie gerade“ — watts and outdoor temperature (2026-12-27)
+### Cockpit picture „Energie gerade“ — power in W or kW and outdoor temperature (2026-12-27)
 
-- [x] **Cockpit picture „Energie gerade“ shows power in watts** `[feat]` *(2026-12-27, maintainer)*: every power in the picture is in W, rounded to 10 W, instead of kW.
+- [x] **Cockpit picture „Energie gerade“ shows power in W or kW** `[feat]` *(2026-12-27, maintainer)*: every power in the picture has at most three digits, in W below 1 kW and in kW from there on.
 - [x] **Cockpit picture „Energie gerade“ shows the outdoor temperature** `[feat]` *(2026-12-27, maintainer)*: below the sun or moon, from the outdoor sensor or else from the weather forecast.
 
 ### Bugfix — end of a Cockpit exception accepted in production (2026-12-27)

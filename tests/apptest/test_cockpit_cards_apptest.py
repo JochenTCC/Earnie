@@ -121,13 +121,13 @@ def test_the_grid_is_estimated_while_its_meter_is_late(page, monkeypatch):
     at.run(timeout=30)
     assert not at.exception, at.exception
     picture = _picture(at)
-    assert "ca. 2150 W" in picture
+    assert "ca. 2,15 kW" in picture
     assert ">660 W<" in picture
     assert any(c.value.startswith("„ca.“") for c in at.caption)
     assert "Das Auto lädt gerade" in _texts(at)
     _car_at(page, monkeypatch, grid=2.21, car_kw=1.49)
     at.run(timeout=30)
-    assert "ca. " not in _picture(at) and "2210 W" in _picture(at)
+    assert "ca. " not in _picture(at) and "2,21 kW" in _picture(at)
 
 
 def test_without_an_earlier_picture_the_house_is_unclear(page, monkeypatch):
@@ -161,7 +161,7 @@ def test_without_a_plan_the_grid_shows_no_price(page):
     page["power"] = {"pv": 0.0, "grid": 2.0, "battery": 0.0, "house": 2.0}
     at = AppTest.from_file(str(_SCRIPT)).run(timeout=30)
     assert not at.exception, at.exception
-    assert "2000 W" in _picture(at) and " ct" not in _picture(at)
+    assert "2,00 kW" in _picture(at) and " ct" not in _picture(at)
 
 
 def test_dead_meters_show_a_warning_instead_of_the_picture(page):

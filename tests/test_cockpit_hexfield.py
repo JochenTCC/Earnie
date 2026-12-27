@@ -47,15 +47,15 @@ def _flows(now: field.EnergyNow) -> dict[str, tuple[str, float]]:
 
 def test_labels_name_devices_and_figures():
     labels = _labels(_NOW)
-    assert ["Golf 42%", "7400 W"] == labels[-2:]
-    assert "Netz" in labels and "9100 W" in labels
-    assert "lädt 38%" in labels and "1300 W" in labels
+    assert ["Golf 42%", "7,40 kW"] == labels[-2:]
+    assert "Netz" in labels and "9,10 kW" in labels
+    assert "lädt 38%" in labels and "1,30 kW" in labels
     assert "400 W" in labels
 
 
 def test_ev_without_level_has_no_percent_line():
     labels = _labels(replace(_NOW, consumers=(replace(_CAR, soc=None),)))
-    assert labels[-2:] == ["Golf", "7400 W"]
+    assert labels[-2:] == ["Golf", "7,40 kW"]
 
 
 def test_unmeasured_consumer_stays_with_the_house():
@@ -65,16 +65,22 @@ def test_unmeasured_consumer_stays_with_the_house():
     assert now.rest_kw == pytest.approx(0.4)
 
 
+def _watts(text: str) -> tuple[float, float]:
+    match = re.search(r"(\d+)(?:,(\d+))? (k?W)$", text)
+    if match is None:
+        return 0.0, 0.0
+    whole, decimals, unit = match[1], match[2] or "", match[3]
+    factor = 1000 if unit == "kW" else 1
+    return float(f"{whole}.{decimals or 0}") * factor, 0.5 * factor / 10 ** len(decimals)
+
+
 def _shown_balance(now: field.EnergyNow) -> float:
     labels = _labels(now)
-    figures = [
-        float(text.removesuffix(" W").replace("−", "-")) if text.endswith(" W") else 0.0
-        for text in labels
-    ]
+    figures = [_watts(text)[0] for text in labels]
     signs = {"verkauft": -1, "Netz": 1, "Haus": -1}
     total, sign = 0.0, -1
     for text, figure in zip(labels, figures):
-        if text.endswith(" W"):
+        if text.endswith((" W", " kW")):
             total += sign * figure
         else:
             sign = signs.get(text, sign if text in ("aus", "Pause", "frei", "kein Wert") else -1)
@@ -91,21 +97,29 @@ def _shown_balance(now: field.EnergyNow) -> float:
     ((1.25,), 0.0, 0.0, (0.15,) * 7),
     ((0.04, 2.346), 0.049, 0.0, (1.114, 0.03)),
     ((0.0,), 0.084, 0.0, (0.052,)),
+    ((0.0,), 12.345, -0.847, (11.046, 0.023)),
 ])
-def test_the_figures_shown_add_up_to_zero(pv, grid, battery, loads):
+def test_the_figures_shown_add_up_to_zero_but_for_their_rounding(pv, grid, battery, loads):
     tiles = tuple(field.Consumer(field.KIND_DEVICE, f"G{i}", kw) for i, kw in enumerate(loads))
     now = replace(_NOW, pv_kw=pv, pv_names=_pv_names(len(pv)), grid_kw=grid, battery_kw=battery, consumers=tiles)
-    assert _shown_balance(now) == pytest.approx(0.0, abs=1e-9)
+    rounding = sum(_watts(text)[1] for text in _labels(now))
+    assert abs(_shown_balance(now)) <= rounding + 1e-6
 
 
-def test_every_power_is_in_watts_and_a_multiple_of_ten():
-    now = replace(
-        _NOW, pv_kw=(1.2345,), grid_kw=-0.4567, battery_kw=0.3333, consumers=(replace(_CAR, kw=0.0567),),
-        prices=_PRICES,
-    )
-    text = " ".join([*_labels(now), field.alt_text(now), field.money_text(now)])
-    assert not re.search(r"\d kW\b", text)
-    assert {int(w) for w in re.findall(r"(\d+) W\b", text)} == {1230, 460, 330, 60, 1040}
+@pytest.mark.parametrize("kw, text", [
+    (0.0, "0 W"), (0.023, "23 W"), (0.847, "847 W"), (0.9994, "999 W"), (0.9996, "1,00 kW"), (1.0, "1,00 kW"),
+    (2.344, "2,34 kW"), (9.994, "9,99 kW"), (9.996, "10,0 kW"), (11.46, "11,5 kW"), (99.96, "100 kW"),
+    (-0.847, "847 W"), (-2.344, "2,34 kW"),
+])
+def test_a_power_has_at_most_three_digits_and_the_fitting_unit(kw, text):
+    assert field._power(kw) == text
+
+
+def test_tiles_sentence_and_alt_text_use_the_same_figures():
+    now = replace(_NOW, pv_kw=(1.2345,), grid_kw=-0.4567, battery_kw=0.3333, prices=_PRICES,
+                  consumers=(replace(_CAR, kw=0.0567),))
+    assert {"1,23 kW", "457 W", "333 W", "57 W", "1,05 kW"} <= set(_labels(now))
+    assert "Netz Einspeisung 457 W" in field.alt_text(now) and "(457 W zu" in field.money_text(now)
 
 
 def test_the_house_never_shows_a_minus():
@@ -117,8 +131,8 @@ def test_the_house_never_shows_a_minus():
 def test_an_estimated_grid_is_marked_and_an_unknown_house_has_no_figure():
     prices = GridPrices(buy_ct=30.0, buy_band=PRICE_MID, sell_ct=8.0, sell_band=PRICE_MID)
     now = replace(_NOW, grid_estimated=True, prices=prices)
-    assert "ca. 9100 W" in _labels(now) and "Netz Bezug ca. 9100 W" in field.alt_text(now)
-    assert "ca. 2,73 € pro Stunde (ca. 9100 W" in field.money_text(now)
+    assert "ca. 9,10 kW" in _labels(now) and "Netz Bezug ca. 9,10 kW" in field.alt_text(now)
+    assert "ca. 2,73 € pro Stunde (ca. 9,10 kW" in field.money_text(now)
     unknown = replace(_NOW, house_known=False)
     assert "unklar" in _labels(unknown) and "Haus unklar" in field.alt_text(unknown)
 
@@ -258,8 +272,8 @@ _PRICES = GridPrices(buy_ct=34.0, buy_band=PRICE_HIGH, sell_ct=8.0, sell_band=PR
 
 
 @pytest.mark.parametrize("grid_kw, line, sentence", [
-    (2.0, "−68 ct/h", "Bezug kostet gerade 68 ct pro Stunde (2000 W zu 34,0 ct/kWh)."),
-    (12.0, "−4,08 €/h", "Bezug kostet gerade 4,08 € pro Stunde (12000 W zu 34,0 ct/kWh)."),
+    (2.0, "−68 ct/h", "Bezug kostet gerade 68 ct pro Stunde (2,00 kW zu 34,0 ct/kWh)."),
+    (12.0, "−4,08 €/h", "Bezug kostet gerade 4,08 € pro Stunde (12,0 kW zu 34,0 ct/kWh)."),
     (-0.5, "+4,0 ct/h", "Einspeisung bringt gerade 4,0 ct pro Stunde (500 W zu 8,0 ct/kWh)."),
 ])
 def test_the_grid_shows_what_it_costs_or_earns(grid_kw, line, sentence):
