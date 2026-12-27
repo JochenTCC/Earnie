@@ -354,7 +354,7 @@ Ohne eigene Angabe gelten die Standardwerte. Bei einem Wert außerhalb der genan
 
 ### Wenn Daten für die Prognose fehlen
 
-- **Wetterdaten nicht abrufbar:** Earnie nutzt die letzte Wetterprognose für die Preisprognose weiter, solange sie weniger als 6 h alt ist, und meldet ihr Alter im Log.
+- **Wetterdaten nicht abrufbar:** Earnie nutzt die letzte Wetterprognose für die Preisprognose weiter, solange sie weniger als 6 h alt ist und alle gebrauchten Tage enthält, und meldet ihr Alter im Log. Sonst gilt die Spiegelung.
 - **Automatische Spiegelung:** Fehlen die Modelldatei oder die Wetter- und Erzeugungsdaten, nutzt Earnie die Spiegelung und meldet das im Log („Preisprognose: …“). Nach einem fehlgeschlagenen Abruf versucht Earnie es nach einer Stunde wieder.
 - **Einzelne Länder ohne Daten:** Fehlen die Erzeugungsdaten eines Landes, läuft die Prognose nach Möglichkeit weiter; das Log nennt das Land. Fehlt zu viel, nutzt Earnie die Spiegelung.
 - **Höchstens 72 Stunden:** Prognose und Spiegelung füllen höchstens 72 Stunden ab dem ersten fehlenden Börsenpreis. Fehlen mehr, bricht die Preisberechnung mit einer Fehlermeldung ab.

@@ -80,7 +80,10 @@ class _CachedSite:
 # (lat, lon) -> latest forecast of the site
 _SITE_CACHE: dict[tuple[float, float], _CachedSite] = {}
 SITE_WEATHER_POLICY = RefreshPolicy(
-    max_age_s=65 * 60.0, max_fallback_age_s=6 * 3600.0, retry_after_s=600.0
+    max_age_s=65 * 60.0,
+    max_fallback_age_s=6 * 3600.0,
+    retry_ahead_s=600.0,
+    retry_in_use_s=1800.0,
 )
 _capture: ContextVar[dict | None] = ContextVar("earnie_outdoor_forecast_capture", default=None)
 _serve: ContextVar[dict | None] = ContextVar("earnie_outdoor_forecast_serve", default=None)
@@ -228,7 +231,9 @@ def _site_weather(lat: float, lon: float, start: datetime, horizon: int) -> Site
         not _site_refresh_due(covering, now_epoch)
         or (
             fallback is not None
-            and SITE_WEATHER_POLICY.retry_pending(covering.failed_at, now_epoch)
+            and SITE_WEATHER_POLICY.retry_pending(
+                covering.failed_at, now_epoch, ahead=cache_needed_until() is not None
+            )
         )
     ):
         covering.needed_days = max(covering.needed_days, needed_days)

@@ -16,7 +16,9 @@ from opendata.refresh import RefreshPolicy, refresh_due
 from runtime_store.planning_clock import cache_valid_until
 from tests.fixtures.site_weather import fixed_surface_weather
 
-POLICY = RefreshPolicy(max_age_s=100.0, max_fallback_age_s=500.0, retry_after_s=50.0)
+POLICY = RefreshPolicy(
+    max_age_s=100.0, max_fallback_age_s=500.0, retry_ahead_s=50.0, retry_in_use_s=80.0
+)
 START = datetime(2026, 7, 6, 0, 0)
 RUN_INTERVAL = timedelta(hours=3)
 RUN_DELAY = timedelta(minutes=88)
@@ -47,9 +49,11 @@ def test_refresh_due(fetched_at, now, needed_until, run_usable_at, reason):
 def test_policy_limits_after_a_failure():
     assert POLICY.usable_after_failure(1000.0, 1499.0)
     assert not POLICY.usable_after_failure(1000.0, 1500.0)
-    assert not POLICY.retry_pending(None, 1000.0)
-    assert POLICY.retry_pending(1000.0, 1049.0)
-    assert not POLICY.retry_pending(1000.0, 1050.0)
+    assert not POLICY.retry_pending(None, 1000.0, ahead=True)
+    assert POLICY.retry_pending(1000.0, 1049.0, ahead=True)
+    assert not POLICY.retry_pending(1000.0, 1050.0, ahead=True)
+    assert POLICY.retry_pending(1000.0, 1079.0, ahead=False)
+    assert not POLICY.retry_pending(1000.0, 1080.0, ahead=False)
 
 
 class _MetaSession:
@@ -204,17 +208,35 @@ def test_failed_request_uses_the_stored_forecast_and_names_its_age(site, caplog)
     assert "90 min" in caplog.text and "503" in caplog.text
 
 
-def test_next_attempt_follows_after_ten_minutes(site):
+@pytest.mark.parametrize(("ahead", "wait"), [(True, 10), (False, 30)])
+def test_next_attempt_follows_after_the_wait(site, ahead, wait):
+    def _read():
+        return site.prefetch(site.now + timedelta(minutes=1)) if ahead else site.read()
+
     site.read()
     site.error = requests.HTTPError("503")
     failed = START + timedelta(hours=2)
-    for minutes in (0, 5, 9):
+    for minutes in (0, 5, wait - 1):
         site.now = failed + timedelta(minutes=minutes)
-        site.read()
+        _read()
     assert len(site.fetches) == 2
     site.error = None
-    site.now = failed + timedelta(minutes=10)
-    assert site.read() == 3.0
+    site.now = failed + timedelta(minutes=wait)
+    assert _read() == 3.0
+
+
+def test_during_an_outage_only_the_prefetch_tries_again(site):
+    site.read()
+    site.error = requests.HTTPError("503")
+    for index in range(4, 23):
+        start = START + timedelta(minutes=15 * index)
+        site.now = start + timedelta(minutes=1)
+        site.prefetch(start + timedelta(minutes=17))
+        before = len(site.fetches)
+        site.now = start + timedelta(minutes=14, seconds=30)
+        site.read()
+        assert len(site.fetches) == before
+    assert len(site.fetches) == 1 + 19
 
 
 def test_stored_forecast_older_than_six_hours_is_not_used(site):
@@ -284,12 +306,41 @@ def test_eu_weather_failure_uses_the_stored_forecast_up_to_six_hours(eu_clock, c
         assert _eu(feed) == 1
     assert feed.calls == 2
     assert len(caplog.records) == 1 and "240 min" in caplog.text
-    eu_clock[0] += 600
+    eu_clock[0] += 1799
+    assert _eu(feed) == 1
+    assert feed.calls == 2
+    eu_clock[0] += 1
     assert _eu(feed) == 1
     assert feed.calls == 3
     eu_clock[0] += 2 * 3600
     with pytest.raises(requests.HTTPError):
         _eu(feed)
+
+
+def _hourly_eu(first: date, days: int) -> pd.DataFrame:
+    index = pd.date_range(first, periods=24 * days, freq="h", tz="Europe/Vienna")
+    return pd.DataFrame({"v": range(24 * days)}, index=index)
+
+
+def _down() -> pd.DataFrame:
+    raise requests.HTTPError("503")
+
+
+def _read_span(first: date, stop: date, fetch) -> pd.DataFrame:
+    return pfl._cached_feature_input(pfl.KIND_FORECAST_WEATHER, first, stop, fetch)
+
+
+def test_eu_weather_failure_uses_a_stored_forecast_that_covers_the_span(eu_clock):
+    _read_span(DAY, date(2026, 7, 9), lambda: _hourly_eu(DAY, 3))
+    eu_clock[0] += 600
+    for _ in range(2):
+        frame = _read_span(NEXT_DAY, date(2026, 7, 8), _down)
+        assert list(frame["v"]) == list(range(24, 48))
+    with pytest.raises(requests.HTTPError):
+        _read_span(NEXT_DAY, date(2026, 7, 10), _down)
+    eu_clock[0] += 6 * 3600
+    with pytest.raises(requests.HTTPError):
+        _read_span(NEXT_DAY, date(2026, 7, 8), _down)
 
 
 @pytest.mark.parametrize("kind", [pfl.KIND_ARCHIVE_WEATHER, pfl.KIND_ARCHIVE_POWER])

@@ -41,10 +41,15 @@ LEGACY_MODEL_PATH = Path("data/cache/price_model_coefficients.json")
 KIND_FORECAST_WEATHER = "forecast_weather"
 KIND_ARCHIVE_WEATHER = "archive_weather"
 KIND_ARCHIVE_POWER = "archive_power"
-_ARCHIVE_POLICY = RefreshPolicy(max_age_s=45 * 60.0, max_fallback_age_s=0.0, retry_after_s=0.0)
+_ARCHIVE_POLICY = RefreshPolicy(
+    max_age_s=45 * 60.0, max_fallback_age_s=0.0, retry_ahead_s=0.0, retry_in_use_s=0.0
+)
 FEATURE_INPUT_POLICIES = {
     KIND_FORECAST_WEATHER: RefreshPolicy(
-        max_age_s=3 * 3600.0, max_fallback_age_s=6 * 3600.0, retry_after_s=600.0
+        max_age_s=3 * 3600.0,
+        max_fallback_age_s=6 * 3600.0,
+        retry_ahead_s=600.0,
+        retry_in_use_s=1800.0,
     ),
     KIND_ARCHIVE_WEATHER: _ARCHIVE_POLICY,
     KIND_ARCHIVE_POWER: _ARCHIVE_POLICY,
@@ -324,35 +329,57 @@ def _drop_outdated_inputs(now: float) -> None:
             _feature_input_cache.pop(key, None)
 
 
+def _stored_stand_in(
+    kind: str, start: date, end: date, now: float
+) -> tuple[_StoredInput, pd.DataFrame] | None:
+    policy = FEATURE_INPUT_POLICIES[kind]
+    exact = _feature_input_cache.get((kind, start, end))
+    if exact is not None and policy.usable_after_failure(exact.fetched_at, now):
+        return exact, exact.frame
+    covering = [
+        stored
+        for (stored_kind, first, stop), stored in _feature_input_cache.items()
+        if stored_kind == kind
+        and first <= start
+        and end <= stop
+        and policy.usable_after_failure(stored.fetched_at, now)
+    ]
+    if not covering:
+        return None
+    newest = max(covering, key=lambda stored: stored.fetched_at)
+    days = newest.frame.index.date
+    return newest, newest.frame.loc[(days >= start) & (days < end)]
+
+
 def _cached_feature_input(kind: str, start: date, end: date, fetch) -> pd.DataFrame:
     policy = FEATURE_INPUT_POLICIES[kind]
     key = (kind, start, end)
     now = time.time()
+    needed_until = cache_needed_until()
     stored = _feature_input_cache.get(key)
-    fallback = (
-        stored
-        if stored is not None and policy.usable_after_failure(stored.fetched_at, now)
-        else None
-    )
     if stored is not None and (
-        refresh_due(stored.fetched_at, now, policy, needed_until=cache_needed_until()) is None
-        or (fallback is not None and policy.retry_pending(stored.failed_at, now))
+        refresh_due(stored.fetched_at, now, policy, needed_until=needed_until) is None
     ):
         return stored.frame
+    stand_in = _stored_stand_in(kind, start, end, now)
+    if stand_in is not None and policy.retry_pending(
+        stand_in[0].failed_at, now, ahead=needed_until is not None
+    ):
+        return stand_in[1]
     record_cycle_event(EVENT_PRICE_FEATURE_REFRESH)
     try:
         frame = fetch()
     except (OSError, ValueError, RuntimeError) as exc:
-        if fallback is None:
+        if stand_in is None:
             raise
-        fallback.failed_at = now
+        stand_in[0].failed_at = now
         logger.warning(
             "Preisprognose: EU-Wetter nicht ladbar (%s), gespeicherte Prognose von vor "
             "%.0f min wird verwendet.",
             _feature_load_error_summary(exc),
-            (now - fallback.fetched_at) / 60,
+            (now - stand_in[0].fetched_at) / 60,
         )
-        return fallback.frame
+        return stand_in[1]
     now = time.time()
     _drop_outdated_inputs(now)
     _feature_input_cache[key] = _StoredInput(now, frame)
