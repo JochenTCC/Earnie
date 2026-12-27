@@ -175,10 +175,7 @@ def build_ehal_write_rows(
     source = mapping if mapping is not None else _network_write_mapping()
     write_entries = list(writes)
     if expected_fields is None and ehal_live.is_ha_backend():
-        from integrations.ehal_debug_mapping import (
-            expand_ha_writes_for_live,
-            expected_live_write_fields,
-        )
+        from integrations.ehal_debug_mapping import expand_ha_writes_for_live
         from ui.house_config_io import load_house_profiles
 
         house = load_house_profiles()
