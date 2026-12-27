@@ -177,6 +177,7 @@ Die Konfiguration schreiben die Seiten **Hauskonfigurator**, **Szenarienkonfigur
 
 - **Viertelstunden-Grenzen:** Ein Lauf startet an jeder Viertelstunden-Grenze (`:00`, `:15`, `:30`, `:45`).
 - **Sofort auf Anfrage:** Zusätzlich startet ein Lauf sofort, wenn das Loxone Virtual Out **`Earnie_Request_Optimize`** den HTTP-Dienst des Daemons aufruft (`POST /ehal/loxone/request_optimize`).
+- **Nach einer Eingabe im Cockpit:** Etwa 10 Sekunden nach der letzten Änderung startet ein Lauf, mehrere Änderungen hintereinander ergeben einen Lauf (siehe [Benutzer-Handbuch](../user-manual/Benutzer-Handbuch-Earnie.md#cockpit)).
 - **Port:** `system.ehal_http_port` in `config.json` bzw. `EARNIE_EHAL_HTTP_PORT` (Standard **8541**; die Namen `system.ehal_loxone_http_port` / `EARNIE_EHAL_LOXONE_HTTP_PORT` gelten ebenfalls). Vorlage `VO_Earnie_Status.xml` → `http://EARNIE_HOST:8541`.
 - **Link-Nachweis (Hub → Earnie):** Ein wiederholendes Heartbeat-VO `Push_Earnie_Heartbeat` ruft `GET /ehal/telemetry/heartbeat_smarthome/<v>` auf.
 - **Status für Virtual In:** Der Status je Entität liegt am selben Port unter `GET /ehal/loxone/status.json`.

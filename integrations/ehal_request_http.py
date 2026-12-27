@@ -6,6 +6,7 @@ import json
 import logging
 import os
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Callable
 from urllib.parse import parse_qs, unquote, urlparse
@@ -13,6 +14,8 @@ from urllib.parse import parse_qs, unquote, urlparse
 logger = logging.getLogger(__name__)
 
 REQUEST_OPTIMIZE_PATH = "/ehal/loxone/request_optimize"
+COCKPIT_CHANGED_PATH = "/ehal/cockpit/changed"
+COCKPIT_QUIET_SEC = 10.0
 STATUS_PATH = "/ehal/loxone/status.json"
 STATUS_PATH_CANONICAL = "/ehal/status.json"
 _STATUS_PATHS = frozenset(
@@ -60,6 +63,8 @@ def _normalize_path(raw_path: str) -> str:
     return path
 
 _optimize_event = threading.Event()
+_cockpit_lock = threading.Lock()
+_cockpit_changed_at: float | None = None
 _server: ThreadingHTTPServer | None = None
 _thread: threading.Thread | None = None
 _lock = threading.Lock()
@@ -83,6 +88,39 @@ def consume_optimize_request() -> bool:
         return False
     _optimize_event.clear()
     return True
+
+
+def signal_cockpit_change(now: float | None = None) -> None:
+    """Ask for one run ``COCKPIT_QUIET_SEC`` after the last call; ``now`` in monotonic seconds."""
+    global _cockpit_changed_at
+    with _cockpit_lock:
+        _cockpit_changed_at = time.monotonic() if now is None else now
+
+
+def clear_cockpit_change() -> None:
+    global _cockpit_changed_at
+    with _cockpit_lock:
+        _cockpit_changed_at = None
+
+
+def _consume_settled_cockpit_change(now: float) -> bool:
+    global _cockpit_changed_at
+    with _cockpit_lock:
+        if _cockpit_changed_at is None or now - _cockpit_changed_at < COCKPIT_QUIET_SEC:
+            return False
+        _cockpit_changed_at = None
+    _record_optimize_trigger()
+    logger.info("Cockpit-Eingabe geändert — Optimierung wird vorzeitig angestoßen.")
+    return True
+
+
+def _record_optimize_trigger() -> None:
+    try:
+        from runtime_store.shadow.hooks import record_event
+
+        record_event("trigger:request_optimize")
+    except Exception:  # noqa: BLE001 — never fail the caller
+        logger.exception("ehal_request_http: failed to record the optimize trigger")
 
 
 class _LoxoneRequestHandler(BaseHTTPRequestHandler):
@@ -159,6 +197,11 @@ class _LoxoneRequestHandler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:  # noqa: N802
         path = _normalize_path(self.path)
+        if path == COCKPIT_CHANGED_PATH:
+            signal_cockpit_change()
+            self.send_response(204)
+            self.end_headers()
+            return
         if path == REQUEST_OPTIMIZE_PATH.rstrip("/") or path == REQUEST_OPTIMIZE_PATH:
             length = int(self.headers.get("Content-Length") or 0)
             if length > 0:
@@ -173,12 +216,7 @@ class _LoxoneRequestHandler(BaseHTTPRequestHandler):
                 record_push(REQUEST_OPTIMIZE_ID, "1", peer)
             except Exception:  # noqa: BLE001 — never fail the Miniserver callback path
                 logger.exception("ehal_request_http: failed to record request_optimize")
-            try:
-                from runtime_store.shadow.hooks import record_event
-
-                record_event("trigger:request_optimize")
-            except Exception:  # noqa: BLE001
-                pass
+            _record_optimize_trigger()
             logger.info("Earnie_Request_Optimize received — early optimize queued.")
             self.send_response(204)
             self.end_headers()
@@ -252,6 +290,10 @@ def _clear_fired_event(ev: threading.Event, *, own_event: bool) -> None:
         clear_optimize_request()
 
 
+def _stop_requested(stop_fn: Callable[[], bool] | None) -> bool:
+    return stop_fn is not None and stop_fn()
+
+
 def wait_for_optimize_or_timeout(
     total_wait_sec: float,
     *,
@@ -262,13 +304,12 @@ def wait_for_optimize_or_timeout(
     clock_fn: Callable[[], float] | None = None,
     stop_fn: Callable[[], bool] | None = None,
 ) -> bool:
-    """Wait for timeout or optimize request; True on a request, False on timeout or ``stop_fn``."""
-    import time
-
+    """Wait for timeout, optimize request or settled Cockpit change; False on timeout or ``stop_fn``."""
     sleep = sleep_fn or time.sleep
     clock = clock_fn or time.monotonic
     ev = event if event is not None else _optimize_event
     if float(total_wait_sec) <= 0:
+        clear_cockpit_change()
         return consume_optimize_request() if event is None else ev.is_set()
 
     deadline = clock() + float(total_wait_sec)
@@ -277,11 +318,16 @@ def wait_for_optimize_or_timeout(
         _run_on_poll(on_poll)
         if ev.is_set():
             _clear_fired_event(ev, own_event=event is not None)
+            clear_cockpit_change()
             return True
-        if stop_fn is not None and stop_fn():
+        if _stop_requested(stop_fn):
+            clear_cockpit_change()
             return False
+        if _consume_settled_cockpit_change(clock()):
+            return True
         remaining = deadline - clock()
         if remaining <= 0:
+            clear_cockpit_change()
             return False
         sleep(min(poll, remaining))
 
