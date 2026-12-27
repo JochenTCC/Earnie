@@ -2,6 +2,10 @@
 
 Completed work since version 2.8.0, newest on top. Earlier versions: [release notes](../.github/release-notes/). Open work → [Backlog.md](Backlog.md) · Bugfixes → [Backlog-Bugfixes.md](Backlog-Bugfixes.md).
 
+### Bugfix — one default charging efficiency (2026-12-27)
+
+- [x] **Bugfix — different default charging efficiencies of an EV** *(found and fixed 2026-12-27)*: house profiles, house configurator, planning and Loxone import used 0.95 when no value was named, one part of the control 0.90. Now it is 0.90 everywhere. Stored values stay as they are.
+
 ### Bugfix — second round of lab tests (2026-12-26)
 
 - [x] **Bugfix — the tariff page saves a monthly feed-in rate that Earnie rejects** *(found 2026-12-25 in the code review; fixed 2026-12-26 with Earnie-TarEd `v0.1.21`)*: a monthly table with 0.0 or a negative rate was saved, and then Szenarienkonfigurator and Scenario Explorer did not load. The page now refuses it and names the month.

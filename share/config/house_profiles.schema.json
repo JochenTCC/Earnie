@@ -339,7 +339,7 @@
           "maximum": 100
         },
         "charging_efficiency": {
-          "default": 0.95,
+          "default": 0.9,
           "type": "number",
           "exclusiveMinimum": 0,
           "maximum": 1

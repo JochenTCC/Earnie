@@ -39,7 +39,7 @@ _GROUP_ALIASES = {
 
 _DEFAULT_EV_SCHEDULE = {
     "target_soc_percent": 100.0,
-    "charging_efficiency": 0.95,
+    "charging_efficiency": 0.90,
     "forecast_when_absent": True,
     "weekday": {
         "car_available_from_hour": 18,

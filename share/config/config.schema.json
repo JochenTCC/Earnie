@@ -727,7 +727,7 @@
           "type": "number",
           "minimum": 0,
           "maximum": 1,
-          "description": "Angenommener Lade-Wirkungsgrad (Netz-/Zählerenergie → Akku), Standard 0,95. Ladeziel kWh = (target_soc_percent − Rest-SOC) / 100 × Akkukapazität (Loxone) / charging_efficiency."
+          "description": "Angenommener Lade-Wirkungsgrad (Netz-/Zählerenergie → Akku), Standard 0,90. Ladeziel kWh = (target_soc_percent − Rest-SOC) / 100 × Akkukapazität (Loxone) / charging_efficiency."
         },
         "nominal_power_voltage_v": {
           "type": "number",

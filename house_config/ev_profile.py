@@ -47,7 +47,7 @@ def normalize_ev_charging_schedule(raw: dict | None) -> dict:
         raise ValueError("ev-Verbraucher erfordert charging_schedule.")
     efficiency_raw = raw.get("charging_efficiency")
     if efficiency_raw is None:
-        efficiency = 0.95
+        efficiency = 0.90
     else:
         efficiency = float(efficiency_raw)
         if efficiency <= 0.0 or efficiency > 1.0:
