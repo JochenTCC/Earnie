@@ -33,18 +33,26 @@ def _templates(runtime: Path) -> tuple[list[tuple[datetime, str]], datetime]:
     """The newest usable entries with their time, and the time of the very first entry."""
     first: datetime | None = None
     found: list[tuple[datetime, str]] = []
+    unreadable = 0
     for path in _own_logs(runtime):
         with open(path, encoding="utf-8") as lines:
-            for line in lines:
+            for raw in lines:
+                line = raw.lstrip("\0")
                 written = _WRITTEN.search(line)
                 if written is None or not line.endswith("}\n"):
                     continue
+                try:
+                    entry = json.loads(line)
+                except ValueError:
+                    unreadable += 1
+                    continue
                 moment = datetime.fromisoformat(written.group(1).replace("Z", "+00:00")).astimezone(timezone.utc)
                 first = moment if first is None else min(first, moment)
-                entry = json.loads(line)
                 if entry.get("success") and entry.get("closed_interval"):
                     found.append((moment, line))
                     del found[:-_MAX_TEMPLATES]
+    if unreadable:
+        print(f"{unreadable} unreadable line{'s' if unreadable > 1 else ''} skipped", flush=True)
     if first is None or not found:
         raise SystemExit(
             f"No planning run with measured values in {runtime / LOG}. Let Earnie run for an hour, then try again."

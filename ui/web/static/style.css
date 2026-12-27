@@ -46,6 +46,7 @@ summary { cursor: pointer; font-weight: 600; min-height: 32px; }
 .day .caption { grid-column: 1 / -1; margin: 0; }
 .pick { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
 #shell-notices { max-width: 760px; margin: 0 auto; padding: 0 16px; }
+#page-error { max-width: 728px; margin: 8px auto; }
 footer { max-width: 760px; margin: 0 auto; padding: 8px 16px 24px; font-size: .85rem; color: var(--muted); }
 footer .bound { color: #008000; }
 footer .unbound { color: #c62828; }

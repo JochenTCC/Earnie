@@ -2,7 +2,7 @@
 // Web UI. The daemon sends data, this script draws them.
 
 const $ = (id) => document.getElementById(id);
-const state = { page: null, meta: null, window: { cycle: 0, segment: 0 }, anchor: null, timers: [], axis: null, busy: new Set(), weekOpen: new Set() };
+const state = { page: null, meta: null, window: { cycle: 0, segment: 0 }, anchor: null, timers: [], axis: null, busy: new Set(), failed: new Map(), weekOpen: new Set() };
 
 // Everything goes through here before it becomes HTML: names come from the user's configuration.
 const escapeHtml = (text) => String(text).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -1099,13 +1099,16 @@ $('fault-restart').addEventListener('click', (e) => faultAction(e.target, async 
 async function run(load, ...args) {
   if (state.busy.has(load) && !args.length) return; // the last refresh is still running
   state.busy.add(load);
+  const { page } = state;
   try {
     await load(...args);
+    state.failed.delete(load);
   } catch (error) {
-    if (error.message !== 'offline') show($('offline'), error.message);
+    if (error.message !== 'offline' && page === state.page) state.failed.set(load, error.message);
   } finally {
     state.busy.delete(load);
   }
+  show($('page-error'), [...new Set(state.failed.values())].join('\n\n'));
 }
 
 async function loadNotices() {
@@ -1163,6 +1166,8 @@ async function openPage() {
   const wanted = location.hash.slice(1);
   state.page = state.meta.pages.includes(wanted) ? wanted : state.meta.start_page;
   for (const page of Object.keys(PAGES)) $(page).hidden = page !== state.page;
+  state.failed.clear();
+  show($('page-error'), null);
   editor.page = null;
   markPage();
   // The live line of an EV needs its card.
