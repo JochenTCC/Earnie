@@ -59,13 +59,14 @@ class FroniusGen24:
     """Control registers, control window and telemetry of inverter and meter."""
 
     def __init__(self, config: DeviceConfig, *, noise_w: float, seed: int) -> None:
-        self._config = config
+        self.config = self._config = config
         self._noise_w = noise_w
         self._random = random.Random(seed)
         self._lock = threading.Lock()
         self._inverter = SunSpecMap((1, 103, 120, 121, 122, 123, 160, 124))
         self._meter = SunSpecMap((1, 203))
         self.reject_writes = False
+        self.measured = dict.fromkeys(("ac_w", "pv_w", "battery_w", "grid_w"), 0.0)
         self.writes: list[tuple[str, int]] = []
         self._control: dict[str, int] = {}
         self._seconds_since_write = 0.0
@@ -105,6 +106,12 @@ class FroniusGen24:
             if _REVERTING & set(accepted):
                 self._seconds_since_write = 0.0
             self._publish_control()
+
+    def write_points(self, values: dict[str, int]) -> None:
+        """Write control points by name, e.g. ``{"StorCtl_Mod": 3}``."""
+        for model, name in _WRITABLE:
+            if name in values:
+                self.write(self._inverter.address(model, name), [values[name] & 0xFFFF])
 
     def read(self, registers: SunSpecMap, address: int, count: int) -> list[int]:
         with self._lock:
@@ -216,7 +223,7 @@ class FroniusGen24:
             self._publish_meter(state)
 
     def _publish_inverter(self, state: PlantState) -> None:
-        ac_w = self._measured(state.ac_w)
+        ac_w = self.measured["ac_w"] = self._measured(state.ac_w)
         current = abs(ac_w) / (3 * 230)
         self._inverter.set(
             103,
@@ -230,10 +237,11 @@ class FroniusGen24:
         )
 
     def _publish_storage(self, state: PlantState) -> None:
-        battery_w = self._measured(state.battery_w)
+        battery_w = self.measured["battery_w"] = self._measured(state.battery_w)
+        pv_w = self.measured["pv_w"] = max(0.0, self._measured(state.pv_w))
         voltage = self._config.battery.voltage_v
         modules = (
-            ("MPPT1", self._measured(state.pv_w), 600.0, state.pv_wh),
+            ("MPPT1", pv_w, 600.0, state.pv_wh),
             ("MPPT2", 0.0, 0.0, 0.0),
             ("StCha", max(0.0, -battery_w), voltage, state.battery_charge_wh),
             ("StDisCha", max(0.0, battery_w), voltage, state.battery_discharge_wh),
@@ -255,7 +263,7 @@ class FroniusGen24:
         )
 
     def _publish_meter(self, state: PlantState) -> None:
-        grid_w = self._measured(state.grid_w)
+        grid_w = self.measured["grid_w"] = self._measured(state.grid_w)
         phase_w = grid_w / 3
         current = 100 * phase_w / 230
         values: dict = {

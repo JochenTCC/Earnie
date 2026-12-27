@@ -1,0 +1,62 @@
+# MQTT lab: Mosquitto + simulated house + an Earnie of its own with ehal.backend = mqtt.
+#
+#   python -m scripts.mqtt_lab
+#   docker compose --project-directory . -f docker/compose/mqtt-lab.yml up -d --build
+#
+# Folder of the lab: MQTT_LAB_DIR (default ./mqtt_lab). Ports are bound to 127.0.0.1;
+# the house has no login, so change MQTT_LAB_BIND only in a trusted network.
+#   Earnie 8509, house 8096, broker 18830
+#
+# Guide: docs/entwicklung/mqtt-lab-setup.md
+
+name: earnie-mqtt-lab
+
+services:
+  broker:
+    image: eclipse-mosquitto:2.1.4-alpine
+    container_name: earnie-mqtt-lab-broker
+    restart: unless-stopped
+    volumes:
+      - ${MQTT_LAB_DIR:-./mqtt_lab}/broker:/mosquitto/config:ro
+      - broker-data:/mosquitto/data
+    ports:
+      - "${MQTT_LAB_BIND:-127.0.0.1}:18830:1883"
+
+  house:
+    build:
+      context: ./house_sim
+      dockerfile: mqtt_lab/Dockerfile
+    image: ${MQTT_LAB_HOUSE_IMAGE:-earnie-mqtt-lab-house:local}
+    container_name: earnie-mqtt-lab-house
+    init: true
+    restart: unless-stopped
+    env_file: ${MQTT_LAB_DIR:-./mqtt_lab}/house.env
+    volumes:
+      - ${MQTT_LAB_DIR:-./mqtt_lab}/house.json:/config/house.json:ro
+    ports:
+      - "${MQTT_LAB_BIND:-127.0.0.1}:8096:8095"
+    depends_on:
+      - broker
+
+  earnie:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    image: ${MQTT_LAB_EARNIE_IMAGE:-earnie-mqtt-lab-earnie:local}
+    container_name: earnie-mqtt-lab-earnie
+    restart: unless-stopped
+    environment:
+      TZ: Europe/Vienna
+      EARNIE_ENV_PATH: .
+      EARNIE_VERIFY_LOXONE_ON_START: "0"
+      EARNIE_AUTO_START_MAIN: "1"
+    volumes:
+      - ${MQTT_LAB_DIR:-./mqtt_lab}/config:/app/config
+      - ${MQTT_LAB_DIR:-./mqtt_lab}/runtime:/app/runtime
+    ports:
+      - "${MQTT_LAB_BIND:-127.0.0.1}:8509:8501"
+    depends_on:
+      - broker
+
+volumes:
+  broker-data:

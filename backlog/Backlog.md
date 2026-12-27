@@ -48,7 +48,12 @@ Open bugfixes → [Backlog-Bugfixes.md](Backlog-Bugfixes.md)
   - [ ] **MQTT P3 — Signal list and export:** EHAL-Com shows MQTT as backend and exports the topic contract as a file.
   - [ ] **MQTT P4 — Northbound state and plan:** plan, current decisions, operating state and savings as retained topics.
   - [ ] **MQTT P5 — Northbound tariff prices:** import and export prices on the same connection, in the payloads of Earnie-TarEd.
-  - [ ] **MQTT P6 — Docs and lab:** German user docs, `docs/referenz/ehal.md`, a Mosquitto service in the lab.
+  - [ ] **MQTT P6 — Docs and lab:** German user docs, `docs/referenz/ehal.md`, a Mosquitto service in the lab. **Note (2026-12-28):** the lab with Mosquitto exists with **HouseSim MQTT P1** (`docs/entwicklung/mqtt-lab-setup.md`); open here: an automated check in the lab and a real smarthome.
+
+- [ ] **HouseSim MQTT — simulated smarthome on an MQTT broker** `[dev]` *(epic **HouseSim MQTT**; decided 2026-12-27, maintainer: before MQTT P3 to P6)*: a simulated house plays the smarthome on a plain broker, so that the MQTT backend can be tried without a real plant.
+  - [x] **HouseSim MQTT P1 — PV, battery, load, grid and lab** *(built 2026-12-28)*: measured values, setpoints, the required fallback and faults, with a container lab of its own. **Done when:** Earnie runs Live against the simulated house over Mosquitto, and a hard stop of Earnie leads to the fallback in the documented time. Guide: `docs/entwicklung/mqtt-lab-setup.md`.
+  - [ ] **HouseSim MQTT P2 — EV charger and heat pump:** the house also has a wallbox with a car and a heat pump with a store. **Done when:** the setpoints and enables of both act in the simulated house.
+  - [ ] **HouseSim MQTT P3 — Permanent test stack:** the lab runs all the time in containers of its own, apart from every productive Earnie. **Done when:** it has run for a week without intervention.
 
 - [ ] **Epic SupportUpload — debug dumps uploaded instead of mailed** `[feat]` *(epic **SupportUpload**; decided 2026-11-18, maintainer; P1 shipped with 2.8.0)*: customers upload a debug dump to the earnie-server instead of mailing it, with a code from the maintainer or, once registered, without one. Registration is an advantage, never a precondition. Order P2 → P3 → P4 → P5. **Done when:** a dump sent from the UI arrives encrypted, the maintainer fetches it, and the server deletes it.
   - **Note:** the privacy statement needs a section on uploads (purpose, 7 days on the server, revocation); part of the legal review before the release.

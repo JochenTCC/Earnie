@@ -1,0 +1,65 @@
+{
+  "earnie_data_model": 6,
+  "inverters": [
+    {
+      "id": "wr1",
+      "label": "Wechselrichter 10 kW",
+      "type": "hybrid",
+      "ac_connection": "grid_tied",
+      "control": "full",
+      "ehal_bindings": {
+        "inv.wr1.sens_inv_power_pv": "",
+        "inv.wr1.sens_inv_power_ac": "",
+        "inv.wr1.set_inv_ac_power_limit": ""
+      },
+      "efficiency": 0.97,
+      "max_ac_power_kw": 10.0
+    }
+  ],
+  "batteries": [
+    {
+      "id": "haus",
+      "label": "Batterie 10 kWh",
+      "inverter_id": "wr1",
+      "battery_capacity_kwh": 9.7,
+      "battery_max_charge_power_kw": 5.0,
+      "battery_max_discharge_power_kw": 5.0,
+      "battery_efficiency": 0.96,
+      "battery_min_soc": 10.0,
+      "battery_max_soc": 100.0,
+      "threshold_power": 0.02,
+      "limits_from_live": false,
+      "control": "full",
+      "regulates_on": "grid",
+      "ehal_bindings": {
+        "ess.haus.sens_ess_soc": "",
+        "ess.haus.sens_ess_power": "",
+        "ess.haus.sens_ess_energy_charge": "",
+        "ess.haus.sens_ess_energy_discharge": "",
+        "ess.haus.set_ess_mode": "",
+        "ess.haus.set_ess_active_power": "",
+        "ess.haus.set_ess_charge_power_limit": "",
+        "ess.haus.set_ess_discharge_power_limit": "",
+        "ess.haus.set_ess_min_soc": ""
+      },
+      "battery_wear": {
+        "enabled": true,
+        "replacement_cost_euro": 3000,
+        "expected_cycles": 6000,
+        "cycle_cost_fraction": 0.5
+      }
+    }
+  ],
+  "pv_systems": [
+    {
+      "id": "dach",
+      "label": "Dach 10 kWp",
+      "kwp": 10.0,
+      "pv_tilt": 25,
+      "pv_azimuth": 0,
+      "dc_loss_fraction": 0.1,
+      "inverter_id": "wr1",
+      "ehal_bindings": {}
+    }
+  ]
+}

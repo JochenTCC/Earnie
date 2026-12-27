@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import copy
+import http.client
 import json
 import socket
 import struct
@@ -360,6 +361,32 @@ def test_web_api_shows_the_state_and_takes_events():
         web.stop()
 
 
+@pytest.mark.parametrize(
+    "host, allowed",
+    [
+        ("127.0.0.1:8096", True), ("192.168.1.20:8096", True), ("[::1]:8096", True), ("localhost", True),
+        ("house:8095", True), ("nas.local", True), ("NAS.fritz.box:8096", True), ("nas.home.arpa", True),
+        ("rebind.example.com:8096", False), ("local.example.com", False), ("127.0.0.1.example.com", False),
+        ("", False), ("[::1", False),
+    ],
+)
+def test_web_api_answers_local_names_only(host, allowed):
+    sim = _simulator()
+    web = WebServer(("127.0.0.1", 0), sim)
+    web.start()
+    try:
+        body = b'{"type": "set_soc", "soc_pct": 33}'
+        for method, path in (("GET", "/api/state"), ("GET", "/"), ("POST", "/api/events")):
+            client = http.client.HTTPConnection("127.0.0.1", web.port, timeout=5)
+            headers = {"Host": host, "Content-Type": "application/json"}
+            client.request(method, path, body if method == "POST" else None, headers)
+            assert client.getresponse().status == (200 if allowed else 403), (method, path)
+            client.close()
+        assert sim.plant.state.soc_pct == (33 if allowed else 50)
+    finally:
+        web.stop()
+
+
 @pytest.mark.parametrize("path", ["/api/events", "/api/unknown"])
 def test_web_api_reads_the_body_before_it_rejects(path):
     """The web API reads the request body before it answers with a rejection."""
@@ -367,7 +394,7 @@ def test_web_api_reads_the_body_before_it_rejects(path):
     web.start()
     try:
         with socket.create_connection(("127.0.0.1", web.port), timeout=5) as client:
-            head = f"POST {path} HTTP/1.1\r\nContent-Type: text/plain\r\nContent-Length: 2\r\n\r\n"
+            head = f"POST {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: text/plain\r\nContent-Length: 2\r\n\r\n"
             client.sendall(head.encode())
             client.settimeout(0.5)
             with pytest.raises(TimeoutError):

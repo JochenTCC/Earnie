@@ -1,0 +1,16 @@
+user earnie
+topic write earnie/set/#
+topic write earnie/heartbeat
+topic write earnie/status
+topic write earnie/info
+topic read earnie/telemetry/#
+topic read earnie/cmd/#
+topic read earnie/ack/#
+topic read earnie/status
+topic read earnie/info
+
+user smarthome
+topic write earnie/telemetry/#
+topic write earnie/cmd/#
+topic write earnie/ack/#
+topic read earnie/#

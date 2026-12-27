@@ -1,19 +1,34 @@
 """Web UI and script API of the device simulator.
 
 ``GET /`` page, ``GET /api/state`` snapshot, ``POST /api/events`` one event as JSON.
-No login: bind it to a trusted network only.
+No login: bind it to a trusted network only. Public host names are refused (DNS rebinding).
 """
 from __future__ import annotations
 
+import ipaddress
 import json
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from .simulator import EventError, Simulator
 
 _PAGE = Path(__file__).with_name("index.html")
 _MAX_BODY = 10_000
+_LOCAL_SUFFIXES = (".local", ".localhost", ".localdomain", ".lan", ".home", ".home.arpa", ".internal", ".fritz.box")
+
+
+def _is_local_host(header: str) -> bool:
+    try:
+        name = (urlsplit(f"//{header}").hostname or "").rstrip(".")
+    except ValueError:
+        return False
+    try:
+        ipaddress.ip_address(name)
+    except ValueError:
+        return bool(name) and ("." not in name or name.endswith(_LOCAL_SUFFIXES))
+    return True
 
 
 class _Handler(BaseHTTPRequestHandler):
@@ -34,7 +49,15 @@ class _Handler(BaseHTTPRequestHandler):
         body = json.dumps(data, ensure_ascii=False).encode("utf-8")
         self._send(status, body, "application/json; charset=utf-8")
 
+    def _refuse_public_host(self) -> bool:
+        if _is_local_host(self.headers.get("Host", "")):
+            return False
+        self._send_json(403, {"error": "open the page by IP address or local host name"})
+        return True
+
     def do_GET(self) -> None:
+        if self._refuse_public_host():
+            return
         if self.path == "/":
             self._send(200, _PAGE.read_bytes(), "text/html; charset=utf-8")
         elif self.path == "/api/state":
@@ -56,6 +79,8 @@ class _Handler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         try:
             body = self._read_body()
+            if self._refuse_public_host():
+                return
             if self.path != "/api/events":
                 self._send_json(404, {"error": "not found"})
                 return
