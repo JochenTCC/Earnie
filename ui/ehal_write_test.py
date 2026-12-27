@@ -158,7 +158,12 @@ def render_write_test_section() -> None:
         _render_write_test_intro()
 
         silent = not writes_allowed()
-        if silent:
+        if config.is_read_only_backend():
+            st.warning(
+                "Schreibtest nicht möglich: Mit dem Backend **MQTT** sendet Earnie noch keine "
+                "Sollwerte."
+            )
+        elif silent:
             st.warning(
                 "Silent-Modus aktiv — Schreibtest deaktiviert. "
                 "Silent auf **Optimierer-Dienst** bzw. in der Statusleiste ausschalten."

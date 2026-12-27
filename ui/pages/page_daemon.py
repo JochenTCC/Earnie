@@ -137,12 +137,18 @@ def _render_status(daemon: DaemonStatus) -> None:
 
 def _render_silent_mode_toggle() -> None:
     shadow = is_shadow_mode()
+    read_only = config.is_read_only_backend()
     current = bool(config.is_silent_mode())
     st.subheader("Schreibzugriffe")
     if shadow:
         st.caption(
             "Shadow-Modus (`EARNIE_SHADOW=1`): Silent-Umschalter deaktiviert — "
             "keine Sollwert-Schreibzugriffe."
+        )
+    elif read_only:
+        st.caption(
+            "Backend MQTT: Earnie liest nur, Sollwerte werden noch nicht gesendet. "
+            "Der Silent-Modus ist deshalb fest eingeschaltet."
         )
     else:
         st.caption(
@@ -152,7 +158,7 @@ def _render_silent_mode_toggle() -> None:
     st.session_state["daemon_silent_mode"] = current
     st.toggle(
         "Silent-Modus",
-        disabled=shadow,
+        disabled=shadow or read_only,
         key="daemon_silent_mode",
         on_change=_save_silent_mode,
         help="Persistiert in runtime/local_settings.json (silent_mode).",
@@ -160,7 +166,7 @@ def _render_silent_mode_toggle() -> None:
 
 
 def _save_silent_mode() -> None:
-    if is_shadow_mode():
+    if is_shadow_mode() or config.is_read_only_backend():
         return
     silent = bool(st.session_state["daemon_silent_mode"])
     write_silent_mode_to_local_settings(resolve_local_settings_json_path(), silent)

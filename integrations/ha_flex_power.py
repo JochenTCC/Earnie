@@ -124,11 +124,11 @@ def read_ha_flex_chart_kw(
 
 
 def _live_readers() -> tuple[ReadValue, ApplySign]:
-    from integrations.ehal_live import get_ha_adapter
+    from integrations.ehal_live import get_push_adapter
     from integrations.ha_push_read import apply_push_sign
     from runtime_store.ehal_push_inbox import read_push_value
 
-    sign = dict(getattr(get_ha_adapter().cfg, "sign", {}) or {})
+    sign = dict(getattr(get_push_adapter().cfg, "sign", {}) or {})
     return read_push_value, lambda value, key: apply_push_sign(value, sign=sign, adapter_field=key)
 
 
@@ -157,7 +157,7 @@ def read_ha_measured_flex_kw(
     ]
     if missing:
         logger.warning(
-            "HA: keine gemessene Leistung für %s — ihre Leistung bleibt in der Grundlast.",
+            "EHAL: keine gemessene Leistung für %s — ihre Leistung bleibt in der Grundlast.",
             ", ".join(f"'{cid}'" for cid in missing),
         )
     return out

@@ -121,7 +121,7 @@ def read_push_ehal_value(
     value, state = read_push_value(qualified_id)
     if value is None:
         raise PushReadError(
-            f"HA push read failed for {qualified_id!r} (field={adapter_field!r}, state={state})"
+            f"EHAL push read failed for {qualified_id!r} (field={adapter_field!r}, state={state})"
         )
     return apply_push_sign(float(value), sign=sign, adapter_field=adapter_field)
 

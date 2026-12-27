@@ -372,7 +372,11 @@ def _render_live(evs: list[dict], ev_lines: dict) -> None:
     facts, planned_at = _plan_facts(now, connected=power is not None)
     facts = with_plugs(facts, lives)
     if not demo.active():
-        facts = replace(facts, silent=config.is_silent_mode())
+        facts = replace(
+            facts,
+            silent=config.is_silent_mode(),
+            read_only=config.is_read_only_backend(),
+        )
     if picture is not None:
         if not demo.active():
             power, picture = _settled(power, picture, now)

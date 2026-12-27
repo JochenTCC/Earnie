@@ -74,6 +74,10 @@ def log_cycle_banner(run: CycleRun) -> None:
             "Shadow: cycle setpoints go through the write path for would-write "
             "logging only (no backend send; see shadow_writes.jsonl)."
         )
+    elif config.is_read_only_backend():
+        logger.warning(
+            "Backend MQTT: Earnie liest nur. Der Plan wird berechnet, Sollwerte werden nicht gesendet."
+        )
     elif config.is_loxone_silent_mode():
         if ehal_live.is_ehal_network_backend():
             logger.warning(

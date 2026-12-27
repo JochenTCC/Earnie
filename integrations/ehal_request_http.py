@@ -66,6 +66,8 @@ _optimize_event = threading.Event()
 _cockpit_lock = threading.Lock()
 _cockpit_changed_at: float | None = None
 _server: ThreadingHTTPServer | None = None
+_server_local_only = False
+_shadow_reported = False
 _thread: threading.Thread | None = None
 _lock = threading.Lock()
 
@@ -207,42 +209,66 @@ class _LoxoneRequestHandler(BaseHTTPRequestHandler):
             if length > 0:
                 self.rfile.read(length)
             self._record_peer()
-            signal_optimize_request()
-            try:
-                from ehal.push_signals import REQUEST_OPTIMIZE_ID
-                from runtime_store.ehal_push_inbox import record_push
-
-                peer = self.client_address[0] if self.client_address else ""
-                record_push(REQUEST_OPTIMIZE_ID, "1", peer)
-            except Exception:  # noqa: BLE001 — never fail the Miniserver callback path
-                logger.exception("ehal_request_http: failed to record request_optimize")
-            _record_optimize_trigger()
-            logger.info("Earnie_Request_Optimize received — early optimize queued.")
+            accept_optimize_request(self.client_address[0] if self.client_address else "")
             self.send_response(204)
             self.end_headers()
             return
         self.send_error(404)
 
 
+class _LocalRequestHandler(_LoxoneRequestHandler):
+    def _record_peer(self, *, status_json: bool = False) -> None:
+        del status_json
+
+    def do_GET(self) -> None:  # noqa: N802
+        logger.warning(
+            "HTTP %s abgelehnt: Mit dem Backend MQTT nimmt Earnie Signale nur über den Broker an.",
+            _normalize_path(self.path),
+        )
+        self.send_error(409, "MQTT backend: signals only over the broker")
+
+
+def accept_optimize_request(peer: str) -> None:
+    """Queue one early run and note the receipt of ``request_optimize``."""
+    signal_optimize_request()
+    try:
+        from ehal.push_signals import REQUEST_OPTIMIZE_ID
+        from runtime_store.ehal_push_inbox import record_push
+
+        record_push(REQUEST_OPTIMIZE_ID, "1", peer)
+    except Exception:  # noqa: BLE001 — never fail the hub callback path
+        logger.exception("ehal_request_http: failed to record request_optimize")
+    _record_optimize_trigger()
+    logger.info("Earnie_Request_Optimize received — early optimize queued.")
+
+
 def start_ehal_request_http(
     port: int,
     *,
     host: str = "0.0.0.0",
+    local_requests_only: bool = False,
 ) -> ThreadingHTTPServer:
-    """Start the listener thread or return the running one; None in Shadow mode."""
+    """Listener thread; ``local_requests_only``: run requests of this device; None in Shadow mode."""
     from runtime_store.shadow.mode import is_shadow_mode
 
+    global _server, _server_local_only, _shadow_reported, _thread
     if is_shadow_mode():
-        logger.info(
-            "Shadow Mode: EHAL request HTTP listener not started (port %s)",
-            port,
-        )
+        if not _shadow_reported:
+            _shadow_reported = True
+            logger.info(
+                "Shadow Mode: EHAL request HTTP listener not started (port %s)",
+                port,
+            )
         return None  # type: ignore[return-value]
-    global _server, _thread
+    if _server is not None and _server_local_only != local_requests_only:
+        stop_ehal_request_http()
+    if local_requests_only:
+        host = "127.0.0.1"
+    handler = _LocalRequestHandler if local_requests_only else _LoxoneRequestHandler
     with _lock:
         if _server is not None:
             return _server
-        server = ThreadingHTTPServer((host, int(port)), _LoxoneRequestHandler)
+        server = ThreadingHTTPServer((host, int(port)), handler)
         thread = threading.Thread(
             target=server.serve_forever,
             name="ehal-request-http",
@@ -250,7 +276,11 @@ def start_ehal_request_http(
         )
         thread.start()
         _server = server
+        _server_local_only = local_requests_only
         _thread = thread
+        if local_requests_only:
+            logger.info("HTTP listener on %s:%s takes only run requests of the UI.", host, port)
+            return server
         logger.info(
             "EHAL request HTTP listening on %s:%s (%s, %s, %s)",
             host,

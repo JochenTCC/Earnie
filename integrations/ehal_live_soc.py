@@ -94,7 +94,7 @@ def _read_push_ha(addr: str) -> float | None:
     from integrations.ha_push_read import PushReadError, read_push_ehal_value
 
     try:
-        adapter = live.get_ha_adapter()
+        adapter = live.get_push_adapter()
         sign = dict(getattr(adapter.cfg, "sign", {}) or {})
         return float(read_push_ehal_value(addr, sign=sign, adapter_field=addr))
     except PushReadError:
@@ -114,7 +114,7 @@ def _read_soc_loxone(addr: str) -> float | None:
 def _read_soc_for_backend(addr: str) -> float | None:
     if live.is_openems_backend():
         return _read_soc_openems(addr)
-    if live.is_ha_backend():
+    if live.is_ehal_push_backend():
         return _read_push_ha(addr)
     live.require_loxone_backend()
     return _read_soc_loxone(addr)
@@ -234,7 +234,7 @@ def read_ess_power_w(battery: dict) -> float | None:
     if not ess_id or live.is_openems_backend():
         return None
     address = qualified_battery_id(ess_id, "sens_ess_power")
-    if live.is_ha_backend():
+    if live.is_ehal_push_backend():
         return _read_push_ha(address)
     live.require_loxone_backend()
     raw = live.loxone_client.fetch_loxone_generic_value(address)

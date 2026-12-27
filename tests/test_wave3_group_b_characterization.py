@@ -105,13 +105,14 @@ class _LiveLimits:
     def __init__(self, *, openems=False, ha=False, loxone=False, network=False):
         self.is_openems_backend = lambda: openems
         self.is_ha_backend = lambda: ha
+        self.is_ehal_push_backend = lambda: ha
         self.is_loxone_backend = lambda: loxone
         self.is_ehal_network_backend = lambda: network
         self.require_loxone_backend = lambda: None if loxone else _unknown_backend()
         self.raw = None
         self.exc = None
         self.loxone_client = SimpleNamespace(fetch_loxone_generic_value=self._fetch)
-        self.get_ha_adapter = lambda: SimpleNamespace(cfg=SimpleNamespace(sign={}))
+        self.get_push_adapter = lambda: SimpleNamespace(cfg=SimpleNamespace(sign={}))
 
     def _fetch(self, addr):
         if self.exc is not None:

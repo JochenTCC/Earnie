@@ -29,7 +29,7 @@ def run_after_cycle(*, budget_sec: float = _DEFAULT_BUDGET_SEC) -> None:
             _superset_ha(seen, deadline)
         elif backend == "openems":
             _superset_openems(seen, deadline)
-        elif backend in ("", "loxone"):
+        elif backend in ("", "loxone", "mqtt"):
             _superset_loxone(seen, deadline)
         else:
             raise ValueError(f"unknown ehal.backend {backend!r}")

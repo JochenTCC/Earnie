@@ -43,7 +43,7 @@ Im Hintergrund steuert allein der **Optimierer-Dienst** die Anlage. Die Web-Ober
 
 **Für den Live-Betrieb zusätzlich:**
 
-- ein erreichbares Smarthome-Backend: [Loxone](https://www.loxone.com/) (Standard), [Home Assistant](https://www.home-assistant.io/) + evcc oder OpenEMS (Lab-/Industrie-Prototyp). Welches passt, erklärt [Smarthome-Backend wählen](../einrichtung/smarthome-backend-wahl.md).
+- ein erreichbares Smarthome-Backend: [Loxone](https://www.loxone.com/) (Standard), [Home Assistant](https://www.home-assistant.io/) + evcc, OpenEMS (Lab-/Industrie-Prototyp) oder ein MQTT-Broker (Earnie liest nur und steuert noch nicht). Welches passt, erklärt [Smarthome-Backend wählen](../einrichtung/smarthome-backend-wahl.md).
 - Signale bzw. Entities für Ladezustand, Leistungen, Freigaben und Sollwerte (siehe [Verbindung zum Smarthome](#verbindung-zu-smarthome))
 - in der Regel PV und/oder Batteriespeicher sowie steuerbare Verbraucher
 - empfohlen: ein dynamischer Bezugs- und/oder Einspeisetarif
@@ -468,6 +468,7 @@ Die Schritte 1–2 und 6–8 gelten für alle Backends. Bei Lesen und Schreiben 
 4. **Lesen einrichten:**
    - **Loxone / Home Assistant:** Das Smarthome-Backend sendet die Messwerte (`sens_*`, `get_*`) regelmäßig an Earnie (Push, standardmäßig alle 10 Sekunden) – bei Loxone über Virtual Outputs, bei Home Assistant über das YAML-Paket.
    - **OpenEMS:** Earnie liest die Messwerte selbst aus den OpenEMS-Kanälen über den OpenEMS-Adapter (REST-API). Details: [OpenEMS-Lab](../einrichtung/openems-lab.md).
+   - **MQTT:** Das Smarthome sendet die Messwerte an den Broker, Earnie liest sie dort. Details: [MQTT-Broker](../einrichtung/mqtt-broker.md).
 5. **Schreiben einrichten:**
    - **Loxone / Home Assistant:** Earnie veröffentlicht Sollwerte und Freigaben (`set_*`) in `status.json`. Das Smarthome-Backend ruft sie im selben Takt ab und setzt sie auf die Geräte um (Loxone Virtual Inputs bzw. HA-Automationen). Schaltlogik und Schutzfunktionen bleiben dabei im Smarthome-Backend.
    - **OpenEMS:** Earnie schreibt die Sollwerte über denselben Adapter direkt in die OpenEMS-Kanäle (z. B. ESS-Sollleistung). Ein Abruf von `status.json` durch den Hub entfällt. Lab-Pfad: [OpenEMS-Lab](../einrichtung/openems-lab.md).
@@ -485,6 +486,7 @@ Die Schritte 1–2 und 6–8 gelten für alle Backends. Bei Lesen und Schreiben 
 - **Loxone:** [Loxone-Anbindung](../einrichtung/loxone-anbindung.md) · [Loxone-Signale und Vorlagen](../referenz/loxone-signals.md) (auf Englisch). Optional und **nur Loxone:** Loxone-Import auf **Smarthome-Backend** (siehe Hinweis unter [Vorbereitung](#vorbereitung-der-smarthome-konfiguration)); zusätzlich `python -m scripts.verify_loxone_setup`.
 - **Home Assistant:** [Home Assistant + evcc](../einrichtung/ha-evcc.md)
 - **OpenEMS:** [OpenEMS-Lab](../einrichtung/openems-lab.md)
+- **MQTT:** [MQTT-Broker](../einrichtung/mqtt-broker.md) – Earnie sendet hier noch keine Sollwerte, der Silent-Modus ist fest eingeschaltet
 - **Alle Backends:** Signalnamen, Feldlisten und vollständige Checkliste unter [EHAL-Com](../ui/ehal-com.md).
 
 ---

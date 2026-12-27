@@ -46,7 +46,7 @@ def _openems_mapped_targets() -> dict[str, str]:
 def _ha_mapped_targets() -> dict[str, str]:
     from integrations.ehal_debug_mapping import expected_live_write_fields
 
-    adapter = live.ehal_live.get_ha_adapter()
+    adapter = live.ehal_live.get_push_adapter()
     entities = dict(adapter.cfg.entities)
     flat = ha_setpoint_mapping(entities)
     out: dict[str, str] = dict(flat)
@@ -238,9 +238,9 @@ def _dispatch_probe_writes(clamped: dict[str, Any]) -> EhalWriteError | None:
 
 
 def _check_flex_bindings(fields: dict[str, float]) -> None:
-    if not live.ehal_live.is_ha_backend():
+    if not live.ehal_live.is_ehal_push_backend():
         return
-    live.ehal_live.get_ha_adapter().check_published_bindings(fields)
+    live.ehal_live.get_push_adapter().check_published_bindings(fields)
 
 
 def _probe_charger_id(field: str) -> str:
@@ -305,8 +305,8 @@ def _write_evcs_probes(
 
 
 def _write_entity_scoped_probes(fields: dict[str, float]) -> EhalWriteError | None:
-    if live.ehal_live.is_ha_backend():
-        adapter = live.ehal_live.get_ha_adapter()
+    if live.ehal_live.is_ehal_push_backend():
+        adapter = live.ehal_live.get_push_adapter()
         writer = getattr(adapter, "write_mapped_fields", None)
         if callable(writer):
             return writer(fields)
@@ -320,8 +320,8 @@ def _write_entity_scoped_probes(fields: dict[str, float]) -> EhalWriteError | No
 
 
 def _write_flex_enable_probes(fields: dict[str, float]) -> EhalWriteError | None:
-    if live.ehal_live.is_ha_backend():
-        return live.ehal_live.get_ha_adapter().write_published_fields(fields)
+    if live.ehal_live.is_ehal_push_backend():
+        return live.ehal_live.get_push_adapter().write_published_fields(fields)
     if live.ehal_live.is_openems_backend():
         return None
     live.ehal_live.require_loxone_backend()

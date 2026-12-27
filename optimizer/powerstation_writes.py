@@ -213,7 +213,7 @@ def _ha_remap_powerstation_fields(
     return remapped, missing
 
 def _write_powerstation_ha(fields: dict[str, float], ehal_live: Any) -> list:
-    adapter = ehal_live.get_ha_adapter()
+    adapter = ehal_live.get_push_adapter()
     remapped, missing = _ha_remap_powerstation_fields(fields, adapter.cfg.entities)
     error = None
     if remapped:
@@ -291,7 +291,7 @@ def _write_powerstation_fields(fields: dict[str, float]) -> list:
     if not should_invoke_setpoint_writes(silent=config.is_loxone_silent_mode()):
         return []
 
-    if ehal_live.is_ha_backend():
+    if ehal_live.is_ehal_push_backend():
         return _write_powerstation_ha(fields, ehal_live)
 
     if ehal_live.is_openems_backend():

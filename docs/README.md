@@ -1,6 +1,6 @@
 # Earnie – Anwender-Dokumentation
 
-Diese Dokumentation richtet sich an alle, die Earnie betreiben. Die Themen sind Einrichtung, Konfiguration, die Streamlit-Oberfläche und die Smarthome-Anbindung (Loxone, Home Assistant/evcc oder OpenEMS).
+Diese Dokumentation richtet sich an alle, die Earnie betreiben. Die Themen sind Einrichtung, Konfiguration, die Streamlit-Oberfläche und die Smarthome-Anbindung (Loxone, Home Assistant/evcc, OpenEMS oder MQTT).
 
 **Einstieg aus Anwendersicht:** [Benutzer-Handbuch Earnie](user-manual/Benutzer-Handbuch-Earnie.md)
 
@@ -38,9 +38,10 @@ Der Szenario-Explorer lässt sich ohne Installation online ausprobieren:
 
 ### Einrichtung
 
-- [Smarthome-Backend wählen](einrichtung/smarthome-backend-wahl.md) – Loxone, HA+evcc oder OpenEMS über `ehal.backend`
+- [Smarthome-Backend wählen](einrichtung/smarthome-backend-wahl.md) – Loxone, HA+evcc, OpenEMS oder MQTT über `ehal.backend`
 - [Loxone-Anbindung](einrichtung/loxone-anbindung.md) – HTTP-Schnittstelle und Prüfskript
 - [Home Assistant + evcc](einrichtung/ha-evcc.md) – Anbindung über Home Assistant, optional mit evcc (neues oder bestehendes HA)
+- [MQTT-Broker](einrichtung/mqtt-broker.md) – Messwerte von einem beliebigen Smarthome über einen MQTT-Broker lesen
 - [Home-Assistant-Add-on](einrichtung/homeassistant-addon.md) – Earnie als Supervisor-Add-on (Ingress, Options)
 - [Betrieb](einrichtung/betrieb.md) – `main.py` und App, Laufzeitdateien, Optimierungs-Takt, [Update und Migration](einrichtung/betrieb.md#update-und-migration)
 - [Container](einrichtung/container.md) – Docker/Synology/LoxBerry, Multi-Arch, Bootstrap, fehlende Config-Keys nach einem Upgrade

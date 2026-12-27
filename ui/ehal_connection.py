@@ -1,4 +1,4 @@
-"""EHAL connection forms (Loxone/HA/OpenEMS) — backend persistence and credentials."""
+"""EHAL connection forms (Loxone/HA/OpenEMS/MQTT) — backend persistence and credentials."""
 from __future__ import annotations
 
 from typing import Any
@@ -10,6 +10,7 @@ from integrations.ehal_live import reset_adapter_cache
 from runtime_store.ehal_setup import (
     BACKEND_HA,
     BACKEND_LOXONE,
+    BACKEND_MQTT,
     BACKEND_OPENEMS,
     backend_label,
     default_adapter_id,
@@ -46,6 +47,10 @@ def render_anbindung_section(
         render_ha_connection_form(form_key=f"{form_key_prefix}_ha_form")
     elif backend == BACKEND_OPENEMS:
         render_openems_connection_form(form_key=f"{form_key_prefix}_openems_form")
+    elif backend == BACKEND_MQTT:
+        from ui.mqtt_connection import render_mqtt_connection_form
+
+        render_mqtt_connection_form(form_key=f"{form_key_prefix}_mqtt_form")
 
 
 def _activate_battery_signals(backend: str) -> None:

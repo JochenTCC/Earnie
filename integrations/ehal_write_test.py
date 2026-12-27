@@ -130,6 +130,10 @@ def writes_allowed() -> bool:
 
 
 def assert_writes_allowed() -> None:
+    if config.is_read_only_backend():
+        raise WriteTestSilentError(
+            "Backend MQTT: Earnie sendet noch keine Sollwerte — Schreibtest nicht möglich."
+        )
     if not writes_allowed():
         raise WriteTestSilentError(
             "Silent-Modus aktiv — Schreibtest blockiert. "
@@ -139,7 +143,7 @@ def assert_writes_allowed() -> None:
 
 def mapped_write_targets() -> dict[str, str]:
     """Live-write field id → backend address (entity / qualified ID / channel)."""
-    if ehal_live.is_ha_backend():
+    if ehal_live.is_ehal_push_backend():
         return _ha_mapped_targets()
     if ehal_live.is_openems_backend():
         return _openems_mapped_targets()
@@ -224,7 +228,7 @@ def write_probe(
 
 def read_back(field: str) -> Any | None:
     """Best-effort echo of the written setpoint; None when no readable echo."""
-    if ehal_live.is_ha_backend():
+    if ehal_live.is_ehal_push_backend():
         return _read_back_ha(field)
     if ehal_live.is_openems_backend():
         return None

@@ -48,6 +48,8 @@ from runtime_store.ehal_setup import HA_TRANSPORT_PUSH
 class HaAdapter(HaTelemetryMixin, HaWriteMixin):
     """Home Assistant ↔ EHAL adapter (push inbox and status.json)."""
 
+    hub_label = "HA"
+
     def __init__(self, cfg: HaConfig) -> None:
         from house_config.ha_ess_force import (
             ha_ess_force_enables_ess_active,
@@ -118,8 +120,9 @@ class HaAdapter(HaTelemetryMixin, HaWriteMixin):
         if field_name not in self._warned_skips:
             self._warned_skips.add(field_name)
             logger.warning(
-                "HA setpoint %s skipped adapter_id=%s: function not available "
+                "%s setpoint %s skipped adapter_id=%s: function not available "
                 "(mapping incomplete or not configured)",
+                self.hub_label,
                 field_name,
                 self.cfg.adapter_id,
             )

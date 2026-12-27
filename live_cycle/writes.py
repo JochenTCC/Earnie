@@ -112,6 +112,9 @@ def _release_not_renewed(cycle_mark: str) -> None:
 
 
 def _log_silent_setpoints() -> None:
+    if config.is_read_only_backend():
+        logger.info("Backend MQTT: Steuerwerte werden nicht gesendet (Earnie liest nur).")
+        return
     if ehal_live.is_ehal_network_backend():
         logger.info(
             "Silent-Modus: Steuerwerte (EHAL ESS+EVCS) werden nicht gesendet."

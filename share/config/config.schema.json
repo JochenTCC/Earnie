@@ -35,7 +35,7 @@
     },
     "ehal": {
       "$ref": "#/definitions/ehal",
-      "description": "Optional southbound backend. Missing/loxone/none = Loxone-EHAL (M1 plant via loxone_adapter); openems = OpenEMS REST; ha = Home Assistant REST."
+      "description": "Optional southbound backend. Missing/loxone/none = Loxone-EHAL (M1 plant via loxone_adapter); openems = OpenEMS REST; ha = Home Assistant REST; mqtt = MQTT broker (reads only so far)."
     },
     "appliance_recommendation": {
       "$ref": "#/definitions/appliance_recommendation",
@@ -463,8 +463,8 @@
       "properties": {
         "backend": {
           "type": "string",
-          "enum": ["openems", "ha", "loxone", "none"],
-          "description": "openems = Live M1 via OpenEMS REST; ha = Home Assistant REST; omit/loxone/none = Loxone-EHAL (M1 telemetry; flex/Huawei extras still via loxone_client)."
+          "enum": ["openems", "ha", "mqtt", "loxone", "none"],
+          "description": "openems = Live M1 via OpenEMS REST; ha = Home Assistant REST; mqtt = MQTT broker, no setpoints yet; omit/loxone/none = Loxone-EHAL (M1 telemetry; flex/Huawei extras still via loxone_client)."
         },
         "adapter_id": {
           "type": "string",
@@ -512,6 +512,40 @@
               }
             }
           }
+        },
+        "mqtt": {
+          "type": "object",
+          "description": "Broker of the MQTT backend. Login: EARNIE_MQTT_USER / EARNIE_MQTT_PASSWORD in config/.env.",
+          "properties": {
+            "host": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Name or IP address of the broker, without mqtt://."
+            },
+            "port": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 65535,
+              "description": "Usually 1883, with TLS 8883."
+            },
+            "tls": {
+              "type": "boolean",
+              "default": false,
+              "description": "Encrypted connection; the certificate is always checked."
+            },
+            "ca_file": {
+              "type": "string",
+              "description": "CA certificate of the broker, file in the config directory or absolute path. Empty: certificates of the system."
+            },
+            "base_topic": {
+              "type": "string",
+              "default": "earnie",
+              "pattern": "^[^\\s+#$/][^\\s+#/]*(/[^\\s+#/]+)*$",
+              "description": "First part of every topic. Each Earnie on one broker needs its own."
+            }
+          },
+          "required": ["host", "port"],
+          "additionalProperties": false
         },
         "loxone_push": {
           "type": "object",

@@ -123,7 +123,7 @@ def _default_read_energy() -> dict[str, dict[str, float]] | None:
     except Exception as exc:  # noqa: BLE001
         logger.debug("power_interval_sampler: energy imports failed: %s", exc)
         return None
-    if ehal_live.is_ha_backend():
+    if ehal_live.is_ehal_push_backend():
         return _read_ha_energy(ehal_live)
     if ehal_live.is_openems_backend():
         return None
@@ -148,7 +148,7 @@ def _read_ha_energy(ehal_live: Any) -> dict[str, Any] | None:
     if not readings:
         return readings
     try:
-        qids = getattr(ehal_live.get_ha_adapter().cfg, "push_read_qids", None) or {}
+        qids = getattr(ehal_live.get_push_adapter().cfg, "push_read_qids", None) or {}
     except Exception as exc:  # noqa: BLE001 — the counters themselves are read
         log = logger.debug if _HA_PUSH_ID_WARNED else logger.warning
         log(
@@ -311,7 +311,7 @@ def _read_live_sample(
     flex_kw: dict[str, float] = {}
     if read_flex_chart is not None:
         flex_kw = dict(read_flex_chart())
-    elif ehal_live.is_ha_backend():
+    elif ehal_live.is_ehal_push_backend():
         from integrations.ha_flex_power import read_ha_flex_chart_kw_live
 
         flex_kw = dict(read_ha_flex_chart_kw_live())

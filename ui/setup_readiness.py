@@ -440,16 +440,13 @@ def _required_plant_live_bindings_present() -> bool:
 
 def _loxone_markers_complete() -> bool:
     from runtime_store.ehal_setup import (
-        BACKEND_HA,
-        BACKEND_OPENEMS,
-        active_ehal_backend,
         hub_credentials_configured,
+        is_network_backend,
     )
 
     if not hub_credentials_configured():
         return False
-    backend = active_ehal_backend()
-    if backend in (BACKEND_HA, BACKEND_OPENEMS):
+    if is_network_backend():
         return True
     return _required_plant_live_bindings_present()
 

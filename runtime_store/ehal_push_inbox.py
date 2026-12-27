@@ -81,6 +81,7 @@ from runtime_store.push_signal_state import (  # noqa: F401  (re-exported)
     expected_repeat_s,
     is_stale,
     link_alive,
+    push_outage,
     resolve_push_read,
     silent_power_is_zero,
 )
@@ -215,6 +216,19 @@ def record_push(
     text = str(raw if raw is not None else "").strip()
     if not _is_valid_raw(ehal_id, text):
         return "bad_raw"
+    return record_parsed_push(ehal_id, text, parse_push_value(text), peer, now=now)
+
+
+def record_parsed_push(
+    ehal_id: str,
+    raw: str,
+    value: float | None,
+    peer: str = "",
+    *,
+    now: datetime | None = None,
+) -> str:
+    """Store one push with its parsed value (``None``: not readable); ``ok``, ``new`` or ``full``."""
+    text = raw[:MAX_RAW_LEN]
     stamp = now if now is not None else datetime.now(timezone.utc)
     with _lock:
         rows = dict(_memory) if _memory else load_inbox()
@@ -225,7 +239,6 @@ def record_push(
                 return "full"
             row = {"first_ts": stamp.isoformat(), "count": 0, "interval_ema_s": None}
         _note_no_alarm(ehal_id, row, text)
-        value = parse_push_value(text)
         _note_value_change(row, value, stamp)
         _note_push_interval(row, stamp)
         row.update(
@@ -375,16 +388,18 @@ def read_push_value(
         if feed_overlay:
             signals = {**signals, **feed_overlay}
         row = signals.get(eid)
-        link = link_alive(signals, repeat_s=repeat_s, now=ref)
-        state, value = resolve_push_read(
-            eid,
-            row,
-            link=link,
-            repeat_s=repeat_s,
-            now=ref,
-            last_known=_last_known.get(eid),
-            silent_zero=silent_power_is_zero(),
-        )
+        if push_outage(signals, now=ref):
+            state, value = STATE_READ_ERROR, None
+        else:
+            state, value = resolve_push_read(
+                eid,
+                row,
+                link=link_alive(signals, repeat_s=repeat_s, now=ref),
+                repeat_s=repeat_s,
+                now=ref,
+                last_known=_last_known.get(eid),
+                silent_zero=silent_power_is_zero(),
+            )
         if value is not None and state in (
             STATE_ZERO_ASSUMED_SILENT,
             STATE_ZERO_ASSUMED_NEVER,
@@ -500,6 +515,8 @@ def _read_push_ready_by_time_live(
         signals = dict(_memory) if _memory else load_inbox()
         if feed_overlay:
             signals = {**signals, **feed_overlay}
+        if push_outage(signals, now=ref):
+            return None
         row = signals.get(eid)
         held = _last_known.get(eid)
         if row is not None and not is_stale(row, repeat_s=repeat_s, now=ref):

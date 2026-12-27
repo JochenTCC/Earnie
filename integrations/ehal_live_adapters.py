@@ -6,6 +6,7 @@ import threading
 
 from ehal.models import canonicalize_ha_entity_keys
 from integrations.ha_adapter import HaAdapter, HaConfig
+from integrations.mqtt_adapter import MqttAdapter
 from integrations.loxone_adapter import LoxoneAdapter, LoxoneConfig
 from integrations.ehal_live_ref import live
 from integrations.openems_adapter import OpenemsAdapter, OpenemsConfig
@@ -14,6 +15,7 @@ logger = logging.getLogger("integrations.ehal_live")
 
 _openems_adapter: OpenemsAdapter | None = None
 _ha_adapter: HaAdapter | None = None
+_mqtt_adapter: MqttAdapter | None = None
 _loxone_adapter: LoxoneAdapter | None = None
 _factory_lock = threading.RLock()
 
@@ -139,6 +141,35 @@ def get_ha_adapter() -> HaAdapter:
         if _ha_adapter is None:
             _ha_adapter = HaAdapter(cfg)
         return _ha_adapter
+
+
+def get_mqtt_adapter() -> MqttAdapter:
+    global _mqtt_adapter
+    from house_config.ess_bindings import live_battery_id
+    from house_config.ha_ehal_bindings import aggregate_ha_entities
+    from integrations.ha_push_read import (
+        load_house_components_for_ha,
+        push_read_qualified_ids,
+        setpoint_qualified_ids,
+    )
+
+    house, components = load_house_components_for_ha()
+    cfg = HaConfig(
+        base_url="",
+        token="",
+        adapter_id=str(live.config.get("EHAL_ADAPTER_ID") or "mqtt-home"),
+        entities=canonicalize_ha_entity_keys(
+            {str(k): str(v) for k, v in (aggregate_ha_entities(house) or {}).items()},
+            keep_empty=True,
+        ),
+        push_read_qids=push_read_qualified_ids(house, components),
+        setpoint_qids=setpoint_qualified_ids(house, components),
+        live_battery_id=live_battery_id(),
+    )
+    with _factory_lock:
+        if _mqtt_adapter is None or _mqtt_adapter.cfg != cfg:
+            _mqtt_adapter = MqttAdapter(cfg)
+        return _mqtt_adapter
 
 
 def _components_batteries() -> list | None:
@@ -270,8 +301,9 @@ def ev_charger_markers() -> tuple[tuple[str, str, str], ...]:
 
 def reset_adapter_cache() -> None:
     """Test helper: drop cached adapter instances."""
-    global _openems_adapter, _ha_adapter, _loxone_adapter
+    global _openems_adapter, _ha_adapter, _loxone_adapter, _mqtt_adapter
     with _factory_lock:
         _openems_adapter = None
+        _mqtt_adapter = None
         _ha_adapter = None
         _loxone_adapter = None

@@ -201,7 +201,7 @@ def test_loxone_ess_write_uses_non_network_path():
         config_mock.get.side_effect = _config_side_effect("loxone")
         config_mock.get_battery_params.return_value = {"max_power_kw": 5.0}
         assert ehal_live.is_ehal_network_backend() is False
-        with pytest.raises(ValueError, match="openems or ha"):
+        with pytest.raises(ValueError, match="openems, ha or mqtt"):
             ehal_live.write_ess_setpoints_from_control(1, 1.5)
         map_mock.assert_called_once_with(1, 1.5, 5.0, 5.0, automatik_discharge_cap_kw=None)
         get_loxone.assert_not_called()

@@ -1,6 +1,6 @@
 # EHAL-Com (Connection & Debug)
 
-The **EHAL-Com** page under **Daemon Control** is the place for live connectivity checks and debugging of the active smarthome backend: **Loxone**, **Home Assistant (EHAL)**, or **OpenEMS**.
+The **EHAL-Com** page under **Daemon Control** is the place for live connectivity checks and debugging of the active smarthome backend: **Loxone**, **Home Assistant (EHAL)**, **OpenEMS**, or **MQTT**.
 
 - It shows live reads (**Live-Lesen**) and the writes of the last production run of `main.py` (**Live-Schreiben**).
 - The **Signalliste** is the binding UI for **all** backends: qualified EHAL IDs, Pflicht / optional / aktiviert, match status, and SB-specific export (Loxone VO/VI ZIP; HA YAML package). There is no separate HA entity-mapping chapter.
@@ -28,9 +28,10 @@ The **smarthome backend** itself is picked on [Smarthome-Backend](smarthome-back
 | Loxone         | `config/.env` (`LOXONE_IP` / `USER` / `PASS`) | **Signalliste** (qualified IDs · Pflicht/aktiviert · match · VO/VI export) |
 | Home Assistant | optional `sign` / `boolean_invert` in `config.json` → `ehal.ha` | **Signalliste** + **HA YAML-Paket** download (`ENTITY_*` · periodic push · `status.json`) |
 | OpenEMS        | `config.json` → `ehal.openems`                | **Signalliste** (credentials on Smarthome-Backend) |
+| MQTT           | `config.json` → `ehal.mqtt`, login in `config/.env` | Broker state and ignored values, **Signalliste** with the topic rule, no export. Earnie only reads: Live-Schreiben stays empty and the Schreibtest is locked. Topics: [EHAL § MQTT](../referenz/ehal.md#mqtt) |
 
 
-`ehal.backend` controls the live path in `main.py` (Loxone and HA: push inbox + `status.json`; OpenEMS: REST). Which backend choice makes sense when: [Choose Smarthome-Backend](../einrichtung/smarthome-backend-wahl.md).
+`ehal.backend` controls the live path in `main.py` (Loxone and HA: push inbox + `status.json`; OpenEMS: REST; MQTT: push inbox filled from the broker). Which backend choice makes sense when: [Choose Smarthome-Backend](../einrichtung/smarthome-backend-wahl.md).
 
 ## B) EHAL Wire (Fields, Units, Signals)
 

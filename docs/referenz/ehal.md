@@ -31,7 +31,7 @@ Earnie remains the sole strategic optimizer. Hubs provide I/O and device catalog
 
 ### Transport
 
-Network only (REST / WebSocket / JSON). No linking or copying hub source into Earnie repos (Separate Works; keeps OpenEMS copyleft out of Earnie: Edge EPL-2.0, UI AGPL-3.0).
+Network only (REST / WebSocket / JSON / MQTT). No linking or copying hub source into Earnie repos (Separate Works; keeps OpenEMS copyleft out of Earnie: Edge EPL-2.0, UI AGPL-3.0).
 
 ### Backends
 
@@ -40,10 +40,11 @@ Network only (REST / WebSocket / JSON). No linking or copying hub source into Ea
 | `loxone` (default) | The Miniserver pushes telemetry by Virtual Outputs and polls `status.json` | [Loxone](#loxone) |
 | `ha` | Home Assistant pushes telemetry and polls `status.json`; same HTTP contract as Loxone | [Home Assistant](#home-assistant) |
 | `openems` | Earnie reads and writes the OpenEMS Edge REST API | [OpenEMS](#openems) |
+| `mqtt` | The smarthome publishes telemetry on an MQTT broker; Earnie reads only, it sends no setpoints yet | [MQTT](#mqtt) |
 
 ### Bindings
 
-Entity-scoped keys on `plant` / `consumers[]` / `batteries[]` / `inverters[]` (each in `ehal_bindings`) name the signals in use. For Loxone and Home Assistant they are **activation flags** with empty values: Earnie stores no Merker name and no HA `entity_id`, and the signals are exchanged under their qualified IDs. For OpenEMS a binding value is a channel address `componentId/ChannelId`.
+Entity-scoped keys on `plant` / `consumers[]` / `batteries[]` / `inverters[]` (each in `ehal_bindings`) name the signals in use. For Loxone, Home Assistant and MQTT they are **activation flags** with empty values: Earnie stores no Merker name and no HA `entity_id`, and the signals are exchanged under their qualified IDs. For OpenEMS a binding value is a channel address `componentId/ChannelId`.
 
 - ESS signals use `ess.{id}.*` on the battery; there is no plant-flat ESS alias.
 - Inverter signals use `inv.{id}.*` on `inverters[].ehal_bindings`. When an inverter has attached PV systems, `sens_inv_power_pv` is required.
@@ -460,6 +461,27 @@ Same HTTP endpoints, port and token as in [Home Assistant](#http-endpoints), wit
 - **Writes:** all setpoints are served in `status.json` under their qualified IDs; ESS limits and `set_ess_mode` for the primary battery as `ess.{id}.*`.
 - **Signal contract:** the **Signalliste** in EHAL-Com lists every signal and exports the Virtual Output / Virtual Input templates. The Loxone-Import on the Smarthome-Backend page suggests devices from the structure file of the Miniserver (LoxAPP3).
 
+## MQTT
+
+Earnie connects to a plain MQTT 3.1.1 broker and reads the activated signals. Contract version 1; setpoints are not part of it yet. German setup page: [mqtt-broker.md](../einrichtung/mqtt-broker.md).
+
+| Topic (`<base>` = `ehal.mqtt.base_topic`, default `earnie`) | From | Payload | Retained |
+| ----- | ---- | ------- | -------- |
+| `<base>/telemetry/<qualified-EHAL-id>` | smarthome | Plain value in the canonical EHAL unit (see [Units](#units-and-sign-convention-frozen)) | no |
+| `<base>/cmd/request_optimize` | smarthome | `1` = request a run now | no |
+| `<base>/status` | Earnie, last will | `online` / `offline` | yes |
+| `<base>/info` | Earnie | JSON: `instance`, `version`, `contract`, `setpoints` (`false`: Earnie sends none) | yes |
+
+- **ID in the topic:** one level with dots (`earnie/telemetry/ess.house.sens_ess_soc`). Earnie also accepts the dots as levels (`earnie/telemetry/ess/house/sens_ess_soc`); send each signal in one form only.
+- **Numbers:** decimal point, optional sign and exponent, at most 32 characters, no unit. Digital signals `0` / `1`. `get_evcs_ready_by_time`: number or time text; empty, `0` or `-` = no alarm. Anything else is not a value.
+- **Cadence:** every signal at least every `EARNIE_PUSH_REPEAT_S` (default 10 s). Send nothing when there is no value.
+- **Retained** telemetry and commands that the broker delivers on subscribe are ignored.
+- **Silent signals:** the last value holds for 5 minutes, then the signal is a read error; a power is never assumed 0. Digital signals and an explicit 0 are held while other signals arrive; after 5 minutes without any message every signal is a read error.
+- **Unknown signals:** a valid ID that is not activated and a topic without a valid ID are reported in EHAL-Com and in the log, never used.
+- **Several installs** on one broker need different `base_topic` values. Earnie does not connect when another install is `online` under its base topic.
+- **Config:** `ehal.mqtt` with `host`, `port`, optional `tls`, `ca_file`, `base_topic`; login as `EARNIE_MQTT_USER` / `EARNIE_MQTT_PASSWORD` in `config/.env`. With TLS the certificate is always checked.
+- **HTTP:** the listener on `system.ehal_http_port` accepts no telemetry and serves no `status.json` with this backend; it is bound to 127.0.0.1 for run requests of the UI.
+
 ## Consumer device classes
 
 | Class | Contract |
@@ -485,6 +507,6 @@ Same HTTP endpoints, port and token as in [Home Assistant](#http-endpoints), wit
 
 ## Out of scope
 
-- MQTT / Matter as first-class hubs
+- Matter as a first-class hub; MQTT discovery formats of single smarthome products
 - HA WebSocket state subscription / direct evcc REST adapter (HA is push-only)
 - ARP scan / profile upload. The Modbus/SunSpec **outline** schemas under `share/hardware_profiles/` are not a runtime Modbus client.

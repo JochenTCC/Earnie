@@ -16,7 +16,7 @@ _DASH = "—"
 
 
 def _live_backend() -> str:
-    if ehal_live.is_ha_backend():
+    if ehal_live.is_ehal_push_backend():
         return "ha"
     if ehal_live.is_openems_backend():
         return "openems"

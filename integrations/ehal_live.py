@@ -19,6 +19,7 @@ from integrations.ehal_live_adapters import (  # noqa: F401 — façade re-expor
     _standby_source_select_merker,
     get_ha_adapter,
     get_loxone_adapter,
+    get_mqtt_adapter,
     get_openems_adapter,
     reset_adapter_cache,
 )
@@ -154,9 +155,13 @@ def is_ha_backend() -> bool:
     return str(config.get("EHAL_BACKEND") or "").strip().lower() == "ha"
 
 
+def is_mqtt_backend() -> bool:
+    return str(config.get("EHAL_BACKEND") or "").strip().lower() == "mqtt"
+
+
 def is_ha_push_transport() -> bool:
-    """True when the HA backend is active."""
-    return is_ha_backend()
+    """True when the hub pushes in EHAL units (HA or MQTT)."""
+    return is_ehal_push_backend()
 
 
 def is_loxone_backend() -> bool:
@@ -165,13 +170,13 @@ def is_loxone_backend() -> bool:
 
 
 def is_ehal_network_backend() -> bool:
-    """True for the OpenEMS or HA backend."""
-    return is_openems_backend() or is_ha_backend()
+    """True for the OpenEMS, HA or MQTT backend."""
+    return is_openems_backend() or is_ha_backend() or is_mqtt_backend()
 
 
 def is_ehal_push_backend() -> bool:
-    """True when the hub pushes and receives values in EHAL units (HA)."""
-    return is_ha_backend()
+    """True when the hub pushes and receives values in EHAL units (HA or MQTT)."""
+    return is_ha_backend() or is_mqtt_backend()
 
 
 class UnknownBackendError(RuntimeError):
@@ -192,24 +197,33 @@ def network_backend_label() -> str:
         return "HA"
     if is_openems_backend():
         return "OpenEMS"
+    if is_mqtt_backend():
+        return "MQTT"
     raise UnknownBackendError(f"ehal.backend={config.get('EHAL_BACKEND')!r} is no network backend")
 
 
-def get_network_adapter() -> _EhalNetworkAdapter:
-    """OpenEMS or HA adapter; ``ValueError`` on the Loxone backend."""
+def get_push_adapter() -> HaAdapter:
+    """HA or MQTT adapter; ``UnknownBackendError`` on other backends."""
+    if is_mqtt_backend():
+        return get_mqtt_adapter()
     if is_ha_backend():
         return get_ha_adapter()
+    raise UnknownBackendError(f"ehal.backend={config.get('EHAL_BACKEND')!r} has no push adapter")
+
+
+def get_network_adapter() -> _EhalNetworkAdapter:
+    """OpenEMS, HA or MQTT adapter; ``ValueError`` on the Loxone backend."""
     if is_openems_backend():
         return get_openems_adapter()
-    raise ValueError("get_network_adapter requires ehal.backend openems or ha")
+    if is_ehal_push_backend():
+        return get_push_adapter()
+    raise ValueError("get_network_adapter requires ehal.backend openems, ha or mqtt")
 
 
 def get_adapter() -> _EhalNetworkAdapter:
-    """Adapter of the active backend (HA, OpenEMS or Loxone)."""
-    if is_ha_backend():
-        return get_ha_adapter()
-    if is_openems_backend():
-        return get_openems_adapter()
+    """Adapter of the active backend (HA, OpenEMS, MQTT or Loxone)."""
+    if is_ehal_network_backend():
+        return get_network_adapter()
     require_loxone_backend()
     return get_loxone_adapter()
 

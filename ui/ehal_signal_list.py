@@ -5,10 +5,11 @@ from typing import Any
 
 import streamlit as st
 
+import config
 from ehal.signal_catalog import set_binding_activation
 from ehal.signal_export import build_export_zip, normalize_export_host
 from ehal.signal_list import SignalRow, build_signal_rows
-from runtime_store.ehal_setup import BACKEND_LOXONE, active_ehal_backend
+from runtime_store.ehal_setup import BACKEND_LOXONE, BACKEND_MQTT, active_ehal_backend
 from runtime_store.shadow.errors import ConfigReadOnlyError
 from runtime_store.shadow.mode import is_shadow_config_readonly
 from scripts.pilot_vo_template_gen import TOKEN_RE as VO_TOKEN_RE
@@ -62,7 +63,26 @@ def render_ehal_signal_list_section() -> None:
         hide_index=True,
     )
     _render_optional_toggles(house, components, rows)
-    _render_export(house, components, backend=backend)
+    if backend == BACKEND_MQTT:
+        _render_mqtt_topic_note()
+    else:
+        _render_export(house, components, backend=backend)
+
+
+def _render_mqtt_topic_note() -> None:
+    from settings.mqtt_settings import MqttSettingsError, load_mqtt_settings
+
+    try:
+        base = load_mqtt_settings(config.get("EHAL_MQTT")).base_topic
+    except MqttSettingsError as exc:
+        st.error(str(exc))
+        return
+    st.caption(
+        f"Topic zum Lesen: `{base}/telemetry/` + EHAL-ID, Inhalt nur die Zahl in der "
+        "EHAL-Einheit, ohne „retain“, mindestens alle 10 s. Lauf anfordern: `1` auf "
+        f"`{base}/cmd/request_optimize`. Schreib-Signale sendet Earnie "
+        "mit MQTT noch nicht."
+    )
 
 
 def _table_records(

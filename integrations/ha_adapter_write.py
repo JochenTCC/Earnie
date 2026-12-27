@@ -321,7 +321,8 @@ class HaWriteMixin:
         retryable: bool,
     ) -> EhalWriteError:
         logger.warning(
-            "HA setpoint publish failed adapter_id=%s fields=%s: %s",
+            "%s setpoint publish failed adapter_id=%s fields=%s: %s",
+            self.hub_label,
             self.cfg.adapter_id,
             ",".join(failed_fields),
             message,

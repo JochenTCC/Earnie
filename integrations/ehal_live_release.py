@@ -101,7 +101,7 @@ class SetpointRelease:
         """Release when due. Never waits for a cycle that is writing."""
         from runtime_store.shadow.mode import is_shadow_mode
 
-        if live.is_openems_backend() or is_shadow_mode() or self._clock() < self._retry_at:
+        if not self._backend_reads_ledger() or is_shadow_mode() or self._clock() < self._retry_at:
             return
         if not self._writing.acquire(blocking=False):
             return
@@ -116,6 +116,10 @@ class SetpointRelease:
             self._served = 0
         finally:
             self._writing.release()
+
+    @staticmethod
+    def _backend_reads_ledger() -> bool:
+        return not (live.is_openems_backend() or live.is_mqtt_backend())
 
     def _due(self) -> str | None:
         if silent_now():

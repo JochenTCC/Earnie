@@ -57,7 +57,7 @@ def _inbox_row_from_shadow_feed(ehal_id: str) -> dict[str, Any] | None:
             "count": 1,
             "source": SHADOW_FEED_SOURCE,
         }
-    value = parse_push_value(raw)
+    value = parse_push_value(raw) if record.get("ok", True) else None
     row = {
         "value": value,
         "raw": raw,

@@ -66,7 +66,7 @@ def collect_scoped_pv_live_w() -> dict[str, float]:
     components = load_components_for_attribution()
     if live.is_openems_backend():
         return {}
-    if live.is_ha_backend():
+    if live.is_ehal_push_backend():
         return collect_scoped_pv_live_from_bindings(
             components, read_value=read_scoped_pv_ha
         )

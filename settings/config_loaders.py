@@ -170,6 +170,7 @@ def load_ehal_params(raw_config: dict) -> dict[str, Any]:
             if str(value).strip()
         },
         "EHAL_HA_TRANSPORT": HA_TRANSPORT_PUSH,
+        "EHAL_MQTT": ehal.get("mqtt"),
     }
 
 

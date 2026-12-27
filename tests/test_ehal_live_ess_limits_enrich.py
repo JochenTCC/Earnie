@@ -58,7 +58,8 @@ def test_ha_negative_max_charge_power_reads_as_zero_like_the_plant_path(monkeypa
     fake_live = SimpleNamespace(
         is_openems_backend=lambda: False,
         is_ha_backend=lambda: True,
-        get_ha_adapter=lambda: SimpleNamespace(cfg=SimpleNamespace(sign={})),
+        is_ehal_push_backend=lambda: True,
+        get_push_adapter=lambda: SimpleNamespace(cfg=SimpleNamespace(sign={})),
     )
     monkeypatch.setattr(limits, "live", fake_live)
     monkeypatch.setattr(ha_push_read, "read_push_ehal_value", lambda addr, **_: -1500.0)

@@ -64,7 +64,7 @@ def _read_limit_ha(addr: str, kind: str) -> float | None:
     from integrations.ha_push_read import PushReadError, read_push_ehal_value
 
     try:
-        adapter = live.get_ha_adapter()
+        adapter = live.get_push_adapter()
         sign = dict(getattr(adapter.cfg, "sign", {}) or {})
         value = float(read_push_ehal_value(addr, sign=sign, adapter_field=addr))
         return max(0.0, value) if kind in _NONNEG_TELEMETRY else value
@@ -89,7 +89,7 @@ def _read_limit_from_address(address: str, kind: str) -> float | None:
     try:
         if live.is_openems_backend():
             return None
-        if live.is_ha_backend():
+        if live.is_ehal_push_backend():
             return _read_limit_ha(addr, kind)
         live.require_loxone_backend()
         return _read_limit_loxone(addr, kind)

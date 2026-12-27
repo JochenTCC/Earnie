@@ -23,6 +23,8 @@ dependencies = [
     "jsonschema>=4.0.0",
     "cryptography>=42.0.0",
     "zeroconf>=0.130.0",
+    # MQTT backend; used under BSD-3-Clause (dual licence EPL-2.0 OR BSD-3-Clause).
+    "paho-mqtt==2.2.0",
     # Tariff library (separate repo, PolyForm Noncommercial); pinned git tag, decision: internal doc tared-integration.
     # Source archive, so wheel-only installs need --no-binary=earnie-tared.
     "earnie-tared[ui] @ https://github.com/JochenTCC/Earnie-TarEd/archive/refs/tags/v0.1.22.zip",

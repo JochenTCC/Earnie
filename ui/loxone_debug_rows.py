@@ -88,6 +88,11 @@ def status_strip_banner(silent: bool, daemon_running: bool) -> tuple[str, str]:
             "warning",
             "Shadow-Modus - Optimierer-Dienst läuft nicht",
         )
+    if config.is_read_only_backend() and daemon_running:
+        return (
+            "warning",
+            "Backend MQTT - Optimierer läuft und liest, sendet aber noch keine Sollwerte",
+        )
     if silent and daemon_running:
         return (
             "warning",

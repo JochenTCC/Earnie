@@ -112,6 +112,18 @@ def link_alive(
     return False
 
 
+def push_outage(signals: dict[str, dict[str, Any]], *, now: datetime | None = None) -> bool:
+    """MQTT only: True when no signal at all arrived within ``LAST_KNOWN_MAX_S``."""
+    from integrations import ehal_live
+
+    if not ehal_live.is_mqtt_backend():
+        return False
+    ages = [age_seconds(row, now=now) for row in signals.values()]
+    if any(str(row.get("source") or "") == SHADOW_FEED_SOURCE for row in signals.values()):
+        return False
+    return not any(age is not None and age <= LAST_KNOWN_MAX_S for age in ages)
+
+
 def silent_power_is_zero() -> bool:
     """True on Loxone and OpenEMS: a silent power signal is then taken as 0 W."""
     from integrations import ehal_live

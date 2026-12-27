@@ -51,8 +51,7 @@ def test_normalize_backend_defaults_to_loxone():
     assert ehal_setup.normalize_backend("openems") == "openems"
     with pytest.raises(ValueError, match="ehal.backend"):
         ehal_setup.normalize_backend("homeassistant")
-    with pytest.raises(ValueError, match="ehal.backend"):
-        ehal_setup.normalize_backend("mqtt")
+    assert ehal_setup.normalize_backend("MQTT") == "mqtt"
 
 
 def test_load_ehal_params_defaults_to_loxone_backend():

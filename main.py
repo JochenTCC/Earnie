@@ -210,9 +210,15 @@ def _make_signal_thread():
         before_sample=(_refresh_openems_setpoints,),
         after_sample=(_flush_shadow_feed_after_sample, _observe_idle_drain),
         heartbeat=touch_daemon_heartbeat,
-        always=(_release_setpoints_when_due,),
+        always=(_release_setpoints_when_due, _sync_ehal_transport),
         sample_interval_sec=power_interval_sampler.SAMPLE_INTERVAL_SEC,
     )
+
+
+def _sync_ehal_transport() -> None:
+    from integrations.ehal_transport import sync_ehal_transport
+
+    sync_ehal_transport()
 
 
 def _release_setpoints_when_due() -> None:
@@ -525,7 +531,7 @@ if __name__ == "__main__":
         run_pv_power_plausibility_on_startup,
         run_tariff_plausibility_on_startup,
     )
-    from integrations.ehal_request_http import start_ehal_request_http
+    from integrations.ehal_transport import sync_ehal_transport
 
     from runtime_store.clock_skew import install_requests_hook
 
@@ -534,7 +540,7 @@ if __name__ == "__main__":
     run_pv_power_plausibility_on_startup()
     run_live_scenario_entity_check_on_startup()
     prepare_loxone_push_inbox_for_startup(
-        start_http_fn=lambda: start_ehal_request_http(config.get_ehal_http_port()),
+        start_http_fn=sync_ehal_transport,
     )
     run_loxone_verify_on_startup()
     ev_assignment_live.start()
