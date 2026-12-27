@@ -696,7 +696,7 @@ Die signierte Datei lässt sich **nicht selbst erzeugen**. Earnie berechnet nur 
    Die Ausgabe enthält `fingerprint=` (vollständig) und `fingerprint_display=` (Kurzform).
 4. Über **Info / About → Registry per E-Mail anfordern** an `support@earnie-hems.com` senden. Betreff („Earnie Registry“), Fingerprint und Datenschutzhinweis sind im Mailtext bereits enthalten.
   - Die Speicherung der Absenderadresse für Supportzwecke ist standardmäßig aus (**Nein**, DSGVO); bei Bedarf auf **Ja** stellen.
-  - Optional das Support-Paket (**Sichern & Übertragen**) an die Mail anhängen – nicht in öffentlichen GitHub-Issues.
+  - Optional das Support-Paket (**Sichern & Übertragen**) an die Mail anhängen oder mit einem Upload-Code [direkt aus Earnie senden](../einrichtung/betrieb.md#an-earnie-senden) – nicht in öffentlichen GitHub-Issues.
 5. Die Antwort enthält die Datei `earnie_registry.json`.
 6. Datei ablegen:
 

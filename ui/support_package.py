@@ -16,6 +16,7 @@ from runtime_store.debug_dump_archive import write_debug_dump_zip
 from ui.charts import build_power_soc_chart_figure
 from ui.history_navigation import get_s2_cycle_offset, get_s2_segment_index, get_s2_span
 from ui.simulation_results import SESSION_LIVE_DISPLAY_BUNDLE
+from ui.support_upload import render_send_support_package
 
 logger = logging.getLogger("app")
 
@@ -227,13 +228,14 @@ def _render_full_package(attachments: list[Any]) -> None:
         key="support_package_download",
         width="stretch",
     )
+    render_send_support_package(str(last_path))
 
 
 def render_support_package_controls() -> None:
     """Sidebar controls: attachments and the two support ZIP variants."""
     st.markdown("#### Support-Paket")
     st.caption(
-        "Für Anfragen an den Support. Das ZIP bleibt lokal: an ein öffentliches "
+        "Für Anfragen an den Support. Das ZIP bleibt lokal, bis es gesendet wird: an ein öffentliches "
         "GitHub-Issue nur sichere Ausschnitte, Vertrauliches per E-Mail "
         "(siehe **Info / About → Kontakt**)."
     )

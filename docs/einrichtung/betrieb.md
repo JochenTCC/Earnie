@@ -395,6 +395,24 @@ Ablauf:
    - **Konfiguration + Anhänge erstellen**, dann **Konfiguration + Anhänge herunterladen:** nur das Konfigurations-ZIP (wie unter [Speichern / Laden](../konfiguration/speichern-laden.md)) plus Anhänge – ohne Historie und Logs. Hilft nur bei Fragen, die **nicht** den Live-Betrieb betreffen (Einrichtung, Hausprofil, Szenarien, Backtesting).
    - **Support-Paket erstellen:** das vollständige Paket für Fragen zum Live-Betrieb. Optional Titel und Symptom eintragen und bei Bedarf **Vollständige Optimierer-Historie beilegen** ankreuzen, dann **Support-Paket erstellen** und anschließend **Support-Paket herunterladen**.
 
+### An Earnie senden
+
+Ein fertiges vollständiges Paket lässt sich direkt aus Earnie an den Support übertragen. Der Abschnitt **An Earnie senden** erscheint unter dem Knopf **Support-Paket herunterladen**, sobald die installierte Version den Upload unterstützt.
+
+1. Beim Support einen **Upload-Code** anfordern. Er gilt für einen Support-Fall, standardmäßig 14 Tage und für drei Pakete.
+2. Den Code eingeben, der Übertragung zustimmen und **Verschlüsselt senden** wählen.
+3. Die angezeigte **Upload-ID** notieren. Sie ist für Rückfragen und für den Widerruf nötig.
+
+- **Verschlüsselung:** Earnie verschlüsselt das Paket vor dem Senden. Lesen kann es nur der Support, nicht der Server.
+- **Speicherdauer:** Auf dem Server in Österreich liegt das Paket höchstens 7 Tage. Spätestens sechs Monate nach Abschluss der Anfrage wird es überall gelöscht.
+- **Widerruf:** jederzeit per E-Mail mit der Upload-ID an support@earnie-hems.com.
+- **Fehler:** Earnie zeigt den Grund an, z. B. einen abgelaufenen Code oder einen nicht erreichbaren Server. Das Paket bleibt lokal gespeichert, ein fehlgeschlagener Versuch verbraucht den Code nicht.
+- **Ohne Earnie-Oberfläche:** Mit demselben Code nimmt die Seite `https://cloudserver.earnie-hems.com/upload` auch Konfigurationen und Log-Dateien an. Sie verschlüsselt im Browser und braucht eine aktuelle Version von Firefox, Chrome, Edge oder Safari.
+
+Übertragene Daten im Detail: [Support upload](../workflow/support-upload.md) (Englisch).
+
+### Inhalt des vollständigen Pakets
+
 Das vollständige Paket enthält die Optimierungshistorie der Recorder-Tage (wie `recorder_retention_days`, Standard 7) und die aktiven Inputs. Die gesamte Historie seit Inbetriebnahme kommt nur mit dem Häkchen **Vollständige Optimierer-Historie beilegen** hinein; sie macht das Paket deutlich größer. Die Chart-Daten der Oberfläche (UI-Payload) schreibt Earnie mit, wenn die Monitor-Seite in dieser Browser-Sitzung schon geöffnet war (Stand: letzter Besuch der Seite); sonst fehlen sie.
 
 | Inhalt | Pflicht / optional |
