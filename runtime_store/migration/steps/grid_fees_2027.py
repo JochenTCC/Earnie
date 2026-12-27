@@ -307,7 +307,8 @@ def apply(docs: Docs, answers: Answers) -> StepResult:
         if known and (not _own_prices(area) or answers.get(f"{Q_AREA_PREFIX}{area['id']}") == CHOICE_UPDATE):
             write_regulation(area, name_later_change=True)
         area["levy_set"] = LEVY_SET_ID
-    levy_sets.pop(OLD_LEVY_SET_ID, None)
+    if not any(isinstance(area, dict) and area.get("levy_set") == OLD_LEVY_SET_ID for area in doc["areas"]):
+        levy_sets.pop(OLD_LEVY_SET_ID, None)
     levy_sets[LEVY_SET_ID] = levies
     _update_rules(doc)
     return StepResult(docs=out, changed_files=(GRID_FEES,))
@@ -322,7 +323,8 @@ def has_own_levies_2027(levy_set: Any) -> bool:
 def has_own_prices_2027(area: dict[str, Any]) -> bool:
     new = AREAS.get(str(area.get("id")))
     return new is not None and (
-        area.get("base_cent_kwh") != {"unmetered_power": new.unmetered, "metered_power": new.metered}
+        bool(area.get("capacity_charges"))
+        or area.get("base_cent_kwh") != {"unmetered_power": new.unmetered, "metered_power": new.metered}
         or _values(area.get("components"), "cent_kwh") != {"grid_loss": new.grid_loss}
         or _values(area.get("fixed_eur_year"), "eur_year")
         != {"grid_base_fee": {"unmetered_power": _FLAT_EUR, "metered_power": None}}
@@ -330,7 +332,7 @@ def has_own_prices_2027(area: dict[str, Any]) -> bool:
 
 
 def _keeps_own_prices(area: Any) -> bool:
-    if not isinstance(area, dict) or str(area.get("id")) not in AREAS:
+    if not isinstance(area, dict) or str(area.get("id")) not in AREAS or is_dated(area):
         return False
     return has_own_prices_2027(area) or area.get("levy_set") != LEVY_SET_ID
 

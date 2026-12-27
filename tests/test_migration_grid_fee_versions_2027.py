@@ -196,6 +196,71 @@ def test_unknown_answer_and_foreign_levy_set_block(docs):
     assert LEVIES_2026 in result.blockers[0].message_de and result.docs == docs
 
 
+def _own_charge(**dates) -> dict:
+    bands = [{"up_to_kw": None, "cent_per_kw_month": 111}]
+    return {"id": "own", "status": "verordnet", "basis": "monthly_peak_15min", "min_kw": 2.0, "bands": bands, **dates}
+
+
+@pytest.mark.parametrize("area_id", ["AT-KTN", "AT-WIEN"])
+def test_an_own_capacity_charge_is_asked_for_and_can_stay(docs, tmp_path, area_id):
+    (entry,) = _versions(docs, area_id)
+    plain = _run(docs)
+    entry["capacity_charges"] = [_own_charge(valid_from="2027-12-01")]
+    (question,) = STEP.questions_for(docs)
+    assert "Dein eigener Eintrag" in question.prompt_de
+    kept = _fee(tmp_path, _run(docs, {question.id: CHOICE_KEEP}), area_id)
+    assert capacity_charge_for_month(kept, date(2026, 12, 1)) is None
+    assert capacity_charge_for_month(kept, date(2027, 11, 1)) is None
+    assert capacity_charge_net_eur(capacity_charge_for_month(kept, date(2027, 12, 1)), 2.0) == pytest.approx(2.22)
+    assert _run(docs, {question.id: CHOICE_REGULATION}) == plain
+
+
+def test_kept_capacity_charges_stay_in_the_versions_they_cover(docs, tmp_path):
+    (entry,) = _versions(docs, "AT-WIEN")
+    entry["capacity_charges"] = [
+        _own_charge(valid_to="2026-06-30"),
+        {**_own_charge(valid_from="2026-07-01"), "id": "later"},
+    ]
+    after = _run(docs, {f"{Q_AREA_PREFIX}AT-WIEN": CHOICE_KEEP})
+    ids = [[charge["id"] for charge in area["capacity_charges"]] for area in _versions(after, "AT-WIEN")]
+    assert ids == [["own", "later"], ["later"]]
+    assert capacity_charge_for_month(_fee(tmp_path, after, "AT-WIEN"), date(2027, 1, 1)) is not None
+
+
+def test_the_step_before_keeps_the_levies_dated_versions_use(docs, tmp_path):
+    after = _run(docs)
+    undated = next(a for a in json.loads(CATALOG_2026.read_text(encoding="utf-8"))["areas"] if a["id"] == "AT-WIEN")
+    areas = after["grid_fees.json"]["areas"]
+    after["grid_fees.json"]["areas"] = [area for area in areas if area["id"] != "AT-WIEN"] + [undated]
+    result = grid_fees_2027.STEP.apply(after, {})
+    assert result.blockers == ()
+    assert _fee(tmp_path, result.docs, "AT-KTN").at(date(2026, 5, 1)).base_cent_kwh == 9.67
+    assert len(grid_fees_2027.STEP.manual_todos(after, result.docs)) == 1
+
+
+@pytest.mark.parametrize("missing", ["set", "all"])
+def test_a_missing_levy_set_is_named(docs, missing):
+    doc = docs["grid_fees.json"]
+    doc.pop("levy_sets") if missing == "all" else doc["levy_sets"].pop(LEVIES_2027)
+    result = STEP.apply(docs, {})
+    assert f"{LEVIES_2027} fehlt" in result.blockers[0].message_de and result.docs == docs
+
+
+def test_todos_say_which_values_apply_before_2027(docs):
+    assert "sondern mit denen von 2026" in STEP.manual_todos(docs, _run(docs))[0].text_de
+    docs["grid_fees.json"]["levy_sets"][LEVIES_2027]["components"][2]["cent_kwh"] = 0.82
+    text = STEP.manual_todos(docs, _run(docs))[0].text_de
+    assert "auch vor 2027" in text and "denen von 2026" not in text
+
+
+def test_todo_names_areas_with_an_own_levy_set(docs):
+    docs["grid_fees.json"]["levy_sets"]["MY"] = copy.deepcopy(docs["grid_fees.json"]["levy_sets"][LEVIES_2027])
+    _versions(docs, "AT-KTN")[0]["levy_set"] = "MY"
+    main, unchanged = (todo.text_de for todo in STEP.manual_todos(docs, _run(docs)))
+    assert "Kärnten" not in main and "Klagenfurt ab 01.07.2027" in main
+    assert "AT-KTN" in unchanged and "AT-WIEN" not in unchanged
+
+
 def test_dated_and_foreign_areas_stay_untouched(docs):
     areas = docs["grid_fees.json"]["areas"]
     (dated,) = _versions(docs, "AT-WIEN")
@@ -211,7 +276,8 @@ def test_todos_name_the_areas_with_own_values(docs):
     for area_id in ("AT-SBG", "AT-WIEN"):
         _versions(docs, area_id)[0]["base_cent_kwh"]["unmetered_power"] = 8.1
     after = _run(docs, {f"{Q_AREA_PREFIX}{i}": CHOICE_KEEP for i in ("AT-SBG", "AT-WIEN")})
-    _, kept, capacity = (todo.text_de for todo in STEP.manual_todos(docs, after))
+    main, kept, capacity = (todo.text_de for todo in STEP.manual_todos(docs, after))
+    assert "Salzburg" not in main and "Kärnten ab 01.07.2027" in main
     assert "AT-SBG" in kept and "AT-WIEN" in kept and "AT-VBG" not in kept
     assert "AT-SBG ab 01.10.2027" in capacity and "AT-WIEN" not in capacity
     assert STEP.manual_todos(after, after) == []
