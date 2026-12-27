@@ -241,6 +241,21 @@ def test_the_upload_id_is_kept_on_disk(server, package, key):
     assert len((package.parent / support_upload.SENT_LOG).read_text(encoding="utf-8").splitlines()) == 2
 
 
+def test_a_torn_line_does_not_swallow_the_next_id(server, package, key):
+    (package.parent / support_upload.SENT_LOG).write_text('{"sent_at": "2026-12-2', encoding="utf-8")
+    receipt = _send(server, package)
+    assert last_sent(package.parent)["upload_id"] == receipt.upload_id
+
+
+def test_an_id_that_cannot_be_stored_is_marked(server, package, key, caplog):
+    assert _send(server, package).stored is True
+    (package.parent / support_upload.SENT_LOG).unlink()
+    (package.parent / support_upload.SENT_LOG).mkdir()
+    receipt = _send(server, package)
+    assert receipt.stored is False
+    assert receipt.upload_id in caplog.text
+
+
 def test_the_encrypted_copy_stays_on_the_disk_of_the_package(server, package, key, monkeypatch):
     folders = []
     real = support_upload.tempfile.TemporaryFile

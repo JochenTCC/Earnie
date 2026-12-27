@@ -401,7 +401,7 @@ Ein fertiges vollständiges Paket lässt sich direkt aus Earnie an den Support �
 
 1. Beim Support einen **Upload-Code** anfordern. Er gilt für einen Support-Fall, standardmäßig 14 Tage und für drei Pakete.
 2. Den Code eingeben, der Übertragung zustimmen und **Verschlüsselt senden** wählen.
-3. Die angezeigte **Upload-ID** notieren. Sie ist für Rückfragen und für den Widerruf nötig. Die ID des zuletzt gesendeten Pakets zeigt Earnie auch später unter **Support-Paket** an. Während der Übertragung lässt sich Earnie normal weiter bedienen.
+3. Die angezeigte **Upload-ID** notieren. Sie ist für Rückfragen und für den Widerruf nötig. Die letzte gespeicherte ID zeigt Earnie auch später unter **Support-Paket** an; kann Earnie eine ID nicht speichern, erscheint ein Hinweis. Während der Übertragung lässt sich Earnie normal weiter bedienen.
 
 - **Verschlüsselung:** Earnie verschlüsselt das Paket vor dem Senden. Lesen kann es nur der Support, nicht der Server.
 - **Speicherdauer:** Auf dem Server in Österreich liegt das Paket höchstens 7 Tage. Spätestens sechs Monate nach Abschluss der Anfrage wird es überall gelöscht.

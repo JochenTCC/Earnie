@@ -52,6 +52,7 @@ class SupportUploadError(RuntimeError):
 class UploadReceipt:
     upload_id: str
     server_delete_after: str
+    stored: bool = True
 
 
 def upload_available() -> bool:
@@ -206,26 +207,29 @@ def send_support_package(
             raise SupportUploadError(reason) from exc
     if not {"upload_id", "server_delete_after"} <= answer.keys():
         raise SupportUploadError("unconfirmed")
-    receipt = UploadReceipt(str(answer["upload_id"]), str(answer["server_delete_after"]))
-    _remember_sent(path, receipt)
-    return receipt
+    upload_id = str(answer["upload_id"])
+    return UploadReceipt(upload_id, str(answer["server_delete_after"]), stored=_remember_sent(path, upload_id))
 
 
-def _remember_sent(path: Path, receipt: UploadReceipt) -> None:
+def _remember_sent(path: Path, upload_id: str) -> bool:
+    log = path.parent / SENT_LOG
     row = {
         "sent_at": datetime.now().isoformat(timespec="seconds"),
         "file_name": path.name,
-        "upload_id": receipt.upload_id,
+        "upload_id": upload_id,
     }
     try:
-        with (path.parent / SENT_LOG).open("a", encoding="utf-8", newline="\n") as handle:
-            handle.write(json.dumps(row) + "\n")
+        torn = log.exists() and not log.read_bytes().endswith(b"\n")
+        with log.open("a", encoding="utf-8", newline="\n") as handle:
+            handle.write(("\n" if torn else "") + json.dumps(row) + "\n")
     except OSError as exc:
-        logger.warning("Support-Paket gesendet, Upload-ID %s, nicht gespeichert: %s", receipt.upload_id, exc)
+        logger.warning("Support-Paket gesendet, Upload-ID %s, nicht gespeichert: %s", upload_id, exc)
+        return False
+    return True
 
 
 def last_sent(folder: str | Path) -> dict[str, str] | None:
-    """The latest package sent from ``folder`` (``sent_at``, ``file_name``, ``upload_id``), else ``None``."""
+    """The latest stored package sent from ``folder`` (``sent_at``, ``file_name``, ``upload_id``), else ``None``."""
     log = Path(folder) / SENT_LOG
     if not log.is_file():
         return None

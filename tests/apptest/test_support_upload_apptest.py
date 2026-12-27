@@ -120,6 +120,19 @@ def test_an_error_of_the_previous_package_is_still_shown(jobs):
     assert at.button(key="support_upload_send_btn")
 
 
+@pytest.mark.parametrize("stored", [True, False])
+def test_an_id_that_is_not_stored_must_be_noted(jobs, stored):
+    at = _run()
+    _send(at)
+    job = jobs[0][0]
+    job.receipt = UploadReceipt("the-id", "later", stored=stored)
+    job.done.set()
+    at.run()
+    assert_clean(at)
+    assert "the-id" in at.success[0].value
+    assert [("notieren" in warning.value) for warning in at.warning] == ([] if stored else [True])
+
+
 def test_the_last_upload_id_is_shown_in_a_new_session(tmp_path):
     def app(folder):
         from ui.support_upload import render_last_sent
@@ -131,7 +144,7 @@ def test_the_last_upload_id_is_shown_in_a_new_session(tmp_path):
     row = '{"sent_at": "2026-12-27T16:21:48", "file_name": "a.zip", "upload_id": "20261227-162148-6fcd8183"}'
     (tmp_path / "support_uploads.jsonl").write_text(row + "\n", encoding="utf-8")
     at.run()
-    assert at.caption[0].value == "Zuletzt gesendet: 27.12.2026 16:21, `a.zip`, Upload-ID `20261227-162148-6fcd8183`"
+    assert at.caption[0].value == "Letzte gespeicherte Upload-ID: `20261227-162148-6fcd8183` (27.12.2026 16:21, `a.zip`)"
     (tmp_path / "support_uploads.jsonl").write_text("{", encoding="utf-8")
     at.run()
     assert_clean(at)

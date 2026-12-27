@@ -26,7 +26,7 @@ Base: `https://cloudserver.earnie-hems.com`. Every answer is JSON.
 
 ### `POST /support/v1/check`
 
-Asks whether an upload would be accepted. No body. A refusal during `POST /support/v1/uploads` can reach the sender as a broken connection; asking again gives the reason.
+Asks whether an upload would be accepted. No body. A refusal during `POST /support/v1/uploads` can reach the sender as a broken connection; asking again gives the reason. Once the whole body was sent, only `consent_version` proves a refusal; any other answer leaves open whether the upload arrived.
 
 | Header | Meaning |
 |---|---|

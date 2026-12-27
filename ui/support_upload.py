@@ -69,7 +69,7 @@ def _render_running(job: UploadJob) -> None:
 
 
 def render_last_sent(folder: str) -> None:
-    """Caption with the upload ID of the latest package sent from ``folder``."""
+    """Caption with the latest stored upload ID of the packages sent from ``folder``."""
     try:
         sent = last_sent(folder)
     except (OSError, ValueError) as exc:
@@ -78,7 +78,7 @@ def render_last_sent(folder: str) -> None:
     if sent is None:
         return
     moment = datetime.fromisoformat(sent["sent_at"]).strftime("%d.%m.%Y %H:%M")
-    st.caption(f"Zuletzt gesendet: {moment}, `{sent['file_name']}`, Upload-ID `{sent['upload_id']}`")
+    st.caption(f"Letzte gespeicherte Upload-ID: `{sent['upload_id']}` ({moment}, `{sent['file_name']}`)")
 
 
 def _keep_form_values() -> None:
@@ -115,6 +115,8 @@ def render_send_support_package(zip_path: str) -> None:
     if job is not None and job.zip_path == zip_path:
         if job.receipt is not None:
             st.success(f"Gesendet, vielen Dank! Upload-ID: `{job.receipt.upload_id}`")
+            if not job.receipt.stored:
+                st.warning("Die Upload-ID konnte nicht gespeichert werden. Bitte jetzt notieren.")
             return
         st.error(_error_message(job.error))
     elif job is not None and job.error is not None:
