@@ -80,6 +80,7 @@ Open bugfixes → [Backlog-Bugfixes.md](Backlog-Bugfixes.md)
 - [ ] **Epic DatedGrid — grid prices and levies with a validity date** `[feat]` *(epic **DatedGrid**; decided 2026-12-26, maintainer; ships before 2027-07-01)*: decided grid prices are stored ahead and apply from their date. P1 is in the Earnie-TarEd backlog, P2 on the server.
   - [x] **DatedGrid P3 — Earnie reads versions** *(2026-12-26)*: a scenario across a price date shows both prices in invoice and plan, a later price change marks stored results as outdated, and the house profile names the next change and prices that need a new check.
   - [ ] **DatedGrid P4 — Catalog and migration:** the changes within 2027 in Kärnten, Klagenfurt (1 July) and Salzburg (1 October). **Done when:** an install with the 2027 catalog gets the versions through the wizard; user docs and release notes are updated.
+    - **Status (2026-12-27):** the migration step is built and tested, but not switched on; it waits for the Förderbeitrag 2027 ordinance, like the 2027 catalog (**Grid catalog upkeep**).
 - [ ] **Open-Meteo — fewer forecast requests** `[qual]` *(2026-12-21, planned for 2.9, maintainer)*: far fewer requests to the weather service at the same forecast quality.
   - [x] **P1 — one request per site** *(2026-12-21)*
   - [ ] **P2 — fetch by model run:** request only when a new forecast can exist; a failed request falls back to the stored forecast for at most 6 h, with a warning.

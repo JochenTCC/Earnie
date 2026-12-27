@@ -94,14 +94,14 @@ def test_the_contribution_of_the_ordinance_reaches_the_price(monkeypatch, docs, 
 
 def test_every_area_changes_and_names_its_passage(contribution, docs):
     after = _run(docs)
-    assert set(grid_fees_2027._AREAS) == set(grid_area_levies.AREAS)
-    for area_id, new in grid_fees_2027._AREAS.items():
+    assert set(grid_fees_2027.AREAS) == set(grid_area_levies.AREAS)
+    for area_id, new in grid_fees_2027.AREAS.items():
         area = _area(after, area_id)
         assert new.letter == grid_area_levies.AREAS[area_id].letter
         assert area["base_cent_kwh"] == {"unmetered_power": new.unmetered, "metered_power": new.metered}
         assert f"lit. {new.letter} " in area["source"] and "381/2026" in area["source"]
         assert area["check"]["source"] == area["source"]
-    dated = {i for i in grid_fees_2027._AREAS if "Ab 1." in _area(after, i)["fixed_eur_year"][0]["note"]}
+    dated = {i for i in grid_fees_2027.AREAS if "Ab 1." in _area(after, i)["fixed_eur_year"][0]["note"]}
     assert dated == {"AT-KTN", "AT-KLGF", "AT-SBG"}
 
 

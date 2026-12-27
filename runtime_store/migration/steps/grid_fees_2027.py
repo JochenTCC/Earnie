@@ -26,7 +26,7 @@ Q_LEVIES = f"{STEP_ID}.levies"
 CHOICE_UPDATE = "Auf 2027 umstellen"
 CHOICE_KEEP = "Eigene Werte behalten"
 _CHOICES = (CHOICE_UPDATE, CHOICE_KEEP)
-_SNE_T_V = "SNE-T-V 2027, BGBl. II Nr. 381/2026 (in Kraft ab 01.01.2027)"
+SNE_T_V = "SNE-T-V 2027, BGBl. II Nr. 381/2026 (in Kraft ab 01.01.2027)"
 _CHECKED_AT = "2026-12-26"
 _HINT_UNDECIDED = (
     f" Die Antwort zählt nur, wenn du bei diesem Netzbereich „{levies_2026.CHOICE_ADD}“ gewählt hast."
@@ -58,7 +58,7 @@ class _Area(NamedTuple):
     tiered_from: str | None = None  # § 5 Abs. 2: capacity price within 2027
 
 
-_AREAS: dict[str, _Area] = {
+AREAS: dict[str, _Area] = {
     "AT-BGLD": _Area("a", 2, 8.43, 5.82, 0.0),
     "AT-KTN": _Area("b", 3, 10.52, 5.95, 0.667, "1. Juli 2027"),
     "AT-KLGF": _Area("c", 4, 6.26, 4.05, 0.629, "1. Juli 2027"),
@@ -140,9 +140,13 @@ def _doc_part(docs: Docs, key: str, kind: type) -> Any:
     return part if isinstance(part, kind) else kind()
 
 
+def is_dated(area: dict[str, Any]) -> bool:
+    return area.get("valid_from") is not None or area.get("valid_to") is not None
+
+
 def _open_areas(docs: Docs) -> list[dict[str, Any]]:
-    areas = _doc_part(docs, "areas", list)
-    return [area for area in areas if isinstance(area, dict) and area.get("levy_set") == OLD_LEVY_SET_ID]
+    areas = [area for area in _doc_part(docs, "areas", list) if isinstance(area, dict)]
+    return [area for area in areas if area.get("levy_set") == OLD_LEVY_SET_ID and not is_dated(area)]
 
 
 def _undecided_areas(docs: Docs) -> list[dict[str, Any]]:
@@ -179,7 +183,7 @@ def detect(docs: Docs) -> bool:
 
 
 def _area_question(area: dict[str, Any], hint: str = "") -> Question:
-    new = _AREAS[str(area["id"])]
+    new = AREAS[str(area["id"])]
     return Question(
         id=f"{Q_AREA_PREFIX}{area['id']}",
         step_id=STEP_ID,
@@ -230,18 +234,19 @@ def _unknown_answer(docs: Docs, answers: Answers) -> str | None:
     return None
 
 
-def _write_area_prices(area: dict[str, Any]) -> None:
-    new = _AREAS[str(area["id"])]
+def write_regulation(area: dict[str, Any], *, name_later_change: bool = False) -> None:
+    """Write the prices from 2027-01-01 into ``area``."""
+    new = AREAS[str(area["id"])]
     note = (
         "Gemessene Leistung zahlt stattdessen einen Leistungspreis. Das ist nicht modelliert; "
         "ein Haus mit gemessener Leistung trägt eigene Werte ein."
     )
-    if new.tiered_from:
+    if name_later_change and new.tiered_from:
         note += (
             f" Ab {new.tiered_from} gelten in diesem Netzbereich ein Leistungspreis für alle und ein anderer "
             "Arbeitspreis (SNE-T-V 2027 § 5 Abs. 2). Diese Werte sind hier noch nicht enthalten."
         )
-    source = f"{_SNE_T_V}: § 5 Abs. 1 Z 6 lit. {new.letter} (Netzebene 7), § 11 lit. b Z {new.number} (Netzverlustentgelt)"
+    source = f"{SNE_T_V}: § 5 Abs. 1 Z 6 lit. {new.letter} (Netzebene 7), § 11 lit. b Z {new.number} (Netzverlustentgelt)"
     area["base_cent_kwh"] = {"unmetered_power": new.unmetered, "metered_power": new.metered}
     area["components"] = [{"id": "grid_loss", "label": "Netzverlustentgelt", "cent_kwh": new.grid_loss}]
     area["fixed_eur_year"] = [
@@ -298,9 +303,9 @@ def apply(docs: Docs, answers: Answers) -> StepResult:
             "Bitte den Eintrag prüfen, dann erneut migrieren.",
         )
     for area in _open_areas(out):
-        known = str(area.get("id")) in _AREAS
+        known = str(area.get("id")) in AREAS
         if known and (not _own_prices(area) or answers.get(f"{Q_AREA_PREFIX}{area['id']}") == CHOICE_UPDATE):
-            _write_area_prices(area)
+            write_regulation(area, name_later_change=True)
         area["levy_set"] = LEVY_SET_ID
     levy_sets.pop(OLD_LEVY_SET_ID, None)
     levy_sets[LEVY_SET_ID] = levies
@@ -308,15 +313,26 @@ def apply(docs: Docs, answers: Answers) -> StepResult:
     return StepResult(docs=out, changed_files=(GRID_FEES,))
 
 
-def _keeps_own_prices(area: Any) -> bool:
-    new = _AREAS.get(str(area.get("id"))) if isinstance(area, dict) else None
+def has_own_levies_2027(levy_set: Any) -> bool:
+    if CONTRIBUTION_2027 is None:
+        raise ValueError("CONTRIBUTION_2027 is not set")
+    return _levy_values(levy_set) != _levy_values(_levy_set(CONTRIBUTION_2027))
+
+
+def has_own_prices_2027(area: dict[str, Any]) -> bool:
+    new = AREAS.get(str(area.get("id")))
     return new is not None and (
         area.get("base_cent_kwh") != {"unmetered_power": new.unmetered, "metered_power": new.metered}
-        or area.get("levy_set") != LEVY_SET_ID
         or _values(area.get("components"), "cent_kwh") != {"grid_loss": new.grid_loss}
         or _values(area.get("fixed_eur_year"), "eur_year")
         != {"grid_base_fee": {"unmetered_power": _FLAT_EUR, "metered_power": None}}
     )
+
+
+def _keeps_own_prices(area: Any) -> bool:
+    if not isinstance(area, dict) or str(area.get("id")) not in AREAS:
+        return False
+    return has_own_prices_2027(area) or area.get("levy_set") != LEVY_SET_ID
 
 
 def manual_todos(before: Docs, after: Docs) -> list[ManualTodo]:

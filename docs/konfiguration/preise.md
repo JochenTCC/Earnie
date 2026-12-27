@@ -93,13 +93,20 @@ Beide Netzentgelt-Dateien gehören wie die Tarifdateien zum **Tarif-Track** (Fel
 
 Ab 2027 rechnen die österreichischen Netzbetreiber einen Teil des Netzentgelts leistungsabhängig ab (**leistungsabhängiges Netzentgelt**, Systemnutzungsentgelte-Verordnung SNE-G-V, BGBl. II Nr. 299/2026). Maßgeblich ist je Kalendermonat die höchste Viertelstunde des Netzbezugs, gemittelt über die Viertelstunde. Für Haushalte (Netzebene 7) gibt es zwei Sätze in Cent je kW und Monat: einen bis 10 kW und einen höheren für den Anteil darüber. Abgerechnet werden mindestens 2 kW. Ein angebrochener Monat zählt voll.
 
-**Start je Netzbereich.** Die Verordnung gilt ab 1.1.2027, das gestufte leistungsabhängige Netzentgelt regulär ab 1.12.2027. Eine weitere Verordnung kann den Start je Netzbereich auf einen Termin zwischen 1.1.2027 und 30.6.2028 legen (§ 6 Abs. 3a und 3b SNE-G-V).
+**Start je Netzbereich.** Die Verordnung gilt ab 1.1.2027, das gestufte leistungsabhängige Netzentgelt beginnt je Netzbereich später (§ 6 Abs. 3a SNE-G-V in der Fassung BGBl. II Nr. 372/2026):
+
+| Netzbereich | Start |
+| --- | --- |
+| Kärnten, Klagenfurt | 1.7.2027 |
+| Salzburg | 1.10.2027 |
+| Kleinwalsertal | 1.7.2028 |
+| alle anderen | 1.1.2028 |
 
 **Übergangszeit.** Bis zum Start im Netzbereich gilt eine Übergangsregel (§ 6 Abs. 3a SNE-G-V): Kunden ohne Leistungsmessung zahlen einen festen Betrag je Zählpunkt statt eines leistungsabhängigen Netzentgelts, die Monatsspitze kostet dann nichts. „Ohne Leistungsmessung“ heißt, dass der Netzbetreiber die Leistung nicht misst und verrechnet; ein Viertelstunden-Smart-Meter allein ändert das nicht. Das betrifft in der Regel Haushalte, und Earnie rechnet immer mit nicht gemessener Leistung (`power_metering`, siehe [Netznutzung am Hausprofil](#netznutzung-am-hausprofil-netznutzung)). Kunden mit Leistungsmessung zahlen in der Übergangszeit einen einheitlichen Satz je kW, ohne 10-kW-Stufe. Ein eigener Eintrag (siehe unten) beginnt deshalb mit dem Start des gestuften leistungsabhängigen Netzentgelts im eigenen Netzbereich.
 
 Earnie rechnet das leistungsabhängige Netzentgelt deshalb nur für Monate, die ein Eintrag des Netzbereichs abdeckt. Vor dem ersten Eintrag fällt keines an, und eine Bezugsgrenze bleibt inaktiv; Monitor und Szenario-Formular sagen dann „Die Grenze bleibt inaktiv bis …“. Fehlt nach dem Start ein Monat, meldet Earnie einen Fehler, statt mit 0 zu rechnen.
 
-**Preise und ihr Status.** Die Sätze je Netzbereich legt die Tarifverordnung (SNE-T-V) fest. Solange sie dort fehlen, enthält der Katalog **keine** Sätze für das leistungsabhängige Netzentgelt. Wer trotzdem rechnen will, trägt sie in einen eigenen Netzbereich in `user_grid_fees.json` ein (siehe [Eigener Arbeitspreis](#eigener-arbeitspreis-benutzer-netzbereich)), zum Beispiel:
+**Preise und ihr Status.** Die Sätze je Netzbereich legt die Tarifverordnung (SNE-T-V) fest. Für 2027 nennt sie nur Kärnten, Klagenfurt und Salzburg (BGBl. II Nr. 381/2026, § 5 Abs. 2). Der mitgelieferte Katalog enthält noch **keine** Sätze für das leistungsabhängige Netzentgelt. Wer trotzdem rechnen will, trägt sie in einen eigenen Netzbereich in `user_grid_fees.json` ein (siehe [Eigener Arbeitspreis](#eigener-arbeitspreis-benutzer-netzbereich)), zum Beispiel:
 
 ```json
 "capacity_charges": [
@@ -111,7 +118,7 @@ Earnie rechnet das leistungsabhängige Netzentgelt deshalb nur für Monate, die 
       { "up_to_kw": 10, "cent_per_kw_month": 150 },
       { "up_to_kw": null, "cent_per_kw_month": 300 }
     ],
-    "valid_from": "2027-12-01",
+    "valid_from": "2028-01-01",
     "valid_to": null
   }
 ]

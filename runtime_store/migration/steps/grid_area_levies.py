@@ -179,6 +179,14 @@ def _stamp_source(area: dict[str, Any]) -> None:
     area["check"] = {"state": "checked", "checked_at": _CHECKED_AT, "source": source}
 
 
+def write_regulation(area: dict[str, Any]) -> None:
+    """Write the prices of 2026 into ``area``."""
+    reference = AREAS[str(area["id"])]
+    area["base_cent_kwh"] = {"unmetered_power": reference.unmetered, "metered_power": reference.metered}
+    _grid_parts(area)
+    _stamp_source(area)
+
+
 def _blocked(docs: Docs, message: str) -> StepResult:
     return StepResult(
         docs=docs, changed_files=(), blockers=(Blocker(step_id=STEP_ID, message_de=message),)
